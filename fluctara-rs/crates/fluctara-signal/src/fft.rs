@@ -11,6 +11,22 @@
 use num_complex::Complex64;
 use std::f64::consts::PI;
 
+/// Reusable radix-2 FFT plan with a symmetric Hann window.
+///
+/// Raw transforms do not window samples; `power_spectrum` applies the window.
+/// The stored rate labels frequencies and is not validated or inferred.
+///
+/// ```
+/// use fluctara_signal::FFTProcessor;
+/// use num_complex::Complex64;
+/// let fft = FFTProcessor::new(256.0, 8);
+/// let original: Vec<_> = (0..8).map(|i| Complex64::new(i as f64, 0.0)).collect();
+/// let mut spectrum = original.clone();
+/// fft.fft_in_place(&mut spectrum);
+/// assert!((spectrum[0].re - 28.0).abs() < 1e-10);
+/// fft.ifft_in_place(&mut spectrum);
+/// assert!(spectrum.iter().zip(&original).all(|(a, b)| (*a - *b).norm() < 1e-10));
+/// ```
 pub struct FFTProcessor {
     sample_rate: f64,
     window: Vec<f64>,
@@ -19,6 +35,14 @@ pub struct FFTProcessor {
 }
 
 impl FFTProcessor {
+    /// Precompute a transform for `window_size` complex samples.
+    ///
+    /// `sample_rate` is in Hz; positive finite rates are caller preconditions.
+    /// Length one is accepted. Length two has an all-zero symmetric Hann window.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `window_size` is zero or not a power of two.
     pub fn new(sample_rate: f64, window_size: usize) -> Self {
         assert!(
             window_size.is_power_of_two(),
@@ -51,14 +75,19 @@ impl FFTProcessor {
         }
     }
 
+    /// Return the stored sample rate in Hz, without validation.
     pub fn sample_rate(&self) -> f64 {
         self.sample_rate
     }
 
+    /// Return the exact complex buffer length expected by raw transforms.
     pub fn window_size(&self) -> usize {
         self.window.len()
     }
-    /// Inverse FFT using pre-calculated twiddles and conjugate trick.
+    /// Apply the inverse transform by conjugation, then divide by `buf.len()`.
+    ///
+    /// No window is applied. The buffer must have exactly `window_size()` elements;
+    /// the same shape and debug/release boundaries as `fft_in_place` apply.
     pub fn ifft_in_place(&self, buf: &mut [num_complex::Complex64]) {
         let n = buf.len();
         for d in buf.iter_mut() {
@@ -71,6 +100,15 @@ impl FFTProcessor {
         }
     }
 
+    /// Apply the unnormalised forward transform with negative exponential sign.
+    ///
+    /// No window or scale is applied. Supply exactly `window_size()` elements.
+    ///
+    /// # Panics
+    ///
+    /// A length mismatch panics in debug builds. A short buffer can also panic
+    /// during indexing in release; a long buffer's trailing elements are untouched
+    /// in release. Mismatched buffers are outside the transform contract.
     pub fn fft_in_place(&self, buf: &mut [num_complex::Complex64]) {
         let n = self.window.len();
         debug_assert_eq!(buf.len(), n);
@@ -101,8 +139,17 @@ impl FFTProcessor {
         }
     }
 
-    /// Apply Hanning window and compute power spectrum (magnitude squared).
-    /// Returns (frequencies, power) vectors. Length = window_size/2 + 1.
+    /// Return frequencies in Hz and Hann-windowed bin power.
+    ///
+    /// Only the first `window_size()` samples are used. Both vectors have
+    /// `N / 2 + 1` elements, with bins `k * sample_rate / N` and values
+    /// `|FFT(signal * Hann)[k]|² / N²`. Interior bins are not doubled and window
+    /// energy is not corrected. Values have input-unit squared, not units per Hz;
+    /// use `welch_psd` for density. No mean removal or detrending is performed.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `signal` is shorter than the configured window.
     pub fn power_spectrum(&self, signal: &[f64]) -> (Vec<f64>, Vec<f64>) {
         let n = self.window.len();
         assert!(signal.len() >= n, "signal shorter than window");
@@ -128,7 +175,11 @@ impl FFTProcessor {
         (freqs, power)
     }
 
-    /// Compute band power: sum of power spectrum between freq_lo and freq_hi.
+    /// Sum paired bin values whose frequency is in the inclusive Hz range.
+    ///
+    /// Pairs stop at the shorter slice; no shape, sign or finite checks occur.
+    /// An empty or reversed range sums to zero. No bin-width factor is applied,
+    /// so passing a density does not automatically integrate it.
     pub fn band_power(&self, freqs: &[f64], power: &[f64], freq_lo: f64, freq_hi: f64) -> f64 {
         freqs
             .iter()
@@ -138,7 +189,11 @@ impl FFTProcessor {
             .sum()
     }
 
-    /// Find peak frequency in a range.
+    /// Return the frequency of the largest paired bin in the inclusive Hz range.
+    ///
+    /// Pairs stop at the shorter slice; no candidate returns `None`. Equal powers
+    /// select the last candidate in input order. NaN comparisons are treated as
+    /// equal; callers must supply finite powers for a meaningful peak.
     pub fn peak_frequency(
         &self,
         freqs: &[f64],
@@ -155,12 +210,35 @@ impl FFTProcessor {
     }
 }
 
-/// Welch's method: averaged periodogram with overlapping windowed segments.
+/// Average complete overlapping Hann-windowed periodograms as a density.
 ///
-/// Reduces spectral variance by a factor of ~K (number of segments).
-/// Standard settings: 50% overlap, Hanning window.
+/// Returns `segment_len / 2 + 1` frequencies in Hz and densities in
+/// input-unit squared per Hz for a positive finite sample rate. Interior bins
+/// are doubled; DC and Nyquist are not. Scale is
+/// `1 / (segments * sum(Hann²) * sample_rate)`. There is no detrending.
+/// Step is the truncated `(1 - overlap_frac) * segment_len`, at least one
+/// sample. An incomplete trailing segment is ignored.
 ///
-/// Returns (frequencies, power_density) where power density is in V²/Hz.
+/// Use a power-of-two segment of at least four for nonzero Hann energy:
+/// one is accepted, but two has zero window energy and yields nonfinite density.
+///
+/// # Panics
+///
+/// Panics for zero/non-radix-2 length, a signal shorter than one segment,
+/// or overlap outside `[0, 1)` (including NaN). Rate and sample finiteness
+/// are caller preconditions, not checked errors.
+///
+/// ```
+/// use fluctara_signal::welch_psd;
+/// let signal: Vec<_> = (0..512)
+///     .map(|i| (std::f64::consts::TAU * 16.0 * i as f64 / 256.0).sin())
+///     .collect();
+/// let (hz, density) = welch_psd(&signal, 256.0, 256, 0.5);
+/// let peak = density.iter().enumerate()
+///     .max_by(|a, b| a.1.total_cmp(b.1)).unwrap().0;
+/// assert_eq!(hz[peak], 16.0);
+/// assert_eq!(density.len(), 129);
+/// ```
 pub fn welch_psd(
     signal: &[f64],
     sample_rate: f64,
@@ -229,7 +307,10 @@ pub fn welch_psd(
     (freqs, psd)
 }
 
-/// Hanning window: `w[n] = 0.5 * (1 - cos(2*pi*n / (N-1)))`.
+/// Return the symmetric Hann window `0.5 * (1 - cos(2πi/(N-1)))`.
+///
+/// Zero returns an empty vector; one returns `[1.0]`; two returns two zeros.
+/// This is the symmetric endpoint convention, not a periodic Hann window.
 pub fn hanning_window(n: usize) -> Vec<f64> {
     if n <= 1 {
         return vec![1.0; n];
@@ -239,7 +320,13 @@ pub fn hanning_window(n: usize) -> Vec<f64> {
         .collect()
 }
 
-/// In-place radix-2 Cooley-Tukey FFT. Input length must be a power of 2.
+/// Apply an unnormalised radix-2 forward FFT with negative exponential sign.
+///
+/// Length one is unchanged. No window or finite-value validation is applied.
+///
+/// # Panics
+///
+/// Panics if the buffer is empty or its length is not a power of two.
 pub fn fft_in_place(buf: &mut [Complex64]) {
     let n = buf.len();
     assert!(

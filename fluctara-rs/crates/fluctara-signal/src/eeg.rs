@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Eeg
 
-//! EEG band power extraction, peak frequency detection, artifact rejection.
+//! EEG band sums, peak frequency and independent artifact heuristics.
 //!
 //! Ported from CCW's eeg_integration.py FFTProcessor + BandPower.
 //!
@@ -21,14 +21,20 @@
 
 use crate::fft::FFTProcessor;
 
-/// Band a target frequency belongs to.
+/// Target-frequency class; measured band powers use different overlapping SMR boundaries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BrainwaveBand {
+    /// Target below 4 Hz; nominal range 0.5–4 Hz.
     Delta,
+    /// Target 4≤f<8 Hz.
     Theta,
+    /// Target 8≤f<13 Hz.
     Alpha,
+    /// Target 13≤f<15 Hz; nominal/measured SMR range 12–15 Hz.
     Smr,
+    /// Target 15≤f<30 Hz; measured beta power begins at 13 Hz.
     Beta,
+    /// Target f≥30 Hz; nominal measured range 30–100 Hz.
     Gamma,
 }
 
@@ -48,7 +54,10 @@ impl BrainwaveBand {
         }
     }
 
-    /// Classify a target frequency.
+    /// Classify using strict upper boundaries 4, 8, 13, 15 and 30 Hz.
+    ///
+    /// No range/finiteness validation occurs: negative values classify Delta,
+    /// and NaN/+infinity classify Gamma. See freq_range for nominal ranges.
     pub fn from_frequency(hz: f64) -> Self {
         if hz < 4.0 {
             Self::Delta
@@ -77,7 +86,12 @@ impl BrainwaveBand {
     }
 }
 
-/// Power of one spectrum in the five primary bands and the SMR sub-band.
+/// Bin-value sums in five primary bands and an overlapping SMR sub-band.
+///
+/// Power uses the supplied spectrum's units. EEGProcessor's raw FFT path gives
+/// input-unit squared; supplying PSD directly does not add a bin-width integral.
+/// Fields are public and not validated, so relative/ordering guarantees assume
+/// finite nonnegative values.
 #[derive(Debug, Clone)]
 pub struct BandPower {
     /// Delta, [0.5, 4) Hz.
@@ -101,8 +115,11 @@ impl BandPower {
         self.delta + self.theta + self.alpha + self.beta + self.gamma
     }
 
-    /// Every band as a fraction of [`Self::total`]; the five primary fractions
-    /// sum to one and SMR is the share of the same total that lies in 12–15 Hz.
+    /// Divide all six fields by the five-primary-band total.
+    ///
+    /// For finite total at least 1e-15 the primary fractions sum to one; SMR remains an
+    /// overlapping share. A total below 1e-15 returns an unchanged clone, including
+    /// negative caller-supplied totals; it does not return a newly zeroed object.
     pub fn relative(&self) -> BandPower {
         let total = self.total();
         if total < 1e-15 {
@@ -118,7 +135,10 @@ impl BandPower {
         }
     }
 
-    /// The primary band with the most power.
+    /// Select the primary band with greatest power; SMR is excluded.
+    ///
+    /// Ties select the last band in Delta/Theta/Alpha/Beta/Gamma order, so an
+    /// all-zero spectrum selects Gamma. NaN comparisons are treated as equal.
     pub fn dominant_band(&self) -> BrainwaveBand {
         let powers = [
             (self.delta, BrainwaveBand::Delta),
@@ -161,12 +181,38 @@ fn half_open_power(freqs: &[f64], power: &[f64], lo: f64, hi: f64) -> f64 {
 /// 150 µV is rejected. A fixed heuristic; no source for the value is recorded.
 const ARTIFACT_THRESHOLD_UV: f64 = 150.0;
 
+/// Single-channel, first-window FFT summaries and artifact heuristics.
+///
+/// Spectral methods delegate to one Hann-windowed FFT, not Welch averaging.
+/// Artifact checks and spectral summaries are independent: band_powers does
+/// not automatically reject artifacts.
+///
+/// ```
+/// use fluctara_signal::{EEGProcessor, BrainwaveBand};
+/// let eeg = EEGProcessor::new(256.0, 256);
+/// let signal: Vec<_> = (0..256)
+///     .map(|i| (std::f64::consts::TAU * 10.0 * i as f64 / 256.0).sin())
+///     .collect();
+/// assert_eq!(eeg.band_powers(&signal).dominant_band(), BrainwaveBand::Alpha);
+/// assert_eq!(eeg.peak_frequency(&signal), Some(10.0));
+/// let bands = eeg.band_powers_from_spectrum(&[8.0, 13.0, 30.0], &[2.0, 3.0, 4.0]);
+/// assert_eq!((bands.alpha, bands.beta, bands.gamma, bands.smr), (2.0, 3.0, 4.0, 3.0));
+/// assert!(!eeg.has_artifact(&signal)); // These samples are interpreted as uV.
+/// ```
 pub struct EEGProcessor {
     fft: FFTProcessor,
     sample_rate: f64,
 }
 
 impl EEGProcessor {
+    /// Construct a FFT plan with caller-supplied sample rate in Hz.
+    ///
+    /// The rate is not validated. Spectral methods require at least window_size
+    /// samples; amplitude heuristics interpret their input as microvolts.
+    ///
+    /// # Panics
+    ///
+    /// Panics if window_size is zero or not a power of two.
     pub fn new(sample_rate: f64, window_size: usize) -> Self {
         Self {
             fft: FFTProcessor::new(sample_rate, window_size),
@@ -174,23 +220,35 @@ impl EEGProcessor {
         }
     }
 
+    /// Return the stored sample rate in Hz without validation.
     pub fn sample_rate(&self) -> f64 {
         self.sample_rate
     }
+    /// Borrow the underlying FFT plan, including its exact bin-power convention.
     pub fn fft(&self) -> &FFTProcessor {
         &self.fft
     }
 
+    /// Delegate to FFTProcessor::power_spectrum over the first configured window.
+    ///
+    /// Returns Hz and input-unit squared bin power; panics if the input is short.
     pub fn power_spectrum(&self, signal: &[f64]) -> (Vec<f64>, Vec<f64>) {
         self.fft.power_spectrum(signal)
     }
 
-    /// Check for artifact contamination at the default 150 µV peak-to-peak.
+    /// Check the whole input for peak-to-peak amplitude strictly above 150 uV.
+    ///
+    /// Empty input is false. This fixed heuristic does not establish sensor quality,
+    /// artifact type or clinical validity; use has_artifact_above for another threshold.
     pub fn has_artifact(&self, signal: &[f64]) -> bool {
         self.has_artifact_above(signal, ARTIFACT_THRESHOLD_UV)
     }
 
-    /// Check whether the peak-to-peak amplitude exceeds `threshold_uv`.
+    /// Compare whole-input peak-to-peak amplitude with a threshold in microvolts.
+    ///
+    /// Empty input is false; equality is false. Rate and FFT length are irrelevant.
+    /// Finite samples and a finite nonnegative threshold are caller preconditions;
+    /// there is no validation of units, NaNs or acquisition quality.
     pub fn has_artifact_above(&self, signal: &[f64], threshold_uv: f64) -> bool {
         if signal.is_empty() {
             return false;
@@ -200,17 +258,21 @@ impl EEGProcessor {
         (max - min) > threshold_uv
     }
 
-    /// Extract band powers from a single-channel EEG segment.
+    /// Summarise the first configured window with no automatic artifact rejection.
+    ///
+    /// Uses FFT bin power and band_powers_from_spectrum boundaries, not PSD
+    /// integration. Panics for fewer than window_size samples; tails are ignored.
     pub fn band_powers(&self, signal: &[f64]) -> BandPower {
         let (freqs, power) = self.fft.power_spectrum(signal);
         self.band_powers_from_spectrum(&freqs, &power)
     }
 
-    /// Band powers of an already computed spectrum.
+    /// Sum paired bin values in the measured EEG bands.
     ///
-    /// The primary bands are half-open so a bin on a shared edge (4, 8, 13 or
-    /// 30 Hz) belongs to the upper band only; gamma includes 100 Hz and SMR both
-    /// of its edges.
+    /// Delta/theta/alpha/beta are half-open at 4, 8, 13, 30 Hz. Gamma includes 30 and
+    /// 100 Hz; SMR includes 12 and 15 Hz and overlaps alpha/beta. Pairs stop at the
+    /// shorter slice with no validation or bin-width factor. No artifact rejection
+    /// or Nyquist extrapolation is performed.
     pub fn band_powers_from_spectrum(&self, freqs: &[f64], power: &[f64]) -> BandPower {
         BandPower {
             delta: half_open_power(freqs, power, 0.5, 4.0),
@@ -222,26 +284,31 @@ impl EEGProcessor {
         }
     }
 
-    /// Find the peak frequency in the full EEG range (0.5-100 Hz).
+    /// Find the greatest bin in inclusive 0.5–100 Hz, including zero-power bins.
+    ///
+    /// Uses the first configured window and FFTProcessor's last-tie convention.
+    /// None means no bin in range, not necessarily silence; short input panics.
     pub fn peak_frequency(&self, signal: &[f64]) -> Option<f64> {
         let (freqs, power) = self.fft.power_spectrum(signal);
         self.fft.peak_frequency(&freqs, &power, 0.5, 100.0)
     }
 
-    /// Find peak frequency within a specific band.
+    /// Find a peak using both inclusive nominal endpoints from freq_range.
+    ///
+    /// The peak-search boundaries differ from half-open measured power bands.
+    /// Uses the first window; short input panics and no eligible bin returns None.
     pub fn peak_in_band(&self, signal: &[f64], band: BrainwaveBand) -> Option<f64> {
         let (lo, hi) = band.freq_range();
         let (freqs, power) = self.fft.power_spectrum(signal);
         self.fft.peak_frequency(&freqs, &power, lo, hi)
     }
 
-    /// Spectral entropy — Shannon entropy of normalised power spectrum.
+    /// Shannon entropy in bits of all nonnegative FFT bin-power shares.
     ///
-    /// Low values indicate ordered (entrained) brain states; high values
-    /// indicate complex (conscious, task-active) states. Used in BIS
-    /// anaesthesia monitors and rarely in consumer entrainment.
-    ///
-    /// Returns value in [0, log₂(N)] where N = number of frequency bins.
+    /// Zero/nonpositive total returns 0; shares above 1e-30 contribute. For finite
+    /// nonnegative power, range is 0..log2(window_size/2+1). First-window/short-input
+    /// rules are those of power_spectrum. This is a descriptive statistic,
+    /// not a consciousness, anaesthesia-depth or entrainment measurement.
     pub fn spectral_entropy(&self, signal: &[f64]) -> f64 {
         let (_, power) = self.fft.power_spectrum(signal);
         let total: f64 = power.iter().sum();
@@ -258,11 +325,12 @@ impl EEGProcessor {
         entropy / std::f64::consts::LN_2 // convert nats to bits
     }
 
-    /// 1/f spectral slope — power-law exponent of EEG spectrum.
+    /// Least-squares slope of log(power) versus log(Hz) over inclusive 1–40 Hz.
     ///
-    /// Healthy brain: slope ≈ −1 (pink noise). Entrainment should shift
-    /// toward more ordered spectra. Computed via log-log regression of
-    /// power spectrum in 1–40 Hz range.
+    /// Only powers above 1e-30 contribute. Fewer than three bins or a regression
+    /// denominator below 1e-30 returns the sentinel −1, not a measured healthy
+    /// baseline. Uses the first FFT window and panics on short input; it does not
+    /// separate periodic peaks or validate a physiological interpretation.
     pub fn spectral_slope(&self, signal: &[f64]) -> f64 {
         let (freqs, power) = self.fft.power_spectrum(signal);
         let mut log_f = Vec::new();
@@ -289,13 +357,21 @@ impl EEGProcessor {
     }
 }
 
-/// Permutation entropy (Bandt & Pompe 2002): ordinal pattern complexity.
+/// Ordinal-pattern Shannon entropy divided by ln(order!).
 ///
-/// More robust than spectral entropy to noise and amplitude changes.
-/// Used in epilepsy detection; rare in consumer entrainment.
+/// Order is clamped to 2..8; delay is in samples and zero is accepted.
+/// Too few samples for one embedded pattern returns 0. Strict greater-than
+/// swaps determine tied-value order; no random tie-breaking is added.
+/// Callers supply finite values and delay arithmetic that fits usize.
+/// This is no seizure or consciousness classifier.
 ///
-/// `order`: embedding dimension (typically 3–5). `delay`: time lag.
-/// Returns normalised entropy in [0, 1].
+/// ```
+/// use fluctara_signal::permutation_entropy;
+/// let increasing: Vec<_> = (0..20).map(|x| x as f64).collect();
+/// assert_eq!(permutation_entropy(&increasing, 3, 1), 0.0);
+/// assert_eq!(permutation_entropy(&[1.0, 2.0], 3, 1), 0.0);
+/// assert_eq!(permutation_entropy(&increasing, 3, 0), 0.0);
+/// ```
 pub fn permutation_entropy(signal: &[f64], order: usize, delay: usize) -> f64 {
     let order = order.clamp(2, 8); // typical range
     if signal.len() < (order - 1) * delay + 1 {
@@ -362,23 +438,28 @@ pub fn permutation_entropy(signal: &[f64], order: usize, delay: usize) -> f64 {
     }
 }
 
-/// Artifact type classification for EEG segments.
+/// Outcome of a fixed single-window heuristic; labels are not validated diagnoses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArtifactType {
+    /// No heuristic threshold triggered; not a sensor-quality certificate.
     Clean,
+    /// Amplitude-only or low-frequency/high-amplitude heuristic triggered.
     Blink,
+    /// High-frequency/moderate-amplitude heuristic triggered.
     Muscle,
+    /// Adjacent-sample slope exceeded 500 uV/s.
     Movement,
 }
 
-/// Classify artifact type from an EEG signal window.
+/// Classify microvolt samples with a positive finite sample rate in Hz.
 ///
-/// Priority: Movement > Blink > Muscle > Clean (checked in this order).
-///
-/// - Movement: rapid change (>500 µV/s rate of change)
-/// - Blink: high amplitude (>100 µV p-p) + low-frequency dominant (>60% <4 Hz)
-/// - Muscle: moderate amplitude (>50 µV p-p) + high-frequency dominant (>40% >30 Hz)
-/// - Clean: none of the above
+/// Empty input is Clean. Movement (adjacent difference*rate>500 uV/s) has
+/// priority. Otherwise a length below 32 or not a power of two uses only
+/// peak-to-peak>150 uV for Blink; it is not zero-padded into a spectral test.
+/// For radix-2 lengths ≥ 32: Blink needs p-p>100 uV and >60% bin power in
+/// inclusive 0.5–4 Hz; Muscle needs p-p>50 uV and >40% in inclusive 30–100 Hz.
+/// Total FFT bin power below 1e-30 is Clean. No finite/unit/rate validation or
+/// clinical qualification is performed; Clean means no rule fired.
 pub fn classify_artifact(signal: &[f64], sample_rate: f64) -> ArtifactType {
     if signal.is_empty() {
         return ArtifactType::Clean;

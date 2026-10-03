@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Documentation (2026-10-03 — Native signal contracts)
+
+- Document and enforce the complete native signal API with compiling examples
+  for spectra, persistent filters, EEG bands, HRV, associations, voice and EDF.
+- Align both manuals with actual units, boundary handling and heuristic/model
+  assumptions; preserve numerical routines, Python exports and benchmark workloads.
+
 ### Documentation (2026-10-03 — Native SSGF contracts)
 
 - Document and enforce the complete native SSGF API, including caller shapes,

@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Voice Analysis
 
-//! Voice biomarker analysis: pitch detection, jitter, shimmer, HNR.
+//! Single-frame voice descriptors: YIN pitch, jitter, shimmer and HNR-like autocorrelation.
 
 /// YIN absolute threshold on the cumulative-mean-normalised difference
 /// (de Cheveigné & Kawahara 2002, §III.D): the first dip below this is taken as
@@ -17,21 +17,27 @@ const YIN_THRESHOLD: f64 = 0.15;
 /// pitch — the frame is treated as unvoiced (contract: `None`).
 const YIN_UNVOICED_CUTOFF: f64 = 0.5;
 
-/// Fundamental-frequency estimation by the YIN algorithm (de Cheveigné &
-/// Kawahara 2002). Returns the pitch in Hz, or `None` for an unvoiced frame.
+/// Estimate one-frame fundamental frequency in Hz with YIN.
 ///
-/// Steps: the squared **difference function** `d(τ)=Σ(x[i]−x[i+τ])²`, its
-/// **cumulative mean normalised** form `d'(τ)=d(τ)·τ / Σ_{j≤τ} d(j)` (which
-/// starts at 1 and removes the high-frequency / zero-lag bias that makes plain
-/// autocorrelation pick harmonics), an **absolute-threshold** search for the
-/// first dip below `YIN_THRESHOLD` refined to its local minimum, and
-/// **parabolic interpolation** at that minimum for sub-sample period precision.
-/// This replaces the earlier integer-lag normalised-autocorrelation peak-pick,
-/// which had no sub-sample refinement and was prone to octave errors.
+/// For finite samples, positive finite rate and ordered positive Hz bounds,
+/// uses a fixed difference-function window, cumulative mean normalisation,
+/// first local dip below 0.15 and parabolic refinement. If no dip qualifies,
+/// uses the best candidate only when its value≤0.5; otherwise returns None.
 ///
-/// pYIN's probabilistic multi-candidate + HMM smoothing is a multi-frame
-/// extension beyond this single-frame estimator's contract and is not applied
-/// here.
+/// Also returns None for <2 samples, min_hz≤0, max_hz≤min_hz, a lag interval
+/// that does not fit the frame or a difference window<2 samples. No general
+/// finite/rate validation occurs, and refined pitch is not clamped to the
+/// requested bounds. This is single-frame YIN, without pYIN/HMM smoothing.
+///
+/// ```
+/// use fluctara_signal::voice_analysis::detect_pitch;
+/// let samples: Vec<_> = (0..2000)
+///     .map(|i| (std::f64::consts::TAU * 220.0 * i as f64 / 8000.0).sin())
+///     .collect();
+/// let hz = detect_pitch(&samples, 8000.0, 80.0, 500.0).unwrap();
+/// assert!((hz - 220.0).abs() < 1.0);
+/// assert!(detect_pitch(&vec![0.0; 2000], 8000.0, 80.0, 500.0).is_none());
+/// ```
 pub fn detect_pitch(samples: &[f64], sample_rate: f64, min_hz: f64, max_hz: f64) -> Option<f64> {
     let n = samples.len();
     if n < 2 || min_hz <= 0.0 || max_hz <= min_hz {
@@ -126,8 +132,11 @@ fn parabolic_minimum(y: &[f64], tau: usize) -> f64 {
     tau as f64 + 0.5 * (s0 - s2) / denom
 }
 
-/// Jitter (pitch perturbation): mean absolute difference between consecutive periods.
-/// Input: sequence of period durations in seconds. Returns relative jitter (0-1).
+/// Mean adjacent absolute period difference divided by mean period.
+///
+/// Periods are seconds (any consistent positive scale cancels).
+/// Fewer than two values or mean<1e-15 returns 0. The ratio is not clamped
+/// to 0–1; callers supply finite positive periods and interpret missing cycles.
 pub fn jitter(periods: &[f64]) -> f64 {
     if periods.len() < 2 {
         return 0.0;
@@ -140,8 +149,10 @@ pub fn jitter(periods: &[f64]) -> f64 {
     abs_diffs / ((periods.len() - 1) as f64 * mean_period)
 }
 
-/// Shimmer (amplitude perturbation): mean absolute difference between consecutive peak amplitudes.
-/// Input: sequence of peak amplitudes. Returns relative shimmer (0-1).
+/// Mean adjacent absolute peak-amplitude difference divided by mean amplitude.
+///
+/// Supply finite positive cycle peaks in consistent units. Fewer than two
+/// values or mean<1e-15 returns 0. The dimensionless ratio is not clamped to 0–1.
 pub fn shimmer(amplitudes: &[f64]) -> f64 {
     if amplitudes.len() < 2 {
         return 0.0;
@@ -154,8 +165,13 @@ pub fn shimmer(amplitudes: &[f64]) -> f64 {
     abs_diffs / ((amplitudes.len() - 1) as f64 * mean_amp)
 }
 
-/// Harmonics-to-Noise Ratio (HNR) in dB.
-/// Estimates harmonic energy vs noise energy from autocorrelation peak.
+/// Autocorrelation-based HNR-like feature in dB using pitch search 75–500 Hz.
+///
+/// Returns 0 for no pitch, unusable lag or zero-lag energy<1e-15.
+/// Uses the truncated inferred period, clamps correlation/energy to±0.999,
+/// then reports `10*log10(abs(r/(1-r)))`. It is uncalibrated, can be negative
+/// or −infinity, and zero is not a guaranteed measured signal/noise ratio.
+/// No mean subtraction or clinical inference is performed.
 pub fn hnr(samples: &[f64], sample_rate: f64) -> f64 {
     let pitch = detect_pitch(samples, sample_rate, 75.0, 500.0);
     let lag = match pitch {
@@ -186,14 +202,38 @@ pub fn hnr(samples: &[f64], sample_rate: f64) -> f64 {
     10.0 * (ratio_clamped / (1.0 - ratio_clamped)).abs().log10()
 }
 
-/// Full voice biomarker analysis from raw audio samples.
+/// Descriptive one-frame voice features, without disease or identity inference.
+///
+/// Pitch/HNR use YIN 75–500 Hz; jitter/shimmer use positive-going zero crossings,
+/// not individually qualified vocal-fold periods.
 pub struct VoiceBiomarkers {
+    /// YIN frequency in Hz, or None for rejected/unvoiced/insufficient frames.
     pub pitch_hz: Option<f64>,
+    /// Unclamped ratio of zero-crossing period differences to mean period.
     pub jitter_relative: f64,
+    /// Unclamped ratio of between-crossing peak differences to mean peak.
     pub shimmer_relative: f64,
+    /// HNR-like autocorrelation feature in dB, with zero/unvoiced and nonfinite boundaries from hnr.
     pub hnr_db: f64,
 }
 
+/// Compute pitch/HNR and positive-going-crossing period/peak summaries.
+///
+/// Rate is Hz; caller supplies finite samples and a positive finite rate.
+/// Incomplete edge cycles are omitted. Too few periods/peaks returns zero
+/// jitter/shimmer, and absent pitch retains None. There is no amplitude
+/// normalisation, multi-frame tracking or health calibration.
+///
+/// ```
+/// use fluctara_signal::voice_analysis::analyze_voice;
+/// let samples: Vec<_> = (0..3200)
+///     .map(|i| (std::f64::consts::TAU * 150.0 * i as f64 / 16000.0).sin())
+///     .collect();
+/// let features = analyze_voice(&samples, 16000.0);
+/// assert!((features.pitch_hz.unwrap() - 150.0).abs() < 2.0);
+/// assert!(features.jitter_relative < 0.02);
+/// assert!(features.hnr_db > 10.0);
+/// ```
 pub fn analyze_voice(samples: &[f64], sample_rate: f64) -> VoiceBiomarkers {
     let pitch_hz = detect_pitch(samples, sample_rate, 75.0, 500.0);
     let hnr_db = hnr(samples, sample_rate);

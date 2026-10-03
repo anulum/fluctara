@@ -8,8 +8,15 @@
 
 //! Cross-correlation and time-lagged analysis for biometric signal comparison.
 
-/// Pearson correlation coefficient between two equal-length signals.
-/// Returns NaN if either signal has zero variance.
+/// Pearson coefficient for equal-length finite signals.
+///
+/// Fewer than two samples or denominator below `1e-15` returns zero,
+/// including constant inputs. Unlike coherence::pearson_correlation, this
+/// function asserts equal lengths and does not clamp the result.
+///
+/// # Panics
+///
+/// Panics if the input lengths differ.
 pub fn pearson(x: &[f64], y: &[f64]) -> f64 {
     assert_eq!(x.len(), y.len(), "signals must have equal length");
     let n = x.len() as f64;
@@ -37,8 +44,13 @@ pub fn pearson(x: &[f64], y: &[f64]) -> f64 {
     cov / denom
 }
 
-/// Cross-correlation at a specific lag (in samples).
-/// Positive lag means y is shifted forward relative to x.
+/// Mean raw product `x[i] * y[i+lag]` over valid common-prefix pairs.
+///
+/// Lag is in samples; a positive lag pairs x with later y. There is no
+/// demeaning, variance normalisation or significance test: result units are
+/// the product of input units. Empty overlap returns zero; tails past the
+/// shorter input are ignored. Keep lengths/index-plus-lag in signed 32-bit range
+/// to avoid integer overflow/cast behaviour.
 pub fn cross_correlation_at_lag(x: &[f64], y: &[f64], lag: i32) -> f64 {
     let n = x.len().min(y.len());
     if n == 0 {
@@ -60,8 +72,21 @@ pub fn cross_correlation_at_lag(x: &[f64], y: &[f64], lag: i32) -> f64 {
     sum / count as f64
 }
 
-/// Find the lag (in samples) that maximizes cross-correlation.
-/// Searches from -max_lag to +max_lag.
+/// Return the lag with greatest signed raw-product score over ±max_lag.
+///
+/// Equal scores keep the earliest (most negative) searched lag; empty data
+/// therefore selects `-max_lag` with score zero. This does not maximise
+/// absolute Pearson correlation. Caller must keep max_lag and index arithmetic
+/// in signed 32-bit range and use finite values.
+///
+/// ```
+/// use fluctara_signal::correlation::{find_best_lag, cross_correlation_at_lag};
+/// let a = [0.0, 0.0, 1.0, 0.0, 0.0, 0.0];
+/// let b = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+/// let (lag, score) = find_best_lag(&a, &b, 2);
+/// assert_eq!(lag, 1);
+/// assert_eq!(score, cross_correlation_at_lag(&a, &b, 1));
+/// ```
 pub fn find_best_lag(x: &[f64], y: &[f64], max_lag: usize) -> (i32, f64) {
     let mut best_lag = 0i32;
     let mut best_corr = f64::NEG_INFINITY;
@@ -76,7 +101,11 @@ pub fn find_best_lag(x: &[f64], y: &[f64], max_lag: usize) -> (i32, f64) {
     (best_lag, best_corr)
 }
 
-/// Compute cross-correlation for a range of lags. Returns Vec<(lag, correlation)>.
+/// Return ascending lags from −max_lag to +max_lag with raw-product scores.
+///
+/// Uses `cross_correlation_at_lag`, including empty-overlap and integer-range
+/// preconditions. For max_lag in signed 32-bit range, result length is `2*max_lag+1`;
+/// large searches allocate and compute proportionally to the requested range.
 pub fn cross_correlation_series(x: &[f64], y: &[f64], max_lag: usize) -> Vec<(i32, f64)> {
     (-(max_lag as i32)..=(max_lag as i32))
         .map(|lag| (lag, cross_correlation_at_lag(x, y, lag)))

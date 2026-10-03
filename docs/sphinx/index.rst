@@ -74,6 +74,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    architecture/audio-contracts
    architecture/entrainment-contracts
    architecture/ssgf-contracts
+   architecture/signal-contracts
    architecture/python-packages
    architecture/database
    architecture/middleware

@@ -6,23 +6,39 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Edf
 
-//! EDF+ (European Data Format) binary writer for neurophysiology recordings.
+//! EDF-style byte serialization with caller-owned metadata, shape and interoperability checks.
 
-/// EDF signal channel definition.
+/// Caller-supplied channel metadata for the EDF-style byte writer.
+///
+/// Ranges and declared record sizes are mutable and unvalidated. Strings are
+/// truncated/padded by byte width, so callers should supply representable ASCII.
 #[derive(Clone, Debug)]
 pub struct EDFSignal {
+    /// Channel label, written into 16 header bytes.
     pub label: String,
+    /// Transducer description, written into 80 header bytes.
     pub transducer: String,
+    /// Physical unit label (eight bytes), default uV; no unit conversion.
     pub dimension: String,
+    /// Lower physical scaling endpoint in the declared units.
     pub physical_min: f64,
+    /// Upper physical scaling endpoint in the declared units.
     pub physical_max: f64,
+    /// Lower inclusive digital endpoint; must not exceed digital_max.
     pub digital_min: i16,
+    /// Upper inclusive digital endpoint used for scaling and clipping.
     pub digital_max: i16,
+    /// Reported prefilter description (80 bytes); no filtering is performed.
     pub prefilter: String,
+    /// Declared samples per one-second record, written into eight bytes; not enforced.
     pub samples_per_record: usize,
 }
 
 impl EDFSignal {
+    /// Create metadata with uV units and physical range −3200 to +3200.
+    ///
+    /// Digital range is the full i16 range; transducer/prefilter start empty.
+    /// The declared sample count is stored without validation.
     pub fn new(label: &str, samples_per_record: usize) -> Self {
         Self {
             label: label.to_string(),
@@ -69,8 +85,37 @@ fn edf_int(val: i64, width: usize) -> Vec<u8> {
     edf_str(&val.to_string(), width)
 }
 
-/// Write an EDF+ file to a byte buffer.
-/// `data_records`: each record is a `Vec` of channel data (one `Vec<f64>` per signal).
+/// Serialise an EDF-style header and signed little-endian i16 sample bytes.
+///
+/// Layout is `data_records[record][channel][sample]`. Header duration is fixed
+/// to one second and reserved text to EDF+C, but no annotations channel is added:
+/// this alone does not certify EDF+ interoperability. Caller supplies ASCII
+/// patient/recording IDs, `dd.mm.yy` date and `hh.mm.ss` time; formats are unchecked.
+///
+/// Header size is `256 + 256*signals.len()`. Each record's channels are zipped
+/// with signals: extras are ignored and missing channels are omitted. Actual
+/// sample lengths are written without checking samples_per_record, so callers
+/// must enforce dimensions themselves. Numeric header fields are decimal with
+/// six fractional digits, then byte-truncated/padded to field width.
+///
+/// Samples map linearly to digital endpoints, round, clip and cast to i16.
+/// Near-zero physical range uses gain one. Nonfinite data and invalid ranges
+/// are caller errors, not returned diagnostics. No file I/O occurs.
+///
+/// # Panics
+///
+/// Reversed digital bounds panic in the sample clamp. Extreme sizes may overflow
+/// allocation/header arithmetic; no admission limits are imposed here.
+///
+/// ```
+/// use fluctara_signal::edf::{EDFSignal, write_edf};
+/// let channel = EDFSignal::new("EEG Fp1", 4);
+/// let records = vec![vec![vec![-3200.0, 0.0, 3200.0, 4000.0]]];
+/// let bytes = write_edf(&[channel], &records, "P", "R", "01.01.26", "12.00.00");
+/// assert_eq!(bytes.len(), 512 + 8);
+/// assert_eq!(i16::from_le_bytes([bytes[512], bytes[513]]), i16::MIN);
+/// assert_eq!(i16::from_le_bytes([bytes[518], bytes[519]]), i16::MAX);
+/// ```
 pub fn write_edf(
     signals: &[EDFSignal],
     data_records: &[Vec<Vec<f64>>],

@@ -13,17 +13,36 @@
 
 use std::f64::consts::PI;
 
+/// Response of one Audio EQ Cookbook second-order section.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum FilterType {
+    /// Pass lower frequencies with unity DC gain.
     Lowpass,
+    /// Pass higher frequencies with unity Nyquist gain.
     Highpass,
+    /// Constant-peak-gain band-pass centred on the design frequency.
     Bandpass,
+    /// Reject the design frequency with a notch response.
     Notch,
 }
 
-/// Second-order IIR (biquad) filter.
+/// Second-order IIR filter in transposed direct form II.
 ///
-/// Transfer function: H(z) = (b0 + b1*z^-1 + b2*z^-2) / (1 + a1*z^-1 + a2*z^-2)
+/// Coefficients are divided by `a0` and two delay states persist between calls.
+/// The transfer function is `(b0+b1*z⁻¹+b2*z⁻²)/(1+a1*z⁻¹+a2*z⁻²)`.
+///
+/// ```
+/// use fluctara_signal::{BiquadFilter, FilterType};
+/// let mut split = BiquadFilter::new(FilterType::Lowpass, 256.0, 10.0, 0.707);
+/// let mut whole = split.clone();
+/// let input = [1.0, 0.0, 0.0, 0.0];
+/// let expected = whole.filter(&input);
+/// let mut actual = split.filter(&input[..2]);
+/// actual.extend(split.filter(&input[2..]));
+/// assert_eq!(actual, expected);
+/// split.reset();
+/// assert_eq!(split.filter(&input), expected);
+/// ```
 #[derive(Debug, Clone)]
 pub struct BiquadFilter {
     b0: f64,
@@ -37,11 +56,12 @@ pub struct BiquadFilter {
 }
 
 impl BiquadFilter {
-    /// Design a biquad filter.
-    /// - `filter_type`: lowpass, highpass, bandpass, or notch
-    /// - `sample_rate`: sample rate in Hz
-    /// - `freq`: center/cutoff frequency in Hz
-    /// - `q`: quality factor (higher = narrower bandwidth)
+    /// Design a section with zero initial delay state.
+    ///
+    /// Rate and cutoff/centre `freq` are Hz; `q` is dimensionless.
+    /// Callers supply positive finite rate/Q and `0 < freq < sample_rate/2`.
+    /// No validation or clipping occurs; invalid parameters can create nonfinite
+    /// coefficients or an unsuitable/unstable response.
     pub fn new(filter_type: FilterType, sample_rate: f64, freq: f64, q: f64) -> Self {
         let w0 = 2.0 * PI * freq / sample_rate;
         let cos_w0 = w0.cos();
@@ -87,7 +107,7 @@ impl BiquadFilter {
         }
     }
 
-    /// Process a single sample. Returns filtered output.
+    /// Filter one sample and advance both delay states; output retains input units.
     pub fn process_sample(&mut self, input: f64) -> f64 {
         let output = self.b0 * input + self.z1;
         self.z1 = self.b1 * input - self.a1 * output + self.z2;
@@ -95,19 +115,19 @@ impl BiquadFilter {
         output
     }
 
-    /// Process an entire buffer in-place.
+    /// Replace samples in order, retaining filter state across buffers; empty input is a no-op.
     pub fn process_buffer(&mut self, buffer: &mut [f64]) {
         for sample in buffer.iter_mut() {
             *sample = self.process_sample(*sample);
         }
     }
 
-    /// Process a buffer, returning a new filtered vector.
+    /// Allocate equal-length filtered output and advance existing state; input is unchanged.
     pub fn filter(&mut self, input: &[f64]) -> Vec<f64> {
         input.iter().map(|&s| self.process_sample(s)).collect()
     }
 
-    /// Reset filter state to zero.
+    /// Clear both delay states without redesigning coefficients.
     pub fn reset(&mut self) {
         self.z1 = 0.0;
         self.z2 = 0.0;
@@ -117,15 +137,12 @@ impl BiquadFilter {
 /// Butterworth Q for a maximally-flat second-order section (1/√2).
 const BUTTERWORTH_Q: f64 = std::f64::consts::FRAC_1_SQRT_2;
 
-/// Butterworth band-pass built from a high-pass then a low-pass biquad.
+/// Cascade of a second-order high-pass then second-order low-pass.
 ///
-/// A band-pass with independently specified edges is realised as a cascade of
-/// a Butterworth high-pass at `low_hz` and a Butterworth low-pass at `high_hz`
-/// (each a second-order section at `Q = 1/√2`, so the −3 dB points sit at the
-/// two edges). Used for the HRV high-frequency band (0.15–0.40 Hz, Task Force
-/// 1996) in place of a moving-average difference. Prefer [`Self::filtfilt`] for
-/// offline amplitude estimates — it is zero-phase, so the filtered envelope is
-/// not smeared in time and the standard deviation is an unbiased band amplitude.
+/// Both sections use `Q=1/√2`. The combined response is the product of the
+/// sections, so its two edges are not guaranteed exact −3 dB points.
+/// Forward/backward processing squares the amplitude response; it is not an
+/// unbiased amplitude estimator or a full Gustafsson initial-state solver.
 #[derive(Debug, Clone)]
 pub struct ButterworthBandpass {
     highpass: BiquadFilter,
@@ -133,10 +150,11 @@ pub struct ButterworthBandpass {
 }
 
 impl ButterworthBandpass {
-    /// Design a band-pass for `[low_hz, high_hz]` at `sample_rate` (Hz).
+    /// Create zero-state sections from Hz-valued rate and edges.
     ///
-    /// `high_hz` is clamped just below the Nyquist frequency so the low-pass
-    /// section stays well-defined.
+    /// The upper edge is limited to `0.999 * sample_rate/2`. Positive finite
+    /// rate and `0 < low_hz < min(high_hz, 0.999*sample_rate/2)` are caller
+    /// preconditions; no ordering or finite checks are performed.
     pub fn new(sample_rate: f64, low_hz: f64, high_hz: f64) -> Self {
         let nyquist = sample_rate / 2.0;
         let high = high_hz.min(nyquist * 0.999);
@@ -152,17 +170,34 @@ impl ButterworthBandpass {
         self.lowpass.reset();
     }
 
-    /// One forward pass through the cascade (has the usual IIR phase lag).
+    /// Allocate one forward cascade pass, retaining both section states.
+    ///
+    /// Input units and length are preserved; the IIR response has phase lag.
     pub fn filter(&mut self, input: &[f64]) -> Vec<f64> {
         let hp = self.highpass.filter(input);
         self.lowpass.filter(&hp)
     }
 
-    /// Zero-phase forward–backward filtering (Gustafsson-style, reflection
-    /// padded). Doubles the effective order and cancels phase, so a band
-    /// amplitude read off the result (e.g. its standard deviation) is not
-    /// time-smeared. Signals shorter than the pad fall back to a single
-    /// forward pass.
+    /// Apply forward/backward filtering with reflected endpoint padding.
+    ///
+    /// For length at least two, pad by min(6, N-1), reset before each pass,
+    /// reverse between passes, and return the original-length centre slice.
+    /// This cancels steady-state phase but squares the amplitude response;
+    /// finite-window edge transients remain. State after return is that of the
+    /// reversed padded pass, not a continuation of the input's forward pass.
+    /// Empty or one-sample inputs use a forward pass without resetting.
+    ///
+    /// ```
+    /// use fluctara_signal::ButterworthBandpass;
+    /// let mut filter = ButterworthBandpass::new(4.0, 0.15, 0.40);
+    /// let signal: Vec<_> = (0..256)
+    ///     .map(|i| (std::f64::consts::TAU * 0.25 * i as f64 / 4.0).sin())
+    ///     .collect();
+    /// let once = filter.filtfilt(&signal);
+    /// let twice = filter.filtfilt(&signal);
+    /// assert_eq!(once.len(), signal.len());
+    /// assert_eq!(once, twice); // Each multi-sample call resets before both passes.
+    /// ```
     pub fn filtfilt(&mut self, input: &[f64]) -> Vec<f64> {
         let n = input.len();
         // Reflection pad on each end to absorb the start-up transient.

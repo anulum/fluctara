@@ -6,12 +6,15 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Coherence
 
-//! Coherence metrics: Pearson correlation, spectral coherence, multi-modal HRV↔EEG index.
+//! Descriptive Pearson, power-bin and phase associations of caller-aligned series.
 //!
 //! Ported from CCW's biometric_processor.py calculate_coherence_index.
 
-/// Pearson correlation coefficient between two signals.
-/// Returns 0.0 if either signal has zero variance.
+/// Pearson coefficient over the common prefix of two signals.
+///
+/// Fewer than two pairs or a denominator below `1e-15` returns zero.
+/// Finite nondegenerate output is clamped to `[-1, 1]`. No resampling,
+/// time alignment or finite-input validation occurs; tails are ignored.
 pub fn pearson_correlation(x: &[f64], y: &[f64]) -> f64 {
     let n = x.len().min(y.len());
     if n < 2 {
@@ -40,7 +43,11 @@ pub fn pearson_correlation(x: &[f64], y: &[f64]) -> f64 {
     (cov / denom).clamp(-1.0, 1.0)
 }
 
-/// Z-score normalize a signal in-place. Returns false if variance is zero.
+/// Centre and divide by the sample standard deviation (denominator `N-1`).
+///
+/// Fewer than two values or standard deviation below `1e-15` returns false
+/// without mutation. Otherwise mutate all samples and return true. This does
+/// not validate finiteness: nonfinite data can still return true.
 pub fn zscore_normalize(signal: &mut [f64]) -> bool {
     let n = signal.len();
     if n < 2 {
@@ -58,13 +65,28 @@ pub fn zscore_normalize(signal: &mut [f64]) -> bool {
     true
 }
 
+/// Stateless descriptive associations for aligned input series.
+///
+/// These are not magnitude-squared cross-spectral coherence or causal tests.
+///
+/// ```
+/// use fluctara_signal::{CoherenceAnalyzer, phase_locking_value};
+/// let a = [0.0, 1.0, 0.0, -1.0, 0.0, 1.0, 0.0, -1.0];
+/// assert!((CoherenceAnalyzer::coherence_index(&a, &a) - 1.0).abs() < 1e-12);
+/// let phases = [0.0, 0.5, 1.0];
+/// let shifted = phases.map(|x| x + 0.7);
+/// assert!((phase_locking_value(&phases, &shifted) - 1.0).abs() < 1e-12);
+/// ```
 pub struct CoherenceAnalyzer;
 
 impl CoherenceAnalyzer {
-    /// Multi-modal coherence index (0-1).
-    /// 70% temporal correlation + 30% spectral FFT correlation.
+    /// Combine 70% absolute temporal Pearson and 30% absolute power-bin Pearson.
     ///
-    /// From biometric_processor.py: calculate_coherence_index(hrv, eeg)
+    /// Use the common prefix, sample z-scores, symmetric Hann windows and
+    /// zero-padding to the next radix-2 size. Fewer than four paired samples
+    /// or failed z-score normalisation returns zero. The finite result is
+    /// clamped to `[0,1]`. Caller supplies aligned, finite series: this function
+    /// has no sample rate, lag correction, surrogate null or significance test.
     pub fn coherence_index(hrv_signal: &[f64], eeg_signal: &[f64]) -> f64 {
         let n = hrv_signal.len().min(eeg_signal.len());
         if n < 4 {
@@ -125,31 +147,22 @@ impl CoherenceAnalyzer {
         pearson_correlation(&pa, &pb).abs()
     }
 
-    /// Empirical integrated information Φ_E of the channel set, in `[0, 1)`.
+    /// Delegate to `crate::integrated_information::integrated_information`.
     ///
-    /// Barrett & Seth (2011) integrated information for stationary Gaussian
-    /// time series: the lag-1 predictive information lost at the
-    /// minimum-information bipartition, mapped through `1 − exp(−Φ)`. This
-    /// replaced the former `correlation × log-variance` heuristic, which
-    /// scored two correlated-but-uncoupled signals as "integrated"; the real
-    /// measure separates prediction from integration (two independent AR
-    /// processes score ≈ 0, a shared latent driver scores positive). See
-    /// [`mod@crate::integrated_information`] for the definition and honesty
-    /// boundary (linear-Gaussian model, not the intractable exact IIT Φ).
+    /// Returns the saturating lag-one Gaussian information estimate. Common-prefix,
+    /// minimum-sample, ridge and partition-search rules are those of the estimator.
+    /// A positive score does not establish consciousness or causal integration.
     pub fn phi_approximation(channels: &[Vec<f64>]) -> f64 {
         crate::integrated_information::integrated_information(channels)
     }
 }
 
-/// Phase-locking value (PLV) — measures how consistently EEG phase
-/// locks to stimulus phase. Range 0–1. PLV=1 means perfect sync.
+/// Magnitude of the circular mean of paired phase differences in radians.
 ///
-/// PLV is an association measure used in EEG/MEG research. A high value alone
-/// does not establish stimulus delivery, entrainment, direction of effect, or
-/// causation; those interpretations require synchronized controls and a
-/// qualified acquisition chain.
-///
-/// Input: instantaneous phase arrays (radians) of EEG and stimulus.
+/// Uses the common prefix; no pairs returns zero. For finite inputs the
+/// mathematical range is `[0,1]`, with no explicit floating-point clamp.
+/// Constant phase offset yields one. Clock alignment, phase extraction and
+/// stimulus delivery are caller-owned. PLV alone is no causal entrainment test.
 pub fn phase_locking_value(eeg_phase: &[f64], stimulus_phase: &[f64]) -> f64 {
     let n = eeg_phase.len().min(stimulus_phase.len());
     if n == 0 {
@@ -168,13 +181,13 @@ pub fn phase_locking_value(eeg_phase: &[f64], stimulus_phase: &[f64]) -> f64 {
     ((sum_cos / nf).powi(2) + (sum_sin / nf).powi(2)).sqrt()
 }
 
-/// Heart-brain coherence — coupling strength between HRV and EEG alpha.
+/// Maximum absolute Pearson association at concurrent and 1–3 sample lags.
 ///
-/// Measures how strongly heart rate variability modulates cortical
-/// alpha power. Park et al. (2014) showed HRV gates EEG alpha.
-/// Unprecedented in consumer entrainment — only measured in research labs.
-///
-/// Returns coherence in [0, 1]. Higher = stronger autonomic-cortical coupling.
+/// Uses the common prefix; fewer than ten paired values returns zero.
+/// Positive lag pairs earlier RR entries with later alpha-power entries.
+/// Finite output is clamped to `[0,1]`. Units cancel under Pearson; inputs must
+/// already share a meaningful time axis. No resampling, significance correction,
+/// physiological calibration or causal direction is established.
 pub fn heart_brain_coherence(rr_intervals: &[f64], eeg_alpha_power: &[f64]) -> f64 {
     let n = rr_intervals.len().min(eeg_alpha_power.len());
     if n < 10 {

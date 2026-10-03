@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Native signal contracts
+-->
+
 # Discovery API
 
 Cross-domain intelligence endpoints — cross-domain correlation analysis, session readiness, dose-response modelling, washout tracking, reproducibility, HRV-derived autonomic-state estimation.
@@ -164,5 +174,7 @@ Wave 2+3 Rust functions exposed to Python via `fluctara_engine`:
 
 Extended methods on `RustEEGProcessor`:
 
-- `spectral_entropy(signal) -> float` — consciousness complexity
+- `spectral_entropy(signal) -> float` — FFT power-distribution entropy in bits
 - `spectral_slope(signal) -> float` — 1/f power-law exponent
+
+Native signal units, short-input behaviour and heuristic limitations are specified in [Native signal contracts](../architecture/signal-contracts.md). Welch returns input-unit squared per Hz; PLV and heart-brain association require caller-owned alignment and do not establish entrainment or causation.

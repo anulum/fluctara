@@ -59,7 +59,7 @@
 //!   too few samples to estimate the covariance ⇒ 0.
 //!
 //! The public [`integrated_information`] maps the raw nats through
-//! `1 − exp(−Φ)` into `[0, 1)` for the 0–1 gate contract;
+//! `1 − exp(−Φ)` into the mathematical range `[0, 1)` (rounding may reach 1);
 //! [`integrated_information_nats`] returns the raw quantity for analysis.
 
 /// Exact MIP search up to this many channels; above it, singleton-vs-rest.
@@ -69,10 +69,25 @@ const MAX_EXACT_CHANNELS: usize = 12;
 /// definite so the Cholesky factorisation and every Schur complement succeed.
 const RIDGE: f64 = 1e-8;
 
-/// Empirical integrated information Φ_E in nats (raw, ≥ 0).
+/// Lag-one Gaussian empirical integrated information in nats, floored at zero.
 ///
-/// Returns `0.0` for fewer than two channels or too few samples to estimate a
-/// lag-1 covariance. See the module docs for the full definition.
+/// Layout is `channels[variable][time]`. All channels use the shortest common
+/// prefix; fewer than two channels or fewer than channels.len()+2 samples
+/// returns 0. Covariances use a relative diagonal ridge 1e-8*max(mean variance,
+/// 1e-12); failed factorisation or no usable cut returns 0.
+/// Search all bipartitions through 12 channels, singleton-versus-rest above 12;
+/// choose by φ/min(part sizes), report the unnormalised φ at that cut.
+///
+/// Callers supply finite, aligned samples and assess stationarity/Gaussian
+/// assumptions independently. These assumptions are not tested here.
+/// This estimator is neither exact IIT nor a consciousness/causality measure.
+///
+/// ```
+/// use fluctara_signal::{integrated_information, integrated_information_nats};
+/// let channels = vec![vec![0.0; 16], vec![0.0; 20]];
+/// assert_eq!(integrated_information_nats(&channels), 0.0);
+/// assert_eq!(integrated_information(&channels), 0.0);
+/// ```
 pub fn integrated_information_nats(channels: &[Vec<f64>]) -> f64 {
     let n = channels.len();
     if n < 2 {
@@ -122,10 +137,12 @@ pub fn integrated_information_nats(channels: &[Vec<f64>]) -> f64 {
     best_unnormalised.max(0.0)
 }
 
-/// Empirical integrated information mapped into `[0, 1)` for the gate contract.
+/// Map the nats estimator through `1−exp(−φ)`.
 ///
-/// `1 − exp(−Φ)`: a monotone saturating transform of the raw nats — zero
-/// integration maps to 0, unbounded integration approaches 1.
+/// Inherits all input, zero-fallback and partition-search boundaries from
+/// integrated_information_nats. The mathematical range is 0–1 excluding 1,
+/// but finite-precision saturation may round to exactly 1; no explicit clamp
+/// or clinical/causal interpretation is provided.
 pub fn integrated_information(channels: &[Vec<f64>]) -> f64 {
     let phi = integrated_information_nats(channels);
     1.0 - (-phi).exp()

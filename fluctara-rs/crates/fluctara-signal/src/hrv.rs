@@ -15,46 +15,99 @@ use crate::filters::ButterworthBandpass;
 
 const MIN_RR_INTERVALS: usize = 10;
 
+/// Labels from ordered RMSSD, mean-HR and LF/HF thresholds.
+///
+/// These are uncalibrated descriptive labels, not measured psychological states.
+/// Recovery and Unknown are available to callers but analyze does not emit them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HRVState {
+    /// RMSSD>40 ms and LF/HF<1.2 after the DeepRelaxation rule.
     Relaxed,
+    /// Fallback when no earlier ordered threshold matches.
     Balanced,
+    /// 25<RMSSD≤40 ms after earlier relaxation rules.
     MildStress,
+    /// 15<RMSSD≤25 ms after earlier relaxation rules.
     ModerateStress,
+    /// RMSSD≤15 ms or HR>100 bpm, only after earlier rules fail.
     HighStress,
+    /// Available caller label; not emitted by HRVAnalyzer::analyze.
     Recovery,
+    /// First rule: RMSSD>60 ms, HR<60 bpm and LF/HF<0.8.
     DeepRelaxation,
+    /// Available caller label; not emitted by HRVAnalyzer::analyze.
     Unknown,
 }
 
+/// Metrics of the current accepted RR buffer and uncalibrated composites.
+///
+/// Intervals are milliseconds. FFT powers use the existing held-sample
+/// tachogram and raw Hann bin sums; RSA uses a separate linear resampling path.
+/// No ectopic-beat correction, respiratory measurement or clinical calibration
+/// is performed. A metric may be a fallback or nonfinite sample-entropy value.
 #[derive(Debug, Clone)]
 pub struct HRVMetrics {
+    /// Arithmetic mean accepted RR interval, in milliseconds.
     pub mean_rr_ms: f64,
+    /// 60000/mean_rr_ms, in beats per minute; not mean instantaneous HR.
     pub mean_hr_bpm: f64,
+    /// Sample standard deviation of intervals (N−1 denominator), in ms.
     pub sdnn_ms: f64,
+    /// Root mean square adjacent interval difference, in ms.
     pub rmssd_ms: f64,
+    /// Percentage 0–100 of adjacent absolute differences strictly above 50 ms.
     pub pnn50: f64,
+    /// Raw FFT bin-power sum over inclusive 0.04–0.15 Hz, in ms².
     pub lf_power: f64,
+    /// Raw FFT bin-power sum over inclusive 0.15–0.40 Hz, in ms²; shared edge can overlap LF.
     pub hf_power: f64,
+    /// LF/HF if HF>1e-15, otherwise 0; zero can mean unavailable denominator.
     pub lf_hf_ratio: f64,
+    /// Uncalibrated 0–100 weighted composite: 50% RMSSD, 30% HR, 20% LF/HF.
     pub stress_index: f64,
+    /// Uncalibrated 0–100 composite: 60% clamped RMSSD/100, 40% pNN50.
     pub recovery_index: f64,
+    /// `0.7*recovery_index+0.3*(100−stress_index)`, on 0–100; not cross-signal coherence.
     pub coherence_score: f64,
-    /// Sample entropy (Richman & Moorman 2000). Lower = more regular.
+    /// −ln(A/B) with embedding 2 and tolerance 0.2*SDNN; 0 for no denominator matches/nonpositive
+    /// tolerance, +infinity if A=0<B.
     pub sample_entropy: f64,
-    /// DFA scaling exponent α (Peng et al. 1995). α≈1.0 = fractal; α>1.5 = correlated.
+    /// DFA log-log slope clamped 0–2.5; fallback 1 for insufficient data/usable scales
+    /// or singular regression.
     pub dfa_alpha: f64,
-    /// Respiratory sinus arrhythmia (Porges 2007). Direct vagal tone measure in ms.
+    /// Sample SD in ms after linear 4 Hz RR resampling and forward/backward 0.15–0.40 Hz filter; 0 if <20
+    /// intervals or <32 uniform samples, not a direct vagal-tone readout.
     pub rsa_ms: f64,
+    /// Ordered heuristic threshold label from RMSSD, mean HR and LF/HF.
     pub state: HRVState,
 }
 
+/// Bounded accepted-interval buffer with deterministic read-only analysis.
+///
+/// Adding accepted intervals evicts the oldest at capacity. Analyze does not
+/// clear or mutate the buffer; it starts at ten accepted intervals.
+///
+/// ```
+/// use fluctara_signal::HRVAnalyzer;
+/// let mut hrv = HRVAnalyzer::new(10);
+/// hrv.add_rr_interval(50.0); // Outside the accepted200–2500 ms range.
+/// assert_eq!(hrv.buffer_len(), 0);
+/// assert!(hrv.analyze().is_none());
+/// for _ in 0..10 { hrv.add_rr_interval(1000.0); }
+/// let metrics = hrv.analyze().unwrap();
+/// assert_eq!((metrics.mean_hr_bpm, metrics.rmssd_ms), (60.0, 0.0));
+/// assert_eq!(hrv.buffer_len(), 10); // Analysis preserves the accepted buffer.
+/// ```
 pub struct HRVAnalyzer {
     buffer: Vec<f64>,
     capacity: usize,
 }
 
 impl HRVAnalyzer {
+    /// Allocate an empty buffer of accepted RR intervals.
+    ///
+    /// Use positive capacity, at least ten to obtain metrics. Zero is stored
+    /// unchanged and causes an indexing panic on the first accepted interval.
     pub fn new(capacity: usize) -> Self {
         Self {
             buffer: Vec::with_capacity(capacity),
@@ -62,6 +115,15 @@ impl HRVAnalyzer {
         }
     }
 
+    /// Accept a finite interval in inclusive 200–2500 milliseconds.
+    ///
+    /// Values outside the range, including NaN/infinities, are silently ignored.
+    /// At positive capacity, evict the oldest accepted value before adding.
+    /// This numeric admission rule does not certify a normal-to-normal beat.
+    ///
+    /// # Panics
+    ///
+    /// Panics on an accepted interval if the configured capacity is zero.
     pub fn add_rr_interval(&mut self, rr_ms: f64) {
         if !(200.0..=2500.0).contains(&rr_ms) {
             return; // reject physiologically impossible values
@@ -72,10 +134,19 @@ impl HRVAnalyzer {
         self.buffer.push(rr_ms);
     }
 
+    /// Return the number of currently retained accepted intervals.
     pub fn buffer_len(&self) -> usize {
         self.buffer.len()
     }
 
+    /// Summarise the current buffer without mutation; fewer than ten returns None.
+    ///
+    /// LF/HF uses a 4 Hz held-value tachogram extended to at least 64/next-radix-2
+    /// samples by repeating the final value, mean removal and raw Hann FFT bin sums.
+    /// It is not linear interpolation or Welch density. RSA separately linearly
+    /// resamples at 4 Hz and forward/backward filters before sample SD.
+    /// Sample entropy is quadratic in interval count; choose bounded windows.
+    /// Composites and labels have no fitted individual or clinical calibration.
     pub fn analyze(&self) -> Option<HRVMetrics> {
         if self.buffer.len() < MIN_RR_INTERVALS {
             return None;
@@ -142,7 +213,7 @@ impl HRVAnalyzer {
         let n_samples = (total_time_s * resample_rate).ceil() as usize;
         let n_fft = n_samples.next_power_of_two().max(64);
 
-        // Linear interpolation to uniform sampling
+        // Hold the current RR value on the uniform grid; extend the last value to n_fft.
         let mut resampled = vec![0.0f64; n_fft];
         let mut cum_time = 0.0;
         let dt = 1.0 / resample_rate;
@@ -311,7 +382,8 @@ fn compute_dfa_alpha(data: &[f64]) -> f64 {
 const RSA_RESAMPLE_HZ: f64 = 4.0;
 
 /// Respiratory sinus arrhythmia (RSA) — amplitude of HR modulation by breathing
-/// (Porges 2007). Direct vagal-tone measure, in ms.
+/// (Porges 2007 research context). This implementation reports filtered SD in ms,
+/// without a measured respiration signal or direct vagal-tone calibration.
 ///
 /// The RR tachogram is linearly resampled onto a uniform 4 Hz grid, then a real
 /// Butterworth band-pass isolates the high-frequency band (0.15–0.40 Hz, Task

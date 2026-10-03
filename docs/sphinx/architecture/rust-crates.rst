@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — Native signal contracts
+
 Rust Workspace
 ==============
 
@@ -31,9 +39,9 @@ Crate Map
        L16 cybernetic closure, SEC Lyapunov functional. See
        :doc:`../theory/scpn`.
    * - ``fluctara-signal``
-     - Signal processing: HRV time-domain and frequency-domain analysis,
-       EEG FFT with Welch's method, coherence metrics, band-pass
-       filters, artifact rejection (150 µV threshold).
+     - Signal processing: first-window EEG FFT summaries, separate Welch
+       density, persistent filters, HRV composites, descriptive correlations,
+       voice features and EDF bytes. See :doc:`signal-contracts`.
    * - ``fluctara-audio``
      - Audio synthesis: binaural beat generation, isochronic tone
        modulation with raised cosine edges, 5-colour noise generators,
@@ -84,7 +92,7 @@ Dependency Graph
 ::
 
    fluctara-python ─┬── fluctara-physics ────── fluctara-types
-                    ├── fluctara-signal ─────── fluctara-types
+                    ├── fluctara-signal ─────── num-complex
                     ├── fluctara-audio ──────── fluctara-types
                     ├── fluctara-entrainment (standard library only)
                     ├── fluctara-evs ─────────┬─ fluctara-signal

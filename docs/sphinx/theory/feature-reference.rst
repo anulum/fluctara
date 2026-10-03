@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — Native signal contracts
+
 Feature Reference
 =================
 
@@ -5,6 +13,10 @@ Reference for the signal-processing, audio, entrainment and intelligence
 features implemented across Fluctara. Each entry states the module, what
 the feature does, its mathematical formulation where applicable, and the
 peer-reviewed literature it is grounded in.
+
+For exact signal units, input boundaries and model assumptions, see :doc:`../architecture/signal-contracts`.
+Literature names describe research context; they do not qualify these implementations.
+The wave/test counts below are a historical inventory, not a fresh coverage measurement.
 
 .. contents:: Feature index
    :local:
@@ -48,19 +60,19 @@ Welch's Averaged Periodogram
 
 **Module:** ``fluctara-signal/fft.rs``
 
-**What:** ``welch_psd()`` computes power spectral density by averaging
-overlapping windowed FFT segments. Reduces spectral variance by a factor
-of approximately K (the number of segments).
+**What:** ``welch_psd()`` averages complete overlapping Hann-windowed segments
+and returns input-unit squared per Hz. Rate must be positive finite;
+use a power-of-two segment of at least four for nonzero window energy.
 
-**Why it matters:** A single-window FFT has high variance; averaging K
-segments lowers it by roughly a factor of K. The EVS scorer does not use it:
-it scores one Hann-windowed FFT per window.
+**Boundary:** Overlap changes segment dependence, so there is no fixed K-fold
+variance guarantee. The EVS scorer uses one Hann-windowed FFT per window;
+its raw bin values are not Welch density.
 
 **Parameters:**
 
 - ``segment_len``: FFT length per segment (must be power of 2)
 - ``overlap_frac``: overlap between segments (standard: 0.5)
-- Window function: Hanning (hardcoded; optimal for spectral leakage)
+- Window function: symmetric Hann (fixed endpoint convention)
 
 **Reference:** Welch, P.D. "The use of fast Fourier transform for the
 estimation of power spectra," *IEEE Trans. Audio Electroacoustics*,
@@ -72,7 +84,7 @@ Non-linear HRV Metrics
 
 **Module:** ``fluctara-signal/hrv.rs``
 
-Two research-grade metrics added to ``HRVMetrics``:
+Two descriptive nonlinear metrics in ``HRVMetrics``:
 
 Sample Entropy (SampEn)
 ^^^^^^^^^^^^^^^^^^^^^^^
@@ -97,9 +109,9 @@ DFA Scaling Exponent (α)
 
 Detrended Fluctuation Analysis measures fractal scaling structure.
 
-- α ≈ 0.5: uncorrelated (white noise-like)
-- α ≈ 1.0: fractal (healthy HRV)
-- α > 1.5: strongly correlated (pathological)
+This implementation uses power-of-two boxes, clamps the fitted slope to
+0–2.5 and returns 1 when data or usable scales are insufficient. The value
+alone does not classify healthy or pathological HRV.
 
 **Reference:** Peng, C.-K. et al. "Quantification of scaling exponents
 and crossover phenomena in nonstationary heartbeat time series,"
@@ -287,14 +299,14 @@ later," *Sleep*, 1982.
 Wave 2: Advanced Signal Metrics
 ================================
 
-Spectral Entropy — Consciousness Complexity
----------------------------------------------
+Spectral Entropy — Power Distribution
+-----------------------------------------
 
 **Module:** ``fluctara-signal/eeg.rs``
 
-Shannon entropy of the normalised power spectrum. Used in BIS
-anaesthesia depth monitors — lower entropy = more ordered (entrained),
-higher = complex (conscious).
+Shannon entropy in bits of all normalised FFT bin powers. Zero/nonpositive
+total returns zero. It describes the power distribution and is not a
+consciousness, anaesthesia-depth or entrainment measurement.
 
 .. math::
 
@@ -329,9 +341,10 @@ complexity measure for time series," *Physical Review Letters*, 2002.
 
 **Module:** ``fluctara-signal/eeg.rs``
 
-Log-log linear regression of power spectrum in 1–40 Hz. Healthy brain
-EEG has slope ≈ −1 (pink noise). Entrainment should shift slope toward
-more ordered spectra.
+Log-log regression over inclusive 1–40 Hz with power>1e-30. Fewer than
+three bins or a near-singular regression returns the sentinel −1, not a
+measured healthy baseline. No periodic-peak separation or entrainment
+conclusion is supplied.
 
 **Reference:** Voytek, B. et al. "Age-related changes in 1/f neural
 electrophysiological noise," *Journal of Neuroscience*, 2015.
@@ -348,8 +361,10 @@ Circular mean of phase differences between EEG and stimulus:
 
    \text{PLV} = \left| \frac{1}{N} \sum_{t=1}^{N} e^{i(\phi_{EEG}(t) - \phi_{stim}(t))} \right|
 
-PLV = 1 means perfect synchronisation; PLV = 0 means no phase
-relationship. This IS the direct entrainment measurement.
+For finite aligned phase samples, constant phase offset gives PLV=1;
+a balanced circular mean gives zero. PLV uses the common prefix and does
+not establish clock alignment, stimulus delivery, causal direction or
+entrainment.
 
 **Reference:** Lachaux, J.-P. et al. "Measuring phase synchrony in
 brain signals," *Human Brain Mapping*, 1999.
@@ -360,9 +375,10 @@ Respiratory Sinus Arrhythmia (RSA)
 
 **Module:** ``fluctara-signal/hrv.rs``
 
-Amplitude of heart rate modulation by breathing. Direct measure of
-vagal tone — more specific than RMSSD. Extracted by bandpass filtering
-RR intervals in the HF band (0.15–0.4 Hz).
+Here RSA is sample SD in ms after linear 4 Hz RR resampling and
+forward/backward 0.15–0.40 Hz filtering. It returns zero below 20 intervals
+or 32 uniform samples. No respiration signal is acquired, so this field
+is not a direct vagal-tone readout.
 
 **Reference:** Porges, S.W. "The polyvagal perspective,"
 *Biological Psychology*, 2007.
@@ -380,6 +396,8 @@ Classifies EEG segments as Clean, Blink, Muscle, or Movement:
 - **Movement:** >500 µV/s rate of change
 - **Clean:** none of the above
 
+
+Movement has priority. Below 32 samples or at non-radix-2 lengths, the remaining classifier uses only peak-to-peak>150 µV for Blink. Empty data is Clean; spectral Blink uses inclusive 0.5–4 Hz and Muscle inclusive 30–100 Hz. Clean means no rule triggered, not qualified acquisition.
 
 Wave 2: Domain Intelligence
 ============================
@@ -547,8 +565,9 @@ Heart-Brain Coherence
 
 **Module:** ``fluctara-signal/coherence.rs``
 
-Measures coupling strength between heart rate variability and cortical
-alpha power. Park et al. (2014) showed HRV gates EEG alpha oscillations.
+A descriptive maximum absolute Pearson association between aligned RR and
+alpha-power series. It does not perform resampling, significance correction
+or establish physiological/causal coupling.
 
 Computes both concurrent and lagged (1–3 sample) Pearson correlations
 between RR interval series and alpha power time series. Returns the

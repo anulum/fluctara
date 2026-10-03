@@ -5,6 +5,15 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Signal Benches
+//! Criterion workloads for existing signal primitives.
+//!
+//! The 44,100-sample biquad buffer and filter state persist across iterations;
+//! the 1024-point FFT also repeatedly transforms its mutated complex buffer.
+//! Welch uses 4096 constant samples at 256 Hz,256-sample segments/50% overlap.
+//! Permutation entropy uses 1024 constant samples with order 3/delay 1.
+//! These workload definitions are not validation or independent fresh-input
+//! timing experiments; published timing requires an actual bounded benchmark run.
+
 use criterion::{Criterion, criterion_group, criterion_main};
 use fluctara_signal::fft::FFTProcessor;
 use fluctara_signal::filters::{BiquadFilter, FilterType};

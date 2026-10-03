@@ -8,17 +8,20 @@
 
 //! Numeric signal-processing primitives.
 //!
-//! The crate provides FFT/PSD, filters, HRV, EEG band summaries, correlation,
-//! coherence, pitch, EDF serialization, and experimental integrated-information
-//! calculations. Sampling rates and frequencies are in hertz; RR intervals are
-//! milliseconds where documented; buffer layout and normalization are specific
-//! to each API. Functions operating on bare slices cannot infer units, channel
-//! sites, clocks, calibration, artifacts, or missingness.
+//! FFT/PSD, persistent filters, HRV, EEG band summaries, correlation, coherence,
+//! voice features, EDF bytes and experimental integrated information live here.
+//! Sampling rates and frequencies are in hertz; RR intervals are milliseconds.
+//! FFT bin power and Welch density have different normalisations. Read each API
+//! for input shape, state and return units; bare slices carry no clocks,
+//! calibration, missingness or acquisition metadata.
 //!
-//! Some low-level routines assert structural preconditions such as radix-2 FFT
-//! length. Validate dimensions and finite inputs at external boundaries. A
-//! computed biomarker, phase-locking value, or information metric is not by
-//! itself a diagnosis, validated measure, causal result, or proof of entrainment.
+//! Callers supply finite values and valid dimensions at external boundaries.
+//! Several routines assert shapes; others return zero for degenerate inputs,
+//! and zero can mean unavailable rather than an observed absence.
+//! A numeric feature or heuristic state label does not establish diagnosis,
+//! consciousness, causation, hardware delivery or entrainment.
+
+#![deny(missing_docs)]
 
 pub mod coherence;
 pub mod correlation;
