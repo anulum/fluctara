@@ -11,12 +11,15 @@ from __future__ import annotations
 
 import math
 
-import fluctara_engine as native
 import numpy as np
 import pytest
 
 from fluctara.cymatics.contracts import MODEL_VERSION
 from fluctara.cymatics.reference import chladni_grid, faraday_grid, lissajous_points
+
+native = pytest.importorskip(
+    "fluctara_engine", reason="requires the actual compiled Rust installation"
+)
 
 
 @pytest.mark.parametrize("resolution", [8, 9, 45, 128, 256])

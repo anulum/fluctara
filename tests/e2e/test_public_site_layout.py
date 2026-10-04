@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -200,20 +201,65 @@ def test_catalogue_demo_plays_visualises_and_closes(public_origin_page: Page, wi
 
 
 @pytest.fixture
-def public_origin_page(public_page: Page, public_site_url: str) -> Iterator[Page]:
-    """Proxy real local site bytes under the origin permitted by the media host.
+def public_origin_page(
+    public_page: Page, public_site_url: str, public_preview_url: str
+) -> Iterator[Page]:
+    """Serve actual local site and source-built media under their published origins.
 
-    Audio still comes from the live public media URL with its unmodified CORS
-    headers. Only HTML/static assets use the local HTTP server; no media, player
-    or browser response is fabricated and no production server is modified.
+    The production preview builder renders, encodes and measures the published
+    offer's main phase. Its real HTTP server supplies the permitted origin for
+    the browser's Web Audio analyser. Hosted media availability and deployed CORS
+    remain separate operational checks; this journey needs no production server.
     """
 
     def local_site(route: Route) -> None:
         path = route.request.url.removeprefix("https://fluctara.com")
         route.fulfill(response=route.fetch(url=public_site_url + path))
 
+    def local_preview(route: Route) -> None:
+        route.fulfill(response=route.fetch(url=public_preview_url + "/instant-calm-main-30s.mp3"))
+
     public_page.route("https://fluctara.com/**", local_site)
+    preview = "https://app.fluctara.com/media/preview/instant-calm-main-30s.mp3"
+    public_page.route(preview, local_preview)
     try:
         yield public_page
     finally:
+        public_page.unroute(preview, local_preview)
         public_page.unroute("https://fluctara.com/**", local_site)
+
+
+@pytest.fixture(scope="module")
+def public_preview_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    """Build and serve the actual measured offer excerpt without publishing bytes."""
+    from tools.build_offer_previews import build, load_offers, main_phase_excerpt
+
+    directory = tmp_path_factory.mktemp("public-offer-preview")
+    offer = next(offer for offer in load_offers() if offer["slug"] == "instant-calm")
+    manifest = json.loads(
+        (SITE.parents[1] / "operations/catalogue/offer_previews.json").read_text()
+    )
+    published = next(row for row in manifest["previews"] if row["slug"] == "instant-calm")
+    measured = build(main_phase_excerpt(offer), offer, destination_dir=directory)
+    assert measured["build_sha256"] == published["build_sha256"]
+    assert abs(measured["measured_beat_hz"] - published["beat_hz"]) <= 0.01
+    assert measured["decoded_peak"] <= 0.99
+
+    class MediaHandler(SimpleHTTPRequestHandler):
+        """Serve the actual preview with the public player's cross-origin policy."""
+
+        def end_headers(self) -> None:
+            """Permit the published site to analyse the actual decoded media."""
+            self.send_header("Access-Control-Allow-Origin", "https://fluctara.com")
+            super().end_headers()
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(MediaHandler, directory=str(directory)))
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+        assert not thread.is_alive()

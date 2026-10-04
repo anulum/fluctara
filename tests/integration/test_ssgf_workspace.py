@@ -188,6 +188,7 @@ def test_saved_controls_replay_the_actual_native_geometry(
     runtime: tuple[TestClient, Session],
 ) -> None:
     """Lossless saved controls reproduce native logs and intent without storing geometry."""
+    pytest.importorskip("fluctara_engine", reason="requires the actual compiled Rust installation")
     client, db = runtime
     controls = preferences()
     params = {

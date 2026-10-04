@@ -76,6 +76,14 @@ jobs:
           python-version: "3.12.14"
       - run: pip install --require-hashes -r requirements-ci-py3.12.txt
       - run: pip install -e . --no-deps
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
+        with:
+          toolchain: 1.98.1
+      - name: Build the actual geometry extension for PostgreSQL replay
+        run: |
+          maturin build --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml --out "${RUNNER_TEMP}/geometry-wheels"
+          python -m pip install --no-deps "${RUNNER_TEMP}"/geometry-wheels/*.whl
+          python -c "from fluctara_engine import RustSSGFEngine; assert callable(RustSSGFEngine)"
       - name: Run the PostgreSQL parity suite
         env:
           FLUCTARA_TEST_PG_URL: postgresql+psycopg://fluctara_ci:fluctara_ci@localhost:5432/fluctara_ci

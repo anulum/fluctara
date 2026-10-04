@@ -38,6 +38,17 @@ jobs:
         run: |
           . .venv/bin/activate
           maturin develop --release -m fluctara-rs/crates/fluctara-python/Cargo.toml
+      - name: Require real compiled cymatics and saved geometry replay
+        run: |
+          . .venv/bin/activate
+          pytest tests/integration/test_cymatics_native.py \
+            'tests/integration/test_ssgf_workspace.py::test_saved_controls_replay_the_actual_native_geometry[sqlite]' \
+            -q -rs --timeout=90 2>&1 | tee compiled_geometry_out.txt
+          test "${PIPESTATUS[0]}" -eq 0
+          if grep -qE "skipped" compiled_geometry_out.txt; then
+            echo "::error::compiled geometry tests require the actual extension"
+            exit 1
+          fi
       - name: Require compiled ambient entry points
         run: |
           . .venv/bin/activate
