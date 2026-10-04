@@ -86,9 +86,9 @@ pub fn angular_separation(lon1: f64, lon2: f64) -> f64 {
 /// Raise `1 / period` by whole octaves into the band [100 Hz, 1000 Hz].
 ///
 /// A period of 365.256 days gives about 136.10 Hz. Seconds must be finite,
-/// positive, and have a finite positive reciprocal. Invalid seconds return NaN,
-/// but reciprocal overflow is unchecked: an extremely small positive period
-/// can loop indefinitely while halving infinity. Callers must exclude it.
+/// positive, and have a finite positive reciprocal. Invalid seconds or an
+/// overflowing reciprocal return NaN before either octave loop. Representable
+/// finite reciprocals of subnormal seconds remain accepted.
 /// This arithmetic mapping does not establish an auditory or biological effect.
 ///
 /// # Examples
@@ -96,6 +96,7 @@ pub fn angular_separation(lon1: f64, lon2: f64) -> f64 {
 /// ```
 /// use fluctara_physics::cgp::planetary_frequency_hz;
 /// assert!(planetary_frequency_hz(0.0).is_nan());
+/// assert!(planetary_frequency_hz(f64::from_bits(1)).is_nan());
 /// assert!((planetary_frequency_hz(365.256) - 136.10).abs() < 0.01);
 /// ```
 pub fn planetary_frequency_hz(period_days: f64) -> f64 {
@@ -104,6 +105,9 @@ pub fn planetary_frequency_hz(period_days: f64) -> f64 {
         return f64::NAN;
     }
     let base_freq = 1.0 / period_seconds;
+    if !base_freq.is_finite() {
+        return f64::NAN;
+    }
     // Octave shift into audible range (100-1000 Hz)
     let mut freq = base_freq;
     while freq < 100.0 {
@@ -169,5 +173,28 @@ mod tests {
     fn test_planetary_frequency_mercury() {
         let freq = planetary_frequency_hz(87.969);
         assert!((100.0..=1000.0).contains(&freq));
+    }
+
+    /// Positive finite seconds cannot admit an infinite reciprocal into the octave loops.
+    #[test]
+    fn test_planetary_frequency_refuses_reciprocal_overflow() {
+        assert!(planetary_frequency_hz(f64::from_bits(1)).is_nan());
+        assert!(planetary_frequency_hz(f64::from_bits(0x308b91419)).is_nan());
+    }
+
+    /// Accepted subnormal/large periods and exact audible endpoints preserve baseline bits.
+    #[test]
+    fn test_planetary_frequency_valid_boundaries() {
+        for (period_bits, frequency_bits) in [
+            (0x0000000308b9141a, 0x407ffffffffdc800),
+            (0x7ee845c8a0ce5128, 0x4060000000000000),
+            (0x3e7f11a4a4df2035, 0x4059000000000000),
+            (0x3e48daea1d7f4cf7, 0x408f400000000000),
+        ] {
+            assert_eq!(
+                planetary_frequency_hz(f64::from_bits(period_bits)).to_bits(),
+                frequency_bits
+            );
+        }
     }
 }

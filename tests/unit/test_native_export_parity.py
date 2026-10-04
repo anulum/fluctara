@@ -7,6 +7,12 @@
 # Fluctara — Test Native Export Parity
 """Freeze the Python-visible API while PyO3 binding ownership is decomposed."""
 
+import json
+import math
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 fluctara_engine = pytest.importorskip(
@@ -157,3 +163,73 @@ def test_compiled_extension_preserves_exact_export_inventory() -> None:
     observed = tuple(sorted(name for name in dir(fluctara_engine) if not name.startswith("__")))
 
     assert observed == EXPECTED_EXPORTS
+
+
+def test_compiled_frequency_refuses_reciprocal_overflow() -> None:
+    """The actual raw export promptly returns NaN for an overflowing reciprocal.
+
+    A child timeout catches regressions even when a native loop holds Python's GIL.
+    """
+    script = (
+        "import math\n"
+        "from fluctara_engine import py_planetary_frequency_hz\n"
+        "assert math.isnan(py_planetary_frequency_hz(float.fromhex('0x0.0000000000001p-1022')))\n"
+        "print('refused')\n"
+    )
+    completed = subprocess.run(
+        [sys.executable, "-B", "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=True,
+    )
+    assert completed.stdout.strip() == "refused"
+    for period in (
+        float.fromhex("0x0.0000000000001p-1022"),
+        float.fromhex("0x0.0000308b91419p-1022"),
+        0.0,
+        -1.0,
+        math.inf,
+        math.nan,
+        1e305,
+    ):
+        assert math.isnan(fluctara_engine.py_planetary_frequency_hz(period))
+    assert fluctara_engine.py_planetary_frequency_hz(365.256).hex() == "0x1.1031b28615e9bp+7"
+
+
+def test_cosmic_benchmark_exercises_valid_period_extremes(tmp_path: Path) -> None:
+    """The real comparison CLI times and verifies both accepted extreme periods.
+
+    Parameters
+    ----------
+    tmp_path:
+        Isolated pytest output directory for the actual JSON benchmark report.
+    """
+    output = tmp_path / "cosmic.json"
+    benchmark = Path(__file__).resolve().parents[2] / "benchmarks/python/bench_cosmic_backends.py"
+    subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            str(benchmark),
+            "--calls",
+            "5",
+            "--repeats",
+            "2",
+            "--output",
+            str(output),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=True,
+    )
+    report = json.loads(output.read_text())
+    assert len(report["kernels"]) == 7
+    for name in ("planetary_frequency_min_period", "planetary_frequency_max_period"):
+        row = report["kernels"][name]
+        assert row["agree_within_1e-6"]
+        assert row["values"]["engine"] == row["values"]["python"]
+        assert 100.0 <= row["values"]["engine"] <= 1000.0
+        assert row["engine"]["min_ns"] > 0.0
+        assert row["python"]["min_ns"] > 0.0

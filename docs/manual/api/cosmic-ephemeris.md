@@ -106,6 +106,8 @@ The compatibility tables' ecliptic longitudes are those J2000 positions rounded 
 
 `GET /api/v1/cgp/score`, `/temporal` and `/transits` read the same positions. The score, its harmony and tension weights and the protocol mapped to each aspect are speculative design carried over from the predecessor application. `dominant_element` is the element of the dominant body's modern domicile (`unassigned` for the lunar node and Chiron). `fluctara.cosmic.cgp.planetary_frequency_hz` transposes `1 / period` by whole octaves into 100–1000 Hz (a sidereal year gives 136.10 Hz), the same with and without the compiled engine.
 
+The period is measured in days. Its seconds must be finite and positive, with a finite reciprocal. The Python facade raises `ValueError` for invalid seconds or reciprocal overflow before selecting a backend; native Rust and the raw compiled export return NaN. Representable subnormal seconds with a finite reciprocal remain valid. The mapping is arithmetic, not a planetary emission or a biological effect.
+
 ## Operating the JPL file
 
 Production runs on the approximate model until an operator provisions the file. To provision it, download `https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de421.bsp` (16 788 480 bytes, SHA-256 `a20a7139da04cbc462454634918e9a9ca69127044e2cc9d4f9c16e238d2deedc` as fetched on 2026-09-14). Place it on the server and set `FLUCTARA_SKYFIELD_EPHEMERIS` to its path. A file that exists but cannot be opened is logged once per process, and the approximate model serves in its place.

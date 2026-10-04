@@ -40,6 +40,9 @@ from fluctara.cosmic import astrology, cgp, ephemeris, geometry
 
 _MODULES = (astrology, cgp, ephemeris, geometry)
 _MOMENT = datetime(2026, 9, 14, 21, 0, tzinfo=UTC)
+# Adjacent f64 period boundaries whose seconds and reciprocals remain finite.
+_MIN_PERIOD_DAYS = float.fromhex("0x0.0000308b9141ap-1022")
+_MAX_PERIOD_DAYS = float.fromhex("0x1.845c8a0ce5128p+1007")
 
 
 def _absent(name: str) -> None:
@@ -60,11 +63,13 @@ def without_engine() -> Iterator[None]:
 
 
 def _kernels() -> dict[str, Callable[[], float]]:
-    """Each timed call and the number it returns for the cross-backend check."""
+    """Public calls, including both accepted period extremes, checked on both backends."""
     sgr_a = geometry.EquatorialCoord(266.4168166 / 15.0, -29.007825)
     return {
         "equatorial_to_galactic": lambda: geometry.equatorial_to_galactic(sgr_a)[0],
         "planetary_frequency_hz": lambda: cgp.planetary_frequency_hz(365.256),
+        "planetary_frequency_min_period": lambda: cgp.planetary_frequency_hz(_MIN_PERIOD_DAYS),
+        "planetary_frequency_max_period": lambda: cgp.planetary_frequency_hz(_MAX_PERIOD_DAYS),
         "cgp_angular_separation": lambda: cgp._separation()(350.0, 10.0),
         "ascendant_polar_78N": lambda: astrology.whole_sign_houses(_MOMENT, 78.22, 15.65)[0],
         "ascendant_zurich": lambda: astrology.whole_sign_houses(_MOMENT, 47.37, 8.54)[0],

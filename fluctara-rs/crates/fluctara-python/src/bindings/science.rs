@@ -321,6 +321,10 @@ fn py_cgp_angular_separation(lon1: f64, lon2: f64) -> f64 {
     fluctara_physics::cgp::angular_separation(lon1, lon2)
 }
 
+/// Return the native octave mapping in `[100,1000]` Hz for period days.
+/// Nonpositive/nonfinite seconds or an overflowing reciprocal return NaN.
+/// The public Python facade instead raises ValueError before selecting a backend.
+/// This is arithmetic transposition, not a planetary emission or biological effect.
 #[pyfunction]
 fn py_planetary_frequency_hz(period_days: f64) -> f64 {
     fluctara_physics::cgp::planetary_frequency_hz(period_days)

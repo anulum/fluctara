@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-10-04 — Bounded planetary octaves)
+
+- Reject periods whose reciprocal overflows before the octave loops can hang:
+  native Rust and the raw compiled export return NaN; the Python facade raises
+  ValueError with either backend. Preserve every accepted period's octave result.
+- Exercise the smallest and largest accepted periods in the public backend
+  benchmark and refresh both benchmark guides with source-current measurements.
+
 ### Documentation (2026-10-04 — Native physics contracts)
 
 - Document and enforce the complete native coupled-phase API with compiling

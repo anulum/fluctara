@@ -19,6 +19,8 @@ the traced test body.
 from __future__ import annotations
 
 import math
+import subprocess
+import sys
 from datetime import datetime
 
 import pytest
@@ -82,6 +84,68 @@ def test_planetary_frequency_refuses_periods_that_never_settle() -> None:
     for period in (0.0, -1.0, math.inf, math.nan, 1e305):
         with pytest.raises(ValueError, match="positive finite"):
             planetary_frequency_hz(period)
+
+
+@pytest.mark.parametrize(
+    "period_hex",
+    ["0x0.0000000000001p-1022", "0x0.0000308b91419p-1022"],
+)
+def test_planetary_frequency_refuses_reciprocal_overflow(period_hex: str) -> None:
+    """An overflowing reciprocal is refused within a bounded public-library process.
+
+    Parameters
+    ----------
+    period_hex:
+        Either the smallest positive f64 period or the neighbor below the accepted domain.
+    """
+    script = (
+        "import sys\n"
+        "from fluctara.cosmic.cgp import planetary_frequency_hz\n"
+        "try:\n"
+        "    planetary_frequency_hz(float.fromhex(sys.argv[1]))\n"
+        "except ValueError:\n"
+        "    print('refused')\n"
+        "else:\n"
+        "    raise AssertionError('overflowing reciprocal was accepted')\n"
+    )
+    completed = subprocess.run(
+        [sys.executable, "-B", "-c", script, period_hex],
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=True,
+    )
+    assert completed.stdout.strip() == "refused"
+    from fluctara.cosmic.cgp import planetary_frequency_hz
+
+    with pytest.raises(ValueError, match="finite"):
+        planetary_frequency_hz(float.fromhex(period_hex))
+
+
+@pytest.mark.parametrize(
+    ("period_hex", "frequency_hex"),
+    [
+        ("0x0.0000308b9141ap-1022", "0x1.ffffffffdc800p+8"),
+        ("0x1.845c8a0ce5128p+1007", "0x1.0000000000000p+7"),
+        ("0x1.f11a4a4df2035p-24", "0x1.9000000000000p+6"),
+        ("0x1.8daea1d7f4cf7p-27", "0x1.f400000000000p+9"),
+    ],
+)
+def test_planetary_frequency_preserves_valid_boundaries(
+    period_hex: str, frequency_hex: str
+) -> None:
+    """Accepted period extremes and audible endpoints retain their baseline f64 bits.
+
+    Parameters
+    ----------
+    period_hex:
+        Exact baseline period in days, including a valid subnormal value.
+    frequency_hex:
+        Independently captured original native/reference output in hertz.
+    """
+    from fluctara.cosmic.cgp import planetary_frequency_hz
+
+    assert planetary_frequency_hz(float.fromhex(period_hex)).hex() == frequency_hex
 
 
 def test_ecliptic_longitude_is_the_chart_position() -> None:

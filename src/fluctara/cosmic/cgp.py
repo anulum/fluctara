@@ -112,17 +112,40 @@ def planetary_frequency_hz(period_days: float) -> float:
 
     ``1 / period`` is doubled or halved until it lies in the band, so a sidereal year of
     365.256 days gives 136.10 Hz, the "cosmic octave" convention of Hans Cousto. This is a
-    musical transposition, not a frequency anything emits. Raises ``ValueError`` for a period
-    that is not a positive finite number of days. Until 2026-09-14 the Python fallback returned
-    the untransposed ``1 / period`` in hertz, so the two paths disagreed by a factor of 2^32.
+    musical transposition, not a frequency anything emits.
+
+    Parameters
+    ----------
+    period_days:
+        Orbital period in days whose seconds and reciprocal are positive and finite.
+        Subnormal seconds are accepted when their reciprocal is representable.
+
+    Returns
+    -------
+    float
+        Octave-transposed reciprocal in hertz, between 100 and 1000 inclusive.
+
+    Raises
+    ------
+    ValueError
+        If seconds are nonpositive/nonfinite or their reciprocal overflows, before
+        selecting either the compiled or reference calculation.
+
+    Notes
+    -----
+    Until 2026-09-14 the fallback returned the untransposed reciprocal in hertz,
+    so the two paths disagreed by a factor of 2^32. Both paths preserve the same
+    floating-point octave operations for accepted periods.
     """
     period_seconds = period_days * 86400.0
     if not (math.isfinite(period_seconds) and period_seconds > 0.0):
         raise ValueError("period_days must be a positive finite number")
+    freq = 1.0 / period_seconds
+    if not math.isfinite(freq):
+        raise ValueError("period_days must have a finite frequency reciprocal")
     rust_frequency: Callable[[float], float] | None = engine_function("py_planetary_frequency_hz")
     if rust_frequency is not None:
         return float(rust_frequency(period_days))
-    freq = 1.0 / period_seconds
     while freq < AUDIBLE_FLOOR_HZ:
         freq *= 2.0
     while freq > AUDIBLE_CEILING_HZ:

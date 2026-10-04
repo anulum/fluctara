@@ -80,7 +80,7 @@ Python `fluctara.cosmic.cgp.ecliptic_longitude` uses the chart ephemeris instead
 
 `angular_separation` returns the shorter unsigned angular difference in [0,180] degrees for finite input. Non-finite input yields NaN. `planetary_frequency_hz` converts period days to seconds and shifts the reciprocal by octaves into [100,1000] Hz. A 365.256-day period gives about 136.10 Hz.
 
-Frequency callers must supply finite positive seconds with a finite positive reciprocal. Invalid seconds return NaN in native Rust; Python rejects them with ValueError. Reciprocal overflow remains unchecked in both native and Python fallback arithmetic: an extremely small positive period can leave infinity in the halving loop. Exclude that input. This is an arithmetic transposition rather than a frequency emitted by a planet or a biological effect.
+Frequency callers must supply a period whose seconds are finite and positive and whose reciprocal is finite. Native Rust and the raw compiled export return NaN for invalid seconds or an overflowing reciprocal, before entering the octave loops. The public Python facade raises ValueError before selecting either backend. Representable subnormal seconds and finite reciprocals remain accepted; valid octave results are unchanged. This arithmetic transposition does not describe a frequency emitted by a planet or a biological effect.
 
 ## Python delegates and benchmark workload
 

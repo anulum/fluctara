@@ -249,6 +249,8 @@ domicile (``unassigned`` for the lunar node and Chiron).
 whole octaves into 100–1000 Hz (a sidereal year gives 136.10 Hz), the same with
 and without the compiled engine.
 
+The period is measured in days. Its seconds must be finite and positive, with a finite reciprocal. The Python facade raises ``ValueError`` for invalid seconds or reciprocal overflow before selecting a backend; native Rust and the raw compiled export return NaN. Representable subnormal seconds with a finite reciprocal remain valid. The mapping is arithmetic, not a planetary emission or a biological effect.
+
 Operating the JPL file
 ----------------------
 
