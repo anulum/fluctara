@@ -316,6 +316,7 @@ import asyncio
 import json
 import websockets
 
+
 async def main():
     async with websockets.connect("ws://localhost:8000/ws/scpn") as ws:
         # Initialize
@@ -323,16 +324,21 @@ async def main():
         print(await ws.recv())
 
         # Run 100 steps, emit every 10
-        await ws.send(json.dumps({
-            "action": "run",
-            "n_steps": 100,
-            "emit_every": 10,
-        }))
+        await ws.send(
+            json.dumps(
+                {
+                    "action": "run",
+                    "n_steps": 100,
+                    "emit_every": 10,
+                }
+            )
+        )
         while True:
             msg = json.loads(await ws.recv())
             print(msg["type"], end=" ")
             if msg["type"] == "run_complete":
                 break
+
 
 asyncio.run(main())
 ```

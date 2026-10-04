@@ -18,11 +18,13 @@ from pathlib import Path
 
 
 def main() -> None:
-    """Create two isolated real accounts and serve the complete actual application.
+    """Create isolated real accounts and serve the complete actual application.
 
     All generated session values are disposable and written only to the ignored
     state path supplied by the local test harness; none are printed. Production
     routes, computation, owner persistence and authentication are not replaced.
+    Separate account pairs keep model/player and ARSIS journeys from sharing
+    the real Free listening allowance in the combined browser suite.
     """
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from tests.e2e.disposable_runtime import disposable_runtime
@@ -53,7 +55,7 @@ def main() -> None:
         from fluctara.server import create_app
 
         sessions = []
-        for name in ("alice", "bob"):
+        for name in ("alice", "bob", "carol", "dave"):
             user = get_user_store().create_user(
                 f"lif-{name}@fluctara.test", f"Model {name}", secrets.token_urlsafe(32)
             )

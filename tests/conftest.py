@@ -94,9 +94,14 @@ def client(app: FastAPI) -> TestClient:
 
 
 @pytest.fixture
-def render_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+def render_client(
+    app: FastAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[TestClient]:
     """Serve generator routes through real queued admission and sealed, isolated result custody.
 
+    Reuse the suite's immutable API registration. Each invocation starts and stops
+    the real lifespan with fresh billing storage and verifies that its queue stores
+    close, so route compilation is shared while admitted work remains isolated.
     Every POST generator requires an ``Idempotency-Key``; callers pass one per distinct render.
     """
     from fluctara.api.v1 import billing
@@ -107,6 +112,10 @@ def render_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[T
     monkeypatch.delenv("POLAR_ACCESS_TOKEN", raising=False)
     monkeypatch.delenv("STRIPE_SECRET_KEY", raising=False)
     monkeypatch.setattr(billing, "_engine", SubscriptionBilling())
-    with TestClient(create_app()) as value:
+    assert not hasattr(app.state, "resource_stores")
+    with TestClient(app) as value:
+        assert app.state.render_queue_lifespan is True
         value.headers["Authorization"] = f"Bearer {_test_token()}"
         yield value
+    assert app.state.render_queue_lifespan is False
+    assert not hasattr(app.state, "resource_stores")

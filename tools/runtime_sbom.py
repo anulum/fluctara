@@ -24,8 +24,8 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 LOCK_RELATIVE_PATH = Path("docs/trust/sbom/requirements-runtime-py3.12.txt")
 SBOM_RELATIVE_PATH = Path("docs/trust/sbom/fluctara-python-runtime.cdx.json")
 PYTHON_VERSION = "3.12"
-UV_VERSION = "0.12.17"
-CYCLONEDX_VERSION = "7.4.0"
+UV_VERSION = "0.12.23"
+CYCLONEDX_VERSION = "7.5.0"
 CYCLONEDX_LIBRARY_VERSION = "11.12.0"
 CYCLONEDX_SPEC_VERSION = "1.6"
 
@@ -37,7 +37,17 @@ _NORMALISE_PATTERN = re.compile(r"[-_.]+")
 
 @dataclass(frozen=True)
 class RuntimeSbomReport:
-    """Result of validating the runtime lock and its CycloneDX representation."""
+    """Result of validating the runtime lock and its CycloneDX representation.
+
+    Attributes
+    ----------
+    packages : int
+        Number of distinct pinned runtime packages read from the lock.
+    direct_dependencies : int
+        Number of runtime dependencies declared in the project's base and all extra.
+    errors : tuple[str, ...]
+        Manifest, lock, provenance or inventory failures retained by the validator.
+    """
 
     packages: int
     direct_dependencies: int
@@ -46,7 +56,6 @@ class RuntimeSbomReport:
     @property
     def ok(self) -> bool:
         """Return whether every runtime SBOM invariant passed."""
-
         return not self.errors
 
 
@@ -240,8 +249,22 @@ def validate_runtime_sbom(
     lock_path: Path | None = None,
     sbom_path: Path | None = None,
 ) -> RuntimeSbomReport:
-    """Validate dependency declarations, the hash lock, and CycloneDX parity."""
+    """Validate dependency declarations, the hash lock, and CycloneDX parity.
 
+    Parameters
+    ----------
+    repository_root : Path
+        Repository containing the dependency manifest and default inventory paths.
+    lock_path : Path or None
+        Candidate hash lock; None selects the committed runtime lock.
+    sbom_path : Path or None
+        Candidate inventory; None selects the committed CycloneDX document.
+
+    Returns
+    -------
+    RuntimeSbomReport
+        Package counts and all detected consistency or provenance failures.
+    """
     pyproject_path = repository_root / "pyproject.toml"
     selected_lock = lock_path or repository_root / LOCK_RELATIVE_PATH
     selected_sbom = sbom_path or repository_root / SBOM_RELATIVE_PATH
@@ -321,8 +344,24 @@ def _normalise_lock_header(contents: str) -> str:
 
 
 def generate_runtime_sbom(repository_root: Path = REPOSITORY_ROOT) -> RuntimeSbomReport:
-    """Regenerate both artefacts with pinned local tools and validate before writing."""
+    """Regenerate both artefacts with pinned local tools and validate before writing.
 
+    Parameters
+    ----------
+    repository_root : Path
+        Repository whose manifest, local generators and committed outputs are used.
+
+    Returns
+    -------
+    RuntimeSbomReport
+        Successful validation of the resolved hash lock and generated inventory.
+
+    Raises
+    ------
+    RuntimeError
+        A declared generator is absent, its version or command fails, or either
+        candidate violates the inventory contract before replacement.
+    """
     uv, cyclonedx = _require_generator_tools(repository_root)
     with tempfile.TemporaryDirectory(prefix="fluctara-runtime-sbom-") as temporary:
         directory = Path(temporary)
@@ -375,8 +414,18 @@ def generate_runtime_sbom(repository_root: Path = REPOSITORY_ROOT) -> RuntimeSbo
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run the checked runtime SBOM generator or its drift validator."""
+    """Run the checked runtime SBOM generator or its drift validator.
 
+    Parameters
+    ----------
+    argv : Sequence[str] or None
+        Command arguments; None reads the process argument list.
+
+    Returns
+    -------
+    int
+        Zero for a valid inventory, or one for generation or validation failure.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=REPOSITORY_ROOT)
     parser.add_argument("command", choices=("check", "generate"))

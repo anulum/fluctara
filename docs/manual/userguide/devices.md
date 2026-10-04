@@ -60,6 +60,7 @@ import json
 
 import websockets
 
+
 async def stream_eeg(token: str) -> None:
     async with websockets.connect(f"ws://localhost:8000/ws/devices?token={token}") as ws:
         await ws.send(json.dumps({"action": "connect", "device_type": "synthetic_eeg"}))
@@ -67,6 +68,7 @@ async def stream_eeg(token: str) -> None:
             data = json.loads(await ws.recv())
             if data.get("type") == "eeg_data":
                 print(f"EEG: {len(data['eeg_channels'])} channels")
+
 
 asyncio.run(stream_eeg("<token>"))
 ```

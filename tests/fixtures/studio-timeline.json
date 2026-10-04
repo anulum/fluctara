@@ -1,0 +1,71 @@
+{
+  "schema_version": "fluctara.studio-project.v2",
+  "title": "Carrier composition",
+  "sample_rate_hz": 44100,
+  "master_volume": 0.8,
+  "loop": false,
+  "scenes": [
+    {
+      "id": "first",
+      "label": "Binaural",
+      "duration_frames": 44100,
+      "transition_frames": 2205,
+      "transition_curve": "raised-cosine",
+      "body": {
+        "type": "binaural",
+        "carrier_hz": 220.0,
+        "beat_hz": 10.0,
+        "amplitude": 0.25
+      },
+      "muted": false,
+      "solo": false,
+      "volume": [
+        {
+          "frame": 0,
+          "value": 1.0,
+          "rule": "step"
+        },
+        {
+          "frame": 22050,
+          "value": 0.25,
+          "rule": "linear"
+        },
+        {
+          "frame": 33075,
+          "value": 0.5,
+          "rule": "step"
+        }
+      ]
+    },
+    {
+      "id": "second",
+      "label": "Isochronic",
+      "duration_frames": 44100,
+      "transition_frames": 2205,
+      "transition_curve": "linear",
+      "body": {
+        "type": "isochronic",
+        "carrier_hz": 220.0,
+        "pulse_hz": 1.6,
+        "amplitude": 0.25,
+        "duty_cycle": 0.5
+      },
+      "muted": false,
+      "solo": false,
+      "volume": [
+        {
+          "frame": 0,
+          "value": 1.0,
+          "rule": "step"
+        }
+      ]
+    }
+  ],
+  "markers": [
+    {
+      "id": "note",
+      "frame": 44100,
+      "label": "Scene boundary"
+    }
+  ]
+}

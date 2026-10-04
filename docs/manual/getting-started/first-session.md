@@ -70,33 +70,30 @@ import asyncio
 import websockets
 import json
 
+
 async def stream_session():
     async with websockets.connect("ws://localhost:8000/ws/evs") as ws:
         # Start EVS session
-        await ws.send(json.dumps({
-            "action": "start",
-            "target_hz": 10.0,
-            "sample_rate": 256
-        }))
+        await ws.send(json.dumps({"action": "start", "target_hz": 10.0, "sample_rate": 256}))
 
         # Stream EEG data
         for chunk in eeg_data_source():
-            await ws.send(json.dumps({
-                "action": "sample",
-                "data": chunk.tolist()
-            }))
+            await ws.send(json.dumps({"action": "sample", "data": chunk.tolist()}))
 
             # Receive EVS snapshot
             response = await ws.recv()
             snapshot = json.loads(response)
-            print(f"EVS: {snapshot['evs_score']:.1f} "
-                  f"| {snapshot['target_band']}: {snapshot['band_dominance']:.2f} "
-                  f"| verified: {snapshot['is_verified']}")
+            print(
+                f"EVS: {snapshot['evs_score']:.1f} "
+                f"| {snapshot['target_band']}: {snapshot['band_dominance']:.2f} "
+                f"| verified: {snapshot['is_verified']}"
+            )
 
         # Stop session
         await ws.send(json.dumps({"action": "stop"}))
         summary = json.loads(await ws.recv())
         print(f"Session grade: {summary['grade']}")
+
 
 asyncio.run(stream_session())
 ```

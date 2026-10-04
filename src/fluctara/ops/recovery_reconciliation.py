@@ -44,7 +44,7 @@ def _deletion_check(database_target: str) -> RecoveryCheck:
         engine = create_engine(database_target, pool_pre_ping=True)
         try:
             with engine.connect() as connection:
-                pending = connection.execute(
+                pending: int = connection.execute(
                     text(
                         "SELECT COUNT(*) FROM rights_tombstones "
                         "WHERE status='pending_restore_reconciliation'"

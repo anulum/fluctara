@@ -20,9 +20,11 @@ from sqlalchemy.orm import Session
 
 from fluctara.contracts.studio_project import (
     CreateStudioProject,
-    PortableStudioProject,
+    PortableStudioDocument,
     ReviseStudioProject,
+    StudioDocument,
     StudioProjectContent,
+    portable_studio_document,
 )
 from fluctara.db.field_seal import PHISealCorruption, phi_seal_enabled, seal, unseal
 from fluctara.db.models import StudioProjectRecord, StudioRevisionRecord
@@ -47,22 +49,25 @@ class StudioRevision:
 
     project_id: str
     revision: int
-    content: StudioProjectContent
+    content: StudioDocument
     sha256: str
 
 
 class _SealedRevision(BaseModel):
+    """Bind the versioned portable payload to its encrypted owner and revision custody."""
+
     model_config = ConfigDict(extra="forbid", strict=True)
     owner_id: str
     project_id: str
     revision: int
-    portable: PortableStudioProject
+    portable: PortableStudioDocument
 
 
 class StudioStore:
     """Own commits/rollbacks in a dedicated session; never share it with unrelated writes."""
 
     def __init__(self, db: Session, *, writes_enabled: bool = True) -> None:
+        """Bind one dedicated database session and its explicit storage admission."""
         self._db = db
         self._writes_enabled = writes_enabled
 
@@ -207,11 +212,13 @@ class StudioStore:
         return tuple(self._view(row) for row in rows)
 
     def _require_writes(self) -> None:
+        """Refuse persistence when either storage admission or encryption is unavailable."""
         if not self._writes_enabled or not phi_seal_enabled():
             raise StudioPolicyError("Studio writes require enabled storage and encryption")
 
     @staticmethod
     def _request_digest(operation: str, request: CreateStudioProject) -> str:
+        """Bind a retry key to canonical submitted content and operation kind."""
         return hashlib.sha256(
             (
                 operation
@@ -221,6 +228,7 @@ class StudioStore:
         ).hexdigest()
 
     def _replay(self, owner_id: str, key: str, digest: str) -> StudioRevision | None:
+        """Resolve one owner's exact retry while refusing deletion or changed intent."""
         row = self._db.scalar(
             select(StudioRevisionRecord).where(
                 StudioRevisionRecord.owner_id == owner_id,
@@ -251,13 +259,13 @@ class StudioStore:
         digest: str,
         now: datetime,
     ) -> StudioRevisionRecord:
-        content = StudioProjectContent.model_validate(
-            {
-                **request.content.model_dump(),
-                "settings": normalize_studio_settings(request.content.settings),
-            }
-        )
-        portable = PortableStudioProject.from_content(content)
+        """Normalize supported content, then seal an immutable owner-bound revision."""
+        content = request.content
+        if isinstance(content, StudioProjectContent):
+            content = StudioProjectContent.model_validate(
+                {**content.model_dump(), "settings": normalize_studio_settings(content.settings)}
+            )
+        portable = portable_studio_document(content)
         payload = _SealedRevision(
             owner_id=owner_id, project_id=project_id, revision=revision, portable=portable
         )
@@ -274,6 +282,7 @@ class StudioStore:
 
     @staticmethod
     def _view(row: StudioRevisionRecord) -> StudioRevision:
+        """Decode a retained revision only after verifying encrypted identity and digest."""
         try:
             payload = _SealedRevision.model_validate_json(unseal(row.content_ciphertext))
         except ValidationError as exc:

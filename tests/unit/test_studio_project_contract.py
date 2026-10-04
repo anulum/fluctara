@@ -53,6 +53,7 @@ def test_portable_unicode_and_numeric_settings_round_trip_without_account_identi
         {"phase_offset": 1e20},
         {"phase_offset": -1e20},
         {"initial_state": [0.0, 9007199254740992.0, 1.0]},
+        {"gain": [0.0, 1.0, 2.0]},
         {"gain": True},
         {"color": "\ud800"},
         {"\ud800": 1},

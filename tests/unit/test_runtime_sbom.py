@@ -109,16 +109,18 @@ def _mutated_fixture(tmp_path: Path, mutate: Callable[[dict[str, Any]], None]) -
 
 
 def test_committed_runtime_sbom_is_current_and_complete() -> None:
+    """Validate the actual committed runtime graph, generator provenance and distribution hashes."""
     report = validate_runtime_sbom()
     assert report.ok
     assert report.errors == ()
-    assert report.packages == 79
+    assert report.packages == 78
     assert report.direct_dependencies == 32
 
 
 def test_valid_fixture_and_check_command(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Accept matching pinned inputs and report their package and direct-dependency counts."""
     _write_fixture(tmp_path)
     report = validate_runtime_sbom(tmp_path)
     assert report.ok
@@ -179,10 +181,12 @@ def test_sbom_drift_is_rejected(
     mutate: Callable[[dict[str, Any]], None],
     expected: str,
 ) -> None:
+    """Reject altered formats, provenance, identities, versions, hashes or dependency references."""
     assert any(expected in error for error in _mutated_fixture(tmp_path, mutate))
 
 
 def test_lock_rejects_missing_direct_unhashed_and_duplicate_packages(tmp_path: Path) -> None:
+    """Report unsealed and duplicate pins without counting them as resolved direct dependencies."""
     _write_fixture(tmp_path)
     (tmp_path / LOCK_RELATIVE_PATH).write_text(
         f"""alpha==1.0
@@ -200,6 +204,7 @@ beta==2.1 \\
 
 
 def test_empty_lock_and_invalid_dependency_are_rejected(tmp_path: Path) -> None:
+    """Refuse an empty dependency graph and an unparsable runtime declaration."""
     _write_fixture(tmp_path)
     (tmp_path / "pyproject.toml").write_text(
         """[project]
@@ -224,12 +229,14 @@ all = []
     ],
 )
 def test_missing_inputs_fail_closed(tmp_path: Path, relative_path: Path, expected: str) -> None:
+    """Report the missing manifest, hash lock or inventory instead of accepting partial inputs."""
     _write_fixture(tmp_path)
     (tmp_path / relative_path).unlink()
     assert any(expected in error for error in validate_runtime_sbom(tmp_path).errors)
 
 
 def test_invalid_json_and_non_object_sbom_fail_closed(tmp_path: Path) -> None:
+    """Refuse malformed JSON and a top-level array in place of an inventory object."""
     _write_fixture(tmp_path)
     sbom = tmp_path / SBOM_RELATIVE_PATH
     sbom.write_text("{", encoding="utf-8")
@@ -240,6 +247,7 @@ def test_invalid_json_and_non_object_sbom_fail_closed(tmp_path: Path) -> None:
 
 
 def test_malformed_component_and_dependency_objects_fail_closed(tmp_path: Path) -> None:
+    """Distinguish missing, duplicated and ill-typed component identities and dependency edges."""
     document = _sbom()
     document["components"] = [
         None,
@@ -268,6 +276,7 @@ def test_malformed_component_and_dependency_objects_fail_closed(tmp_path: Path) 
 
 
 def test_non_array_sbom_sections_and_bad_pyproject_fail_closed(tmp_path: Path) -> None:
+    """Retain independent manifest and inventory-shape failures in one diagnostic result."""
     _write_fixture(tmp_path, sbom={"metadata": {"tools": {}}})
     (tmp_path / "pyproject.toml").write_text("[project", encoding="utf-8")
     errors = validate_runtime_sbom(tmp_path).errors
@@ -317,6 +326,7 @@ else:
 def test_generation_uses_pinned_local_tools_and_normalises_provenance(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Use declared generator fixtures to verify command construction and portable provenance."""
     _write_fixture(tmp_path)
     _write_fake_generators(tmp_path)
     report = generate_runtime_sbom(tmp_path)
@@ -331,6 +341,7 @@ def test_generation_uses_pinned_local_tools_and_normalises_provenance(
 def test_generation_rejects_missing_or_wrong_tools(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Refuse absent project-local generators and a fixture reporting the wrong resolver version."""
     _write_fixture(tmp_path)
     with pytest.raises(RuntimeError, match="missing project-local generator"):
         generate_runtime_sbom(tmp_path)
@@ -342,6 +353,7 @@ def test_generation_rejects_missing_or_wrong_tools(
 
 
 def test_generation_rejects_wrong_cyclonedx_version(tmp_path: Path) -> None:
+    """Reject an inventory generator fixture whose reported version violates the declared pin."""
     _write_fixture(tmp_path)
     _write_fake_generators(tmp_path)
     cyclonedx = tmp_path / ".venv/bin/cyclonedx-py"
@@ -356,6 +368,7 @@ def test_generation_rejects_wrong_cyclonedx_version(tmp_path: Path) -> None:
 
 
 def test_generation_rejects_tool_execution_failure(tmp_path: Path) -> None:
+    """Refuse a generator that exits before its version can be verified."""
     _write_fixture(tmp_path)
     _write_fake_generators(tmp_path)
     uv = tmp_path / ".venv/bin/uv"
@@ -374,6 +387,7 @@ def test_generation_rejects_tool_execution_failure(tmp_path: Path) -> None:
 def test_generation_rejects_generator_command_failure(
     tmp_path: Path, failure: str, expected: str
 ) -> None:
+    """Retain a failing fixture generator's stderr or stdout when the compile command exits."""
     _write_fixture(tmp_path)
     _write_fake_generators(tmp_path)
     uv = tmp_path / ".venv/bin/uv"
@@ -388,6 +402,7 @@ def test_generation_rejects_generator_command_failure(
 
 @pytest.mark.parametrize("header", ["", "# wrong provenance\n# command\n"])
 def test_generation_rejects_invalid_uv_provenance_header(tmp_path: Path, header: str) -> None:
+    """Refuse generated locks lacking the required resolver command provenance."""
     _write_fixture(tmp_path)
     _write_fake_generators(tmp_path)
     uv = tmp_path / ".venv/bin/uv"
@@ -399,6 +414,7 @@ def test_generation_rejects_invalid_uv_provenance_header(tmp_path: Path, header:
 
 
 def test_generation_rejects_invalid_generated_sbom(tmp_path: Path) -> None:
+    """Validate candidate inventory contents before replacing either committed artifact."""
     _write_fixture(tmp_path)
     _write_fake_generators(tmp_path)
     cyclonedx = tmp_path / ".venv/bin/cyclonedx-py"
@@ -412,6 +428,7 @@ def test_generation_rejects_invalid_generated_sbom(tmp_path: Path) -> None:
 def test_check_command_reports_each_error(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Report every rejected inventory format field and return a failing command status."""
     document = _sbom()
     document["bomFormat"] = "wrong"
     document["specVersion"] = "wrong"
@@ -423,6 +440,7 @@ def test_check_command_reports_each_error(
 
 
 def test_script_entrypoint_runs_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run the script's requested inventory check and propagate its actual exit code."""
     _write_fixture(tmp_path)
     script = Path(__file__).parents[2] / "tools/runtime_sbom.py"
     monkeypatch.setattr(sys, "argv", [str(script), "--root", str(tmp_path), "check"])

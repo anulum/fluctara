@@ -12,14 +12,59 @@ from __future__ import annotations
 import copy
 import json
 import runpy
+import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 from tools import audit_ci_workflow_modularity as modularity
 from tools import ci_workflow_inventory as inventory
 from tools.ci_workflow_inventory import ArtifactFlow, WorkflowPolicy
 
 _ACTION_SHA = "0123456789abcdef0123456789abcdef01234567"
+
+
+def test_every_committed_dependency_lock_has_an_unfiltered_blocking_audit() -> None:
+    """Pin advisory audits for the actual committed Python and Cargo locks.
+
+    Every Python lock is discovered from Git, including runtime and auxiliary
+    locks. The reusable security category already feeds the required gate;
+    neither its audit jobs nor their audit steps may be conditional or advisory.
+    """
+    root = inventory.REPOSITORY_ROOT
+    locks = (
+        subprocess.check_output(["git", "ls-files", "-z", "--", "*requirements*.txt"], cwd=root)
+        .decode()
+        .split("\0")[:-1]
+    )
+    assert locks
+    assert "docs/trust/sbom/requirements-runtime-py3.12.txt" in locks
+    assert "requirements-ci-hdf5-py3.12.txt" in locks
+    workflow = yaml.load(
+        inventory.workflow_path_for_job("security-python").read_text(), Loader=yaml.BaseLoader
+    )
+    jobs = workflow["jobs"]
+    for name in ("security-python", "security-rust"):
+        assert "if" not in jobs[name]
+        assert "continue-on-error" not in jobs[name]
+    audits = [
+        step
+        for step in jobs["security-python"]["steps"]
+        if step.get("name") == "Audit every committed Python dependency lock"
+    ]
+    assert len(audits) == 1
+    assert "if" not in audits[0] and "continue-on-error" not in audits[0]
+    assert audits[0]["run"] == (
+        "git ls-files -z -- '*requirements*.txt' |\n"
+        "while IFS= read -r -d '' lock; do\n"
+        '  pip-audit --disable-pip --no-deps --require-hashes -r "$lock"\n'
+        "done\n"
+    )
+    rust_audits = [
+        step for step in jobs["security-rust"]["steps"] if "cargo audit" in step.get("run", "")
+    ]
+    assert len(rust_audits) == 1
+    assert rust_audits[0] == {"run": "cd fluctara-rs && cargo audit"}
 
 
 def _policy() -> WorkflowPolicy:

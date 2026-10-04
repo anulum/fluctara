@@ -128,6 +128,7 @@ import asyncio
 import websockets
 import json
 
+
 async def stream_scpn():
     async with websockets.connect("ws://localhost:8000/ws/scpn") as ws:
         # Initialise
@@ -141,6 +142,7 @@ async def stream_scpn():
             r = state["r_global"]
             bar = "█" * int(r * 40) + "░" * (40 - int(r * 40))
             print(f"R={r:.3f} [{bar}]")
+
 
 asyncio.run(stream_scpn())
 ```

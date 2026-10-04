@@ -19,8 +19,9 @@ from fluctara.contracts.studio_project import (
     CreateStudioProject,
     DeleteStudioProject,
     ImportStudioProject,
-    PortableStudioProject,
+    PortableStudioDocument,
     ReviseStudioProject,
+    portable_studio_document,
 )
 from fluctara.db.deps import get_db
 from fluctara.db.field_seal import PHISealError
@@ -40,10 +41,12 @@ Result = TypeVar("Result")
 
 
 def _writes_enabled() -> bool:
+    """Read explicit deployment-local write admission without enabling it by default."""
     return os.environ.get("FLUCTARA_STUDIO_WRITES_ENABLED", "false").lower() == "true"
 
 
 def _run(action: Callable[[], Result]) -> Result:
+    """Map domain refusals to stable HTTP status without leaking private stored content."""
     try:
         return action()
     except StudioNotFound:
@@ -79,7 +82,8 @@ def create_project(request: CreateStudioProject, user_id: UserId, db: Database) 
     ------
     HTTPException
         409 for changed operation identity, 422 for invalid generator settings,
-        or 503 when writes or encrypted storage are unavailable."""
+        or 503 when writes or encrypted storage are unavailable.
+    """
     return _run(lambda: StudioStore(db, writes_enabled=_writes_enabled()).create(user_id, request))
 
 
@@ -106,7 +110,8 @@ def import_project(request: ImportStudioProject, user_id: UserId, db: Database) 
     ------
     HTTPException
         409 for conflicting replay, 422 for invalid generator settings, or 503
-        for disabled writes or unavailable storage. Envelope validation precedes entry."""
+        for disabled writes or unavailable storage. Envelope validation precedes entry.
+    """
     create = CreateStudioProject(
         idempotency_key=request.idempotency_key, content=request.portable.content()
     )
@@ -142,7 +147,8 @@ def list_projects(
     Raises
     ------
     HTTPException
-        404 for an absent or foreign cursor, or 503 for unavailable encrypted storage."""
+        404 for an absent or foreign cursor, or 503 for unavailable encrypted storage.
+    """
     return _run(lambda: StudioStore(db).list(user_id, limit=limit, before=before))
 
 
@@ -174,7 +180,8 @@ def read_project(
     Raises
     ------
     HTTPException
-        404 for missing, foreign or deleted content, or 503 when decryption is unavailable."""
+        404 for missing, foreign or deleted content, or 503 when decryption is unavailable.
+    """
     return _run(lambda: StudioStore(db).get(user_id, project_id, revision=revision))
 
 
@@ -205,7 +212,8 @@ def revise_project(
     ------
     HTTPException
         404 for unavailable project, 409 for head or replay conflicts, 422 for
-        invalid generator settings, or 503 for disabled writes or unavailable storage."""
+        invalid generator settings, or 503 for disabled writes or unavailable storage.
+    """
     return _run(
         lambda: StudioStore(db, writes_enabled=_writes_enabled()).revise(
             user_id, project_id, request
@@ -213,10 +221,10 @@ def revise_project(
     )
 
 
-@router.get("/{project_id}/export", response_model=PortableStudioProject)
+@router.get("/{project_id}/export", response_model=PortableStudioDocument)
 def export_project(
     project_id: str, user_id: UserId, db: Database, revision: Annotated[int, Query(ge=1)]
-) -> PortableStudioProject:
+) -> PortableStudioDocument:
     """Export an explicitly committed revision, never an implicit mutable draft.
 
     Parameters
@@ -232,15 +240,16 @@ def export_project(
 
     Returns
     -------
-    PortableStudioProject
+    PortableStudioDocument
         Exact canonical UTF-8 JSON text and its SHA-256, without account authority.
 
     Raises
     ------
     HTTPException
-        404 for unavailable content or 503 when retained content cannot be decrypted."""
+        404 for unavailable content or 503 when retained content cannot be decrypted.
+    """
     retained = _run(lambda: StudioStore(db).get(user_id, project_id, revision=revision))
-    return PortableStudioProject.from_content(retained.content)
+    return portable_studio_document(retained.content)
 
 
 @router.delete("/{project_id}", response_model=StudioDeletion)
@@ -271,7 +280,8 @@ def delete_project(
     ------
     HTTPException
         404 for a missing or foreign root, 409 for head/key conflict, or 503 when
-        writes are disabled. Deleting ciphertext does not require its encryption key."""
+        writes are disabled. Deleting ciphertext does not require its encryption key.
+    """
     return _run(
         lambda: delete_studio_project(
             db, user_id, project_id, request, writes_enabled=_writes_enabled()

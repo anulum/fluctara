@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -57,11 +58,13 @@ def _fresh_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 @pytest.fixture(scope="module")
 def examples() -> dict[str, Any]:
+    """Load the canonical measurement evidence and review requests for the route matrix."""
     return cast(dict[str, Any], json.loads(FIXTURE.read_text(encoding="utf-8")))
 
 
 @pytest.fixture(scope="module")
 def base_example() -> dict[str, Any]:
+    """Load the prerequisite claim that each actual measurement pipeline references."""
     payload = json.loads(BASE_FIXTURE.read_text(encoding="utf-8"))
     return cast(dict[str, Any], payload["create_request"])
 
@@ -97,6 +100,7 @@ def test_complete_verification_route_round_trip(
     examples: dict[str, Any],
     base_example: dict[str, Any],
 ) -> None:
+    """Refuse expired evidence activation, then retain a valid verified pipeline and history."""
     client = _operator(monkeypatch)
     templates = client.get(f"{API}/templates")
     assert templates.status_code == 200
@@ -126,6 +130,21 @@ def test_complete_verification_route_round_trip(
         },
     )
     assert started.status_code == 200
+    expired = client.post(
+        f"{API}/{aggregate_id}/transitions",
+        json={
+            "expected_revision": 3,
+            "stage": "verification",
+            "target_state": "passed",
+            "evidence_ids": ["measure-evidence.verification.positive"],
+            "review_ids": ["measure-review.verification.engineering"],
+            "expires_at": (datetime.now(UTC) - timedelta(days=1)).isoformat(),
+        },
+    )
+    assert expired.status_code == 422
+    assert expired.json()["detail"] == "active stage requires a future expiry"
+    assert client.get(f"{API}/{aggregate_id}").json() == started.json()
+    assert len(client.get(f"{API}/{aggregate_id}/history").json()) == 3
     passed = client.post(
         f"{API}/{aggregate_id}/transitions",
         json={
@@ -134,7 +153,7 @@ def test_complete_verification_route_round_trip(
             "target_state": "passed",
             "evidence_ids": ["measure-evidence.verification.positive"],
             "review_ids": ["measure-review.verification.engineering"],
-            "expires_at": "2026-09-26T16:00:00Z",
+            "expires_at": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
         },
     )
     assert passed.status_code == 200
@@ -154,6 +173,7 @@ def test_authentication_operator_gate_and_owner_scope(
     examples: dict[str, Any],
     base_example: dict[str, Any],
 ) -> None:
+    """Require an operator for writes and hide another account's pipeline and history."""
     assert TestClient(_app).get(f"{API}/templates").status_code == 401
     ordinary = _as("ordinary-measure-user")
     assert ordinary.post(API, json=examples["create_request"]).status_code == 403
@@ -173,6 +193,7 @@ def test_conflict_transition_and_integrity_errors_map_consistently(
     examples: dict[str, Any],
     base_example: dict[str, Any],
 ) -> None:
+    """Distinguish stale revisions, invalid transitions, absent claims and corrupted SQL."""
     client = _operator(monkeypatch)
     created = _create_pipeline(client, examples, base_example)
     aggregate_id = created["measure_qualification_id"]
@@ -191,10 +212,11 @@ def test_conflict_transition_and_integrity_errors_map_consistently(
             "expected_revision": 1,
             "stage": "verification",
             "target_state": "passed",
-            "expires_at": "2026-09-26T16:00:00Z",
+            "expires_at": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
         },
     )
     assert invalid.status_code == 422
+    assert invalid.json()["detail"] == "transition not_evaluated->passed is not allowed"
     missing = client.post(
         API,
         json={

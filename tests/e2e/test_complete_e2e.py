@@ -10,7 +10,7 @@ cross-endpoint consistency, boundary conditions, state mutations."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 import pytest
@@ -37,11 +37,16 @@ def app() -> FastAPI:
 
 
 @pytest.fixture(scope="module")
-def client(app: FastAPI) -> TestClient:
-    """Return a client authenticated as ``e2e_user``."""
-    c = TestClient(app)
-    c.headers["Authorization"] = f"Bearer {create_token('e2e_user', _AUTH_SECRET)}"
-    return c
+def client(app: FastAPI) -> Iterator[TestClient]:
+    """Serve the complete real lifespan with one portal and an ``e2e_user`` session.
+
+    Keep the application event loop alive across the module's HTTP journeys,
+    then close workers and stores through production shutdown. Individual
+    request assertions and the original per-test timeout remain unchanged.
+    """
+    with TestClient(app) as value:
+        value.headers["Authorization"] = f"Bearer {create_token('e2e_user', _AUTH_SECRET)}"
+        yield value
 
 
 # ── helpers ──────────────────────────────────────────────────────────

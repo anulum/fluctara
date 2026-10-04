@@ -24,6 +24,7 @@ from pydantic import (
     model_validator,
 )
 
+from fluctara.contracts.studio_timeline import PortableStudioTimeline, StudioTimelineContent
 from fluctara.contracts.workspace_reference import WorkspaceReference
 
 Generator = Literal[
@@ -32,6 +33,7 @@ Generator = Literal[
 
 
 def _json_vector(value: object) -> object:
+    """Accept a JSON vector without coercing its strict scalar coordinates."""
     return tuple(value) if isinstance(value, list) else value
 
 
@@ -160,12 +162,38 @@ class PortableStudioProject(BaseModel):
         return StudioProjectContent.model_validate_json(self.content_json)
 
 
+def _content_version(value: object) -> object:
+    """Preserve historical v1 requests that relied on the original default version."""
+    if isinstance(value, dict) and "schema_version" not in value:
+        return {**value, "schema_version": "fluctara.studio-project.v1"}
+    return value
+
+
+def _portable_version(value: object) -> object:
+    """Preserve the original envelope default while refusing explicit unknown versions."""
+    if isinstance(value, dict) and "schema_version" not in value:
+        return {**value, "schema_version": "fluctara.studio-export.v1"}
+    return value
+
+
+StudioDocument = Annotated[
+    StudioProjectContent | StudioTimelineContent,
+    Field(discriminator="schema_version"),
+    BeforeValidator(_content_version),
+]
+PortableStudioDocument = Annotated[
+    PortableStudioProject | PortableStudioTimeline,
+    Field(discriminator="schema_version"),
+    BeforeValidator(_portable_version),
+]
+
+
 class CreateStudioProject(BaseModel):
     """Create one caller-owned project with a replay-safe client operation identity."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
     idempotency_key: RequestKey
-    content: StudioProjectContent
+    content: StudioDocument
 
 
 class ReviseStudioProject(CreateStudioProject):
@@ -187,4 +215,29 @@ class ImportStudioProject(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
     idempotency_key: RequestKey
-    portable: PortableStudioProject
+    portable: PortableStudioDocument
+
+
+def portable_studio_document(
+    content: StudioProjectContent | StudioTimelineContent,
+) -> PortableStudioProject | PortableStudioTimeline:
+    """Export content under its matching integrity envelope.
+
+    Parameters
+    ----------
+    content : StudioProjectContent or StudioTimelineContent
+        Supported generator project or independent carrier composition.
+
+    Returns
+    -------
+    PortableStudioProject or PortableStudioTimeline
+        Matching versioned envelope containing canonical text and its digest.
+
+    Raises
+    ------
+    ValueError
+        Content violates its portable serialization or byte-budget contract.
+    """
+    if isinstance(content, StudioTimelineContent):
+        return PortableStudioTimeline.from_content(content)
+    return PortableStudioProject.from_content(content)

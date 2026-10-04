@@ -20,9 +20,7 @@ Starlette processes middleware bottom-to-top (last added = outermost), so the re
 Middleware parameters are configured via `create_app()` arguments or environment variables:
 
 ``` python
-app = create_app(
-    cors_origins=["https://fluctara.com", "http://localhost:5173"]
-)
+app = create_app(cors_origins=["https://fluctara.com", "http://localhost:5173"])
 ```
 
 Rate limiter, body size, and security header policies are currently hardcoded with sensible defaults. Future configuration will be exposed through `src/fluctura/config.py`.

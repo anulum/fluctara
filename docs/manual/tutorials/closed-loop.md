@@ -58,6 +58,7 @@ import asyncio
 import websockets
 import json
 
+
 async def monitor_closedloop():
     async with websockets.connect("ws://localhost:8000/ws/closedloop") as ws:
         while True:
@@ -66,13 +67,15 @@ async def monitor_closedloop():
             if message["type"] == "state_change":
                 print(f"State: {message['state']}")
             elif message["type"] == "adaptation":
-                print(f"Adaptation: {message['action']} "
-                      f"| reason: {message['reason']}")
+                print(f"Adaptation: {message['action']} | reason: {message['reason']}")
             elif message["type"] == "metrics":
                 m = message["metrics"]
-                print(f"EVS: {m['evs_score']:.0f} "
-                      f"| alpha: {m['alpha_power']:.2f} "
-                      f"| HRV: {m.get('rmssd', 'N/A')}")
+                print(
+                    f"EVS: {m['evs_score']:.0f} "
+                    f"| alpha: {m['alpha_power']:.2f} "
+                    f"| HRV: {m.get('rmssd', 'N/A')}"
+                )
+
 
 asyncio.run(monitor_closedloop())
 ```

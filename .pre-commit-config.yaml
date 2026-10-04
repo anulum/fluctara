@@ -1,6 +1,14 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Local source quality hooks
+
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.16.8  # keep in lockstep with pyproject dev pin (ruff>=0.16.8) and CI
+    rev: v0.16.10  # keep in lockstep with pyproject dev pin (ruff>=0.16.10) and CI
     hooks:
       - id: ruff-check
         args: [--fix]

@@ -173,12 +173,37 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return database
 
 
+@pytest.fixture(scope="module")
+def queue_app() -> FastAPI:
+    """Register the real API with this module's declared signing configuration.
+
+    Returns
+    -------
+    FastAPI
+        Application whose immutable routes and signing key belong to these
+        HTTP journeys; each lifespan still opens fresh isolated queue stores.
+    """
+    with pytest.MonkeyPatch.context() as configuration:
+        configuration.setenv("FLUCTARA_AUTH_SECRET", SECRET)
+        return create_app()
+
+
 @pytest.fixture
-def client(env: Path) -> Iterator[TestClient]:
-    """Serve the real application inside its lifespan with a signed session."""
-    with TestClient(create_app()) as value:
+def client(queue_app: FastAPI, env: Path) -> Iterator[TestClient]:
+    """Serve real queued admission with fresh middleware and isolated stores.
+
+    Route registration is immutable, but rate and quota middleware own request
+    counters. Rebuild that actual stack for each lifespan, preserving the
+    original fresh-application isolation and unchanged limiter configuration.
+    """
+    assert not hasattr(queue_app.state, "resource_stores")
+    queue_app.middleware_stack = None
+    with TestClient(queue_app) as value:
+        assert queue_app.state.render_queue_lifespan is True
         value.headers["Authorization"] = f"Bearer {_token()}"
         yield value
+    assert queue_app.state.render_queue_lifespan is False
+    assert not hasattr(queue_app.state, "resource_stores")
 
 
 def test_saturated_worker_queues_new_work_while_other_routes_stay_responsive(
@@ -304,12 +329,14 @@ def test_queued_work_resumes_after_restart_without_another_request(
 
 
 def test_killed_server_process_leaves_running_work_for_explicit_recovery(
-    env: Path, monkeypatch: pytest.MonkeyPatch
+    queue_app: FastAPI, env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A killed application's render is never repeated; recovery releases it, new work renders.
 
-    This process starts its own application only after the child is gone, so no
-    second dispatcher can claim the child's work while it is still reserved.
+    This process starts its application lifespan only after the child is gone,
+    so no second dispatcher can claim the child's work while it is reserved.
+    Immutable route registration is shared; stores and dispatchers are started
+    afresh against the durable database after the actual child was killed.
     """
     gate = NoiseGate(monkeypatch)
     child = subprocess.Popen(
@@ -346,7 +373,10 @@ with TestClient(create_app()) as app:
         child.send_signal(signal.SIGKILL)
         assert child.wait(timeout=30) == -signal.SIGKILL
     headers = {"Idempotency-Key": "killed"}
-    with TestClient(create_app()) as client:
+    assert not hasattr(queue_app.state, "resource_stores")
+    queue_app.middleware_stack = None
+    with TestClient(queue_app) as client:
+        assert queue_app.state.render_queue_lifespan is True
         client.headers["Authorization"] = f"Bearer {_token()}"
         running = client.post("/api/v1/audio/noise", json=BODY, headers=headers)
         assert running.status_code == 202 and running.json()["state"] == "running"
@@ -359,6 +389,8 @@ with TestClient(create_app()) as app:
         fresh = client.post("/api/v1/audio/noise", json=BODY, headers={"Idempotency-Key": "fresh"})
         assert fresh.status_code == 200 and fresh.content.startswith(b"RIFF")
         assert client.get("/api/v1/audio/usage").json()["completed"] == 1
+    assert queue_app.state.render_queue_lifespan is False
+    assert not hasattr(queue_app.state, "resource_stores")
     assert gate.calls == 1
 
 

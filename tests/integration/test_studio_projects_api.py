@@ -7,11 +7,14 @@
 # Fluctara — Studio store integration tests
 """Exercise registered Studio endpoints with real authentication and SQL persistence."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import cast
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, update
 from sqlalchemy.orm import Session
@@ -21,6 +24,30 @@ from fluctara.db.field_seal import seal
 from fluctara.db.models import StudioProjectRecord, StudioRevisionRecord
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+
+@pytest.fixture(scope="module")
+def studio_server() -> Iterator[TestClient]:
+    """Run the mounted application's real lifespan once for this HTTP behavior matrix."""
+    with TestClient(create_app()) as client:
+        yield client
+
+
+@contextmanager
+def _isolated_client(
+    server: TestClient, database: Callable[[], Iterator[Session]]
+) -> Iterator[TestClient]:
+    """Bind the running server to this case's SQL sessions and restore request isolation."""
+    application = cast(FastAPI, server.app)
+    previous = application.dependency_overrides.copy()
+    application.dependency_overrides[get_db] = database
+    server.headers.pop("Authorization", None)
+    try:
+        yield server
+    finally:
+        application.dependency_overrides.clear()
+        application.dependency_overrides.update(previous)
+        server.headers.pop("Authorization", None)
 
 
 @pytest.mark.parametrize(
@@ -40,7 +67,10 @@ from fluctara.server import _AUTH_SECRET, create_app
     ],
 )
 def test_owner_revision_export_import_delete_and_write_rollback(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source_refs: list[dict[str, str]]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    source_refs: list[dict[str, str]],
+    studio_server: TestClient,
 ) -> None:
     """Real public routes retain revision identity and reject owner spoofing and stale writes."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-studio-api-key")
@@ -56,8 +86,6 @@ def test_owner_revision_export_import_delete_and_write_rollback(
         with Session(engine) as db:
             yield db
 
-    app = create_app()
-    app.dependency_overrides[get_db] = database
     base = "/api/v1/studio/projects"
     content: dict[str, object] = {
         "title": "Original",
@@ -65,7 +93,7 @@ def test_owner_revision_export_import_delete_and_write_rollback(
         "settings": {"generator": "noise", "parameters": {"duration_s": 1}},
     }
     request: dict[str, object] = {"idempotency_key": "one", "content": content}
-    with TestClient(app) as client:
+    with _isolated_client(studio_server, database) as client:
         assert client.get(base).status_code == 401
         client.headers["Authorization"] = f"Bearer {create_token('studio-api-owner', _AUTH_SECRET)}"
         assert client.post(base, json={**request, "owner_id": "foreign"}).status_code == 422
@@ -140,7 +168,7 @@ def test_owner_revision_export_import_delete_and_write_rollback(
 
 
 def test_library_cursor_traverses_large_library_after_anchor_deletion(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, studio_server: TestClient
 ) -> None:
     """Paging stays owner-scoped and stable across deletion and revision updates."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-studio-pagination")
@@ -156,15 +184,13 @@ def test_library_cursor_traverses_large_library_after_anchor_deletion(
         with Session(engine) as db:
             yield db
 
-    app = create_app()
-    app.dependency_overrides[get_db] = database
     base = "/api/v1/studio/projects"
     content = {
         "title": "Paged",
         "source_refs": [],
         "settings": {"generator": "noise", "parameters": {"duration_s": 1}},
     }
-    with TestClient(app) as client:
+    with _isolated_client(studio_server, database) as client:
         client.headers["Authorization"] = f"Bearer {create_token('page-owner', _AUTH_SECRET)}"
         created = []
         for index in range(105):

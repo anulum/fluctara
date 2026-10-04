@@ -1,7 +1,7 @@
 Saved Studio projects
 =====================
 
-These authenticated endpoints retain generator settings and immutable revisions.
+These authenticated endpoints retain generator settings, carrier timelines and immutable revisions.
 They do not render audio or grant access to referenced sources. See
 :doc:`../userguide/studio` for editing, recovery and operator rollback.
 
@@ -39,4 +39,17 @@ Portable contracts
 ------------------
 
 .. automodule:: fluctara.contracts.studio_project
-   :members: StudioSettings, StudioProjectContent, PortableStudioProject, CreateStudioProject, ReviseStudioProject, DeleteStudioProject, ImportStudioProject, studio_content_json
+   :members: StudioSettings, StudioProjectContent, PortableStudioProject, CreateStudioProject, ReviseStudioProject, DeleteStudioProject, ImportStudioProject, studio_content_json, portable_studio_document
+
+Version-two timeline contracts
+------------------------------
+
+``content.schema_version`` discriminates generator v1 from timeline v2. A
+matching portable envelope is required on import. The original omitted-version
+v1 create/envelope defaults remain supported; explicit unknown versions fail.
+Timeline fields are ``title``, ``sample_rate_hz``, ``master_volume``, ``loop``,
+``scenes`` and ``markers``. No ambient or visual source fields are admitted.
+Scene bodies use the existing carrier vocabulary; no second renderer is added.
+
+.. automodule:: fluctara.contracts.studio_timeline
+   :members: VolumePoint, TimelineScene, TimelineMarker, StudioTimelineContent, PortableStudioTimeline, timeline_content_json

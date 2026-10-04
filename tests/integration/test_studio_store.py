@@ -8,11 +8,13 @@
 """Exercise encrypted Studio custody and concurrent saves through real SQL sessions."""
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from pathlib import Path
-from threading import Barrier, Lock, get_ident
+from threading import Barrier, Event, Lock, get_ident
 
 import pytest
 from sqlalchemy import create_engine, event, select, text, update
+from sqlalchemy.engine import ExceptionContext
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -24,7 +26,13 @@ from fluctara.contracts.studio_project import (
 )
 from fluctara.db.field_seal import PHISealCorruption
 from fluctara.db.models import StudioProjectRecord, StudioRevisionRecord
-from fluctara.studio.store import StudioConflict, StudioNotFound, StudioPolicyError, StudioStore
+from fluctara.studio.store import (
+    StudioConflict,
+    StudioNotFound,
+    StudioPolicyError,
+    StudioRevision,
+    StudioStore,
+)
 
 
 def request(key: str, title: str = "Private sleep programme") -> CreateStudioProject:
@@ -78,6 +86,170 @@ def test_encrypted_restart_readback_and_idempotent_revisions(
         with pytest.raises(StudioPolicyError):
             disabled.create("owner", request("disabled"))
     engine.dispose()
+
+
+def test_delayed_identical_revision_replays_the_committed_competing_writer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A real stale compare-and-swap replays an identical intent committed during its SQL wait."""
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-studio-delayed-replay")
+    engine = create_engine(f"sqlite:///{tmp_path / 'delayed-replay.db'}")
+    StudioProjectRecord.metadata.tables[StudioProjectRecord.__tablename__].create(engine)
+    StudioRevisionRecord.metadata.tables[StudioRevisionRecord.__tablename__].create(engine)
+    with Session(engine) as db:
+        first = StudioStore(db).create("owner", request("initial"))
+    intent = ReviseStudioProject(**request("shared-revision").model_dump(), expected_revision=1)
+    update_reached = Event()
+    competitor_committed = Event()
+    delayed_thread: set[int] = set()
+
+    def before_sql(
+        connection: object,
+        cursor: object,
+        statement: str,
+        parameters: object,
+        context: object,
+        executemany: bool,
+    ) -> None:
+        """Let another actual transaction commit after the delayed writer's absent replay read."""
+        if get_ident() in delayed_thread and statement.startswith("UPDATE studio_projects"):
+            update_reached.set()
+            assert competitor_committed.wait(timeout=10)
+
+    def delayed_save() -> StudioRevision:
+        """Submit the same validated intent through a separately owned SQL session."""
+        delayed_thread.add(get_ident())
+        with Session(engine) as db:
+            return StudioStore(db).revise("owner", first.project_id, intent)
+
+    event.listen(engine, "before_cursor_execute", before_sql)
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            delayed = pool.submit(delayed_save)
+            try:
+                assert update_reached.wait(timeout=10)
+                with Session(engine) as db:
+                    winner = StudioStore(db).revise("owner", first.project_id, intent)
+            finally:
+                competitor_committed.set()
+            assert delayed.result(timeout=10) == winner
+        with Session(engine) as db:
+            assert StudioStore(db).get("owner", first.project_id) == winner
+            assert StudioStore(db).get("owner", first.project_id, revision=1) == first
+            assert len(db.scalars(select(StudioRevisionRecord)).all()) == 2
+    finally:
+        event.remove(engine, "before_cursor_execute", before_sql)
+        engine.dispose()
+
+
+def test_creation_cursor_retains_ties_and_refuses_missing_or_foreign_roots(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Actual tied creation rows paginate once within the owner namespace."""
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-studio-tied-cursor")
+    engine = create_engine(f"sqlite:///{tmp_path / 'tied-cursor.db'}")
+    StudioProjectRecord.metadata.tables[StudioProjectRecord.__tablename__].create(engine)
+    StudioRevisionRecord.metadata.tables[StudioRevisionRecord.__tablename__].create(engine)
+    try:
+        with Session(engine) as db:
+            store = StudioStore(db)
+            owned = [store.create("owner", request(f"root-{index}")) for index in range(4)]
+            foreign = store.create("foreign", request("foreign-root"))
+            db.execute(
+                update(StudioProjectRecord).values(created_at=datetime(2026, 1, 1, tzinfo=UTC))
+            )
+            db.commit()
+            first = store.list("owner", limit=2)
+            last = store.list("owner", before=first[-1].project_id)
+            assert [row.project_id for row in first + last] == sorted(
+                (row.project_id for row in owned), reverse=True
+            )
+            assert store.list("owner", before=last[-1].project_id) == ()
+            for missing in (foreign.project_id, "studio-" + "0" * 32):
+                with pytest.raises(StudioNotFound, match="pagination cursor"):
+                    store.list("owner", before=missing)
+    finally:
+        engine.dispose()
+
+
+def test_native_revision_refusal_replays_an_identical_retry_after_rollback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A real SQL refusal cannot hide an identical retry committed before recovery readback."""
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-studio-refusal-retry")
+    engine = create_engine(f"sqlite:///{tmp_path / 'refusal-retry.db'}")
+    StudioProjectRecord.metadata.tables[StudioProjectRecord.__tablename__].create(engine)
+    StudioRevisionRecord.metadata.tables[StudioRevisionRecord.__tablename__].create(engine)
+    with Session(engine) as db:
+        first = StudioStore(db).create("owner", request("initial"))
+        db.execute(
+            text(
+                "CREATE TRIGGER refuse_shared_revision BEFORE INSERT ON studio_revisions "
+                "WHEN NEW.idempotency_key = 'shared-retry' "
+                "BEGIN SELECT RAISE(ABORT, 'owned revision refusal'); END"
+            )
+        )
+        db.commit()
+    intent = ReviseStudioProject(**request("shared-retry").model_dump(), expected_revision=1)
+    recovery_reached = Event()
+    retry_committed = Event()
+    refused_thread: set[int] = set()
+    replay_reads: list[str] = []
+    refusals: list[str] = []
+
+    def before_sql(
+        connection: object,
+        cursor: object,
+        statement: str,
+        parameters: object,
+        context: object,
+        executemany: bool,
+    ) -> None:
+        """Pause only the refused transaction's ordinary replay read after its rollback."""
+        if (
+            get_ident() in refused_thread
+            and statement.startswith("SELECT")
+            and "studio_revisions.idempotency_key =" in statement
+        ):
+            replay_reads.append(statement)
+            if len(replay_reads) == 2:
+                recovery_reached.set()
+                assert retry_committed.wait(timeout=10)
+
+    def retain_refusal(context: ExceptionContext) -> None:
+        """Retain the actual SQL error to distinguish successful recovery from a missing refusal."""
+        if get_ident() in refused_thread:
+            refusals.append(str(context.original_exception))
+
+    def refused_save() -> StudioRevision:
+        """Attempt the original intent through the native transaction and recovery boundary."""
+        refused_thread.add(get_ident())
+        with Session(engine) as db:
+            return StudioStore(db).revise("owner", first.project_id, intent)
+
+    event.listen(engine, "before_cursor_execute", before_sql)
+    event.listen(engine, "handle_error", retain_refusal)
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            refused = pool.submit(refused_save)
+            try:
+                assert recovery_reached.wait(timeout=10)
+                with Session(engine) as db:
+                    db.execute(text("DROP TRIGGER refuse_shared_revision"))
+                    db.commit()
+                    winner = StudioStore(db).revise("owner", first.project_id, intent)
+            finally:
+                retry_committed.set()
+            assert refused.result(timeout=10) == winner
+        assert refusals == ["owned revision refusal"]
+        with Session(engine) as db:
+            assert StudioStore(db).get("owner", first.project_id) == winner
+            assert StudioStore(db).get("owner", first.project_id, revision=1) == first
+            assert len(db.scalars(select(StudioRevisionRecord)).all()) == 2
+    finally:
+        event.remove(engine, "before_cursor_execute", before_sql)
+        event.remove(engine, "handle_error", retain_refusal)
+        engine.dispose()
 
 
 def test_two_independent_sessions_cannot_overwrite_same_revision(
@@ -171,9 +343,11 @@ def test_reordered_json_keys_replay_and_foreign_revision_is_refused(
     with Session(engine) as db:
         store = StudioStore(db)
         one = request("key")
+        assert isinstance(one.content, StudioProjectContent)
         one.content.settings.parameters.update({"sample_rate": 48000})
         first = store.create("owner", one)
         two = request("key")
+        assert isinstance(two.content, StudioProjectContent)
         two.content.settings.parameters.clear()
         two.content.settings.parameters.update({"sample_rate": 48000, "duration_s": 2})
         assert store.create("owner", two) == first

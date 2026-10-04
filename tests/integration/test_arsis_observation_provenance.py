@@ -22,7 +22,11 @@ from fastapi.testclient import TestClient
 
 from fluctara.api.v1 import clinical, intelligence
 from fluctara.clinical.outcomes import OutcomeTracker
-from fluctara.closedloop.compat import BiometricSample, get_closedloop_compat_orchestrator
+from fluctara.closedloop.compat import (
+    BiometricSample,
+    EntrainmentParameters,
+    get_closedloop_compat_orchestrator,
+)
 from fluctara.db.engine import init_db
 from fluctara.intelligence import arsis
 from fluctara.intelligence.arsis_closedloop_compat import (
@@ -530,11 +534,16 @@ def test_identical_manual_parameters_do_not_record_an_adaptation(
     observation_client: TestClient,
 ) -> None:
     """An unknown custom goal retains amplitude and a repeated apply reports no change."""
+    loop = get_closedloop_compat_orchestrator("observer")
+    loop.stop()
+    assert loop.start(EntrainmentParameters())
     bridge = ARSISClosedLoopBridge(owner="observer")
     suggestion = {"goal": "custom", "frequency_hz": 11.0, "confidence": 0.5}
     try:
         first = bridge.manual_apply(suggestion)
         assert first.success
+        assert first.parameters_before["primary_frequency"] == 10.0
+        assert first.parameters_after["primary_frequency"] == 11.0
         assert first.parameters_after["amplitude"] == first.parameters_before["amplitude"]
         second = bridge.manual_apply(suggestion)
         assert not second.success
@@ -543,6 +552,7 @@ def test_identical_manual_parameters_do_not_record_an_adaptation(
         assert bridge.get_status()["adaptations_this_hour"] == 1
     finally:
         bridge.stop()
+        loop.stop()
 
 
 def test_http_bridge_rating_refusal_leaves_memory_and_sql_unchanged(

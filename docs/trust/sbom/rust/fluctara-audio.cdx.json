@@ -2,9 +2,8 @@
   "bomFormat": "CycloneDX",
   "specVersion": "1.3",
   "version": 1,
-  "serialNumber": "urn:uuid:08eff182-25e6-4257-868d-d14e00f3faa5",
   "metadata": {
-    "timestamp": "2026-09-19T22:49:33.414417910Z",
+    "timestamp": "2026-10-04T01:25:57.000000000Z",
     "tools": [
       {
         "vendor": "CycloneDX",
@@ -270,15 +269,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#cc@1.4.7",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#cc@1.6.0",
       "name": "cc",
-      "version": "1.4.7",
+      "version": "1.6.0",
       "description": "A build-time dependency for Cargo build scripts to assist in invoking the native C compiler to compile native C code into a static archive to be linked into Rust code. ",
       "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "54413ede23c2daf518f35156dfde027feb2374004d63bd497f983c8db9c0e313"
+          "content": "f74872d07caf508b30a21f6836e7d7016a2eaf7d9ff4f48deaa58cd8a0407630"
         }
       ],
       "licenses": [
@@ -286,7 +285,7 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/cc@1.4.7",
+      "purl": "pkg:cargo/cc@1.6.0",
       "externalReferences": [
         {
           "type": "documentation",
@@ -610,15 +609,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#find-msvc-tools@0.1.13",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#find-msvc-tools@0.1.14",
       "name": "find-msvc-tools",
-      "version": "0.1.13",
+      "version": "0.1.14",
       "description": "Find windows-specific tools, read MSVC versions from the registry and from COM interfaces",
       "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "ef25905e51abafe4dcea6c15fec58c57b601cdbd0ee53d22ea1d3016c587d39b"
+          "content": "aedcfb3409746eddb02b9e19ebda1c3394f759a152e48ee875a0844d1b955484"
         }
       ],
       "licenses": [
@@ -626,7 +625,7 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/find-msvc-tools@0.1.13",
+      "purl": "pkg:cargo/find-msvc-tools@0.1.14",
       "externalReferences": [
         {
           "type": "documentation",
@@ -725,16 +724,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#hmac-sha256@1.1.14",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#hmac-sha256@1.1.15",
       "author": "Frank Denis <github@pureftpd.org>",
       "name": "hmac-sha256",
-      "version": "1.1.14",
-      "description": "A small, self-contained SHA256, HMAC-SHA256, and HKDF-SHA256 implementation",
+      "version": "1.1.15",
+      "description": "SHA256 hashing, HMAC-SHA256 authentication, and HKDF-SHA256 key derivation in pure Rust, with no_std support",
       "scope": "excluded",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "ec9d92d097f4749b64e8cc33d924d9f40a2d4eb91402b458014b781f5733d60f"
+          "content": "1ad320b3b96fb2a455a0726d16efe0a5afdbd34b71dea5bc53b05ea057714d4e"
         }
       ],
       "licenses": [
@@ -742,7 +741,7 @@
           "expression": "ISC"
         }
       ],
-      "purl": "pkg:cargo/hmac-sha256@1.1.14",
+      "purl": "pkg:cargo/hmac-sha256@1.1.15",
       "externalReferences": [
         {
           "type": "website",
@@ -880,15 +879,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.189",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.190",
       "name": "libc",
-      "version": "0.2.189",
+      "version": "0.2.190",
       "description": "Raw FFI bindings to platform libraries like libc.",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
+          "content": "ce5d3ddc6d3fa000eb1536d85e147bfe31aacaba692ed6a876f95cb7c855be78"
         }
       ],
       "licenses": [
@@ -896,7 +895,7 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/libc@0.2.189",
+      "purl": "pkg:cargo/libc@0.2.190",
       "externalReferences": [
         {
           "type": "vcs",
@@ -1933,16 +1932,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.1",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.2",
       "author": "The Servo Project Developers",
       "name": "smallvec",
-      "version": "1.16.1",
+      "version": "1.16.2",
       "description": "'Small vector' optimization: store up to a small number of items on the stack",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "ba467056f1b547ed52077911161fc86985becbc60e8e1857c8a144dab0def891"
+          "content": "f9395f0f0eee849a9b707b2f06bb92a6a422090e2123bb2ef8e87a0e61892a8e"
         }
       ],
       "licenses": [
@@ -1950,7 +1949,7 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/smallvec@1.16.1",
+      "purl": "pkg:cargo/smallvec@1.16.2",
       "externalReferences": [
         {
           "type": "documentation",
@@ -2388,6 +2387,7 @@
       "ref": "path+file:///media/anulum/GOTM/aaa_God_of_the_Math_Collection/03_CODE/CCW-FLUCTARA/FLUCTARA/fluctara-rs/crates/fluctara-audio#0.1.0",
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#hex@0.4.3",
+        "registry+https://github.com/rust-lang/crates.io-index#libm@0.2.16",
         "registry+https://github.com/rust-lang/crates.io-index#ndarray@0.17.2",
         "registry+https://github.com/rust-lang/crates.io-index#once_cell@1.21.4",
         "registry+https://github.com/rust-lang/crates.io-index#ort@2.0.0-rc.13",
@@ -2422,9 +2422,9 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#bytes@1.12.1"
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#cc@1.4.7",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#cc@1.6.0",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#find-msvc-tools@0.1.13",
+        "registry+https://github.com/rust-lang/crates.io-index#find-msvc-tools@0.1.14",
         "registry+https://github.com/rust-lang/crates.io-index#shlex@2.0.1"
       ]
     },
@@ -2478,7 +2478,7 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#either@1.18.0"
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#find-msvc-tools@0.1.13"
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#find-msvc-tools@0.1.14"
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#foreign-types-shared@0.1.1"
@@ -2493,7 +2493,7 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#hex@0.4.3"
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#hmac-sha256@1.1.14"
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#hmac-sha256@1.1.15"
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#http@1.5.0",
@@ -2515,7 +2515,7 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#itoa@1.0.18"
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.189"
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.190"
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#libm@0.2.16"
@@ -2591,8 +2591,8 @@
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#openssl-sys@0.9.117",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#cc@1.4.7",
-        "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.189",
+        "registry+https://github.com/rust-lang/crates.io-index#cc@1.6.0",
+        "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.190",
         "registry+https://github.com/rust-lang/crates.io-index#pkg-config@0.3.34",
         "registry+https://github.com/rust-lang/crates.io-index#vcpkg@0.2.15"
       ]
@@ -2603,7 +2603,7 @@
         "registry+https://github.com/rust-lang/crates.io-index#bitflags@2.13.2",
         "registry+https://github.com/rust-lang/crates.io-index#cfg-if@1.0.5",
         "registry+https://github.com/rust-lang/crates.io-index#foreign-types@0.3.2",
-        "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.189",
+        "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.190",
         "registry+https://github.com/rust-lang/crates.io-index#openssl-macros@0.1.1",
         "registry+https://github.com/rust-lang/crates.io-index#openssl-sys@0.9.117"
       ]
@@ -2611,7 +2611,7 @@
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#ort-sys@2.0.0-rc.13",
       "dependsOn": [
-        "registry+https://github.com/rust-lang/crates.io-index#hmac-sha256@1.1.14",
+        "registry+https://github.com/rust-lang/crates.io-index#hmac-sha256@1.1.15",
         "registry+https://github.com/rust-lang/crates.io-index#lzma-rust2@0.15.8",
         "registry+https://github.com/rust-lang/crates.io-index#ureq@3.4.2"
       ]
@@ -2621,7 +2621,7 @@
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#ndarray@0.17.2",
         "registry+https://github.com/rust-lang/crates.io-index#ort-sys@2.0.0-rc.13",
-        "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.1",
+        "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.2",
         "registry+https://github.com/rust-lang/crates.io-index#tracing@0.1.44",
         "registry+https://github.com/rust-lang/crates.io-index#ureq@3.4.2"
       ]
@@ -2715,13 +2715,13 @@
       "ref": "registry+https://github.com/rust-lang/crates.io-index#shlex@2.0.1"
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.1"
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#smallvec@1.16.2"
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#socks@0.3.4",
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#byteorder@1.5.0",
-        "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.189"
+        "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.190"
       ]
     },
     {

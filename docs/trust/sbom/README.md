@@ -1,3 +1,12 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Runtime dependency inventories
+-->
 # Fluctara SBOMs (CycloneDX)
 
 Committed software bills of materials for the backend, regenerable from
@@ -17,7 +26,7 @@ as the CI SBOMs' source of truth.
 
 ```bash
 # Install the pinned generators inside this project's virtual environment:
-.venv/bin/python -m pip install "uv==0.12.17" "cyclonedx-bom==7.4.0"
+.venv/bin/python -m pip install "uv==0.12.23" "cyclonedx-bom==7.5.0"
 
 # Generate both Python artefacts, then validate their full parity:
 .venv/bin/python tools/runtime_sbom.py generate

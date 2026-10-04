@@ -24,6 +24,7 @@ from pathlib import Path
 from threading import Thread
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1 import billing
@@ -41,11 +42,25 @@ BODY = {"duration_s": 0.1, "sample_rate": 8000}
 
 @dataclass
 class Account:
-    """A registered synthetic account and the storage its requests use."""
+    """An isolated account and application retained across actual lifespan restarts.
+
+    Attributes
+    ----------
+    user_id : str
+        Registered account identity used by authenticated requests.
+    email : str
+        Verified fixture address used by membership grants.
+    billing_db : Path
+        Durable subscription, queue and result custody for this case.
+    application : FastAPI
+        Fully registered application whose stores are disposed and reopened
+        by each TestClient lifespan without rebuilding its unchanged routes.
+    """
 
     user_id: str
     email: str
     billing_db: Path
+    application: FastAPI
 
 
 @pytest.fixture
@@ -70,13 +85,13 @@ def account(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Account
         "capacity-member@example.test", "Member", "synthetic-password"
     )
     monkeypatch.setattr(billing, "_engine", SubscriptionBilling())
-    yield Account(user.id, user.email, billing_db)
+    yield Account(user.id, user.email, billing_db, create_app())
     user_store_provider.reset_user_store()
 
 
 def _client(account: Account) -> TestClient:
-    """Open the real application with a signed session for the account."""
-    client = TestClient(create_app())
+    """Open a new application lifespan with a signed session for the account."""
+    client = TestClient(account.application)
     client.headers["Authorization"] = f"Bearer {create_token(account.user_id, SECRET)}"
     return client
 
@@ -190,6 +205,7 @@ def test_rights_lapsing_while_work_is_queued_refuse_new_work_but_settle_the_queu
         assert status == 429
         usage = client.get("/api/v1/audio/usage").json()
         assert (usage["tier"], usage["limit"], usage["remaining"]) == ("FREE", 100, 0)
+    assert not hasattr(account.application.state, "resource_stores")
     with _client(account) as client:
         deadline = time.monotonic() + 30
         while client.get(f"/api/v1/audio/operations/{operation_id}").json()["state"] != "completed":

@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 
 def test_arsis_closedloop_manual_apply_and_effectiveness_flow(client: TestClient) -> None:
+    """Persist a manual adaptation and rating through authenticated closed-loop routes."""
     client.post("/api/v2/arsis-closedloop/stop")
 
     status = client.get("/api/v2/arsis-closedloop/status")
@@ -77,6 +78,7 @@ def test_arsis_closedloop_manual_apply_and_effectiveness_flow(client: TestClient
 def test_arsis_closedloop_full_auto_applies_recommendation_from_biometrics(
     client: TestClient,
 ) -> None:
+    """Apply a qualifying editorial recommendation from actual ingested stress samples."""
     client.post("/api/v2/arsis-closedloop/stop")
     client.post(
         "/api/v2/closedloop/start",
@@ -101,7 +103,7 @@ def test_arsis_closedloop_full_auto_applies_recommendation_from_biometrics(
         )
         assert sample.status_code == 200
 
-    for _ in range(31):
+    for _ in range(60):
         stressed = client.post(
             "/api/v2/closedloop/ingest",
             json={
@@ -116,6 +118,13 @@ def test_arsis_closedloop_full_auto_applies_recommendation_from_biometrics(
             },
         )
         assert stressed.status_code == 200
+
+    context = client.get("/api/v2/closedloop/status")
+    assert context.status_code == 200
+    signature = context.json()["signature"]
+    assert signature["components"]["hrv_rmssd"] < 20.0
+    assert signature["stress_level"] > 0.55
+    assert signature["coherence_index"] < 0.3
 
     mode = client.post("/api/v2/arsis-closedloop/mode", json={"mode": "full_auto"})
     assert mode.status_code == 200
