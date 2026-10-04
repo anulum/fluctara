@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import APIRouter, Path, Query
 from pydantic import Field
@@ -24,7 +24,9 @@ from fluctara.cymatics.contracts import (
     OscilloscopeRequest,
     SpectrumRequest,
 )
-from fluctara.cymatics.generator import CymaticsGenerator
+
+if TYPE_CHECKING:
+    from fluctara.cymatics.generator import CymaticsGenerator
 
 router = APIRouter(prefix="/api/v1/cymatics", tags=["cymatics"])
 router.include_router(image_router)
@@ -33,6 +35,15 @@ _engine: CymaticsGenerator | None = None
 
 
 def _lazy() -> CymaticsGenerator:
+    """Return the numerical generator, importing it only on first use.
+
+    Returns
+    -------
+    CymaticsGenerator
+        The cached generator for operations using the default resolution.
+    """
+    from fluctara.cymatics.generator import CymaticsGenerator
+
     global _engine
     if _engine is None:
         _engine = CymaticsGenerator()
@@ -48,6 +59,8 @@ class ChladniRequest(GridRequest):
 @router.post("/chladni")
 def generate_chladni(req: ChladniRequest) -> dict[str, Any]:
     """Return a signed modal grid; frequency remains an annotation."""
+    from fluctara.cymatics.generator import CymaticsGenerator
+
     return CymaticsGenerator(resolution=req.resolution).chladni(req.m, req.n, req.frequency)
 
 
@@ -59,6 +72,8 @@ def generate_faraday(
     resolution: Annotated[int, Query(ge=8, le=256)] = 128,
 ) -> dict[str, Any]:
     """Return a polar artistic J0 field with actual amplitude and dimensionless damping."""
+    from fluctara.cymatics.generator import CymaticsGenerator
+
     return CymaticsGenerator(resolution=resolution).faraday(frequency, amplitude, viscosity)
 
 

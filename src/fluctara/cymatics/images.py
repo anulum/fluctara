@@ -28,7 +28,6 @@ from pydantic import BaseModel, Field
 
 from fluctara.cymatics.catalogue import PALETTES
 from fluctara.cymatics.contracts import MODEL_VERSION
-from fluctara.cymatics.generator import CymaticsGenerator
 from fluctara.cymatics.studies import (
     ChladniStudy,
     FaradayStudy,
@@ -193,6 +192,8 @@ def render_study(request: ImageRequest) -> RenderedImage:
     pydantic.ValidationError
         If the numerical owner returns malformed/nonfinite model data.
     """
+    from fluctara.cymatics.generator import CymaticsGenerator
+
     study = request.study
     width, height = request.width, request.height
     resolution = (

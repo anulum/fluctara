@@ -15,7 +15,7 @@ from __future__ import annotations
 from fluctara.api.v1.surface_ledger import ProductArea as _A
 from fluctara.api.v1.surface_ledger import RegistrationRecord as _R
 from fluctara.api.v1.surface_ledger import SurfaceDisposition as _D
-from fluctara.api.v1.surface_ledger_practice_compat import PRACTICE_COMPAT_RECORDS
+from fluctara.api.v1.surface_ledger_practice_retained import PRACTICE_COMPAT_RECORDS
 from fluctara.api.v1.surface_ledger_practice_streams import PRACTICE_STREAM_RECORDS
 
 PRACTICE_REGISTRATION_RECORDS: tuple[_R, ...] = (

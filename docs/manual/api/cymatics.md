@@ -16,6 +16,10 @@ measure a plate, solve fluid dispersion, establish health effects, or qualify a
 display or exported stimulus. Field-pair rendering and delivery eligibility have
 separate contracts.
 
+Importing the REST routes and image schemas does not load the numerical
+generator. The first generation or image-rendering operation loads it; requests
+retain the same admitted controls, numerical results and implementation provenance.
+
 ## Requests and limits
 
 | Operation | Input | Result |

@@ -11,6 +11,10 @@ Cymatics studies
 
 The authenticated ``/api/v1/cymatics`` routes return deterministic mathematical and artistic studies under ``model_version: fluctara.cymatics.v2``. They do not measure a plate, solve fluid dispersion, establish health effects, or qualify a display or exported stimulus. Field-pair rendering and delivery eligibility have separate contracts.
 
+The REST routes and image schemas defer loading the numerical generator until
+the first generation or image-rendering operation. Admitted controls, numerical
+results and implementation provenance remain the same.
+
 Requests and limits
 -------------------
 

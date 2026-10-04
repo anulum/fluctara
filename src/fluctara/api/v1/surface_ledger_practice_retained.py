@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Practice API Surface Records
-"""Retained practice compatibility routes awaiting qualified app replacements."""
+"""Metadata for retained practice routes awaiting qualified app replacements."""
 
 from __future__ import annotations
 
