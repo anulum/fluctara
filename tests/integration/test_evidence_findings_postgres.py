@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
@@ -167,7 +167,7 @@ def test_schema_and_concurrent_idempotent_create(pg_engine: Engine) -> None:
                 (url, owner, request.model_dump(mode="json")),
             ],
         )
-        assert outcomes[0][0] == outcomes[1][0] == "ok"
+        assert outcomes[0][0] == outcomes[1][0] == "ok", outcomes
         assert outcomes[0][1] == outcomes[1][1]
         with Session(pg_engine) as db:
             assert (
@@ -187,6 +187,73 @@ def test_schema_and_concurrent_idempotent_create(pg_engine: Engine) -> None:
             connection.execute(
                 text("DELETE FROM evidence_finding_heads WHERE owner_id=:owner"),
                 {"owner": owner},
+            )
+
+
+@pytest.mark.parametrize("competitor_case", ["identical", "different_key", "different_content"])
+def test_create_between_replay_and_identity_queries(
+    pg_engine: Engine, competitor_case: str
+) -> None:
+    """A real intervening commit replays only the identical canonical request."""
+    token = uuid.uuid4().hex
+    owner = f"owner.pg.{token}"
+    request = _request(token)
+    competitor = request
+    if competitor_case == "different_key":
+        competitor = request.model_copy(update={"idempotency_key": f"other.pg.{token}"})
+    elif competitor_case == "different_content":
+        competitor = request.model_copy(
+            update={
+                "observation": request.observation.model_copy(update={"reason_code": "changed"})
+            }
+        )
+    committed: list[EvidenceFindingRevision] = []
+    try:
+        with pg_engine.connect() as connection:
+
+            def commit_competitor(
+                conn: Any,
+                cursor: Any,
+                statement: str,
+                parameters: Any,
+                context: Any,
+                executemany: bool,
+            ) -> None:
+                """Commit through another actual session after the first absent SELECT."""
+                if (
+                    not committed
+                    and statement.lstrip().startswith("SELECT")
+                    and "evidence_finding_heads.idempotency_key =" in statement
+                ):
+                    with Session(pg_engine) as other:
+                        committed.append(
+                            EvidenceFindingStore(other, integrity_key=KEY).create(
+                                owner, "operator.pg", competitor
+                            )
+                        )
+
+            event.listen(connection, "after_cursor_execute", commit_competitor)
+            try:
+                with Session(connection) as db:
+                    store = EvidenceFindingStore(db, integrity_key=KEY)
+                    if competitor_case == "identical":
+                        replay = store.create(owner, "operator.pg", request)
+                        assert replay == committed[0]
+                    else:
+                        with pytest.raises(FindingConflictError):
+                            store.create(owner, "operator.pg", request)
+                    assert len(committed) == 1
+                    assert store.history(owner, request.finding_id or "") == (committed[0],)
+            finally:
+                event.remove(connection, "after_cursor_execute", commit_competitor)
+    finally:
+        with pg_engine.begin() as connection:
+            connection.execute(
+                text("DELETE FROM evidence_finding_revisions WHERE owner_id=:owner"),
+                {"owner": owner},
+            )
+            connection.execute(
+                text("DELETE FROM evidence_finding_heads WHERE owner_id=:owner"), {"owner": owner}
             )
 
 

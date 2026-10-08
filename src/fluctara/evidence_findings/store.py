@@ -102,7 +102,7 @@ class EvidenceFindingStore:
         operator_id: str,
         request: EvidenceFindingCreate,
     ) -> EvidenceFindingRevision:
-        """Create or exactly replay one owner-scoped finding."""
+        """Create or exactly replay one owner-scoped finding, including intervening commits."""
         request_digest = create_request_digest(request)
         with self._lock(owner_id, request.idempotency_key):
             replay = find_idempotency_head(self._db, owner_id, request.idempotency_key)
@@ -111,7 +111,13 @@ class EvidenceFindingStore:
                     raise FindingConflictError("idempotency key conflicts with canonical request")
                 return self.get(replay.owner_id, replay.finding_id)
             finding_id = request.finding_id or f"finding-{uuid.uuid4().hex}"
-            if find_head(self._db, owner_id, finding_id) is not None:
+            existing = find_head(self._db, owner_id, finding_id)
+            if existing is not None:
+                if (
+                    existing.idempotency_key == request.idempotency_key
+                    and existing.request_digest == request_digest
+                ):
+                    return self.get(owner_id, existing.finding_id)
                 raise FindingConflictError("evidence finding id already exists")
             content = finding_content(request)
             now = self._now()
