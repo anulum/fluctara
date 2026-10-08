@@ -602,187 +602,144 @@ Collaboration Request Models
    }
 
 Federated Learning & Privacy
------------------------------
+----------------------------
 
 **Module:** ``src/fluctara/api/v1/federated.py``
 **Prefix:** ``/api/v1/federated``
 
-Supports federated model training with differential privacy guarantees.
-Participants contribute local model updates without sharing raw data.
-The server aggregates updates using configurable strategies (FedAvg,
-FedProx) and applies calibrated Gaussian or Laplace noise to preserve
-privacy budgets.
+Participants, experiments and rounds form a shared ORM-backed deployment registry. Every registry read and write requires the existing operator role resolved from verified JWT identity and ``FLUCTARA_OPERATOR_USERS``. An unset or empty allowlist denies access; changes take effect on the next request. Anonymous callers receive 401 and authenticated non-operators receive 403. Participant user_id records the operator token and cannot be supplied by the body.
 
-Participants
-~~~~~~~~~~~~
+Stored training rounds use plain FedAvg without differential privacy. Their privacy report says so explicitly. The stateless ``/aggregate`` and ``/stats/private`` requests apply their own calibrated DP release and remain available to authenticated callers. This surface does not implement FedProx or a persisted per-experiment DP budget.
+
+The native ``/api/v1/hub`` partner and webhook reads/writes also require an operator because their shared records include managed API keys and webhook secrets. Authenticated template catalogue reads remain available. Research collaboration membership and recipient-sharing qualification remain separate requirements.
 
 .. list-table::
    :header-rows: 1
-   :widths: 10 30 20 40
 
    * - Method
      - Path
-     - Request Model
-     - Description
+     - Request model
+     - Access
+     - Behaviour
    * - POST
-     - ``/participants``
-     - ``ParticipantRequest``
-     - Register a federated learning participant. Accepts user ID,
-       display name, and initial data sample count.
+     - /aggregate
+     - GlobalSyncRequest
+     - Authenticated
+     - Clip and average submitted updates, then apply calibrated Laplace or Gaussian noise.
    * - GET
-     - ``/participants``
+     - /status
      - ---
-     - List participants. Accepts optional ``status`` query parameter
-       to filter (``active``, ``revoked``).
+     - Operator
+     - Report the active federation roster count to an authorised operator.
+   * - POST
+     - /participants
+     - ParticipantCreate
+     - Operator
+     - Register a participant with the authenticated operator as provenance.
    * - GET
-     - ``/participants/{participant_id}``
+     - /participants
      - ---
-     - Retrieve a participant by ID. Returns 404 if not found.
-   * - POST
-     - ``/participants/{participant_id}/revoke``
-     - ---
-     - Revoke a participant, removing them from future rounds. Returns
-       404 if not found.
-
-Experiments
-~~~~~~~~~~~
-
-.. list-table::
-   :header-rows: 1
-   :widths: 10 30 20 40
-
-   * - Method
-     - Path
-     - Request Model
-     - Description
-   * - POST
-     - ``/experiments``
-     - ``ExperimentRequest``
-     - Create a federated learning experiment. Configures aggregation
-       strategy, privacy mechanism, total epsilon budget, delta, and
-       minimum participant threshold.
+     - Operator
+     - Return the deployment federation roster to an authorised operator.
    * - GET
-     - ``/experiments``
+     - /participants/{pid}
      - ---
-     - List all experiments.
+     - Operator
+     - Read one federation participant after operator authorisation.
+   * - POST
+     - /participants/{pid}/revoke
+     - ---
+     - Operator
+     - Revoke a participant after deployment operator authorisation.
+   * - POST
+     - /experiments
+     - ExperimentCreate
+     - Operator
+     - Create a shared federation experiment as an authorised operator.
    * - GET
-     - ``/experiments/{experiment_id}``
+     - /experiments
      - ---
-     - Retrieve an experiment by ID. Returns 404 if not found.
-   * - POST
-     - ``/experiments/{experiment_id}/join``
-     - ---
-     - Join an experiment as a participant. Accepts ``participant_id``
-       as a query parameter. Returns 400 if the experiment is not
-       active, not found, or the participant is revoked.
+     - Operator
+     - List the shared experiment registry after operator authorisation.
    * - GET
-     - ``/experiments/{experiment_id}/history``
+     - /experiments/{eid}
      - ---
-     - Retrieve the training history (all completed rounds with
-       aggregated metrics and privacy spend).
+     - Operator
+     - Read one shared experiment after operator authorisation.
+   * - POST
+     - /experiments/{eid}/join
+     - ---
+     - Operator
+     - Enroll an existing participant by participant_id query parameter; missing records return404.
+   * - POST
+     - /experiments/{eid}/rounds/start
+     - ---
+     - Operator
+     - Start a shared experiment round; missing experiment returns404.
+   * - POST
+     - /rounds/{rid}/submit
+     - RoundSubmit
+     - Operator
+     - Submit participant_id, weights and num_samples; missing records return404.
+   * - POST
+     - /rounds/{rid}/aggregate
+     - ---
+     - Operator
+     - Apply sample-weighted FedAvg without DP; no submissions return400 and a missing round404.
    * - GET
-     - ``/experiments/{experiment_id}/privacy``
+     - /rounds/{rid}
      - ---
-     - Retrieve the privacy report for an experiment showing epsilon
-       consumed, epsilon remaining, delta, and per-round noise
-       calibration. Returns 404 if not found.
-
-Training Rounds
-~~~~~~~~~~~~~~~
-
-.. list-table::
-   :header-rows: 1
-   :widths: 10 30 20 40
-
-   * - Method
-     - Path
-     - Request Model
-     - Description
-   * - POST
-     - ``/experiments/{experiment_id}/rounds/start``
-     - ---
-     - Start a new training round for an experiment. Returns 400 if
-       the privacy budget is exhausted or there are insufficient
-       participants.
-   * - POST
-     - ``/rounds/{round_id}/submit``
-     - ``UpdateRequest``
-     - Submit a local model update for a round. Accepts participant
-       ID, weight vector, sample count, and loss value. Returns 400
-       if the round is not in the collecting state or the participant
-       is not enrolled.
-   * - POST
-     - ``/rounds/{round_id}/aggregate``
-     - ---
-     - Trigger aggregation for a round. Applies the configured
-       aggregation strategy and differential privacy mechanism.
-       Returns 400 if no updates have been submitted or the round
-       is not found.
+     - Operator
+     - Read the shared round after deployment operator authorisation.
    * - GET
-     - ``/rounds/{round_id}``
+     - /experiments/{eid}/history
      - ---
-     - Retrieve a round by ID with its status, participant count, and
-       aggregated weights (if completed). Returns 404 if not found.
-
-Private Statistics
-~~~~~~~~~~~~~~~~~~
-
-.. list-table::
-   :header-rows: 1
-   :widths: 10 30 20 40
-
-   * - Method
-     - Path
-     - Request Model
-     - Description
+     - Operator
+     - Read the shared experiment history after operator authorisation.
+   * - GET
+     - /experiments/{eid}/privacy
+     - ---
+     - Operator
+     - Report plain FedAvg rounds: mechanism none, epsilon_spent zero, rounds_apply_dp false.
    * - POST
-     - ``/stats/private``
-     - ``PrivateStatRequest``
-     - Compute a differentially private statistic over provided
-       values. Accepts an epsilon parameter and mechanism type
-       (``gaussian`` or ``laplace``). Returns the privatized mean
-       and variance with noise calibrated to the requested epsilon.
+     - /stats/private
+     - PrivateStatRequest
+     - Authenticated
+     - Return a clamped, noised mean with epsilon, n, mechanism and sensitivity; no variance is returned.
 
 Federated Request Models
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-**ParticipantRequest:**
+**ParticipantCreate:**
 
 .. code-block:: json
 
    {
-     "user_id": "usr_abc123",
      "display_name": "Lab Alpha",
      "data_samples": 5000
    }
 
-**ExperimentRequest:**
+**ExperimentCreate:**
 
 .. code-block:: json
 
    {
      "name": "Cross-site EEG classifier",
-     "description": "Federated training of sleep stage classifier",
-     "aggregation": "fed_avg",
-     "privacy_mechanism": "gaussian",
-     "epsilon_total": 10.0,
-     "delta": 1e-5,
      "min_participants": 3
    }
 
-Supported ``aggregation`` values: ``fed_avg``, ``fed_prox``.
-
-Supported ``privacy_mechanism`` values: ``gaussian``, ``laplace``.
-
-**UpdateRequest:**
+**RoundSubmit:**
 
 .. code-block:: json
 
    {
      "participant_id": "part_abc123",
-     "weights": [0.12, -0.34, 0.56, 0.78, -0.91],
-     "num_samples": 1200,
-     "loss": 0.042
+     "weights": [
+       0.12,
+       -0.34,
+       0.56
+     ],
+     "num_samples": 1200
    }
 
 **PrivateStatRequest:**
@@ -790,7 +747,34 @@ Supported ``privacy_mechanism`` values: ``gaussian``, ``laplace``.
 .. code-block:: json
 
    {
-     "values": [12.5, 13.1, 11.8, 14.2, 12.9],
+     "values": [
+       0.2,
+       0.4,
+       0.7
+     ],
      "epsilon": 1.0,
-     "mechanism": "gaussian"
+     "delta": 1e-05,
+     "mechanism": "gaussian",
+     "lower": 0.0,
+     "upper": 1.0
+   }
+
+**GlobalSyncRequest:**
+
+.. code-block:: json
+
+   {
+     "updates": [
+       {
+         "protocol_id": "protocol.example",
+         "parameters": {
+           "w": 0.3
+         },
+         "evs_score": 1.0
+       }
+     ],
+     "epsilon": 1.0,
+     "delta": 1e-05,
+     "clip_norm": 1.0,
+     "mechanism": "laplace"
    }

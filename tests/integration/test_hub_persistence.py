@@ -54,7 +54,9 @@ _app.dependency_overrides[get_db] = _override_get_db
 
 
 @pytest.fixture(autouse=True)
-def _fresh_db() -> Iterator[None]:
+def _fresh_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Reset the actual relational store and grant only the fixture operator identities."""
+    monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", "operator-hub")
     Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
     yield

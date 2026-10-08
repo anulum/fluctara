@@ -40,6 +40,12 @@ def client() -> TestClient:
     return c
 
 
+@pytest.fixture(autouse=True)
+def _operator_validation_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run stateful request validation under the actual configured operator role."""
+    monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", "state_user")
+
+
 def _post(client: TestClient, path: str, payload: dict[str, object]) -> Response:
     value: Response = client.post(
         path,

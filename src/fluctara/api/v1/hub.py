@@ -11,6 +11,14 @@ The hub suite is ORM-backed (``GenericStore``, engine ``"hub"``): every
 stateful route resolves a request-scoped :class:`IntegrationHub` behind
 ``Depends(get_db)``, so partners and webhooks survive restarts. The former
 module-global in-memory instance is gone.
+
+
+Authorisation
+-------------
+Shared registry reads and writes require the existing deployment operator role,
+resolved from verified JWT identity and ``FLUCTARA_OPERATOR_USERS``. The default
+is fail-closed; ordinary authenticated callers receive 403. Template catalogue
+reads remain available to authenticated callers.
 """
 
 from __future__ import annotations
@@ -22,6 +30,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from fluctara.api.v1.deps import require_operator
 from fluctara.db.deps import get_db
 from fluctara.hub.integrations import IntegrationHub
 
@@ -44,48 +53,55 @@ class WebhookRequest(BaseModel):
     events: list[str]
 
 
-@router.post("/partners")
+@router.post("/partners", dependencies=[Depends(require_operator)])
 def register_partner(req: RegisterPartnerRequest, hub: IntegrationHub = Depends(_hub)) -> Any:
+    """Register an integration partner and return its operator-managed credentials."""
     p = hub.register_partner(req.name, req.tier, req.contact_email)
     return asdict(p)
 
 
-@router.get("/partners")
+@router.get("/partners", dependencies=[Depends(require_operator)])
 def list_partners(hub: IntegrationHub = Depends(_hub)) -> Any:
+    """Return operator-managed partner records, including their API keys."""
     return {"partners": hub.list_partners()}
 
 
-@router.get("/partners/{partner_id}")
+@router.get("/partners/{partner_id}", dependencies=[Depends(require_operator)])
 def get_partner(partner_id: str, hub: IntegrationHub = Depends(_hub)) -> Any:
+    """Read a partner record after deployment operator authorisation."""
     p = hub.get_partner(partner_id)
     if not p:
         raise HTTPException(404, "Partner not found")
     return p
 
 
-@router.patch("/partners/{partner_id}/tier")
+@router.patch("/partners/{partner_id}/tier", dependencies=[Depends(require_operator)])
 def update_tier(partner_id: str, tier: str, hub: IntegrationHub = Depends(_hub)) -> Any:
+    """Change the partner tier after deployment operator authorisation."""
     p = hub.update_partner_tier(partner_id, tier)
     if not p:
         raise HTTPException(404, "Partner not found")
     return asdict(p)
 
 
-@router.post("/webhooks")
+@router.post("/webhooks", dependencies=[Depends(require_operator)])
 def create_webhook(req: WebhookRequest, hub: IntegrationHub = Depends(_hub)) -> Any:
+    """Create an operator-managed webhook and return its generated secret."""
     wh = hub.create_webhook(req.partner_id, req.url, req.events)
     if not wh:
         raise HTTPException(404, "Partner not found")
     return asdict(wh)
 
 
-@router.get("/webhooks/{partner_id}")
+@router.get("/webhooks/{partner_id}", dependencies=[Depends(require_operator)])
 def list_webhooks(partner_id: str, hub: IntegrationHub = Depends(_hub)) -> Any:
+    """List operator-managed webhooks for the requested partner."""
     return {"webhooks": hub.list_webhooks(partner_id)}
 
 
-@router.delete("/webhooks/{webhook_id}")
+@router.delete("/webhooks/{webhook_id}", dependencies=[Depends(require_operator)])
 def delete_webhook(webhook_id: str, hub: IntegrationHub = Depends(_hub)) -> Any:
+    """Delete an operator-managed webhook and update its partner roster."""
     ok = hub.delete_webhook(webhook_id)
     if not ok:
         raise HTTPException(404, "Webhook not found")

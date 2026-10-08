@@ -16,6 +16,14 @@ roster and training history survive restarts. The store import stays
 deferred to the first request via a lazy import inside the dependency. The
 former module-global dicts are gone. The stateless DP releases
 (``/aggregate``, ``/stats/private``) hold no state and take no store.
+
+
+Authorisation
+-------------
+Shared registry reads and writes require the existing deployment operator role,
+resolved from verified JWT identity and ``FLUCTARA_OPERATOR_USERS``. The default
+is fail-closed; ordinary authenticated callers receive 403. Stateless DP releases
+remain available to authenticated callers.
 """
 
 from __future__ import annotations
@@ -28,7 +36,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from fluctara import dp
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.db.deps import get_db
 from fluctara.federated.aggregation import aggregate_protocol_updates
 
@@ -121,8 +129,9 @@ async def aggregate_updates(req: GlobalSyncRequest) -> Any:
     }
 
 
-@router.get("/status")
+@router.get("/status", dependencies=[Depends(require_operator)])
 async def get_federated_status(store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+    """Report the active federation roster count to an authorised operator."""
     return {
         "algorithm": "FedAvg",
         "dp_mechanisms": ["laplace", "gaussian"],
@@ -133,30 +142,34 @@ async def get_federated_status(store: ORMFederatedRegistry = Depends(_registry))
 # --- Participants ---
 
 
-@router.post("/participants")
+@router.post("/participants", dependencies=[Depends(require_operator)])
 async def create_participant(
     req: ParticipantCreate,
     user_id: str = Depends(get_current_user_id),
     store: ORMFederatedRegistry = Depends(_registry),
 ) -> Any:
+    """Register a participant with the authenticated operator as provenance."""
     return store.create_participant(user_id, req.display_name, req.data_samples)
 
 
-@router.get("/participants")
+@router.get("/participants", dependencies=[Depends(require_operator)])
 async def list_participants(store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+    """Return the deployment federation roster to an authorised operator."""
     return {"participants": store.list_participants()}
 
 
-@router.get("/participants/{pid}")
+@router.get("/participants/{pid}", dependencies=[Depends(require_operator)])
 async def get_participant(pid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+    """Read one federation participant after operator authorisation."""
     participant = store.get_participant(pid)
     if participant is None:
         raise HTTPException(404, "Participant not found")
     return participant
 
 
-@router.post("/participants/{pid}/revoke")
+@router.post("/participants/{pid}/revoke", dependencies=[Depends(require_operator)])
 async def revoke_participant(pid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+    """Revoke a participant after deployment operator authorisation."""
     if store.revoke_participant(pid) is None:
         raise HTTPException(404, "Participant not found")
     return {"revoked": True, "participant_id": pid}
@@ -165,32 +178,36 @@ async def revoke_participant(pid: str, store: ORMFederatedRegistry = Depends(_re
 # --- Experiments ---
 
 
-@router.post("/experiments")
+@router.post("/experiments", dependencies=[Depends(require_operator)])
 async def create_experiment(
     req: ExperimentCreate, store: ORMFederatedRegistry = Depends(_registry)
 ) -> Any:
+    """Create a shared federation experiment as an authorised operator."""
     return store.create_experiment(req.name, req.min_participants)
 
 
-@router.get("/experiments")
+@router.get("/experiments", dependencies=[Depends(require_operator)])
 async def list_experiments(store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+    """List the shared experiment registry after operator authorisation."""
     return {"experiments": store.list_experiments()}
 
 
-@router.get("/experiments/{eid}")
+@router.get("/experiments/{eid}", dependencies=[Depends(require_operator)])
 async def get_experiment(eid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+    """Read one shared experiment after operator authorisation."""
     experiment = store.get_experiment(eid)
     if experiment is None:
         raise HTTPException(404, "Experiment not found")
     return experiment
 
 
-@router.post("/experiments/{eid}/join")
+@router.post("/experiments/{eid}/join", dependencies=[Depends(require_operator)])
 async def join_experiment(
     eid: str,
     participant_id: str = Query(...),
     store: ORMFederatedRegistry = Depends(_registry),
 ) -> Any:
+    """Enroll an existing participant in an existing shared experiment."""
     if store.get_experiment(eid) is None:
         raise HTTPException(404, "Experiment not found")
     if store.get_participant(participant_id) is None:
@@ -200,18 +217,20 @@ async def join_experiment(
     return {"joined": True, "experiment_id": eid}
 
 
-@router.post("/experiments/{eid}/rounds/start")
+@router.post("/experiments/{eid}/rounds/start", dependencies=[Depends(require_operator)])
 async def start_round(eid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+    """Start an experiment round after deployment operator authorisation."""
     rnd = store.start_round(eid)
     if rnd is None:
         raise HTTPException(404, "Experiment not found")
     return rnd
 
 
-@router.post("/rounds/{rid}/submit")
+@router.post("/rounds/{rid}/submit", dependencies=[Depends(require_operator)])
 async def submit_update(
     rid: str, req: RoundSubmit, store: ORMFederatedRegistry = Depends(_registry)
 ) -> Any:
+    """Record a participant update after deployment operator authorisation."""
     if store.get_round(rid) is None:
         raise HTTPException(404, "Round not found")
     if store.get_participant(req.participant_id) is None:
@@ -221,8 +240,9 @@ async def submit_update(
     return {"submitted": True, "round_id": rid}
 
 
-@router.post("/rounds/{rid}/aggregate")
+@router.post("/rounds/{rid}/aggregate", dependencies=[Depends(require_operator)])
 async def aggregate_round(rid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+    """Aggregate the shared round after deployment operator authorisation."""
     if store.get_round(rid) is None:
         raise HTTPException(404, "Round not found")
     rnd = store.aggregate_round(rid)
@@ -231,23 +251,25 @@ async def aggregate_round(rid: str, store: ORMFederatedRegistry = Depends(_regis
     return {"round_id": rid, "global_weights": rnd["global_weights"]}
 
 
-@router.get("/rounds/{rid}")
+@router.get("/rounds/{rid}", dependencies=[Depends(require_operator)])
 async def get_round(rid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+    """Read the shared round after deployment operator authorisation."""
     rnd = store.get_round(rid)
     if rnd is None:
         raise HTTPException(404, "Round not found")
     return rnd
 
 
-@router.get("/experiments/{eid}/history")
+@router.get("/experiments/{eid}/history", dependencies=[Depends(require_operator)])
 async def get_experiment_history(eid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+    """Read the shared experiment history after operator authorisation."""
     experiment = store.get_experiment(eid)
     if experiment is None:
         raise HTTPException(404, "Experiment not found")
     return {"experiment_id": eid, "rounds": store.rounds_by_ids(experiment["rounds"])}
 
 
-@router.get("/experiments/{eid}/privacy")
+@router.get("/experiments/{eid}/privacy", dependencies=[Depends(require_operator)])
 async def get_privacy_report(eid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
     """Honest privacy accounting for this surface.
 

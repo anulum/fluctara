@@ -18,11 +18,9 @@ auth contract (no exempt prefix -> 401 anonymous). The current
 missing-partner ``GET /webhooks/{partner_id}`` -> empty-list behaviour is
 pinned as-is. Restart survival is pinned in ``test_hub_persistence.py``.
 
-The surface is operator-shaped (any authenticated caller registers partners
-and reads every partner record including its API key); the architectural BFLA
-finding is queued with the operator-surface role layer (partners/global/
-federated/monitoring, E2E ledger) and pinned here by a ``strict`` xfail that
-fires the moment a role model lands. Engine-level hub logic (sandbox calls,
+Shared deployment state now requires the existing verified-JWT operator role.
+The foreign-account regression is a mandatory passing authorisation test.
+Engine-level hub logic (sandbox calls,
 key validation) lives in the integration hub's unit surface; this file pins the
 HTTP route contract.
 """
@@ -70,8 +68,9 @@ def app() -> FastAPI:
 
 
 @pytest.fixture(autouse=True)
-def _fresh_db() -> Iterator[None]:
+def _fresh_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Each test starts from an empty hub store."""
+    monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", "alice-hub")
     Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
     yield
@@ -127,12 +126,6 @@ class TestPartnerRegistration:
         alice = _as(app, "alice-hub")
         assert alice.get("/api/v1/hub/partners/nope").status_code == 404
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="operator-surface BFLA (E2E ledger queue: partners/global/federated/monitoring): "
-        "any authenticated caller may list every partner record including its API key "
-        "until a role/membership model lands; this pin fires the moment it does",
-    )
     def test_foreign_caller_should_not_read_partner_api_keys(self, app: FastAPI) -> None:
         alice = _as(app, "alice-hub")
         _partner(alice)

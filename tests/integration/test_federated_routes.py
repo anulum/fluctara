@@ -22,10 +22,8 @@ bounds computed from ``fluctara.dp``, so they hold under either backend) and
 validation — a "private" endpoint must not have a no-privacy mode). Plus every
 404 branch and the auth contract (no exempt prefix -> 401 anonymous).
 
-The surface is operator-shaped (participants, experiments and rounds carry no
-membership/role gate); the architectural BFLA finding is queued with the
-operator-surface role layer (partners/global/federated/monitoring, E2E ledger)
-and pinned here by a ``strict`` xfail that fires the moment a role model lands.
+Shared deployment state now requires the existing verified-JWT operator role.
+The foreign-account regression is a mandatory passing authorisation test.
 Engine-level federated logic lives in ``tests/unit/test_federated.py``; this
 file pins the HTTP route contract.
 """
@@ -76,8 +74,9 @@ def app() -> FastAPI:
 
 
 @pytest.fixture(autouse=True)
-def reset_state() -> Iterator[None]:
+def reset_state(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Each test starts from an empty store (fresh schema per test)."""
+    monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", "alice-fed")
     Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
     yield
@@ -142,12 +141,6 @@ class TestParticipants:
         assert alice.get("/api/v1/federated/participants/nope").status_code == 404
         assert alice.post("/api/v1/federated/participants/nope/revoke").status_code == 404
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="operator-surface BFLA (E2E ledger queue: partners/global/federated/monitoring): "
-        "any authenticated caller may revoke any participant until a role/membership "
-        "model lands; this pin fires the moment it does",
-    )
     def test_foreign_revoke_should_be_denied(self, app: FastAPI) -> None:
         alice = _as(app, "alice-fed")
         pid = _participant(alice)
