@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from fluctara.cli import main
 from fluctara.contracts.frames import FrameEnvelope, parse_frame
+from fluctara.db import engine as db_engine
 from fluctara.db.models import (
     EvidenceFrameKeyRecord,
     EvidenceFrameRecord,
@@ -588,16 +589,27 @@ def test_alembic_evidence_revision_upgrade_downgrade_reupgrade(tmp_path: Path) -
     engine.dispose()
 
 
-def test_sqlite_qualification_rate_and_indexed_query(tmp_path: Path) -> None:
-    """One thousand realistic small frames stay within the local 30-second budget."""
+def test_sqlite_qualification_rate_and_indexed_query(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Qualify one thousand durable frames through the actual application SQLite profile."""
 
     database = tmp_path / "rate.db"
     upgrade_database(_url(database))
     template = _examples()[3]
-    engine = create_engine(_url(database))
+    # Restore the existing global handles after exercising the real public factory.
+    # No engine, session, commit or successful response is replaced.
+    monkeypatch.setattr(db_engine, "_engine", db_engine._engine)
+    monkeypatch.setattr(db_engine, "_SessionLocal", db_engine._SessionLocal)
+    db_engine.init_db(_url(database))
+    engine = db_engine.get_engine()
+    with engine.connect() as connection:
+        assert connection.exec_driver_sql("PRAGMA journal_mode").scalar_one() == "wal"
+        assert connection.exec_driver_sql("PRAGMA synchronous").scalar_one() == 2
     started = time.perf_counter()
     try:
-        with Session(engine) as session:
+        with db_engine.get_session() as session:
+            assert session.expire_on_commit is False
             store = EvidenceFrameStore(session)
             base = datetime(2026, 8, 1, tzinfo=UTC)
             for index in range(1_000):
