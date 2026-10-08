@@ -38,7 +38,7 @@
       "taxonomy_category": 10,
       "workflow": ".github/workflows/ci-product-validation.yml",
       "caller_needs": [],
-      "jobs": ["browser-smoke"]
+      "jobs": ["studio-export-qualification", "browser-smoke"]
     },
     {
       "id": "static-analysis",
@@ -65,7 +65,7 @@
       "id": "coverage-evidence",
       "taxonomy_category": 7,
       "workflow": ".github/workflows/ci-coverage-evidence.yml",
-      "caller_needs": ["unit-quality", "integration-runtime", "compiler-ffi"],
+      "caller_needs": ["unit-quality", "integration-runtime", "compiler-ffi", "product-validation"],
       "jobs": ["coverage-gate"]
     }
   ],
@@ -88,6 +88,7 @@
     "coverage-gate",
     "browser-fixture-lifetime",
     "postgres",
+    "studio-export-qualification",
     "browser-smoke",
     "workflow-policy",
     "python-lint",
@@ -105,10 +106,10 @@
       "id": "combined-coverage",
       "consumer_category": "coverage-evidence",
       "consumer_job": "coverage-gate",
-      "producer_categories": ["unit-quality", "integration-runtime", "compiler-ffi"],
-      "producer_jobs": ["coverage", "postgres", "python-with-rust"],
+      "producer_categories": ["unit-quality", "integration-runtime", "compiler-ffi", "product-validation"],
+      "producer_jobs": ["coverage", "postgres", "python-with-rust", "studio-export-qualification"],
       "artifact_pattern": "coverage-data-*",
-      "expected_files": 5
+      "expected_files": 6
     }
   ]
 }

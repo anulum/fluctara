@@ -19,11 +19,13 @@ mod physics;
 mod protocols;
 mod science;
 mod signal;
+mod studio_audio;
 
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     engine::register(m)?;
     physics::register(m)?;
     audio::register(m)?;
+    studio_audio::register(m)?;
     causal::register(m)?;
     signal::register(m)?;
     protocols::register(m)?;

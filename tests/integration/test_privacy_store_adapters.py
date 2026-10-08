@@ -320,7 +320,7 @@ def test_billing_export_covers_admissions_renders_and_provider_state(
 def test_billing_erasure_retains_every_counted_row_without_decrypting(
     billing: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Erasure counts the same custody an export would return and changes nothing."""
+    """Erasure retains counted content and adds only the declared processing-control schema."""
     adapter = _billing_adapter(billing["path"])
     exported = adapter.process(RightsOperation.PORTABILITY, SUBJECT, "job-a")
     before = _row_counts(billing["path"])
@@ -332,7 +332,13 @@ def test_billing_erasure_retains_every_counted_row_without_decrypting(
     assert erased.action_code == "billing.owner_decision_required"
     assert erased.next_review_at == "market_profile_owner_decision_required"
     assert erased.record_count == exported.record_count
-    assert _row_counts(billing["path"]) == before
+    assert _row_counts(billing["path"]) == {
+        **before,
+        "schema_version": before["schema_version"] + 3,
+        "studio_export_jobs": 0,
+        "studio_export_account_fences": 1,
+        "studio_export_attempts": 0,
+    }
     restricted = adapter.process(RightsOperation.RESTRICTION, SUBJECT, "job-c")
     assert restricted.status == ComponentStatus.COMPLETED
     assert restricted.record_count == exported.record_count
@@ -480,12 +486,9 @@ def test_billing_adapter_reads_partial_and_empty_billing_databases(
     assert unknown.status == ComponentStatus.COMPLETED
     assert unknown.action_code == "billing.no_subject_rows"
     assert unknown.record_count == 0
-    assert (
-        _billing_adapter(billing["path"])
-        .process(RightsOperation.ACCESS, "nobody", "job-d")
-        .artifact
-        == {}
-    )
+    assert _billing_adapter(billing["path"]).process(
+        RightsOperation.ACCESS, "nobody", "job-d"
+    ).artifact == {"studio_export_processing": [{"retired": True}]}
 
     conn = sqlite3.connect(billing["path"])
     try:

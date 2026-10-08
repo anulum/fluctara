@@ -13,7 +13,13 @@ from functools import lru_cache
 from typing import Literal
 
 ResourceComponent = Literal[
-    "resource-ledger", "resource-results", "resource-workers", "resource-queue"
+    "resource-ledger",
+    "resource-results",
+    "resource-workers",
+    "resource-queue",
+    "studio-exports",
+    "studio-export-fences",
+    "studio-export-attempts",
 ]
 
 
@@ -22,6 +28,33 @@ class ResourceSchemaError(sqlite3.OperationalError):
 
 
 _SCHEMAS: dict[str, tuple[str, ...]] = {
+    "studio-export-attempts": (
+        """
+        CREATE TABLE IF NOT EXISTS studio_export_attempts (
+            operation_id TEXT PRIMARY KEY, lock_identity TEXT NOT NULL
+        )
+        """,
+    ),
+    "studio-export-fences": (
+        """
+        CREATE TABLE IF NOT EXISTS studio_export_account_fences (
+            owner_ref TEXT PRIMARY KEY CHECK(length(owner_ref)=64)
+        )
+        """,
+    ),
+    "studio-exports": (
+        """
+        CREATE TABLE IF NOT EXISTS studio_export_jobs (
+            operation_id TEXT PRIMARY KEY,
+            sequence INTEGER NOT NULL UNIQUE CHECK(sequence > 0),
+            manifest TEXT NOT NULL, receipt TEXT,
+            cancellation_requested INTEGER NOT NULL DEFAULT 0
+                CHECK(cancellation_requested IN (0,1)),
+            exit_kind TEXT CHECK(exit_kind IN ('failed','cancelled')),
+            failure TEXT
+        )
+        """,
+    ),
     "resource-queue": (
         """
         CREATE TABLE IF NOT EXISTS resource_queue (
@@ -82,7 +115,7 @@ _SCHEMAS: dict[str, tuple[str, ...]] = {
 }
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=7)
 def _expected_schema(component: ResourceComponent) -> tuple[tuple[str, str], ...]:
     """Let SQLite canonicalize this version's declared table and index definitions."""
     reference = sqlite3.connect(":memory:")
@@ -108,8 +141,8 @@ def initialise_resource_schema(db: sqlite3.Connection, component: ResourceCompon
         Connection already holding the caller's write transaction. This function
         never commits, rolls back or closes it.
     component : ResourceComponent
-        Independent ledger, encrypted-results, worker-guard or render-queue
-        schema owner.
+        Independent ledger, encrypted-results, worker-guard, render-queue or
+        Studio export orchestration schema owner.
 
     Raises
     ------

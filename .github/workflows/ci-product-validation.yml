@@ -14,6 +14,65 @@ permissions:
   contents: read
 
 jobs:
+  studio-export-qualification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12.14"
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
+        with:
+          toolchain: 1.98.1
+      - name: Install locked runtime and actual native renderer
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --require-hashes -r requirements-ci-py3.12.txt
+          .venv/bin/pip install -e . --no-deps
+          . .venv/bin/activate
+          maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml
+          python -c 'from fluctara_engine import RustStudioTonalStream, RustStudioNoiseStream; assert callable(RustStudioTonalStream) and callable(RustStudioNoiseStream)'
+      - name: Provision explicit disposable export volume and codecs
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs
+          umask 077
+          image="$RUNNER_TEMP/fluctara-studio-exports.ext4"
+          truncate -s 768M "$image"
+          mkfs.ext4 -q -F -m 0 "$image"
+          sudo mkdir -p /mnt/fluctara-studio-exports
+          sudo mount -o loop,nodev,nosuid "$image" /mnt/fluctara-studio-exports
+          sudo chown "$(id -u):$(id -g)" /mnt/fluctara-studio-exports
+          sudo chmod 0700 /mnt/fluctara-studio-exports
+          mkdir -m 700 /mnt/fluctara-studio-exports/tmp
+      - name: Require complete new export statement and branch coverage
+        env:
+          TMPDIR: /mnt/fluctara-studio-exports/tmp
+          COVERAGE_FILE: .coverage.studio-runtime
+        run: |
+          . .venv/bin/activate
+          pytest tests/unit/test_studio_export*.py tests/integration/test_studio_export*.py \
+            tests/integration/test_resource_schema.py tests/integration/test_resource_workers.py \
+            tests/integration/test_privacy_store_adapters.py \
+            --basetemp=/mnt/fluctara-studio-exports/pytest \
+            --cov=src/fluctara \
+            --cov-config=tools/studio_export.coveragerc \
+            --cov-branch --cov-fail-under=100 --cov-report=term-missing -q
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: coverage-data-studio-runtime
+          path: .coverage.studio-runtime
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+      - name: Release the owned disposable volume
+        if: always()
+        run: |
+          if mountpoint -q /mnt/fluctara-studio-exports; then
+            sudo umount /mnt/fluctara-studio-exports
+          fi
+
   browser-smoke:
     # Real-browser panel smoke (tests/e2e/test_panel_smoke.py). The main matrix
     # self-skips it (its lockfiles omit the e2e extra); this job installs the

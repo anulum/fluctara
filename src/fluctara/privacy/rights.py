@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 from fluctara.config import is_production, privacy_hmac_key
+from fluctara.privacy.processing_retirement import retire_processing_under_hold
 from fluctara.privacy.registry import (
     COMPONENT_BY_ID,
     COMPONENTS,
@@ -1349,16 +1350,26 @@ class RightsCoordinator:
             if operation == RightsOperation.ERASURE:
                 hold = self.store.active_hold(subject_id, component.id)
                 if hold is not None:
+                    try:
+                        retire_processing_under_hold(self._adapters[component.id], subject_id)
+                        result = AdapterResult(
+                            ComponentStatus.RETAINED,
+                            f"hold.{hold['reason_code']}",
+                            next_review_at=str(hold["review_at"]),
+                        )
+                    except Exception as exc:
+                        result = AdapterResult(
+                            ComponentStatus.FAILED,
+                            "hold.processing_retirement_failed",
+                            exception_code=f"exception.{type(exc).__name__.lower()}",
+                            retryable=True,
+                        )
                     self.store.record_component(
                         subject_id,
                         job_id,
                         component.id,
                         token,
-                        AdapterResult(
-                            ComponentStatus.RETAINED,
-                            f"hold.{hold['reason_code']}",
-                            next_review_at=str(hold["review_at"]),
-                        ),
+                        result,
                     )
                     continue
             if operation.value not in component.operations:

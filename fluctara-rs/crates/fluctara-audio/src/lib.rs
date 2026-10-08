@@ -77,6 +77,8 @@ pub mod soundscape;
 pub mod soundscape_library;
 /// Analytic azimuth/distance stereo positioning without measured HRTF filters.
 pub mod spatial;
+/// Bounded phase and seeded-noise kernels matching the Studio player's worklets.
+pub mod studio_stream;
 /// Declarative spherical coordinates for immersive decorative nodes.
 pub mod webxr;
 

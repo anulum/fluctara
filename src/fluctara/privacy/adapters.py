@@ -66,6 +66,11 @@ from fluctara.privacy.rights import (
     RightsOperation,
 )
 from fluctara.privacy.sovereignty import personal_profile_export
+from fluctara.studio.export_privacy import (
+    retire_studio_export_processing,
+    studio_export_privacy_count,
+    studio_export_privacy_records,
+)
 
 _READ_OPERATIONS = frozenset({RightsOperation.ACCESS, RightsOperation.PORTABILITY})
 # Credentials, key material and values that work as credentials stay in their store. A provider
@@ -794,6 +799,20 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
         super().__init__(path)
         self._email_getter = email_getter or (lambda _subject_id: None)
 
+    def retire_held_processing(self, subject_id: str) -> None:
+        """Retire optional Studio work while a legal hold retains billing content.
+
+        Do not create an inactive billing database. An active store preserves all
+        original billing/result records and acquires the same durable fence used
+        by ordinary erasure. The read probe closes before the ledger write, so a
+        rollback-journal read cannot obstruct retirement's transaction.
+        """
+        conn = self._connect()
+        if conn is None:
+            return
+        conn.close()
+        retire_studio_export_processing(self._path, subject_id)
+
     def process(
         self,
         operation: RightsOperation,
@@ -814,8 +833,11 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
         failure reasons and result receipts through their custody validators, so
         unreadable custody fails the component instead of being exported as absent:
         a missing key is a retryable failure, changed or corrupt custody is not and
-        needs operator review. Erasure counts that custody without decrypting it and
-        retains every row pending the owner's billing retention decision.
+        needs operator review. Erasure counts custody without decrypting and retains
+        private inputs and completed assets pending the owner's retention decision.
+        Optional Studio export processing is durably retired: queued reservations
+        are cancelled through the ledger, running children receive cancellation,
+        and original billing/result custody is preserved without claiming deletion.
         """
         del job_id
         conn = self._connect()
@@ -875,6 +897,9 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
                 )
             count = sum(len(rows) for rows in artifact.values())
             count += self._render_custody_count(conn, tables, subject_id, artifact)
+            count += studio_export_privacy_count(conn, tables, subject_id)
+            if operation == RightsOperation.ERASURE:
+                retire_studio_export_processing(self._path, subject_id)
             if operation == RightsOperation.ERASURE and count:
                 return AdapterResult(
                     ComponentStatus.RETAINED,
@@ -978,7 +1003,9 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
             "render_failures": failures,
             "render_results": results,
         }
-        return {name: rows for name, rows in custody.items() if rows}
+        exported = {name: rows for name, rows in custody.items() if rows}
+        exported.update(studio_export_privacy_records(conn, tables, subject_id))
+        return exported
 
     @classmethod
     def _queue_rows(cls, conn: sqlite3.Connection, subject_id: str) -> Iterator[sqlite3.Row]:

@@ -136,10 +136,12 @@ def _compose_lifespan(redis_url: str | None) -> Any:
     @asynccontextmanager
     async def _lifespan(app_: FastAPI) -> AsyncIterator[None]:
         from fluctara.api.v1.audio_render_queue import resume_render_queue, stop_render_queue
+        from fluctara.studio.export_lifecycle import resume_studio_exports, stop_studio_exports
 
         materialise_included_routers(app_.routes)
         # Queued renders admitted before a restart continue once workers start.
         resume_render_queue(app_)
+        resume_studio_exports(app_)
         try:
             if redis_url:
                 from fluctara.ws.backplane import make_lifespan
@@ -149,6 +151,7 @@ def _compose_lifespan(redis_url: str | None) -> Any:
             else:
                 yield
         finally:
+            await anyio.to_thread.run_sync(stop_studio_exports, app_)
             await anyio.to_thread.run_sync(stop_render_queue, app_)
             listening_store = getattr(app_.state, "listening_store", None)
             if listening_store is not None:

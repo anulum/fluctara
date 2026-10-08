@@ -190,8 +190,11 @@ def test_live_inventory_is_complete_unique_bounded_and_green(
 
     assert policy["schema_version"] == 1
     assert len(policy["categories"]) == 8
-    assert len(jobs) == len(set(jobs)) == len(policy["job_order"]) == 19
+    assert len(jobs) == len(set(jobs)) == len(policy["job_order"]) == 20
     assert len(policy["standalone_workflows"]) == 1
+    flow = policy["artifact_flows"][0]
+    assert "studio-export-qualification" in flow["producer_jobs"]
+    assert "product-validation" in flow["producer_categories"] and flow["expected_files"] == 6
     assert modularity.audit_ci_workflow_modularity(policy) == []
     assert modularity.main() == 0
     assert "stable required-gate" in capsys.readouterr().out
@@ -206,6 +209,12 @@ def test_inventory_reconstructs_jobs_and_resolves_every_owner() -> None:
     assert source.count("  native-docs:\n") == 1
     assert source.count("  required-gate:\n") == 1
     assert source.count("  sphinx:\n") == 1
+    assert source.count("  studio-export-qualification:\n") == 1
+    assert (
+        inventory.workflow_path_for_job("studio-export-qualification").name
+        == "ci-product-validation.yml"
+    )
+    assert "studio-export-qualification" not in policy["optional_jobs"]
     assert inventory.workflow_path_for_job("sphinx").name == "ci-documentation.yml"
     assert source.index("  native-docs:\n") < source.index("  python:\n")
     assert inventory.workflow_path_for_job("mypy").name == "ci-static-analysis.yml"

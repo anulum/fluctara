@@ -33,17 +33,20 @@ jobs:
           pattern: coverage-data-*
           merge-multiple: true
       - name: Combine shard coverage and enforce the 97.00% floor
-        # Guard all producer files: three Python-only shards, one PostgreSQL
-        # runtime file, and one compiled-runtime file. A missing producer could
+        # Guard all producer files: three shards, one PostgreSQL runtime file,
+        # one compiled-runtime file and one Studio runtime file. A missing producer could
         # otherwise pass falsely.
         run: |
           files=$(find . -maxdepth 1 -name '.coverage.*' | wc -l)
           echo "combining $files coverage data files"
-          if [ "$files" -ne 5 ]; then
-            echo "expected 5 coverage data files, found $files"
+          if [ "$files" -ne 6 ]; then
+            echo "expected 6 coverage data files, found $files"
             exit 1
           fi
           coverage combine
+          coverage report \
+            --include='src/fluctara/contracts/studio_export.py,src/fluctara/api/v1/studio_exports.py,src/fluctara/privacy/processing_retirement.py,src/fluctara/studio/export_*.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='benchmarks/benchmark_ssgf.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/advancedaicompat/state.py' \

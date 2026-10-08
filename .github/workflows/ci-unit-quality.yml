@@ -31,10 +31,13 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: ${{ matrix.python-version }}
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
+        with:
+          toolchain: 1.98.1
       - name: Install the media contract tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends ffmpeg
+          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs
       # Hash-locked environment (supply-chain gate). Regenerate after any
       # pyproject dependency change (--prerelease=if-necessary admits the OTel
       # transitive opentelemetry-semantic-conventions 0.65b0, which has no stable
@@ -44,10 +47,27 @@ jobs:
       #     -o requirements-ci-py3.1X.txt
       - run: pip install --require-hashes -r requirements-ci-py${{ matrix.lock-python }}.txt
       - run: pip install -e . --no-deps
-      - run: pytest tests/ --tb=short -q --timeout=30
+      - name: Install the actual Studio native renderer for this interpreter
+        run: |
+          maturin build --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml --out "$RUNNER_TEMP/studio-native-wheels"
+          pip install --no-deps "$RUNNER_TEMP"/studio-native-wheels/*.whl
+      - name: Provision finite disposable test custody
+        run: |
+          umask 077
+          image="$RUNNER_TEMP/fluctara-test-custody.ext4"
+          truncate -s 8G "$image"
+          mkfs.ext4 -q -F -m 0 "$image"
+          sudo mkdir -p /mnt/fluctara-test-custody
+          sudo mount -o loop,nodev,nosuid "$image" /mnt/fluctara-test-custody
+          sudo chown "$(id -u):$(id -g)" /mnt/fluctara-test-custody
+          sudo chmod 0700 /mnt/fluctara-test-custody
+          mkdir -m 700 /mnt/fluctara-test-custody/tmp
+      - run: pytest tests/ --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=30
+        env:
+          TMPDIR: /mnt/fluctara-test-custody/tmp
         # No coverage here, so --timeout stays at 30 s (no tracing inflation) and
-        # the perf budgets run at base. Full suite without the Rust extension
-        # (~30-40 min). The cap is anti-zombie headroom. tests/e2e runs too: the
+        # the perf budgets run at base. Studio requires the real extension;
+        # genuine native-absent refusal tests use isolated interpreters. tests/e2e runs too: the
         # TestClient e2e files are plain pytest; the browser smoke self-skips
         # here (playwright importorskip — the e2e extra is not in these
         # lockfiles) and runs for real in the dedicated browser-smoke job.
@@ -127,6 +147,12 @@ jobs:
           coverage report \
             --include='src/fluctara/contracts/recovery.py,src/fluctara/ops/recovery_bundle.py,src/fluctara/ops/recovery_sources.py,src/fluctara/ops/recovery_restore.py,src/fluctara/ops/recovery_reconciliation.py' \
             --show-missing --precision=2 --fail-under=100
+      - name: Release owned test custody
+        if: always()
+        run: |
+          if mountpoint -q /mnt/fluctara-test-custody; then
+            sudo umount /mnt/fluctara-test-custody
+          fi
 
   # Python 3.11 tracing misses executed lines after the recovery body's async
   # iteration. Measure on the same interpreter as aggregate coverage, while
@@ -155,7 +181,7 @@ jobs:
             --include='src/fluctara/api/v1/purchase_pages.py,tools/import_offer_catalogue.py' \
             --show-missing --precision=2 --fail-under=100
 
-  # Python-only coverage is measured on 3.12 and SHARDED so no single leg runs
+  # Coverage is measured on 3.12 and SHARDED so no single leg runs
   # the whole suite under tracing (the un-sharded 3.12 leg reached ~80 min). Test
   # files are split round-robin across three shards over the sorted (unit +
   # integration + e2e) list: modulo-N on a sorted list interleaves the heavy
@@ -164,10 +190,9 @@ jobs:
   # a duration database. Each shard writes a partial data file; the compiled
   # Rust job adds deterministic real biometrics, entrainment, breath-pacer,
   # cymatics, orchestrator, VIBRANA, federated/PAC kernels, intelligence, HDF5
-  # research export, EVS, SCPN and SSGF
-  # surfaces; compiled branches cannot execute in these Python-only
-  # environments. `coverage-gate`
-  # combines all five files (including live PostgreSQL) and enforces the 97.00 %
+  # research export, EVS, SCPN and SSGF surfaces. Studio's actual native renderer
+  # is present in every shard; native-absent refusal probes isolate their imports.
+  # `coverage-gate` combines six files (including PostgreSQL and Studio) and enforces the 97.00 %
   # floor on the union. No
   # xdist: the perf budgets are inline wall-clock asserts and parallel workers
   # would inflate them past even the coverage-aware multiplier. To rebalance as
@@ -186,10 +211,30 @@ jobs:
       - name: Install the media contract tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends ffmpeg
+          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs
       - run: pip install --require-hashes -r requirements-ci-py3.12.txt
       - run: pip install -e . --no-deps
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
+        with:
+          toolchain: 1.98.1
+      - name: Install the actual Studio native renderer
+        run: |
+          maturin build --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml --out "$RUNNER_TEMP/studio-native-wheels"
+          pip install --no-deps "$RUNNER_TEMP"/studio-native-wheels/*.whl
+      - name: Provision finite disposable test custody
+        run: |
+          umask 077
+          image="$RUNNER_TEMP/fluctara-test-custody.ext4"
+          truncate -s 8G "$image"
+          mkfs.ext4 -q -F -m 0 "$image"
+          sudo mkdir -p /mnt/fluctara-test-custody
+          sudo mount -o loop,nodev,nosuid "$image" /mnt/fluctara-test-custody
+          sudo chown "$(id -u):$(id -g)" /mnt/fluctara-test-custody
+          sudo chmod 0700 /mnt/fluctara-test-custody
+          mkdir -m 700 /mnt/fluctara-test-custody/tmp
       - name: Run coverage shard ${{ matrix.shard }} of 3
+        env:
+          TMPDIR: /mnt/fluctara-test-custody/tmp
         # --cov-fail-under=0 because a single shard sees only ~1/3 of the tests
         # and would otherwise trip pyproject's fail_under=97.00; the gate enforces
         # 97.00 % on the combined data. --timeout is 90 s: coverage tracing inflates
@@ -198,7 +243,7 @@ jobs:
         run: |
           mapfile -t FILES < <(find tests/unit tests/integration tests/e2e -name 'test_*.py' | sort | awk 'NR % 3 == ${{ matrix.shard }}')
           echo "Shard ${{ matrix.shard }}: ${#FILES[@]} test files"
-          pytest "${FILES[@]}" --tb=short -q --timeout=90 --cov=src/fluctara --cov-report= --cov-fail-under=0
+          pytest "${FILES[@]}" --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=90 --cov=src/fluctara --cov-report= --cov-fail-under=0
           mv .coverage .coverage.shard${{ matrix.shard }}
         timeout-minutes: 120
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -208,6 +253,12 @@ jobs:
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
+      - name: Release owned test custody
+        if: always()
+        run: |
+          if mountpoint -q /mnt/fluctara-test-custody; then
+            sudo umount /mnt/fluctara-test-custody
+          fi
 
   rust:
     runs-on: ubuntu-latest

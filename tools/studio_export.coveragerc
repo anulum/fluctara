@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Actual export controller and child branch coverage
+[run]
+branch = True
+parallel = True
+patch = subprocess, execv, _exit
+
+[report]
+precision = 2
+fail_under = 100
+include =
+    src/fluctara/contracts/studio_export.py
+    src/fluctara/api/v1/studio_exports.py
+    src/fluctara/privacy/processing_retirement.py
+    src/fluctara/studio/export_*.py

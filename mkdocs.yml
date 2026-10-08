@@ -195,6 +195,7 @@ nav:
     - "CLI Reference": userguide/cli.md
     - "Configuration": userguide/configuration.md
     - "Audio Studio projects": userguide/studio.md
+    - "Saved Studio audio export API": api/studio-exports.md
     - "Single-neuron workspace": userguide/neuron-model.md
     - "ARSIS editorial listening": userguide/arsis.md
     - "SSGF geometry lab": userguide/ssgf-workspace.md

@@ -364,7 +364,12 @@ class ResourceLedger:
             return page, page[-1].operation_id if len(rows) > limit else None
 
     def start(
-        self, owner: str, operation_id: str, *, guard_identity: str | None = None
+        self,
+        owner: str,
+        operation_id: str,
+        *,
+        guard_identity: str | None = None,
+        within: TransactionCustody | None = None,
     ) -> str | None:
         """Claim dispatch once and return its private settlement token, else None.
 
@@ -372,6 +377,9 @@ class ResourceLedger:
         elapsed time and client disconnect never authorize automatic redispatch.
         A supplied guard identity is recorded atomically with the dispatch token;
         the caller must hold that kernel guard throughout computation and settlement.
+        Optional dependent custody runs only for a successful claim, before commit;
+        its refusal rolls back dispatch and guard provenance together. This lets an
+        orchestration owner fence account erasure atomically without a second ledger.
         """
         with self._write():
             self.get(owner, operation_id)
@@ -386,6 +394,8 @@ class ResourceLedger:
                     "INSERT INTO resource_worker_guards VALUES (?,?,?)",
                     (operation_id, token, guard_identity),
                 )
+            if changed and within is not None:
+                within(self._db, self.get(owner, operation_id))
             return token if changed else None
 
     def guarded_worker(self, owner: str, operation_id: str, lock_identity: str) -> str:

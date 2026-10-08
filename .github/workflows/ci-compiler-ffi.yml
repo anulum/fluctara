@@ -27,7 +27,7 @@ jobs:
       - name: Install the media contract tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends ffmpeg
+          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs
       - run: |
           python -m venv .venv
           . .venv/bin/activate
@@ -37,7 +37,18 @@ jobs:
       - name: Build Rust extension
         run: |
           . .venv/bin/activate
-          maturin develop --release -m fluctara-rs/crates/fluctara-python/Cargo.toml
+          maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml
+      - name: Provision finite disposable test custody
+        run: |
+          umask 077
+          image="$RUNNER_TEMP/fluctara-test-custody.ext4"
+          truncate -s 8G "$image"
+          mkfs.ext4 -q -F -m 0 "$image"
+          sudo mkdir -p /mnt/fluctara-test-custody
+          sudo mount -o loop,nodev,nosuid "$image" /mnt/fluctara-test-custody
+          sudo chown "$(id -u):$(id -g)" /mnt/fluctara-test-custody
+          sudo chmod 0700 /mnt/fluctara-test-custody
+          mkdir -m 700 /mnt/fluctara-test-custody/tmp
       - name: Require real compiled cymatics and saved geometry replay
         run: |
           . .venv/bin/activate
@@ -183,6 +194,8 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       - name: Run full suite against the Rust extension
+        env:
+          TMPDIR: /mnt/fluctara-test-custody/tmp
         # Keep the complete production-configuration suite intact even though
         # biometrics, entrainment and the explicitly ratcheted WebSocket
         # surfaces also run above for their coverage gates. A narrow or
@@ -190,7 +203,7 @@ jobs:
         # Rust call-site defects ship.
         run: |
           . .venv/bin/activate
-          pytest tests/ --tb=short -q --timeout=30
+          pytest tests/ --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=30
         # tests/e2e runs here too — with the extension present the Rust-gated
         # e2e classes (entrainment/EVS/SCPN/SSGF/closed-loop) actually execute.
         # The P0 god-file dissolution moved smoke methods into full route-contract
@@ -199,3 +212,9 @@ jobs:
         # (run 33548832537). Match the non-Rust full-suite anti-zombie cap;
         # per-test --timeout=30 still catches a genuinely hung test.
         timeout-minutes: 90
+      - name: Release owned test custody
+        if: always()
+        run: |
+          if mountpoint -q /mnt/fluctara-test-custody; then
+            sudo umount /mnt/fluctara-test-custody
+          fi

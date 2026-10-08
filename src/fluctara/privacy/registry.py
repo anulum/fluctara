@@ -15,7 +15,7 @@ from typing import Any
 
 PURPOSE_REGISTRY_VERSION = "2026-07-30.1"
 RETENTION_REGISTRY_VERSION = "2026-07-30.1"
-MANIFEST_VERSION = "2026-09-15.2"
+MANIFEST_VERSION = "2026-10-07.1"
 
 
 class ProcessingAction(StrEnum):
@@ -374,6 +374,7 @@ COMPONENTS: tuple[ComponentDefinition, ...] = (
             "provider_subscription_state",
             "listening_admissions",
             "render_operations_requests_results",
+            "studio_export_frozen_inputs_receipts_processing_fences",
         ),
         "SQLiteBillingRightsAdapter",
         _STANDARD_RIGHTS - {"withdrawal"},

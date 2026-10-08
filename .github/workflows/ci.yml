@@ -41,7 +41,7 @@ jobs:
     uses: ./.github/workflows/ci-security.yml
 
   coverage-evidence:
-    needs: [unit-quality, integration-runtime, compiler-ffi]
+    needs: [unit-quality, integration-runtime, compiler-ffi, product-validation]
     uses: ./.github/workflows/ci-coverage-evidence.yml
 
   required-gate:

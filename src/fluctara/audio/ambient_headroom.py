@@ -134,7 +134,7 @@ def _complementary_fade_gain(curve: AudibleCurve, progress: float) -> float:
     return math.cos((math.pi * ratio) / 2)
 
 
-def _fade_curve_table(curve: AudibleCurve, *, outgoing: bool) -> list[float]:
+def fade_curve_table(curve: AudibleCurve, *, outgoing: bool) -> list[float]:
     """Sample a fade curve into ``FADE_TABLE_STEPS + 1`` gains across p ∈ [0, 1].
 
     Each entry is rounded to float32, because the table is what is handed to Web
@@ -146,6 +146,19 @@ def _fade_curve_table(curve: AudibleCurve, *, outgoing: bool) -> list[float]:
     otherwise entitled to, and enough to move which instant is reported as the
     worst case. The interpolation between entries stays in double, as reading a
     ``Float32Array`` element in JavaScript promotes it.
+
+    Parameters
+    ----------
+    curve : {'linear', 'logarithmic', 'raised-cosine'}
+        Actual audible curve; callers map authored hold through ``audible_curve``.
+    outgoing : bool
+        True for the complementary outgoing boundary, False for fade-in.
+
+    Returns
+    -------
+    list of float
+        Sixty-five float32-rounded gains represented as Python floats, sampled
+        from zero to one inclusive for linear Web Audio interpolation.
     """
     side = _complementary_fade_gain if outgoing else _fade_gain
     return [
@@ -247,11 +260,11 @@ def _cycle_occurrences(carrier: AmbientCarrier, cycle_start_s: float) -> list[_O
                 fade_in_s=fade_in_s,
                 fade_out_s=fade_out_s,
                 fade_in=tuple(
-                    _fade_curve_table(audible_curve(scene.transition_curve), outgoing=False)
+                    fade_curve_table(audible_curve(scene.transition_curve), outgoing=False)
                 ),
                 fade_out=(
                     tuple(
-                        _fade_curve_table(audible_curve(following.transition_curve), outgoing=True)
+                        fade_curve_table(audible_curve(following.transition_curve), outgoing=True)
                     )
                     if has_next
                     else None

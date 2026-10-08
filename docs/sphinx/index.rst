@@ -91,6 +91,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/authentication
    api/audio
    api/studio-projects
+   api/studio-exports
    api/biometrics
    api/wellness-tracker
    api/audio-schedule
