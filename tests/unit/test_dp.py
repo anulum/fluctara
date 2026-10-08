@@ -72,6 +72,17 @@ class TestLaplaceScale:
 
 
 class TestSampleLaplace:
+    def test_default_sampling_leaves_the_module_prng_untouched(self) -> None:
+        state = random.getstate()
+        try:
+            random.seed(872104)
+            before = random.getstate()
+            values = [dp.sample_laplace(1.0) for _ in range(16)]
+            assert all(math.isfinite(value) for value in values)
+            assert random.getstate() == before
+        finally:
+            random.setstate(state)
+
     def test_seeded_sampling_is_deterministic(self) -> None:
         a = dp.sample_laplace(2.0, random.Random(42))
         b = dp.sample_laplace(2.0, random.Random(42))
@@ -99,6 +110,19 @@ class TestSampleLaplace:
     def test_scale_guard(self) -> None:
         with pytest.raises(ValueError, match="scale"):
             dp.sample_laplace(0.0)
+
+
+def test_default_gaussian_release_leaves_the_module_prng_untouched() -> None:
+    state = random.getstate()
+    try:
+        random.seed(872104)
+        before = random.getstate()
+        values = dp.add_gaussian_noise([0.0] * 16, 1.0)
+        assert len(values) == 16
+        assert all(math.isfinite(value) for value in values)
+        assert random.getstate() == before
+    finally:
+        random.setstate(state)
 
 
 class TestAnalyticGaussianSigma:

@@ -8,7 +8,10 @@
 
 from __future__ import annotations
 
+import math
 import random
+
+import pytest
 
 from fluctara import dp
 from fluctara.federated.coordinator import FederatedCoordinator
@@ -188,6 +191,40 @@ def test_compute_private_statistic_empty() -> None:
     result = eng.compute_private_statistic([])
     assert result["n"] == 0
     assert result["noised_mean"] == 0.0
+
+
+@pytest.mark.parametrize("mechanism", ["laplace", "gaussian"])
+def test_default_private_releases_preserve_module_prng_state(mechanism: str) -> None:
+    eng = FederatedCoordinator()
+    state = random.getstate()
+    result = eng.compute_private_statistic([0.2, 0.4, 0.6], mechanism=mechanism)
+    assert result["n"] == 3
+    assert math.isfinite(result["noised_mean"])
+    assert "mean" not in result
+    assert random.getstate() == state
+
+    participants = [eng.register_participant(f"u{index}", f"Node {index}") for index in range(2)]
+    experiment = eng.create_experiment("OS-backed privacy", privacy_mechanism=mechanism)
+    for participant in participants:
+        assert eng.join_experiment(experiment.experiment_id, participant.participant_id)
+    round_id = must(eng.start_round(experiment.experiment_id)).round_id
+    for participant in participants:
+        assert eng.submit_update(round_id, participant.participant_id, [2.0, -3.0]) is not None
+    completed = must(eng.aggregate_round(round_id))
+    assert completed.status == "completed"
+    assert all(math.isfinite(value) for value in completed.aggregated_weights)
+    assert completed.epsilon_spent == 1.0
+    assert random.getstate() == state
+
+
+def test_private_statistic_refuses_invalid_release_parameters() -> None:
+    eng = FederatedCoordinator()
+    with pytest.raises(ValueError, match="mechanism"):
+        eng.compute_private_statistic([0.5], mechanism="unknown")
+    with pytest.raises(ValueError, match="bounds"):
+        eng.compute_private_statistic([0.5], lower=1.0, upper=0.0)
+    with pytest.raises(ValueError, match="bounds"):
+        eng.compute_private_statistic([0.5], upper=math.inf)
 
 
 def test_dp_budget_exhaustion() -> None:

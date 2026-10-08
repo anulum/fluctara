@@ -222,7 +222,7 @@ def sample_laplace(scale: float, rng: random.Random | None = None) -> float:
     scale : float
         Noise scale ``b``; must be finite and positive.
     rng : random.Random or None
-        Source of uniforms; the module-level generator when ``None``.
+        Explicit generator for reproducible tests; OS-backed randomness when ``None``.
 
     Returns
     -------
@@ -237,7 +237,7 @@ def sample_laplace(scale: float, rng: random.Random | None = None) -> float:
     """
     if not (math.isfinite(scale) and scale > 0.0):
         raise ValueError("sample_laplace: scale must be finite and positive")
-    u = rng.random() if rng is not None else random.random()
+    u = (rng if rng is not None else random.SystemRandom()).random()
     if u < 0.5:
         return scale * math.log(max(2.0 * u, 5e-324))
     return -scale * math.log(2.0 * (1.0 - u))
@@ -255,7 +255,7 @@ def add_laplace_noise(
     scale : float
         Per-coordinate noise scale from :func:`laplace_scale`.
     rng : random.Random or None
-        Source of randomness; the module-level generator when ``None``.
+        Explicit generator for reproducible tests; OS-backed randomness when ``None``.
 
     Returns
     -------
@@ -277,7 +277,7 @@ def add_gaussian_noise(
     sigma : float
         Noise standard deviation from :func:`analytic_gaussian_sigma`.
     rng : random.Random or None
-        Source of randomness; the module-level generator when ``None``.
+        Explicit generator for reproducible tests; OS-backed randomness when ``None``.
 
     Returns
     -------
@@ -291,5 +291,6 @@ def add_gaussian_noise(
     """
     if not (math.isfinite(sigma) and sigma > 0.0):
         raise ValueError("add_gaussian_noise: sigma must be finite and positive")
-    gauss = rng.gauss if rng is not None else random.gauss
+    # A fresh default generator keeps cached Gaussian pairs local to this release.
+    gauss = (rng if rng is not None else random.SystemRandom()).gauss
     return [v + gauss(0.0, sigma) for v in values]

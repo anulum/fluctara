@@ -163,14 +163,14 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 ignore = ["B008"]  # Depends() in FastAPI defaults is standard pattern
 
 [tool.bandit]
-# Security static-analysis baseline (P3, reviewed 2026-07-12). The CI security
+# Security static-analysis baseline (P3, reviewed 2026-10-08). The CI security
 # gate runs at MEDIUM+ severity (`bandit -r src --severity-level medium`), which
 # is clean — all HIGH+MEDIUM findings were resolved (see COMPLIANCE_AUDIT_LEDGER).
-# The 85 remaining LOW findings were reviewed at source and are all accepted
-# Python idioms / false positives: B101 asserts-as-invariants, B311 non-crypto
-# random (synthetic data), B105/B106/B107 name-based "password" heuristics (URLs,
+# The 112 remaining LOW findings were reviewed at source and are accepted
+# Python idioms / false positives: B101 asserts-as-invariants, B311 non-security
+# sampling/allocation (DP noise defaults use SystemRandom), B105/B106/B107 name-based heuristics (URLs,
 # "access"/"bearer" labels, empty ORM placeholder), B110/B112 best-effort
-# try/except, B603/B404 subprocess called with an argv list and no shell. They
+# try/except, B603/B404/B606 processes called with an argv list and no shell. They
 # stay visible in a full `bandit -r src` report rather than being skipped away.
 exclude_dirs = ["tests", "benchmarks", "validation", "examples"]
 

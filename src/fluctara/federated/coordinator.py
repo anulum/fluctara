@@ -147,15 +147,15 @@ class FederatedCoordinator:
     Parameters
     ----------
     rng : random.Random or None
-        Source of randomness for the DP noise (deterministic tests); a fresh
-        module-level-seeded generator when ``None``.
+        Explicit generator for deterministic tests. When ``None``, each DP
+        release uses the primitives' OS-backed randomness.
     """
 
     def __init__(self, rng: random.Random | None = None) -> None:
         self._participants: dict[str, FLParticipant] = {}
         self._experiments: dict[str, FLExperiment] = {}
         self._rounds: dict[str, FLRound] = {}
-        self._rng = rng if rng is not None else random.Random()
+        self._rng = rng
 
     # --- Participants ---
 
