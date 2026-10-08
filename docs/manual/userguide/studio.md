@@ -68,6 +68,31 @@ Before displaying an export, the client recomputes the frozen manifest's SHA-256
 
 Export processing can be disabled while original jobs and completed downloads remain readable. Privacy portability includes original frozen settings and measured receipts. Under the current billing retention policy, account erasure retires optional export processing while retained encrypted inputs, completed assets and named partial files await the owner's retention decision; this does not claim physical or backup erasure.
 
+## Signal inspection
+
+Choose Show signal inspector beside saved timeline playback. Signal maps actual
+native connections, ports, configured channels, gains, sample rate, audio frame
+and transport epoch. Search and accessible tables support bounded pages of
+256 nodes and 512 connections; omitted connections are counted. Opening,
+closing or paging inspection does not start or modify audio. Escape closes it
+and returns focus to its opener.
+
+Parameters distinguishes values at the selected authored frame from current
+native configuration, with units, bounds, automation parents and explicit
+unavailable readings. Current emitted phase and acoustic latency are unavailable;
+browser latency values are estimates. Edit selected scene in Studio uses the
+ordinary editor. Structure distinguishes draft, stored and frozen playing
+project revisions and SHA-256 digests. Generated worklet references are shown
+without inventing external assets, separate layers or absent parent history.
+Account changes clear the former player and inspection data.
+
+Temporary preview mode and pan use the existing validated player command.
+Phase-sensitive stereo refuses mono; rejected commands retain valid playback
+and its accepted route. New playback and saved exports retain identity routing.
+Inspection reports configuration rather than delivered PCM or biological effects.
+Rollback can remove optional inspection wiring while retaining saved projects,
+the editor, listening admission and exports.
+
 ## Signal visuals
 
 Choose Show signal visuals beside a saved timeline or generated result. The view observes the existing post-route audio through its own stereo branch; opening it never starts playback or reserves another listening unit. Hide signal visuals releases that branch. Waveform, spectrum, spectrogram and Lissajous show actual samples; wave and field are seeded artistic interpretations. Select the channel, native Blackman FFT window (512, 2048 or 4096 frames), quality, palette, seed and RMS, measured-band, relative-phase or elapsed-time artistic binding. Settings change pixels only.
