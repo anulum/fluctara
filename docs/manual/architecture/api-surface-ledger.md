@@ -17,6 +17,8 @@ The snapshot may over-state use but never under-state it. A part of a path it ca
 
 **Everyone else** is named on the record: `payment_provider` (Polar webhooks), `operator` (operator-only routes, metrics), `platform_probe` (`/health`), `development` (schema pages outside production), `mail_link`, `website`.
 
+The current consumer snapshot includes the studio export client. Its `studio_exports` registration is `in_app`, and the mounted-route test binds submission, listing, reading, cancellation, download-access issuance and download delivery to the maintained client. The cross-repository parity guard uses this snapshot and the active `fluctara-app` source; it does not read the archived Svelte endpoint catalogue.
+
 ## When a request reaches a route
 
 A consumed operation reaches a mounted operation when the methods agree (or either side is `ANY`) and some concrete path matches both patterns. On the route side `{name}` is one non-empty segment and `{name:path}` one or more characters; on the consumed side `{}` is any characters. The check intersects the two patterns as automata instead of testing a sample path, because a sample would silently miss `/api/v1/audio/{}` reaching `/api/v1/audio/binaural/chaos`. A trailing-slash difference still reaches the route, since the server redirects it.

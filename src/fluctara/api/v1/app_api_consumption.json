@@ -1925,6 +1925,13 @@
     },
     {
       "method": "ANY",
+      "path": "/api/v1/studio/exports{}",
+      "sources": [
+        "src/lib/studio-export-client.ts"
+      ]
+    },
+    {
+      "method": "ANY",
       "path": "/api/v1/studio/projects{}",
       "sources": [
         "src/lib/studio-projects.ts"

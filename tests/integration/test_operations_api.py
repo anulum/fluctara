@@ -274,15 +274,20 @@ def test_storage_corruption_and_retention_failure_return_sanitised_503(
         db.commit()
 
 
-def test_operational_migration_upgrade_downgrade_reupgrade(tmp_path: Path) -> None:
-    """The exact Alembic revision round-trips on a real SQLite database."""
+def test_operational_migration_upgrade_downgrade_reupgrade(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Round-trip the exact SQLite target without migrating a real ambient database."""
 
+    ambient_url = f"sqlite:///{tmp_path / 'ambient.db'}"
+    monkeypatch.setenv("FLUCTARA_DB_URL", ambient_url)
     database = tmp_path / "operations.db"
     url = f"sqlite:///{database}"
     repo_root = Path(__file__).resolve().parents[2]
     config = Config(str(repo_root / "alembic.ini"))
     config.set_main_option("script_location", str(repo_root / "src/fluctara/db/migrations"))
     config.set_main_option("sqlalchemy.url", url)
+    config.attributes["fluctara_explicit_database_url"] = url
     command.upgrade(config, REVERSIBLE_HEAD)
     engine = create_engine(url)
     assert {
@@ -301,3 +306,6 @@ def test_operational_migration_upgrade_downgrade_reupgrade(tmp_path: Path) -> No
     engine = create_engine(url)
     assert "operational_observations" in inspect(engine).get_table_names()
     engine.dispose()
+    ambient_engine = create_engine(ambient_url)
+    assert inspect(ambient_engine).get_table_names() == []
+    ambient_engine.dispose()

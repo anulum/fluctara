@@ -38,6 +38,13 @@ copy.
 ``operator`` (operator-only routes, metrics), ``platform_probe`` (``/health``),
 ``development`` (schema pages outside production), ``mail_link``, ``website``.
 
+The current consumer snapshot includes the studio export client. Its
+``studio_exports`` registration is ``in_app``, and the mounted-route test binds
+submission, listing, reading, cancellation, download-access issuance and
+download delivery to the maintained client. The cross-repository parity guard
+uses this snapshot and the active ``fluctara-app`` source; it does not read the
+archived Svelte endpoint catalogue.
+
 When a request reaches a route
 ------------------------------
 

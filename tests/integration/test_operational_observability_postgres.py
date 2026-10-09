@@ -56,10 +56,12 @@ def pg_engine() -> Iterator[Engine]:
     """Apply the real migration chain and expose the disposable PostgreSQL engine."""
 
     repo_root = Path(__file__).resolve().parents[2]
+    runtime_url = os.environ.get("FLUCTARA_DB_URL")
     config = Config(str(repo_root / "alembic.ini"))
     config.set_main_option("script_location", str(repo_root / "src/fluctara/db/migrations"))
-    os.environ["FLUCTARA_DB_URL"] = PG_URL
+    config.attributes["fluctara_explicit_database_url"] = PG_URL
     command.upgrade(config, "head")
+    assert os.environ.get("FLUCTARA_DB_URL") == runtime_url
     engine = create_engine(PG_URL, pool_pre_ping=True)
     try:
         yield engine

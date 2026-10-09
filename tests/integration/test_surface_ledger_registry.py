@@ -156,6 +156,25 @@ def test_geometry_workbench_consumes_complete_independent_native_operations(
     assert socket in surface.app_reached
 
 
+def test_studio_export_workspace_consumes_every_native_export_operation(surface: _Surface) -> None:
+    """Bind the maintained export client to all six real mounted export operations."""
+    prefix = "/api/v1/studio/exports"
+    expected = frozenset(
+        (
+            RouteOperation("POST", prefix),
+            RouteOperation("GET", prefix),
+            RouteOperation("GET", f"{prefix}/{{operation_id}}"),
+            RouteOperation("POST", f"{prefix}/{{operation_id}}/cancel"),
+            RouteOperation("POST", f"{prefix}/{{operation_id}}/download-access"),
+            RouteOperation("GET", f"{prefix}/{{operation_id}}/download"),
+        )
+    )
+    record = _records()[("fluctara.api.v1.studio_exports", "router")]
+    assert record.disposition == SurfaceDisposition.IN_APP
+    assert frozenset(surface.registered[record.selector]) == expected
+    assert expected <= surface.app_reached
+
+
 def test_sleep_journal_consumes_every_recording_operation(surface: _Surface) -> None:
     """Bind the actual journal consumer to the complete native recording registration."""
     expected = frozenset(
