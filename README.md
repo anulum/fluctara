@@ -11,6 +11,9 @@
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![Rust](https://img.shields.io/badge/engine-Rust-orange)](https://www.rust-lang.org/)
+[![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-anulum-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/anulum)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-anulum-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/anulum)
+
 
 > **Active development.** The Rust audio engine (16 crates, 610 tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (2,091 REST operations across 176 routers, 25 WebSocket endpoints) are available for local development and testing alongside the Next.js web platform. Production hosting is temporarily paused. Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
 
@@ -359,3 +362,19 @@ Fluctara is a research tool and audio engine. It is **not** FDA-cleared, CE-mark
   © 1996–2026 Miroslav Šotek. All rights reserved. |
   <a href="https://orcid.org/0009-0009-3560-0851">ORCID: 0009-0009-3560-0851</a>
 </p>
+
+## Text and data mining reservation
+
+The rightsholder, Miroslav Šotek (ANULUM), expressly reserves the use of the
+works in this repository for text and data mining, including the collection of
+this content for, and its use in, training, fine-tuning or evaluating machine
+learning and artificial intelligence models, in accordance with Article 4(3) of
+Directive (EU) 2019/790 and the national provisions transposing it.
+
+No permission for such use has been granted beyond what the licence in
+`LICENSE` grants. This reservation does not change that licence: uses the
+licence permits remain permitted on its terms, including its attribution and
+share-alike conditions.
+
+Reservation made on 2026-10-19. Requests for permission: contact the
+rightsholder through the contact listed in this repository.
