@@ -9,4 +9,4 @@
 -c requirements-ci-py3.12.txt
 playwright==1.63.0
 stripe==15.6.1
-types-jsonschema==4.26.0.20260518
+types-jsonschema==4.26.0.20261006
