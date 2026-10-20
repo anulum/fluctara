@@ -8,8 +8,8 @@
 """End-to-end contract tests for the ``/api/v1/researchcollab`` functional surface.
 
 The acting-identity binding on the write routes (requester/author/reviewer/actor
-come from the token, not the body) and the architectural object-level BFLA gap
-(strict-xfail) live in ``test_researchcollab_authz.py``; this file pins the
+come from the token, not the body) and the operator access control live in
+``test_researchcollab_authz.py``; this file pins the
 functional/catalogue contract. Drives the real ORM-backed HTTP surface through
 ``TestClient`` on an isolated in-memory database (no mocks): the DSA lifecycle
 (create/list/get/activate + 404), access request/review/list, study comments +
@@ -65,7 +65,8 @@ _app.dependency_overrides[get_db] = _override_get_db
 
 
 @pytest.fixture(autouse=True)
-def _fresh_db() -> Iterator[None]:
+def _fresh_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", "rc-user")
     Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
     yield

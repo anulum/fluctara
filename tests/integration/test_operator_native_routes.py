@@ -46,6 +46,26 @@ STATEFUL = [
     ("POST", "/api/v1/hub/webhooks"),
     ("GET", "/api/v1/hub/webhooks/missing"),
     ("DELETE", "/api/v1/hub/webhooks/missing"),
+    ("POST", "/api/v1/researchcollab/dsa"),
+    ("GET", "/api/v1/researchcollab/dsa"),
+    ("GET", "/api/v1/researchcollab/dsa/missing"),
+    ("POST", "/api/v1/researchcollab/dsa/missing/activate"),
+    ("POST", "/api/v1/researchcollab/dsa/missing/revoke"),
+    ("POST", "/api/v1/researchcollab/access"),
+    ("POST", "/api/v1/researchcollab/access/missing/review"),
+    ("GET", "/api/v1/researchcollab/access"),
+    ("POST", "/api/v1/researchcollab/studies/missing/comments"),
+    ("GET", "/api/v1/researchcollab/studies/missing/comments"),
+    ("GET", "/api/v1/researchcollab/studies/missing/comments/missing/thread"),
+    ("POST", "/api/v1/researchcollab/datasets/missing/versions"),
+    ("GET", "/api/v1/researchcollab/datasets/missing/versions"),
+    ("GET", "/api/v1/researchcollab/datasets/missing/versions/missing"),
+    ("POST", "/api/v1/researchcollab/sites"),
+    ("GET", "/api/v1/researchcollab/sites"),
+    ("GET", "/api/v1/researchcollab/sites/missing"),
+    ("PATCH", "/api/v1/researchcollab/sites/missing/status"),
+    ("PATCH", "/api/v1/researchcollab/sites/missing/enrollment"),
+    ("GET", "/api/v1/researchcollab/activity"),
 ]
 
 
@@ -102,12 +122,22 @@ def test_operator_rotation_is_live_and_stateless_surfaces_remain_authenticated(
         client.headers["Authorization"] = f"Bearer {create_token(uid, _AUTH_SECRET)}"
         monkeypatch.delenv("FLUCTARA_OPERATOR_USERS", raising=False)
         assert client.get("/api/v1/hub/partners").status_code == 403
+        assert client.get("/api/v1/researchcollab/dsa").status_code == 403
         monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", uid)
         assert client.get("/api/v1/hub/partners").status_code == 200
         assert client.get("/api/v1/federated/participants").status_code == 200
+        response = client.post(
+            "/api/v1/researchcollab/dsa",
+            json={"study_id": "operator-study", "title": "Operator record", "parties": ["Org"]},
+        )
+        assert response.status_code == 200
+        dsa_id = response.json()["dsa_id"]
+        assert client.get(f"/api/v1/researchcollab/dsa/{dsa_id}").status_code == 200
         monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", "")
         assert client.get("/api/v1/hub/partners").status_code == 403
+        assert client.get("/api/v1/researchcollab/dsa").status_code == 403
         assert client.get("/api/v1/federated/participants").status_code == 403
+        assert client.get(f"/api/v1/researchcollab/dsa/{dsa_id}").status_code == 403
         assert client.get("/api/v1/hub/templates").status_code == 200
         assert (
             client.post(

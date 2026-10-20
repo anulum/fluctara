@@ -196,22 +196,35 @@ The `available_formats()` method returns the list of formats supported by the cu
 
 Manages data sharing agreements, access requests, threaded comments, dataset versioning, and multi-site coordination. All endpoints are ORM-backed via `ORMCollaborationStore`.
 
+Every endpoint in this section requires a deployment operator from a verified JWT
+and the current `FLUCTARA_OPERATOR_USERS` allowlist. The default is deny: anonymous
+callers receive 401 and signed nonoperators receive 403. Role changes and existing
+operator suspensions apply through the normal authentication middleware.
+
+This is an operator console for shared records, not a study-membership or consent
+system. Free-text agreement parties grant no account authority. Verified study
+membership, recipient-specific sharing, consent/revocation and actual dataset
+delivery remain pending; activating an agreement only changes its stored status.
+The current routes retain three functional limits: site creation ignores the
+parsed PI name/enrolment target, version publication stores only the tag, and
+activity is an empty feed. These records do not qualify research sharing.
+
 ### Data Sharing Agreements (DSA)
 
 | Method | Path                     | Request Model      | Description                                                                                                                  |
 |--------|--------------------------|--------------------|------------------------------------------------------------------------------------------------------------------------------|
-| POST   | `/dsa`                   | `CreateDSARequest` | Create a data sharing agreement for a study. Accepts title, party identifiers, data types, purpose, and optional expiry.     |
+| POST   | `/dsa`                   | `CreateDSARequest` | Create a data sharing agreement for a study. Stores study, title and party identifiers; parsed data types, purpose and expiry are not passed to the store.     |
 | GET    | `/dsa`                   | ---                | List DSAs. Accepts optional `study_id` query parameter to filter by study.                                                   |
 | GET    | `/dsa/{dsa_id}`          | ---                | Retrieve a DSA by ID. Returns 404 if not found.                                                                              |
-| POST   | `/dsa/{dsa_id}/activate` | ---                | Activate a DSA, enabling data sharing under its terms. Returns 400 if the DSA cannot be activated.                           |
-| POST   | `/dsa/{dsa_id}/revoke`   | ---                | Revoke an active DSA. Accepts optional `actor` query parameter (default `system`). Returns 400 if the DSA cannot be revoked. |
+| POST   | `/dsa/{dsa_id}/activate` | ---                | Set a DSA status to active; this does not deliver or authorise data sharing. Returns 400 if the DSA cannot be activated.                           |
+| POST   | `/dsa/{dsa_id}/revoke`   | ---                | Revoke an active DSA. The revoking identity comes from the authenticated operator token. Returns 400 if the DSA cannot be revoked. |
 
 ### Access Requests
 
 | Method | Path                          | Request Model       | Description                                                                                                       |
 |--------|-------------------------------|---------------------|-------------------------------------------------------------------------------------------------------------------|
-| POST   | `/access`                     | `AccessRequestBody` | Submit a data access request under a DSA. Requires the DSA ID, requester identity, and a justification statement. |
-| POST   | `/access/{request_id}/review` | `ReviewBody`        | Approve or deny an access request. Accepts reviewer identity, approval boolean, and optional note.                |
+| POST   | `/access`                     | `AccessRequestBody` | Submit a data access request under a DSA. Requires the DSA ID and justification; requester comes from the operator token. |
+| POST   | `/access/{request_id}/review` | `ReviewBody`        | Approve or deny an access request. Uses the operator token as reviewer and the approval boolean; the parsed note is not stored.                |
 | GET    | `/access`                     | ---                 | List access requests. Accepts optional `dsa_id` query parameter to filter by agreement.                           |
 
 ### Comments & Discussion
@@ -219,14 +232,14 @@ Manages data sharing agreements, access requests, threaded comments, dataset ver
 | Method | Path                                              | Request Model | Description                                                                              |
 |--------|---------------------------------------------------|---------------|------------------------------------------------------------------------------------------|
 | POST   | `/studies/{study_id}/comments`                    | `CommentBody` | Add a comment to a study discussion. Supports threaded replies via optional `parent_id`. |
-| GET    | `/studies/{study_id}/comments`                    | ---           | List all top-level comments for a study.                                                 |
+| GET    | `/studies/{study_id}/comments`                    | ---           | List stored study comments, including roots and replies.                                                 |
 | GET    | `/studies/{study_id}/comments/{parent_id}/thread` | ---           | Retrieve a comment thread (all replies to a parent comment).                             |
 
 ### Dataset Versioning
 
 | Method | Path                                            | Request Model        | Description                                                                                                           |
 |--------|-------------------------------------------------|----------------------|-----------------------------------------------------------------------------------------------------------------------|
-| POST   | `/datasets/{dataset_id}/versions`               | `DatasetPublishBody` | Publish a new version of a dataset. Accepts version tag, record count, size in bytes, content hash, and publisher ID. |
+| POST   | `/datasets/{dataset_id}/versions`               | `DatasetPublishBody` | Publish a new version of a dataset. Stores the version tag; parsed record count, size and content hash are not forwarded. |
 | GET    | `/datasets/{dataset_id}/versions`               | ---                  | List all published versions of a dataset.                                                                             |
 | GET    | `/datasets/{dataset_id}/versions/{version_tag}` | ---                  | Retrieve a specific dataset version. Returns 404 if not found.                                                        |
 
@@ -234,7 +247,7 @@ Manages data sharing agreements, access requests, threaded comments, dataset ver
 
 | Method | Path                          | Request Model | Description                                                                                                          |
 |--------|-------------------------------|---------------|----------------------------------------------------------------------------------------------------------------------|
-| POST   | `/sites`                      | `AddSiteBody` | Add a research site to a multi-site study. Accepts study ID, site name, institution, PI name, and target enrollment. |
+| POST   | `/sites`                      | `AddSiteBody` | Store study ID, site name and institution; parsed PI name and enrolment target are not forwarded. |
 | GET    | `/sites`                      | ---           | List research sites. Accepts optional `study_id` query parameter to filter.                                          |
 | GET    | `/sites/{site_id}`            | ---           | Retrieve a site by ID. Returns 404 if not found.                                                                     |
 | PATCH  | `/sites/{site_id}/status`     | ---           | Update a site's status. Accepts `status` as a query parameter. Returns 404 if not found.                             |

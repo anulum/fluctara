@@ -15,12 +15,9 @@ or revoke an agreement under a *forged* identity. These tests drive two real
 bearer tokens and confirm the recorded identity is always the authenticated
 caller — a forged body/query value is ignored.
 
-The residual object-level authorisation gap (any authenticated caller can read
-or mutate any DSA/site/comment by id, because the surface has no membership
-roster tied to an authenticated identity) is an architectural change tracked
-with the operator-surface BFLA work; the intended end-state is pinned by the
-``xfail`` regression at the foot of this file so it starts failing loudly the
-moment a membership model lands.
+Shared records require a deployment operator. Acting-identity tests use two
+actual operator JWTs; an ordinary signed outsider must be refused before reading
+an agreement. True collaboration membership and recipient sharing remain pending.
 """
 
 from __future__ import annotations
@@ -65,7 +62,8 @@ def alice(db_url: str) -> Iterator[TestClient]:
 
 
 @pytest.fixture(autouse=True)
-def reset_state() -> None:
+def reset_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", "alice,bob")
     db = get_session()
     try:
         db.query(GenericStore).filter(GenericStore.engine == "researchcollab").delete()
@@ -152,21 +150,10 @@ class TestActingIdentityIsTheToken:
         assert r.status_code == 400
 
 
-class TestObjectAuthzGapConfirmedPending:
-    """The object-level authorisation gap is confirmed and tracked (architectural).
+class TestOperatorAccess:
+    """Shared research records reject a signed caller without operator authority."""
 
-    A study/collaboration membership model plus an admin role is required to gate
-    reads and mutations by id; until it lands, any authenticated caller can read a
-    foreign DSA. The ``xfail`` pins the intended end-state so this test fails loudly
-    (xpass under ``strict``) the moment the membership model is wired.
-    """
-
-    @pytest.mark.xfail(
-        reason="object-level authorisation needs a membership/role model — "
-        "architectural, tracked with the operator-surface BFLA work",
-        strict=True,
-    )
-    def test_outsider_should_not_read_a_foreign_dsa(self, alice: TestClient) -> None:
+    def test_outsider_cannot_read_a_foreign_dsa(self, alice: TestClient) -> None:
         dsa_id = _make_dsa(alice)
-        bob = _as("bob")
-        assert bob.get(f"/api/v1/researchcollab/dsa/{dsa_id}").status_code == 404
+        with _as("outsider") as outsider:
+            assert outsider.get(f"/api/v1/researchcollab/dsa/{dsa_id}").status_code == 403

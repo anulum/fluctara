@@ -364,6 +364,18 @@ Manages data sharing agreements, access requests, threaded comments,
 dataset versioning, and multi-site coordination. All endpoints are
 ORM-backed via ``ORMCollaborationStore``.
 
+Every endpoint in this section requires a deployment operator from a verified
+JWT and the current ``FLUCTARA_OPERATOR_USERS`` allowlist. The default is deny:
+anonymous callers receive 401 and signed nonoperators receive 403. Role changes
+and existing operator suspensions use the normal authentication middleware.
+
+This operator console manages shared records, not study membership or consent.
+Free-text parties confer no account authority. Verified membership,
+recipient-specific sharing, consent/revocation and actual dataset delivery
+remain pending. Activation only changes stored status. Site creation ignores
+the parsed PI name/enrolment target, version publication stores only the tag,
+and activity is an empty feed; these records do not qualify research sharing.
+
 Data Sharing Agreements (DSA)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -378,8 +390,8 @@ Data Sharing Agreements (DSA)
    * - POST
      - ``/dsa``
      - ``CreateDSARequest``
-     - Create a data sharing agreement for a study. Accepts title,
-       party identifiers, data types, purpose, and optional expiry.
+     - Store study, title and parties. Parsed data types, purpose and expiry
+       are not passed to the store.
    * - GET
      - ``/dsa``
      - ---
@@ -392,14 +404,13 @@ Data Sharing Agreements (DSA)
    * - POST
      - ``/dsa/{dsa_id}/activate``
      - ---
-     - Activate a DSA, enabling data sharing under its terms. Returns
-       400 if the DSA cannot be activated.
+     - Set the stored status to active; no data-sharing authority or delivery.
+       Returns 400 if the DSA cannot be activated.
    * - POST
      - ``/dsa/{dsa_id}/revoke``
      - ---
-     - Revoke an active DSA. Accepts optional ``actor`` query
-       parameter (default ``system``). Returns 400 if the DSA cannot
-       be revoked.
+     - Revoke a DSA using the authenticated operator identity.
+       Returns 400 if the DSA cannot be revoked.
 
 Access Requests
 ~~~~~~~~~~~~~~~
@@ -416,12 +427,12 @@ Access Requests
      - ``/access``
      - ``AccessRequestBody``
      - Submit a data access request under a DSA. Requires the DSA ID,
-       requester identity, and a justification statement.
+       a justification statement; requester comes from the operator token.
    * - POST
      - ``/access/{request_id}/review``
      - ``ReviewBody``
-     - Approve or deny an access request. Accepts reviewer identity,
-       approval boolean, and optional note.
+     - Approve or deny using the operator token as reviewer and the approval
+       boolean. The parsed note is not stored.
    * - GET
      - ``/access``
      - ---
@@ -447,7 +458,7 @@ Comments & Discussion
    * - GET
      - ``/studies/{study_id}/comments``
      - ---
-     - List all top-level comments for a study.
+     - List stored study comments, including roots and replies.
    * - GET
      - ``/studies/{study_id}/comments/{parent_id}/thread``
      - ---
@@ -467,8 +478,8 @@ Dataset Versioning
    * - POST
      - ``/datasets/{dataset_id}/versions``
      - ``DatasetPublishBody``
-     - Publish a new version of a dataset. Accepts version tag,
-       record count, size in bytes, content hash, and publisher ID.
+     - Store a dataset version tag; parsed record count, size and content
+       hash are not forwarded to the store.
    * - GET
      - ``/datasets/{dataset_id}/versions``
      - ---
@@ -492,8 +503,8 @@ Multi-Site Coordination
    * - POST
      - ``/sites``
      - ``AddSiteBody``
-     - Add a research site to a multi-site study. Accepts study ID,
-       site name, institution, PI name, and target enrollment.
+     - Store study ID, site name and institution. Parsed PI name and
+       target enrolment are not forwarded to the store.
    * - GET
      - ``/sites``
      - ---
