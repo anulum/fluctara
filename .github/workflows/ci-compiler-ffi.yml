@@ -184,8 +184,23 @@ jobs:
             tests/integration/test_audio_routes.py::test_engine_only_routes_refuse_and_release_without_the_engine \
             tests/unit/test_ambient_policy.py::test_missing_native_renderer_refuses_qualification_without_changing_carrier \
             tests/unit/test_ambient_window_policy.py::test_missing_native_renderer_refuses_window_without_changing_carrier \
+            tests/integration/test_eeg_routes_real_surface.py::test_simulated_device_session_round_trip \
+            tests/unit/test_causal_native.py::test_backend_selection_proves_python_rust_parity_or_explicit_absence \
+            tests/unit/test_intelligence_adaptive.py::test_optimizer_suggest_after_threshold \
+            tests/unit/test_intelligence_adaptive.py::test_suggestions_preserve_fixed_and_subunit_bounds \
+            tests/unit/test_correlation.py \
+            tests/unit/test_monitor.py \
+            tests/unit/test_optimizer.py \
+            tests/unit/test_session_predictor.py \
+            tests/unit/test_washout.py \
+            tests/unit/test_input_validator.py \
+            tests/unit/test_theta_gamma.py \
+            tests/unit/test_sacredgeometry_visualizer.py \
+            tests/unit/test_stats.py \
             tests/integration/test_ssgf_benchmark.py -q --timeout=90
           coverage report --include='src/fluctara/api/v1/entrainment.py' \
+            --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/intelligence/adaptive.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='benchmarks/benchmark_ssgf.py' \
             --show-missing --precision=2 --fail-under=100

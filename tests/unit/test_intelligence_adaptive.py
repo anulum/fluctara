@@ -228,6 +228,22 @@ class TestAdaptivePerformance:
         assert elapsed < perf_budget(6.0), f"suggest too slow: {elapsed:.3f}s"
 
 
+@pytest.mark.parametrize("bounds", [(5.0, 5.0), (0.1, 0.9)])
+def test_suggestions_preserve_fixed_and_subunit_bounds(bounds: tuple[float, float]) -> None:
+    """Public recommendations remain finite with fixed or narrow parameter bounds."""
+    optimizer = BayesianOptimizer({"intensity": bounds})
+    for index in range(5):
+        intensity = bounds[0] + (bounds[1] - bounds[0]) * index / 4
+        optimizer.add_observation({"intensity": intensity}, 0.75)
+
+    suggestion = optimizer.suggest()
+
+    assert bounds[0] <= suggestion.params["intensity"] <= bounds[1]
+    assert suggestion.predicted_score == pytest.approx(0.75)
+    assert suggestion.confidence == 1.0
+    assert suggestion.rationale.startswith("UCB=")
+
+
 class TestDistanceNormalisation:
     """The distance metric must not depend on whether the extension is built.
 
