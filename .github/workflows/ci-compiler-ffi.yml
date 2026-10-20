@@ -71,7 +71,7 @@ jobs:
           assert callable(py_build_procedural_soundscape_asset)
           assert callable(py_mix_environmental_soundscape)
           PY
-      - name: Prepare a distinct SSGF Python-only installation
+      - name: Prepare a distinct Python-only installation
         run: |
           python -m venv .venv-ssgf-python-only
           .venv-ssgf-python-only/bin/pip install --require-hashes -r requirements-ci-py3.12.txt
@@ -172,7 +172,21 @@ jobs:
           .venv-ssgf-python-only/bin/coverage run --append --branch \
             --source=src/fluctara,benchmarks.benchmark_ssgf -m pytest \
             tests/integration/test_ssgf_without_rust.py \
+            tests/integration/test_entrainment_without_rust.py \
+            tests/integration/test_evs_without_rust.py \
+            tests/integration/test_scpn_without_rust.py \
+            tests/integration/test_closedloop_without_rust.py \
+            tests/unit/test_protocol_runner_requires_rust.py::TestProtocolRunnerRequiresRust::test_engine_construction_raises \
+            tests/unit/test_protocol_runner_requires_rust.py::TestProtocolRunnerRequiresRust::test_engine_construction_with_explicit_protocol_raises \
+            tests/unit/test_biometrics_processing_requires_rust.py \
+            tests/unit/test_evs_scorer_requires_rust.py::TestEVSScorerRequiresRust::test_engine_construction_raises \
+            tests/unit/test_evs_scorer_requires_rust.py::TestEVSScorerRequiresRust::test_engine_construction_with_custom_params_raises \
+            tests/integration/test_audio_routes.py::test_engine_only_routes_refuse_and_release_without_the_engine \
+            tests/unit/test_ambient_policy.py::test_missing_native_renderer_refuses_qualification_without_changing_carrier \
+            tests/unit/test_ambient_window_policy.py::test_missing_native_renderer_refuses_window_without_changing_carrier \
             tests/integration/test_ssgf_benchmark.py -q --timeout=90
+          coverage report --include='src/fluctara/api/v1/entrainment.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='benchmarks/benchmark_ssgf.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report \
