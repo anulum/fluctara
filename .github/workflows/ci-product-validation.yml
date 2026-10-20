@@ -56,6 +56,7 @@ jobs:
             tests/integration/test_resource_schema.py tests/integration/test_resource_workers.py \
             tests/integration/test_privacy_store_adapters.py \
             --basetemp=/mnt/fluctara-studio-exports/pytest \
+            -o tmp_path_retention_policy=failed \
             --cov=src/fluctara \
             --cov-config=tools/studio_export.coveragerc \
             --cov-branch --cov-fail-under=100 --cov-report=term-missing -q

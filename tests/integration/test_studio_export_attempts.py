@@ -211,7 +211,7 @@ with inheritable_resource_worker_guard(database+'.studio-export',exclusive=True)
     assert record_studio_export_attempt(database,'owner',operation,guard.descriptor)
     child=subprocess.Popen([sys.executable,'-m','fluctara.studio.export_worker_bootstrap','2',
         '--runtime',runtime,'--operation',operation,'--guard',str(guard.descriptor)],
-        env=dict(os.environ,PYTHONPATH=fault+os.pathsep+os.environ['PYTHONPATH']),
+        env=dict(os.environ,PYTHONPATH=fault+os.pathsep+os.environ.get('PYTHONPATH','')),
         stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
         start_new_session=True,pass_fds=(guard.descriptor,))
     Path(pidfile).write_text(str(child.pid))
@@ -220,13 +220,14 @@ with inheritable_resource_worker_guard(database+'.studio-export',exclusive=True)
 
 
 def test_orphaned_child_alarm_bounds_real_blocked_dependency_import(
-    stores: WorkerStores, tmp_path: Path
+    stores: WorkerStores, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Kill the actual launching controller; a startup import fault cannot hold its lease forever.
 
     Only the child receives a deliberately stalled worker argument-parser import. Successful DSP
     remains the real installed dependency in the existing worker qualification.
     """
+    monkeypatch.delenv("PYTHONPATH", raising=False)
     operation = admitted(stores)
     fault = tmp_path / "child-import-fault"
     fault.mkdir()
