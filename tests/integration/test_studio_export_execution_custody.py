@@ -26,6 +26,9 @@ from fluctara.studio.export_worker_execute import execute_studio_export
 from tests.integration.test_studio_export_worker import WorkerStores, admitted
 from tests.integration.test_studio_export_worker import stores as stores
 
+# Worker execution owns SIGALRM; retain pytest's configured deadline on its thread timer.
+pytestmark = pytest.mark.timeout(method="thread")
+
 
 @pytest.fixture
 def execution_guard(stores: WorkerStores) -> Iterator[ResourceWorkerGuard]:

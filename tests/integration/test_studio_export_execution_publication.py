@@ -25,6 +25,9 @@ from tests.integration.test_studio_export_execution_custody import (
 from tests.integration.test_studio_export_worker import WorkerStores, admitted
 from tests.integration.test_studio_export_worker import stores as stores
 
+# Worker execution owns SIGALRM; retain pytest's configured deadline on its thread timer.
+pytestmark = pytest.mark.timeout(method="thread")
+
 
 def test_cancel_after_preparing_native_output_prevents_encrypted_publication(
     stores: WorkerStores, execution_guard: ResourceWorkerGuard, monkeypatch: pytest.MonkeyPatch

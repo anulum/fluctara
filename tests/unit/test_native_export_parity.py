@@ -54,6 +54,8 @@ EXPECTED_EXPORTS = (
     "RustSpatialProcessor",
     "RustStochasticSCPN",
     "RustStreamingKernel",
+    "RustStudioNoiseStream",
+    "RustStudioTonalStream",
     "RustTCBOController",
     "RustTCBOObserver",
     "RustUPDEStepper",
