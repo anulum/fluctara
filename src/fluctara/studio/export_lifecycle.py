@@ -75,9 +75,9 @@ def studio_export_worker(
     with _open_lock:
         if stores.worker is None:
             stores.worker = StudioExportWorker(runtime, stores.ledger, stores.results, stores.jobs)
-        elif stores.worker.runtime.model_dump(exclude={"admission_enabled"}) != runtime.model_dump(
-            exclude={"admission_enabled"}
-        ):
+        elif stores.worker.runtime.model_dump(
+            exclude={"admission_enabled", "audiovisual_enabled"}
+        ) != runtime.model_dump(exclude={"admission_enabled", "audiovisual_enabled"}):
             raise ValueError("Active Studio export execution configuration changed")
         return stores.worker
 

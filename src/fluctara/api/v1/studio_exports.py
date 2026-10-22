@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import sqlite3
+import subprocess
 import time
 from collections.abc import Callable
 from typing import Annotated, TypeVar
@@ -22,6 +23,7 @@ from starlette.background import BackgroundTask
 from fluctara.api.v1.audio_accounting import audio_owner
 from fluctara.api.v1.audio_resources import private_response
 from fluctara.api.v1.listening import resolve_listening_policy
+from fluctara.audiovisual.programme_video_visuals import FIGURE_COLOURS
 from fluctara.billing.resource_ledger import (
     ResourceCapacityExceeded,
     ResourceConflict,
@@ -29,6 +31,11 @@ from fluctara.billing.resource_ledger import (
 )
 from fluctara.billing.resource_results import ResourceStorageFull
 from fluctara.billing.resource_schema import ResourceSchemaError
+from fluctara.contracts.studio_audiovisual import (
+    AudiovisualFigureCapability,
+    StudioAudiovisualCapabilities,
+    StudioAudiovisualSettings,
+)
 from fluctara.contracts.studio_export import (
     StudioExportDownloadAccess,
     StudioExportJob,
@@ -53,6 +60,7 @@ from fluctara.studio.export_manifest import freeze_studio_export
 from fluctara.studio.export_runtime import StudioExportRuntime, StudioExportRuntimeUnavailable
 from fluctara.studio.export_store import STUDIO_EXPORT_RESOURCE, StudioExportStore
 from fluctara.studio.store import StudioConflict, StudioNotFound, StudioPolicyError, StudioStore
+from fluctara.visualization.vocabulary import figure
 
 logger = get_logger(__name__)
 router = APIRouter(
@@ -130,9 +138,15 @@ def _submit(body: SubmitStudioExport, request: Request, owner: str, db: Session)
         raise HTTPException(503, "Studio export execution configuration is unavailable") from None
     if not runtime.admission_enabled:
         raise HTTPException(503, "New Studio export admission is disabled")
+    audiovisual = isinstance(body.settings, StudioAudiovisualSettings)
+    if audiovisual and not runtime.audiovisual_enabled:
+        raise HTTPException(503, "New audiovisual export admission is disabled")
     revision = StudioStore(db).get(owner, body.project_id, revision=body.revision)
     encoder, _ = runtime.codec_paths(body.settings.format)
-    renderer = studio_renderer_identity(ffmpeg=encoder if body.settings.format != "wav" else None)
+    renderer = studio_renderer_identity(
+        ffmpeg=encoder if body.settings.format != "wav" else None,
+        ffprobe=runtime.audiovisual_probe_path() if audiovisual else None,
+    )
     if (
         isinstance(revision.content, StudioTimelineContent)
         and renderer.toolchain.get("native") != "studio-streams.v1"
@@ -146,9 +160,8 @@ def _submit(body: SubmitStudioExport, request: Request, owner: str, db: Session)
         max_master_bytes=runtime.max_master_bytes,
     )
     runtime.check_input(manifest)
-    stores.results.ensure_capacity(
-        44 + manifest.frame_count * 2 * (manifest.settings.bit_depth // 8)
-    )
+    master_bytes = 44 + manifest.frame_count * 2 * (manifest.settings.bit_depth // 8)
+    stores.results.ensure_capacity(master_bytes * 2 + 2**20 if audiovisual else master_bytes)
     worker = studio_export_worker(stores, runtime)
     policy = resolve_listening_policy(request, owner)
     now = int(time.time())
@@ -194,6 +207,50 @@ def list_exports(
     """Page only owned export jobs; reads do not reserve capacity or start computation."""
 
     return _run(lambda: _stores(request, user_id).jobs.page(user_id, after=after, limit=limit))
+
+
+@router.get("/capabilities", response_model=StudioAudiovisualCapabilities)
+def audiovisual_capabilities(request: Request, user_id: UserId) -> StudioAudiovisualCapabilities:
+    """Describe actual export scenes and operator admission without reserving a job.
+
+    Scene identifiers come from the existing server palette and vocabulary.
+    Availability is neither a membership grant nor physical output qualification.
+    Missing operator configuration remains an explicit unavailable state.
+    """
+
+    def inspect() -> StudioAudiovisualCapabilities:
+        """Observe bounded local media capability while preserving original account fencing."""
+        stores = _stores(request, user_id)
+        available = False
+        reason = "Audiovisual export admission is disabled"
+        maximum_bytes = 256 * 2**20
+        try:
+            runtime = StudioExportRuntime.from_environment(stores.ledger.storage_path)
+            maximum_bytes = runtime.max_audiovisual_bytes
+            if runtime.admission_enabled and runtime.audiovisual_enabled:
+                encoder, _ = runtime.codec_paths("audiovisual")
+                studio_renderer_identity(ffmpeg=encoder, ffprobe=runtime.audiovisual_probe_path())
+                available = True
+                reason = "Available for an owned saved revision after normal export admission"
+        except (
+            ValueError,
+            OSError,
+            ImportError,
+            subprocess.SubprocessError,
+            StudioExportRuntimeUnavailable,
+        ):
+            reason = "Audiovisual export configuration or media execution is unavailable"
+        return StudioAudiovisualCapabilities(
+            available=available,
+            reason=reason,
+            figures=[
+                AudiovisualFigureCapability(id=name, title=figure(name).title)
+                for name in FIGURE_COLOURS
+            ],
+            maximum_package_bytes=maximum_bytes,
+        )
+
+    return _run(inspect)
 
 
 @router.get("/{operation_id}", response_model=StudioExportJob)

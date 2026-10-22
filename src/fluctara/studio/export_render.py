@@ -19,15 +19,18 @@ import numpy as np
 import numpy.typing as npt
 
 from fluctara.contracts.programme_passport import BuildOutput
+from fluctara.contracts.studio_audiovisual import StudioAudiovisualSettings
 from fluctara.contracts.studio_export import (
-    ExportFormat,
     ExportMasteringObservation,
     ExportMediaType,
+    StudioExportFormat,
     StudioExportManifest,
     StudioExportReceipt,
     studio_export_manifest_digest,
 )
 from fluctara.contracts.studio_project import StudioProjectContent
+from fluctara.studio.export_audiovisual_media import render_studio_audiovisual_media
+from fluctara.studio.export_audiovisual_package import build_studio_audiovisual_package
 from fluctara.studio.export_codec import (
     StudioExportRenderError as StudioExportRenderError,
 )
@@ -37,10 +40,11 @@ from fluctara.studio.export_codec import (
 from fluctara.studio.export_generator import generator_wav_stream
 from fluctara.studio.export_timeline import timeline_wav_stream
 
-MEDIA_TYPES: dict[ExportFormat, ExportMediaType] = {
+MEDIA_TYPES: dict[StudioExportFormat, ExportMediaType] = {
     "wav": "audio/wav",
     "flac": "audio/flac",
     "mp3": "audio/mpeg",
+    "audiovisual": "application/zip",
 }
 
 
@@ -72,7 +76,9 @@ def render_studio_export(
     codec_seconds: int,
     guard_descriptors: tuple[int, ...] = (),
     ffmpeg: str = "ffmpeg",
+    ffprobe: str = "ffprobe",
     timeout_command: str = "timeout",
+    max_audiovisual_bytes: int = 256 * 2**20,
 ) -> RenderedStudioExport:
     """Produce an entire private export without publishing or settling its reservation.
 
@@ -93,8 +99,10 @@ def render_studio_export(
         Positive independently enforced codec subprocess budget in seconds.
     guard_descriptors : tuple of int
         Actual parent/worker kernel descriptors inherited by encoder processes.
-    ffmpeg, timeout_command : str
-        Resolved operator-local encoder and independent deadline executables.
+    ffmpeg, ffprobe, timeout_command : str
+        Resolved operator-local encoder, audiovisual probe and independent deadline.
+    max_audiovisual_bytes : int
+        Whole review-package and per-codec-file byte ceiling for audiovisual output.
 
     Returns
     -------
@@ -128,6 +136,11 @@ def render_studio_export(
     expected_bytes = 44 + manifest.frame_count * 2 * (manifest.settings.bit_depth // 8)
     if type(max_master_bytes) is not int or expected_bytes > max_master_bytes:
         raise ValueError("Studio export master exceeds its byte bound")
+    audiovisual = isinstance(manifest.settings, StudioAudiovisualSettings)
+    if audiovisual and (
+        type(max_audiovisual_bytes) is not int or not 1 <= max_audiovisual_bytes <= 2**32 + 65536
+    ):
+        raise ValueError("Invalid audiovisual package byte bound")
     checkpoint()
     workspace.mkdir(mode=0o700)
     content = manifest.portable.content()
@@ -175,7 +188,7 @@ def render_studio_export(
         raise StudioExportRenderError("Studio master is incomplete")
     checkpoint()
     artifact = master
-    if manifest.settings.format != "wav":
+    if manifest.settings.format in {"flac", "mp3"}:
         artifact = workspace / ("encoded." + manifest.settings.format)
         encode_studio_master(
             master,
@@ -189,23 +202,51 @@ def render_studio_export(
         )
         with artifact.open("rb") as completed_artifact:
             os.fsync(completed_artifact.fileno())
+    elif audiovisual:
+        observations = render_studio_audiovisual_media(
+            manifest,
+            master,
+            workspace,
+            canonical_pcm_sha256=pcm_digest.hexdigest(),
+            checkpoint=checkpoint,
+            seconds=codec_seconds,
+            max_file_bytes=max_audiovisual_bytes,
+            ffmpeg=ffmpeg,
+            ffprobe=ffprobe,
+            timeout_command=timeout_command,
+            guard_descriptors=guard_descriptors,
+        )
+        artifact = build_studio_audiovisual_package(
+            manifest,
+            workspace,
+            observations,
+            checkpoint=checkpoint,
+            max_package_bytes=max_audiovisual_bytes,
+        )
     size = artifact.stat().st_size
-    if size > max_master_bytes + 65536:
+    if size > (max_audiovisual_bytes if audiovisual else max_master_bytes + 65536):
         raise StudioExportRenderError("Studio encoded artifact exceeds its byte bound")
     digest = _hash_file(artifact, checkpoint)
     codec = (
-        f"pcm_{manifest.settings.bit_depth}bit"
+        "ffv1-pcm+h264-aac-review-package"
+        if audiovisual
+        else f"pcm_{manifest.settings.bit_depth}bit"
         if manifest.settings.format == "wav"
         else "flac"
         if manifest.settings.format == "flac"
         else "libmp3lame-320k"
     )
     receipt = StudioExportReceipt(
+        schema_version=(
+            "fluctara.studio-audiovisual-export-receipt.v1"
+            if audiovisual
+            else "fluctara.studio-audio-export-receipt.v1"
+        ),
         manifest_sha256=studio_export_manifest_digest(manifest),
         canonical_pcm_sha256=pcm_digest.hexdigest(),
         artifact=BuildOutput(
             asset_id=operation_id,
-            filename=operation_id + "." + manifest.settings.format,
+            filename=operation_id + (".zip" if audiovisual else "." + manifest.settings.format),
             artifact_sha256=digest,
             byte_length=size,
         ),

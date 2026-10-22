@@ -28,13 +28,18 @@ def _file_digest(path: Path) -> str:
     return digest.hexdigest()
 
 
-def studio_renderer_identity(*, ffmpeg: str | None = None) -> ExportRendererIdentity:
+def studio_renderer_identity(
+    *, ffmpeg: str | None = None, ffprobe: str | None = None
+) -> ExportRendererIdentity:
     """Measure current renderer sources, actual native binary and dependency versions.
 
     Parameters
     ----------
     ffmpeg : str or None
         Resolved encoder for compressed output; None for PCM-only execution.
+    ffprobe : str or None
+        Resolved audiovisual probe. Its presence includes the existing field,
+        palette, screening and SciPy dependencies in the audiovisual identity.
 
     Returns
     -------
@@ -63,12 +68,27 @@ def studio_renderer_identity(*, ffmpeg: str | None = None) -> ExportRendererIden
             package / "api/v1/audio_catalogue.py",
         }
     )
+    if ffprobe is not None:
+        if ffmpeg is None:
+            raise ValueError("Audiovisual identity requires both encoder and probe")
+        paths = sorted(
+            set(paths)
+            | {
+                package / "audiovisual/programme_video_visuals.py",
+                package / "audiovisual/film_media.py",
+                package / "audiovisual/film_manifest.py",
+                package / "cymatics/fields.py",
+                package / "visualization/vocabulary.py",
+            }
+        )
     sources = {str(path.relative_to(package)): _file_digest(path) for path in paths}
     versions = {
         "python": platform.python_version(),
         "numpy": importlib.metadata.version("numpy"),
         "pydantic": importlib.metadata.version("pydantic"),
     }
+    if ffprobe is not None:
+        versions["scipy"] = importlib.metadata.version("scipy")
     artifacts: dict[str, str] = {}
     if importlib.util.find_spec("fluctara_engine") is None:
         versions["native"] = "absent"
@@ -86,18 +106,28 @@ def studio_renderer_identity(*, ffmpeg: str | None = None) -> ExportRendererIden
             )
             else "legacy"
         )
-    if ffmpeg is not None:
+    for name, executable in (("ffmpeg", ffmpeg), ("ffprobe", ffprobe)):
+        if executable is None:
+            continue
         result = subprocess.run(
-            [ffmpeg, "-version"],
+            [executable, "-version"],
             stdin=subprocess.DEVNULL,
             capture_output=True,
             check=True,
             timeout=5,
         )
-        versions["ffmpeg"] = result.stdout.decode("utf-8").splitlines()[0][:256]
-        artifacts["ffmpeg"] = _file_digest(Path(ffmpeg))
+        lines = result.stdout.decode("utf-8").splitlines()
+        if not lines or not lines[0].startswith(name + " version "):
+            raise OSError("Studio media executable version could not be verified")
+        versions[name] = lines[0][:256]
+        artifacts[name] = _file_digest(Path(executable))
     dependencies = {"versions": versions, "artifacts": artifacts}
     return ExportRendererIdentity(
+        renderer=(
+            "fluctara.studio-audiovisual-renderer.v1"
+            if ffprobe is not None
+            else "fluctara.studio-audio-renderer.v1"
+        ),
         source_sha256=hashlib.sha256(json.dumps(sources, sort_keys=True).encode()).hexdigest(),
         dependency_sha256=hashlib.sha256(
             json.dumps(dependencies, sort_keys=True).encode()

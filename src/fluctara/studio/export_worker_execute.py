@@ -21,6 +21,7 @@ from fluctara.billing.resource_workers import (
     inheritable_resource_worker_guard,
     verify_inherited_resource_guard,
 )
+from fluctara.contracts.studio_audiovisual import StudioAudiovisualSettings
 from fluctara.studio.export_identity import studio_renderer_identity
 from fluctara.studio.export_render import StudioExportRenderError, render_studio_export
 from fluctara.studio.export_runtime import StudioExportRuntime
@@ -81,8 +82,14 @@ def execute_studio_export(
             manifest = jobs.manifest(owner, operation_id)
             runtime.check_input(manifest)
             ffmpeg, timeout_command = runtime.codec_paths(manifest.settings.format)
+            ffprobe = (
+                runtime.audiovisual_probe_path()
+                if isinstance(manifest.settings, StudioAudiovisualSettings)
+                else None
+            )
             current = studio_renderer_identity(
-                ffmpeg=ffmpeg if manifest.settings.format != "wav" else None
+                ffmpeg=ffmpeg if manifest.settings.format != "wav" else None,
+                ffprobe=ffprobe,
             )
             if current != manifest.renderer:
                 raise StudioExportRenderError("Frozen Studio renderer identity is unavailable")
@@ -101,9 +108,11 @@ def execute_studio_export(
                 Path(runtime.export_root) / operation_id,
                 checkpoint=checkpoint,
                 max_master_bytes=runtime.max_master_bytes,
+                max_audiovisual_bytes=runtime.max_audiovisual_bytes,
                 codec_seconds=max(1, int(deadline - time.monotonic())),
                 guard_descriptors=(export_guard_descriptor, guard.descriptor),
                 ffmpeg=ffmpeg,
+                ffprobe=ffprobe or runtime.ffprobe,
                 timeout_command=timeout_command,
             )
             checkpoint()

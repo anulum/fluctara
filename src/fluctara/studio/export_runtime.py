@@ -17,6 +17,7 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from fluctara.contracts.studio_audiovisual import StudioAudiovisualSettings
 from fluctara.contracts.studio_export import StudioExportManifest
 
 
@@ -37,10 +38,13 @@ class StudioExportRuntime(BaseModel):
     billing_path: str = Field(min_length=1, max_length=4096)
     export_root: str = Field(min_length=1, max_length=4096)
     admission_enabled: bool = False
+    audiovisual_enabled: bool = False
     max_duration_s: int = Field(default=300, ge=1, le=21600)
     max_master_bytes: int = Field(default=128 * 2**20, ge=44, le=2**32 - 1)
+    max_audiovisual_bytes: int = Field(default=256 * 2**20, ge=2**20, le=256 * 2**20)
     job_seconds: int = Field(default=120, ge=1, le=21600)
     ffmpeg: str = "ffmpeg"
+    ffprobe: str = "ffprobe"
     timeout_command: str = "timeout"
 
     @model_validator(mode="after")
@@ -83,16 +87,24 @@ class StudioExportRuntime(BaseModel):
         enabled = os.environ.get("FLUCTARA_STUDIO_EXPORTS_ENABLED", "false")
         if enabled not in {"true", "false"}:
             raise ValueError("Studio export admission must be true or false")
+        audiovisual = os.environ.get("FLUCTARA_STUDIO_AUDIOVISUAL_EXPORTS_ENABLED", "false")
+        if audiovisual not in {"true", "false"}:
+            raise ValueError("Audiovisual export admission must be true or false")
         return cls(
             billing_path=billing_path,
             export_root=os.environ.get("FLUCTARA_STUDIO_EXPORT_ROOT", ""),
             admission_enabled=enabled == "true",
+            audiovisual_enabled=audiovisual == "true",
             max_duration_s=int(os.environ.get("FLUCTARA_STUDIO_EXPORT_DURATION_SECONDS", "300")),
             max_master_bytes=int(
                 os.environ.get("FLUCTARA_STUDIO_EXPORT_MASTER_BYTES", str(128 * 2**20))
             ),
+            max_audiovisual_bytes=int(
+                os.environ.get("FLUCTARA_STUDIO_AUDIOVISUAL_PACKAGE_BYTES", str(256 * 2**20))
+            ),
             job_seconds=int(os.environ.get("FLUCTARA_STUDIO_EXPORT_JOB_SECONDS", "120")),
             ffmpeg=os.environ.get("FLUCTARA_STUDIO_EXPORT_FFMPEG", "ffmpeg"),
+            ffprobe=os.environ.get("FLUCTARA_STUDIO_EXPORT_FFPROBE", "ffprobe"),
             timeout_command=os.environ.get("FLUCTARA_STUDIO_EXPORT_TIMEOUT", "timeout"),
         )
 
@@ -118,8 +130,13 @@ class StudioExportRuntime(BaseModel):
         ):
             raise ValueError("Frozen Studio export exceeds the configured execution bound")
         self.prepare_storage()
+        required = (
+            size + 4 * self.max_audiovisual_bytes + 2 * 2**20
+            if isinstance(manifest.settings, StudioAudiovisualSettings)
+            else size * 3 + 2**20
+        )
         for location in (Path(self.export_root), Path(self.billing_path).parent):
-            if shutil.disk_usage(location).free < size * 3 + 2**20:
+            if shutil.disk_usage(location).free < required:
                 raise OSError("Studio export working storage has insufficient space")
 
     def codec_paths(self, format_name: str) -> tuple[str, str]:
@@ -132,12 +149,14 @@ class StudioExportRuntime(BaseModel):
         """
         if format_name == "wav":
             return self.ffmpeg, self.timeout_command
-        if format_name not in {"flac", "mp3"}:
+        if format_name not in {"flac", "mp3", "audiovisual"}:
             raise ValueError("Unsupported Studio export format")
         encoder = shutil.which(self.ffmpeg)
         deadline = shutil.which(self.timeout_command)
         if encoder is None or deadline is None or shutil.which("prlimit") is None:
             raise StudioExportRuntimeUnavailable("Studio export codec execution is unavailable")
+        if format_name == "audiovisual":
+            self.audiovisual_probe_path()
         try:
             catalogue = subprocess.run(
                 [encoder, "-hide_banner", "-encoders"],
@@ -150,12 +169,34 @@ class StudioExportRuntime(BaseModel):
             raise StudioExportRuntimeUnavailable(
                 "Studio export codec capability could not be verified"
             ) from None
-        required = "flac" if format_name == "flac" else "libmp3lame"
+        required = (
+            {"ffv1", "libx264", "aac", "png", "pcm_s16le", "pcm_s24le", "pcm_f32le"}
+            if format_name == "audiovisual"
+            else {"flac" if format_name == "flac" else "libmp3lame"}
+        )
         available = {
             fields[1]
             for line in catalogue.stdout.decode("utf-8", errors="replace").splitlines()
-            if len(fields := line.split()) >= 2 and fields[0].startswith("A")
+            if len(fields := line.split()) >= 2 and fields[0].startswith(("A", "V"))
         }
-        if required not in available:
+        if not required <= available:
             raise StudioExportRuntimeUnavailable("Studio export codec is not installed")
         return encoder, deadline
+
+    def audiovisual_probe_path(self) -> str:
+        """Resolve the actual audiovisual probe without creating storage or starting a worker.
+
+        Returns
+        -------
+        str
+            Absolute local ffprobe executable for frozen audiovisual identity.
+
+        Raises
+        ------
+        StudioExportRuntimeUnavailable
+            The configured probe executable is unavailable.
+        """
+        probe = shutil.which(self.ffprobe)
+        if probe is None:
+            raise StudioExportRuntimeUnavailable("Audiovisual media inspection is unavailable")
+        return probe

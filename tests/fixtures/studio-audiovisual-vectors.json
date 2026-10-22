@@ -1,0 +1,663 @@
+{
+  "clock_vectors": [
+    {
+      "settings": {
+        "width": 640,
+        "height": 360,
+        "frame_rate": {
+          "numerator": 24,
+          "denominator": 1
+        },
+        "scenes": [
+          {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          {
+            "start_audio_frame": 44113,
+            "figure": "membrane",
+            "seed": 2147483648
+          }
+        ]
+      },
+      "sample_rate_hz": 44100,
+      "audio_frames": 88271,
+      "video_frames": 49,
+      "positions": [
+        {
+          "video_frame": 0,
+          "audio_frame": 0,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 6.2831853057166684
+        },
+        {
+          "video_frame": 1,
+          "audio_frame": 1837,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 0.016358007903987958
+        },
+        {
+          "video_frame": 24,
+          "audio_frame": 44100,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 0.3926990802358061
+        },
+        {
+          "video_frame": 25,
+          "audio_frame": 45937,
+          "cue": {
+            "start_audio_frame": 44113,
+            "figure": "membrane",
+            "seed": 2147483648
+          },
+          "angle_rad": 3.157834901322638
+        },
+        {
+          "video_frame": 48,
+          "audio_frame": 88200,
+          "cue": {
+            "start_audio_frame": 44113,
+            "figure": "membrane",
+            "seed": 2147483648
+          },
+          "angle_rad": 3.5341759736544565
+        }
+      ]
+    },
+    {
+      "settings": {
+        "width": 640,
+        "height": 360,
+        "frame_rate": {
+          "numerator": 30,
+          "denominator": 1
+        },
+        "scenes": [
+          {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          {
+            "start_audio_frame": 44113,
+            "figure": "membrane",
+            "seed": 2147483648
+          }
+        ]
+      },
+      "sample_rate_hz": 44100,
+      "audio_frames": 88271,
+      "video_frames": 61,
+      "positions": [
+        {
+          "video_frame": 0,
+          "audio_frame": 0,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 6.2831853057166684
+        },
+        {
+          "video_frame": 1,
+          "audio_frame": 1470,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 0.013089967927039392
+        },
+        {
+          "video_frame": 30,
+          "audio_frame": 44100,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 0.3926990802358061
+        },
+        {
+          "video_frame": 31,
+          "audio_frame": 45570,
+          "cue": {
+            "start_audio_frame": 44113,
+            "figure": "membrane",
+            "seed": 2147483648
+          },
+          "angle_rad": 3.15456686134569
+        },
+        {
+          "video_frame": 60,
+          "audio_frame": 88200,
+          "cue": {
+            "start_audio_frame": 44113,
+            "figure": "membrane",
+            "seed": 2147483648
+          },
+          "angle_rad": 3.5341759736544565
+        }
+      ]
+    },
+    {
+      "settings": {
+        "width": 640,
+        "height": 360,
+        "frame_rate": {
+          "numerator": 30000,
+          "denominator": 1001
+        },
+        "scenes": [
+          {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          {
+            "start_audio_frame": 44113,
+            "figure": "membrane",
+            "seed": 2147483648
+          }
+        ]
+      },
+      "sample_rate_hz": 44100,
+      "audio_frames": 88271,
+      "video_frames": 60,
+      "positions": [
+        {
+          "video_frame": 0,
+          "audio_frame": 0,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 6.2831853057166684
+        },
+        {
+          "video_frame": 1,
+          "audio_frame": 1471,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 0.013098872668120995
+        },
+        {
+          "video_frame": 29,
+          "audio_frame": 42672,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 0.37998310997127593
+        },
+        {
+          "video_frame": 30,
+          "audio_frame": 44144,
+          "cue": {
+            "start_audio_frame": 44113,
+            "figure": "membrane",
+            "seed": 2147483648
+          },
+          "angle_rad": 3.141868700563323
+        },
+        {
+          "video_frame": 59,
+          "audio_frame": 86816,
+          "cue": {
+            "start_audio_frame": 44113,
+            "figure": "membrane",
+            "seed": 2147483648
+          },
+          "angle_rad": 3.521851811997517
+        }
+      ]
+    },
+    {
+      "settings": {
+        "width": 640,
+        "height": 360,
+        "frame_rate": {
+          "numerator": 60000,
+          "denominator": 1001
+        },
+        "scenes": [
+          {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          {
+            "start_audio_frame": 44113,
+            "figure": "membrane",
+            "seed": 2147483648
+          }
+        ]
+      },
+      "sample_rate_hz": 44100,
+      "audio_frames": 88271,
+      "video_frames": 120,
+      "positions": [
+        {
+          "video_frame": 0,
+          "audio_frame": 0,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 6.2831853057166684
+        },
+        {
+          "video_frame": 1,
+          "audio_frame": 735,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 0.006544983232060656
+        },
+        {
+          "video_frame": 59,
+          "audio_frame": 43408,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 0.3865369994073363
+        },
+        {
+          "video_frame": 60,
+          "audio_frame": 44144,
+          "cue": {
+            "start_audio_frame": 44113,
+            "figure": "membrane",
+            "seed": 2147483648
+          },
+          "angle_rad": 3.141868700563323
+        },
+        {
+          "video_frame": 119,
+          "audio_frame": 87552,
+          "cue": {
+            "start_audio_frame": 44113,
+            "figure": "membrane",
+            "seed": 2147483648
+          },
+          "angle_rad": 3.528405701433577
+        }
+      ]
+    },
+    {
+      "settings": {
+        "width": 640,
+        "height": 360,
+        "frame_rate": {
+          "numerator": 24,
+          "denominator": 1
+        },
+        "scenes": [
+          {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          {
+            "start_audio_frame": 48013,
+            "figure": "membrane",
+            "seed": 2147483648
+          }
+        ]
+      },
+      "sample_rate_hz": 48000,
+      "audio_frames": 96071,
+      "video_frames": 49,
+      "positions": [
+        {
+          "video_frame": 0,
+          "audio_frame": 0,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 6.2831853057166684
+        },
+        {
+          "video_frame": 1,
+          "audio_frame": 2000,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 0.01636246027452876
+        },
+        {
+          "video_frame": 24,
+          "audio_frame": 48000,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 0.3926990802358061
+        },
+        {
+          "video_frame": 25,
+          "audio_frame": 50000,
+          "cue": {
+            "start_audio_frame": 48013,
+            "figure": "membrane",
+            "seed": 2147483648
+          },
+          "angle_rad": 3.157848759325946
+        },
+        {
+          "video_frame": 48,
+          "audio_frame": 96000,
+          "cue": {
+            "start_audio_frame": 48013,
+            "figure": "membrane",
+            "seed": 2147483648
+          },
+          "angle_rad": 3.5341853792872238
+        }
+      ]
+    },
+    {
+      "settings": {
+        "width": 640,
+        "height": 360,
+        "frame_rate": {
+          "numerator": 30,
+          "denominator": 1
+        },
+        "scenes": [
+          {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          {
+            "start_audio_frame": 48013,
+            "figure": "membrane",
+            "seed": 2147483648
+          }
+        ]
+      },
+      "sample_rate_hz": 48000,
+      "audio_frames": 96071,
+      "video_frames": 61,
+      "positions": [
+        {
+          "video_frame": 0,
+          "audio_frame": 0,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 6.2831853057166684
+        },
+        {
+          "video_frame": 1,
+          "audio_frame": 1600,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 0.013089967927039392
+        },
+        {
+          "video_frame": 30,
+          "audio_frame": 48000,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 0.3926990802358061
+        },
+        {
+          "video_frame": 31,
+          "audio_frame": 49600,
+          "cue": {
+            "start_audio_frame": 48013,
+            "figure": "membrane",
+            "seed": 2147483648
+          },
+          "angle_rad": 3.154576266978457
+        },
+        {
+          "video_frame": 60,
+          "audio_frame": 96000,
+          "cue": {
+            "start_audio_frame": 48013,
+            "figure": "membrane",
+            "seed": 2147483648
+          },
+          "angle_rad": 3.5341853792872238
+        }
+      ]
+    },
+    {
+      "settings": {
+        "width": 640,
+        "height": 360,
+        "frame_rate": {
+          "numerator": 30000,
+          "denominator": 1001
+        },
+        "scenes": [
+          {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          {
+            "start_audio_frame": 48013,
+            "figure": "membrane",
+            "seed": 2147483648
+          }
+        ]
+      },
+      "sample_rate_hz": 48000,
+      "audio_frames": 96071,
+      "video_frames": 60,
+      "positions": [
+        {
+          "video_frame": 0,
+          "audio_frame": 0,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 6.2831853057166684
+        },
+        {
+          "video_frame": 1,
+          "audio_frame": 1601,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 0.013098149157908114
+        },
+        {
+          "video_frame": 29,
+          "audio_frame": 46446,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 0.37998544746580987
+        },
+        {
+          "video_frame": 30,
+          "audio_frame": 48048,
+          "cue": {
+            "start_audio_frame": 48013,
+            "figure": "membrane",
+            "seed": 2147483648
+          },
+          "angle_rad": 3.141878996670198
+        },
+        {
+          "video_frame": 59,
+          "audio_frame": 94494,
+          "cue": {
+            "start_audio_frame": 48013,
+            "figure": "membrane",
+            "seed": 2147483648
+          },
+          "angle_rad": 3.521864445598926
+        }
+      ]
+    },
+    {
+      "settings": {
+        "width": 640,
+        "height": 360,
+        "frame_rate": {
+          "numerator": 60000,
+          "denominator": 1001
+        },
+        "scenes": [
+          {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          {
+            "start_audio_frame": 48013,
+            "figure": "membrane",
+            "seed": 2147483648
+          }
+        ]
+      },
+      "sample_rate_hz": 48000,
+      "audio_frames": 96071,
+      "video_frames": 120,
+      "positions": [
+        {
+          "video_frame": 0,
+          "audio_frame": 0,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 6.2831853057166684
+        },
+        {
+          "video_frame": 1,
+          "audio_frame": 800,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 0.006544983232060656
+        },
+        {
+          "video_frame": 59,
+          "audio_frame": 47247,
+          "cue": {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          },
+          "angle_rad": 0.38653861339165735
+        },
+        {
+          "video_frame": 60,
+          "audio_frame": 48048,
+          "cue": {
+            "start_audio_frame": 48013,
+            "figure": "membrane",
+            "seed": 2147483648
+          },
+          "angle_rad": 3.141878996670198
+        },
+        {
+          "video_frame": 119,
+          "audio_frame": 95295,
+          "cue": {
+            "start_audio_frame": 48013,
+            "figure": "membrane",
+            "seed": 2147483648
+          },
+          "angle_rad": 3.528417611524774
+        }
+      ]
+    }
+  ],
+  "manifest": {
+    "schema_version": "fluctara.studio-audiovisual-export.v1",
+    "project_id": "studio-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "revision": 1,
+    "portable": {
+      "schema_version": "fluctara.studio-export.v1",
+      "content_json": "{\"schema_version\":\"fluctara.studio-project.v1\",\"settings\":{\"generator\":\"binaural\",\"generator_schema\":\"audio-generators.v1\",\"parameters\":{\"duration_s\":0.1,\"sample_rate\":44100}},\"source_refs\":[],\"title\":\"Original generator\"}",
+      "sha256": "ab550776faaec81590ed4e7f3001e8de8e6169af7b2035046a005106bed94481"
+    },
+    "settings": {
+      "format": "audiovisual",
+      "bit_depth": 24,
+      "cycles": 1,
+      "video": {
+        "width": 640,
+        "height": 360,
+        "frame_rate": {
+          "numerator": 30000,
+          "denominator": 1001
+        },
+        "scenes": [
+          {
+            "start_audio_frame": 0,
+            "figure": "spiral-right",
+            "seed": 4294967295
+          }
+        ]
+      }
+    },
+    "renderer": {
+      "renderer": "fluctara.studio-audiovisual-renderer.v1",
+      "source_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "dependency_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "toolchain": {
+        "python": "3.12.14"
+      }
+    },
+    "sample_rate_hz": 44100,
+    "frame_count": 4410,
+    "channels": 2
+  },
+  "manifest_json": "{\"channels\":2,\"frame_count\":4410,\"portable\":{\"content_json\":\"{\\\"schema_version\\\":\\\"fluctara.studio-project.v1\\\",\\\"settings\\\":{\\\"generator\\\":\\\"binaural\\\",\\\"generator_schema\\\":\\\"audio-generators.v1\\\",\\\"parameters\\\":{\\\"duration_s\\\":0.1,\\\"sample_rate\\\":44100}},\\\"source_refs\\\":[],\\\"title\\\":\\\"Original generator\\\"}\",\"schema_version\":\"fluctara.studio-export.v1\",\"sha256\":\"ab550776faaec81590ed4e7f3001e8de8e6169af7b2035046a005106bed94481\"},\"project_id\":\"studio-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"renderer\":{\"dependency_sha256\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"renderer\":\"fluctara.studio-audiovisual-renderer.v1\",\"source_sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"toolchain\":{\"python\":\"3.12.14\"}},\"revision\":1,\"sample_rate_hz\":44100,\"schema_version\":\"fluctara.studio-audiovisual-export.v1\",\"settings\":{\"bit_depth\":24,\"cycles\":1,\"format\":\"audiovisual\",\"video\":{\"frame_rate\":{\"denominator\":1001,\"numerator\":30000},\"height\":360,\"scenes\":[{\"figure\":\"spiral-right\",\"seed\":4294967295,\"start_audio_frame\":0}],\"width\":640}}}",
+  "manifest_sha256": "6b7b0184bc3a76cc6fac05186301d687016cdf57235c4158a6eb0335a8579042"
+}

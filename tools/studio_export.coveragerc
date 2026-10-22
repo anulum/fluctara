@@ -15,6 +15,7 @@ precision = 2
 fail_under = 100
 include =
     src/fluctara/contracts/studio_export.py
+    src/fluctara/contracts/studio_audiovisual.py
     src/fluctara/api/v1/studio_exports.py
     src/fluctara/privacy/processing_retirement.py
     src/fluctara/studio/export_*.py

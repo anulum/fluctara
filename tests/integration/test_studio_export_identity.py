@@ -45,6 +45,17 @@ def test_current_native_and_codec_identity_names_actual_installed_artifacts() ->
     )
     assert str(Path(codec).parent) not in plain.model_dump_json()
     assert str(Path(binary.__file__).parent) not in compressed.model_dump_json()
+    probe = shutil.which("ffprobe")
+    assert probe is not None
+    audiovisual = studio_renderer_identity(ffmpeg=codec, ffprobe=probe)
+    assert audiovisual.renderer == "fluctara.studio-audiovisual-renderer.v1"
+    assert audiovisual.source_sha256 != plain.source_sha256
+    assert audiovisual.toolchain["ffprobe"].startswith("ffprobe version ")
+    assert "scipy" in audiovisual.toolchain
+    with pytest.raises(ValueError, match="both encoder and probe"):
+        studio_renderer_identity(ffprobe=probe)
+    with pytest.raises(OSError, match="version could not be verified"):
+        studio_renderer_identity(ffmpeg=codec, ffprobe="/usr/bin/true")
 
 
 @pytest.mark.parametrize("layout", ["absent", "namespace", "missing-abi"])

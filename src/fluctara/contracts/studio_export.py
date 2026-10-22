@@ -24,6 +24,10 @@ from fluctara.contracts.programme_passport import (
     BuildOutput,
     canonical_programme_build_json,
 )
+from fluctara.contracts.studio_audiovisual import (
+    AUDIOVISUAL_MANIFEST_SCHEMA,
+    StudioAudiovisualSettings,
+)
 from fluctara.contracts.studio_project import (
     Digest,
     PortableStudioDocument,
@@ -32,7 +36,8 @@ from fluctara.contracts.studio_project import (
 )
 
 ExportFormat = Literal["wav", "flac", "mp3"]
-ExportMediaType = Literal["audio/wav", "audio/flac", "audio/mpeg"]
+StudioExportFormat = ExportFormat | Literal["audiovisual"]
+ExportMediaType = Literal["audio/wav", "audio/flac", "audio/mpeg", "application/zip"]
 ExportState = Literal["queued", "running", "failed", "succeeded", "cancelled"]
 Frames = Annotated[int, Field(ge=1, le=192000 * 6 * 3600)]
 ProjectId = Annotated[str, Field(pattern=r"^studio-[0-9a-f]{32}$")]
@@ -60,7 +65,7 @@ class ExportSettings(BaseModel):
     """
 
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-    format: ExportFormat = "wav"
+    format: Literal["wav", "flac", "mp3"] = "wav"
     bit_depth: ExportDepth = 24
     cycles: Annotated[int, Field(ge=1, le=32)] = 1
 
@@ -80,7 +85,7 @@ class SubmitStudioExport(BaseModel):
     project_id: ProjectId
     revision: Annotated[int, Field(ge=1, le=9_007_199_254_740_991)]
     content_sha256: Digest
-    settings: ExportSettings = Field(default_factory=ExportSettings)
+    settings: ExportSettings | StudioAudiovisualSettings = Field(default_factory=ExportSettings)
 
 
 class ExportRendererIdentity(BaseModel):
@@ -92,7 +97,9 @@ class ExportRendererIdentity(BaseModel):
     """
 
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-    renderer: Literal["fluctara.studio-audio-renderer.v1"] = "fluctara.studio-audio-renderer.v1"
+    renderer: Literal[
+        "fluctara.studio-audio-renderer.v1", "fluctara.studio-audiovisual-renderer.v1"
+    ] = "fluctara.studio-audio-renderer.v1"
     source_sha256: Digest
     dependency_sha256: Digest
     toolchain: Annotated[dict[str, str], Field(min_length=1, max_length=16)]
@@ -116,11 +123,13 @@ class StudioExportManifest(BaseModel):
     """Complete private rendering input, independent of later edits or job state."""
 
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-    schema_version: Literal["fluctara.studio-audio-export.v1"] = "fluctara.studio-audio-export.v1"
+    schema_version: Literal[
+        "fluctara.studio-audio-export.v1", "fluctara.studio-audiovisual-export.v1"
+    ] = "fluctara.studio-audio-export.v1"
     project_id: ProjectId
     revision: Annotated[int, Field(ge=1, le=9_007_199_254_740_991)]
     portable: PortableStudioDocument
-    settings: ExportSettings
+    settings: ExportSettings | StudioAudiovisualSettings
     renderer: ExportRendererIdentity
     sample_rate_hz: Annotated[int, Field(ge=8000, le=192000)]
     frame_count: Frames
@@ -129,6 +138,11 @@ class StudioExportManifest(BaseModel):
     @model_validator(mode="after")
     def exact_revision_shape(self) -> Self:
         """Derive frames and rate from frozen content, never a second declaration."""
+        audiovisual = isinstance(self.settings, StudioAudiovisualSettings)
+        if (self.schema_version == AUDIOVISUAL_MANIFEST_SCHEMA) != audiovisual:
+            raise ValueError("Export schema does not match its audio or audiovisual settings")
+        if (self.renderer.renderer == "fluctara.studio-audiovisual-renderer.v1") != audiovisual:
+            raise ValueError("Export renderer does not match its audio or audiovisual settings")
         if len(self.portable.content_json.encode("utf-8")) > 65536:
             raise ValueError("Export content exceeds the portable UTF-8 byte bound")
         content = self.portable.content()
@@ -150,6 +164,8 @@ class StudioExportManifest(BaseModel):
                 raise ValueError("Multiple cycles require an authored looping timeline")
         if rate != self.sample_rate_hz or frames != self.frame_count:
             raise ValueError("Export frame count or sample rate differs from its revision")
+        if isinstance(self.settings, StudioAudiovisualSettings):
+            self.settings.video.validate_audio(self.frame_count, self.sample_rate_hz)
         if self.settings.format == "mp3" and rate not in MP3_SAMPLE_RATES:
             raise ValueError("MP3 cannot preserve 320 kbps at this revision's sample rate")
         return self
@@ -193,9 +209,10 @@ class StudioExportReceipt(BaseModel):
     """Measured output bound to its frozen input and independently verifiable bytes."""
 
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-    schema_version: Literal["fluctara.studio-audio-export-receipt.v1"] = (
-        "fluctara.studio-audio-export-receipt.v1"
-    )
+    schema_version: Literal[
+        "fluctara.studio-audio-export-receipt.v1",
+        "fluctara.studio-audiovisual-export-receipt.v1",
+    ] = "fluctara.studio-audio-export-receipt.v1"
     manifest_sha256: Digest
     canonical_pcm_sha256: Digest
     artifact: BuildOutput
@@ -236,9 +253,14 @@ class StudioExportJob(BaseModel):
             or self.receipt.sample_rate_hz != self.manifest.sample_rate_hz
             or self.receipt.master_bit_depth != self.manifest.settings.bit_depth
             or self.receipt.media_type
-            != {"wav": "audio/wav", "flac": "audio/flac", "mp3": "audio/mpeg"}[
-                self.manifest.settings.format
-            ]
+            != {
+                "wav": "audio/wav",
+                "flac": "audio/flac",
+                "mp3": "audio/mpeg",
+                "audiovisual": "application/zip",
+            }[self.manifest.settings.format]
+            or (self.receipt.schema_version == "fluctara.studio-audiovisual-export-receipt.v1")
+            != isinstance(self.manifest.settings, StudioAudiovisualSettings)
         ):
             raise ValueError("Export receipt does not match the frozen job")
         return self

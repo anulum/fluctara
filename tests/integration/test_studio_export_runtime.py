@@ -7,6 +7,7 @@
 # Fluctara — Operator storage and codec runtime qualification
 """Exercise configured storage and installed executables before export admission."""
 
+import json
 import shutil
 from pathlib import Path
 from typing import TextIO
@@ -161,7 +162,7 @@ def test_real_storage_check_preserves_files_and_refuses_reported_capacity_loss(
     assert partial.read_bytes() == b"retained original partial"
 
 
-@pytest.mark.parametrize("format_name", ["flac", "mp3"])
+@pytest.mark.parametrize("format_name", ["flac", "mp3", "audiovisual"])
 def test_actual_ffmpeg_catalogue_proves_selected_codec_capability(
     tmp_path: Path, format_name: str
 ) -> None:
@@ -212,3 +213,54 @@ def test_pcm_is_independent_of_codecs_and_unknown_format_cannot_probe(tmp_path: 
     with pytest.raises(ValueError, match="Unsupported"):
         selected.codec_paths("ogg")
     assert not (tmp_path / "exports").exists()
+
+
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        ("FLUCTARA_STUDIO_AUDIOVISUAL_EXPORTS_ENABLED", "invalid"),
+        ("FLUCTARA_STUDIO_AUDIOVISUAL_PACKAGE_BYTES", "invalid"),
+        ("FLUCTARA_STUDIO_AUDIOVISUAL_PACKAGE_BYTES", "1048575"),
+        ("FLUCTARA_STUDIO_AUDIOVISUAL_PACKAGE_BYTES", "268435457"),
+    ],
+)
+def test_audiovisual_operator_bounds_refuse_without_storage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    """Malformed AV admission or a package bound outside 1–256 MiB cannot acquire custody."""
+    monkeypatch.setenv("FLUCTARA_STUDIO_EXPORT_ROOT", str(tmp_path / "exports"))
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValueError):
+        StudioExportRuntime.from_environment(str(tmp_path / "billing.db"))
+    assert not (tmp_path / "exports").exists()
+
+
+def test_missing_audiovisual_probe_refuses_before_storage(tmp_path: Path) -> None:
+    """An installed encoder alone cannot authorise an unverifiable audiovisual output."""
+    selected = runtime(tmp_path, ffprobe=str(tmp_path / "missing-probe"))
+    with pytest.raises(StudioExportRuntimeUnavailable, match="inspection is unavailable"):
+        selected.codec_paths("audiovisual")
+    assert not (tmp_path / "exports").exists()
+
+
+def test_audiovisual_storage_reserves_bounded_partials_and_encrypted_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A complete media/copy capacity shortfall refuses while original partials survive."""
+    value: object = json.loads(
+        (Path(__file__).parents[1] / "fixtures/studio-audiovisual-vectors.json").read_text()
+    )
+    assert isinstance(value, dict)
+    frozen = StudioExportManifest.model_validate(value["manifest"])
+    selected = runtime(tmp_path, max_audiovisual_bytes=2**20)
+    selected.check_input(frozen)
+    previous = Path(selected.export_root) / "retained-partial"
+    previous.write_bytes(b"original operation custody")
+    master_bytes = 44 + frozen.frame_count * 2 * (frozen.settings.bit_depth // 8)
+    required = master_bytes + 4 * selected.max_audiovisual_bytes + 2 * 2**20
+    actual = shutil.disk_usage(selected.export_root)
+    assert actual.free >= required
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: actual._replace(free=required - 1))
+    with pytest.raises(OSError, match="insufficient space"):
+        selected.check_input(frozen)
+    assert previous.read_bytes() == b"original operation custody"

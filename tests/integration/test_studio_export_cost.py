@@ -12,10 +12,13 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
 import resource
 import time
+from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
+from zipfile import ZipFile
 
 import numpy as np
 import pytest
@@ -46,6 +49,21 @@ def test_complete_local_pipeline_cost(
     format_name : str
         Actual supported codec with a declared 24-bit master.
     """
+    _observe_complete_pipeline(export_client, tmp_path, duration, format_name)
+
+
+def test_complete_audiovisual_pipeline_cost(
+    export_client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Measure an actual one-second review package through the same complete API boundary."""
+    monkeypatch.setenv("FLUCTARA_STUDIO_AUDIOVISUAL_EXPORTS_ENABLED", "true")
+    _observe_complete_pipeline(export_client, tmp_path, 1, "audiovisual")
+
+
+def _observe_complete_pipeline(
+    export_client: TestClient, tmp_path: Path, duration: int, format_name: str
+) -> None:
+    """Retain actual admission, native execution, verified delivery and decode measurements."""
     base = "/api/v1/studio/exports"
     saved = export_client.post(
         "/api/v1/studio/projects",
@@ -62,6 +80,15 @@ def test_complete_local_pipeline_cost(
     )
     assert saved.status_code == 201, saved.text
     revision = saved.json()
+    settings: dict[str, object] = {"format": format_name, "bit_depth": 24}
+    if format_name == "audiovisual":
+        settings["video"] = {
+            "width": 640,
+            "height": 360,
+            "frame_rate": {"numerator": 30, "denominator": 1},
+            "scenes": [{"start_audio_frame": 0, "figure": "spiral-right", "seed": 42}],
+        }
+    load_before = os.getloadavg()
     parent_before = resource.getrusage(resource.RUSAGE_SELF)
     children_before = resource.getrusage(resource.RUSAGE_CHILDREN)
     started = time.perf_counter_ns()
@@ -72,7 +99,7 @@ def test_complete_local_pipeline_cost(
             "project_id": revision["project_id"],
             "revision": revision["revision"],
             "content_sha256": revision["sha256"],
-            "settings": {"format": format_name, "bit_depth": 24},
+            "settings": settings,
         },
     )
     assert admitted.status_code == 202, admitted.text
@@ -97,7 +124,18 @@ def test_complete_local_pipeline_cost(
     assert delivered.status_code == 200, delivered.text
     downloaded = time.perf_counter_ns()
     assert hashlib.sha256(delivered.content).hexdigest() == job.receipt.artifact.artifact_sha256
-    decoded, rate = sf.read(BytesIO(delivered.content), always_2d=True)
+    media: dict[str, object] = {}
+    audio_bytes = delivered.content
+    if format_name == "audiovisual":
+        with ZipFile(BytesIO(delivered.content)) as package:
+            delivery = json.loads(package.read("delivery.json"))
+            assert delivery["input_manifest"] == job.manifest.model_dump(mode="json")
+            assert delivery["input_manifest_sha256"] == job.manifest_sha256
+            for asset in delivery["assets"]:
+                assert hashlib.sha256(package.read(asset["file"])).hexdigest() == asset["sha256"]
+            audio_bytes = package.read("audio.wav")
+            media = delivery["observations"]
+    decoded, rate = sf.read(BytesIO(audio_bytes), always_2d=True)
     assert rate == 44100 and decoded.shape == (duration * rate, 2)
     assert np.isfinite(decoded).all() and np.max(np.abs(decoded)) > 0.05
     decoded_at = time.perf_counter_ns()
@@ -109,6 +147,22 @@ def test_complete_local_pipeline_cost(
     children_after = resource.getrusage(resource.RUSAGE_CHILDREN)
     observation = {
         "schema_version": "fluctara.studio-local-pipeline-cost.v1",
+        "measured_at": datetime.now(UTC).isoformat(),
+        "python": platform.python_version(),
+        "platform": platform.platform(),
+        "cpu_model": next(
+            (
+                line.partition(":")[2].strip()
+                for line in Path("/proc/cpuinfo").read_text().splitlines()
+                if line.startswith("model name")
+            ),
+            None,
+        ),
+        "process_affinity": sorted(os.sched_getaffinity(0)),
+        "host_load_before": load_before,
+        "host_load_after": os.getloadavg(),
+        "renderer": job.manifest.renderer.model_dump(mode="json"),
+        "media_observations": media,
         "basis": (
             "Shared Samsung host, no CPU isolation; testclient HTTP, "
             "actual native child/codec/custody; no hosted SLA"

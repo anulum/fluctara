@@ -11,6 +11,7 @@ from typing import cast
 
 from fluctara.audio.block_render import frame_count
 from fluctara.audio.pcm_stream import fits_wav, wav_content_length
+from fluctara.contracts.studio_audiovisual import StudioAudiovisualSettings
 from fluctara.contracts.studio_export import (
     MP3_SAMPLE_RATES,
     ExportRendererIdentity,
@@ -97,6 +98,11 @@ def freeze_studio_export(
     if portable.sha256 != revision.sha256:
         raise StudioConflict("Stored revision digest differs from its portable content")
     return StudioExportManifest(
+        schema_version=(
+            "fluctara.studio-audiovisual-export.v1"
+            if isinstance(request.settings, StudioAudiovisualSettings)
+            else "fluctara.studio-audio-export.v1"
+        ),
         project_id=revision.project_id,
         revision=revision.revision,
         portable=portable,
