@@ -167,102 +167,92 @@ Request Models
 **Module:** ``src/fluctara/api/v1/advancedai.py``
 **Prefix:** ``/api/v1/advancedai``
 
-Biorhythm analysis, AI-driven protocol generation, session learning, and
-conversational coaching. Combines the in-memory ``AdvancedAISuite`` with
-the ORM-backed ``ORMModelStore`` for persistence.
+The in-memory ``AdvancedAISuite`` returns configured biorhythm cycle values,
+rule-scored recommendations, protocol templates and coaching text. The separate
+``ORMModelStore`` records session metadata. Recording an outcome does not train a
+model, and ``predicted_effectiveness`` is a rule score rather than an observed
+outcome. Account-specific operations take identity from the authenticated token;
+request bodies and paths do not select another account. The style list is public.
 
 REST Endpoints
 ^^^^^^^^^^^^^^
 
 .. list-table::
    :header-rows: 1
-   :widths: 10 40 22 28
+   :widths: 10 40 50
 
    * - Method
      - Path
-     - Request Model
-     - Description
+     - Result
    * - POST
      - ``/biorhythm/set-birthdate``
-     - ``BirthDateRequest``
-     - Set a user's birth date for biorhythm calculations. Required
-       before any biorhythm queries.
+     - Store the caller's ``birth_date`` for cycle calculations.
    * - GET
-     - ``/biorhythm/{user_id}``
-     - Query params
-     - Get biorhythm values (physical, emotional, intellectual cycles)
-       for a target date (default: today). 404 if birth date not set.
+     - ``/biorhythm``
+     - Caller cycle values for optional ``target_date``; 404 without a birth date.
    * - GET
-     - ``/biorhythm/{user_id}/forecast``
-     - Query params
-     - Get a multi-day biorhythm forecast. ``days`` controls the
-       horizon (default 7).
+     - ``/biorhythm/forecast``
+     - Caller forecast for ``days`` (default 7); 404 without a birth date.
    * - POST
      - ``/recommend``
-     - ``RecommendRequest``
-     - Get an AI recommendation based on user biometrics and goals.
-       Returns recommended protocol, confidence, and reasoning.
+     - Rule-ranked goal, protocol, score, factors and reasoning.
    * - POST
      - ``/protocol/generate``
-     - ``ProtocolGenerateRequest``
-     - Generate a custom protocol for a given ``goal``, optionally
-       factoring in ``user_profile`` and ``current_state``.
+     - Configured template adjusted by supplied hints.
    * - POST
      - ``/learn/session``
-     - ``SessionLearnRequest``
-     - Record a session outcome for the learning system. Provide
-       ``goal``, ``protocol``, ``effectiveness`` (0.0--1.0), and
-       ``duration``. Trains both the in-memory model and the ORM
-       persistence layer.
+     - Record ``goal``, ``protocol``, ``effectiveness`` 0–1 and positive integer
+       ``duration``.
    * - GET
-     - ``/learn/patterns/{user_id}``
-     - ---
-     - Retrieve learned patterns for a user: preferred protocols,
-       optimal times, effectiveness trends.
+     - ``/learn/patterns``
+     - Caller history count and goal frequencies.
    * - POST
      - ``/coach/chat``
-     - ``ChatRequest``
-     - Send a message to the AI coaching assistant. Specify
-       ``style`` (encouraging, analytical, motivational, mindful,
-       scientific) and optional ``context``. Returns the coach
-       response with any suggested actions.
+     - Configured text for the message and selected style.
    * - GET
      - ``/coach/styles``
-     - ---
-     - List available coaching styles.
+     - ``encouraging``, ``analytical``, ``meditative``, ``scientific``, ``holistic``.
 
-Request Models
-^^^^^^^^^^^^^^
+Numeric hints and refusals
+^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-**BirthDateRequest:**
+``biometrics.hrv`` in ``/recommend`` and ``current_state.stress_level`` /
+``current_state.fatigue_level`` in ``/protocol/generate`` retain numeric-string
+and boolean conversion compatibility. Hints must convert to finite floats; this
+check does not add a clinical range or convert the caller's units.
+A malformed hint returns 400 with ``'<field>' must be numeric``; an overflowing
+or nonfinite hint returns 400 with ``'<field>' must be finite``. These are
+messages authored for the three named fields; interpreter/parser details are not
+returned. Other unexpected faults retain generic server errors. Outer
+request-shape/date, style and learning-range validation retain framework 422
+responses.
+
+Rejected recommendation/generation requests do not append learning history.
+After correcting a hint, retry the same operation. No migration or operator
+configuration change is required. Reverting response validation retains existing
+session metadata and account ownership.
+
+Request examples
+^^^^^^^^^^^^^^^^
+
+.. code-block:: json
+
+   {"birth_date": "1990-05-15"}
 
 .. code-block:: json
 
    {
-     "user_id": "user_42",
-     "birth_date": "1990-05-15"
-   }
-
-**ProtocolGenerateRequest:**
-
-.. code-block:: json
-
-   {
-     "goal": "deep_relaxation",
-     "user_id": "user_42",
+     "goal": "focus",
      "user_profile": {"experience_level": "intermediate"},
-     "current_state": {"stress": 0.7, "energy": 0.4}
+     "current_state": {"stress_level": "8", "fatigue_level": 5}
    }
-
-**ChatRequest:**
 
 .. code-block:: json
 
    {
-     "user_id": "user_42",
-     "message": "I've been having trouble sleeping lately",
-     "style": "mindful",
-     "context": {"recent_sessions": 3, "avg_sleep_score": 62}
+     "message": "I would like a quiet reflection",
+     "style": "meditative",
+     "context": {"recent_sessions": 3}
    }
 
 ``/api/v1/personalization`` — Personalization & Questionnaires

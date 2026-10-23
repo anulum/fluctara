@@ -92,52 +92,63 @@ Protocol recommendations, session insights, Bayesian optimisation, effectiveness
 
 **Module:** `src/fluctara/api/v1/advancedai.py` **Prefix:** `/api/v1/advancedai`
 
-Biorhythm analysis, AI-driven protocol generation, session learning, and conversational coaching. Combines the in-memory `AdvancedAISuite` with the ORM-backed `ORMModelStore` for persistence.
+The in-memory `AdvancedAISuite` returns configured biorhythm cycle values,
+rule-scored recommendations, protocol templates and coaching text. The separate
+`ORMModelStore` records session metadata. Recording an outcome does not train a
+model, and `predicted_effectiveness` is a rule score rather than an observed outcome.
+Account-specific operations take identity from the authenticated token; request
+bodies and paths do not select another account. The style list is public.
 
 ### REST Endpoints
 
-| Method | Path                            | Request Model             | Description                                                                                                                                                                                              |
-|--------|---------------------------------|---------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| POST   | `/biorhythm/set-birthdate`      | `BirthDateRequest`        | Set a user's birth date for biorhythm calculations. Required before any biorhythm queries.                                                                                                               |
-| GET    | `/biorhythm/{user_id}`          | Query params              | Get biorhythm values (physical, emotional, intellectual cycles) for a target date (default: today). 404 if birth date not set.                                                                           |
-| GET    | `/biorhythm/{user_id}/forecast` | Query params              | Get a multi-day biorhythm forecast. `days` controls the horizon (default 7).                                                                                                                             |
-| POST   | `/recommend`                    | `RecommendRequest`        | Get an AI recommendation based on user biometrics and goals. Returns recommended protocol, confidence, and reasoning.                                                                                    |
-| POST   | `/protocol/generate`            | `ProtocolGenerateRequest` | Generate a custom protocol for a given `goal`, optionally factoring in `user_profile` and `current_state`.                                                                                               |
-| POST   | `/learn/session`                | `SessionLearnRequest`     | Record a session outcome for the learning system. Provide `goal`, `protocol`, `effectiveness` (0.0--1.0), and `duration`. Trains both the in-memory model and the ORM persistence layer.                 |
-| GET    | `/learn/patterns/{user_id}`     | ---                       | Retrieve learned patterns for a user: preferred protocols, optimal times, effectiveness trends.                                                                                                          |
-| POST   | `/coach/chat`                   | `ChatRequest`             | Send a message to the AI coaching assistant. Specify `style` (encouraging, analytical, motivational, mindful, scientific) and optional `context`. Returns the coach response with any suggested actions. |
-| GET    | `/coach/styles`                 | ---                       | List available coaching styles.                                                                                                                                                                          |
+| Method | Path | Request | Result |
+|--------|------|---------|--------|
+| POST | `/biorhythm/set-birthdate` | `BirthDateRequest` | Store the caller's birth date for cycle calculations. |
+| GET | `/biorhythm` | Optional `target_date` | Cycle values for the caller; 404 without a birth date. |
+| GET | `/biorhythm/forecast` | `days`, default 7 | Caller cycle forecast; 404 without a birth date. |
+| POST | `/recommend` | `RecommendRequest` | Rule-ranked goal, protocol, score, factors and reasoning. |
+| POST | `/protocol/generate` | `ProtocolGenerateRequest` | Configured template adjusted by supplied hints. |
+| POST | `/learn/session` | `SessionLearnRequest` | Record `goal`, `protocol`, `effectiveness` 0–1 and positive integer `duration`. |
+| GET | `/learn/patterns` | None | Caller history count and goal frequencies. |
+| POST | `/coach/chat` | `ChatRequest` | Configured text for the message and selected style. |
+| GET | `/coach/styles` | None | `encouraging`, `analytical`, `meditative`, `scientific`, `holistic`. |
 
-### Request Models
+### Numeric hints and refusals
 
-**BirthDateRequest:**
+`biometrics.hrv` in `/recommend` and `current_state.stress_level` /
+`current_state.fatigue_level` in `/protocol/generate` retain numeric-string and
+boolean conversion compatibility. Supplied hints must convert to finite floats;
+this check does not add a clinical range or convert the caller's units.
+A malformed hint returns 400 with `'<field>' must be numeric`; an overflowing or
+nonfinite hint returns 400 with `'<field>' must be finite`. These are authored
+messages for the three named fields. Interpreter/parser details are not returned.
+Other unexpected faults retain generic server errors. Outer request-shape/date,
+style and learning-range validation deliberately retain framework 422 responses.
 
-``` json
-{
-  "user_id": "user_42",
-  "birth_date": "1990-05-15"
-}
+Rejected recommendation/generation requests do not append learning history.
+After correcting a hint, retry the same operation; no migration or operator
+configuration change is required. Reverting response validation retains existing
+session metadata and account ownership.
+
+### Request examples
+
+```json
+{"birth_date": "1990-05-15"}
 ```
 
-**ProtocolGenerateRequest:**
-
-``` json
+```json
 {
-  "goal": "deep_relaxation",
-  "user_id": "user_42",
+  "goal": "focus",
   "user_profile": {"experience_level": "intermediate"},
-  "current_state": {"stress": 0.7, "energy": 0.4}
+  "current_state": {"stress_level": "8", "fatigue_level": 5}
 }
 ```
 
-**ChatRequest:**
-
-``` json
+```json
 {
-  "user_id": "user_42",
-  "message": "I've been having trouble sleeping lately",
-  "style": "mindful",
-  "context": {"recent_sessions": 3, "avg_sleep_score": 62}
+  "message": "I would like a quiet reflection",
+  "style": "meditative",
+  "context": {"recent_sessions": 3}
 }
 ```
 

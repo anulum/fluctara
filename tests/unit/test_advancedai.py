@@ -280,7 +280,8 @@ class TestNumericHintGuard:
 
     ``biometrics`` and ``current_state`` are ``dict[str, Any]`` client fields,
     so Pydantic leaves the values raw; a non-numeric reading must reject with a
-    ``ValueError`` the route turns into a 400 rather than a ``TypeError`` 500.
+    typed ``ValueError`` refusal the route turns into a 400. Overflow and
+    nonfinite hints are refused before scoring rather than silently accepted.
     """
 
     @pytest.mark.parametrize("good", [88, 88.5, "72", "99.5", True])

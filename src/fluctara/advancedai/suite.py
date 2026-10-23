@@ -284,21 +284,40 @@ def _circadian_score(goal: str, hour: int) -> float:
     return 0.6
 
 
-def _numeric_hint(value: Any, field_name: str) -> float:
-    """Coerce a client-supplied adaptation hint to ``float``.
+class NumericHintRefusal(ValueError):
+    """A deliberately authored refusal of a caller's numeric adaptation hint."""
 
-    ``biometrics`` / ``current_state`` are free-form client ``dict[str, Any]``
-    fields (Pydantic does not coerce the dict values), yet the predictive and
-    protocol engines compare individual readings against numeric thresholds
-    (``hrv < 30``, ``stress_level > 7``). A non-numeric reading would make that
-    comparison raise ``TypeError`` and surface as a 500; raising ``ValueError``
-    here lets the route answer 400 instead. Absent keys never reach this — the
-    callers only coerce a value that was actually supplied.
+
+def _numeric_hint(value: Any, field_name: str) -> float:
+    """Convert one supplied adaptation hint without retaining interpreter error text.
+
+    Parameters
+    ----------
+    value : Any
+        Caller-supplied JSON scalar or malformed container. Numeric strings
+        and booleans retain their existing float conversion semantics.
+    field_name : str
+        Authored field name, never a supplied value or caught exception.
+
+    Returns
+    -------
+    float
+        Finite value in the caller's existing units; no range or unit conversion.
+
+    Raises
+    ------
+    NumericHintRefusal
+        If conversion is invalid, overflows, or produces a nonfinite value.
     """
     try:
-        return float(value)
+        numeric = float(value)
+    except OverflowError as exc:
+        raise NumericHintRefusal(f"'{field_name}' must be finite") from exc
     except (TypeError, ValueError) as exc:
-        raise ValueError(f"'{field_name}' must be numeric") from exc
+        raise NumericHintRefusal(f"'{field_name}' must be numeric") from exc
+    if not math.isfinite(numeric):
+        raise NumericHintRefusal(f"'{field_name}' must be finite")
+    return numeric
 
 
 class BiorhythmCalculator:

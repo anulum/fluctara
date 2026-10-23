@@ -17,17 +17,27 @@ as an unhandled 500.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from functools import cache
+from uuid import uuid4
+
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
+@cache
+def _application() -> FastAPI:
+    return create_app()
+
+
 def _client(subject: str) -> TestClient:
     # The backing engine is a process singleton keyed by the token subject, so a
     # unique subject per scenario isolates whether a birth date has been set.
-    c = TestClient(create_app())
+    c = TestClient(_application())
     c.headers["Authorization"] = f"Bearer {create_token(subject, _AUTH_SECRET)}"
     return c
 
@@ -180,3 +190,63 @@ class TestLearningAndCoachRoutes:
     def test_coach_styles(self) -> None:
         r = _client("adv_styles").get("/api/v1/advancedai/coach/styles")
         assert r.status_code == 200
+
+
+@pytest.fixture
+def numeric_hint_client() -> Iterator[TestClient]:
+    """Use a real isolated token principal while retaining observable server-error bodies."""
+    caller = TestClient(
+        _application(),
+        headers={"Authorization": f"Bearer {create_token('hint-' + uuid4().hex, _AUTH_SECRET)}"},
+        raise_server_exceptions=False,
+    )
+    try:
+        yield caller
+    finally:
+        caller.close()
+
+
+@pytest.mark.parametrize(
+    "route,field",
+    [
+        ("recommend", "hrv"),
+        ("protocol/generate", "stress_level"),
+        ("protocol/generate", "fatigue_level"),
+    ],
+)
+@pytest.mark.parametrize(
+    "bad",
+    [
+        pytest.param(10**400, id="overflow"),
+        pytest.param("NaN", id="nan"),
+        pytest.param("Infinity", id="positive-infinity"),
+        pytest.param("-Infinity", id="negative-infinity"),
+    ],
+)
+def test_nonfinite_hint_is_refused_without_learning_state_change(
+    numeric_hint_client: TestClient, route: str, field: str, bad: object
+) -> None:
+    """Reject overflow and nonfinite JSON hints through both public routes, then recover."""
+    caller = numeric_hint_client
+    prefix = "/api/v1/advancedai/"
+    initial = caller.get(prefix + "learn/patterns")
+    assert initial.status_code == 200, initial.text
+    before = initial.json()
+    assert before == {"sessions": 0, "patterns": []}
+    body = (
+        {"biometrics": {field: bad}}
+        if route == "recommend"
+        else {"goal": "focus", "current_state": {field: bad}}
+    )
+    response = caller.post(prefix + route, json=body)
+    assert response.status_code == 400, response.text
+    assert response.json() == {"detail": f"'{field}' must be finite"}
+    assert caller.get(prefix + "learn/patterns").json() == before
+    corrected = (
+        {"biometrics": {field: "20"}}
+        if route == "recommend"
+        else {"goal": "focus", "current_state": {field: "8"}}
+    )
+    recovered = caller.post(prefix + route, json=corrected)
+    assert recovered.status_code == 200, recovered.text
+    assert caller.get(prefix + "learn/patterns").json() == before
