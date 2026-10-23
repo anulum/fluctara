@@ -70,16 +70,13 @@ class TestAdaptiveSessionOwnerScoping:
         _create(client, _ALICE, "shared-id")
         # alice reads her own session.
         assert _state(client, _ALICE, "shared-id").status_code == 200
-        # bob reading the SAME session_id gets the generic not-found — his
-        # namespace holds nothing. The 404 detail echoes only the id bob himself
-        # asked for; it never signals "this belongs to another user" (a 403/409
-        # would be an existence oracle). Foreign-owned reads as plainly missing.
         foreign = _state(client, _BOB, "shared-id")
         genuinely_missing = _state(client, _BOB, "bob-never-made-this")
         assert foreign.status_code == 404
         assert genuinely_missing.status_code == 404
-        assert "Session shared-id not found" in foreign.json()["detail"]
-        assert "Session bob-never-made-this not found" in genuinely_missing.json()["detail"]
+        assert (
+            foreign.json() == genuinely_missing.json() == {"detail": "Adaptive session not found."}
+        )
 
     def test_foreign_responsiveness_mutation_does_not_touch_owner(self, client: TestClient) -> None:
         _create(client, _ALICE, "mut-id")

@@ -9,7 +9,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import UTC, datetime
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -221,3 +223,90 @@ def test_adaptive_routes_validate_errors(client: TestClient) -> None:
 
     missing = client.get("/api/v2/adaptive/session/does-not-exist/state")
     assert missing.status_code == 404
+
+
+@pytest.fixture
+def refusal_client(client: TestClient) -> Iterator[TestClient]:
+    """Observe real application 500 bodies without re-raising their server faults."""
+    caller = TestClient(client.app, headers=dict(client.headers), raise_server_exceptions=False)
+    try:
+        yield caller
+    finally:
+        caller.close()
+
+
+@pytest.mark.parametrize("operation,field", [("sample", "eeg_data"), ("baseline", "eeg_samples")])
+@pytest.mark.parametrize(
+    "malformed",
+    [
+        {"band_powers": 5},
+        {"band_powers": {"alpha": "private-eeg-marker"}},
+        {"band_powers": [["alpha", 1], ["broken"]]},
+        {"dominant_frequency": []},
+        {"dominant_frequency": "NaN"},
+        {"signal_quality": "-Infinity"},
+        {"band_powers": {"alpha": "1e999"}},
+        {"band_powers": {"alpha": 1e308, "beta": 1e308}},
+        {"dominant_frequency": 10**400},
+    ],
+)
+def test_adaptive_http_refuses_malformed_eeg_without_mutation(
+    refusal_client: TestClient, operation: str, field: str, malformed: dict[str, object]
+) -> None:
+    """Refuse structural, numeric and nonfinite samples before any stored state changes."""
+    caller = refusal_client
+    base = "/api/v2/adaptive/session"
+    identity = "refusal-" + uuid4().hex
+    assert (
+        caller.post(
+            base + "/create",
+            json={"session_id": identity, "target_frequency": 10, "target_band": "alpha"},
+        ).status_code
+        == 200
+    )
+    assert caller.post(base + f"/{identity}/start").status_code == 200
+    valid = {"band_powers": {"alpha": "20", "beta": 10}, "signal_quality": "0.95"}
+    assert (
+        caller.post(base + f"/{identity}/baseline", json={"eeg_samples": [valid]}).status_code
+        == 200
+    )
+    before = caller.get(base + f"/{identity}/state").json()
+    body = {field: [valid, malformed] if operation == "baseline" else malformed}
+    result = caller.post(base + f"/{identity}/{operation}", json=body)
+    assert result.status_code == 400, result.text
+    assert result.json() == {"detail": "EEG sample values must be finite numbers."}
+    after = caller.get(base + f"/{identity}/state").json()
+    assert {key: value for key, value in after.items() if key != "duration_seconds"} == {
+        key: value for key, value in before.items() if key != "duration_seconds"
+    }
+    repaired = caller.post(
+        base + f"/{identity}/{operation}",
+        json={field: [valid] if operation == "baseline" else valid},
+    )
+    assert repaired.status_code == 200, repaired.text
+
+
+def test_adaptive_http_preserves_authored_band_refusal_and_default_samples(
+    client: TestClient,
+) -> None:
+    """Keep intentional domain text and the simulator's empty/all-zero sample semantics."""
+    base = "/api/v2/adaptive"
+    assert client.get(base + "/status").status_code == 200
+    assert client.get(base + "/frequency-bands").status_code == 200
+    refused = client.post(
+        base + "/session/create",
+        json={"session_id": uuid4().hex, "target_frequency": 10, "target_band": "bogus"},
+    )
+    assert refused.status_code == 400
+    assert refused.json() == {"detail": "Unsupported target band: bogus"}
+    identity = uuid4().hex
+    assert (
+        client.post(
+            base + "/session/create",
+            json={"session_id": identity, "target_frequency": 10, "target_band": "alpha"},
+        ).status_code
+        == 200
+    )
+    for sample in [{}, {"alpha": 0}, {"band_powers": {"alpha": -1}, "signal_quality": 2}]:
+        response = client.post(base + f"/session/{identity}/sample", json={"eeg_data": sample})
+        assert response.status_code == 200, response.text

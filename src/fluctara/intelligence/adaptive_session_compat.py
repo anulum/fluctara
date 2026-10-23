@@ -26,6 +26,10 @@ except ImportError:
 from typing import Any
 
 
+class AdaptiveSessionRefusal(ValueError):
+    """A deliberate adaptive-session refusal safe for an HTTP caller."""
+
+
 class AdaptationMode(StrEnum):
     CONSERVATIVE = "conservative"
     MODERATE = "moderate"
@@ -359,7 +363,7 @@ class AdaptiveSessionCompatibilityService:
         owner: str | None = None,
     ) -> AdaptiveSessionState:
         if target_band not in FREQUENCY_BANDS:
-            raise ValueError(f"Unsupported target band: {target_band}")
+            raise AdaptiveSessionRefusal(f"Unsupported target band: {target_band}")
         session = AdaptiveSessionState(
             session_id=session_id,
             start_time=datetime.now(UTC),
@@ -532,24 +536,33 @@ class AdaptiveSessionCompatibilityService:
         return self.eeg_sources[self._scoped(session_id, owner)]
 
     def _snapshot_from_payload(self, payload: dict[str, Any] | None) -> EEGSnapshot:
+        """Validate interpreted numeric fields before baseline or sample state changes."""
         data = dict(payload or {})
         raw_band_powers = data.get("band_powers")
         if raw_band_powers is None:
             raw_band_powers = {
                 band: data.get(f"{band}_power", data.get(band, 0.0)) for band in FREQUENCY_BANDS
             }
-        band_powers = {
-            band: max(0.0, float(dict(raw_band_powers).get(band, 0.0))) for band in FREQUENCY_BANDS
-        }
-        if not any(band_powers.values()):
-            band_powers = {band: 1.0 for band in FREQUENCY_BANDS}
-        dominant_frequency = float(
-            data.get(
-                "dominant_frequency",
-                _band_center(max(band_powers, key=lambda b: band_powers[b])),
+        try:
+            powers = dict(raw_band_powers)
+            values = {band: float(powers.get(band, 0.0)) for band in FREQUENCY_BANDS}
+            band_powers = {band: max(0.0, value) for band, value in values.items()}
+            if not any(band_powers.values()):
+                band_powers = {band: 1.0 for band in FREQUENCY_BANDS}
+            dominant_frequency = float(
+                data.get(
+                    "dominant_frequency",
+                    _band_center(max(band_powers, key=lambda b: band_powers[b])),
+                )
             )
-        )
-        signal_quality = _clamp(float(data.get("signal_quality", 0.95)), 0.0, 1.0)
+            quality = float(data.get("signal_quality", 0.95))
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise AdaptiveSessionRefusal("EEG sample values must be finite numbers.") from exc
+        if not all(
+            math.isfinite(value) for value in (*values.values(), dominant_frequency, quality)
+        ) or not math.isfinite(sum(band_powers.values())):
+            raise AdaptiveSessionRefusal("EEG sample values must be finite numbers.")
+        signal_quality = _clamp(quality, 0.0, 1.0)
         artifacts_detected = bool(data.get("artifacts_detected", signal_quality < 0.55))
         return EEGSnapshot(
             timestamp=datetime.now(UTC),
