@@ -23,6 +23,7 @@ PRACTICE_REGISTRATION_RECORDS: tuple[_R, ...] = (
     _R("fluctara.api.v1.workspace_references", "router", _A.PRACTICE, _D.IN_APP),
     _R("fluctara.api.v1.studio_projects", "router", _A.PRACTICE, _D.IN_APP),
     _R("fluctara.api.v1.studio_exports", "router", _A.PRACTICE, _D.IN_APP),
+    _R("fluctara.api.v1.experience_bundles", "router", _A.PRACTICE, _D.IN_APP),
     _R("fluctara.api.v1.ambient", "router", _A.PRACTICE, _D.IN_APP),
     _R("fluctara.api.v1.arsis", "router", _A.PRACTICE, _D.IN_APP),
     _R("fluctara.api.v1.breathpacer", "router", _A.PRACTICE, _D.IN_APP),

@@ -48,6 +48,9 @@ def main() -> None:
                 "FLUCTARA_CORS_ORIGINS": "http://127.0.0.1:3117",
             }
         )
+        if metadata := os.environ.get("FLUCTARA_EXPERIENCE_TEST_DATABASE_STATE"):
+            with Path(metadata).open("x", encoding="utf-8") as database_state:
+                json.dump({"database_url": os.environ["FLUCTARA_DB_URL"]}, database_state)
         import uvicorn
 
         from fluctara.platform.auth import create_token

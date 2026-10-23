@@ -189,8 +189,8 @@ def test_live_inventory_is_complete_unique_bounded_and_green(
     jobs = [job for category in policy["categories"] for job in category["jobs"]]
 
     assert policy["schema_version"] == 1
-    assert len(policy["categories"]) == 8
-    assert len(jobs) == len(set(jobs)) == len(policy["job_order"]) == 20
+    assert len(policy["categories"]) == 9
+    assert len(jobs) == len(set(jobs)) == len(policy["job_order"]) == 21
     assert len(policy["standalone_workflows"]) == 1
     flow = policy["artifact_flows"][0]
     assert "studio-export-qualification" in flow["producer_jobs"]
@@ -227,7 +227,7 @@ def test_inventory_reconstructs_jobs_and_resolves_every_owner() -> None:
     assert inventory.workflow_path_for_job("required-gate").name == "ci.yml"
     assert paths[0].name == "ci.yml"
     assert paths[-1].name == "pages.yml"
-    assert len(inventory.reusable_workflow_paths()) == 8
+    assert len(inventory.reusable_workflow_paths()) == 9
     with pytest.raises(KeyError):
         inventory.workflow_path_for_job("unknown-job")
 

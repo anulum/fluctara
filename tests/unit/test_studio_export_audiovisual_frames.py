@@ -146,3 +146,23 @@ def test_invalid_prefix_cannot_add_or_omit_the_declared_frame_count(count: int) 
     frames = StudioVideoFrames(StudioVideoSettings(width=640, height=360), 4410, 44100)
     with pytest.raises(ValueError, match="decoder frame count"):
         DecodedVideoFrames(frames, 640, 360, frame_count=count)
+
+
+@pytest.mark.parametrize("audio_frames", [88200, 44100 * 4])
+def test_repeated_short_and_long_plan_frames_keep_caller_owned_pixel_buffers(
+    audio_frames: int,
+) -> None:
+    """Caller mutation cannot alter original pixels on repeated seeks or later decoder checks."""
+    plan = StudioVideoSettings(width=640, height=360, scenes=[VideoSceneCue(seed=42)])
+    frames = StudioVideoFrames(plan, audio_frames, 44100)
+    original = frames.frame(0)
+    expected = StudioVideoFrames(plan, audio_frames, 44100).frame(0).tobytes()
+    assert original.tobytes() == expected
+    original[:] = 255
+    repeated = frames.frame(0)
+    assert repeated.tobytes() == expected
+    repeated[:] = 0
+    assert frames.frame(0).tobytes() == expected
+    decoder = DecodedVideoFrames(frames, 640, 360, frame_count=1, compare_exact=True)
+    feed(decoder, [expected])
+    assert decoder.finish()[1] == hashlib.sha256(expected).hexdigest()

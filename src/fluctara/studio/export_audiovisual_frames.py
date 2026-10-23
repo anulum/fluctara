@@ -58,6 +58,9 @@ class StudioVideoFrames:
         self._sample_rate = sample_rate_hz
         self.frame_count = self._settings.video_frame_count(audio_frame_count, sample_rate_hz)
         self._fields: dict[str, FieldPair] = {}
+        self._frames: dict[int, RgbFrame] = {}
+        frame_bytes = self._settings.width * self._settings.height * 3
+        self._retain_frames = self.frame_count * frame_bytes <= 64 * 2**20
 
     def frame(self, index: int) -> RgbFrame:
         """Render the same RGB image for an index regardless of previous seeks.
@@ -70,7 +73,14 @@ class StudioVideoFrames:
         Returns
         -------
         numpy.ndarray
-            Height-by-width-by-three uint8 RGB frame from the existing field renderer.
+            Fresh caller-owned height-by-width-by-three uint8 RGB frame.
+
+        Notes
+        -----
+        Short plans whose entire RGB sequence fits 64 MiB retain private frame copies
+        for repeated full decoder comparisons. Longer plans retain no frame cache.
+        Every decoded frame still undergoes the original exact or compressed pixel
+        checks and digital screening; callers cannot mutate retained references.
 
         Raises
         ------
@@ -78,11 +88,17 @@ class StudioVideoFrames:
             The index, figure or field dimensions are unsupported.
         """
         cue, angle = self._settings.scene_position(index, self._audio_frames, self._sample_rate)
+        retained = self._frames.get(index)
+        if retained is not None:
+            return retained.copy()
         if cue.figure not in self._fields:
             self._fields[cue.figure] = visual_field(
                 cue.figure, self._settings.width, self._settings.height
             )
-        return render_programme_frame(self._fields[cue.figure], cue.figure, angle)
+        rendered = render_programme_frame(self._fields[cue.figure], cue.figure, angle)
+        if self._retain_frames:
+            self._frames[index] = rendered.copy()
+        return rendered
 
     def chunks(self, checkpoint: Callable[[], None]) -> Iterator[bytes]:
         """Yield actual RGB frames in plan order while honouring the worker's cancellation.

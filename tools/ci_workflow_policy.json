@@ -55,6 +55,13 @@
       "jobs": ["python-with-rust"]
     },
     {
+      "id": "experience-bundles",
+      "taxonomy_category": 10,
+      "workflow": ".github/workflows/ci-experience-bundles.yml",
+      "caller_needs": [],
+      "jobs": ["experience-bundles"]
+    },
+    {
       "id": "security",
       "taxonomy_category": 8,
       "workflow": ".github/workflows/ci-security.yml",
@@ -93,6 +100,7 @@
     "workflow-policy",
     "python-lint",
     "mypy",
+    "experience-bundles",
     "security-python",
     "licence",
     "rust-lint",

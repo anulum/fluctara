@@ -27,6 +27,7 @@ from fluctara import __version__
 from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 from fluctara.config import auth_secret as _configured_auth_secret
 from fluctara.config import is_production, load_config
+from fluctara.contracts.experience_bundle import MAX_EXPERIENCE_BYTES
 from fluctara.middleware.auth import AuthMiddleware
 from fluctara.middleware.capability_policy import CapabilityPolicyMiddleware
 from fluctara.middleware.frontend_compat import FrontendCompatMiddleware
@@ -287,7 +288,11 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.add_middleware(CapabilityPolicyMiddleware)
     app.add_middleware(FrontendCompatMiddleware)  # Rewrite before capability lookup.
     app.add_middleware(SecurityHeadersMiddleware, enable_hsts=True)
-    app.add_middleware(InputValidatorMiddleware, max_body_bytes=1_048_576)
+    app.add_middleware(
+        InputValidatorMiddleware,
+        max_body_bytes=1_048_576,
+        streamed_zip_paths={"/api/v1/studio/experience-bundles/import": MAX_EXPERIENCE_BYTES},
+    )
     # QuotaManager must sit INSIDE AuthMiddleware so it runs *after* auth in the
     # request phase and can read request.state.user_id / .tier. Registered before
     # AuthMiddleware here because add_middleware inserts outermost-last, so an

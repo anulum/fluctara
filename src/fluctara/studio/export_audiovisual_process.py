@@ -14,13 +14,13 @@ import re
 import selectors
 import signal
 import subprocess
-import sys
 import time
 from collections.abc import Callable, Iterable
 from contextlib import suppress
 from pathlib import Path
 
 from fluctara.studio.export_codec import StudioExportRenderError
+from fluctara.studio.export_encoder import bounded_encoder_command
 
 
 def run_audiovisual_media(
@@ -86,20 +86,17 @@ def run_audiovisual_media(
     ):
         raise ValueError("Invalid audiovisual media execution bounds")
     checkpoint()
-    arguments = [
-        timeout_command,
-        "--foreground",
-        "--signal=TERM",
-        "--kill-after=5",
-        str(seconds),
-        sys.executable,
-        "-m",
-        "fluctara.studio.export_encoder",
-        "--max-file-bytes",
-        str(max_file_bytes),
-        "--",
-        *command,
-    ]
+    try:
+        arguments = [
+            timeout_command,
+            "--foreground",
+            "--signal=TERM",
+            "--kill-after=5",
+            str(seconds),
+            *bounded_encoder_command(command, max_file_bytes),
+        ]
+    except OSError:
+        raise StudioExportRenderError("Audiovisual media execution is unavailable") from None
     with (workspace / (name + ".log")).open("xb") as diagnostics:
         try:
             child = subprocess.Popen(
@@ -109,6 +106,7 @@ def run_audiovisual_media(
                 stderr=subprocess.PIPE,
                 pass_fds=guard_descriptors,
                 start_new_session=True,
+                restore_signals=True,
             )
         except OSError as exc:
             raise StudioExportRenderError("Audiovisual media execution is unavailable") from exc
@@ -166,9 +164,15 @@ def run_audiovisual_media(
                     raise StudioExportRenderError("Audiovisual codec or decoder did not complete")
         except BaseException:
             if child.returncode is None:
+                stop_deadline = time.monotonic() + 5
                 with suppress(ProcessLookupError):
-                    os.killpg(child.pid, signal.SIGKILL)
-                child.wait(timeout=5)
+                    child.terminate()
+                try:
+                    child.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    with suppress(ProcessLookupError):
+                        os.killpg(child.pid, signal.SIGKILL)
+                    child.wait(timeout=max(0.001, stop_deadline - time.monotonic()))
             raise
         finally:
             for stream in (child.stdin, child.stdout, child.stderr):

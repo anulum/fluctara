@@ -16,13 +16,27 @@ from collections.abc import Sequence
 from typing import NoReturn
 
 
-def execute_bounded_encoder(command: Sequence[str], max_file_bytes: int) -> NoReturn:
-    """Replace this child with the selected codec after applying a kernel file limit.
+def bounded_encoder_command(command: Sequence[str], max_file_bytes: int) -> list[str]:
+    """Resolve native codec execution under the original per-file kernel ceiling.
 
-    Limits apply to each encoded artifact and diagnostic file before bytes are
-    written. Existing stricter operator hard limits remain. The child retains
-    inherited worker guard descriptors and the surrounding independent deadline.
-    A failed exec/limit never claims complete output or releases account capacity.
+    Parameters
+    ----------
+    command : sequence of str
+        Controller-selected executable and literal arguments; no shell is used.
+    max_file_bytes : int
+        Original positive artifact bound, clamped to any tighter inherited hard limit.
+
+    Returns
+    -------
+    list of str
+        Absolute native prlimit and codec paths with their exact bounded arguments.
+
+    Raises
+    ------
+    ValueError
+        Command or byte bound is unsupported.
+    OSError
+        Actual codec or kernel limiter cannot be resolved; no unbounded fallback exists.
     """
     if not command or type(max_file_bytes) is not int or not 1 <= max_file_bytes <= 2**32 + 65536:
         raise ValueError("Invalid Studio encoder file bound")
@@ -34,10 +48,22 @@ def execute_bounded_encoder(command: Sequence[str], max_file_bytes: int) -> NoRe
     limiter = shutil.which("prlimit")
     if limiter is None:
         raise OSError("Studio encoder kernel limiter is unavailable")
+    return [limiter, f"--fsize={bound}:{bound}", "--", executable, *command[1:]]
+
+
+def execute_bounded_encoder(command: Sequence[str], max_file_bytes: int) -> NoReturn:
+    """Replace this child with the selected codec after applying a kernel file limit.
+
+    Limits apply to each encoded artifact and diagnostic file before bytes are
+    written. Existing stricter operator hard limits remain. The child retains
+    inherited worker guard descriptors and the surrounding independent deadline.
+    A failed exec/limit never claims complete output or releases account capacity.
+    """
+    arguments = bounded_encoder_command(command, max_file_bytes)
     signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
     # Apply the limit in the replacement process. This also keeps launcher
     # teardown/profiling writes outside the codec's artifact-file budget.
-    os.execv(limiter, [limiter, f"--fsize={bound}:{bound}", "--", executable, *command[1:]])
+    os.execv(arguments[0], arguments)
 
 
 def main() -> int:

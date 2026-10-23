@@ -17,8 +17,10 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from starlette.applications import Starlette
+from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
@@ -130,4 +132,54 @@ def test_dispatch_rejects_oversized_real_body() -> None:
         headers={"content-type": "application/json"},
     )
 
+    assert response.status_code == 413
+
+
+async def _count_stream(request: Request) -> JSONResponse:
+    """Observe exact raw transport bytes after the middleware's declared-size decision."""
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+    return JSONResponse({"received": size})
+
+
+@pytest.mark.parametrize("content_type", ["application/zip", "application/zip;name=form.json"])
+def test_explicit_streamed_zip_preserves_actual_bytes_and_its_declared_bound(
+    content_type: str,
+) -> None:
+    """Leave binary scanning to the bounded destination while admitting its larger profile."""
+    app = Starlette(routes=[Route("/import", _count_stream, methods=["POST"])])
+    app.add_middleware(
+        InputValidatorMiddleware, max_body_bytes=10, streamed_zip_paths={"/import": 20}
+    )
+    client = TestClient(app)
+    raw = b"<script />x"
+    assert len(raw) > 10
+    response = client.post("/import", content=raw, headers={"content-type": content_type})
+    assert response.status_code == 200 and response.json() == {"received": len(raw)}
+    response = client.post("/import", content=raw * 2, headers={"content-type": content_type})
+    assert response.status_code == 413
+
+
+@pytest.mark.parametrize(
+    "path,method,content_type",
+    [
+        ("/other", "POST", "application/zip"),
+        ("/import", "PUT", "application/zip"),
+        ("/import", "PATCH", "application/zip"),
+        ("/import", "POST", "application/json"),
+        ("/import/", "POST", "application/zip"),
+    ],
+)
+def test_binary_profile_does_not_raise_other_path_method_or_json_limits(
+    path: str, method: str, content_type: str
+) -> None:
+    """The explicit streaming allowance never widens the existing text or unrelated route policy."""
+    app = Starlette(routes=[Route("/import", _count_stream, methods=["POST", "PUT", "PATCH"])])
+    app.add_middleware(
+        InputValidatorMiddleware, max_body_bytes=10, streamed_zip_paths={"/import": 20}
+    )
+    response = TestClient(app).request(
+        method, path, content=b"x" * 11, headers={"content-type": content_type}
+    )
     assert response.status_code == 413

@@ -118,3 +118,30 @@ RMS and peak use digital full-scale units. Native spectrum is analyser dB, not a
 Pause visuals, Static snapshot and Resume visuals operate independently of audio. A snapshot taken while audio is paused labels its held native window and frozen content frame, with no drawing-lag estimate; elapsed-time geometry can reconstruct the inspected seek position. Reduced motion starts static and a later reduced-motion preference pauses animation without automatically resuming when it turns off. Fullscreen includes the existing transport where available; Exit visual fullscreen or Escape returns to the embedded view. A hidden tab releases observation and stale samples. Slow scheduling decreases visual quality within the selected ceiling, leaving audio untouched. Context loss or drawing failure stops optional rendering; close and reopen visuals to retry while the existing Stop stays available.
 
 Context, read and draw clocks are observations. Available native output timestamps provide a signed host mapping estimate, not exact analyser sample boundaries, physical display latency or emitted-light qualification. No private signal or timing telemetry is persisted or uploaded. Browser-only scenes add no export stem, sale authority or modulation endpoint. Audio export retains its original settings and receipt. Rollback can hide optional visuals without changing audio, listening admission, saved history or downloads.
+
+## Portable experiences
+
+After a completed saved export, choose a private working file or a redacted
+teaching file in the experience controls. Private files retain project text and
+can attach existing source or purchase metadata. Teaching replaces identifying
+project labels and excludes these private companions. Review the choice before
+sharing the downloaded file; downloaded copies cannot be recalled.
+
+Open **Local experience workspace** from Studio, then select the ZIP. Its issuer
+must already be independently trusted; connect once to retain this installation's
+public verification keys. Verification reads the complete file and starts no
+output or server save. Inspect the original settings or timeline, PCM receipt and
+source explanation. Playback uses deliberate native audio/video controls; the
+poster offers the static visual alternative. Only original synthesized media is
+included. Companions are metadata, never paid-file copies or mixed audio inputs.
+Offline opening cannot check later source revocation.
+
+When connected and signed in, **Verify references and save as a new project**
+checks current reference ownership and permission before creating an independent
+Studio project. Keep the original file for its media, receipt and companion
+context. An uncertain save retries the same identity. Closing or changing account
+releases this workspace's media and pending actions. Existing project JSON import
+remains available. These files add no hardware or background execution.
+
+See [the experience bundle API](../api/experience-bundles.md) for file limits,
+issuer trust, retry behavior and read-preserving rollback.

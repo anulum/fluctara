@@ -12,7 +12,7 @@ Rust path: _contains_suspicious → py_contains_suspicious (808µs, Rust regex c
 from __future__ import annotations
 
 import re
-from typing import Any
+from collections.abc import Mapping
 
 try:
     from fluctara_engine import py_contains_suspicious as _rust_suspicious
@@ -24,6 +24,7 @@ except ImportError:
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp
 
 MAX_BODY_BYTES = 1_048_576  # 1 MB
 
@@ -51,12 +52,41 @@ def _contains_suspicious(text: str) -> str | None:
 class InputValidatorMiddleware(BaseHTTPMiddleware):
     """Reject requests with oversized bodies or XSS/injection patterns."""
 
-    def __init__(self, app: Any, *, max_body_bytes: int = MAX_BODY_BYTES) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        max_body_bytes: int = MAX_BODY_BYTES,
+        streamed_zip_paths: Mapping[str, int] | None = None,
+    ) -> None:
+        """Bind text-body limits and exact ZIP routes whose handlers bound streamed bytes."""
         super().__init__(app)
         self._max_body_bytes = max_body_bytes
+        self._streamed_zip_paths = dict(streamed_zip_paths or {})
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        """Bound declared uploads and scan text before handing exact ZIP routes to their owner.
+
+        Parameters
+        ----------
+        request : Request
+            Original HTTP request, including its declared method, path and media type.
+        call_next : RequestResponseEndpoint
+            Existing downstream middleware and route, which owns streamed ZIP limits.
+
+        Returns
+        -------
+        Response
+            Fixed input refusal or the unchanged downstream response.
+        """
         if request.method in ("POST", "PUT", "PATCH"):
+            content_type = request.headers.get("content-type", "")
+            streamed_limit = (
+                self._streamed_zip_paths.get(request.url.path)
+                if request.method == "POST" and content_type.split(";", 1)[0] == "application/zip"
+                else None
+            )
+            declared_limit = self._max_body_bytes if streamed_limit is None else streamed_limit
             content_length = request.headers.get("content-length")
             if content_length:
                 try:
@@ -66,14 +96,13 @@ class InputValidatorMiddleware(BaseHTTPMiddleware):
                         {"detail": "Invalid Content-Length header"},
                         status_code=400,
                     )
-                if declared_length > self._max_body_bytes:
+                if declared_length > declared_limit:
                     return JSONResponse(
                         {"detail": "Request body too large"},
                         status_code=413,
                     )
 
-            content_type = request.headers.get("content-type", "")
-            if "json" in content_type or "form" in content_type:
+            if streamed_limit is None and ("json" in content_type or "form" in content_type):
                 body = await request.body()
                 if len(body) > self._max_body_bytes:
                     return JSONResponse(

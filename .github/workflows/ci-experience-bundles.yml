@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Native portable-file and bounded codec qualification
+name: CI / Experience bundles
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  experience-bundles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12.14"
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
+        with:
+          toolchain: 1.98.1
+      - name: Install the original native runtime and media tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs
+          python -m venv .venv
+          . .venv/bin/activate
+          pip install --require-hashes -r requirements-ci-py3.12.txt
+          pip install -e . --no-deps
+          maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml
+      - name: Provision private persistent test custody
+        run: |
+          umask 077
+          experience_image="$RUNNER_TEMP/experience-bundles.ext4"
+          truncate -s 4G "$experience_image"
+          mkfs.ext4 -q -F -m 0 "$experience_image"
+          sudo mkdir -p /mnt/fluctara-experience-tests
+          sudo mount -o loop,nodev,nosuid "$experience_image" /mnt/fluctara-experience-tests
+          sudo chown "$(id -u):$(id -g)" /mnt/fluctara-experience-tests
+          sudo chmod 0700 /mnt/fluctara-experience-tests
+          mkdir -m 0700 /mnt/fluctara-experience-tests/tmp
+      - name: Enforce complete portable owners and native codec custody
+        env:
+          TMPDIR: /mnt/fluctara-experience-tests/tmp
+          COVERAGE_FILE: .coverage.experience
+        run: |
+          . .venv/bin/activate
+          cat > "$RUNNER_TEMP/experience.coveragerc" <<'CONFIG'
+          [run]
+          branch = True
+          parallel = True
+          relative_files = True
+          patch = subprocess, execv, _exit
+          include =
+              */src/fluctara/contracts/experience_bundle.py
+              */src/fluctara/studio/experience_*.py
+              */src/fluctara/api/v1/experience_bundles.py
+              */src/fluctara/studio/export_encoder.py
+              */src/fluctara/studio/export_audiovisual_process.py
+              */src/fluctara/studio/export_audiovisual_frames.py
+          [report]
+          precision = 2
+          fail_under = 100
+          CONFIG
+          coverage run --rcfile="$RUNNER_TEMP/experience.coveragerc" -m pytest \
+            tests/unit/test_experience_*.py \
+            tests/integration/test_experience_projection.py \
+            tests/integration/test_experience_bundles_api.py \
+            tests/unit/test_input_validator.py \
+            tests/integration/test_studio_export_encoder.py \
+            tests/unit/test_studio_export_audiovisual_process.py \
+            tests/unit/test_studio_export_audiovisual_frames.py \
+            --basetemp=/mnt/fluctara-experience-tests/pytest -q --timeout=90
+          coverage combine --rcfile="$RUNNER_TEMP/experience.coveragerc"
+          coverage report --rcfile="$RUNNER_TEMP/experience.coveragerc" \
+            --include='src/fluctara/contracts/experience_bundle.py,src/fluctara/studio/experience_*.py,src/fluctara/api/v1/experience_bundles.py,src/fluctara/studio/export_encoder.py,src/fluctara/studio/export_audiovisual_process.py,src/fluctara/studio/export_audiovisual_frames.py' \
+            --show-missing --fail-under=100
+      - name: Release only the owned disposable volume
+        if: always()
+        run: |
+          if mountpoint -q /mnt/fluctara-experience-tests; then
+            sudo umount /mnt/fluctara-experience-tests
+          fi

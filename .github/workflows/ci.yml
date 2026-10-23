@@ -37,6 +37,9 @@ jobs:
   compiler-ffi:
     uses: ./.github/workflows/ci-compiler-ffi.yml
 
+  experience-bundles:
+    uses: ./.github/workflows/ci-experience-bundles.yml
+
   security:
     uses: ./.github/workflows/ci-security.yml
 
@@ -52,6 +55,7 @@ jobs:
       - product-validation
       - static-analysis
       - compiler-ffi
+      - experience-bundles
       - security
       - coverage-evidence
     runs-on: ubuntu-latest

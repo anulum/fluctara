@@ -117,10 +117,14 @@ def test_actual_kernel_file_limit_prevents_oversized_media(tmp_path: Path) -> No
     assert (tmp_path / "file-limit.log").stat().st_size <= 4096
 
 
-def test_owner_deadline_reaps_an_unresponsive_supervisor(tmp_path: Path) -> None:
+@pytest.mark.parametrize("ignore_termination", [False, True])
+def test_owner_deadline_reaps_an_unresponsive_supervisor(
+    tmp_path: Path, ignore_termination: bool
+) -> None:
     """A deliberately stalled supervisor cannot outlive the independent owner watchdog."""
     supervisor = tmp_path / "stalled-supervisor"
-    supervisor.write_text(f"#!{sys.executable}\nimport time\ntime.sleep(30)\n")
+    refusal = "signal.signal(signal.SIGTERM,signal.SIG_IGN)\n" if ignore_termination else ""
+    supervisor.write_text(f"#!{sys.executable}\nimport signal,time\n{refusal}time.sleep(30)\n")
     supervisor.chmod(0o700)
     started = time.monotonic()
     with pytest.raises(StudioExportRenderError, match="deadline elapsed"):
@@ -161,6 +165,24 @@ def test_missing_actual_supervisor_refuses_before_codec_execution(tmp_path: Path
             seconds=5,
             max_file_bytes=4096,
             timeout_command=str(tmp_path / "absent-timeout"),
+        )
+
+
+def test_missing_native_kernel_limiter_refuses_before_any_codec(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A genuinely empty executable search path cannot fall back to an unbounded child."""
+    empty = tmp_path / "empty-path"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", str(empty))
+    with pytest.raises(StudioExportRenderError, match="execution is unavailable"):
+        run_audiovisual_media(
+            [sys.executable, "-c", "raise AssertionError('must not run')"],
+            workspace=tmp_path,
+            name="missing-limiter",
+            checkpoint=lambda: None,
+            seconds=5,
+            max_file_bytes=4096,
         )
 
 
