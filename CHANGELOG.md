@@ -23,6 +23,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Raise webpki-root-certs to 1.0.12 in the Rust lock so bundled roots no longer
   trust the distrusted emSign intermediates (RUSTSEC-2026-0383).
 
+### Fixed (2026-11-16 — Purchase checkout redirect)
+
+- Programme pages now authorise the provider checkout origin in `form-action`
+  as well as the API origin. Browsers apply `form-action` to the 303 redirect
+  that follows the purchase form, so before this change "Continue to secure
+  checkout" stayed on the page without an error. The public site gate requires
+  the exact directive, and a new test rejects a page that omits the checkout origin.
+
 ### Fixed (2026-10-04 — Bounded planetary octaves)
 
 - Reject periods whose reciprocal overflows before the octave loops can hang:
