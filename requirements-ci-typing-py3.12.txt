@@ -428,9 +428,9 @@ rpds-py==2026.6.3 \
     # via
     #   -c requirements-ci-py3.12.txt
     #   referencing
-stripe==16.0.1 \
-    --hash=sha256:44f20abd85c5cdac1d019c290b2fa055db2b6f4890f7f3b2daa493eb48c9a0d2 \
-    --hash=sha256:f87d6aaf6d20c9e788c8532d23511eb42be4602e48cf4f425327e96ccb7e4f00
+stripe==17.0.0 \
+    --hash=sha256:5e1bdde6eac0311f6c3dea60457e3e49091789785db9c90d28d75a0398835589 \
+    --hash=sha256:955bd99082dadcaf41b0d2d5075c0da8e6e848df1dccbbfcf7c856d9ac003420
     # via -r requirements-ci-typing-py3.12.in
 types-jsonschema==4.26.0.20261006 \
     --hash=sha256:29301f4e65e3928540cdf5e23ad716e38bb0c0b416a48dada213edd3d70206ec \
