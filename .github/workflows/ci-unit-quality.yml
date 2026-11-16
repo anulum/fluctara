@@ -17,7 +17,10 @@ jobs:
   # Full-suite correctness on the non-coverage interpreters. Python 3.12 is
   # exercised by the sharded coverage job below.
   python:
-    runs-on: ubuntu-latest
+    # ffmpeg jobs stay on the production host's Ubuntu 24.04 (FFmpeg 6.1): FFmpeg 8 on
+    # newer images drops the BT.709 transfer tag, and released videos bind the
+    # renderer sources by digest, so the renderer changes only with a re-release.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -199,7 +202,10 @@ jobs:
   # the suite grows, add shard indices to the matrix and bump the modulus.
 
   coverage:
-    runs-on: ubuntu-latest
+    # ffmpeg jobs stay on the production host's Ubuntu 24.04 (FFmpeg 6.1): FFmpeg 8 on
+    # newer images drops the BT.709 transfer tag, and released videos bind the
+    # renderer sources by digest, so the renderer changes only with a re-release.
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         shard: [0, 1, 2]
