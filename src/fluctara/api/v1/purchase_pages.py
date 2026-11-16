@@ -165,13 +165,19 @@ def consume_access_link(token: TokenPath, merchant_id: MerchantId, access: Acces
     response = RedirectResponse(VAULT_PATH, status_code=303)
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
+    # Lax, not Strict: the buyer arrives from a webmail or mail client, so this
+    # exchange and its 303 belong to a navigation that started on another site.
+    # Browsers withhold a Strict cookie on every request of such a redirect
+    # chain, so the vault would see no session and the one-use link would be
+    # spent for nothing. Lax is still withheld from cross-site POSTs, which is
+    # what protects the download authorization form below.
     response.set_cookie(
         SESSION_COOKIE,
         session.session_token,
         max_age=COOKIE_SECONDS,
         secure=True,
         httponly=True,
-        samesite="strict",
+        samesite="lax",
         path=VAULT_PATH,
     )
     return response
