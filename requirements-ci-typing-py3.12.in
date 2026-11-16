@@ -7,6 +7,6 @@
 # Fluctara — Additional native typing dependencies for the complete source/test tree
 # Constrain overlapping runtime packages to the base CI lock.
 -c requirements-ci-py3.12.txt
-playwright==1.63.0
-stripe==15.6.1
+playwright==1.64.1
+stripe==16.0.1
 types-jsonschema==4.26.0.20261006
