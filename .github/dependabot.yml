@@ -1,10 +1,9 @@
 version: 2
 updates:
-  - package-ecosystem: "pip"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
+  # No pip entry for "/": the root requirement files are hash locks generated
+  # by `uv pip compile` from pyproject.toml, which this updater cannot rewrite
+  # (every weekly run ended in unknown_error). They are refreshed by re-running
+  # each lock's recorded uv command, with pip-audit on every lock in CI.
 
   - package-ecosystem: "cargo"
     directory: "/fluctara-rs"
