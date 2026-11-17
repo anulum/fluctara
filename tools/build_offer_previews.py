@@ -90,7 +90,7 @@ ASSET_DIR = REPO / "operations/media/preview"
 #: Origin the published site loads previews from.
 #:
 #: The site is static and served from GitHub Pages; the media is served from the
-#: Hetzner host that already terminates TLS for the application. That makes every
+#: application host (netcup since 2026-11-16) that already terminates TLS for it. That makes every
 #: preview a cross-origin load, which needs three things together or it fails
 #: quietly: ``media-src`` on the page's CSP, ``Access-Control-Allow-Origin`` on
 #: the media host, and ``crossorigin`` on the audio element — the last because

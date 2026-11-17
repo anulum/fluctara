@@ -16,12 +16,14 @@
 # The media lives OUTSIDE the frontend release directory on purpose. deploy.sh
 # ships app.fluctara.com as timestamped releases with retention, so media placed
 # inside one would be re-uploaded on every deploy and eventually swept by
-# retention. It is served from its own location instead, which nginx maps under
-# /media/ and which no application release touches.
+# retention. It is served from its own location instead, which the web server
+# maps under /media/ and which no application release touches.
 set -euo pipefail
 
-HOST="${FLUCTARA_MEDIA_HOST:-root@46.62.242.10}"
-SSH_KEY="${FLUCTARA_SSH_KEY:-$HOME/.ssh/id_ed25519_hetzner}"
+# Production host since 2026-11-16: the netcup VPS, where Caddy maps /media/
+# under app.fluctara.com to /opt/fluctara-media.
+HOST="${FLUCTARA_MEDIA_HOST:-root@62.83.128.131}"
+SSH_KEY="${FLUCTARA_SSH_KEY:-$HOME/.ssh/anulum_netcup_vps1000_ed25519}"
 TARGET="${FLUCTARA_MEDIA_DIR:-/opt/fluctara-media/preview}"
 ORIGIN="${FLUCTARA_MEDIA_ORIGIN:-https://app.fluctara.com}"
 
