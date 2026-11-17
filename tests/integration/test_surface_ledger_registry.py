@@ -157,12 +157,13 @@ def test_geometry_workbench_consumes_complete_independent_native_operations(
 
 
 def test_studio_export_workspace_consumes_every_native_export_operation(surface: _Surface) -> None:
-    """Bind the maintained export client to all six real mounted export operations."""
+    """Bind the maintained export client to all seven real mounted export operations."""
     prefix = "/api/v1/studio/exports"
     expected = frozenset(
         (
             RouteOperation("POST", prefix),
             RouteOperation("GET", prefix),
+            RouteOperation("GET", f"{prefix}/capabilities"),
             RouteOperation("GET", f"{prefix}/{{operation_id}}"),
             RouteOperation("POST", f"{prefix}/{{operation_id}}/cancel"),
             RouteOperation("POST", f"{prefix}/{{operation_id}}/download-access"),

@@ -1925,6 +1925,41 @@
     },
     {
       "method": "ANY",
+      "path": "/api/v1/studio/experience-bundles/capabilities{}",
+      "sources": [
+        "src/lib/experience-bundle-client.ts"
+      ]
+    },
+    {
+      "method": "ANY",
+      "path": "/api/v1/studio/experience-bundles/export{}",
+      "sources": [
+        "src/lib/experience-bundle-client.ts"
+      ]
+    },
+    {
+      "method": "ANY",
+      "path": "/api/v1/studio/experience-bundles/import{}",
+      "sources": [
+        "src/lib/experience-bundle-client.ts"
+      ]
+    },
+    {
+      "method": "ANY",
+      "path": "/api/v1/studio/experience-bundles/references{}",
+      "sources": [
+        "src/lib/experience-bundle-client.ts"
+      ]
+    },
+    {
+      "method": "ANY",
+      "path": "/api/v1/studio/exports/{}/download-access{}",
+      "sources": [
+        "src/lib/experience-bundle-client.ts"
+      ]
+    },
+    {
+      "method": "ANY",
       "path": "/api/v1/studio/exports{}",
       "sources": [
         "src/lib/studio-export-client.ts"
