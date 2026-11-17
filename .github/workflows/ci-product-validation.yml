@@ -42,7 +42,7 @@ jobs:
           sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs
           umask 077
           image="$RUNNER_TEMP/fluctara-studio-exports.ext4"
-          truncate -s 1536M "$image"
+          truncate -s 3072M "$image"
           mkfs.ext4 -q -F -m 0 "$image"
           sudo mkdir -p /mnt/fluctara-studio-exports
           sudo mount -o loop,nodev,nosuid "$image" /mnt/fluctara-studio-exports
