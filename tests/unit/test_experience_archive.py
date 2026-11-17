@@ -390,7 +390,8 @@ def test_writer_refuses_metadata_replacement_and_whole_zip_overhead_before_media
             case.identity,
             issued_at=datetime(2026, 10, 22, tzinfo=UTC),
         )
-    from fluctara.contracts.experience_bundle import MAX_EXPERIENCE_BYTES, METADATA_FILES
+    from fluctara.contracts.experience_bundle import METADATA_FILES
+    from fluctara.size_limits import MAX_EXPERIENCE_BYTES
 
     with ZipFile(BytesIO(case.raw)) as archive:
         payload = MAX_EXPERIENCE_BYTES - sum(

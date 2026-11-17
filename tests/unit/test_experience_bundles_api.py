@@ -29,7 +29,6 @@ from fastapi.testclient import TestClient
 from fluctara.api.v1.experience_bundles import router as bundles_router
 from fluctara.api.v1.studio_projects import router as projects_router
 from fluctara.contracts.experience_bundle import (
-    MAX_EXPERIENCE_BYTES,
     ExperiencePurchaseReference,
     ExperienceRights,
 )
@@ -37,6 +36,7 @@ from fluctara.contracts.purchase_access import PurchaseAsset
 from fluctara.middleware.auth import AuthMiddleware
 from fluctara.middleware.input_validator import InputValidatorMiddleware
 from fluctara.platform.auth import get_auth_secret
+from fluctara.size_limits import MAX_EXPERIENCE_BYTES
 from fluctara.studio.experience_archive import build_experience_archive, read_experience_archive
 from fluctara.studio.export_download import studio_download_access
 from fluctara.studio.export_lifecycle import open_studio_export_stores, stop_studio_exports
