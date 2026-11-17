@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from fluctara.advancedai.suite import NumericHintRefusal
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 
@@ -121,6 +120,8 @@ def recommend(
 ) -> Any:
     from dataclasses import asdict
 
+    from fluctara.advancedai.suite import NumericHintRefusal
+
     try:
         result = _get_inmem().get_recommendation(user_id, req.biometrics, req.goals)
     except NumericHintRefusal as exc:
@@ -134,6 +135,8 @@ def generate_protocol(
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
     from dataclasses import asdict
+
+    from fluctara.advancedai.suite import NumericHintRefusal
 
     try:
         result = _get_inmem().generate_protocol(
