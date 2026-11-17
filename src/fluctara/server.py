@@ -27,7 +27,6 @@ from fluctara import __version__
 from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 from fluctara.config import auth_secret as _configured_auth_secret
 from fluctara.config import is_production, load_config
-from fluctara.contracts.experience_bundle import MAX_EXPERIENCE_BYTES
 from fluctara.middleware.auth import AuthMiddleware
 from fluctara.middleware.capability_policy import CapabilityPolicyMiddleware
 from fluctara.middleware.frontend_compat import FrontendCompatMiddleware
@@ -38,6 +37,7 @@ from fluctara.middleware.rate_limiter import RateLimiterMiddleware
 from fluctara.middleware.security_headers import SecurityHeadersMiddleware
 from fluctara.platform.auth import get_auth_secret
 from fluctara.platform.route_warmup import materialise_included_routers
+from fluctara.size_limits import MAX_EXPERIENCE_BYTES
 
 _STATIC_DIR = Path(__file__).parent / "static"
 

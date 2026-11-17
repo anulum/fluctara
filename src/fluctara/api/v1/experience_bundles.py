@@ -31,7 +31,6 @@ from fluctara.api.v1.audio_accounting import audio_owner
 from fluctara.api.v1.audio_resources import private_response
 from fluctara.billing.resource_ledger import ResourceConflict
 from fluctara.contracts.experience_bundle import (
-    MAX_EXPERIENCE_BYTES,
     ExperienceCapabilities,
     ExperienceReferencePage,
     ExportExperienceBundle,
@@ -39,6 +38,7 @@ from fluctara.contracts.experience_bundle import (
 from fluctara.contracts.studio_project import RequestKey
 from fluctara.db.deps import get_db
 from fluctara.db.field_seal import PHISealError
+from fluctara.size_limits import MAX_EXPERIENCE_BYTES
 from fluctara.studio.experience_bundle import (
     ExperienceDeadlineExceeded,
     ExperienceDownloadDenied,

@@ -22,7 +22,6 @@ from pydantic import TypeAdapter
 
 from fluctara.audio.zip_stream import ArchiveEntry, StoredZipStream
 from fluctara.contracts.experience_bundle import (
-    MAX_EXPERIENCE_BYTES,
     MAX_EXPERIENCE_METADATA_BYTES,
     METADATA_FILES,
     BundleFilename,
@@ -34,6 +33,7 @@ from fluctara.contracts.experience_bundle import (
 )
 from fluctara.contracts.programme_passport import canonical_programme_build_json
 from fluctara.contracts.studio_project import PortableStudioDocument
+from fluctara.size_limits import MAX_EXPERIENCE_BYTES
 from fluctara.studio.experience_content import experience_explanation, verify_experience_content
 from fluctara.studio.experience_identity import ExperienceIdentity
 

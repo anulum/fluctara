@@ -45,8 +45,8 @@ from fluctara.contracts.studio_export import (
 )
 from fluctara.contracts.studio_project import CreateStudioProject, Digest
 from fluctara.contracts.workspace_reference import Identifier, WorkspaceReference
+from fluctara.size_limits import MAX_EXPERIENCE_BYTES
 
-MAX_EXPERIENCE_BYTES = 258 * 2**20
 MAX_EXPERIENCE_METADATA_BYTES = 256 * 2**10
 MAX_EXPERIENCE_MANIFEST_BYTES = 65_536
 _TIMESTAMP = re.compile(
