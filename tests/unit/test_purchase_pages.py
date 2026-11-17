@@ -107,7 +107,10 @@ def test_access_link_becomes_scoped_secure_cookie() -> None:
     assert response.headers["referrer-policy"] == "no-referrer"
     cookie = response.headers["set-cookie"]
     assert purchase_pages.SESSION_COOKIE in cookie
-    assert "HttpOnly" in cookie and "Secure" in cookie and "SameSite=strict" in cookie
+    assert "HttpOnly" in cookie and "Secure" in cookie
+    # Lax: the exchange is reached from a mail client, a cross-site navigation in
+    # which browsers withhold Strict cookies from the redirect to the vault.
+    assert "SameSite=lax" in cookie and "SameSite=strict" not in cookie
     assert f"Path={purchase_pages.VAULT_PATH}" in cookie
     assert TOKEN not in cookie
     assert access.calls == [("exchange", "fluctara", TOKEN)]

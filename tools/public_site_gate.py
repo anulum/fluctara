@@ -533,8 +533,15 @@ def validate_catalogue_page(
     page_csp_directives = {
         directive.strip() for directive in parser.csp.split(";") if directive.strip()
     }
-    if purchase_count and "form-action 'self' https://api.fluctara.com" not in page_csp_directives:
-        errors.append(f"{relative}: CSP must authorise the exact public API form origin")
+    if (
+        purchase_count
+        and "form-action 'self' https://api.fluctara.com https://polar.sh"
+        not in page_csp_directives
+    ):
+        errors.append(
+            f"{relative}: CSP must authorise the exact public API form origin "
+            "and the provider checkout origin it redirects to"
+        )
     if is_programme_detail:
         if itemtypes["https://schema.org/Product"] != 1:
             errors.append(f"{relative}: expected one Product")

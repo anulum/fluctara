@@ -131,7 +131,10 @@ Activation sequence
    ``https://api.fluctara.com/api/v1/public-purchases/confirmation``. Earlier
    defaults pointed both at website pages that were never built. The bearer
    is immediately exchanged for a 30-minute ``HttpOnly``, ``Secure``,
-   ``SameSite=Strict`` vault cookie and removed from the browser URL. Ensure both
+   ``SameSite=Lax`` vault cookie and removed from the browser URL. Lax rather
+   than Strict, because the link is opened from a mail client: browsers
+   withhold a Strict cookie from the redirect that follows a cross-site
+   navigation, so the vault would find no session. Ensure both
    nginx and application access logs redact or suppress the bearer path.
 9. Publish only under separate deployment authority. Verify the exact deployed
    revision and complete one approved end-to-end delivery check.

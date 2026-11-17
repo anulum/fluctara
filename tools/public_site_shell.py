@@ -35,9 +35,12 @@ SOCIAL_IMAGE = f"{BASE_URL}/assets/screenshot.png"
 SOCIAL_IMAGE_ALT = "Fluctara app-first session surface with a cyan sinusoidal signal"
 
 # `form-action 'self'` is the site-wide rule. Only the catalogue pages carry a
-# purchase form that posts to the API host, so only they widen it, and they
-# widen it by exactly one origin.
-CATALOGUE_FORM_ACTION = " https://api.fluctara.com"
+# purchase form that posts to the API host, so only they widen it: by the API
+# origin the form posts to, and by the provider checkout origin the API answers
+# with a 303 to. Browsers enforce `form-action` on every redirect of a form
+# submission, so without the checkout origin the buyer's click on "Continue to
+# secure checkout" silently stays on the page (seen in Chrome, 2026-11-16).
+CATALOGUE_FORM_ACTION = " https://api.fluctara.com https://polar.sh"
 
 #: Route -> visible label for the pages the primary navigation exposes. The
 #: remaining public routes are reachable from the footer map; a navigation that

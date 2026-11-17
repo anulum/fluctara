@@ -113,7 +113,8 @@ def test_committed_runtime_sbom_is_current_and_complete() -> None:
     report = validate_runtime_sbom()
     assert report.ok
     assert report.errors == ()
-    assert report.packages == 78
+    # 80 since the OpenTelemetry 1.45.2 exporters pulled in requests and charset-normalizer.
+    assert report.packages == 80
     assert report.direct_dependencies == 32
 
 

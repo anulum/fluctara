@@ -14,6 +14,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security (2026-11-16 — Dependency advisories)
+
+- Raise certifi to 2026.10.23, pyasn1 to 0.6.5, setuptools to 84.2.1 and the
+  OpenTelemetry API, SDK and exporters to 1.45.2 / 0.66b2 in every affected
+  hash-locked Python requirement file; the 1.45.2 exporters add requests and
+  charset-normalizer to the runtime set, and the runtime SBOM records 80 packages.
+- Raise webpki-root-certs to 1.0.12 in the Rust lock so bundled roots no longer
+  trust the distrusted emSign intermediates (RUSTSEC-2026-0383).
+
+### Fixed (2026-11-16 — Purchase checkout redirect)
+
+- Programme pages now authorise the provider checkout origin in `form-action`
+  as well as the API origin. Browsers apply `form-action` to the 303 redirect
+  that follows the purchase form, so before this change "Continue to secure
+  checkout" stayed on the page without an error. The public site gate requires
+  the exact directive, and a new test rejects a page that omits the checkout origin.
+
 ### Fixed (2026-10-04 — Bounded planetary octaves)
 
 - Reject periods whose reciprocal overflows before the octave loops can hang:

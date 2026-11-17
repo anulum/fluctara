@@ -149,7 +149,7 @@ def test_approved_direct_download_renders_without_app_gate() -> None:
     assert "1 verified formats" in html
     assert "b" * 64 in html
     assert publication["programmes"][0]["price"]["purchase_endpoint"] in html
-    assert "form-action 'self' https://api.fluctara.com" in html
+    assert "form-action 'self' https://api.fluctara.com https://polar.sh" in html
     assert 'method="post"' in html
     assert "Alpha Focus One" in landing
     assert "CHF 19.00" in landing
@@ -976,7 +976,7 @@ def test_public_site_gate_rejects_purchase_csp_without_api_origin(tmp_path: Path
     programme = site / "programmes/alpha-focus/index.html"
     programme.write_text(
         programme.read_text(encoding="utf-8").replace(
-            "form-action 'self' https://api.fluctara.com",
+            "form-action 'self' https://api.fluctara.com https://polar.sh",
             "form-action 'self'",
         ),
         encoding="utf-8",
@@ -985,6 +985,28 @@ def test_public_site_gate_rejects_purchase_csp_without_api_origin(tmp_path: Path
     errors = validate_public_site(site)
 
     assert any("CSP must authorise the exact public API form origin" in error for error in errors)
+
+
+def test_public_site_gate_rejects_purchase_csp_without_checkout_origin(tmp_path: Path) -> None:
+    # The API answers the purchase form with a 303 to the provider checkout, and
+    # browsers apply `form-action` to that redirect too. A page that authorises
+    # only the API origin looks right and silently never reaches checkout.
+    publication, projection = approved_publication()
+    site = tmp_path / "site"
+    shutil.copytree(SITE, site)
+    build(validate_inputs(publication, projection, AT), site)
+    programme = site / "programmes/alpha-focus/index.html"
+    programme.write_text(
+        programme.read_text(encoding="utf-8").replace(
+            "form-action 'self' https://api.fluctara.com https://polar.sh",
+            "form-action 'self' https://api.fluctara.com",
+        ),
+        encoding="utf-8",
+    )
+
+    errors = validate_public_site(site)
+
+    assert any("provider checkout origin" in error for error in errors)
 
 
 # --- build offers: what the page may say a session can be built from ---------
