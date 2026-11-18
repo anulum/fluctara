@@ -78,8 +78,8 @@ class EntrainmentWithoutRustRuntimeTests(unittest.TestCase):
             ws.send_json({"action": "start", "protocol_id": "instant_calm"})
             response = ws.receive_json()
 
-        self.assertEqual(response["type"], "error")
-        self.assertIn("requires the Rust engine", response["msg"])
+        # The build instructions stay in the server log; the caller reads the REST sentence.
+        self.assertEqual(response, {"type": "error", "msg": "Rust engine not available"})
 
 
 if __name__ == "__main__":
