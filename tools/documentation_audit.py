@@ -55,6 +55,9 @@ CEILING_PATH: Final = ROOT / "tools" / "documentation-ceiling.json"
 #: Python directories audited, each its own bucket.
 PYTHON_BUCKETS: Final = ("src", "tools", "tests", "benchmarks")
 
+#: Ceiling-file keys `--update` rewrites; every other key is carried over unchanged.
+_OWNED_CEILING_KEYS: Final = frozenset({"note", "measured_with", "buckets"})
+
 #: Ruff rules that mean "this public thing has no documentation at all".
 #:
 #: The `D1` group only. Style rules about blank lines and imperative mood are a
@@ -305,7 +308,16 @@ def write_ceiling(measurements: list[Measurement], ceiling: dict[str, dict[str, 
         If a language was not measured or any bucket measured above its ceiling.
         A ratchet that could be reset
         by the flag that reads it would not be a ratchet.
+
+    Notes
+    -----
+    The command owns only `note`, `measured_with` and `buckets`. Every other key
+    already in the file is carried over unchanged, among them `bucket_measured_with`,
+    the hand-recorded evidence of how individual buckets were first measured;
+    lowering a ceiling must not erase how its earlier value was established.
     """
+    previous = json.loads(CEILING_PATH.read_text()) if CEILING_PATH.is_file() else {}
+    document = {key: value for key, value in previous.items() if key not in _OWNED_CEILING_KEYS}
     updated = {language: dict(counts) for language, counts in ceiling.items()}
     for measurement in measurements:
         if not measurement.available:
@@ -319,23 +331,19 @@ def write_ceiling(measurements: list[Measurement], ceiling: dict[str, dict[str, 
                     f"above its ceiling of {recorded}"
                 )
             bucket_ceiling[name] = count
-    CEILING_PATH.write_text(
-        json.dumps(
-            {
-                "note": (
-                    "Measured counts of undocumented public items. Lowered by "
-                    "`fluctara-doc-audit --update`; raising one is a deliberate edit."
-                ),
-                "measured_with": provenance(),
-                "buckets": {
-                    language: dict(sorted(counts.items())) for language, counts in updated.items()
-                },
+    document.update(
+        {
+            "note": (
+                "Measured counts of undocumented public items. Lowered by "
+                "`fluctara-doc-audit --update`; raising one is a deliberate edit."
+            ),
+            "measured_with": provenance(),
+            "buckets": {
+                language: dict(sorted(counts.items())) for language, counts in updated.items()
             },
-            indent=2,
-            sort_keys=True,
-        )
-        + "\n"
+        }
     )
+    CEILING_PATH.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n")
 
 
 def report(measurements: list[Measurement], ceiling: dict[str, dict[str, int]]) -> int:

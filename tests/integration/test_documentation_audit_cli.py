@@ -61,6 +61,48 @@ def test_bad_native_configuration_cannot_lower_the_ceiling(checkout: Path) -> No
     assert ceiling.read_text() == before
 
 
+def test_update_keeps_recorded_bucket_provenance(checkout: Path) -> None:
+    """Lowering a ceiling keeps every key the command does not own, byte for byte."""
+    ceiling = checkout / "tools/documentation-ceiling.json"
+    evidence = {
+        "rust/fluctara-core": {
+            "baseline_missing_docs": 92,
+            "negative_control": "actual crate rejects a newly appended undocumented constant",
+            "source_revision": "6bc26628c38b73f91ea5cf0c601489de2551ddea",
+        }
+    }
+    ceiling.write_text(
+        json.dumps(
+            {
+                "bucket_measured_with": evidence,
+                "buckets": {"python": {"src": 100, "tools": 100}, "rust": {"fluctara-core": 0}},
+                "measured_with": {"source_revision": "earlier"},
+                "note": "earlier note",
+            }
+        )
+    )
+    result = invoke(checkout, "--languages", "python", "--update")
+    assert result.returncode == 0, result.stdout + result.stderr
+    recorded = json.loads(ceiling.read_text())
+    assert recorded["bucket_measured_with"] == evidence
+    assert recorded["buckets"]["rust"] == {"fluctara-core": 0}
+    assert recorded["buckets"]["python"]["src"] < 100
+    assert recorded["buckets"]["python"]["tools"] < 100
+    assert recorded["measured_with"]["source_revision"] != "earlier"
+    assert recorded["note"].startswith("Measured counts of undocumented public items.")
+
+
+def test_first_update_records_a_ceiling_file(checkout: Path) -> None:
+    """Without a ceiling file the update writes one holding only what it owns."""
+    ceiling = checkout / "tools/documentation-ceiling.json"
+    assert not ceiling.exists()
+    result = invoke(checkout, "--languages", "python", "--update")
+    assert result.returncode == 0, result.stdout + result.stderr
+    recorded = json.loads(ceiling.read_text())
+    assert set(recorded) == {"buckets", "measured_with", "note"}
+    assert set(recorded["buckets"]["python"]) == {"src", "tools"}
+
+
 def test_empty_language_selection_is_not_a_success(checkout: Path) -> None:
     """An audit of nothing is rejected at the command boundary."""
     result = invoke(checkout, "--languages", "")

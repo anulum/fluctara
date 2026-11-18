@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Lowering documentation ceilings keeps their measurement evidence)
+
+- `fluctara-doc-audit --update` rewrote `tools/documentation-ceiling.json` from the three keys it owns and dropped
+  `bucket_measured_with`, the recorded evidence of how seven Rust crates were first measured (revisions, source
+  manifests, negative controls). Every key the command does not own is now carried over unchanged; integration
+  tests pin the preserved evidence and the first-update case.
+
 ### Changed (2026-11-18 — Security policy and repository metadata match the product)
 
 - `SECURITY.md` named version 0.1.x, a GitHub advisory route that is unavailable while the repository is private, and
