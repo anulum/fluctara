@@ -14,6 +14,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — JSON request bodies refuse unpaired UTF-16 surrogates at the HTTP boundary)
+
+- `json.loads` decodes unpaired UTF-16 surrogate escapes (`\ud800`–`\udfff`) and WTF-8 or UTF-16/UTF-32 surrogate
+  sequences into Python strings that strict UTF-8 cannot encode, and Pydantic v2 skips UTF-8 conversion on
+  unconstrained `str`, `str | None`, container and `dict[str, Any]` fields — so `POST /api/v1/auth/login` and similar
+  JSON routes crashed with a `500` on their first SQLite or UTF-8 write. `JsonUnicodeBoundaryMiddleware` now sits at
+  the innermost HTTP boundary (inside authentication, rate limiting, security headers and capability checks), caps
+  inspected JSON bodies at `MAX_BODY_BYTES` (1 MiB, including `DELETE`), skips JSON parsing via a linear substring scan
+  of the in-memory request bytes when no surrogate escape or WTF-8 surrogate lead byte is present, refuses any lone
+  surrogate in values, arrays or object keys (including shadowed duplicate keys) with a `422` `string_unicode` error
+  whose echoed input is sanitised with `U+FFFD` (`json_safe` remains in the 422 handler as defence in depth), and
+  hands `receive()` back to the underlying ASGI stream after replaying clean bytes once so streaming responses still
+  observe `http.disconnect`. Routes that read raw request bytes directly (signed webhooks, form posts and streamed ZIP
+  imports) are excluded via `RAW_BODY_ROUTES` and pinned by AST and router tests.
+
 ### Fixed (2026-11-18 — Adaptive session routes no longer read any KeyError as a missing session)
 
 - The adaptive entrainment routes turned every `KeyError` into 404 "Adaptive session not found.", so a programming
