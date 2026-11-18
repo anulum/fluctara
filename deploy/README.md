@@ -51,8 +51,18 @@ FLUCTARA_RELEASE_SHA=<full 40-character commit ID> deploy/release.sh
 2. streams `git archive` of that commit to `/opt/fluctara/releases/<sha>` on the
    host and proves the staged tree byte for byte against a SHA-256 manifest made
    locally from the same Git object;
-3. streams that commit's own `deploy/update.sh` to the host and runs it, so an
-   edited working copy can never reach production.
+3. runs the staged `deploy/update.sh` — proven equal to the commit's, so an edited
+   working copy can never reach production — as a transient host unit
+   `fluctara-release-<sha12>-<UTC stamp>` (`systemd-run`, `RemainAfterExit=yes`);
+4. polls the unit with short SSH calls (every `FLUCTARA_APPLY_POLL_SECONDS`, 5 by
+   default; a failed poll is retried), prints its journal when it ends, stops it,
+   and fails unless it exited with status 0.
+
+The apply lives on the host, not in the client: if the client disconnects or is
+stopped, the release still runs to completion, and `journalctl -u <unit> -f`
+follows it. After `FLUCTARA_APPLY_TIMEOUT_SECONDS` (3600 by default) the client
+stops waiting, names the unit and exits non-zero while the unit keeps running.
+Keep the client in the foreground anyway: staging (about 36 MB) does depend on it.
 
 `deploy/update.sh` then, as root on the host:
 

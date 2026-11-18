@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-18 — A backend release runs to completion without its client)
+
+- `deploy/release.sh` streamed `deploy/update.sh` over SSH, so the apply lived only as long as the client session; a
+  client stopped mid-run could leave a release half applied. The staged, manifest-proven `deploy/update.sh` now runs
+  on the host as a transient unit `fluctara-release-<sha12>-<UTC stamp>`; the client polls it with short SSH calls
+  (a failed poll is retried), prints its journal, stops it and fails unless it exited 0. Past
+  `FLUCTARA_APPLY_TIMEOUT_SECONDS` the client exits non-zero and names the unit, which keeps running.
+- Release tests model the host unit (background run, state, status, journal) and cover a failing updater, a client
+  that stops waiting before the unit ends, and a failed status poll; `deploy/README.md` and
+  `docs/trust/provenance.md` describe the host-side apply.
+
 ### Fixed (2026-11-18 — JSON request bodies refuse unpaired UTF-16 surrogates at the HTTP boundary)
 
 - `json.loads` decodes unpaired UTF-16 surrogate escapes (`\ud800`–`\udfff`) and WTF-8 or UTF-16/UTF-32 surrogate

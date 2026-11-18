@@ -14,7 +14,8 @@
   `origin/main`; its exact tree is streamed with `git archive` over key-only
   SSH into a staging directory and proved byte for byte against a SHA-256
   manifest made locally from the same Git object; then that commit's own
-  `deploy/update.sh` backs up all eight databases, syncs the tree into the
+  staged `deploy/update.sh` runs as a transient host unit (independent of the
+  client session) and backs up all eight databases, syncs the tree into the
   install owned by the unprivileged service user (runtime-only paths kept),
   rebuilds the Rust extension when Rust sources changed, rehearses and runs
   Alembic only when migrations changed, dry-imports the app, records

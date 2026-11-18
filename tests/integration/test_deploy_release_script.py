@@ -11,6 +11,9 @@ An operator clone of a disposable origin runs the real ``release.sh``. A stub
 ``ssh`` executes the remote commands locally against a disposable host layout,
 so staging, the manifest proof and the hand-over to the release commit's own
 ``update.sh`` (itself real) run end to end without network, root or a service.
+Stub ``systemd-run``, ``systemctl show`` and ``journalctl`` model the transient
+host unit: the staged updater runs in the background, detached from the client,
+and its state, exit status and log are files the client polls and reads.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -62,6 +66,8 @@ class ReleaseHarness:
         subprocess.run(["tar", "-x", "-C", str(self.app_dir)], input=archive.stdout, check=True)
         (self.app_dir / "DEPLOYED_SHA").write_text(self.origin_head() + "\n")
         self._seed_venv()
+        self.units = tmp_path / "units"
+        self.units.mkdir()
         self.stub_bin = tmp_path / "bin"
         self.stub_bin.mkdir()
         self._seed_system_stubs()
@@ -111,17 +117,58 @@ class ReleaseHarness:
             'while [[ "$1" == -* ]]; do shift 2; done\n'
             '[[ "$1" == root@fixture ]] || exit 64\n'
             f'echo "ssh $2" >> "{self.call_log}"\n'
+            'if [[ "${FLUCTARA_TEST_FLAKY_POLL:-0}" == 1 && "$2" == *"SubState"* ]]; then\n'
+            f'  if [[ ! -e "{self.units}/.flaked" ]]; then\n'
+            f'    touch "{self.units}/.flaked"; exit 255\n'
+            "  fi\n"
+            "fi\n"
             'bash -c "$2"; rc=$?\n'
             'if [[ "${FLUCTARA_TEST_TAMPER:-0}" == 1 && "$2" == *"tar -x"* ]]; then\n'
             '  echo altered >> "$(ls -d "${FLUCTARA_RELEASE_STAGE_ROOT}"/*/ | head -1)README.md"\n'
             "fi\n"
             "exit $rc\n",
         )
+        # systemd-run --unit=<u> [--opt] [-p K=V]... <command>: run the command in the
+        # background like a transient unit; Environment= properties except HOME are
+        # exported (the host HOME is not the test's). State, status and log are files.
+        _write_stub(
+            self.stub_bin / "systemd-run",
+            'unit=""\n'
+            'while [[ $# -gt 0 && "$1" == -* ]]; do\n'
+            '  case "$1" in\n'
+            '    --unit=*) unit="${1#--unit=}"; shift ;;\n'
+            '    -p) kv="${2#Environment=}"\n'
+            '        if [[ "$2" == Environment=* && "${kv%%=*}" != HOME ]]; then export "$kv"; fi\n'
+            "        shift 2 ;;\n"
+            "    *) shift ;;\n"
+            "  esac\n"
+            "done\n"
+            f'echo "systemd-run $unit $*" >> "{self.call_log}"\n'
+            f'u="{self.units}/$unit"\n'
+            'echo running > "$u.state"\n'
+            '( "$@" > "$u.log" 2>&1; rc=$?; echo "$rc" > "$u.status"\n'
+            '  if [[ $rc -eq 0 ]]; then echo exited; else echo failed; fi > "$u.state"\n'
+            ") > /dev/null 2>&1 < /dev/null &\n",
+        )
+        _write_stub(
+            self.stub_bin / "journalctl",
+            f'echo "journalctl $*" >> "{self.call_log}"\ncat "{self.units}/$2.log"\n',
+        )
         _write_stub(
             self.stub_bin / "runuser",
             'while [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n',
         )
-        _write_stub(self.stub_bin / "systemctl", f'echo "systemctl $*" >> "{self.call_log}"\n')
+        _write_stub(
+            self.stub_bin / "systemctl",
+            f'echo "systemctl $*" >> "{self.call_log}"\n'
+            'if [[ "$1" == show ]]; then\n'
+            '  unit="${!#}"\n'
+            '  case "$3" in\n'
+            f'    SubState) cat "{self.units}/$unit.state" 2>/dev/null || echo dead ;;\n'
+            f'    ExecMainStatus) cat "{self.units}/$unit.status" 2>/dev/null || echo 0 ;;\n'
+            "  esac\n"
+            "fi\n",
+        )
         _write_stub(self.stub_bin / "curl", f"echo '{HEALTH_JSON}'\n")
 
     def commit_upstream(self, rel_path: str, content: str) -> str:
@@ -156,6 +203,7 @@ class ReleaseHarness:
                 "FLUCTARA_BACKUP_BASE": str(self.tmp / "backups"),
                 "FLUCTARA_STAGING_BASE": str(self.tmp / "staging"),
                 "FLUCTARA_HEALTH_TIMEOUT": "4",
+                "FLUCTARA_APPLY_POLL_SECONDS": "1",
             }
         )
         env.update(extra_env or {})
@@ -172,6 +220,16 @@ class ReleaseHarness:
         """Every stubbed command the run invoked, one per line."""
         return self.call_log.read_text()
 
+    def wait_for_units(self, timeout: float = 30.0) -> None:
+        """Wait until every stub unit has finished, so nothing writes after the test."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            states = [path.read_text().strip() for path in self.units.glob("*.state")]
+            if all(state != "running" for state in states):
+                return
+            time.sleep(0.2)
+        raise AssertionError("a stub release unit was still running")
+
     def deployed_sha(self) -> str:
         """The release the host application directory records."""
         return (self.app_dir / "DEPLOYED_SHA").read_text().strip()
@@ -187,9 +245,13 @@ def test_published_commit_is_staged_verified_and_applied(tmp_path: Path) -> None
     assert result.returncode == 0, result.stderr
     assert "staged and verified" in result.stdout
     assert f"Deployed: {sha}" in result.stdout
+    assert f"host unit fluctara-release-{sha[:12]}-" in result.stdout
+    assert "finished successfully" in result.stdout
     assert (harness.app_dir / "README.md").read_text() == "release notes\n"
     assert harness.deployed_sha() == sha
     assert "systemctl restart fluctara" in harness.calls
+    assert f"systemd-run fluctara-release-{sha[:12]}-" in harness.calls
+    assert f"systemctl stop fluctara-release-{sha[:12]}-" in harness.calls
     assert not (harness.stage_root / sha).exists()
 
 
@@ -246,7 +308,7 @@ def test_tree_altered_in_transit_is_never_applied(tmp_path: Path) -> None:
 
     assert result.returncode != 0
     assert "differs from the release manifest" in result.stderr
-    assert "bash -s" not in harness.calls
+    assert "systemd-run" not in harness.calls
     assert harness.deployed_sha() == previous
     assert (harness.app_dir / "README.md").read_text() == "base\n"
 
@@ -264,5 +326,49 @@ def test_stage_only_leaves_a_verified_tree_for_setup(tmp_path: Path) -> None:
     assert (staged / "README.md").read_text() == "first release\n"
     assert (staged / "deploy" / "update.sh").exists()
     assert (harness.stage_root / f"{sha}.sha256").exists()
-    assert "bash -s" not in harness.calls
+    assert "systemd-run" not in harness.calls
     assert harness.deployed_sha() != sha
+
+
+def test_failed_updater_fails_the_release_and_shows_its_log(tmp_path: Path) -> None:
+    """A unit that ends failed is a failed release; its log reaches the operator."""
+    harness = ReleaseHarness(tmp_path)
+    previous = harness.origin_head()
+    sha = harness.commit_upstream("deploy/update.sh", "echo updater refused the release\nexit 7\n")
+
+    result = harness.run(sha)
+
+    assert result.returncode != 0
+    assert "updater refused the release" in result.stdout
+    assert f"fluctara-release-{sha[:12]}-" in result.stderr
+    assert "ended failed with status 7" in result.stderr
+    assert f"systemctl stop fluctara-release-{sha[:12]}-" in harness.calls
+    assert harness.deployed_sha() == previous
+
+
+def test_slow_unit_outlives_the_client_wait(tmp_path: Path) -> None:
+    """Past the wait limit the client stops, names the unit, and the unit still finishes."""
+    harness = ReleaseHarness(tmp_path)
+    sha = harness.commit_upstream("deploy/update.sh", "sleep 3\necho late finish\n")
+
+    result = harness.run(sha, {"FLUCTARA_APPLY_TIMEOUT_SECONDS": "1"})
+
+    assert result.returncode != 0
+    assert "is still running after 1 s; it keeps running on the host" in result.stderr
+    assert f"journalctl -u fluctara-release-{sha[:12]}-" in result.stderr
+    assert "systemctl stop" not in harness.calls
+    harness.wait_for_units()
+    (log,) = harness.units.glob("*.log")
+    assert log.read_text() == "late finish\n"
+
+
+def test_a_failed_status_poll_does_not_fail_the_release(tmp_path: Path) -> None:
+    """An unreachable host during one poll only delays the result."""
+    harness = ReleaseHarness(tmp_path)
+    sha = harness.commit_upstream("README.md", "release notes\n")
+
+    result = harness.run(sha, {"FLUCTARA_TEST_FLAKY_POLL": "1"})
+
+    assert result.returncode == 0, result.stderr
+    assert (harness.units / ".flaked").exists()
+    assert harness.deployed_sha() == sha
