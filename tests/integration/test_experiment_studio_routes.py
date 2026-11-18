@@ -200,7 +200,11 @@ def test_authenticated_lifecycle_is_frozen_owner_scoped_and_exportable(
     assert created["protocol"]["masking"] == "open_label_self_administered"
     assert owner.get(API).json() == [created]
     assert owner.get(f"{API}/{study_id}").json() == created
-    assert _as("foreign-owner").get(f"{API}/{study_id}").status_code == 404
+    foreign = _as("foreign-owner").get(f"{API}/{study_id}")
+    assert (foreign.status_code, foreign.json()) == (
+        404,
+        {"detail": "self-tracking study not found"},
+    )
 
     assignment = owner.get(f"{API}/{study_id}/next-assignment")
     assert assignment.status_code == 200
@@ -236,7 +240,10 @@ def test_authenticated_lifecycle_is_frozen_owner_scoped_and_exportable(
         f"{API}/{study_id}/periods/{baseline_index}/observation",
         json={"protocol_sha256": digest, "adherence": 1.0, "outcome_value": 7.0},
     )
-    assert conflict.status_code == 409
+    assert (conflict.status_code, conflict.json()) == (
+        409,
+        {"detail": "period observation is already frozen"},
+    )
     wrong_digest = owner.post(
         f"{API}/{study_id}/events",
         json={
@@ -245,7 +252,10 @@ def test_authenticated_lifecycle_is_frozen_owner_scoped_and_exportable(
             "description": "Wrong frozen protocol",
         },
     )
-    assert wrong_digest.status_code == 409
+    assert (wrong_digest.status_code, wrong_digest.json()) == (
+        409,
+        {"detail": "protocol digest does not match the frozen study"},
+    )
 
 
 def test_authority_and_ineligible_inputs_fail_closed(
