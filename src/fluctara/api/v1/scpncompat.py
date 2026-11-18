@@ -25,6 +25,7 @@ Runtime engine selection:
 
 from __future__ import annotations
 
+import logging
 import math
 import os
 from threading import RLock
@@ -34,9 +35,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.scpn.solver_adapter import SCPNSolverAdapter, load_scpn_solver_adapter
+from fluctara.scpn.solver_adapter import (
+    SCPN_ENGINE_UNAVAILABLE,
+    SCPNSolverAdapter,
+    load_scpn_solver_adapter,
+)
 
 router = APIRouter(prefix="/api/v3/scpn", tags=["scpn-bridge"])
+logger = logging.getLogger(__name__)
 
 
 # -----------------------------------------------------------------------------
@@ -190,7 +196,9 @@ def _get_live_engine(user_id: str) -> SCPNSolverAdapter | None:
         try:
             engine = load_scpn_solver_adapter(codebase_path)
         except RuntimeError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+            # The loader names codebase paths and missing packages: log, answer a fixed sentence.
+            logger.warning("SCPN live engine unavailable: %s", exc)
+            raise HTTPException(status_code=503, detail=SCPN_ENGINE_UNAVAILABLE) from exc
         _live_engines[user_id] = engine
         return engine
 

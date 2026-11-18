@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import pytest
@@ -16,6 +17,7 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.scpn as scpn_module
 from fluctara.platform.auth import create_token
+from fluctara.scpn.solver_adapter import SCPN_ENGINE_UNAVAILABLE
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -134,8 +136,16 @@ def test_v1_scpn_sec_reports_unavailable_for_python_live_engine(client: TestClie
     assert response.json()["detail"] == "SEC not available for Python SCPN live engine"
 
 
+def _capture(logger_name: str, monkeypatch: pytest.MonkeyPatch, caplog: Any) -> None:
+    # create_app() reconfigures the root handlers, so capture on the route's own logger.
+    route_logger = logging.getLogger(logger_name)
+    monkeypatch.setattr(route_logger, "handlers", [*route_logger.handlers, caplog.handler])
+    caplog.set_level(logging.WARNING, logger=logger_name)
+
+
 def test_v1_scpn_without_rust_or_python_codebase_returns_503(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     scpn_module._bridge = None
     scpn_module._bridge_source = None
@@ -144,10 +154,16 @@ def test_v1_scpn_without_rust_or_python_codebase_returns_503(
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('scpn-python-test', _AUTH_SECRET)}"
 
+    _capture("fluctara.api.v1.scpn", monkeypatch, caplog)
     response = c.get("/api/v1/scpn/state")
 
-    assert response.status_code == 503
-    assert "SCPN engine unavailable" in response.json()["detail"]
+    # The build step and the setting name are operator facts: logged, never shown.
+    assert (response.status_code, response.json()) == (
+        503,
+        {"detail": "The SCPN engine is unavailable right now. Please try again later."},
+    )
+    assert "set SCPN_CODEBASE_PATH" in caplog.text
+    assert "SCPN_CODEBASE_PATH" not in response.text
 
 
 def test_v1_scpn_reset_reinitialises_python_live_engine(client: TestClient) -> None:
@@ -165,6 +181,7 @@ def test_v1_scpn_reset_reinitialises_python_live_engine(client: TestClient) -> N
 
 def test_v1_scpn_python_engine_load_failure_returns_503(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     scpn_module._bridge = None
     scpn_module._bridge_source = None
@@ -178,10 +195,11 @@ def test_v1_scpn_python_engine_load_failure_returns_503(
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('scpn-python-test', _AUTH_SECRET)}"
 
+    _capture("fluctara.api.v1.scpn", monkeypatch, caplog)
     response = c.get("/api/v1/scpn/state")
 
-    assert response.status_code == 503
-    assert response.json()["detail"] == "codebase load failed"
+    assert (response.status_code, response.json()) == (503, {"detail": SCPN_ENGINE_UNAVAILABLE})
+    assert "codebase load failed" in caplog.text
 
 
 def test_v1_scpn_init_with_non_engine_backend_returns_500(

@@ -178,7 +178,11 @@ class TestLiveEngineIsolation:
         monkeypatch.setenv("SCPN_CODEBASE_PATH", "/tmp/scpn-missing")
         monkeypatch.setattr(scpn_module, "load_scpn_solver_adapter", _raising_loader, raising=False)
         r = app_client.post(f"{_E}/init", json={}, headers=_auth("alice"))
-        assert r.status_code == 503
+        # The loader names packages and paths; the caller reads the fixed sentence.
+        assert (r.status_code, r.json()) == (
+            503,
+            {"detail": "The SCPN engine is unavailable right now. Please try again later."},
+        )
         # The failed load left no cached engine for the caller.
         assert "alice" not in scpn_module._live_engines
 

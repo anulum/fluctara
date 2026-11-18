@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — SCPN 503 answers no longer name build steps, settings or paths)
+
+- When no SCPN engine could serve, `/api/v1/scpn` answered 503 "SCPN engine unavailable: build fluctara_engine or set
+  SCPN_CODEBASE_PATH" and both SCPN APIs returned the loader's text, which names the configured codebase path and
+  missing packages. They now answer "The SCPN engine is unavailable right now. Please try again later." and log the
+  cause.
+
 ### Fixed (2026-11-18 — Session start shows conflicts and device limits, never driver setup)
 
 - Starting a session answered every `RuntimeError` with its text: 409 on the REST route and an error frame on the

@@ -10,6 +10,7 @@ layer-band lookups (UPDE + SEC + L16)."""
 
 from __future__ import annotations
 
+import logging
 import math
 import os
 from dataclasses import asdict
@@ -25,9 +26,14 @@ from fluctara.scpn.bridge import (
     classify_brainwave_band,
 )
 from fluctara.scpn.knowledge import KnowledgeStore
-from fluctara.scpn.solver_adapter import SCPNSolverAdapter, load_scpn_solver_adapter
+from fluctara.scpn.solver_adapter import (
+    SCPN_ENGINE_UNAVAILABLE,
+    SCPNSolverAdapter,
+    load_scpn_solver_adapter,
+)
 
 router = APIRouter(prefix="/api/v1/scpn", tags=["scpn"])
+logger = logging.getLogger(__name__)
 
 _bridge: SCPNBridge | StochasticSCPNBridge | SCPNSolverAdapter | None = None
 _bridge_source: str | None = None
@@ -58,14 +64,16 @@ def _get_bridge() -> SCPNBridge | StochasticSCPNBridge | SCPNSolverAdapter:
 
         codebase_path = os.environ.get("SCPN_CODEBASE_PATH")
         if not codebase_path:
-            raise HTTPException(
-                status_code=503,
-                detail=("SCPN engine unavailable: build fluctara_engine or set SCPN_CODEBASE_PATH"),
+            # Build steps and settings are operator facts: log them, answer a fixed sentence.
+            logger.warning(
+                "SCPN engine unavailable: build fluctara_engine or set SCPN_CODEBASE_PATH"
             )
+            raise HTTPException(status_code=503, detail=SCPN_ENGINE_UNAVAILABLE)
         try:
             _bridge = load_scpn_solver_adapter(codebase_path)
         except RuntimeError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+            logger.warning("SCPN engine unavailable: %s", exc)
+            raise HTTPException(status_code=503, detail=SCPN_ENGINE_UNAVAILABLE) from exc
         _bridge_source = f"python:{codebase_path}"
     return _bridge
 

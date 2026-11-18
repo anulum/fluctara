@@ -112,6 +112,10 @@ class SCPNSolverAdapter:
         }
 
 
+SCPN_ENGINE_UNAVAILABLE = "The SCPN engine is unavailable right now. Please try again later."
+"""Caller text when no SCPN engine can serve; the cause (build step, codebase path) is logged."""
+
+
 def load_scpn_solver_adapter(codebase_path: str | Path) -> SCPNSolverAdapter:
     """Load the external Python SCPN solver from ``codebase_path``."""
 
