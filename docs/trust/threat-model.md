@@ -1,8 +1,9 @@
 # Fluctara Threat Model
 
 Scope: the Fluctara backend — Python API (`src/fluctara/`), Rust workspace
-(`fluctara-rs/`), CI/CD (`.github/workflows/`), and the Hetzner production
-deployment described in `deploy/README.md`. The SvelteKit frontend lives in a
+(`fluctara-rs/`), CI/CD (`.github/workflows/`), and the production host, a
+netcup VPS in Germany with Caddy terminating TLS in front of uvicorn on
+127.0.0.1. The SvelteKit frontend lives in a
 separate repository with its own policy.
 
 ## Known gaps first (open risk register)
@@ -15,7 +16,7 @@ These are accepted, tracked, and owner-gated — not silently absent:
 | G2 | **Complete API schema is public.** GitHub Pages of this private repo serves `fluctara.com/openapi.json` — the full route map and model schemas republish on every push. Discloses the feature map, not data. | Medium (IP/recon) | Owner decision pending (keep / curated subset / drop) |
 | G3 | **Cross-tenant authorisation (BOLA)** on per-object compat surfaces keyed by a caller-supplied id — an *authenticated* caller acting on another tenant's object. The global `AuthMiddleware` authenticates every non-exempt route (so none of these are anonymously reachable — verified), but it does NOT check ownership. Confirmed + fixed: `partnerscompat` (any authed caller could rotate another partner's API key — owner-scoped 2026-07-13), `collabmsgcompat GET /presence/{user_id}` (channel-scoped 2026-07-13). Marketplace `helpful` vote-stuffing (abuse-control, not BOLA) remediated 2026-07-13: the native route dedups one vote per user per review (token-bound voter, `review_vote` claim entity, voters never serialised) and a shared per-IP rate limit throttles BOTH the native and the contract-locked compat vote routes at transport level. NOT gaps: tenant-global operator config (`globalcompat`, `notificationscompat` templates/escalation) is authenticated-by-design and shared; `webxr`/`hub` rooms are intentionally shared among authenticated holders of the opaque id (documented contract); compat `collections` mirror body-attribution by contract while the native route binds the curator from the token. | Medium (authenticated BOLA only) | Confirmed per-object surfaces owner-scoped; identity-only surfaces need no further gate |
 | G4 | `scipcompat` is an intentionally PHI-insecure contract shim (documented in its module docstring). | High if misused | Do not deploy for real patient data; inherited caveat |
-| G5 | Server bind default is `0.0.0.0` (deploy default; reviewed bandit B104 with reason). Production fronting is nginx+TLS on the same host. | Low | Accepted with nosec reason |
+| G5 | Server bind default is `0.0.0.0` (deploy default; reviewed bandit B104 with reason). Production binds uvicorn to 127.0.0.1 behind Caddy+TLS on the same host. | Low | Accepted with nosec reason |
 | G6 | No release provenance/attestations yet — nothing is released to any registry (verified: PyPI 404, crates.io 0 results). | Low today | Policy in [provenance.md](provenance.md) activates with the first release |
 
 ## Assets
@@ -47,7 +48,7 @@ to an anonymous caller (evidence: `tests/integration/test_*_authz.py`);
 per-IP budget) on both review helpful-vote route families, all with
 trusted-proxy awareness;
 `InputValidatorMiddleware` (1 MiB body cap); `SecurityHeadersMiddleware`
-(HSTS on); TLS via nginx+certbot.
+(HSTS on); TLS via Caddy with automatic ACME certificates.
 
 ### A2 — Authenticated cross-tenant abuser (BOLA/IDOR)
 Controls: owner-scoped reads/writes (foreign or unknown ids are
@@ -72,17 +73,18 @@ auto-merged; fleet Tier-0 rule: version pins/digests verified at source
 before landing.
 
 ### A5 — Network MitM
-Controls: TLS enforced (HSTS), certbot-managed certificates, webhook HMAC
-independent of transport. Internal traffic is same-host (uvicorn behind
-nginx).
+Controls: TLS enforced (HSTS), Caddy-managed ACME certificates, webhook HMAC
+independent of transport. Internal traffic is same-host (uvicorn on 127.0.0.1
+behind Caddy).
 
 ### A6 — Host compromise / operational failure
 Controls: root-only env file for secrets, non-root service user
-(`fluctara`), pre-deploy SQLite backups + staging migration rehearsal +
-smoke test before live migration (`deploy/update.sh`), mail delivery
+(`fluctara`), a manual host snapshot before risky deploys while the
+scheduled dump is paused, Alembic run only under the service environment and
+a `/health` check after every restart, mail delivery
 sink-gated until an evidence-backed readiness report exists (no accidental
 live mail). Residual: single-host deployment — availability is best-effort
-(CX22, no HA), accepted at this stage.
+(one VPS, no HA), accepted at this stage.
 
 ### A7 — Malicious or careless contributor
 Controls: trunk-based with local gate chain (`tools/preflight.py` mirrors

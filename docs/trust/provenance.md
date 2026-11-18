@@ -9,10 +9,13 @@
 - The only automated publish pipeline is GitHub Pages (`pages.yml`): the
   static docs site + regenerated OpenAPI schema, deployed via GitHub's OIDC
   (`id-token: write`) — no long-lived deploy credentials.
-- Production deploy is pull-based: the Hetzner host runs
-  `deploy/update.sh`, which pulls `main` over authenticated git, takes a
-  pre-deploy backup, rehearses the Alembic migration on a staging copy,
-  smoke-tests, and only then migrates and restarts.
+- Production deploy is a push of published `main` commits from the
+  canonical checkout: the files changed since the deployed commit are
+  streamed with `git archive` over key-only SSH into the install owned by the
+  unprivileged service user, the Rust extension is rebuilt when Rust or its
+  lock changed, `DEPLOYED_SHA` is recorded, and the service restarts behind a
+  `/health` check. Alembic runs only under the service environment. The
+  former pull script `deploy/update.sh` is not used on the current host.
 
 ## Supply-chain integrity already in force
 
@@ -38,4 +41,4 @@
 5. PyPI publication uses Trusted Publishing (OIDC) — no API tokens at rest.
 
 Until a release exists, the verifiable provenance story is: private repo,
-pull-based deploy from `main`, hash-locked dependencies, pinned actions.
+push deploy of published `main` commits, hash-locked dependencies, pinned actions.

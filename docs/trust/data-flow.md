@@ -11,8 +11,8 @@ graph LR
         T[Terra webhook<br/>HMAC-SHA256 signed]
     end
 
-    subgraph "Hetzner host (api.fluctara.com)"
-        N[nginx + TLS<br/>certbot]
+    subgraph "netcup host, Germany (api.fluctara.com)"
+        N[Caddy + TLS<br/>automatic ACME]
         subgraph "FastAPI (uvicorn, non-root)"
             MW[Middleware stack<br/>RequestID → AccessLog → CORS →<br/>RateLimiter(auth) → Auth(JWT) →<br/>QuotaManager → InputValidator(1MiB) →<br/>SecurityHeaders(HSTS) → FrontendCompat]
             H[Per-handler identity<br/>Depends(get_current_user_id)]
@@ -20,7 +20,7 @@ graph LR
             R[Rust FFI<br/>fluctara-python via maturin]
         end
         DB[(SQLite<br/>/var/lib/fluctara<br/>auth · ORM · mail outbox)]
-        BK[(Backups<br/>/var/backups/fluctara)]
+        BK[(Backups<br/>/var/backups/anulum · /var/backups/fluctara)]
         ENVF[/etc/fluctara/fluctara.env<br/>root-only secrets/]
     end
 
@@ -56,7 +56,7 @@ graph LR
 | Store | Content | Protection |
 | --- | --- | --- |
 | SQLite (`/var/lib/fluctara`) | accounts, ORM engine state (37 engines), durable mail outbox | filesystem perms (service user), host FDE not assumed — single-tenant host |
-| Backups (`/var/backups/fluctara`) | pre-deploy + staging snapshots, mail-readiness evidence | root-managed |
+| Backups (`/var/backups/anulum`, `/var/backups/fluctara`) | host dump snapshots (scheduled dump paused; taken manually before risky deploys), mail-readiness evidence | root-managed |
 | **In-process dicts (compat modules)** | mock-PHI-shaped demo/clinical state | **NONE — gap G1 in the threat model; not for real patient data** |
 | `/etc/fluctara/fluctara.env` | JWT secret, SMTP, Stripe, Terra secrets | root-only, never in repo |
 

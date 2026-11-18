@@ -4,7 +4,7 @@
 **Contact:** protoscience@anulum.li
 **Platform:** Fluctara (app.fluctara.com / api.fluctara.com)
 **Created:** 2026-04-04
-**Last Updated:** 2026-04-04
+**Last Updated:** 2026-11-18
 
 Required under Art. 12 nDSG (Swiss Federal Act on Data Protection).
 
@@ -32,8 +32,8 @@ Required under Art. 12 nDSG (Swiss Federal Act on Data Protection).
 | **Data subjects** | Users who grant explicit consent |
 | **Legal basis** | Explicit consent (Art. 6(6) + Art. 5 lit. c nDSG) |
 | **Retention** | Duration of account or until consent withdrawal |
-| **Recipients** | None (processed internally on Hetzner server) |
-| **Transfer abroad** | None (data stays in EU — Helsinki) |
+| **Recipients** | None (processed internally on the netcup-hosted server) |
+| **Transfer abroad** | None (data stays in the EU — Germany) |
 | **Technical measures** | HMAC pseudonymisation, audit logging, consent tracking with hash |
 | **Sensitive data** | YES — besonders schützenswerte Personendaten |
 
@@ -61,7 +61,7 @@ Required under Art. 12 nDSG (Swiss Federal Act on Data Protection).
 | **Retention** | Duration of account |
 | **Recipients** | None |
 | **Transfer abroad** | None |
-| **Technical measures** | Database on Hetzner (Helsinki), HTTPS |
+| **Technical measures** | Database on the netcup-hosted server (Germany), HTTPS |
 
 ## 5. Clinical Assessments
 
@@ -134,7 +134,7 @@ Required under Art. 12 nDSG (Swiss Federal Act on Data Protection).
 
 | Processor | Purpose | Location | DPA Status |
 |-----------|---------|----------|------------|
-| Hetzner Online GmbH | Server hosting | Helsinki, Finland (EU) | REQUIRED — obtain |
+| netcup GmbH | Server hosting | Germany (EU) | Concluded 2026-11-16 (Art. 28 GDPR agreement) |
 | Stripe, Inc. | Payment processing | USA | REQUIRED — obtain |
 | Google LLC | Font delivery (CSS) | USA | N/A (no PII transferred — CSS only) |
 | GitHub, Inc. | Landing page hosting | USA | N/A (static site, no user data) |

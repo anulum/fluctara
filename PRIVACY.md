@@ -1,7 +1,7 @@
 # Privacy Policy — Fluctara
 
 **Effective date:** 2026-04-04
-**Last updated:** 2026-04-04
+**Last updated:** 2026-11-18
 
 ## Controller
 
@@ -31,7 +31,7 @@ Biometric data is classified as **special category data** under GDPR Art. 9 and 
 
 ## Data storage and security
 
-- All data is stored on infrastructure within the EU (Helsinki, Finland — Hetzner Cloud).
+- All server-side data is stored on a server in Germany (EU), hosted by netcup GmbH (Karlsruhe, Germany) under an Art. 28 GDPR data processing agreement.
 - Data at rest: SQLite database on encrypted disk.
 - Data in transit: TLS 1.2+ for all API and WebSocket connections.
 - Passwords: PBKDF2-HMAC-SHA256 with 600,000 iterations and per-user salt.
@@ -57,7 +57,7 @@ Fluctara does **not** share biometric data with third parties. The following ext
 
 | Service | Data | Purpose |
 |---------|------|---------|
-| Hetzner Cloud | All server-side data | Infrastructure hosting |
+| netcup GmbH (Germany) | All server-side data | Infrastructure hosting |
 | Let's Encrypt | Domain name | TLS certificates |
 | GitHub | Source code, CI logs | Development, deployment |
 
