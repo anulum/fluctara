@@ -140,8 +140,9 @@ def test_foreign_owner_and_missing_claims_are_indistinguishable(
         "qualification_id"
     ]
     bob = _as("bob-qualification")
-    assert bob.get(f"{API}/claims/{claim_id}").status_code == 404
-    assert bob.get(f"{API}/claims/qualification.missing").status_code == 404
+    for path in (claim_id, "qualification.missing"):
+        missing = bob.get(f"{API}/claims/{path}")
+        assert (missing.status_code, missing.json()) == (404, {"detail": "qualification not found"})
     assert bob.get(f"{API}/claims").json() == []
 
 
@@ -161,7 +162,10 @@ def test_stale_version_and_unsupported_escalation_fail_closed(
             "evidence_ids": ["evidence.dataset.1"],
         },
     )
-    assert stale.status_code == 409
+    assert (stale.status_code, stale.json()) == (
+        409,
+        {"detail": "expected version 99, current version is 1"},
+    )
     direct = alice.post(
         f"{API}/claims/{claim_id}/transitions",
         json={
@@ -171,7 +175,10 @@ def test_stale_version_and_unsupported_escalation_fail_closed(
             "evidence_ids": ["evidence.dataset.1"],
         },
     )
-    assert direct.status_code == 422
+    assert (direct.status_code, direct.json()) == (
+        422,
+        {"detail": "transition draft->qualified is not allowed"},
+    )
 
 
 def test_routes_require_authentication(examples: dict[str, Any]) -> None:
