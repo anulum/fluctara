@@ -15,8 +15,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
-from urllib.parse import urlparse
 
+from fluctara.commerce.object_storage import validate_s3_endpoint_origin
 from fluctara.contracts.recovery import (
     BundleFileKind,
     FilesystemResourceSource,
@@ -142,16 +142,10 @@ def _export_filesystem(source: FilesystemResourceSource) -> list[ExportedFile]:
 
 
 def _export_s3(source: S3ResourceSource, scratch: Path) -> list[ExportedFile]:
-    parsed = urlparse(source.endpoint_url)
-    if (
-        parsed.scheme not in {"http", "https"}
-        or parsed.hostname is None
-        or parsed.username is not None
-        or parsed.password is not None
-        or parsed.query
-        or parsed.fragment
-    ):
-        raise RecoverySourceError("S3-compatible endpoint is unsafe")
+    try:
+        origin, _ = validate_s3_endpoint_origin(source.endpoint_url)
+    except ValueError as exc:
+        raise RecoverySourceError("S3-compatible endpoint is unsafe") from exc
     access_key = _required_environment(source.access_key_env, "object access key")
     secret_key = _required_environment(source.secret_key_env, "object secret key")
     try:
@@ -162,7 +156,7 @@ def _export_s3(source: S3ResourceSource, scratch: Path) -> list[ExportedFile]:
         client: Any = boto3.client(
             "s3",
             region_name=source.region,
-            endpoint_url=source.endpoint_url.rstrip("/"),
+            endpoint_url=origin,
             aws_access_key_id=access_key,
             aws_secret_access_key=secret_key,
             config=Config(

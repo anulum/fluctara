@@ -846,14 +846,16 @@ def test_unusable_delivery_settings_are_a_caller_safe_503(
     monkeypatch.delenv("FLUCTARA_COMMERCE_ASSET_ROOT", raising=False)
     store = CommerceStore(routes.db, token_key=TOKEN_KEY)
 
-    monkeypatch.setenv("FLUCTARA_COMMERCE_OBJECT_ENDPOINT", "https://fsn1.your-objectstorage.com")
+    monkeypatch.setenv(
+        "FLUCTARA_COMMERCE_OBJECT_ENDPOINT", "https://s3.eu-central-1.example.invalid"
+    )
     with pytest.raises(HTTPException) as incomplete:
         purchase_api._purchase_access(routes.db, store)
     assert (incomplete.value.status_code, incomplete.value.detail) == (503, DELIVERY_UNAVAILABLE)
     assert "purchase access unavailable: private commerce object storage" in caplog.text
 
     for name, value in {
-        "FLUCTARA_COMMERCE_OBJECT_REGION": "xx1",
+        "FLUCTARA_COMMERCE_OBJECT_REGION": "Invalid Region!",
         "FLUCTARA_COMMERCE_OBJECT_BUCKET": "bucket",
         "FLUCTARA_COMMERCE_OBJECT_PREFIX": "paid",
         "FLUCTARA_COMMERCE_OBJECT_ACCESS_KEY": "access",
@@ -863,7 +865,7 @@ def test_unusable_delivery_settings_are_a_caller_safe_503(
     with pytest.raises(HTTPException) as invalid:
         purchase_api._purchase_access(routes.db, store)
     assert (invalid.value.status_code, invalid.value.detail) == (503, DELIVERY_UNAVAILABLE)
-    assert "region is not a supported" in caplog.text
+    assert "provider-neutral identifier" in caplog.text
     assert "region" not in str(invalid.value.detail)
 
 

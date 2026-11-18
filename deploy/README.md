@@ -129,6 +129,9 @@ from the vault never enter the repository; the template only names them:
   a grant resolves once the account with that address is verified.
 - `FLUCTARA_OPERATOR_USERS` — comma-separated account IDs with the operator role,
   set after those accounts exist and are verified.
+- `FLUCTARA_COMMERCE_ASSET_ROOT` — absolute local paid-media custody directory
+  (`/srv/fluctara-paid-media`, `root:fluctara`, mode `0750`), holding immutable
+  digest-addressed files (`<root>/<sha256[0:2]>/<sha256>`).
 
 ```bash
 stat -c '%U:%G %a %n' /etc/fluctara/fluctara.env
@@ -206,6 +209,7 @@ but performs **no** live send and refuses to run until the evidence files exist.
 | Release record | `/opt/fluctara/app/DEPLOYED_SHA` |
 | Staged releases (removed after a healthy release) | `/opt/fluctara/releases` |
 | Persistent data | `/var/lib/fluctara` |
+| Paid media custody (`FLUCTARA_COMMERCE_ASSET_ROOT`, `root:fluctara` `0750`) | `/srv/fluctara-paid-media` |
 | Backups | `/var/backups/fluctara` |
 | Logs | `/var/log/fluctara` |
 | Secrets | `/etc/fluctara/fluctara.env` |

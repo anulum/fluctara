@@ -5,10 +5,11 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Private Object Delivery
-"""Integrity-gated S3-compatible authorization for purchased media objects."""
+"""Integrity-gated S3-compatible authorisation for purchased media objects."""
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -16,8 +17,59 @@ from urllib.parse import urlparse
 
 from fluctara.contracts.purchase_access import PurchaseAsset
 
-_HETZNER_REGIONS = frozenset({"fsn1", "nbg1", "hel1"})
+_REGION_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost"})
 _MAX_AUTHORIZATION_SECONDS = 900
+
+
+def validate_s3_endpoint_origin(endpoint_url: str) -> tuple[str, bool]:
+    """Validate an S3-compatible endpoint origin and return ``(origin, is_loopback)``.
+
+    Remote origins must use ``https`` on the default TLS port (``None`` or ``443``).
+    Loopback test origins (``127.0.0.1`` or ``localhost``) must use ``http``.
+    Embedded credentials, non-root paths, query strings, and URL fragments are
+    refused across both commerce delivery and portable recovery export.
+
+    Parameters
+    ----------
+    endpoint_url : str
+        Configured S3-compatible endpoint URL.
+
+    Returns
+    -------
+    tuple[str, bool]
+        Normalised origin without a trailing slash, and ``True`` when loopback.
+
+    Raises
+    ------
+    ValueError
+        If ``endpoint_url`` is not a safe HTTPS origin or loopback HTTP test origin.
+    """
+    parsed = urlparse(endpoint_url)
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError(
+            "object-storage endpoint is not a valid HTTPS or loopback-test origin"
+        ) from exc
+    hostname = parsed.hostname
+    is_loopback = hostname in _LOOPBACK_HOSTS
+    scheme_ok = (
+        parsed.scheme == "http"
+        if is_loopback
+        else (parsed.scheme == "https" and port in {None, 443})
+    )
+    if (
+        hostname is None
+        or not scheme_ok
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or parsed.path not in {"", "/"}
+    ):
+        raise ValueError("object-storage endpoint is not a valid HTTPS or loopback-test origin")
+    return endpoint_url.rstrip("/"), is_loopback
 
 
 class ObjectStorageError(RuntimeError):
@@ -45,28 +97,11 @@ class ObjectStorageSettings:
     authorization_seconds: int = 300
 
     def __post_init__(self) -> None:
-        parsed = urlparse(self.endpoint_url)
-        local_test_endpoint = parsed.hostname in {"127.0.0.1", "localhost"}
-        expected_host = f"{self.region}.your-objectstorage.com"
-        if self.region not in _HETZNER_REGIONS:
-            raise ValueError("object-storage region is not a supported Hetzner location")
-        if (
-            parsed.username is not None
-            or parsed.password is not None
-            or parsed.query
-            or parsed.fragment
-            or parsed.path not in {"", "/"}
-            or (
-                not local_test_endpoint
-                and (
-                    parsed.scheme != "https"
-                    or parsed.hostname != expected_host
-                    or parsed.port not in {None, 443}
-                )
+        if _REGION_PATTERN.fullmatch(self.region) is None:
+            raise ValueError(
+                "object-storage region must be a lowercase provider-neutral identifier"
             )
-            or (local_test_endpoint and parsed.scheme != "http")
-        ):
-            raise ValueError("object-storage endpoint is not an exact Hetzner or local-test origin")
+        validate_s3_endpoint_origin(self.endpoint_url)
         if not self.bucket or len(self.bucket) > 63:
             raise ValueError("object-storage bucket is invalid")
         normalized_prefix = self.prefix.strip("/")
@@ -101,11 +136,11 @@ class PrivateObjectDelivery:
 
         self._settings = settings
         self._storage_errors = (BotoCoreError, ClientError)
-        local_endpoint = urlparse(settings.endpoint_url).hostname in {"127.0.0.1", "localhost"}
+        origin, local_endpoint = validate_s3_endpoint_origin(settings.endpoint_url)
         self._client: Any = boto3.client(
             "s3",
             region_name=settings.region,
-            endpoint_url=settings.endpoint_url.rstrip("/"),
+            endpoint_url=origin,
             aws_access_key_id=settings.access_key,
             aws_secret_access_key=settings.secret_key,
             config=Config(

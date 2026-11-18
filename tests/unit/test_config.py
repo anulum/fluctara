@@ -192,8 +192,8 @@ def test_private_object_storage_configuration_is_all_or_nothing(
 ) -> None:
     """Object storage is disabled when unset, refused when partial, and needs an integer TTL."""
     names = {
-        "FLUCTARA_COMMERCE_OBJECT_ENDPOINT": "https://fsn1.your-objectstorage.com",
-        "FLUCTARA_COMMERCE_OBJECT_REGION": "fsn1",
+        "FLUCTARA_COMMERCE_OBJECT_ENDPOINT": "https://s3.eu-central-1.example.invalid",
+        "FLUCTARA_COMMERCE_OBJECT_REGION": "eu-central-1",
         "FLUCTARA_COMMERCE_OBJECT_BUCKET": "private-bucket",
         "FLUCTARA_COMMERCE_OBJECT_PREFIX": "paid/v1",
         "FLUCTARA_COMMERCE_OBJECT_ACCESS_KEY": "access",
@@ -204,7 +204,7 @@ def test_private_object_storage_configuration_is_all_or_nothing(
     monkeypatch.delenv("FLUCTARA_COMMERCE_OBJECT_URL_TTL_SECONDS", raising=False)
     assert commerce_object_storage_config() is None
 
-    monkeypatch.setenv("FLUCTARA_COMMERCE_OBJECT_REGION", "fsn1")
+    monkeypatch.setenv("FLUCTARA_COMMERCE_OBJECT_REGION", "eu-central-1")
     with pytest.raises(RuntimeError, match="configured completely"):
         commerce_object_storage_config()
     for name, value in names.items():
@@ -215,7 +215,7 @@ def test_private_object_storage_configuration_is_all_or_nothing(
     monkeypatch.setenv("FLUCTARA_COMMERCE_OBJECT_URL_TTL_SECONDS", "120")
     configured = commerce_object_storage_config()
     assert configured is not None
-    assert configured["endpoint_url"] == "https://fsn1.your-objectstorage.com"
+    assert configured["endpoint_url"] == "https://s3.eu-central-1.example.invalid"
     assert configured["authorization_seconds"] == 120
 
 

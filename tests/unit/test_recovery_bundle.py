@@ -551,7 +551,7 @@ def test_s3_contract_rejects_unsafe_prefix_and_embedded_credentials() -> None:
         "kind": "s3_compatible",
         "role": "objects",
         "resource_class": ResourceClass.OBJECT_MASTERS,
-        "endpoint_url": "https://objects.example",
+        "endpoint_url": "https://objects.example.invalid",
         "region": "region-one",
         "bucket": "private-media",
         "prefix": "masters",
@@ -567,11 +567,15 @@ def test_s3_contract_rejects_unsafe_prefix_and_embedded_credentials() -> None:
 @pytest.mark.parametrize(
     "endpoint",
     (
-        "ftp://objects.example",
-        "https://user@objects.example",
-        "https://user:pass@objects.example",
-        "https://objects.example/path?query=yes",
-        "https://objects.example/#fragment",
+        "ftp://objects.example.invalid",
+        "http://objects.example.invalid",
+        "https://objects.example.invalid:8443",
+        "https://user@objects.example.invalid",
+        "https://user:pass@objects.example.invalid",
+        "https://objects.example.invalid/subpath",
+        "https://objects.example.invalid/path?query=yes",
+        "https://objects.example.invalid/#fragment",
+        "https://localhost:9000",
     ),
 )
 def test_s3_export_rejects_unsafe_endpoints(tmp_path: Path, endpoint: str) -> None:

@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-18 — Provider-neutral S3 object delivery and shared endpoint validation)
+
+- `ObjectStorageSettings` in `fluctara.commerce.object_storage` now accepts any valid HTTPS S3-compatible origin (or
+  loopback HTTP test origin) and lowercase region token (`^[a-z0-9][a-z0-9_-]{0,62}$`) instead of restricting regions
+  and hostnames to Hetzner Object Storage, while retaining `head_object` SHA-256/byte-length/media-type verification and
+  bounded presigning.
+- `validate_s3_endpoint_origin` is now shared between `fluctara.commerce.object_storage` and
+  `fluctara.ops.recovery_sources`, rejecting plaintext remote HTTP, non-standard HTTPS ports, embedded credentials,
+  non-root paths, query strings, and URL fragments across both surfaces.
+- `deploy/README.md`, `deploy/setup.sh`, and the configuration guides record `/srv/fluctara-paid-media`
+  (`FLUCTARA_COMMERCE_ASSET_ROOT`) alongside the optional provider-neutral `FLUCTARA_COMMERCE_OBJECT_*` settings.
+
 ### Fixed (2026-11-18 — An unset encryption key is a service fault, not a caller error)
 
 - When `FLUCTARA_PHI_ENCRYPTION_KEY` is unset, the body-profile, context-profile, session-history, Experimental Lab

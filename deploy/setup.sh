@@ -172,6 +172,8 @@ FLUCTARA_PORT=8000
 # FLUCTARA_BILLING_GRANTED_ACCESS='{"<address>": {"tier": "ENTERPRISE", "reason": "<reason>"}}'
 # Operator role, by account id, once those accounts exist and are verified:
 # FLUCTARA_OPERATOR_USERS=<account id>[,<account id>...]
+# Local paid-media custody directory (digest-addressed immutable files, root:fluctara 0750):
+# FLUCTARA_COMMERCE_ASSET_ROOT=/srv/fluctara-paid-media
 ENVEOF
 }
 

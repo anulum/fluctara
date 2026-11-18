@@ -14,6 +14,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import cast
 from urllib.parse import parse_qs, urlparse
 
@@ -24,9 +25,11 @@ from fluctara.commerce.object_storage import (
     ObjectStorageSettings,
     ObjectStorageUnavailable,
     PrivateObjectDelivery,
+    validate_s3_endpoint_origin,
 )
 from fluctara.contracts.purchase_access import PurchaseAsset
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
 DIGEST = "a" * 64
 ASSET = PurchaseAsset(
     asset_id="asset-focus-flac",
@@ -81,7 +84,7 @@ def object_origin() -> Iterator[str]:
 def settings(endpoint: str) -> ObjectStorageSettings:
     return ObjectStorageSettings(
         endpoint_url=endpoint,
-        region="fsn1",
+        region="eu-central-1",
         bucket="fluctara-private",
         prefix="paid/v1",
         access_key="access-key",
@@ -177,40 +180,84 @@ def test_object_key_rejects_non_sha256_identity() -> None:
             delivery.object_key("A" * 64)
 
 
-def test_settings_accept_exact_hetzner_origin_and_normalize_prefix() -> None:
-    value = settings("https://fsn1.your-objectstorage.com/")
-    value = ObjectStorageSettings(**{**value.__dict__, "prefix": "/paid/v1/"})
-    assert value.prefix == "paid/v1"
+def test_settings_accept_provider_neutral_https_origins_and_normalize_prefix() -> None:
+    for origin in (
+        "https://s3.eu-central-1.example.invalid/",
+        "https://objects.example.com:443",
+    ):
+        base = settings(origin)
+        value = ObjectStorageSettings(**{**base.__dict__, "prefix": "/paid/v1/"})
+        assert value.prefix == "paid/v1"
+
+    for valid_region in ("eu-central-1", "auto", "fsn1", "us_east_1"):
+        accepted = ObjectStorageSettings(
+            **{
+                **settings("https://s3.eu-central-1.example.invalid").__dict__,
+                "region": valid_region,
+            }
+        )
+        assert accepted.region == valid_region
 
 
-def test_settings_reject_unknown_region() -> None:
-    with pytest.raises(ValueError, match="supported Hetzner"):
-        ObjectStorageSettings(**{**settings("http://localhost:9000").__dict__, "region": "other"})
+@pytest.mark.parametrize(
+    "bad_region",
+    ("", "EU-Central-1", "-leading", "_leading", "has space", "eu.central", "a" * 64),
+)
+def test_settings_reject_malformed_region_tokens(bad_region: str) -> None:
+    with pytest.raises(ValueError, match="provider-neutral identifier"):
+        ObjectStorageSettings(
+            **{**settings("http://localhost:9000").__dict__, "region": bad_region}
+        )
 
 
-def test_settings_reject_noncanonical_remote_origin() -> None:
-    with pytest.raises(ValueError, match="exact Hetzner"):
-        settings("https://example.com")
+def test_shared_endpoint_validator_accepts_https_and_loopback_http_only() -> None:
+    assert validate_s3_endpoint_origin("https://s3.eu-central-1.example.invalid/") == (
+        "https://s3.eu-central-1.example.invalid",
+        False,
+    )
+    assert validate_s3_endpoint_origin("http://127.0.0.1:9000/") == (
+        "http://127.0.0.1:9000",
+        True,
+    )
+    assert validate_s3_endpoint_origin("http://localhost:9000") == (
+        "http://localhost:9000",
+        True,
+    )
 
 
-def test_settings_reject_remote_nonstandard_port() -> None:
-    with pytest.raises(ValueError, match="exact Hetzner"):
-        settings("https://fsn1.your-objectstorage.com:8443")
+@pytest.mark.parametrize(
+    "bad_endpoint",
+    (
+        "http://s3.eu-central-1.example.invalid",
+        "ftp://s3.eu-central-1.example.invalid",
+        "https:///path",
+        "https://s3.eu-central-1.example.invalid:8443",
+        "https://s3.eu-central-1.example.invalid:99999",
+        "https://user@s3.eu-central-1.example.invalid",
+        "https://user:pass@s3.eu-central-1.example.invalid",
+        "https://s3.eu-central-1.example.invalid/subpath",
+        "https://s3.eu-central-1.example.invalid/?query=1",
+        "https://s3.eu-central-1.example.invalid/#fragment",
+        "https://localhost:9000",
+        "https://127.0.0.1:9000",
+    ),
+)
+def test_settings_reject_unsafe_endpoints(bad_endpoint: str) -> None:
+    with pytest.raises(ValueError, match="valid HTTPS or loopback-test origin"):
+        settings(bad_endpoint)
 
 
-def test_settings_reject_endpoint_credentials() -> None:
-    with pytest.raises(ValueError, match="exact Hetzner"):
-        settings("https://user@example.com")
+def test_object_storage_source_is_provider_neutral_and_shared_with_recovery() -> None:
+    for rel in ("src/fluctara/commerce/object_storage.py", "pyproject.toml"):
+        source = (REPO_ROOT / rel).read_text(encoding="utf-8").lower()
+        for retired in ("your-objectstorage", "hetzner"):
+            assert retired not in source, f"{retired} must not appear in {rel}"
 
-
-def test_settings_reject_endpoint_path_query_and_fragment() -> None:
-    with pytest.raises(ValueError, match="exact Hetzner"):
-        settings("https://fsn1.your-objectstorage.com/path?query=1#fragment")
-
-
-def test_settings_reject_https_local_test_origin() -> None:
-    with pytest.raises(ValueError, match="local-test"):
-        settings("https://localhost:9000")
+    recovery_source = (REPO_ROOT / "src/fluctara/ops/recovery_sources.py").read_text(
+        encoding="utf-8"
+    )
+    assert "validate_s3_endpoint_origin" in recovery_source
+    assert "urlparse" not in recovery_source
 
 
 def test_settings_reject_invalid_bucket() -> None:

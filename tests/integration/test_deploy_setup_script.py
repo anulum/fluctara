@@ -199,6 +199,8 @@ def test_environment_template_has_fresh_secrets_paths_and_grant_names(tmp_path: 
     assert "FLUCTARA_MAIL_ALLOW_REAL_SEND=false" in text
     assert "# FLUCTARA_BILLING_GRANTED_ACCESS='{" in text
     assert "# FLUCTARA_OPERATOR_USERS=" in text
+    assert "# FLUCTARA_COMMERCE_ASSET_ROOT=/srv/fluctara-paid-media" in text
+    assert "/srv/fluctara-paid-media" in (REPO_ROOT / "deploy" / "README.md").read_text()
     assert f"chown root:fluctara {harness.env_file}" in harness.calls
 
 

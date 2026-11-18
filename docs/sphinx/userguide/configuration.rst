@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — Configuration guide
+
 Configuration
 =============
 
@@ -227,18 +235,27 @@ wrong API and checkout-host pair for the selected environment.
 ``FLUCTARA_COMMERCE_CHECKOUT_RETURN_URL`` must be fixed HTTPS URLs. The success
 redirect is informational and cannot grant access.
 
-Paid asset delivery additionally requires ``FLUCTARA_COMMERCE_ASSET_ROOT`` as
-an absolute protected directory. Each regular file is addressed as
+Paid asset delivery additionally requires either
+``FLUCTARA_COMMERCE_ASSET_ROOT`` as an absolute protected directory (for example
+``/srv/fluctara-paid-media``) or the complete provider-neutral S3-compatible
+bucket configuration (``FLUCTARA_COMMERCE_OBJECT_ENDPOINT``,
+``FLUCTARA_COMMERCE_OBJECT_REGION``, ``FLUCTARA_COMMERCE_OBJECT_BUCKET``,
+``FLUCTARA_COMMERCE_OBJECT_PREFIX``, ``FLUCTARA_COMMERCE_OBJECT_ACCESS_KEY``,
+``FLUCTARA_COMMERCE_OBJECT_SECRET_KEY``, and optional
+``FLUCTARA_COMMERCE_OBJECT_URL_TTL_SECONDS`` in ``60..900``); configuring both
+custody modes simultaneously fails closed. Under
+``FLUCTARA_COMMERCE_ASSET_ROOT``, each regular file is addressed as
 ``<root>/<first-two-sha256-characters>/<sha256>``. Ticket issuance fails closed
-when the root is absent, relative, missing the file, or disagrees with the
-catalogue byte length or digest. The root contains immutable assets only; the
-database stores delivery state and bearer-token digests, never bearer values.
-Passwordless sales additionally require
-``FLUCTARA_COMMERCE_DELIVERY_ASSETS_JSON`` as the complete SKU-to-asset-list
-mapping, ``FLUCTARA_COMMERCE_TOKEN_SECRET`` for encrypted guest custody and
-domain-separated signed tickets, and fixed HTTPS directories in
-``FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL`` and
-``FLUCTARA_COMMERCE_PURCHASE_DOWNLOAD_URL``. Keep all five values server-only.
+when the selected custody source is absent, relative, missing the object or
+file, or disagrees with the catalogue byte length or digest. The custody store
+contains immutable assets only; the database stores delivery state and
+bearer-token digests, never bearer values. Passwordless sales additionally
+require ``FLUCTARA_COMMERCE_DELIVERY_ASSETS_JSON`` as the complete
+SKU-to-asset-list mapping, ``FLUCTARA_COMMERCE_TOKEN_SECRET`` for encrypted
+guest custody and domain-separated signed tickets, and fixed HTTPS directories
+in ``FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL`` and
+``FLUCTARA_COMMERCE_PURCHASE_DOWNLOAD_URL``. Keep all custody and signing
+values server-only.
 
 After setting the application database path, run migrations explicitly:
 
