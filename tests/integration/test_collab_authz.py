@@ -184,13 +184,26 @@ class TestPublicChannelIsOpenButRoleGated:
         alice, mallory = _as("alice"), _as("mallory")
         cid = _channel(alice, name="pub", channel_type="public")["channel_id"]
         mid = _send(alice, cid, "alice msg")["message_id"]
-        assert (
-            mallory.patch(f"/api/v1/collab/messages/{mid}", json={"content": "x"}).status_code
-            == 403
+        refusals = (
+            (
+                mallory.patch(f"/api/v1/collab/messages/{mid}", json={"content": "x"}),
+                "Only the message author can edit it",
+            ),
+            (
+                mallory.delete(f"/api/v1/collab/messages/{mid}"),
+                "Only the message author can delete it",
+            ),
+            (
+                mallory.post(f"/api/v1/collab/messages/{mid}/pin"),
+                "Only a channel member can pin messages",
+            ),
+            (
+                mallory.post(f"/api/v1/collab/channels/{cid}/archive"),
+                "Only the channel creator can archive it",
+            ),
         )
-        assert mallory.delete(f"/api/v1/collab/messages/{mid}").status_code == 403
-        assert mallory.post(f"/api/v1/collab/messages/{mid}/pin").status_code == 403
-        assert mallory.post(f"/api/v1/collab/channels/{cid}/archive").status_code == 403
+        for response, detail in refusals:
+            assert (response.status_code, response.json()) == (403, {"detail": detail})
         assert (
             mallory.patch(f"/api/v1/collab/channels/{cid}/topic", params={"topic": "x"}).status_code
             == 403
