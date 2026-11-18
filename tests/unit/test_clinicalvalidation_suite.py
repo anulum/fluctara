@@ -280,24 +280,73 @@ def test_engine_report_ae() -> None:
 
 
 def test_engine_analyze_study() -> None:
+    """Two arms with two assessments each are summarised and compared exactly.
+
+    Block randomisation with equal allocation fills a block of two per arm, so four
+    enrolments give each arm exactly two participants whatever the shuffle. Simple
+    randomisation left one arm short in about 37 % of runs, which skipped the
+    comparison and made the combined coverage total vary between CI runs.
+    """
     engine = ClinicalValidationSuite()
     study = engine.create_study(
         title="Analyze",
         arms=[{"name": "Active", "arm_id": "act"}, {"name": "Sham", "arm_id": "sham"}],
         primary_endpoints=["GAD-7"],
         blinding=BlindingType.DOUBLE_BLIND,
-        randomization=RandomizationType.SIMPLE,
+        randomization=RandomizationType.BLOCK,
         target_n=20,
     )
     sid = study["study_id"]
-    for _ in range(5):
+    responses = {
+        "act": [[0, 0, 0, 0, 0, 0, 1], [0, 0, 0, 0, 0, 1, 1]],
+        "sham": [[2, 2, 2, 2, 2, 2, 2], [3, 2, 2, 2, 2, 2, 2]],
+    }
+    for _ in range(4):
         p = engine.enroll_participant(sid, {"age": 30}, consent_version="1.0")
-        engine.record_assessment(p["participant_id"], "GAD-7", [2, 1, 2, 1, 2, 1, 2])
+        engine.record_assessment(p["participant_id"], "GAD-7", responses[p["arm_id"]].pop())
+    assert responses == {"act": [], "sham": []}
 
     result = engine.analyze_study(sid)
-    assert result["enrolled"] == 5
-    assert "arm_summaries" in result
-    assert "comparisons" in result
+    assert result["enrolled"] == 4
+    assert result["ae_count"] == 0
+    assert result["arm_summaries"] == {
+        "act": {"arm_name": "Active", "n_assessments": 2, "mean": 1.5, "sd": 0.707},
+        "sham": {"arm_name": "Sham", "n_assessments": 2, "mean": 14.5, "sd": 0.707},
+    }
+    assert result["comparisons"] == [
+        {
+            "arm1": "Active",
+            "arm2": "Sham",
+            "cohens_d": -18.3848,
+            "ci_95": [-31.2747, -5.4949],
+            "t_statistic": -18.3848,
+            "df": 2,
+            "mean_diff": -13.0,
+        }
+    ]
+
+
+def test_engine_analyze_study_skips_comparison_without_two_scored_arms() -> None:
+    """An arm with fewer than two assessments is summarised but never compared."""
+    engine = ClinicalValidationSuite()
+    study = engine.create_study(
+        title="Sparse",
+        arms=[{"name": "Active", "arm_id": "act"}, {"name": "Sham", "arm_id": "sham"}],
+        primary_endpoints=["GAD-7"],
+        blinding=BlindingType.DOUBLE_BLIND,
+        randomization=RandomizationType.BLOCK,
+        target_n=20,
+    )
+    sid = study["study_id"]
+    first = engine.enroll_participant(sid, {"age": 30}, consent_version="1.0")
+    engine.record_assessment(first["participant_id"], "GAD-7", [1, 1, 1, 1, 1, 1, 1])
+
+    result = engine.analyze_study(sid)
+    assert result["comparisons"] == []
+    scored = result["arm_summaries"][first["arm_id"]]
+    assert scored["n_assessments"] == 1
+    assert scored["mean"] == 7
+    assert scored["sd"] is None
 
 
 def test_engine_list_studies() -> None:

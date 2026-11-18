@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Deterministic clinical study analysis test)
+
+- The clinical study analysis test enrolled five participants by simple randomisation, so in about 37 % of runs
+  one arm had fewer than two assessments and the arm comparison never ran; the combined coverage total then moved
+  by 0.01 % between CI runs (98.30 % at d49cf986, 98.29 % on the next run) and failed the new ratchet floor. The
+  test now uses block randomisation (exactly two participants per arm) and asserts the summaries, Cohen's d with its
+  95 % interval and the t statistic exactly; a second test covers the arm without two assessments.
+
 ### Changed (2026-11-18 — Coverage floors follow the measured totals)
 
 - Every coverage gate below 100 % is now a ratchet set to the total the last green CI
