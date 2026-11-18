@@ -194,7 +194,10 @@ def test_an_exhausted_allowance_is_refused_before_the_export_runs(client: TestCl
         },
     )
 
-    assert refused.status_code == 429
+    assert (refused.status_code, refused.json()) == (
+        429,
+        {"detail": "Resource operation capacity exhausted"},
+    )
     assert 0 < int(refused.headers["retry-after"]) <= 86_400
     assert client.get("/api/v2/research-export/formats").json() == before
 
