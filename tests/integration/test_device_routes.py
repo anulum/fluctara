@@ -7,6 +7,7 @@
 # Fluctara — Test Device Routes
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import NoReturn
 
@@ -15,6 +16,8 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.devices as devices_mod
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
+from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
@@ -57,7 +60,47 @@ def test_connect_synthetic_eeg() -> None:
 def test_connect_unknown_device_returns_400() -> None:
     client = _fresh_client()
     r = client.post("/api/v1/devices/connect", json={"device_type": "nonexistent"})
-    assert r.status_code == 400
+    assert (r.status_code, r.json()) == (400, {"detail": "Unknown device type: nonexistent"})
+
+
+class _BrokenManager:
+    def __init__(self, error: Exception) -> None:
+        self._error = error
+
+    def connect(self, **kwargs: object) -> dict[str, object]:
+        raise self._error
+
+
+def test_connect_driver_fault_is_logged_behind_a_fixed_503(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A missing driver names server setup; the caller reads a fixed sentence."""
+    client = _fresh_client()
+    fault = RuntimeError("brainflow not installed. Install with: pip install 'fluctara[devices]'")
+    monkeypatch.setattr(devices_mod, "_lazy_manager", lambda: _BrokenManager(fault))
+    # create_app() reconfigures the root handlers, so capture on the route's own logger.
+    route_logger = logging.getLogger("fluctara.api.v1.devices")
+    monkeypatch.setattr(route_logger, "handlers", [*route_logger.handlers, caplog.handler])
+    with caplog.at_level(logging.WARNING, logger="fluctara.api.v1.devices"):
+        r = client.post("/api/v1/devices/connect", json={"device_type": "synthetic_eeg"})
+    assert (r.status_code, r.json()) == (
+        503,
+        {"detail": "The device could not be connected right now. Please try again later."},
+    )
+    assert "brainflow not installed" in caplog.text
+
+
+def test_connect_unconnectable_device_keeps_the_catalogue_sentence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A device this server cannot reach answers its catalogue sentence as before."""
+    client = _fresh_client()
+    info = DEVICE_CATALOG[DeviceType("oura_ring")]
+    monkeypatch.setattr(
+        devices_mod, "_lazy_manager", lambda: _BrokenManager(DeviceNotIntegratedError(info))
+    )
+    r = client.post("/api/v1/devices/connect", json={"device_type": "synthetic_eeg"})
+    assert (r.status_code, r.json()) == (400, {"detail": str(DeviceNotIntegratedError(info))})
 
 
 def test_connect_physical_requires_consent_then_discovered_descriptor(

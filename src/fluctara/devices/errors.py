@@ -15,6 +15,9 @@ from __future__ import annotations
 
 from fluctara.devices.catalog import DeviceInfo
 
+DEVICE_CONNECT_UNAVAILABLE = "The device could not be connected right now. Please try again later."
+"""Caller text when a connection fails for a reason only the operator can fix (logged)."""
+
 
 class DeviceNotIntegratedError(RuntimeError):
     """The device has no adapter this server process can use to reach it."""

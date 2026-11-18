@@ -11,17 +11,20 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 from queue import Queue
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from fluctara.devices.errors import DEVICE_CONNECT_UNAVAILABLE, DeviceNotIntegratedError
 from fluctara.ws.auth import authenticate_ws
 
 if TYPE_CHECKING:
     from fluctara.devices.orchestrator import DeviceOrchestrator
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 _manager: DeviceOrchestrator | None = None
 
@@ -66,7 +69,6 @@ def _handle_action(
         capability_device_id = None
         if not synthetic:
             from fluctara.devices.catalog import DEVICE_CATALOG
-            from fluctara.devices.errors import DeviceNotIntegratedError
 
             info = DEVICE_CATALOG[dt]
             if not info.server_connectable:
@@ -113,8 +115,12 @@ def _handle_action(
                 owner=user_id,
                 capability_device_id=capability_device_id,
             )
-        except (RuntimeError, ValueError) as exc:
+        except (DeviceNotIntegratedError, ValueError) as exc:
             return [{"type": "error", "msg": str(exc)}], False
+        except RuntimeError as exc:
+            # A missing driver or an unusable board names server setup; log it instead.
+            logger.warning("device connect unavailable: %s", exc)
+            return [{"type": "error", "msg": DEVICE_CONNECT_UNAVAILABLE}], False
         owned_device_ids.add(result["device_id"])
         return [{"type": "connected", **result}], True
 

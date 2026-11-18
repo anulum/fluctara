@@ -469,8 +469,11 @@ class TestPhysicalConnectThroughDescriptor:
             json={"device_type": "muse_2", "discovery_device_id": "device_alpha"},
             headers=_auth(client, _ALICE),
         )
-        assert failed.status_code == 400
-        assert failed.json()["detail"] == "brainflow not installed"
+        # The driver fault is server setup: logged, never shown to the caller.
+        assert (failed.status_code, failed.json()) == (
+            503,
+            {"detail": "The device could not be connected right now. Please try again later."},
+        )
         assert client.get("/api/v1/devices/status", headers=_auth(client, _ALICE)).json() == {
             "connections": {}
         }

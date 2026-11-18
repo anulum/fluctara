@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Device connections keep driver setup out of the answer)
+
+- `POST /api/v1/devices/connect` answered every `RuntimeError` or `ValueError` from the connection as 400 with its
+  text, and the device WebSocket sent the same text in an error frame — including driver setup such as "brainflow not
+  installed. Install with: pip install 'fluctara[devices]'". Both now return only authored refusals (an unknown
+  catalogue type, `DeviceNotIntegratedError`) as before; any other connection fault is logged and the caller reads
+  "The device could not be connected right now. Please try again later." (503 / error frame).
+
 ### Fixed (2026-11-18 — Biorhythm date refusals name the field)
 
 - `POST /api/v3/advanced-ai/biorhythm/set-birthdate` and `GET /api/v3/advanced-ai/biorhythm/{user_id}` answered a

@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -17,12 +18,14 @@ from pydantic import BaseModel, ConfigDict
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import get_rights_store, require_processing_allowed
 from fluctara.db.deps import Session, get_db
+from fluctara.devices.errors import DEVICE_CONNECT_UNAVAILABLE, DeviceNotIntegratedError
 from fluctara.privacy.registry import ProcessingAction
 
 if TYPE_CHECKING:
     from fluctara.devices.orchestrator import DeviceOrchestrator
 
 router = APIRouter(prefix="/api/v1/devices", tags=["devices"])
+logger = logging.getLogger(__name__)
 
 _manager: DeviceOrchestrator | None = None
 
@@ -85,7 +88,6 @@ def connect_device(
     capability_device_id = None
     if not synthetic:
         from fluctara.devices.catalog import DEVICE_CATALOG
-        from fluctara.devices.errors import DeviceNotIntegratedError
 
         info = DEVICE_CATALOG[dt]
         if not info.server_connectable:
@@ -138,8 +140,13 @@ def connect_device(
             owner=user_id,
             capability_device_id=capability_device_id,
         )
-    except (RuntimeError, ValueError) as exc:
+    except (DeviceNotIntegratedError, ValueError) as exc:
+        # Authored: an unknown catalogue type or a device this server cannot reach.
         raise HTTPException(400, str(exc)) from None
+    except RuntimeError as exc:
+        # A missing driver or an unusable board names server setup; log it instead.
+        logger.warning("device connect unavailable: %s", exc)
+        raise HTTPException(503, DEVICE_CONNECT_UNAVAILABLE) from None
     return result
 
 
