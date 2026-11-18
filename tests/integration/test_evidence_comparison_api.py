@@ -140,7 +140,11 @@ def test_comparison_refuses_foreign_stale_and_invalid_pairs(app: Any) -> None:
     assert foreign.get(path, params=valid_shape).status_code == 404
     assert owner.get(path, params=params).status_code == 422
     assert owner.get(path, params={**params, "target_revision": 2}).status_code == 422
-    assert owner.get(path, params=valid_shape).status_code == 409
+    moved = owner.get(path, params=valid_shape)
+    assert (moved.status_code, moved.json()) == (
+        409,
+        {"detail": "Evidence graph revision changed; reload comparison"},
+    )
 
 
 def test_comparison_tracks_recorded_interval_route_parameter_and_relation(app: Any) -> None:

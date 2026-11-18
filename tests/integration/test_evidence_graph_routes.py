@@ -140,7 +140,11 @@ def test_evidence_routes_enforce_auth_owner_scope_and_conflicts(
     assert replay.json()["graph"]["graph_id"] == graph_id
     changed = _create_request()
     changed["purpose_id"] = "different-purpose"
-    assert owner.post("/api/v1/evidence-graphs", json=changed).status_code == 409
+    reused = owner.post("/api/v1/evidence-graphs", json=changed)
+    assert (reused.status_code, reused.json()) == (
+        409,
+        {"detail": "evidence graph idempotency key conflicts with canonical request"},
+    )
     corrected = owner.post(
         f"/api/v1/evidence-graphs/{graph_id}/revisions",
         json=_correction(created),
@@ -148,12 +152,10 @@ def test_evidence_routes_enforce_auth_owner_scope_and_conflicts(
     assert corrected.status_code == 201
     stale = _correction(created)
     stale["correction_reason"] = "stale-writer"
-    assert (
-        owner.post(
-            f"/api/v1/evidence-graphs/{graph_id}/revisions",
-            json=stale,
-        ).status_code
-        == 409
+    stale_response = owner.post(f"/api/v1/evidence-graphs/{graph_id}/revisions", json=stale)
+    assert (stale_response.status_code, stale_response.json()) == (
+        409,
+        {"detail": "expected revision 1, current revision is 2"},
     )
 
 

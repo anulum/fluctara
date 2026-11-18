@@ -230,8 +230,13 @@ class TestAppleWatchComplication:
             "/api/v1/hardwarev2/apple-watch/complication",
             json={"complication_type": "weather"},
         )
-        assert r.status_code == 400
-        assert "complication_type" in r.json()["detail"]
+        assert (r.status_code, r.json()) == (
+            400,
+            {
+                "detail": "complication_type must be one of: hrv_gauge, readiness_ring, "
+                "recovery_score, sleep_quality, strain_bar"
+            },
+        )
 
     def test_valid_complication_is_refused(self, app: FastAPI) -> None:
         """A valid complication answers 501; no watchOS app exists."""

@@ -228,7 +228,9 @@ class WearableIntegrationSuite(PersistentEngineMixin):
         """Validate the complication type, then refuse: no watchOS app shows complications."""
         del user_id, data_source
         if complication_type not in COMPLICATION_TYPES:
-            raise ValueError(f"complication_type must be one of {sorted(COMPLICATION_TYPES)}")
+            raise ValueError(
+                "complication_type must be one of: " + ", ".join(sorted(COMPLICATION_TYPES))
+            )
         raise ProviderIntegrationUnavailable(
             "apple_watch", "Apple Watch complications", _COMPLICATION_REQUIREMENT
         )

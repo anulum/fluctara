@@ -175,7 +175,10 @@ def test_visual_calibration_read_hides_foreign_owner(
     bob = _as("bob-visual")
     try:
         response = bob.get(f"{API}/visual-calibrations/visual.profile.display-1")
-        assert response.status_code == 404
+        assert (response.status_code, response.json()) == (
+            404,
+            {"detail": "visual calibration profile not found"},
+        )
     finally:
         bob.close()
 
