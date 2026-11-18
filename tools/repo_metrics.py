@@ -291,6 +291,31 @@ def collect(
     )
 
 
+_PYO3_CLASS = re.compile(r"\badd_class::<")
+_PYO3_FUNCTION = re.compile(r"\bwrap_pyfunction!\(")
+
+
+def count_pyo3_exports(root: Path) -> tuple[int, int]:
+    """Count the classes and functions the PyO3 module registers.
+
+    A ``#[pyclass]`` or ``#[pyfunction]`` that is never registered is not importable
+    from ``fluctara_engine``, so registrations (``add_class::<`` and
+    ``wrap_pyfunction!(``) are what the module exports.
+
+    Returns
+    -------
+    tuple[int, int]
+        Registered classes and registered functions under
+        ``fluctara-rs/crates/fluctara-python/src``.
+    """
+    classes = functions = 0
+    for source in (root / "fluctara-rs" / "crates" / "fluctara-python" / "src").rglob("*.rs"):
+        text = source.read_text(encoding="utf-8")
+        classes += len(_PYO3_CLASS.findall(text))
+        functions += len(_PYO3_FUNCTION.findall(text))
+    return classes, functions
+
+
 def load_device_counts() -> tuple[int, int]:
     """Count catalogued device types and those with an unqualified local adapter.
 
@@ -333,7 +358,8 @@ def documented_values(
     metrics
         The measured counts; each field and ``total_tests`` render through
         ``at_least``, plus ``python_tests_<layer>`` for each of ``TEST_LAYERS`` and
-        ``python_tests_other`` for the remainder of ``python_tests``.
+        ``python_tests_other`` for the remainder of ``python_tests``, and
+        ``pyo3_classes`` / ``pyo3_functions`` from ``count_pyo3_exports(root)``.
     root
         Repository whose ``tests`` layers are counted and whose ``pyproject.toml``
         supplies ``version`` and the combined ``coverage_floor``
@@ -355,6 +381,9 @@ def documented_values(
         layered += count
         values[f"python_tests_{layer}"] = at_least(count)
     values["python_tests_other"] = at_least(metrics.python_tests - layered)
+    pyo3_classes, pyo3_functions = count_pyo3_exports(root)
+    values["pyo3_classes"] = at_least(pyo3_classes)
+    values["pyo3_functions"] = at_least(pyo3_functions)
     pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     values["version"] = str(pyproject["project"]["version"])
     floor = float(pyproject["tool"]["coverage"]["report"]["fail_under"])

@@ -354,6 +354,36 @@ def test_documented_values_loads_the_device_catalogue_when_omitted(
     assert (values["device_types"], values["device_adapters_unqualified"]) == ("7", "2")
 
 
+def test_count_pyo3_exports_counts_registrations_not_declarations(tmp_path: Path) -> None:
+    """A declared but unregistered #[pyfunction] is not importable, so it does not count."""
+    bindings = tmp_path / "fluctara-rs" / "crates" / "fluctara-python" / "src" / "bindings"
+    bindings.mkdir(parents=True)
+    (bindings / "audio.rs").write_text(
+        "#[pyfunction]\nfn exported() {}\n#[pyfunction]\nfn forgotten() {}\n"
+        "#[pyclass]\nstruct Engine;\n"
+        "pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {\n"
+        "    m.add_class::<Engine>()?;\n"
+        "    m.add_function(wrap_pyfunction!(exported, m)?)?;\n"
+        "    Ok(())\n}\n",
+        encoding="utf-8",
+    )
+    (bindings.parent / "lib.rs").write_text("m.add_class::<Other>()?;\n", encoding="utf-8")
+
+    assert repo_metrics.count_pyo3_exports(tmp_path) == (2, 1)
+
+
+def test_documented_values_include_pyo3_registrations(synthetic_repo: Path) -> None:
+    """The PyO3 counts are measured from the module source of the repository given."""
+    _write_pyproject(synthetic_repo)
+    src = synthetic_repo / "fluctara-rs" / "crates" / "fluctara-python" / "src"
+    src.mkdir(parents=True)
+    (src / "lib.rs").write_text("m.add_class::<A>()?; wrap_pyfunction!(f, m)?;\n", encoding="utf-8")
+
+    values = repo_metrics.documented_values(_stub_metrics(), synthetic_repo, devices=(1, 0))
+
+    assert (values["pyo3_classes"], values["pyo3_functions"]) == ("1", "1")
+
+
 def test_load_device_counts_reads_the_live_catalogue() -> None:
     """The catalogue count and the unqualified adapters match the catalogue itself."""
     from fluctara.devices.catalog import DEVICE_CATALOG

@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — PIPELINE states the PyO3 exports the module registers)
+
+- `PIPELINE.md` claimed 37 PyO3 classes and 76 functions; the module registers 39 and 90 (the installed module agrees).
+  `tools/repo_metrics.py` now counts registrations (`add_class::<`, `wrap_pyfunction!(`), not declarations, and the
+  figure is bound like the other documented counts.
+
 ### Changed (2026-11-18 — The container is described honestly)
 
 - The README's Docker section now says what the container is: a self-hosting and development path, not production (systemd behind Caddy), not built
