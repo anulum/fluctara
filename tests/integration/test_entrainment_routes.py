@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.entrainment.runner import _HAS_RUST
+from fluctara.entrainment.runner import _HAS_RUST, list_protocols
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -126,7 +126,25 @@ def test_invalid_protocol() -> None:
         "/api/v1/entrainment/start",
         json={"protocol_id": "nonexistent"},
     )
-    assert r.status_code == 400
+    known = ", ".join(protocol["id"] for protocol in list_protocols())
+    assert (r.status_code, r.json()) == (
+        400,
+        {"detail": f"Unknown protocol: nonexistent. Available: {known}"},
+    )
+
+
+def test_unexpected_engine_value_error_is_a_server_fault(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only the catalogue refusal is a 400; another ValueError does not leak its text."""
+
+    def broken(protocol_id: str) -> None:
+        raise ValueError("native-lookup-marker")
+
+    monkeypatch.setattr("fluctara.entrainment.runner.ProtocolRunner", broken)
+    client = TestClient(_fresh_client().app, raise_server_exceptions=False)
+    client.headers["Authorization"] = f"Bearer {_test_token}"
+    r = client.post("/api/v1/entrainment/start", json={"protocol_id": "instant_calm"})
+    assert r.status_code == 500
+    assert "native-lookup-marker" not in r.text
 
 
 def test_restarting_the_same_protocol_preserves_the_real_session() -> None:

@@ -142,9 +142,11 @@ def start_session(req: StartRequest, user_id: str = Depends(get_current_user_id)
     The session is stored under the authenticated ``user_id``. An unknown protocol
     yields ``400``; an unavailable Rust engine yields ``503``.
     """
+    from fluctara.entrainment.runner import UnknownProtocolError
+
     try:
         eng = _get_or_create_engine(user_id, req.session_id, req.protocol_id)
-    except (ValueError, RuntimeError) as exc:
+    except UnknownProtocolError as exc:
         raise HTTPException(400, str(exc)) from None
     if eng is None:
         raise HTTPException(503, "Rust engine not available") from None

@@ -9,14 +9,16 @@
 
 from __future__ import annotations
 
+import logging
 import math
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from fluctara.entrainment.runner import ProtocolRunner
+from fluctara.entrainment.runner import ProtocolRunner, UnknownProtocolError
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 @router.websocket("/ws/entrainment")
@@ -41,8 +43,13 @@ async def entrainment_stream(ws: WebSocket) -> None:
                     continue
                 try:
                     engine = ProtocolRunner(protocol_id)
-                except (RuntimeError, ValueError) as exc:
+                except UnknownProtocolError as exc:
                     await ws.send_json({"type": "error", "msg": str(exc)})
+                    continue
+                except RuntimeError as exc:
+                    # The diagnostic names build steps; the caller reads the REST sentence.
+                    logger.warning("entrainment engine unavailable: %s", exc)
+                    await ws.send_json({"type": "error", "msg": "Rust engine not available"})
                     continue
                 engine.start()
                 snap = engine.snapshot()

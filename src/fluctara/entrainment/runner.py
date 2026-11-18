@@ -32,11 +32,24 @@ def _require_rust(name: str) -> None:
         )
 
 
+class UnknownProtocolError(ValueError):
+    """The requested protocol id is not in the catalogue.
+
+    Its text is a caller-safe sentence naming the requested id and the known ids
+    as plain words (the native lookup's own message prints a Rust list).
+    """
+
+
 class ProtocolRunner:
     """Protocol runner facade — wraps Rust ProtocolRunner."""
 
     def __init__(self, protocol_id: str = "instant_calm"):
         _require_rust("ProtocolRunner")
+        known = [str(protocol["id"]) for protocol in py_list_protocols()]
+        if protocol_id not in known:
+            raise UnknownProtocolError(
+                f"Unknown protocol: {protocol_id}. Available: {', '.join(known)}"
+            )
         self._runner = RustProtocolRunner(protocol_id)
 
     @property

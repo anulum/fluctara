@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Entrainment refusals name the protocols as words and keep build steps in the log)
+
+- Starting an unknown protocol answered with the native lookup's text, which printed the known ids as a Rust list
+  (`available: ["deep_sleep", …]`); the entrainment WebSocket also sent the engine's build instructions ("Install
+  with: pip install … after maturin develop") when the engine was missing. `ProtocolRunner` now checks the catalogue
+  first and raises `UnknownProtocolError` ("Unknown protocol: x. Available: deep_sleep, deep_focus, …"); the REST
+  route answers it as 400 and any other `ValueError` is a server fault; the socket sends "Rust engine not available"
+  (the REST sentence) and logs the diagnostic.
+
 ### Fixed (2026-11-18 — SCPN socket refuses the wrong kind of value with the field's sentence)
 
 - The SCPN WebSocket passed raw JSON values into the bridge, so a string, boolean or list where a number belongs

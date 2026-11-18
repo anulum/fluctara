@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Iterator
 from importlib.util import find_spec
@@ -19,6 +20,7 @@ from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 
+from fluctara.entrainment.runner import list_protocols
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -83,8 +85,28 @@ def test_entrainment_websocket_rejects_an_unknown_protocol(client: TestClient) -
         ws.send_json({"action": "start", "protocol_id": "unknown"})
         response = ws.receive_json()
 
-    assert response["type"] == "error"
-    assert "unknown protocol" in response["msg"]
+    known = ", ".join(protocol["id"] for protocol in list_protocols())
+    assert response == {"type": "error", "msg": f"Unknown protocol: unknown. Available: {known}"}
+    # The ids read as words, not as the native lookup's Rust list.
+    assert "[" not in response["msg"]
+
+
+def test_entrainment_websocket_hides_the_engine_build_diagnostic(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Without the engine the caller reads the REST sentence; build steps stay in the log."""
+    monkeypatch.setattr("fluctara.entrainment.runner._HAS_RUST", False)
+    with (
+        caplog.at_level(logging.WARNING, logger="fluctara.ws.entrainment"),
+        client.websocket_connect(_url()) as ws,
+    ):
+        ws.send_json({"action": "start", "protocol_id": "instant_calm"})
+        response = ws.receive_json()
+
+    assert response == {"type": "error", "msg": "Rust engine not available"}
+    assert "maturin develop" in caplog.text
 
 
 def test_entrainment_websocket_rejects_a_non_string_protocol(client: TestClient) -> None:
