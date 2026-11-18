@@ -187,11 +187,16 @@ def test_monitor_limits_and_completed_sessions_answer_409(
         for _ in range(3)
     ]
     fourth = client.post("/api/v2/monitor/session/start", json={"sources": ["manual"]})
-    assert fourth.status_code == 409
-    assert "at most 3 monitoring sessions" in fourth.json()["detail"]
+    assert (fourth.status_code, fourth.json()) == (
+        409,
+        {"detail": "at most 3 monitoring sessions may be active at once"},
+    )
     assert client.post(f"/api/v2/monitor/session/{started[0]}/stop").status_code == 200
     late = client.post(f"/api/v2/monitor/session/{started[0]}/sample", json={"heart_rate": 70.0})
-    assert late.status_code == 409
+    assert (late.status_code, late.json()) == (
+        409,
+        {"detail": "a completed monitoring session accepts no samples"},
+    )
     assert (
         client.get(f"/api/v2/monitor/session/{started[0]}/state").json()["session"]["sample_count"]
         == 0

@@ -78,7 +78,11 @@ class TestMonitorOwnerScoping:
         sid = _start_monitor(api, _ALICE)
         alert_id = _critical_sample(api, sid, _ALICE)
 
-        assert api.get(f"/api/v2/monitor/session/{sid}/state", headers=_BOB).status_code == 404
+        foreign = api.get(f"/api/v2/monitor/session/{sid}/state", headers=_BOB)
+        assert (foreign.status_code, foreign.json()) == (
+            404,
+            {"detail": f"Session not found: {sid}"},
+        )
         assert (
             api.post(
                 f"/api/v2/monitor/session/{sid}/sample",
