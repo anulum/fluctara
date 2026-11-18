@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import time
 from collections import defaultdict
 from collections.abc import Callable
@@ -42,6 +43,50 @@ RESOURCE_PATHS: dict[str, str] = {
     "/api/v1/entrainment/start": "sessions",
 }
 
+#: Paths never metered. The liveness probe must keep answering whatever other traffic did,
+#: and payment-provider webhooks are authenticated by their signature inside the endpoint,
+#: so an exhausted budget must never make a provider's delivery fail.
+QUOTA_EXEMPT_PATHS: frozenset[str] = frozenset(
+    {"/health", "/api/v1/billing/webhook", "/api/v1/order-checkout/webhooks/polar"}
+)
+
+#: Upper bound on tracked quota keys; beyond it the least recently reset keys are dropped,
+#: so many distinct clients cannot grow the counters without bound between daily sweeps.
+MAX_TRACKED_KEYS = 100_000
+
+
+def anonymous_key(host: str | None) -> str:
+    """Return the quota key of an unauthenticated client.
+
+    Each client network gets its own budget instead of one bucket shared by every
+    anonymous request, where a single client could exhaust it for everyone (including
+    sign-in and checkout) for a day. IPv6 clients are grouped by their /64, because one
+    subscriber normally holds a whole /64 and could otherwise rotate addresses within it;
+    IPv4-mapped IPv6 addresses count as their IPv4 address.
+
+    Parameters
+    ----------
+    host : str | None
+        The client address as the server sees it (behind the proxy, the forwarded client).
+
+    Returns
+    -------
+    str
+        ``"anonymous:<address or /64 network>"``, or ``"anonymous:unknown"`` when the
+        address is missing or not an IP address.
+    """
+    if not host:
+        return "anonymous:unknown"
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return "anonymous:unknown"
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped is not None:
+            return f"anonymous:{address.ipv4_mapped}"
+        return f"anonymous:{ipaddress.IPv6Network((address, 64), strict=False)}"
+    return f"anonymous:{address}"
+
 
 class QuotaManagerMiddleware(BaseHTTPMiddleware):
     def __init__(self, app: Any, default_tier: str = "free") -> None:
@@ -65,13 +110,20 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Callable[[Request], Any]) -> Response:
         from fluctara.contracts.ambient_playback import AMBIENT_CHUNK_PATH
 
-        user_id = getattr(request.state, "user_id", None) or "anonymous"
+        if request.url.path in QUOTA_EXEMPT_PATHS:
+            exempt: Response = await call_next(request)
+            return exempt
+        user_id = getattr(request.state, "user_id", None) or anonymous_key(
+            request.client.host if request.client else None
+        )
         tier = getattr(request.state, "tier", None) or self._default_tier
 
         now = time.monotonic()
         if now - self._last_sweep > self._day_seconds:
             self._sweep(now)
         self._maybe_reset(user_id)
+        if len(self._reset_times) > MAX_TRACKED_KEYS:
+            self._evict_oldest()
 
         # Global request quota
         max_requests = TIER_QUOTAS.get(tier, TIER_QUOTAS["free"])
@@ -103,6 +155,14 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
 
         response: Response = await call_next(request)
         return response
+
+    def _evict_oldest(self) -> None:
+        """Drop the least recently reset keys until a tenth of the cap is free again."""
+        keep = MAX_TRACKED_KEYS - MAX_TRACKED_KEYS // 10
+        oldest = sorted(self._reset_times, key=self._reset_times.__getitem__)
+        for key in oldest[: len(oldest) - keep]:
+            self._counters.pop(key, None)
+            self._reset_times.pop(key, None)
 
     def _maybe_reset(self, user_id: str) -> None:
         now = time.monotonic()

@@ -46,7 +46,10 @@ and to make the requirement explicit in the public OpenAPI schema; the
 to an anonymous caller (evidence: `tests/integration/test_*_authz.py`);
 `RateLimiterMiddleware` on the auth and audio prefixes and (one shared
 per-IP budget) on both review helpful-vote route families, all with
-trusted-proxy awareness;
+trusted-proxy awareness; `QuotaManagerMiddleware` daily request budgets per
+authenticated account and, for anonymous traffic, per client network (IPv4
+address, IPv6 /64) rather than one shared bucket, with the liveness probe and the
+signature-verified payment webhooks never metered;
 `InputValidatorMiddleware` (1 MiB body cap); `SecurityHeadersMiddleware`
 (HSTS on); TLS via Caddy with automatic ACME certificates.
 

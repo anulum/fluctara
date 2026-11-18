@@ -26,6 +26,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   eviction, eliminating redundant multi-file hashing and subprocess spawns across `/capabilities` and export workers
   while invalidating immediately whenever an artefact changes on disk.
 
+### Fixed (2026-11-18 — One anonymous client can no longer exhaust everyone's daily request budget)
+
+- Every unauthenticated request counted against one shared "anonymous" bucket of 10,000 requests a day, so a single
+  client could make the liveness probe, sign-in, registration, guest checkout and the payment webhooks answer 429
+  for up to a day. Anonymous traffic now has a budget per client network (IPv4 address; IPv6 /64, so rotating
+  addresses inside one allocation buys nothing), `/health` and the signature-verified billing and order webhooks are
+  never metered, and the number of tracked budgets is bounded.
+
 ### Fixed (2026-11-18 — WebXR spatial mapping reaches the compiled engine)
 
 - `POST /api/v1/webxr/mapping` always answered 200 with `{"error": "Rust engine not available"}`, even with the engine
