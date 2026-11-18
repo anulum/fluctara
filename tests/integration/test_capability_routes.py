@@ -97,8 +97,12 @@ def test_foreign_owner_and_missing_are_indistinguishable(
 ) -> None:
     assert _as("alice-capability").post(f"{API}/devices", json=examples["known"]).status_code == 200
     bob = _as("bob-capability")
-    assert bob.get(f"{API}/devices/device_alpha").status_code == 404
-    assert bob.get(f"{API}/devices/no-such-device").status_code == 404
+    for path in ("device_alpha", "no-such-device"):
+        missing = bob.get(f"{API}/devices/{path}")
+        assert (missing.status_code, missing.json()) == (
+            404,
+            {"detail": "capability device not found"},
+        )
     assert bob.get(f"{API}/devices").json() == []
 
 
@@ -107,7 +111,11 @@ def test_conflict_and_path_mismatch_return_409(examples: dict[str, Any]) -> None
     assert alice.post(f"{API}/devices", json=examples["known"]).status_code == 200
     changed = dict(examples["known"])
     changed["observed_at_ns"] += 1
-    assert alice.post(f"{API}/devices", json=changed).status_code == 409
+    duplicate = alice.post(f"{API}/devices", json=changed)
+    assert (duplicate.status_code, duplicate.json()) == (
+        409,
+        {"detail": "device already exists; apply a monotonic discovery event for changes"},
+    )
 
     event = {
         "schema": "fluctara.capability-event.v1",
@@ -118,4 +126,8 @@ def test_conflict_and_path_mismatch_return_409(examples: dict[str, Any]) -> None
         "event_type": "disconnected",
         "reason": "test",
     }
-    assert alice.post(f"{API}/devices/other/events", json=event).status_code == 409
+    mismatch = alice.post(f"{API}/devices/other/events", json=event)
+    assert (mismatch.status_code, mismatch.json()) == (
+        409,
+        {"detail": "path and event device ids must match"},
+    )

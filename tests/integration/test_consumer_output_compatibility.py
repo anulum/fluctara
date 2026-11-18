@@ -179,7 +179,10 @@ def test_observation_id_replays_exact_result_and_rejects_lying_reuse() -> None:
     )
     assert alice.post(f"{API}/profiles", json=_observation()).json() == first
     conflict = alice.post(f"{API}/profiles", json=_observation(sample_rate_hz=192_000))
-    assert conflict.status_code == 409
+    assert (conflict.status_code, conflict.json()) == (
+        409,
+        {"detail": "observation_id was reused with different input"},
+    )
 
 
 def test_feedback_is_voluntary_revisioned_encrypted_and_deletable() -> None:
@@ -275,12 +278,24 @@ def test_feedback_rejects_missing_consent_stale_profile_and_cross_owner_access()
     missing_consent.pop("voluntary_consent")
     assert alice.post(f"{API}/feedback", json=missing_consent).status_code == 422
     stale = _feedback(profile, profile_revision=2)
-    assert alice.post(f"{API}/feedback", json=stale).status_code == 409
+    refused = alice.post(f"{API}/feedback", json=stale)
+    assert (refused.status_code, refused.json()) == (
+        409,
+        {"detail": "profile revision 2 is stale; current revision is 1"},
+    )
     created = alice.post(f"{API}/feedback", json=_feedback(profile)).json()
     feedback_id = created["feedback_id"]
     profile_id = profile["profile_id"]
-    assert bob.get(f"{API}/profiles/{profile_id}").status_code == 404
-    assert bob.get(f"{API}/feedback/{feedback_id}").status_code == 404
+    foreign_profile = bob.get(f"{API}/profiles/{profile_id}")
+    foreign_feedback = bob.get(f"{API}/feedback/{feedback_id}")
+    assert (foreign_profile.status_code, foreign_profile.json()) == (
+        404,
+        {"detail": "consumer output profile not found"},
+    )
+    assert (foreign_feedback.status_code, foreign_feedback.json()) == (
+        404,
+        {"detail": "consumer output feedback not found"},
+    )
     assert bob.get(f"{API}/profiles").json() == []
     assert bob.get(f"{API}/feedback").json() == []
 
@@ -314,9 +329,17 @@ def test_feedback_conflicts_are_fail_closed_and_negative_reports_remain_listed()
     feedback_id = created["feedback_id"]
 
     conflicting_create = _feedback(profile, summary="Different bytes")
-    assert alice.post(f"{API}/feedback", json=conflicting_create).status_code == 409
+    reused = alice.post(f"{API}/feedback", json=conflicting_create)
+    assert (reused.status_code, reused.json()) == (
+        409,
+        {"detail": "idempotency key was reused with different input"},
+    )
     wrong_build = _feedback(profile, idempotency_key="feedback.wrong-build", build_id="web.other")
-    assert alice.post(f"{API}/feedback", json=wrong_build).status_code == 409
+    mismatched = alice.post(f"{API}/feedback", json=wrong_build)
+    assert (mismatched.status_code, mismatched.json()) == (
+        409,
+        {"detail": "feedback build does not match the linked profile"},
+    )
     assert (
         alice.get(f"{API}/feedback").json()[0]["revisions"][0]["feedback"]["outcome"] == "adverse"
     )
