@@ -135,11 +135,12 @@ def test_report_lifecycle_freezes_completion_and_cue_requests(sleep_runtime: Tes
     assert update.json()["frequency_source"] == "editorial_catalogue"
     ended = client.post(f"{BASE}/sessions/{sid}/stop").json()
     assert client.post(f"{BASE}/sessions/{sid}/stop").json() == ended
-    assert (
-        client.post(
-            f"{BASE}/sessions/{sid}/stage", json={"stage": "n3", "duration_min": 10}
-        ).status_code
-        == 409
+    late_stage = client.post(
+        f"{BASE}/sessions/{sid}/stage", json={"stage": "n3", "duration_min": 10}
+    )
+    assert (late_stage.status_code, late_stage.json()) == (
+        409,
+        {"detail": "Record has already ended"},
     )
     assert client.get(f"{BASE}/sessions/{sid}").json() == ended
     did = client.post(f"{BASE}/dreams/start", params={"protocol": "dream_recall"}).json()[
@@ -148,10 +149,12 @@ def test_report_lifecycle_freezes_completion_and_cue_requests(sleep_runtime: Tes
     report = {"dream_report": "Remembered a lake. This is my report."}
     frozen = client.post(f"{BASE}/dreams/{did}/stop", json=report).json()
     assert client.post(f"{BASE}/dreams/{did}/stop", json=report).json() == frozen
-    assert client.post(f"{BASE}/dreams/{did}/cue").status_code == 409
-    assert (
-        client.post(f"{BASE}/dreams/{did}/stop", json={"dream_report": "changed"}).status_code
-        == 409
+    late_cue = client.post(f"{BASE}/dreams/{did}/cue")
+    assert (late_cue.status_code, late_cue.json()) == (409, {"detail": "Record has already ended"})
+    rewritten = client.post(f"{BASE}/dreams/{did}/stop", json={"dream_report": "changed"})
+    assert (rewritten.status_code, rewritten.json()) == (
+        409,
+        {"detail": "Completed dream report is already frozen"},
     )
     assert client.get(f"{BASE}/dreams").json()["sessions"] == [frozen]
 
