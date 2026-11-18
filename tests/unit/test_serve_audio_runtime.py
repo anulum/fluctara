@@ -10,15 +10,19 @@
 from __future__ import annotations
 
 import os
+import tempfile
 import types
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
 from tests.e2e.serve_audio_runtime import (
     allocate_private_scratch_dir,
+    choose_scratch_parent,
     durable_device_ids,
     preflight_studio_export_runtime,
+    read_mountinfo,
     select_durable_scratch_parent,
 )
 
@@ -171,3 +175,101 @@ def test_allocate_private_scratch_dir_sets_0700_and_cleans_up_on_failure(
     with allocate_private_scratch_dir(None) as default_dir:
         assert (default_dir.stat().st_mode & 0o777) == 0o700
     assert not default_dir.exists()
+
+
+def _refuse_preflight() -> None:
+    raise AssertionError("preflight must not run while Studio exports are disabled")
+
+
+def test_choose_scratch_parent_uses_the_system_default_without_exports(tmp_path: Path) -> None:
+    """Disabled exports neither preflight nor read mounts; the system temp directory serves."""
+    assert (
+        choose_scratch_parent(
+            state=tmp_path / "state.json",
+            repo_root=tmp_path,
+            environ={"FLUCTARA_STUDIO_EXPORTS_ENABLED": "false"},
+            preflight=_refuse_preflight,
+            mountinfo_reader=lambda: pytest.fail("mount table must not be read"),
+        )
+        is None
+    )
+
+
+def test_choose_scratch_parent_checks_export_root_then_candidates_in_order(tmp_path: Path) -> None:
+    """Enabled exports preflight once, validate the export root, then try the three parents."""
+    calls: list[tuple[tuple[Path, ...], str]] = []
+    preflights: list[str] = []
+
+    def record(candidates: Sequence[Path], *, mountinfo: str) -> Path:
+        calls.append((tuple(candidates), mountinfo))
+        return candidates[0]
+
+    chosen = choose_scratch_parent(
+        state=tmp_path / "state" / "login.json",
+        repo_root=tmp_path / "repo",
+        environ={
+            "FLUCTARA_STUDIO_EXPORTS_ENABLED": "true",
+            "FLUCTARA_STUDIO_EXPORT_ROOT": "/media/exports/working",
+        },
+        preflight=lambda: preflights.append("checked"),
+        mountinfo_reader=lambda: FIXTURE_MOUNTINFO,
+        select=record,
+    )
+    system_temp = Path(tempfile.gettempdir()).resolve()
+    assert preflights == ["checked"]
+    assert calls == [
+        ((Path("/media/exports/working"),), FIXTURE_MOUNTINFO),
+        (
+            (system_temp, tmp_path / "state", tmp_path / "repo" / "output" / "e2e-runtime"),
+            FIXTURE_MOUNTINFO,
+        ),
+    ]
+    assert chosen == system_temp
+
+
+def test_choose_scratch_parent_without_export_root_selects_once(tmp_path: Path) -> None:
+    """Without a configured export root only the scratch candidates are checked."""
+    calls: list[tuple[Path, ...]] = []
+
+    def record(candidates: Sequence[Path], *, mountinfo: str) -> Path:
+        calls.append(tuple(candidates))
+        return candidates[-1]
+
+    chosen = choose_scratch_parent(
+        state=tmp_path / "login.json",
+        repo_root=tmp_path,
+        environ={"FLUCTARA_STUDIO_EXPORTS_ENABLED": "true"},
+        preflight=lambda: None,
+        mountinfo_reader=lambda: FIXTURE_MOUNTINFO,
+        select=record,
+    )
+    assert len(calls) == 1
+    assert chosen == tmp_path / "output" / "e2e-runtime"
+
+
+def test_choose_scratch_parent_refuses_a_volatile_export_root(tmp_path: Path) -> None:
+    """A tmpfs export root is refused before any scratch directory is chosen."""
+    devices = {Path("/"): _fake_stat(8, 5), Path("/volatile"): _fake_stat(0, 42)}
+    with pytest.raises(RuntimeError, match="persistent non-root filesystem"):
+        choose_scratch_parent(
+            state=tmp_path / "login.json",
+            repo_root=tmp_path,
+            environ={
+                "FLUCTARA_STUDIO_EXPORTS_ENABLED": "true",
+                "FLUCTARA_STUDIO_EXPORT_ROOT": "/volatile/exports",
+            },
+            preflight=lambda: None,
+            mountinfo_reader=lambda: FIXTURE_MOUNTINFO,
+            select=lambda candidates, *, mountinfo: select_durable_scratch_parent(
+                candidates,
+                mountinfo=mountinfo,
+                stat_fn=lambda path: devices[path],
+                exists_fn=lambda path: path in devices,
+                is_symlink_fn=lambda _path: False,
+            ),
+        )
+
+
+def test_read_mountinfo_returns_the_live_mount_table() -> None:
+    """The reader returns this process's mount table, which always mounts the root."""
+    assert any(line.split()[4] == "/" for line in read_mountinfo().splitlines())

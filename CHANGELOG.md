@@ -34,9 +34,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `tests/e2e/serve_audio_runtime.py` now preflights `fluctara_engine` Studio export streams (`RustStudioTonalStream` and
   `RustStudioNoiseStream`, naming the `maturin develop --release --locked` command without building) plus `ffmpeg`,
-  `ffprobe`, `timeout`, and `prlimit`, and selects a `0700` persistent non-root scratch parent (`TMPDIR` when already
-  off `/`, otherwise the git-ignored checkout `output/`) removed in `finally`, while leaving
-  `StudioExportRuntime.durable_paths()` unchanged.
+  `ffprobe`, `timeout`, and `prlimit`, and selects a `0700` persistent non-root scratch parent (the first durable of
+  the system temporary directory, the directory holding the `--state` file and the git-ignored checkout
+  `output/e2e-runtime`, after refusing a volatile `FLUCTARA_STUDIO_EXPORT_ROOT`) removed in `finally`, while leaving
+  `StudioExportRuntime.durable_paths()` unchanged. The selection is a function with fast unit tests, and the ignore
+  rule is anchored to the checkout root (`/output/`).
 
 ### Fixed (2026-11-18 — Unknown chronotype is refused with the allowed values)
 

@@ -21,10 +21,11 @@ import signal
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from types import FrameType
+from typing import Protocol
 from uuid import uuid4
 
 DURABLE_FILESYSTEMS = frozenset({"ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs", "zfs"})
@@ -152,6 +153,85 @@ def preflight_studio_export_runtime(
         )
 
 
+def read_mountinfo() -> str:
+    """Read the mount table up to one character past its verification bound.
+
+    Returns
+    -------
+    str
+        Contents of ``/proc/self/mountinfo``; an oversized table stays detectable by
+        ``durable_device_ids``.
+    """
+    with Path("/proc/self/mountinfo").open(encoding="utf-8") as mounts:
+        return mounts.read(_MOUNTINFO_LIMIT + 1)
+
+
+class ScratchSelector(Protocol):
+    """Call shape of ``select_durable_scratch_parent`` as ``choose_scratch_parent`` uses it."""
+
+    def __call__(self, candidates: Sequence[Path], *, mountinfo: str) -> Path:
+        """Return the first durable candidate or raise ``RuntimeError``."""
+        ...
+
+
+def choose_scratch_parent(
+    *,
+    state: Path,
+    repo_root: Path,
+    environ: Mapping[str, str],
+    preflight: Callable[[], None] = preflight_studio_export_runtime,
+    mountinfo_reader: Callable[[], str] = read_mountinfo,
+    select: ScratchSelector = select_durable_scratch_parent,
+) -> Path | None:
+    """Choose the parent of the per-run scratch directory.
+
+    Without Studio exports the system temporary directory serves (``None``). With
+    exports enabled, the native streams and codec tools are checked first, a configured
+    ``FLUCTARA_STUDIO_EXPORT_ROOT`` must itself be durable, and the parent is the first
+    durable candidate of: the system temporary directory, the directory holding the
+    ``--state`` file, and the checkout's git-ignored ``output/e2e-runtime``.
+
+    Parameters
+    ----------
+    state : Path
+        Resolved ``--state`` file path.
+    repo_root : Path
+        Backend checkout root.
+    environ : Mapping[str, str]
+        Process environment.
+    preflight : Callable[[], None]
+        Native stream and host tool check.
+    mountinfo_reader : Callable[[], str]
+        Mount table source.
+    select : ScratchSelector
+        Durable candidate selection.
+
+    Returns
+    -------
+    Path | None
+        Durable parent directory, or ``None`` when Studio exports are disabled.
+
+    Raises
+    ------
+    RuntimeError
+        If the preflight fails, the export root is volatile or no candidate is durable.
+    """
+    if environ.get("FLUCTARA_STUDIO_EXPORTS_ENABLED") != "true":
+        return None
+    preflight()
+    mountinfo = mountinfo_reader()
+    if export_root := environ.get("FLUCTARA_STUDIO_EXPORT_ROOT"):
+        select((Path(export_root),), mountinfo=mountinfo)
+    return select(
+        (
+            Path(tempfile.gettempdir()).resolve(),
+            state.parent,
+            repo_root / "output" / "e2e-runtime",
+        ),
+        mountinfo=mountinfo,
+    )
+
+
 @contextmanager
 def allocate_private_scratch_dir(
     parent: Path | None, *, prefix: str = "fluctara-audio-real-"
@@ -206,21 +286,7 @@ def main() -> None:
     state = args.state.resolve()
     repo_root = Path(__file__).resolve().parents[2]
     os.chdir(repo_root)
-    scratch_parent: Path | None = None
-    if os.environ.get("FLUCTARA_STUDIO_EXPORTS_ENABLED") == "true":
-        preflight_studio_export_runtime()
-        with Path("/proc/self/mountinfo").open(encoding="utf-8") as mounts:
-            mountinfo = mounts.read(_MOUNTINFO_LIMIT + 1)
-        if export_root := os.environ.get("FLUCTARA_STUDIO_EXPORT_ROOT"):
-            select_durable_scratch_parent((Path(export_root),), mountinfo=mountinfo)
-        scratch_parent = select_durable_scratch_parent(
-            (
-                Path(tempfile.gettempdir()).resolve(),
-                state.parent,
-                repo_root / "output" / "e2e-runtime",
-            ),
-            mountinfo=mountinfo,
-        )
+    scratch_parent = choose_scratch_parent(state=state, repo_root=repo_root, environ=os.environ)
     with allocate_private_scratch_dir(scratch_parent) as root:
         os.environ.update(
             FLUCTARA_PRODUCTION="false",
