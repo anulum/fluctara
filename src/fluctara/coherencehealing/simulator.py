@@ -71,10 +71,14 @@ LAYER_FREQUENCIES = np.array(
     ]
 )
 
-# Base coupling strength, decay, calibration anchors — from SCPN parameter catalogue
+# Base coupling strength, decay, calibration anchors — from SCPN parameter catalogue.
+# Layer pairs are zero-based array indices, as in ``fluctara.scpn.parameters`` and the
+# Rust twin: L1↔L2 = 0.302 is (0, 1). One-based keys put every anchor one layer too high.
 K_BASE = 0.45
 K_DECAY = 0.3
-CALIBRATION = {(1, 2): 0.302, (2, 3): 0.201, (3, 4): 0.252, (4, 5): 0.154}
+CALIBRATION = {(0, 1): 0.302, (1, 2): 0.201, (2, 3): 0.252, (3, 4): 0.154}
+# Model-specific additive boosts, zero-based (L1↔L16, L5↔L7). The canonical catalogue sets
+# these pairs instead of adding to them; that difference is a separate model question.
 CROSS_BOOSTS = {(0, 15): 0.05, (4, 6): 0.15}
 
 
@@ -101,6 +105,22 @@ TARGET_WEIGHTS: dict[HealingTarget, list[float]] = {
 
 
 def build_coupling_matrix(n: int = 16) -> npt.NDArray[np.float64]:
+    """Build the symmetric inter-layer coupling matrix of the healing model.
+
+    Exponential distance decay ``K_BASE * exp(-K_DECAY * |i - j|)`` off the diagonal,
+    then the SCPN calibration anchors overwrite their zero-based layer pairs, then the
+    model's cross-hierarchy boosts are added; the diagonal stays zero.
+
+    Parameters
+    ----------
+    n : int
+        Number of layers; the anchors and boosts assume the 16-layer hierarchy.
+
+    Returns
+    -------
+    numpy.ndarray
+        ``n`` by ``n`` symmetric coupling matrix.
+    """
     K = np.zeros((n, n))
     for i in range(n):
         for j in range(n):

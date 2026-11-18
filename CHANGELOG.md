@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Coherence-healing calibration anchors on their layer pairs)
+
+- The coherence-healing (Lazarus) Python model keyed its four SCPN calibration anchors one-based, so as array
+  indices every anchor sat one layer too high: L1↔L2 = 0.302 landed on L2↔L3, and L4↔L5 = 0.154 overwrote the
+  decay value of L5↔L6. The anchors are now zero-based, as in the canonical parameters, the documentation and the
+  Rust twin; `build_coupling_matrix` gained its docstring. Regression tests check all four anchors in both
+  directions through the public builder and the simulator, the decay baseline above the last anchor, and agreement
+  with the canonical SCPN matrix. The model's additive cross boosts and its own frequency table differ from the
+  Rust twin by design or by drift; that model question is recorded separately and unchanged here.
+
 ### Changed (2026-11-18 — Backend release tooling matches the production host)
 
 - `deploy/release.sh` (new) releases a published commit from the canonical checkout: it refuses a commit that is

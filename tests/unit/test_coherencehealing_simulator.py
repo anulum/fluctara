@@ -8,11 +8,24 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import numpy as np
+import pytest
 
-from fluctara.coherencehealing.simulator import CoherenceHealingSimulator, HealingTarget
+from fluctara.coherencehealing.simulator import (
+    CALIBRATION,
+    K_BASE,
+    K_DECAY,
+    CoherenceHealingSimulator,
+    HealingTarget,
+    build_coupling_matrix,
+)
+from fluctara.scpn.parameters import build_knm_matrix
+
+# SCPN calibration anchors as documented (docs/manual/theory/scpn.md): one-based layer labels.
+DOCUMENTED_ANCHORS = {(1, 2): 0.302, (2, 3): 0.201, (3, 4): 0.252, (4, 5): 0.154}
 
 
 def _eng() -> Any:
@@ -25,6 +38,34 @@ def test_coupling_matrix_is_symmetric_16x16() -> None:
     assert k.shape == (16, 16)
     assert np.allclose(k, k.T)  # SCPN Knm is symmetric
     assert np.all(np.diag(k) == 0.0)  # no self-coupling
+
+
+def test_calibration_anchors_sit_on_their_layer_pairs() -> None:
+    """Layer Ln↔Lm's anchor is the zero-based entry (n-1, m-1) in both directions.
+
+    Checked through the public builder and the simulator's matrix. One-based keys used
+    to put L1↔L2 = 0.302 on L2↔L3 and every other anchor one layer higher.
+    """
+    for k in (build_coupling_matrix(), CoherenceHealingSimulator().coupling_matrix):
+        for (low, high), value in DOCUMENTED_ANCHORS.items():
+            assert k[low - 1, high - 1] == value
+            assert k[high - 1, low - 1] == value
+
+
+def test_layer_pair_above_the_last_anchor_keeps_the_decay_baseline() -> None:
+    """L5↔L6 carries no anchor: its coupling is the distance-one decay value, not 0.154."""
+    k = build_coupling_matrix()
+    assert k[4, 5] == pytest.approx(K_BASE * math.exp(-K_DECAY))
+    assert k[0, 1] != pytest.approx(K_BASE * math.exp(-K_DECAY))
+
+
+def test_calibration_anchors_agree_with_the_canonical_parameters() -> None:
+    """The healing model and the canonical SCPN matrix hold the same four anchors."""
+    canonical = build_knm_matrix()
+    k = build_coupling_matrix()
+    assert len(CALIBRATION) == 4
+    for i, j in CALIBRATION:
+        assert k[i, j] == canonical[i][j]
 
 
 def test_theurgic_mode_accelerates_healing() -> None:
