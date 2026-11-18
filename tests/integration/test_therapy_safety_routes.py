@@ -84,8 +84,8 @@ class TestV1Questionnaires:
         response = client.post(
             f"{V1}/assessments/{measure}/score", json={"responses": [1] * item_count}
         )
-        assert response.status_code == 409
-        assert "Fluctara" in response.json()["detail"]
+        reason = client.get(f"{V1}/assessments/{measure}").json()["unavailable_reason"]
+        assert (response.status_code, response.json()) == (409, {"detail": reason})
         assert client.get(f"{V1}/assessments/{measure}/progress").json()["entries"] == []
 
     @pytest.mark.parametrize(
@@ -190,8 +190,10 @@ class TestV3Safety:
         ).json()
         assert (body["score"], body["severity"]) == (15, "moderately_severe")
         refused = client.post(f"{V3}/assessments/phq9/score", json={"responses": [9] * 9})
-        assert refused.status_code == 400
-        assert "must be one of" in refused.json()["detail"]
+        assert (refused.status_code, refused.json()) == (
+            400,
+            {"detail": "PHQ-9 answer 1 must be one of: 0, 1, 2, 3"},
+        )
         thresholds = client.get(f"{V3}/assessments/phq9").json()["thresholds"]
         assert thresholds == {"minimal": 4, "mild": 9, "moderate": 14, "moderately_severe": 19}
 

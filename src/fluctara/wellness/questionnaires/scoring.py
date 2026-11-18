@@ -58,8 +58,10 @@ def validate_responses(questionnaire: Questionnaire, responses: Sequence[object]
     checked: list[int] = []
     for number, answer in enumerate(responses, start=1):
         if isinstance(answer, bool) or not isinstance(answer, int) or answer not in allowed:
+            # The allowed values as words; the caller's own value is not echoed back.
             raise ResponseError(
-                f"{questionnaire.name} answer {number} must be one of {allowed}, got {answer!r}"
+                f"{questionnaire.name} answer {number} must be one of: "
+                + ", ".join(str(value) for value in allowed)
             )
         checked.append(answer)
     return checked

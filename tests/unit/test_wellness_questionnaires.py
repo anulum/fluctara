@@ -166,19 +166,23 @@ class TestScoring:
     @pytest.mark.parametrize(
         ("answers", "message"),
         [
-            ([1] * 8, "needs 9 answers, got 8"),
-            ([1] * 10, "needs 9 answers, got 10"),
-            ([1] * 8 + [4], "answer 9 must be one of [0, 1, 2, 3], got 4"),
-            ([-1] + [0] * 8, "answer 1 must be one of"),
-            ([True] + [0] * 8, "got True"),
-            (["1"] + [0] * 8, "got '1'"),
-            ([1.0] + [0] * 8, "got 1.0"),
+            ([1] * 8, "PHQ-9 needs 9 answers, got 8"),
+            ([1] * 10, "PHQ-9 needs 9 answers, got 10"),
+            ([1] * 8 + [4], "PHQ-9 answer 9 must be one of: 0, 1, 2, 3"),
+            ([-1] + [0] * 8, "PHQ-9 answer 1 must be one of: 0, 1, 2, 3"),
+            ([True] + [0] * 8, "PHQ-9 answer 1 must be one of: 0, 1, 2, 3"),
+            (["1"] + [0] * 8, "PHQ-9 answer 1 must be one of: 0, 1, 2, 3"),
+            ([1.0] + [0] * 8, "PHQ-9 answer 1 must be one of: 0, 1, 2, 3"),
         ],
     )
     def test_invalid_response_sets_are_refused(self, answers: list[object], message: str) -> None:
-        """Wrong counts, out-of-range values, booleans, strings and floats are refused."""
-        with pytest.raises(ResponseError, match=message.replace("[", r"\[").replace("]", r"\]")):
+        """Wrong counts, out-of-range values, booleans, strings and floats are refused.
+
+        The sentence names the allowed values as words and never echoes the caller's value.
+        """
+        with pytest.raises(ResponseError) as refused:
             validate_responses(PHQ9, answers)
+        assert str(refused.value) == message
 
     def test_require_available(self) -> None:
         """An unavailable questionnaire is refused with its reason; an available one passes."""

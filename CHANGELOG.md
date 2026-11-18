@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Questionnaire answer refusals list the allowed values as words)
+
+- An out-of-range questionnaire answer was refused with a Python list and a repr of the caller's value ("PHQ-9 answer
+  9 must be one of [0, 1, 2, 3], got 4"; "got '1'" for a string). It now reads "PHQ-9 answer 9 must be one of: 0, 1,
+  2, 3" and does not echo the value, on both therapy APIs.
+
 ### Fixed (2026-11-18 — Visual vocabulary refusals read plainly)
 
 - An unknown figure, colour scheme or brightness curve was refused with a Python repr of the name ("'spiral' is not
