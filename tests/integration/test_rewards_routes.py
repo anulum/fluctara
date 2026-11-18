@@ -374,6 +374,28 @@ class TestLeaderboard:
         response = alice.put(f"{_BASE}/leaderboard/participation", json={"display_name": name})
         assert response.status_code == 422
 
+    @pytest.mark.parametrize(
+        ("name", "detail"),
+        [
+            ("a", "display name must be 2 to 32 characters"),
+            ("alice@example.org", "display name must not contain '@'"),
+            ("ab\u202ecd", "display name contains a control or invisible character"),
+        ],
+    )
+    def test_display_name_refusals_read_exactly(
+        self, alice: TestClient, name: str, detail: str
+    ) -> None:
+        """The store's policy sentences reach the caller unchanged."""
+        response = alice.put(f"{_BASE}/leaderboard/participation", json={"display_name": name})
+        assert (response.status_code, response.json()) == (422, {"detail": detail})
+
+    def test_befriending_oneself_reads_exactly(self, alice: TestClient) -> None:
+        response = alice.post(f"{_BASE}/friends", json={"friend_id": "alice"})
+        assert (response.status_code, response.json()) == (
+            422,
+            {"detail": "an account cannot befriend itself"},
+        )
+
     def test_board_is_opt_in_ranked_by_stored_xp_and_anonymous(
         self, alice: TestClient, bob: TestClient
     ) -> None:

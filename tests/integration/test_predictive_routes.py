@@ -34,7 +34,7 @@ from fluctara.db.deps import get_db
 from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.platform.roles import OPERATOR_ENV
-from fluctara.predictive.metrics import metric_catalogue
+from fluctara.predictive.metrics import METRICS, metric_catalogue
 from fluctara.predictive.trends import FORECAST_METHOD, RISK_BASIS
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -104,8 +104,12 @@ class TestMetrics:
         recorded = cm.post(
             "/api/v1/predictive/metrics", json={"metric_type": metric_type, "value": 1.0}
         )
+        known = ", ".join(METRICS)
+        # The body validator answers in the standard per-field shape.
         assert recorded.status_code == 422
-        assert "Unknown metric type" in recorded.text
+        (problem,) = recorded.json()["detail"]
+        assert problem["loc"] == ["body", "metric_type"]
+        assert problem["msg"] == f"Value error, Unknown metric type: {metric_type}. Known: {known}"
         for path in (
             f"/api/v1/predictive/metrics/pred-user?metric_type={metric_type}",
             f"/api/v1/predictive/trends/{metric_type}",
@@ -114,8 +118,10 @@ class TestMetrics:
             f"/api/v1/predictive/forecast/pred-user/{metric_type}",
         ):
             r = cm.get(path)
-            assert r.status_code == 422, path
-            assert "Known: evs_score" in r.json()["detail"]
+            assert (r.status_code, r.json()) == (
+                422,
+                {"detail": f"Unknown metric type: {metric_type}. Known: {known}"},
+            ), path
         assert cm.get("/api/v1/predictive/metrics/pred-user").json()["metrics"] == []
 
     @pytest.mark.parametrize(

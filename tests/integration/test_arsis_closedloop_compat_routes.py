@@ -42,6 +42,12 @@ def test_arsis_closedloop_manual_apply_and_effectiveness_flow(client: TestClient
     assert started.status_code == 200
     assert started.json()["session_id"] == "arsis_bridge_manual"
 
+    refused = client.post("/api/v2/arsis-closedloop/mode", json={"mode": "autopilot"})
+    assert (refused.status_code, refused.json()) == (
+        400,
+        {"detail": "Invalid mode: autopilot. Valid modes: manual, semi_auto, full_auto"},
+    )
+
     mode = client.post("/api/v2/arsis-closedloop/mode", json={"mode": "manual"})
     assert mode.status_code == 200
     assert mode.json()["mode"] == "manual"
