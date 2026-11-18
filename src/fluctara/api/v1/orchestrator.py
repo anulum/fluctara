@@ -14,16 +14,20 @@ here is the same session the WebSocket handler sees for that account.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.sessions.models import SessionGoal, StartSessionRequest, known_device_type
+from fluctara.sessions.orchestrator import SESSION_START_UNAVAILABLE, SessionStateConflict
 from fluctara.sessions.registry import orchestrator_for
 
 router = APIRouter(prefix="/api/v1/orchestrator", tags=["orchestrator"])
+logger = logging.getLogger(__name__)
 
 
 class StartRequest(BaseModel):
@@ -70,8 +74,12 @@ def start_session(req: StartRequest, user_id: str = Depends(get_current_user_id)
     )
     try:
         return orch.start(config)
-    except RuntimeError as exc:
+    except (SessionStateConflict, DeviceNotIntegratedError) as exc:
         raise HTTPException(409, str(exc)) from None
+    except RuntimeError as exc:
+        # Other start faults (a missing device driver, a board error) name server setup.
+        logger.warning("session start unavailable: %s", exc)
+        raise HTTPException(503, SESSION_START_UNAVAILABLE) from None
 
 
 @router.post("/tick")

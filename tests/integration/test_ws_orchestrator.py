@@ -10,14 +10,19 @@
 from __future__ import annotations
 
 import base64
+import logging
+from typing import NoReturn
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
+from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.sessions.orchestrator import SESSION_START_UNAVAILABLE, SessionOrchestrator
 
 _token = None
 _client = None
@@ -108,8 +113,45 @@ def test_ws_start_rejects_a_second_active_session() -> None:
         ws.send_json({"action": "start", "goal": "focus"})
         rejected = ws.receive_json()
 
-    assert rejected["type"] == "error"
-    assert rejected["msg"] == "Cannot start from state baseline"
+    assert rejected == {"type": "error", "msg": "Cannot start from state baseline"}
+
+
+def test_ws_start_fault_sends_a_fixed_frame_and_logs_the_cause(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A driver or board fault reads as a fixed sentence; the socket stays open and idle."""
+    client = _fresh_client()
+
+    def missing_driver(self: SessionOrchestrator, device_type: str) -> NoReturn:
+        raise RuntimeError("brainflow not installed. Install with: pip install 'fluctara[devices]'")
+
+    monkeypatch.setattr(SessionOrchestrator, "_connect_device", missing_driver)
+    # create_app() reconfigures the root handlers, so capture on the socket's own logger.
+    socket_logger = logging.getLogger("fluctara.ws.orchestrator")
+    monkeypatch.setattr(socket_logger, "handlers", [*socket_logger.handlers, caplog.handler])
+    with (
+        caplog.at_level(logging.WARNING, logger="fluctara.ws.orchestrator"),
+        client.websocket_connect(_ws_url("/ws/orchestrator")) as ws,
+    ):
+        ws.send_json({"action": "start", "goal": "relax"})
+        rejected = ws.receive_json()
+        ws.send_json({"action": "status"})
+        status = ws.receive_json()
+
+    assert rejected == {"type": "error", "msg": SESSION_START_UNAVAILABLE}
+    assert "brainflow not installed" in caplog.text
+    assert status["state"] == "idle"
+
+
+def test_ws_start_names_an_unconnectable_device() -> None:
+    """A device this server cannot reach answers the catalogue's own sentence."""
+    client = _fresh_client()
+    with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
+        ws.send_json({"action": "start", "goal": "relax", "device_type": "oura_ring"})
+        rejected = ws.receive_json()
+
+    expected = str(DeviceNotIntegratedError(DEVICE_CATALOG[DeviceType("oura_ring")]))
+    assert rejected == {"type": "error", "msg": expected}
 
 
 def test_ws_abort() -> None:

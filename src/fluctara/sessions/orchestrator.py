@@ -39,6 +39,14 @@ GOAL_PROTOCOL_MAP = {
 }
 
 
+SESSION_START_UNAVAILABLE = "The session could not start right now. Please try again later."
+"""Caller text when starting fails for a reason only the operator can fix (logged, not returned)."""
+
+
+class SessionStateConflict(RuntimeError):
+    """A session cannot start because the orchestrator is not idle; the text is caller-safe."""
+
+
 class SessionOrchestrator:
     """Drives one session through baseline, entrainment and cooldown with injected subsystems."""
 
@@ -136,7 +144,7 @@ class SessionOrchestrator:
         device_integration = self._device_integration_for(config.device_type)
         with self._lock:
             if self._state != SessionState.IDLE:
-                raise RuntimeError(f"Cannot start from state {self._state.value}")
+                raise SessionStateConflict(f"Cannot start from state {self._state.value}")
             self._session_id = uuid.uuid4().hex[:16]
             self._config = config
             self._start_time = time.monotonic()

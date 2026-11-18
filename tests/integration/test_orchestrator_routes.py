@@ -9,12 +9,15 @@
 
 from __future__ import annotations
 
+import logging
 from typing import NoReturn
 
 import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.sessions.registry as registry
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
+from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sessions.orchestrator import SessionOrchestrator
@@ -83,7 +86,30 @@ def test_start_conflict_when_already_running() -> None:
     client = _fresh_client()
     client.post("/api/v1/orchestrator/start", json={"goal": "relax"})
     r = client.post("/api/v1/orchestrator/start", json={"goal": "focus"})
-    assert r.status_code == 409
+    assert (r.status_code, r.json()) == (409, {"detail": "Cannot start from state baseline"})
+
+
+def test_start_fault_hides_server_setup_behind_a_fixed_503(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A start fault other than a conflict or an unconnectable device is logged, not shown."""
+    client = _fresh_client()
+
+    def missing_driver(self: SessionOrchestrator, device_type: str) -> NoReturn:
+        raise RuntimeError("brainflow not installed. Install with: pip install 'fluctara[devices]'")
+
+    monkeypatch.setattr(SessionOrchestrator, "_connect_device", missing_driver)
+    # create_app() reconfigures the root handlers, so capture on the route's own logger.
+    route_logger = logging.getLogger("fluctara.api.v1.orchestrator")
+    monkeypatch.setattr(route_logger, "handlers", [*route_logger.handlers, caplog.handler])
+    with caplog.at_level(logging.WARNING, logger="fluctara.api.v1.orchestrator"):
+        r = client.post("/api/v1/orchestrator/start", json={"goal": "relax"})
+    assert (r.status_code, r.json()) == (
+        503,
+        {"detail": "The session could not start right now. Please try again later."},
+    )
+    assert "brainflow not installed" in caplog.text
+    assert client.get("/api/v1/orchestrator/status").json()["state"] == "idle"
 
 
 def test_start_refuses_a_device_type_the_catalogue_does_not_list() -> None:
@@ -149,8 +175,9 @@ def test_wired_orchestrator_names_the_synthetic_device_and_refuses_an_unconnecta
     refused = client.post(
         "/api/v1/orchestrator/start", json={"goal": "relax", "device_type": "oura_ring"}
     )
-    assert refused.status_code == 409
-    assert "cannot be connected by this server" in refused.json()["detail"]
+    expected = str(DeviceNotIntegratedError(DEVICE_CATALOG[DeviceType("oura_ring")]))
+    assert (refused.status_code, refused.json()) == (409, {"detail": expected})
+    assert expected.startswith("Oura Ring cannot be connected by this server")
     status = client.get("/api/v1/orchestrator/status").json()
     assert status["state"] == "idle"
     assert status["session_id"] is None

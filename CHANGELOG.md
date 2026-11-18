@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Session start shows conflicts and device limits, never driver setup)
+
+- Starting a session answered every `RuntimeError` with its text: 409 on the REST route and an error frame on the
+  orchestrator WebSocket. Besides the authored conflict ("Cannot start from state baseline") and the catalogue's
+  unconnectable-device sentence, that included driver setup such as "brainflow not installed. Install with: pip
+  install 'fluctara[devices]'". The conflict now raises `SessionStateConflict`; the routes return it and
+  `DeviceNotIntegratedError` as before (409 / error frame), and any other start fault is logged while the caller reads
+  "The session could not start right now. Please try again later." (503 / error frame).
+
 ### Fixed (2026-11-18 — Entrainment refusals name the protocols as words and keep build steps in the log)
 
 - Starting an unknown protocol answered with the native lookup's text, which printed the known ids as a Rust list

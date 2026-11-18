@@ -9,14 +9,19 @@
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
+from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.sessions.models import SessionGoal, StartSessionRequest
+from fluctara.sessions.orchestrator import SESSION_START_UNAVAILABLE, SessionStateConflict
 from fluctara.sessions.registry import orchestrator_for
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 def _first_problem(exc: ValidationError) -> str:
@@ -65,9 +70,14 @@ async def orchestrator_stream(ws: WebSocket) -> None:
                     continue
                 try:
                     result = orch.start(config)
-                    await ws.send_json({"type": "session_started", **result})
-                except RuntimeError as exc:
+                except (SessionStateConflict, DeviceNotIntegratedError) as exc:
                     await ws.send_json({"type": "error", "msg": str(exc)})
+                    continue
+                except RuntimeError as exc:
+                    logger.warning("session start unavailable: %s", exc)
+                    await ws.send_json({"type": "error", "msg": SESSION_START_UNAVAILABLE})
+                    continue
+                await ws.send_json({"type": "session_started", **result})
 
             elif action == "abort":
                 summary = orch.abort()
