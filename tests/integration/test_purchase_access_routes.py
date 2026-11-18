@@ -30,6 +30,11 @@ from standardwebhooks import Webhook
 
 from fluctara.api.v1 import order_checkout as checkout_api
 from fluctara.api.v1 import purchase_access as purchase_api
+from fluctara.api.v1.commerce_unavailable import (
+    CHECKOUT_UNAVAILABLE,
+    DELIVERY_UNAVAILABLE,
+    PURCHASES_UNAVAILABLE,
+)
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.commerce.fulfilment import CommerceFulfilment
 from fluctara.commerce.object_storage import ObjectStorageIntegrityError
@@ -762,6 +767,7 @@ def test_public_route_dependencies_build_only_from_complete_configuration(
             with pytest.raises(HTTPException) as conflicting_delivery:
                 purchase_api._purchase_access(routes.db, store)
             assert conflicting_delivery.value.status_code == 503
+            assert conflicting_delivery.value.detail == DELIVERY_UNAVAILABLE
             monkeypatch.delenv("FLUCTARA_COMMERCE_ASSET_ROOT")
 
         provider = purchase_api._provider()
@@ -786,6 +792,7 @@ def test_public_route_dependencies_build_only_from_complete_configuration(
                 fulfilment,
             )
         assert unconfigured_delivery.value.status_code == 503
+        assert unconfigured_delivery.value.detail == DELIVERY_UNAVAILABLE
     finally:
         reset_mail_provider(close_store=True)
 
@@ -797,21 +804,24 @@ def test_public_route_dependencies_fail_closed_when_incomplete(
     monkeypatch.delenv("FLUCTARA_COMMERCE_OWNER_ID", raising=False)
     with pytest.raises(HTTPException) as owner:
         purchase_api._merchant_id()
-    assert owner.value.status_code == 503
+    assert (owner.value.status_code, owner.value.detail) == (503, PURCHASES_UNAVAILABLE)
 
     monkeypatch.setenv("FLUCTARA_COMMERCE_TOKEN_SECRET", "short")
     with pytest.raises(HTTPException) as store:
         purchase_api._store(routes.db)
-    assert store.value.status_code == 503
+    assert (store.value.status_code, store.value.detail) == (503, PURCHASES_UNAVAILABLE)
     with pytest.raises(HTTPException) as access:
         purchase_api._purchase_access(routes.db, CommerceStore(routes.db, token_key=TOKEN_KEY))
-    assert access.value.status_code == 503
+    assert (access.value.status_code, access.value.detail) == (503, PURCHASES_UNAVAILABLE)
 
     monkeypatch.delenv("FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN", raising=False)
     monkeypatch.delenv("FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET", raising=False)
     with pytest.raises(HTTPException) as missing_provider:
         purchase_api._provider()
-    assert missing_provider.value.status_code == 503
+    assert (missing_provider.value.status_code, missing_provider.value.detail) == (
+        503,
+        CHECKOUT_UNAVAILABLE,
+    )
 
     monkeypatch.setenv("FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN", "sandbox-token")
     monkeypatch.setenv("FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET", SECRET)
@@ -819,6 +829,54 @@ def test_public_route_dependencies_fail_closed_when_incomplete(
     with pytest.raises(HTTPException) as unsafe_provider:
         purchase_api._provider()
     assert unsafe_provider.value.status_code == 503
+    assert unsafe_provider.value.detail == CHECKOUT_UNAVAILABLE
+
+
+def test_unusable_delivery_settings_are_a_caller_safe_503(
+    routes: RouteHarness,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Incomplete or invalid object-storage settings answer the fixed delivery sentence.
+
+    Both used to escape the dependency as an unhandled 500. The operator diagnostic goes
+    to the server log and never to the caller.
+    """
+    monkeypatch.setenv("FLUCTARA_COMMERCE_TOKEN_SECRET", TOKEN_KEY.decode())
+    monkeypatch.delenv("FLUCTARA_COMMERCE_ASSET_ROOT", raising=False)
+    store = CommerceStore(routes.db, token_key=TOKEN_KEY)
+
+    monkeypatch.setenv("FLUCTARA_COMMERCE_OBJECT_ENDPOINT", "https://fsn1.your-objectstorage.com")
+    with pytest.raises(HTTPException) as incomplete:
+        purchase_api._purchase_access(routes.db, store)
+    assert (incomplete.value.status_code, incomplete.value.detail) == (503, DELIVERY_UNAVAILABLE)
+    assert "purchase access unavailable: private commerce object storage" in caplog.text
+
+    for name, value in {
+        "FLUCTARA_COMMERCE_OBJECT_REGION": "xx1",
+        "FLUCTARA_COMMERCE_OBJECT_BUCKET": "bucket",
+        "FLUCTARA_COMMERCE_OBJECT_PREFIX": "paid",
+        "FLUCTARA_COMMERCE_OBJECT_ACCESS_KEY": "access",
+        "FLUCTARA_COMMERCE_OBJECT_SECRET_KEY": "secret",
+    }.items():
+        monkeypatch.setenv(name, value)
+    with pytest.raises(HTTPException) as invalid:
+        purchase_api._purchase_access(routes.db, store)
+    assert (invalid.value.status_code, invalid.value.detail) == (503, DELIVERY_UNAVAILABLE)
+    assert "region is not a supported" in caplog.text
+    assert "region" not in str(invalid.value.detail)
+
+
+@pytest.mark.parametrize(
+    ("configured", "reported"),
+    [("sandbox", "sandbox"), ("production", "production"), (" PRODUCTION ", "production")],
+)
+def test_reported_environment_is_the_contract_literal(
+    monkeypatch: pytest.MonkeyPatch, configured: str, reported: str
+) -> None:
+    """The checkout response reports the configured environment as its literal value."""
+    monkeypatch.setenv("FLUCTARA_COMMERCE_CHECKOUT_ENVIRONMENT", configured)
+    assert purchase_api._reported_environment() == reported
 
 
 def test_public_routes_map_real_service_failures(routes: RouteHarness) -> None:
@@ -1231,7 +1289,8 @@ def test_guest_checkout_rejects_ambiguous_provider_map(
     )
     response = routes.client.post("/api/v1/public-purchases/checkout", data=_form_data())
     assert response.status_code == 503
-    assert "Polar product mapping is invalid" in response.text
+    assert response.json()["detail"] == CHECKOUT_UNAVAILABLE
+    assert "Polar" not in response.text
     assert routes.db.query(CommerceCheckoutRecord).count() == 0
     assert routes.db.query(CommerceOrderRecord).count() == 0
     assert routes.mail.list_outbox(status="queued") == []

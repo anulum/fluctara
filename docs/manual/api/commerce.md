@@ -6,6 +6,8 @@ The one-time commerce domain records local orders, payment attempts, entitlement
 
 `FLUCTARA_COMMERCE_OWNER_ID` identifies the single programme-catalogue owner whose active local SKUs may be ordered. Blank configuration disables every route with `503`. `FLUCTARA_COMMERCE_TOKEN_SECRET` must contain at least 32 bytes and is dedicated to replay-stable guest, gift, and download-grant token derivation. It is intentionally independent of authentication keys so an auth rotation does not strand paid access.
 
+When a commerce route cannot run for a reason only the operator can fix — a missing merchant id or token custody key, an invalid product mapping, a provider fault, or delivery storage that is unconfigured or unreadable — it answers `503` with one fixed sentence and logs the cause on the server: `Purchases are temporarily unavailable. Please try again later.` (merchant or custody settings), `Checkout is temporarily unavailable. Please try again later.` (checkout provider or product mapping) and `Purchase delivery is temporarily unavailable. Please try again later.` (delivery storage or access). Refusals a caller can act on — unknown order, conflicting state, expired access, invalid byte range, changed purchase terms — keep their own text and status.
+
 ## Order and Payment State
 
 An order snapshots one exact local SKU, programme version, currency, and integer minor-unit amount. Later catalogue edits cannot rewrite those terms. Withdrawn SKUs are rejected. Only active versions with a source-master or encoded-variant deliverable are orderable; artwork alone is insufficient.

@@ -137,6 +137,17 @@ Subscriptions
      - Quick tier check. Returns ``{"tier": "PREMIUM"}`` for the
        caller's effective tier (``FREE`` if no active subscription).
 
+Checkout, subscription, cancellation and tier routes answer ``503`` with a
+fixed sentence when the payment provider or its configuration fails, and the
+provider's diagnostic goes to the server log: ``Checkout is temporarily
+unavailable. Please try again later.`` for a new checkout and ``Membership
+details are temporarily unavailable. Please try again later.`` for the
+subscription, its cancellation and the tier. Completing a checkout from an
+account where only the provider confirms payment (live providers, or
+production) answers ``503`` with ``Membership activates when the payment
+provider confirms the payment.`` Webhook routes keep their own diagnostics for
+the provider.
+
 Invoices
 --------
 

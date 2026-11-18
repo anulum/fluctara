@@ -36,6 +36,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1 import billing as billing_mod
+from fluctara.api.v1.commerce_unavailable import CHECKOUT_UNAVAILABLE
 from fluctara.billing.subscriptions import CheckoutSession, SubscriptionBilling
 from fluctara.mail.provider import reset_mail_provider
 from fluctara.platform.auth import create_token
@@ -70,9 +71,7 @@ class StripeAccount:
         """Refuse a new Stripe checkout, then seed a pending persisted session."""
         response = self.client.post("/api/v1/billing/checkout/session", json={"tier": "PREMIUM"})
         assert response.status_code == 503, response.text
-        assert response.json()["detail"] == (
-            "New checkout requires Polar; Stripe fallback is unavailable"
-        )
+        assert response.json()["detail"] == CHECKOUT_UNAVAILABLE
         self.stripe.checkout.Session.create.assert_not_called()
         session_id = uuid4().hex[:16]
         persisted = CheckoutSession(

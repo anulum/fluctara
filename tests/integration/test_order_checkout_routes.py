@@ -18,12 +18,14 @@ from typing import Any, cast
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from standardwebhooks import Webhook
 
+from fluctara.api.v1.commerce_unavailable import CHECKOUT_UNAVAILABLE
 from fluctara.api.v1.order_checkout import _provider
 from fluctara.commerce.provider import CheckoutEnvironment, PolarProvider, PolarSandboxProvider
 from fluctara.contracts.programme_catalogue import (
@@ -490,7 +492,7 @@ def test_duplicate_identity_mismatch_and_dead_letter_accounting() -> None:
 
 
 def test_checkout_requires_exact_local_sku_provider_mapping(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     alice = _as("alice")
     order = alice.post(
@@ -513,7 +515,10 @@ def test_checkout_requires_exact_local_sku_provider_mapping(
         f"{API}/{order_id}", json={"idempotency_key": "checkout.mapping.mismatch"}
     )
     assert mismatch.status_code == 503
-    assert "unexpected product" in mismatch.json()["detail"]
+    assert mismatch.json()["detail"] == CHECKOUT_UNAVAILABLE
+    assert "order checkout unavailable: provider checkout selected an unexpected product" in (
+        caplog.text
+    )
 
 
 @pytest.mark.parametrize("environment", list(CheckoutEnvironment))
@@ -661,7 +666,7 @@ def test_invalid_product_mapping_stops_checkout_before_provider_call(
             f"{API}/{order_id}", json={"idempotency_key": "invalid.map.checkout"}
         )
         assert response.status_code == 503
-        assert response.json()["detail"] == "Polar product mapping is invalid"
+        assert response.json()["detail"] == CHECKOUT_UNAVAILABLE
         with _Session() as db:
             assert db.query(CommerceCheckoutRecord).count() == 0
         assert client.get(f"/api/v1/orders/{order_id}").json()["entitlements"] == []
@@ -802,3 +807,23 @@ def test_missing_order_sku_cannot_grant_access_from_a_signed_payment() -> None:
         assert result.status_code == 200
         assert result.json()["state"] == "retry"
         assert client.get(f"/api/v1/orders/{order_id}").json()["entitlements"] == []
+
+
+def test_checkout_provider_settings_refuse_with_the_fixed_sentence(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Missing provider credentials or an unsafe return URL never reach the caller as text."""
+    monkeypatch.delenv("FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN", raising=False)
+    monkeypatch.delenv("FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET", raising=False)
+    with pytest.raises(HTTPException) as missing:
+        _provider()
+    assert (missing.value.status_code, missing.value.detail) == (503, CHECKOUT_UNAVAILABLE)
+    assert "order checkout unavailable: provider checkout is not configured" in caplog.text
+
+    monkeypatch.setenv("FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN", "sandbox-token")
+    monkeypatch.setenv("FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET", "whsec_" + "a" * 32)
+    monkeypatch.setenv("FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL", "http://unsafe.test")
+    with pytest.raises(HTTPException) as unsafe:
+        _provider()
+    assert (unsafe.value.status_code, unsafe.value.detail) == (503, CHECKOUT_UNAVAILABLE)
+    assert "order checkout unavailable: checkout return URLs must use HTTPS" in caplog.text

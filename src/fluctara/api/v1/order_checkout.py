@@ -9,11 +9,16 @@
 
 from __future__ import annotations
 
-import os
 from typing import Annotated, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
+from fluctara.api.v1.commerce_unavailable import (
+    CHECKOUT_UNAVAILABLE,
+    commerce_merchant_id,
+    commerce_token_key,
+    unavailable,
+)
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.commerce.fulfilment import CommerceFulfilment
 from fluctara.commerce.provider import (
@@ -36,7 +41,6 @@ from fluctara.config import (
     commerce_polar_access_token,
     commerce_polar_product_map,
     commerce_polar_webhook_secret,
-    commerce_token_secret,
 )
 from fluctara.contracts.checkout import (
     CheckoutCreate,
@@ -54,17 +58,18 @@ router = APIRouter(prefix="/api/v1/order-checkout", tags=["order-checkout"])
 
 
 def _merchant_id() -> str:
-    value = os.environ.get("FLUCTARA_COMMERCE_OWNER_ID", "").strip()
-    if not value:
-        raise HTTPException(status_code=503, detail="One-time commerce is not configured")
-    return value
+    """Return the configured merchant id; a missing one is a caller-safe 503."""
+    return commerce_merchant_id(surface="order checkout")
 
 
 def _provider() -> CommerceProvider:
+    """Build the checkout provider; missing or invalid settings are a caller-safe 503."""
     token = commerce_polar_access_token()
     secret = commerce_polar_webhook_secret()
     if not token or not secret:
-        raise HTTPException(status_code=503, detail="Polar checkout is not configured")
+        raise unavailable(
+            CHECKOUT_UNAVAILABLE, "provider checkout is not configured", surface="order checkout"
+        )
     try:
         return PolarProvider(
             access_token=token,
@@ -74,7 +79,7 @@ def _provider() -> CommerceProvider:
             environment=CheckoutEnvironment(commerce_checkout_environment()),
         )
     except CommerceProviderError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise unavailable(CHECKOUT_UNAVAILABLE, exc, surface="order checkout") from exc
 
 
 def _fulfilment(
@@ -82,18 +87,15 @@ def _fulfilment(
     provider: CommerceProvider = Depends(_provider),
     purchase_access: PurchaseAccessService = Depends(_purchase_access),
 ) -> CommerceFulfilment:
-    secret = commerce_token_secret()
-    if secret is None or len(secret.encode()) < 32:
-        raise HTTPException(
-            status_code=503, detail="One-time commerce token custody is not configured"
-        )
+    """Assemble checkout fulfilment; missing custody or product mapping is a caller-safe 503."""
+    key = commerce_token_key(surface="order checkout")
     try:
         products = commerce_polar_product_map()
     except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail="Polar product mapping is invalid") from exc
+        raise unavailable(CHECKOUT_UNAVAILABLE, exc, surface="order checkout") from exc
     return CommerceFulfilment(
         db,
-        store=CommerceStore(db, token_key=secret.encode()),
+        store=CommerceStore(db, token_key=key),
         provider=provider,
         product_map=products,
         purchase_access=purchase_access,
@@ -172,7 +174,7 @@ def create_checkout(
     try:
         return fulfilment.create_checkout(merchant_id, user_id, order_id, request)
     except CommerceProviderError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise unavailable(CHECKOUT_UNAVAILABLE, exc, surface="order checkout") from exc
     except (CommerceNotFoundError, CommerceConflictError, CommerceTransitionError) as exc:
         _raise_domain_error(exc)
 

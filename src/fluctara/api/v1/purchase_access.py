@@ -10,14 +10,20 @@
 from __future__ import annotations
 
 import base64
-import os
 import secrets
-from typing import Annotated, NoReturn
+from typing import Annotated, Literal, NoReturn
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import RedirectResponse, StreamingResponse
 
+from fluctara.api.v1.commerce_unavailable import (
+    CHECKOUT_UNAVAILABLE,
+    DELIVERY_UNAVAILABLE,
+    commerce_merchant_id,
+    commerce_token_key,
+    unavailable,
+)
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.commerce.fulfilment import CommerceFulfilment
 from fluctara.commerce.object_storage import (
@@ -60,7 +66,6 @@ from fluctara.config import (
     commerce_polar_webhook_secret,
     commerce_purchase_access_url,
     commerce_purchase_download_url,
-    commerce_token_secret,
 )
 from fluctara.contracts.checkout import CheckoutCreate
 from fluctara.contracts.commerce import OrderCreate, OrderView
@@ -94,55 +99,74 @@ _MAX_PUBLIC_FORM_BYTES = 4_096
 
 
 def _merchant_id() -> str:
-    value = os.environ.get("FLUCTARA_COMMERCE_OWNER_ID", "").strip()
-    if not value:
-        raise HTTPException(status_code=503, detail="One-time commerce is not configured")
-    return value
+    """Return the configured merchant id; a missing one is a caller-safe 503."""
+    return commerce_merchant_id(surface="purchase access")
 
 
 def _store(db: Session = Depends(get_db)) -> CommerceStore:
-    secret = commerce_token_secret()
-    if secret is None or len(secret.encode()) < 32:
-        raise HTTPException(
-            status_code=503, detail="One-time commerce token custody is not configured"
-        )
-    return CommerceStore(db, token_key=secret.encode())
+    """Open the commerce store; missing token custody is a caller-safe 503."""
+    return CommerceStore(db, token_key=commerce_token_key(surface="purchase access"))
+
+
+def _object_storage_settings(config: dict[str, str | int]) -> ObjectStorageSettings:
+    """Build typed object-storage settings from the complete configuration mapping.
+
+    Parameters
+    ----------
+    config : dict of str to str or int
+        The mapping :func:`fluctara.config.commerce_object_storage_config` returns.
+
+    Returns
+    -------
+    ObjectStorageSettings
+        Validated settings; invalid values raise ``ValueError`` in their own checks.
+    """
+    return ObjectStorageSettings(
+        endpoint_url=str(config["endpoint_url"]),
+        region=str(config["region"]),
+        bucket=str(config["bucket"]),
+        prefix=str(config["prefix"]),
+        access_key=str(config["access_key"]),
+        secret_key=str(config["secret_key"]),
+        authorization_seconds=int(config["authorization_seconds"]),
+    )
 
 
 def _purchase_access(
     db: Session = Depends(get_db),
     store: CommerceStore = Depends(_store),
 ) -> PurchaseAccessService:
-    secret = commerce_token_secret()
-    if secret is None or len(secret.encode()) < 32:
-        raise HTTPException(
-            status_code=503, detail="One-time commerce token custody is not configured"
+    """Assemble purchase access; unusable custody or delivery settings are a caller-safe 503."""
+    key = commerce_token_key(surface="purchase access")
+    try:
+        storage_config = commerce_object_storage_config()
+        object_delivery = (
+            None
+            if storage_config is None
+            else PrivateObjectDelivery(_object_storage_settings(storage_config))
         )
-    storage_config = commerce_object_storage_config()
+    except (RuntimeError, ValueError) as exc:
+        raise unavailable(DELIVERY_UNAVAILABLE, exc, surface="purchase access") from exc
     asset_root = commerce_asset_root()
-    if storage_config is not None and asset_root is not None:
-        raise HTTPException(
-            status_code=503,
-            detail="Private purchase delivery must select one custody backend",
+    if object_delivery is not None and asset_root is not None:
+        raise unavailable(
+            DELIVERY_UNAVAILABLE,
+            "private purchase delivery must select one custody backend",
+            surface="purchase access",
         )
-    object_delivery = (
-        None
-        if storage_config is None
-        else PrivateObjectDelivery(ObjectStorageSettings(**storage_config))  # type: ignore[arg-type]
-    )
     file_delivery = (
         None
         if asset_root is None
         else ProtectedFileDelivery(
             root=asset_root,
-            token_key=secret.encode(),
+            token_key=key,
             download_base_url=commerce_purchase_download_url(),
         )
     )
     return PurchaseAccessService(
         db,
         store=store,
-        token_key=secret.encode(),
+        token_key=key,
         mail_store=get_mail_store(),
         mail_service=get_mail_service(),
         access_base_url=commerce_purchase_access_url(),
@@ -152,10 +176,13 @@ def _purchase_access(
 
 
 def _provider() -> CommerceProvider:
+    """Build the checkout provider; missing or invalid settings are a caller-safe 503."""
     token = commerce_polar_access_token()
     secret = commerce_polar_webhook_secret()
     if not token or not secret:
-        raise HTTPException(status_code=503, detail="Polar checkout is not configured")
+        raise unavailable(
+            CHECKOUT_UNAVAILABLE, "provider checkout is not configured", surface="purchase access"
+        )
     try:
         return PolarProvider(
             access_token=token,
@@ -165,7 +192,7 @@ def _provider() -> CommerceProvider:
             environment=CheckoutEnvironment(commerce_checkout_environment()),
         )
     except CommerceProviderError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise unavailable(CHECKOUT_UNAVAILABLE, exc, surface="purchase access") from exc
 
 
 def _fulfilment(
@@ -174,10 +201,11 @@ def _fulfilment(
     provider: CommerceProvider = Depends(_provider),
     purchase_access: PurchaseAccessService = Depends(_purchase_access),
 ) -> CommerceFulfilment:
+    """Assemble checkout fulfilment; an invalid product mapping is a caller-safe 503."""
     try:
         products = commerce_polar_product_map()
     except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail="Polar product mapping is invalid") from exc
+        raise unavailable(CHECKOUT_UNAVAILABLE, exc, surface="purchase access") from exc
     return CommerceFulfilment(
         db,
         store=store,
@@ -198,6 +226,16 @@ SessionToken = Annotated[
 ]
 
 
+def _reported_environment() -> Literal["sandbox", "production"]:
+    """Return the configured checkout environment as the contract's literal.
+
+    The configuration already refuses any value other than the two known ones.
+    """
+    if CheckoutEnvironment(commerce_checkout_environment()) is CheckoutEnvironment.PRODUCTION:
+        return "production"
+    return "sandbox"
+
+
 def _raise_error(exc: Exception) -> NoReturn:
     if isinstance(exc, (PurchaseAccessNotFound, CommerceNotFoundError)):
         raise HTTPException(status_code=404, detail=str(exc)) from None
@@ -209,8 +247,10 @@ def _raise_error(exc: Exception) -> NoReturn:
         raise HTTPException(status_code=409, detail=str(exc)) from None
     if isinstance(exc, CommerceTransitionError):
         raise HTTPException(status_code=422, detail=str(exc)) from None
-    if isinstance(exc, (PurchaseAccessUnavailable, ObjectStorageError, CommerceProviderError)):
-        raise HTTPException(status_code=503, detail=str(exc)) from None
+    if isinstance(exc, CommerceProviderError):
+        raise unavailable(CHECKOUT_UNAVAILABLE, exc, surface="purchase access") from None
+    if isinstance(exc, (PurchaseAccessUnavailable, ObjectStorageError)):
+        raise unavailable(DELIVERY_UNAVAILABLE, exc, surface="purchase access") from None
     if isinstance(exc, PurchaseAccessError):
         raise HTTPException(status_code=400, detail=str(exc)) from None
     raise exc
@@ -274,7 +314,11 @@ def create_public_purchase(
     """Create a guest order and redirectable checkout without an app account."""
 
     if not access.delivery_configured:
-        raise HTTPException(status_code=503, detail="Private purchase delivery is not configured")
+        raise unavailable(
+            DELIVERY_UNAVAILABLE,
+            "private purchase delivery is not configured",
+            surface="purchase access",
+        )
     if not has_current_contract(request):
         raise HTTPException(
             status_code=409, detail="Purchase terms have changed; review them again"
@@ -302,7 +346,7 @@ def create_public_purchase(
             expires_at=checkout.expires_at,
             # Reported from configuration rather than defaulted, so the field
             # describes the checkout that was actually created.
-            environment=commerce_checkout_environment(),  # type: ignore[arg-type]
+            environment=_reported_environment(),
         )
     except Exception as exc:
         _raise_error(exc)

@@ -9,11 +9,11 @@
 
 from __future__ import annotations
 
-import os
 from typing import Annotated, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from fluctara.api.v1.commerce_unavailable import commerce_merchant_id, commerce_token_key
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.commerce.store import (
     CommerceConflictError,
@@ -21,7 +21,6 @@ from fluctara.commerce.store import (
     CommerceStore,
     CommerceTransitionError,
 )
-from fluctara.config import commerce_token_secret
 from fluctara.contracts.commerce import (
     ClaimOrder,
     DownloadGrantCreate,
@@ -41,19 +40,13 @@ router = APIRouter(prefix="/api/v1/orders", tags=["orders"])
 
 
 def _merchant_id() -> str:
-    merchant_id = os.environ.get("FLUCTARA_COMMERCE_OWNER_ID", "").strip()
-    if not merchant_id:
-        raise HTTPException(status_code=503, detail="One-time commerce is not configured")
-    return merchant_id
+    """Return the configured merchant id; a missing one is a caller-safe 503."""
+    return commerce_merchant_id(surface="orders")
 
 
 def _store(db: Session = Depends(get_db)) -> CommerceStore:
-    secret = commerce_token_secret()
-    if secret is None or len(secret.encode()) < 32:
-        raise HTTPException(
-            status_code=503, detail="One-time commerce token custody is not configured"
-        )
-    return CommerceStore(db, token_key=secret.encode())
+    """Open the commerce store; missing token custody is a caller-safe 503."""
+    return CommerceStore(db, token_key=commerce_token_key(surface="orders"))
 
 
 UserId = Annotated[str, Depends(get_current_user_id)]

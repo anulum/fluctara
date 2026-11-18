@@ -22,6 +22,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from fluctara.api.v1.commerce_unavailable import DELIVERY_UNAVAILABLE
 from fluctara.contracts.programme_catalogue import (
     AssetRole,
     ProgrammeAsset,
@@ -303,7 +304,9 @@ def test_corrupt_asset_fails_before_ticket_consumes_a_grant(
         },
     )
     assert response.status_code == 503
-    assert "digest" in response.json()["detail"]
+    # The caller gets the fixed sentence; the integrity diagnostic is for operators only.
+    assert response.json()["detail"] == DELIVERY_UNAVAILABLE
+    assert "digest" not in response.text
 
 
 def test_purchase_export_survives_provider_absence_and_is_digest_bound() -> None:
@@ -390,6 +393,7 @@ def test_missing_asset_root_asset_and_terminal_entitlement_fail_closed(
         },
     )
     assert unavailable.status_code == 503
+    assert unavailable.json()["detail"] == DELIVERY_UNAVAILABLE
 
     with _Session() as db:
         row = db.query(CommerceEntitlementRecord).one()

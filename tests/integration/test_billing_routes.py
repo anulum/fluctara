@@ -22,6 +22,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1 import billing as billing_mod
+from fluctara.api.v1.commerce_unavailable import CHECKOUT_UNAVAILABLE, MEMBERSHIP_UNAVAILABLE
 from fluctara.billing.subscriptions import BillingProviderError, SubscriptionBilling
 from fluctara.mail.provider import reset_mail_provider
 from fluctara.platform.auth import create_token
@@ -120,7 +121,7 @@ def test_checkout_premium_monthly() -> None:
 
 
 def test_stripe_only_configuration_refuses_new_checkout_but_keeps_signed_webhook(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     """A configured but unqualified provider does not become a new-checkout fallback."""
     billing_db = tmp_path / "billing.db"
@@ -134,9 +135,10 @@ def test_stripe_only_configuration_refuses_new_checkout_but_keeps_signed_webhook
     checkout = _create_checkout(client)
 
     assert checkout.status_code == 503
-    assert (
-        checkout.json()["detail"] == "New checkout requires Polar; Stripe fallback is unavailable"
-    )
+    # The caller sees the fixed sentence; the provider diagnostic stays in the server log.
+    assert checkout.json()["detail"] == CHECKOUT_UNAVAILABLE
+    assert "Stripe" not in checkout.text
+    assert "New checkout requires Polar; Stripe fallback is unavailable" in caplog.text
     with sqlite3.connect(billing_db) as db:
         assert db.execute("SELECT count(*) FROM checkout_sessions").fetchone() == (0,)
     event = {"id": "evt_signed", "type": "unhandled.future", "data": {"object": {}}}
@@ -381,36 +383,44 @@ class _ProviderFailureSubscriptionBilling:
         raise BillingProviderError("provider unavailable")
 
 
-def test_provider_checkout_failure_returns_503() -> None:
+def test_provider_checkout_failure_returns_503(caplog: pytest.LogCaptureFixture) -> None:
+    """A provider fault on checkout is a fixed 503 sentence; the cause is logged."""
     billing_mod._engine = cast(SubscriptionBilling, _ProviderFailureSubscriptionBilling())
     c = _fresh_client()
     r = _create_checkout(c)
     assert r.status_code == 503
-    assert r.json()["detail"] == "provider unavailable"
+    assert r.json()["detail"] == CHECKOUT_UNAVAILABLE
+    assert "membership checkout unavailable: provider unavailable" in caplog.text
 
 
-def test_provider_subscription_failure_returns_503() -> None:
+def test_provider_subscription_failure_returns_503(caplog: pytest.LogCaptureFixture) -> None:
+    """A provider fault on the subscription read is a fixed 503 sentence; the cause is logged."""
     billing_mod._engine = cast(SubscriptionBilling, _ProviderFailureSubscriptionBilling())
     c = _fresh_client()
     r = c.get("/api/v1/billing/subscription")
     assert r.status_code == 503
-    assert r.json()["detail"] == "provider unavailable"
+    assert r.json()["detail"] == MEMBERSHIP_UNAVAILABLE
+    assert "membership status unavailable: provider unavailable" in caplog.text
 
 
-def test_provider_cancel_failure_returns_503() -> None:
+def test_provider_cancel_failure_returns_503(caplog: pytest.LogCaptureFixture) -> None:
+    """A provider fault on cancellation is a fixed 503 sentence; the cause is logged."""
     billing_mod._engine = cast(SubscriptionBilling, _ProviderFailureSubscriptionBilling())
     c = _fresh_client()
     r = c.post("/api/v1/billing/subscription/cancel")
     assert r.status_code == 503
-    assert r.json()["detail"] == "provider unavailable"
+    assert r.json()["detail"] == MEMBERSHIP_UNAVAILABLE
+    assert "membership cancellation unavailable: provider unavailable" in caplog.text
 
 
-def test_provider_tier_failure_returns_503() -> None:
+def test_provider_tier_failure_returns_503(caplog: pytest.LogCaptureFixture) -> None:
+    """A provider fault on the tier read is a fixed 503 sentence; the cause is logged."""
     billing_mod._engine = cast(SubscriptionBilling, _ProviderFailureSubscriptionBilling())
     c = _fresh_client()
     r = c.get("/api/v1/billing/tier")
     assert r.status_code == 503
-    assert r.json()["detail"] == "provider unavailable"
+    assert r.json()["detail"] == MEMBERSHIP_UNAVAILABLE
+    assert "membership tier unavailable: provider unavailable" in caplog.text
 
 
 # ── 2. Create checkout session (PRO yearly) ─────────────────────────

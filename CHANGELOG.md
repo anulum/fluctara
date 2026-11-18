@@ -14,6 +14,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Commerce and billing 503 answers carry no operator diagnostics)
+
+- Commerce and billing routes answered `503` with the provider's or the configuration's own diagnostic — for example
+  that a provider access token, the merchant id, the token custody key or the product mapping was missing — and the
+  app and the public purchase pages show `detail` as written. They now answer one fixed sentence per surface
+  (purchases, checkout, membership, delivery, provider-confirmed activation) from the new
+  `fluctara.api.v1.commerce_unavailable`, and the diagnostic goes to the server log with the route surface. Refusals a
+  caller can act on keep their authored text and status; webhook routes keep their diagnostics for the provider.
+- Incomplete or invalid object-storage settings escaped the purchase-access dependency as an unhandled 500; they are
+  the delivery 503 now. Two `type: ignore` comments in the purchase-access routes are gone: object-storage settings
+  are built with explicit types, and the reported checkout environment is the contract's literal.
+- API docs (Markdown and Sphinx) name the fixed sentences. The four merchant-id and three custody-key checks now share
+  one implementation.
+
 ### Documentation (2026-11-18 — Publishing a new branch through the attribution gate)
 
 - `.githooks/README.md` documents how to publish a new branch without the whole-ancestry hold: create the remote

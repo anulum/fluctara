@@ -15,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1 import billing
+from fluctara.api.v1.commerce_unavailable import ACTIVATION_BY_PROVIDER, CHECKOUT_UNAVAILABLE
 from fluctara.billing.subscriptions import SubscriptionBilling
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -55,6 +56,7 @@ def test_live_checkout_cannot_be_completed_by_customer(
     monkeypatch.setattr(billing, "_engine", engine)
     response = client.post(BASE + "/checkout/complete/" + pending["session_id"])
     assert response.status_code == 503
+    assert response.json()["detail"] == ACTIVATION_BY_PROVIDER
     stored = engine.get_checkout_session(pending["session_id"])
     assert stored is not None
     assert stored["status"] == "pending"
@@ -75,8 +77,10 @@ def test_production_cannot_create_or_complete_demo_checkout(
 ) -> None:
     pending = client.post(BASE + "/checkout/session", json={"tier": "PREMIUM"}).json()
     monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
-    assert client.post(BASE + "/checkout/session", json={"tier": "PRO"}).status_code == 503
-    assert client.post(BASE + "/checkout/complete/" + pending["session_id"]).status_code == 503
+    create = client.post(BASE + "/checkout/session", json={"tier": "PRO"})
+    complete = client.post(BASE + "/checkout/complete/" + pending["session_id"])
+    assert (create.status_code, create.json()["detail"]) == (503, CHECKOUT_UNAVAILABLE)
+    assert (complete.status_code, complete.json()["detail"]) == (503, ACTIVATION_BY_PROVIDER)
     engine = billing._engine
     assert engine is not None
     stored = engine.get_checkout_session(pending["session_id"])

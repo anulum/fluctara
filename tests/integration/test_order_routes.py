@@ -20,6 +20,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from fluctara.api.v1.commerce_unavailable import PURCHASES_UNAVAILABLE
 from fluctara.contracts.programme_catalogue import (
     AssetRole,
     ProgrammeAsset,
@@ -341,10 +342,13 @@ def test_configuration_auth_operator_and_error_mapping_fail_closed(
     assert TestClient(_app).post(API, json=request).status_code == 401
     assert _as("ordinary").post(f"{API}/guest", json=request).status_code == 403
     monkeypatch.delenv("FLUCTARA_COMMERCE_OWNER_ID")
-    assert _as("alice").post(API, json=request).status_code == 503
+    no_merchant = _as("alice").post(API, json=request)
+    assert (no_merchant.status_code, no_merchant.json()["detail"]) == (503, PURCHASES_UNAVAILABLE)
     monkeypatch.setenv("FLUCTARA_COMMERCE_OWNER_ID", MERCHANT)
     monkeypatch.setenv("FLUCTARA_COMMERCE_TOKEN_SECRET", "short")
-    assert _as("alice").post(API, json=request).status_code == 503
+    no_custody = _as("alice").post(API, json=request)
+    assert (no_custody.status_code, no_custody.json()["detail"]) == (503, PURCHASES_UNAVAILABLE)
+    assert "configured" not in no_merchant.text + no_custody.text
     monkeypatch.setenv("FLUCTARA_COMMERCE_TOKEN_SECRET", "route-commerce-secret-material-32-bytes")
     assert (
         _as("operator")

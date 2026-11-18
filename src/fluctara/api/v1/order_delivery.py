@@ -10,12 +10,17 @@
 from __future__ import annotations
 
 import base64
-import os
 from typing import Annotated, NoReturn
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
+from fluctara.api.v1.commerce_unavailable import (
+    DELIVERY_UNAVAILABLE,
+    commerce_merchant_id,
+    commerce_token_key,
+    unavailable,
+)
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.commerce.delivery import (
     CommerceDelivery,
@@ -26,7 +31,7 @@ from fluctara.commerce.delivery import (
     DeliveryUnavailableError,
 )
 from fluctara.commerce.store import CommerceStore
-from fluctara.config import commerce_asset_root, commerce_token_secret
+from fluctara.config import commerce_asset_root
 from fluctara.contracts.commerce_delivery import (
     AssetPassport,
     DeliveryTicketCreate,
@@ -39,22 +44,17 @@ router = APIRouter(prefix="/api/v1/order-delivery", tags=["order-delivery"])
 
 
 def _merchant_id() -> str:
-    value = os.environ.get("FLUCTARA_COMMERCE_OWNER_ID", "").strip()
-    if not value:
-        raise HTTPException(status_code=503, detail="One-time commerce is not configured")
-    return value
+    """Return the configured merchant id; a missing one is a caller-safe 503."""
+    return commerce_merchant_id(surface="order delivery")
 
 
 def _delivery(db: Session = Depends(get_db)) -> CommerceDelivery:
-    secret = commerce_token_secret()
-    if secret is None or len(secret.encode()) < 32:
-        raise HTTPException(
-            status_code=503, detail="One-time commerce token custody is not configured"
-        )
+    """Open account delivery; missing token custody is a caller-safe 503."""
+    key = commerce_token_key(surface="order delivery")
     return CommerceDelivery(
         db,
-        store=CommerceStore(db, token_key=secret.encode()),
-        token_key=secret.encode(),
+        store=CommerceStore(db, token_key=key),
+        token_key=key,
         asset_root=commerce_asset_root(),
     )
 
@@ -79,7 +79,7 @@ def _raise_delivery_error(
         raise HTTPException(status_code=410, detail=str(exc)) from None
     if isinstance(exc, DeliveryRangeError):
         raise HTTPException(status_code=416, detail=str(exc)) from None
-    raise HTTPException(status_code=503, detail=str(exc)) from None
+    raise unavailable(DELIVERY_UNAVAILABLE, exc, surface="order delivery") from None
 
 
 @router.get("/entitlements/{entitlement_id}/assets", response_model=list[AssetPassport])

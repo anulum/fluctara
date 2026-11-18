@@ -19,6 +19,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
+from fluctara.api.v1.commerce_unavailable import (
+    ACTIVATION_BY_PROVIDER,
+    CHECKOUT_UNAVAILABLE,
+    MEMBERSHIP_UNAVAILABLE,
+    unavailable,
+)
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.billing.notification_service import BillingNotificationFlow
 from fluctara.billing.polar_webhook import (
@@ -232,7 +238,7 @@ async def create_checkout(
             cancel_url=req.cancel_url,
         )
     except BillingProviderError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise unavailable(CHECKOUT_UNAVAILABLE, exc, surface="membership checkout") from exc
     user = get_user_store().get_user(user_id)
     if user is not None:
         _billing_notification_flow().queue_checkout_created(user=user, session=session)
@@ -263,7 +269,7 @@ async def complete_checkout(
     try:
         sub = engine.complete_checkout(session_id, owner=user_id)
     except BillingProviderError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise unavailable(ACTIVATION_BY_PROVIDER, exc, surface="membership activation") from exc
     if not sub:
         raise HTTPException(status_code=404, detail="Invalid or already-completed checkout session")
     user = get_user_store().get_user(sub.user_id)
@@ -293,7 +299,7 @@ async def get_subscription(user_id: str = Depends(get_current_user_id)) -> Any:
     try:
         sub = await run_in_threadpool(engine.get_subscription, user_id)
     except BillingProviderError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise unavailable(MEMBERSHIP_UNAVAILABLE, exc, surface="membership status") from exc
     if not sub:
         return {"tier": "FREE", "status": "none"}
     return sub
@@ -315,7 +321,7 @@ async def cancel_subscription(user_id: str = Depends(get_current_user_id)) -> An
         existing_subscription = await run_in_threadpool(engine.get_subscription, user_id)
         ok = await run_in_threadpool(engine.cancel_subscription, user_id)
     except BillingProviderError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise unavailable(MEMBERSHIP_UNAVAILABLE, exc, surface="membership cancellation") from exc
     if ok and existing_subscription is not None:
         user = get_user_store().get_user(user_id)
         snapshot = _subscription_snapshot(existing_subscription)
@@ -341,7 +347,7 @@ async def get_user_tier(request: Request, user_id: str = Depends(get_current_use
     try:
         return {"tier": await run_in_threadpool(engine.user_tier, user_id)}
     except BillingProviderError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise unavailable(MEMBERSHIP_UNAVAILABLE, exc, surface="membership tier") from exc
 
 
 # --- Invoices ---

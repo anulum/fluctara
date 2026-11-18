@@ -14,6 +14,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from fluctara.api.v1.commerce_unavailable import CHECKOUT_UNAVAILABLE
 from fluctara.api.v1.purchase_pages import RECOVERY_PATH
 from fluctara.server import create_app
 from tests.integration.test_purchase_access_routes import (
@@ -195,7 +196,7 @@ def test_checkout_dependency_error_is_html_but_json_api_stays_json(
     assert RECOVERY_PATH in response.text
     machine = recovery.client.post("/api/v1/public-purchases", json={})
     assert machine.status_code == 503
-    assert machine.json()["detail"] == "Polar product mapping is invalid"
+    assert machine.json()["detail"] == CHECKOUT_UNAVAILABLE
     from fluctara.platform.auth import create_token, get_auth_secret
 
     missing = recovery.client.get(
