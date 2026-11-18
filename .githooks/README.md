@@ -28,7 +28,12 @@ collision may leave the earlier owned hook installed; inspect both paths before
 retrying. New files are published atomically without overwriting a destination.
 
 Do not redirect `core.hooksPath` merely to enable these hooks: doing so can hide
-existing coordination or other checks. The wrappers use `python3` by default;
+existing coordination or other checks. Never set it to a relative path inside
+`.git` such as `.git/hooks`: Git resolves a relative value against each worktree's
+root, and in a linked worktree `.git` is a file, so that value names no directory
+and no hook runs there. Left unset, Git uses the common directory's hooks in every
+worktree; `git rev-parse --path-format=absolute --git-path hooks` run inside a
+worktree shows the directory actually used. The wrappers use `python3` by default;
 `FLUCTARA_HOOK_PYTHON` selects an existing compatible interpreter explicitly.
 
 ## Attribution contract
