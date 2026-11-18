@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Path-neutral Rust SBOMs)
+
+- The 16 per-crate Rust SBOMs published the absolute checkout directory in every
+  workspace package ID and had fallen behind `fluctara-rs/Cargo.lock` (42 stale
+  component versions, among them libc, log, serde_json and webpki-root-certs).
+  `tools/rust_sbom.py generate` now runs the pinned cargo-cyclonedx 0.5.9,
+  rewrites the checkout prefix to `path+file://fluctara-rs` and drops the run
+  timestamp and serial number, so regeneration is byte-reproducible; `check` and
+  `tests/unit/test_rust_sbom.py` refuse an absolute path, run identity, another
+  generator, a version absent from `Cargo.lock` or a missing crate. A
+  `Cargo.lock` change therefore needs the SBOMs regenerated in the same commit.
+
 ### Fixed (2026-11-18 — Unrepresentable timestamps on nine routes)
 
 - Context events, protocol-package compilation, visual calibrations, sonification

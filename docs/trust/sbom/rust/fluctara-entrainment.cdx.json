@@ -3,7 +3,6 @@
   "specVersion": "1.3",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-10-04T01:25:57.000000000Z",
     "tools": [
       {
         "vendor": "CycloneDX",
@@ -13,7 +12,7 @@
     ],
     "component": {
       "type": "library",
-      "bom-ref": "path+file:///media/anulum/GOTM/aaa_God_of_the_Math_Collection/03_CODE/CCW-FLUCTARA/FLUCTARA/fluctara-rs/crates/fluctara-entrainment#0.1.0",
+      "bom-ref": "path+file://fluctara-rs/crates/fluctara-entrainment#0.1.0",
       "name": "fluctara-entrainment",
       "version": "0.1.0",
       "description": "Protocol engine — brainwave targets, phase sequencing, adaptive transitions",
@@ -27,7 +26,7 @@
       "components": [
         {
           "type": "library",
-          "bom-ref": "path+file:///media/anulum/GOTM/aaa_God_of_the_Math_Collection/03_CODE/CCW-FLUCTARA/FLUCTARA/fluctara-rs/crates/fluctara-entrainment#0.1.0 bin-target-0",
+          "bom-ref": "path+file://fluctara-rs/crates/fluctara-entrainment#0.1.0 bin-target-0",
           "name": "fluctara_entrainment",
           "version": "0.1.0",
           "purl": "pkg:cargo/fluctara-entrainment@0.1.0?download_url=file://.#src/lib.rs"
@@ -44,7 +43,7 @@
   "components": [],
   "dependencies": [
     {
-      "ref": "path+file:///media/anulum/GOTM/aaa_God_of_the_Math_Collection/03_CODE/CCW-FLUCTARA/FLUCTARA/fluctara-rs/crates/fluctara-entrainment#0.1.0"
+      "ref": "path+file://fluctara-rs/crates/fluctara-entrainment#0.1.0"
     }
   ]
 }
