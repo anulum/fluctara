@@ -90,12 +90,12 @@ class TestSelfReport:
     @pytest.mark.parametrize(
         ("body", "message"),
         [
-            ({"type": "mood", "value": 11.0}, "above 10.0"),
-            ({"type": "mood", "value": -1.0}, "below 0.0"),
-            ({"type": "mood"}, "needs a value"),
-            ({"type": "meal", "value": 2.0}, "carries no value"),
-            ({"type": "sleep_session"}, "needs an end"),
-            ({"type": "not_a_type", "value": 1.0}, "unknown observation type"),
+            ({"type": "mood", "value": 11.0}, "mood above 10.0 rating 0-10"),
+            ({"type": "mood", "value": -1.0}, "mood below 0.0 rating 0-10"),
+            ({"type": "mood"}, "mood needs a value"),
+            ({"type": "meal", "value": 2.0}, "meal carries no value"),
+            ({"type": "sleep_session"}, "sleep_session needs an end"),
+            ({"type": "not_a_type", "value": 1.0}, "unknown observation type: not_a_type"),
         ],
     )
     def test_a_value_outside_its_rules_is_refused(
@@ -103,22 +103,25 @@ class TestSelfReport:
     ) -> None:
         """Each rule of the observation model is answered with 400 and the reason."""
         answer = _record(app_client, "alice", started_at=_moment(1), **body)
-        assert answer.status_code == 400
-        assert message in answer.json()["detail"]
+        assert (answer.status_code, answer.json()) == (400, {"detail": message})
 
     def test_a_moment_without_an_offset_is_refused(self, app_client: TestClient) -> None:
         """A moment with no time zone cannot be placed in a day, so it is refused."""
         answer = _record(
             app_client, "alice", type="mood", started_at="2026-09-16T07:00:00", value=5.0
         )
-        assert answer.status_code == 400
-        assert "time zone offset" in answer.json()["detail"]
+        assert (answer.status_code, answer.json()) == (
+            400,
+            {"detail": "started_at needs a time zone offset"},
+        )
 
     def test_an_observation_in_the_future_is_refused(self, app_client: TestClient) -> None:
         """A tracker records what happened, not what will."""
         answer = _record(app_client, "alice", type="mood", started_at=_moment(-2), value=5.0)
-        assert answer.status_code == 400
-        assert "future" in answer.json()["detail"]
+        assert (answer.status_code, answer.json()) == (
+            400,
+            {"detail": "an observation cannot be timed in the future"},
+        )
 
     def test_an_interval_is_recorded_with_both_ends(self, app_client: TestClient) -> None:
         """A night of sleep carries a start and an end."""
@@ -141,8 +144,10 @@ class TestSelfReport:
         answer = _record(
             app_client, "alice", type="sleep_session", started_at=_moment(1), ended_at=_moment(9)
         )
-        assert answer.status_code == 400
-        assert "ends after it starts" in answer.json()["detail"]
+        assert (answer.status_code, answer.json()) == (
+            400,
+            {"detail": "an interval ends after it starts"},
+        )
 
 
 class TestOwnership:
@@ -222,8 +227,10 @@ class TestToday:
             params={"time_zone": "Mars/Olympus"},
             headers=_as(app_client, "day"),
         )
-        assert answer.status_code == 400
-        assert "unknown time zone" in answer.json()["detail"]
+        assert (answer.status_code, answer.json()) == (
+            400,
+            {"detail": "unknown time zone: Mars/Olympus"},
+        )
 
     def test_today_groups_the_callers_records_by_type(self, app_client: TestClient) -> None:
         """Each type the caller recorded today appears with its own observations."""
@@ -275,7 +282,10 @@ class TestTrends:
         answer = app_client.get(
             "/api/v1/health-data/trends/not_a_type", headers=_as(app_client, "trend")
         )
-        assert answer.status_code == 400
+        assert (answer.status_code, answer.json()) == (
+            400,
+            {"detail": "unknown observation type: not_a_type"},
+        )
 
 
 class TestConsent:
@@ -300,8 +310,10 @@ class TestConsent:
             json={"source": "oura", "scope": ["telepathy"]},
             headers=_as(app_client, "consenter"),
         )
-        assert answer.status_code == 400
-        assert "unknown observation type" in answer.json()["detail"]
+        assert (answer.status_code, answer.json()) == (
+            400,
+            {"detail": "unknown observation type: telepathy"},
+        )
 
     def test_withdrawing_stops_imports_and_says_what_it_did_not_do(
         self, app_client: TestClient
