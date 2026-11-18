@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Studio export browser harness selects non-root durable scratch and preflights streams)
+
+- `tests/e2e/serve_audio_runtime.py` now preflights `fluctara_engine` Studio export streams (`RustStudioTonalStream` and
+  `RustStudioNoiseStream`, naming the `maturin develop --release --locked` command without building) plus `ffmpeg`,
+  `ffprobe`, `timeout`, and `prlimit`, and selects a `0700` persistent non-root scratch parent (`TMPDIR` when already
+  off `/`, otherwise the git-ignored checkout `output/`) removed in `finally`, while leaving
+  `StudioExportRuntime.durable_paths()` unchanged.
+
 ### Fixed (2026-11-18 — Unknown chronotype is refused with the allowed values)
 
 - `POST /api/v3/advanced-sleep/chronotype/protocol` answered an unknown chronotype with the enum's own message ("'x'

@@ -7,18 +7,165 @@
 # Fluctara — Isolated real audio browser-test API
 """Serve native audio and actual authentication with disposable account and billing stores."""
 
+from __future__ import annotations
+
 import argparse
 import hashlib
+import importlib
+import importlib.util
 import json
 import os
 import secrets
+import shutil
 import signal
 import tempfile
 import threading
 import time
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from types import FrameType
 from uuid import uuid4
+
+DURABLE_FILESYSTEMS = frozenset({"ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs", "zfs"})
+_MOUNTINFO_LIMIT = 262144
+
+
+def durable_device_ids(mountinfo: str) -> set[str]:
+    """Return ``major:minor`` device IDs mounted on persistent local filesystems.
+
+    Parameters
+    ----------
+    mountinfo : str
+        Contents of ``/proc/self/mountinfo``.
+
+    Returns
+    -------
+    set[str]
+        ``major:minor`` device identifiers matching ``StudioExportRuntime.durable_paths``.
+
+    Raises
+    ------
+    RuntimeError
+        If ``mountinfo`` exceeds the 256 KiB verification bound.
+    """
+    if len(mountinfo) > _MOUNTINFO_LIMIT:
+        raise RuntimeError("Studio export mountinfo exceeds its verification bound.")
+    return {
+        fields[2]
+        for line in mountinfo.splitlines()
+        if len(fields := line.split()) >= 4 and fields[-3] in DURABLE_FILESYSTEMS
+    }
+
+
+def select_durable_scratch_parent(
+    candidates: Sequence[Path],
+    *,
+    mountinfo: str,
+    stat_fn: Callable[[Path], os.stat_result] = Path.stat,
+    exists_fn: Callable[[Path], bool] = Path.exists,
+    is_symlink_fn: Callable[[Path], bool] = Path.is_symlink,
+) -> Path:
+    """Select the first candidate directory residing on a persistent non-root mount.
+
+    Parameters
+    ----------
+    candidates : Sequence[Path]
+        Ordered absolute candidate directories (for example ``TMPDIR`` then ``output/``).
+    mountinfo : str
+        Contents of ``/proc/self/mountinfo``.
+    stat_fn : Callable[[Path], os.stat_result]
+        ``stat`` lookup for device comparison.
+    exists_fn : Callable[[Path], bool]
+        Existence predicate used while walking up to the nearest existing ancestor.
+    is_symlink_fn : Callable[[Path], bool]
+        Symlink predicate used to reject symlink leaves.
+
+    Returns
+    -------
+    Path
+        First candidate whose backing filesystem is persistent and distinct from ``/``.
+
+    Raises
+    ------
+    RuntimeError
+        If no candidate resides on a persistent non-root filesystem.
+    """
+    durable_devices = durable_device_ids(mountinfo)
+    root_dev = stat_fn(Path("/")).st_dev
+    for candidate in candidates:
+        if not candidate.is_absolute() or is_symlink_fn(candidate):
+            continue
+        existing = candidate
+        while not exists_fn(existing):
+            parent = existing.parent
+            if parent == existing:
+                break
+            existing = parent
+        device = stat_fn(existing).st_dev
+        if device != root_dev and f"{os.major(device)}:{os.minor(device)}" in durable_devices:
+            return candidate
+    raise RuntimeError(
+        "Studio export tests require TMPDIR or output/ on a persistent non-root "
+        "filesystem (ext2/3/4, xfs, btrfs, f2fs, zfs)."
+    )
+
+
+def preflight_studio_export_runtime(
+    *,
+    which_fn: Callable[[str], str | None] = shutil.which,
+    find_spec_fn: Callable[[str], object | None] = importlib.util.find_spec,
+    import_module_fn: Callable[[str], object] = importlib.import_module,
+) -> None:
+    """Verify native Studio export streams and host codec tools without building.
+
+    Raises
+    ------
+    RuntimeError
+        If ``fluctara_engine`` is missing or stale, or required host tools are absent.
+    """
+    if find_spec_fn("fluctara_engine") is None:
+        raise RuntimeError(
+            "fluctara_engine is not installed; build with: "
+            "maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml"
+        )
+    engine = import_module_fn("fluctara_engine")
+    if not (
+        callable(getattr(engine, "RustStudioTonalStream", None))
+        and callable(getattr(engine, "RustStudioNoiseStream", None))
+    ):
+        raise RuntimeError(
+            "fluctara_engine lacks Studio export streams; rebuild with: "
+            "maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml"
+        )
+    required_tools = [
+        os.environ.get("FLUCTARA_STUDIO_EXPORT_FFMPEG", "ffmpeg"),
+        os.environ.get("FLUCTARA_STUDIO_EXPORT_TIMEOUT", "timeout"),
+        "prlimit",
+    ]
+    if os.environ.get("FLUCTARA_STUDIO_AUDIOVISUAL_EXPORTS_ENABLED") == "true":
+        required_tools.append(os.environ.get("FLUCTARA_STUDIO_EXPORT_FFPROBE", "ffprobe"))
+    missing = [tool for tool in required_tools if which_fn(tool) is None]
+    if missing:
+        raise RuntimeError(
+            f"Studio export tests require host tools on PATH (missing: {', '.join(missing)})."
+        )
+
+
+@contextmanager
+def allocate_private_scratch_dir(
+    parent: Path | None, *, prefix: str = "fluctara-audio-real-"
+) -> Iterator[Path]:
+    """Create a 0700 per-run scratch directory and remove it unconditionally on exit."""
+    if parent is not None and not parent.exists():
+        parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        parent.chmod(0o700)
+    run_dir = Path(tempfile.mkdtemp(prefix=prefix, dir=parent))
+    run_dir.chmod(0o700)
+    try:
+        yield run_dir
+    finally:
+        shutil.rmtree(run_dir, ignore_errors=True)
 
 
 def _hold_renders(control: Path, marker: Path, database: str, stop: threading.Event) -> None:
@@ -57,9 +204,24 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8767)
     args = parser.parse_args()
     state = args.state.resolve()
-    os.chdir(Path(__file__).resolve().parents[2])
-    with tempfile.TemporaryDirectory(prefix="fluctara-audio-real-") as directory:
-        root = Path(directory)
+    repo_root = Path(__file__).resolve().parents[2]
+    os.chdir(repo_root)
+    scratch_parent: Path | None = None
+    if os.environ.get("FLUCTARA_STUDIO_EXPORTS_ENABLED") == "true":
+        preflight_studio_export_runtime()
+        with Path("/proc/self/mountinfo").open(encoding="utf-8") as mounts:
+            mountinfo = mounts.read(_MOUNTINFO_LIMIT + 1)
+        if export_root := os.environ.get("FLUCTARA_STUDIO_EXPORT_ROOT"):
+            select_durable_scratch_parent((Path(export_root),), mountinfo=mountinfo)
+        scratch_parent = select_durable_scratch_parent(
+            (
+                Path(tempfile.gettempdir()).resolve(),
+                state.parent,
+                repo_root / "output" / "e2e-runtime",
+            ),
+            mountinfo=mountinfo,
+        )
+    with allocate_private_scratch_dir(scratch_parent) as root:
         os.environ.update(
             FLUCTARA_PRODUCTION="false",
             FLUCTARA_AUTH_SECRET=secrets.token_hex(32),

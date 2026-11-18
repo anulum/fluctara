@@ -23,6 +23,7 @@ venv/
 .playwright-cli/
 .playwright-mcp/
 .tmp/
+output/
 .coverage
 .coverage.*
 htmlcov/
