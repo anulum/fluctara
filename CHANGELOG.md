@@ -14,10 +14,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Changed (2026-11-18 — Repository settings and funding file)
+### Changed (2026-11-18 — The container is described honestly)
 
-- `.github/FUNDING.yml` names the same two funding links as the README badges. The README's Docker section now
-  says what the container is: a self-hosting and development path, not production (systemd behind Caddy), not built
+- The README's Docker section now says what the container is: a self-hosting and development path, not production (systemd behind Caddy), not built
   in CI, toolchain pins gated by `tools/check_environment_alignment.py`, and without FFmpeg, so Studio exports are
   unavailable in it. The device count in the Devices section is bound like the other counts.
 
