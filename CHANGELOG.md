@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Biorhythm date refusals name the field)
+
+- `POST /api/v3/advanced-ai/biorhythm/set-birthdate` and `GET /api/v3/advanced-ai/biorhythm/{user_id}` answered a
+  malformed date with "Invalid date format: " followed by Python's parser message. They now read "Invalid date
+  format: birth_date must be an ISO date (YYYY-MM-DD)" and "… target_date must be …".
+
 ### Fixed (2026-11-18 — Research export refusals name the field in one sentence)
 
 - `POST /api/v2/research-export/export` answered 400 "Invalid parameter: " followed by whatever `ValueError` text

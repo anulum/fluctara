@@ -66,7 +66,23 @@ class TestBiorhythm:
             "/api/v3/advanced-ai/biorhythm/set-birthdate",
             json={"user_id": USER, "birth_date": "not-a-date"},
         )
-        assert r.status_code == 400
+        assert (r.status_code, r.json()) == (
+            400,
+            {"detail": "Invalid date format: birth_date must be an ISO date (YYYY-MM-DD)"},
+        )
+
+    def test_get_biorhythm_names_a_malformed_target_date(self, client: TestClient) -> None:
+        """A malformed target date names the query field, not Python's parser."""
+        client.post(
+            "/api/v3/advanced-ai/biorhythm/set-birthdate",
+            json={"user_id": USER, "birth_date": "1990-05-15"},
+        )
+        r = client.get(f"/api/v3/advanced-ai/biorhythm/{USER}", params={"target_date": "soon"})
+        assert (r.status_code, r.json()) == (
+            400,
+            {"detail": "Invalid date format: target_date must be an ISO date (YYYY-MM-DD)"},
+        )
+        assert "isoformat" not in r.text
 
     def test_get_biorhythm_without_birth(self, client: TestClient) -> None:
         """Cycles without a stored birth date are a 404."""

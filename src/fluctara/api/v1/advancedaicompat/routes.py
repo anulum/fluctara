@@ -67,7 +67,10 @@ def set_birth_date(
     try:
         parsed = datetime.fromisoformat(request.birth_date).date()
     except ValueError as exc:
-        raise HTTPException(400, f"Invalid date format: {exc}") from exc
+        # Name the field, not the parser ("Invalid isoformat string: ...").
+        raise HTTPException(
+            400, "Invalid date format: birth_date must be an ISO date (YYYY-MM-DD)"
+        ) from exc
     with _LOCK:
         _birth_dates[user_id] = parsed
     return {
@@ -99,7 +102,9 @@ def get_biorhythm(
         try:
             target = datetime.fromisoformat(target_date).date()
         except ValueError as exc:
-            raise HTTPException(400, f"Invalid date format: {exc}") from exc
+            raise HTTPException(
+                400, "Invalid date format: target_date must be an ISO date (YYYY-MM-DD)"
+            ) from exc
     else:
         target = datetime.now(UTC).date()
     cycles = _biorhythm_cycles(birth, target)
