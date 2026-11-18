@@ -116,8 +116,13 @@ class TestHandlerEndToEnd:
     """Verify the 422 exception handler on bounded float and string models."""
 
     @pytest.fixture(scope="class")
-    def client(self) -> TestClient:
-        """Build a minimal FastAPI app with the custom 422 exception handler."""
+    @classmethod
+    def client(cls) -> TestClient:
+        """Build a minimal FastAPI app with the custom 422 exception handler.
+
+        A class method, because a class-scoped fixture runs once per class and pytest
+        deprecates class-scoped fixtures defined as instance methods.
+        """
         app = FastAPI()
         app.add_exception_handler(RequestValidationError, validation_error_response)
 
