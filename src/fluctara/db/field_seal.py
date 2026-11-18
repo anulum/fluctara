@@ -53,6 +53,16 @@ _PHI_AAD = b"fluctara-phi-v1"
 _NONCE_BYTES = 12
 
 
+class EncryptionKeyUnavailable(Exception):
+    """A store needs the PHI encryption key and it is not configured.
+
+    This is server setup, not caller input: routes log the text and answer a fixed
+    503 sentence. Each store raises its own subclass that also derives from the
+    store's policy error, so existing catches keep working without this module
+    importing any store.
+    """
+
+
 class PHISealError(Exception):
     """Base class for PHI at-rest sealing failures."""
 

@@ -24,7 +24,13 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from fluctara.db.field_seal import ensure_writable, phi_seal_enabled, seal, unseal
+from fluctara.db.field_seal import (
+    EncryptionKeyUnavailable,
+    ensure_writable,
+    phi_seal_enabled,
+    seal,
+    unseal,
+)
 from fluctara.db.models import (
     SessionHistoryAnnotationRecord,
     SessionHistoryRecord,
@@ -53,6 +59,10 @@ class HistoryConflictError(RuntimeError):
 
 class HistoryPolicyError(ValueError):
     """History cannot be written without the required privacy controls."""
+
+
+class HistoryKeyUnavailable(EncryptionKeyUnavailable, HistoryPolicyError):
+    """The session history store needs the unset PHI encryption key (server setup)."""
 
 
 class SessionHistoryStore:
@@ -511,7 +521,7 @@ class SessionHistoryStore:
     def _require_encryption() -> None:
         ensure_writable()
         if not phi_seal_enabled():
-            raise HistoryPolicyError("session history encryption key is required")
+            raise HistoryKeyUnavailable("session history encryption key is required")
 
 
 def sync_request_digest(value: object) -> str:

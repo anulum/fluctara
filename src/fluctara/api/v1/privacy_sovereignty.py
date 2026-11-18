@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import uuid
 from typing import Annotated, Any, Literal, NoReturn, Self
@@ -31,6 +32,7 @@ from fluctara.context.store import (
     ContextProfileStore,
 )
 from fluctara.db.deps import Session, get_db
+from fluctara.db.field_seal import EncryptionKeyUnavailable
 from fluctara.privacy.rights import RightsCoordinator, RightsJobStore, RightsOperation
 from fluctara.privacy.sovereignty import personal_profile_export, render_human_export
 from fluctara.profiles.contracts import ProfileFieldDeletionRequest
@@ -42,6 +44,7 @@ from fluctara.profiles.store import (
 )
 
 router = APIRouter(prefix="/api/v1/privacy/sovereignty", tags=["privacy-sovereignty"])
+logger = logging.getLogger(__name__)
 
 UserId = Annotated[str, Depends(get_current_user_id)]
 Database = Annotated[Session, Depends(get_db)]
@@ -84,7 +87,17 @@ class FieldDeletionRequest(BaseModel):
         return self
 
 
+PRIVATE_PROFILES_UNAVAILABLE = (
+    "Private profiles are temporarily unavailable. Please try again later."
+)
+"""Caller text when a store cannot run because the server lacks its encryption key."""
+
+
 def _raise_domain_error(exc: Exception) -> NoReturn:
+    if isinstance(exc, EncryptionKeyUnavailable):
+        # Server setup, not caller input: log it and answer a fixed sentence.
+        logger.warning("private profiles unavailable: %s", exc)
+        raise HTTPException(503, PRIVATE_PROFILES_UNAVAILABLE) from None
     if isinstance(exc, (ProfileNotFoundError, ContextNotFoundError)):
         raise HTTPException(404, str(exc)) from None
     if isinstance(exc, (ProfileConflictError, ContextConflictError)):

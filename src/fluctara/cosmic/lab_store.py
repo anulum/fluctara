@@ -26,7 +26,13 @@ from fluctara.cosmic.lab_contracts import (
     LabExplorationRevise,
     LabExplorationSnapshot,
 )
-from fluctara.db.field_seal import ensure_writable, phi_seal_enabled, seal, unseal
+from fluctara.db.field_seal import (
+    EncryptionKeyUnavailable,
+    ensure_writable,
+    phi_seal_enabled,
+    seal,
+    unseal,
+)
 from fluctara.db.models import (
     CosmicLabExplorationRecord,
     CosmicLabRevisionRecord,
@@ -45,6 +51,10 @@ class LabConflictError(RuntimeError):
 
 class LabPolicyError(RuntimeError):
     """Private Lab content cannot be retained without encryption."""
+
+
+class LabKeyUnavailable(EncryptionKeyUnavailable, LabPolicyError):
+    """The Experimental Lab store needs the unset PHI encryption key (server setup)."""
 
 
 class CosmicLabStore:
@@ -334,7 +344,7 @@ class CosmicLabStore:
     def _require_encryption() -> None:
         ensure_writable()
         if not phi_seal_enabled():
-            raise LabPolicyError("Experimental Lab encryption key is required")
+            raise LabKeyUnavailable("Experimental Lab encryption key is required")
 
 
 __all__ = [

@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Annotated, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -16,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import get_rights_store, require_processing_allowed
 from fluctara.db.deps import Session, get_db
+from fluctara.db.field_seal import EncryptionKeyUnavailable
 from fluctara.privacy.registry import ProcessingAction
 from fluctara.privacy.rights import RightsJobStore
 from fluctara.profiles.contracts import (
@@ -33,6 +35,7 @@ from fluctara.profiles.store import (
 )
 
 router = APIRouter(prefix="/api/v1/body-profile", tags=["body-profile"])
+logger = logging.getLogger(__name__)
 
 UserId = Annotated[str, Depends(get_current_user_id)]
 Database = Annotated[Session, Depends(get_db)]
@@ -49,7 +52,15 @@ ProfileStore = Annotated[BodyProfileStore, Depends(_store)]
 ProfileStoreError = ProfileNotFoundError | ProfileConflictError | ProfilePolicyError
 
 
+BODY_PROFILES_UNAVAILABLE = "Body profiles are temporarily unavailable. Please try again later."
+"""Caller text when the store cannot run because the server lacks its encryption key."""
+
+
 def _raise_store_error(exc: ProfileStoreError) -> NoReturn:
+    if isinstance(exc, EncryptionKeyUnavailable):
+        # Server setup, not caller input: log it and answer a fixed sentence.
+        logger.warning("body profiles unavailable: %s", exc)
+        raise HTTPException(503, BODY_PROFILES_UNAVAILABLE) from None
     if isinstance(exc, ProfileNotFoundError):
         status_code = 404
     elif isinstance(exc, ProfileConflictError):

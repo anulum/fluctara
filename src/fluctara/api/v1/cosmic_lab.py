@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import Annotated, TypeVar
 
@@ -16,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
+from fluctara.api.v1.audio import ENGINE_UNAVAILABLE
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.cosmic.lab_bundle import build_lab_bundle
 from fluctara.cosmic.lab_contracts import (
@@ -32,12 +34,17 @@ from fluctara.cosmic.lab_store import (
     LabNotFoundError,
     LabPolicyError,
 )
-from fluctara.cosmic.sonification import compile_sonification
+from fluctara.cosmic.sonification import SonificationRenderError, compile_sonification
 from fluctara.db.deps import get_db
+from fluctara.db.field_seal import EncryptionKeyUnavailable
 
 router = APIRouter(prefix="/api/v1/cosmic/lab", tags=["cosmic experimental lab"])
+logger = logging.getLogger(__name__)
 UserId = Annotated[str, Depends(get_current_user_id)]
 Database = Annotated[Session, Depends(get_db)]
+
+LAB_UNAVAILABLE = "The Experimental Lab is temporarily unavailable. Please try again later."
+"""Caller text when the lab store cannot run because the server lacks its encryption key."""
 Result = TypeVar("Result")
 
 
@@ -50,6 +57,10 @@ def _run(action: Callable[[], Result]) -> Result:
         raise HTTPException(status_code=404, detail=str(exc)) from None
     except LabConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
+    except EncryptionKeyUnavailable as exc:
+        # Server setup, not caller input: log it and answer a fixed sentence.
+        logger.warning("Experimental Lab unavailable: %s", exc)
+        raise HTTPException(status_code=503, detail=LAB_UNAVAILABLE) from None
     except LabPolicyError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
 
@@ -127,8 +138,10 @@ def audition_exploration(
         package = compile_sonification(exploration.snapshot.content.sonification_request)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from None
+    except SonificationRenderError as exc:
+        # Renderer diagnostics name native internals; the caller reads a fixed sentence.
+        logger.warning("Experimental Lab render unavailable: %s", exc)
+        raise HTTPException(status_code=503, detail=ENGINE_UNAVAILABLE) from None
     return Response(
         content=package.archive,
         media_type="application/zip",
@@ -154,8 +167,10 @@ def export_exploration(
         archive, digest = build_lab_bundle(revisions)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from None
+    except SonificationRenderError as exc:
+        # Renderer diagnostics name native internals; the caller reads a fixed sentence.
+        logger.warning("Experimental Lab render unavailable: %s", exc)
+        raise HTTPException(status_code=503, detail=ENGINE_UNAVAILABLE) from None
     return Response(
         content=archive,
         media_type="application/zip",

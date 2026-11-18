@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — An unset encryption key is a service fault, not a caller error)
+
+- When `FLUCTARA_PHI_ENCRYPTION_KEY` is unset, the body-profile, context-profile, session-history, Experimental Lab
+  and privacy field-deletion routes answered with the store's policy refusal — 422 (503 for the lab) whose text named
+  server setup ("profile encryption key is required"). The stores now raise `EncryptionKeyUnavailable` (one shared
+  class in `fluctara.db.field_seal`; each store's subclass also derives from its policy error), and the routes log it
+  and answer 503 with one fixed sentence per surface, for example "Body profiles are temporarily unavailable. Please
+  try again later." Production is unaffected while the key is set.
+- The Experimental Lab audition and bundle routes answered any `RuntimeError` as 503 with its text; they now answer
+  only `SonificationRenderError` (logged, the audio engine sentence), and any other fault is a server error.
+
 ### Fixed (2026-11-18 — Auth audit query refusal states the rule)
 
 - `GET /api/v1/auth/audit/events` answered a malformed `event_type` with a Python repr of the input

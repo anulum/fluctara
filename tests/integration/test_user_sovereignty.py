@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -304,3 +305,33 @@ def test_field_deletion_request_bounds_fail_at_the_http_boundary(
         },
     )
     assert oversized.status_code == 422
+
+
+def test_field_deletion_without_the_server_key_is_a_fixed_503(
+    sovereignty_runtime: tuple[Any, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An unset encryption key is server setup: the caller reads a fixed sentence."""
+
+    app, _ = sovereignty_runtime
+    owner = _client(app, "owner-key-gone")
+    _seed_personal_data(owner)
+    monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY")
+    route_logger = logging.getLogger("fluctara.api.v1.privacy_sovereignty")
+    monkeypatch.setattr(route_logger, "handlers", [*route_logger.handlers, caplog.handler])
+    caplog.set_level(logging.WARNING, logger="fluctara.api.v1.privacy_sovereignty")
+    refused = owner.post(
+        "/api/v1/privacy/sovereignty/field-deletions",
+        json={
+            "domain": "body_profile",
+            "idempotency_key": "delete-without-key",
+            "expected_revision": 1,
+            "field_ids": ["FLD-AUD-BINAURAL"],
+        },
+    )
+    assert (refused.status_code, refused.json()) == (
+        503,
+        {"detail": "Private profiles are temporarily unavailable. Please try again later."},
+    )
+    assert "profile encryption key is required" in caplog.text

@@ -24,12 +24,14 @@ from sqlalchemy import create_engine, delete, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from fluctara.api.v1.audio import ENGINE_UNAVAILABLE
 from fluctara.api.v1.cosmic_lab import router
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.cosmic.lab_bundle import build_lab_bundle, inspect_bundle_manifest
 from fluctara.cosmic.lab_contracts import LabExplorationContent
 from fluctara.cosmic.lab_store import CosmicLabStore, LabPolicyError
 from fluctara.cosmic.provenance import get_cosmic_record_store
+from fluctara.cosmic.sonification import SonificationRenderError
 from fluctara.db.deps import get_db
 from fluctara.db.models import (
     Base,
@@ -366,8 +368,10 @@ def test_policy_and_custody_fail_closed(
     response = client.post(
         "/api/v1/cosmic/lab/explorations", json=_create(key="unencrypted-create")
     )
-    assert response.status_code == 503
-    assert "encryption key is required" in response.json()["detail"]
+    assert (response.status_code, response.json()) == (
+        503,
+        {"detail": "The Experimental Lab is temporarily unavailable. Please try again later."},
+    )
 
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "cosmic-lab-test-key")
     created = client.post("/api/v1/cosmic/lab/explorations", json=_create()).json()
@@ -376,6 +380,12 @@ def test_policy_and_custody_fail_closed(
         db.commit()
         with pytest.raises(LabPolicyError, match="custody is incomplete"):
             CosmicLabStore(db).get("owner-alpha", created["exploration_id"])
+    # Over HTTP the custody refusal keeps its authored sentence and its 503.
+    broken = client.get(f"/api/v1/cosmic/lab/explorations/{created['exploration_id']}")
+    assert (broken.status_code, broken.json()) == (
+        503,
+        {"detail": "Lab revision custody is incomplete"},
+    )
 
 
 def test_stale_audition_is_rejected_at_the_public_runtime(
@@ -407,17 +417,30 @@ def test_renderer_unavailability_maps_to_a_bounded_service_error(
     exploration_id = created["exploration_id"]
 
     def unavailable(_request: object) -> object:
-        raise RuntimeError("renderer unavailable")
+        raise SonificationRenderError("Rust renderer returned an unexpected PCM shape")
 
+    engine_sentence = {"detail": ENGINE_UNAVAILABLE}
     monkeypatch.setattr("fluctara.api.v1.cosmic_lab.compile_sonification", unavailable)
     audition = client.get(f"/api/v1/cosmic/lab/explorations/{exploration_id}/audition")
-    assert audition.status_code == 503
-    assert audition.json()["detail"] == "renderer unavailable"
+    # The renderer diagnostic names native internals; the caller reads the engine sentence.
+    assert (audition.status_code, audition.json()) == (503, engine_sentence)
 
     monkeypatch.setattr("fluctara.cosmic.lab_bundle.compile_sonification", unavailable)
     bundle = client.get(f"/api/v1/cosmic/lab/explorations/{exploration_id}/bundle")
-    assert bundle.status_code == 503
-    assert bundle.json()["detail"] == "renderer unavailable"
+    assert (bundle.status_code, bundle.json()) == (503, engine_sentence)
+
+    def unrelated(_request: object) -> object:
+        raise RuntimeError("internal-fault-marker")
+
+    monkeypatch.setattr("fluctara.api.v1.cosmic_lab.compile_sonification", unrelated)
+    faulting = TestClient(client.app, headers=dict(client.headers), raise_server_exceptions=False)
+    try:
+        fault = faulting.get(f"/api/v1/cosmic/lab/explorations/{exploration_id}/audition")
+    finally:
+        faulting.close()
+    # Only the renderer's own error class is a 503; another fault stays a server error.
+    assert fault.status_code == 500
+    assert "internal-fault-marker" not in fault.text
 
 
 def test_workspace_reference_reads_exact_revision_without_cross_owner_disclosure(

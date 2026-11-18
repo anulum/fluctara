@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, NoReturn, cast
 
@@ -19,6 +20,7 @@ from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.personal_constraint_compiler import compile_registered_constraints
 from fluctara.api.v1.privacy import get_rights_store
 from fluctara.db.deps import Session, get_db
+from fluctara.db.field_seal import EncryptionKeyUnavailable
 from fluctara.db.models import SessionHistoryRecord
 from fluctara.evidence.delivery import DeliveryReceiptStore
 from fluctara.history.contracts import (
@@ -50,6 +52,7 @@ from fluctara.personalization.constraint_contracts import PersonalConstraintResu
 from fluctara.privacy.rights import RightsJobStore
 
 router = APIRouter(prefix="/api/v1/session-history", tags=["session-history"])
+logger = logging.getLogger(__name__)
 
 UserId = Annotated[str, Depends(get_current_user_id)]
 Database = Annotated[Session, Depends(get_db)]
@@ -57,7 +60,15 @@ RightsStore = Annotated[RightsJobStore, Depends(get_rights_store)]
 DeliveryStore = Annotated[DeliveryReceiptStore, Depends(get_delivery_store)]
 
 
+SESSION_HISTORY_UNAVAILABLE = "Session history is temporarily unavailable. Please try again later."
+"""Caller text when the store cannot run because the server lacks its encryption key."""
+
+
 def _raise_store_error(exc: Exception) -> NoReturn:
+    if isinstance(exc, EncryptionKeyUnavailable):
+        # Server setup, not caller input: log it and answer a fixed sentence.
+        logger.warning("session history unavailable: %s", exc)
+        raise HTTPException(status_code=503, detail=SESSION_HISTORY_UNAVAILABLE) from None
     if isinstance(exc, HistoryNotFoundError):
         raise HTTPException(status_code=404, detail=str(exc)) from None
     if isinstance(exc, HistoryConflictError):

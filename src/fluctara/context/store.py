@@ -41,7 +41,7 @@ from fluctara.context.contracts import (
 )
 from fluctara.context.policy import context_policies, context_policy, validate_versions
 from fluctara.context.validation import normalize_fields
-from fluctara.db.field_seal import ensure_writable, phi_seal_enabled
+from fluctara.db.field_seal import EncryptionKeyUnavailable, ensure_writable, phi_seal_enabled
 from fluctara.db.models import (
     ContextEventRecord,
     ContextProfileRecord,
@@ -61,6 +61,10 @@ class ContextPolicyError(ValueError):
     """A context field violates a purpose, provenance, or retention boundary."""
 
 
+class ContextKeyUnavailable(EncryptionKeyUnavailable, ContextPolicyError):
+    """The context store needs the unset PHI encryption key (server setup, not caller input)."""
+
+
 class ContextProfileStore:
     """Append-only encrypted events with a retention-bounded live projection."""
 
@@ -76,7 +80,7 @@ class ContextProfileStore:
 
         ensure_writable()
         if not phi_seal_enabled():
-            raise ContextPolicyError("context encryption key is required")
+            raise ContextKeyUnavailable("context encryption key is required")
         try:
             validate_versions(request.schema_version, request.notice_version)
             fields = normalize_fields(request.fields, self._now())
@@ -298,7 +302,7 @@ class ContextProfileStore:
 
         ensure_writable()
         if not phi_seal_enabled():
-            raise ContextPolicyError("context encryption key is required")
+            raise ContextKeyUnavailable("context encryption key is required")
         try:
             targets = {context_policy(field_id).id for field_id in request.field_ids}
         except ValueError as exc:

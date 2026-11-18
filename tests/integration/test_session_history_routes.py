@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
@@ -615,3 +616,38 @@ def test_original_render_reference_uses_history_owner_and_original_ir(
                 ).status_code
                 == 404
             )
+
+
+def test_annotation_without_the_server_key_is_a_fixed_503(
+    history_runtime: tuple[Any, Path, Path, datetime],
+    examples: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An unset encryption key is server setup: the caller reads a fixed sentence."""
+
+    app, _, _, compile_at = history_runtime
+    owner = _client(app)
+    _seed_owner(owner, examples, compile_at)
+    history = _create_history(owner, compile_at, "key-gone")
+    monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY")
+    route_logger = logging.getLogger("fluctara.api.v1.session_history")
+    monkeypatch.setattr(route_logger, "handlers", [*route_logger.handlers, caplog.handler])
+    caplog.set_level(logging.WARNING, logger="fluctara.api.v1.session_history")
+    refused = owner.post(
+        f"{API}/{history['history_id']}/annotations",
+        params={"expected_revision": 1},
+        json={
+            "idempotency_key": "history-outcome-without-key",
+            "kind": "outcome",
+            "summary": "Self-reported comfort after playback.",
+            "observed_at": compile_at.isoformat(),
+            "outcome_value": 4,
+            "outcome_unit": "five_point_scale",
+        },
+    )
+    assert (refused.status_code, refused.json()) == (
+        503,
+        {"detail": "Session history is temporarily unavailable. Please try again later."},
+    )
+    assert "session history encryption key is required" in caplog.text

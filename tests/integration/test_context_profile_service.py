@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -273,8 +274,17 @@ def test_concurrent_context_writers_have_one_successor(
         ).fetchone() == (1,)
 
 
+def _capture_route_log(name: str, monkeypatch: pytest.MonkeyPatch, caplog: Any) -> None:
+    # create_app() reconfigures the root handlers, so capture on the route's own logger.
+    route_logger = logging.getLogger(name)
+    monkeypatch.setattr(route_logger, "handlers", [*route_logger.handlers, caplog.handler])
+    caplog.set_level(logging.WARNING, logger=name)
+
+
 def test_http_context_requires_encryption_key(
-    context_runtime: tuple[Any, Path], monkeypatch: pytest.MonkeyPatch
+    context_runtime: tuple[Any, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """The API cannot accidentally persist transient context as plaintext."""
 
@@ -282,6 +292,10 @@ def test_http_context_requires_encryption_key(
     owner = _client(app, "owner-without-key")
     _grant_device(owner)
     monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY")
+    _capture_route_log("fluctara.api.v1.context_profiles", monkeypatch, caplog)
     response = owner.post("/api/v1/context-profile/events", json=_request())
-    assert response.status_code == 422
-    assert response.json()["detail"] == "context encryption key is required"
+    assert (response.status_code, response.json()) == (
+        503,
+        {"detail": "Context profiles are temporarily unavailable. Please try again later."},
+    )
+    assert "context encryption key is required" in caplog.text

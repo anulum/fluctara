@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Annotated, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -35,10 +36,12 @@ from fluctara.context.store import (
     ContextProfileStore,
 )
 from fluctara.db.deps import Session, get_db
+from fluctara.db.field_seal import EncryptionKeyUnavailable
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, ProcessingAction
 from fluctara.privacy.rights import RightsJobStore
 
 router = APIRouter(prefix="/api/v1/context-profile", tags=["context-profile"])
+logger = logging.getLogger(__name__)
 
 UserId = Annotated[str, Depends(get_current_user_id)]
 Database = Annotated[Session, Depends(get_db)]
@@ -55,9 +58,19 @@ ContextStore = Annotated[ContextProfileStore, Depends(_store)]
 ContextStoreError = ContextNotFoundError | ContextConflictError | ContextPolicyError
 
 
+CONTEXT_PROFILES_UNAVAILABLE = (
+    "Context profiles are temporarily unavailable. Please try again later."
+)
+"""Caller text when the store cannot run because the server lacks its encryption key."""
+
+
 def _raise_store_error(exc: ContextStoreError) -> NoReturn:
     """Translate domain failures into stable HTTP status codes."""
 
+    if isinstance(exc, EncryptionKeyUnavailable):
+        # Server setup, not caller input: log it and answer a fixed sentence.
+        logger.warning("context profiles unavailable: %s", exc)
+        raise HTTPException(503, CONTEXT_PROFILES_UNAVAILABLE) from None
     if isinstance(exc, ContextNotFoundError):
         status_code = 404
     elif isinstance(exc, ContextConflictError):

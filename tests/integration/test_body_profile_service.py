@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -247,8 +248,17 @@ def test_concurrent_writers_cannot_create_two_successor_revisions(
         ).fetchone() == (1,)
 
 
+def _capture_route_log(name: str, monkeypatch: pytest.MonkeyPatch, caplog: Any) -> None:
+    # create_app() reconfigures the root handlers, so capture on the route's own logger.
+    route_logger = logging.getLogger(name)
+    monkeypatch.setattr(route_logger, "handlers", [*route_logger.handlers, caplog.handler])
+    caplog.set_level(logging.WARNING, logger=name)
+
+
 def test_profile_write_requires_encryption_key(
-    profile_runtime: tuple[Any, Path], monkeypatch: pytest.MonkeyPatch
+    profile_runtime: tuple[Any, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Development cannot accidentally persist profile values as plaintext."""
 
@@ -256,6 +266,11 @@ def test_profile_write_requires_encryption_key(
     client = _client(app, "owner-without-key")
     _grant(client)
     monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY")
+    _capture_route_log("fluctara.api.v1.body_profiles", monkeypatch, caplog)
     response = client.post("/api/v1/body-profile/revisions", json=_request(key="no-key"))
-    assert response.status_code == 422
-    assert response.json()["detail"] == "profile encryption key is required"
+    # A missing server key is setup, not caller input: 503, fixed sentence, cause logged.
+    assert (response.status_code, response.json()) == (
+        503,
+        {"detail": "Body profiles are temporarily unavailable. Please try again later."},
+    )
+    assert "profile encryption key is required" in caplog.text

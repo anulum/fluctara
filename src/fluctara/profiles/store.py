@@ -19,7 +19,7 @@ from typing import cast
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from fluctara.db.field_seal import ensure_writable, phi_seal_enabled
+from fluctara.db.field_seal import EncryptionKeyUnavailable, ensure_writable, phi_seal_enabled
 from fluctara.db.models import (
     BodyProfileRecord,
     BodyProfileRevisionRecord,
@@ -58,6 +58,10 @@ class ProfilePolicyError(ValueError):
     """A field violates the reviewed taxonomy or purpose boundary."""
 
 
+class ProfileKeyUnavailable(EncryptionKeyUnavailable, ProfilePolicyError):
+    """The profile store needs the unset PHI encryption key (server setup, not caller input)."""
+
+
 class BodyProfileStore:
     """Append-only owner profile store with encrypted values and value-free audit."""
 
@@ -73,7 +77,7 @@ class BodyProfileStore:
 
         ensure_writable()
         if not phi_seal_enabled():
-            raise ProfilePolicyError("profile encryption key is required")
+            raise ProfileKeyUnavailable("profile encryption key is required")
         try:
             validate_registry_versions(request.schema_version, request.notice_version)
             normalized = normalize_fields(request.fields, request.purpose_id, self._now())
@@ -204,7 +208,7 @@ class BodyProfileStore:
 
         ensure_writable()
         if not phi_seal_enabled():
-            raise ProfilePolicyError("profile encryption key is required")
+            raise ProfileKeyUnavailable("profile encryption key is required")
         targets = set(request.field_ids)
         unknown = targets - field_policies().keys()
         if unknown:
