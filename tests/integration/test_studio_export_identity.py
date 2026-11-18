@@ -15,11 +15,13 @@ import shutil
 import site
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Literal
 
 import pytest
 
+from fluctara.studio import export_identity
 from fluctara.studio.export_identity import studio_renderer_identity
 
 
@@ -115,3 +117,84 @@ else:
         assert observed["toolchain"]["native"] == ("absent" if layout == "absent" else "legacy")
         assert observed["source_sha256"] == studio_renderer_identity().source_sha256
         assert len(observed["dependency_sha256"]) == 64
+
+
+def test_renderer_identity_memoises_unchanged_artifacts_and_invalidates_on_edit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Repeated probes reuse verified digests/banners and invalidate when stat metadata changes."""
+    fake_ffmpeg = tmp_path / "ffmpeg-shim"
+    fake_ffmpeg.write_text("#!/bin/sh\necho 'ffmpeg version 6.1.1-test'\n", encoding="utf-8")
+    fake_ffmpeg.chmod(0o755)
+    fake_ffprobe = tmp_path / "ffprobe-shim"
+    fake_ffprobe.write_text("#!/bin/sh\necho 'ffprobe version 6.1.1-test'\n", encoding="utf-8")
+    fake_ffprobe.chmod(0o755)
+
+    real_run = subprocess.run
+    spawn_calls: list[list[str]] = []
+
+    def counting_run(
+        args: Sequence[str],
+        *,
+        stdin: int | None = None,
+        capture_output: bool = False,
+        check: bool = False,
+        timeout: float | None = None,
+    ) -> subprocess.CompletedProcess[bytes]:
+        spawn_calls.append([str(a) for a in args])
+        return real_run(
+            list(args),
+            stdin=stdin,
+            capture_output=capture_output,
+            check=check,
+            timeout=timeout,
+        )
+
+    monkeypatch.setattr(subprocess, "run", counting_run)
+    with export_identity._CACHE_LOCK:
+        export_identity._DIGEST_CACHE.clear()
+        export_identity._PROBE_CACHE.clear()
+
+    first = studio_renderer_identity(ffmpeg=str(fake_ffmpeg), ffprobe=str(fake_ffprobe))
+    assert len(spawn_calls) == 2
+    second = studio_renderer_identity(ffmpeg=str(fake_ffmpeg), ffprobe=str(fake_ffprobe))
+    assert second == first
+    assert len(spawn_calls) == 2
+
+    # Mutating the executable changes its size/mtime, forcing an immediate re-probe and new digest.
+    fake_ffmpeg.write_text("#!/bin/sh\necho 'ffmpeg version 6.1.2-updated'\n", encoding="utf-8")
+    fake_ffmpeg.chmod(0o755)
+    third = studio_renderer_identity(ffmpeg=str(fake_ffmpeg), ffprobe=str(fake_ffprobe))
+    assert len(spawn_calls) == 3
+    assert third.toolchain["ffmpeg"] == "ffmpeg version 6.1.2-updated"
+    assert third.dependency_sha256 != first.dependency_sha256
+
+    # Bounded LRU eviction keeps both caches finite across arbitrary artifact churn.
+    monkeypatch.setattr(export_identity, "_DIGEST_CACHE_LIMIT", 2)
+    monkeypatch.setattr(export_identity, "_PROBE_CACHE_LIMIT", 1)
+    for idx in range(4):
+        sample = tmp_path / f"sample-{idx}.bin"
+        sample.write_bytes(f"payload-{idx}".encode())
+        expected = hashlib.sha256(sample.read_bytes()).hexdigest()
+        assert export_identity._file_digest(sample) == expected
+    assert len(export_identity._DIGEST_CACHE) <= 2
+
+    alt_ffprobe = tmp_path / "ffprobe-alt"
+    alt_ffprobe.write_text("#!/bin/sh\necho 'ffprobe version 6.1.3-alt'\n", encoding="utf-8")
+    alt_ffprobe.chmod(0o755)
+    studio_renderer_identity(ffmpeg=str(fake_ffmpeg), ffprobe=str(alt_ffprobe))
+    assert len(export_identity._PROBE_CACHE) <= 1
+
+    engine = importlib.import_module("fluctara_engine")
+    binary = importlib.import_module("fluctara_engine.fluctara_engine")
+    original_file = binary.__file__
+    monkeypatch.setattr(binary, "__file__", None)
+    with pytest.raises(ImportError, match="no measurable artifact"):
+        studio_renderer_identity()
+    monkeypatch.setattr(binary, "__file__", original_file)
+
+    monkeypatch.setattr(engine, "RustStudioTonalStream", None)
+    assert studio_renderer_identity().toolchain["native"] == "legacy"
+
+    monkeypatch.setattr(importlib.util, "find_spec", lambda _name: None)
+    assert studio_renderer_identity().toolchain["native"] == "absent"

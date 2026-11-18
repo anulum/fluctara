@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -26,14 +27,14 @@ from fluctara.ops.sqlite_backup import (
 
 
 def _make_db(path: Path, *, label: str = "original") -> None:
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn:
         conn.execute("CREATE TABLE records (id TEXT PRIMARY KEY, label TEXT NOT NULL)")
         conn.execute("INSERT INTO records (id, label) VALUES ('r1', ?)", (label,))
         conn.commit()
 
 
 def _label(path: Path) -> str:
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn:
         row = conn.execute("SELECT label FROM records WHERE id = 'r1'").fetchone()
     assert row is not None
     return str(row[0])
@@ -269,6 +270,53 @@ def test_restore_replace_atomically_overwrites_existing_target(tmp_path: Path) -
     restore_sqlite_backups(manifest, [DatabaseSpec("auth", target)], replace=True)
 
     assert _label(target) == "source"
+
+
+def test_restore_replace_removes_uncheckpointed_wal_and_shm_sidecars(tmp_path: Path) -> None:
+    """Restoring over a WAL database removes post-backup -wal/-shm/-journal sidecars."""
+    target = tmp_path / "target.db"
+    conn = sqlite3.connect(target)
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA wal_autocheckpoint=0")
+        conn.execute("CREATE TABLE records (id TEXT PRIMARY KEY, label TEXT NOT NULL)")
+        conn.execute("INSERT INTO records (id, label) VALUES ('r1', 'before_backup')")
+        conn.commit()
+
+        manifest = create_sqlite_backups([DatabaseSpec("auth", target)], tmp_path / "backup")
+
+        conn.execute("UPDATE records SET label = 'post_backup_wal' WHERE id = 'r1'")
+        conn.execute("INSERT INTO records (id, label) VALUES ('r2', 'uncheckpointed')")
+        conn.commit()
+        wal_path = Path(f"{target}-wal")
+        shm_path = Path(f"{target}-shm")
+        assert wal_path.exists() and wal_path.stat().st_size > 0
+        db_snapshot = target.read_bytes()
+        wal_snapshot = wal_path.read_bytes()
+    finally:
+        conn.close()
+
+    # Restore pre-close DB + uncheckpointed WAL so SQLite replays post_backup_wal on open.
+    target.write_bytes(db_snapshot)
+    wal_path.write_bytes(wal_snapshot)
+    assert _label(target) == "post_backup_wal"
+
+    # Also plant stale -shm and -journal sidecars from an interrupted writer before restore.
+    wal_path.write_bytes(wal_snapshot)
+    shm_path.write_bytes(b"stale-shm")
+    journal_path = Path(f"{target}-journal")
+    journal_path.write_bytes(b"stale-journal")
+
+    restore_sqlite_backups(manifest, [DatabaseSpec("auth", target)], replace=True)
+
+    assert not wal_path.exists()
+    assert not shm_path.exists()
+    assert not journal_path.exists()
+    assert sqlite_integrity_check(target) == "ok"
+    assert _label(target) == "before_backup"
+    with closing(sqlite3.connect(target)) as restored:
+        count = restored.execute("SELECT COUNT(*) FROM records").fetchone()
+    assert count == (1,)
 
 
 def test_sqlite_integrity_check_rejects_non_sqlite_file(tmp_path: Path) -> None:

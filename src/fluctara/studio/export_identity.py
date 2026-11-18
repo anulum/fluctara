@@ -14,18 +14,83 @@ import importlib.util
 import json
 import platform
 import subprocess
+import threading
+from collections import OrderedDict
 from pathlib import Path
 
 from fluctara.contracts.studio_export import ExportRendererIdentity
 
+_StatKey = tuple[str, int, int, int, int]
+_ProbeKey = tuple[str, str, int, int, int, int]
+
+_DIGEST_CACHE_LIMIT = 256
+_PROBE_CACHE_LIMIT = 32
+_CACHE_LOCK = threading.Lock()
+_DIGEST_CACHE: OrderedDict[_StatKey, str] = OrderedDict()
+_PROBE_CACHE: OrderedDict[_ProbeKey, tuple[str, str]] = OrderedDict()
+
+
+def _stat_key(path: Path) -> _StatKey:
+    """Return a cache key bound to the target file's device, inode, mtime, and byte size."""
+    stat_result = path.stat()
+    return (
+        str(path),
+        stat_result.st_dev,
+        stat_result.st_ino,
+        stat_result.st_mtime_ns,
+        stat_result.st_size,
+    )
+
 
 def _file_digest(path: Path) -> str:
-    """Hash one actual installed source or native artifact in bounded chunks."""
+    """Hash one installed source or native artifact in bounded chunks with stat memoisation."""
+    key = _stat_key(path)
+    with _CACHE_LOCK:
+        cached = _DIGEST_CACHE.get(key)
+        if cached is not None:
+            _DIGEST_CACHE.move_to_end(key)
+            return cached
     digest = hashlib.sha256()
     with path.open("rb") as source:
         for block in iter(lambda: source.read(262144), b""):
             digest.update(block)
-    return digest.hexdigest()
+    computed = digest.hexdigest()
+    with _CACHE_LOCK:
+        _DIGEST_CACHE[key] = computed
+        _DIGEST_CACHE.move_to_end(key)
+        while len(_DIGEST_CACHE) > _DIGEST_CACHE_LIMIT:
+            _DIGEST_CACHE.popitem(last=False)
+    return computed
+
+
+def _probe_media_executable(name: str, executable: str) -> tuple[str, str]:
+    """Verify a media executable's version banner and SHA-256 digest with stat memoisation."""
+    exec_path = Path(executable)
+    key: _ProbeKey = (name, *_stat_key(exec_path))
+    with _CACHE_LOCK:
+        cached = _PROBE_CACHE.get(key)
+        if cached is not None:
+            _PROBE_CACHE.move_to_end(key)
+            return cached
+    result = subprocess.run(
+        [executable, "-version"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        check=True,
+        timeout=5,
+    )
+    lines = result.stdout.decode("utf-8").splitlines()
+    if not lines or not lines[0].startswith(name + " version "):
+        raise OSError("Studio media executable version could not be verified")
+    version_line = lines[0][:256]
+    artifact_digest = _file_digest(exec_path)
+    pair = (version_line, artifact_digest)
+    with _CACHE_LOCK:
+        _PROBE_CACHE[key] = pair
+        _PROBE_CACHE.move_to_end(key)
+        while len(_PROBE_CACHE) > _PROBE_CACHE_LIMIT:
+            _PROBE_CACHE.popitem(last=False)
+    return pair
 
 
 def studio_renderer_identity(
@@ -109,18 +174,9 @@ def studio_renderer_identity(
     for name, executable in (("ffmpeg", ffmpeg), ("ffprobe", ffprobe)):
         if executable is None:
             continue
-        result = subprocess.run(
-            [executable, "-version"],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            check=True,
-            timeout=5,
-        )
-        lines = result.stdout.decode("utf-8").splitlines()
-        if not lines or not lines[0].startswith(name + " version "):
-            raise OSError("Studio media executable version could not be verified")
-        versions[name] = lines[0][:256]
-        artifacts[name] = _file_digest(Path(executable))
+        version_line, artifact_digest = _probe_media_executable(name, executable)
+        versions[name] = version_line
+        artifacts[name] = artifact_digest
     dependencies = {"versions": versions, "artifacts": artifacts}
     return ExportRendererIdentity(
         renderer=(

@@ -19,6 +19,7 @@ import json
 import re
 import socket
 import sqlite3
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -273,7 +274,7 @@ def sha256_file(path: Path) -> str:
 def sqlite_integrity_check(path: Path) -> str:
     """Run ``PRAGMA integrity_check`` against a SQLite database file."""
     try:
-        with sqlite3.connect(_readonly_uri(path), uri=True) as conn:
+        with closing(sqlite3.connect(_readonly_uri(path), uri=True)) as conn:
             row = conn.execute("PRAGMA integrity_check").fetchone()
     except sqlite3.Error as exc:
         raise BackupError(f"sqlite integrity check could not open {path}") from exc
@@ -315,25 +316,36 @@ def _restore_one(backup_path: Path, target_path: Path) -> None:
         raise BackupError(f"restored database failed integrity check: {target_path}")
 
 
+def _unlink_sqlite_sidecars(path: Path) -> None:
+    """Remove any SQLite WAL, shared-memory, or rollback journal sidecars beside ``path``."""
+    for suffix in ("-wal", "-shm", "-journal"):
+        path.with_name(f"{path.name}{suffix}").unlink(missing_ok=True)
+
+
 def _sqlite_backup(source: Path, target: Path) -> None:
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     temporary = target.with_name(f".{target.name}.tmp")
     if temporary.exists():
         temporary.unlink()
+    _unlink_sqlite_sidecars(temporary)
     try:
         with (
-            sqlite3.connect(_readonly_uri(source), uri=True) as src,
-            sqlite3.connect(temporary) as dst,
+            closing(sqlite3.connect(_readonly_uri(source), uri=True)) as src,
+            closing(sqlite3.connect(temporary)) as dst,
         ):
             src.backup(dst)
-            dst.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            dst.execute("PRAGMA journal_mode=DELETE")
             dst.commit()
+        _unlink_sqlite_sidecars(temporary)
         temporary.chmod(0o600)
+        _unlink_sqlite_sidecars(target)
         temporary.replace(target)
+        _unlink_sqlite_sidecars(target)
         target.chmod(0o600)
     except sqlite3.Error as exc:  # pragma: no cover - prechecks make sqlite failures exceptional
         if temporary.exists():
             temporary.unlink()
+        _unlink_sqlite_sidecars(temporary)
         raise BackupError(f"sqlite backup failed from {source} to {target}") from exc
 
 

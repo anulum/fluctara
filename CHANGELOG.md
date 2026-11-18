@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — SQLite WAL sidecar cleanup on restore and stat-memoised Studio renderer provenance)
+
+- `create_sqlite_backups`, `restore_sqlite_backups` and `sqlite_integrity_check` (`fluctara.ops.sqlite_backup`) now
+  normalise copied snapshots to `PRAGMA journal_mode=DELETE`, close SQLite handles deterministically via
+  `contextlib.closing`, and unlink stale `-wal`, `-shm` and `-journal` sidecars around atomic target replacement so
+  restoring over a WAL-mode database cannot replay uncheckpointed post-backup WAL frames, corrupt pages, or recreate
+  read-only WAL sidecars during integrity checks.
+- `studio_renderer_identity` (`fluctara.studio.export_identity`) memoises chunked SHA-256 digests and verified
+  `ffmpeg`/`ffprobe` `-version` probes keyed by `(path, st_dev, st_ino, st_mtime_ns, st_size)` with bounded LRU
+  eviction, eliminating redundant multi-file hashing and subprocess spawns across `/capabilities` and export workers
+  while invalidating immediately whenever an artefact changes on disk.
+
 ### Fixed (2026-11-18 — WebXR spatial mapping reaches the compiled engine)
 
 - `POST /api/v1/webxr/mapping` always answered 200 with `{"error": "Rust engine not available"}`, even with the engine
