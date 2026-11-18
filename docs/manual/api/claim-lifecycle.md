@@ -29,6 +29,8 @@ Owner routes require authentication. The review queue and promotion route also r
 
 Foreign and absent owner claim IDs both return `404`. Stale revisions and idempotency conflicts return `409`. Policy rejection returns `422`. Authenticated storage or Evidence Graph integrity failure returns `503`.
 
+Conflict and policy refusals return the sentence written for that refusal; integrity failures return a fixed sentence without stored detail; any other server fault returns a plain `500` without exception text. A malformed body returns `422` and names the field in `detail`. This includes a timestamp without a UTC offset, a timestamp whose UTC instant lies outside the representable range (for example `9999-12-31T23:59:59-14:00` or `0001-01-01T00:00:00+01:00`), and text containing an unpaired UTF-16 surrogate escape, which the detail echoes as U+FFFD. Nothing is recorded for a refused write.
+
 ## Build authority
 
 A product programme passport carries the exact claim revision, lifecycle digest and integrity receipt. Before writing a candidate, the programme builder resolves that receipt against the current claim authority. A stale, fabricated, corrected, expired or revoked receipt fails before a destination is assembled. Embedded status text is never sufficient build authority.

@@ -14,6 +14,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Claim request refusals)
+
+- Claim submissions, promotions and corrections answered an expiry whose UTC
+  instant lies outside the representable range (`9999-12-31T23:59:59-14:00`,
+  `0001-01-01T00:00:00+01:00`) with a 500: `astimezone` raised `OverflowError`,
+  which Pydantic does not turn into a field error. Every claim timestamp now
+  refuses such a value with a 422 naming the field.
+- Every route answered a JSON string holding an unpaired UTF-16 surrogate escape
+  (`"\ud800"`) with a 500: the 422 detail echoed the input and the response could
+  not be encoded as UTF-8. The shared validation-error handler now echoes lone
+  surrogates as U+FFFD, as it already stringified non-finite numbers.
+- The claim write routes translate only their authored refusals (conflict 409,
+  policy 422, integrity 503) instead of catching every exception and re-raising
+  the unknown ones; responses are unchanged.
+
 ### Security (2026-11-16 — Dependency advisories)
 
 - Raise certifi to 2026.10.23, pyasn1 to 0.6.5, setuptools to 84.2.1 and the

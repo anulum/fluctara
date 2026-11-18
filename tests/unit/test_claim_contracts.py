@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 from jsonschema import Draft202012Validator
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from fluctara.claims.contracts import (
     ClaimCorrection,
@@ -175,6 +175,56 @@ def test_revision_lineage_actions_and_expiry_are_closed() -> None:
         ClaimLifecycleRevision.model_validate(
             _revision(revision=2, previous_record_sha256=DIGEST, action="correct")
         )
+
+
+UNREPRESENTABLE_UTC = ("9999-12-31T23:59:59-14:00", "0001-01-01T00:00:00+01:00")
+
+
+def _request_payloads(expires_at: str) -> dict[type[BaseModel], dict[str, object]]:
+    evidence = _submission()["evidence"]
+    return {
+        ClaimSubmission: _submission(expires_at=expires_at),
+        ClaimPromotion: {
+            "expected_revision": 1,
+            "target_stage": "exploratory",
+            "evidence": evidence,
+            "reason": "Evidence reviewed",
+            "expires_at": expires_at,
+            "reviewer_kind": "accountable_human",
+        },
+        ClaimCorrection: {
+            "expected_revision": 1,
+            "statement": "Corrected statement",
+            "intended_use": "evidence_statement",
+            "evidence": evidence,
+            "reason": "Corrected source",
+            "expires_at": expires_at,
+        },
+    }
+
+
+@pytest.mark.parametrize("instant", UNREPRESENTABLE_UTC)
+def test_timestamps_without_a_utc_form_are_field_errors(instant: str) -> None:
+    """An offset instant outside the UTC range is a field error, never an OverflowError."""
+
+    for model, payload in _request_payloads(instant).items():
+        with pytest.raises(ValidationError, match="outside the representable UTC range") as caught:
+            model.model_validate(payload)
+        assert caught.value.errors()[0]["loc"] == ("expires_at",)
+    for field in ("expires_at", "recorded_at"):
+        with pytest.raises(ValidationError, match="outside the representable UTC range"):
+            ClaimLifecycleRevision.model_validate(_revision(**{field: instant}))
+
+
+def test_timestamps_at_the_edge_of_the_utc_range_are_kept() -> None:
+    """The last and first representable UTC instants still validate unchanged."""
+
+    latest = ClaimSubmission.model_validate(_submission(expires_at="9999-12-31T23:59:59+00:00"))
+    assert latest.expires_at == datetime(9999, 12, 31, 23, 59, 59, tzinfo=UTC)
+    earliest = ClaimLifecycleRevision.model_validate(
+        _revision(recorded_at="0001-01-01T01:00:00+01:00")
+    )
+    assert earliest.recorded_at == datetime(1, 1, 1, tzinfo=UTC)
 
 
 def test_canonical_digest_and_published_schema_match_runtime_record() -> None:

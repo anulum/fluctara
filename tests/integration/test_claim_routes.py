@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -27,6 +28,9 @@ from fluctara.server import _AUTH_SECRET, create_app
 NOW = datetime(2026, 8, 26, 12, tzinfo=UTC)
 DIGEST = f"sha256:{'a' * 64}"
 API = "/api/v1/claims"
+UNREPRESENTABLE_UTC = ("9999-12-31T23:59:59-14:00", "0001-01-01T00:00:00+01:00")
+JSON_LONE_SURROGATE = chr(92) + "ud800"
+REPLACEMENT = chr(0xFFFD)
 
 
 @pytest.fixture
@@ -437,3 +441,104 @@ def test_claim_store_rotates_when_configured_path_changes(
         assert replacement.path == str(second)
     finally:
         reset_claim_lifecycle_store()
+
+
+def _post_with_lone_surrogate(
+    client: TestClient,
+    url: str,
+    body: dict[str, object],
+    field: str,
+) -> Any:
+    """POST ``body`` with ``field`` holding a lone UTF-16 surrogate escape, as JSON text."""
+
+    text = json.dumps({**body, field: "@@field@@"}).replace(
+        '"@@field@@"', f'"text {JSON_LONE_SURROGATE} end"'
+    )
+    return client.post(
+        url, content=text.encode("ascii"), headers={"Content-Type": "application/json"}
+    )
+
+
+def _assert_field_refusal(response: Any, field: str, message: str) -> None:
+    assert response.status_code == 422, response.text
+    response.content.decode("utf-8")
+    detail = response.json()["detail"]
+    assert detail[0]["loc"] == ["body", field]
+    assert message in detail[0]["msg"]
+    assert "Overflow" not in response.text
+    assert "codec" not in response.text
+
+
+def test_writes_refuse_unrepresentable_expiry_and_lone_surrogates_without_mutation(
+    claim_app: Any,
+) -> None:
+    """Malformed timestamps and text are 422 on every write route and change nothing."""
+
+    owner = _client(claim_app, "owner")
+    reviewer = _client(claim_app, "reviewer")
+    evidence = _create_graph(owner, "boundary")
+    for index, instant in enumerate(UNREPRESENTABLE_UTC):
+        refused = owner.post(
+            API,
+            json=_submission(evidence, idempotency_key=f"edge-{index}", expires_at=instant),
+        )
+        _assert_field_refusal(refused, "expires_at", "outside the representable UTC range")
+    lone_statement = _post_with_lone_surrogate(
+        owner, API, _submission(evidence, idempotency_key="lone-text"), "statement"
+    )
+    _assert_field_refusal(lone_statement, "statement", "")
+    assert REPLACEMENT in lone_statement.json()["detail"][0]["input"]
+    lone_key = _post_with_lone_surrogate(owner, API, _submission(evidence), "idempotency_key")
+    _assert_field_refusal(lone_key, "idempotency_key", "")
+    assert owner.get(API).json()["items"] == []
+
+    claim_id = owner.post(API, json=_submission(evidence)).json()["claim_id"]
+    fresh = _create_graph(owner, "boundary-fresh", claim_id=claim_id)
+    replacement = _create_graph(owner, "boundary-replacement")
+    correction = {
+        "expected_revision": 1,
+        "statement": "Corrected statement",
+        "intended_use": "evidence_statement",
+        "evidence": [replacement],
+        "reason": "Corrected source",
+    }
+    for instant in UNREPRESENTABLE_UTC:
+        _assert_field_refusal(
+            reviewer.post(
+                f"{API}/{claim_id}/promotions",
+                json=_promotion(1, "exploratory", fresh, expires_at=instant),
+            ),
+            "expires_at",
+            "outside the representable UTC range",
+        )
+        _assert_field_refusal(
+            owner.post(f"{API}/{claim_id}/corrections", json={**correction, "expires_at": instant}),
+            "expires_at",
+            "outside the representable UTC range",
+        )
+    _assert_field_refusal(
+        _post_with_lone_surrogate(
+            reviewer, f"{API}/{claim_id}/promotions", _promotion(1, "exploratory", fresh), "reason"
+        ),
+        "reason",
+        "",
+    )
+    _assert_field_refusal(
+        _post_with_lone_surrogate(
+            owner, f"{API}/{claim_id}/revocations", {"expected_revision": 1}, "reason"
+        ),
+        "reason",
+        "",
+    )
+    assert len(owner.get(f"{API}/{claim_id}/history").json()) == 1
+
+    promoted = reviewer.post(
+        f"{API}/{claim_id}/promotions", json=_promotion(1, "exploratory", fresh)
+    )
+    assert promoted.status_code == 201
+    assert promoted.json()["revision"] == 2
+    revoked = owner.post(
+        f"{API}/{claim_id}/revocations", json={"expected_revision": 2, "reason": "Withdrawn"}
+    )
+    assert revoked.status_code == 201
+    assert revoked.json()["disposition"] == "revoked"

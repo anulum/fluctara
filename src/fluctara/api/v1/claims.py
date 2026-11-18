@@ -109,14 +109,28 @@ def _evidence_is_clear(
     return True
 
 
-def _translate_write_error(exc: Exception) -> HTTPException:
+_WRITE_REFUSALS: tuple[type[Exception], ...] = (
+    ClaimIdempotencyConflict,
+    ClaimRevisionConflict,
+    ClaimPolicyViolation,
+    ClaimIntegrityError,
+    EvidenceIntegrityError,
+)
+"""Authored refusals a lifecycle write may raise; anything else stays a server error."""
+
+
+def _write_refusal(exc: Exception) -> HTTPException:
+    """Map one authored write refusal from ``_WRITE_REFUSALS`` to its caller response.
+
+    Conflicts and policy refusals carry fixed sentences written in the claim producers, so
+    their text is returned; integrity failures get a fixed sentence without stored detail.
+    """
+
     if isinstance(exc, (ClaimIdempotencyConflict, ClaimRevisionConflict)):
         return HTTPException(409, str(exc))
     if isinstance(exc, ClaimPolicyViolation):
         return HTTPException(422, str(exc))
-    if isinstance(exc, (ClaimIntegrityError, EvidenceIntegrityError)):
-        return HTTPException(503, "Claim or evidence integrity unavailable")
-    raise exc
+    return HTTPException(503, "Claim or evidence integrity unavailable")
 
 
 @router.post("", response_model=ClaimLifecycleRevision, status_code=status.HTTP_201_CREATED)
@@ -134,8 +148,8 @@ def submit_claim(
                 "claim evidence is missing, stale, withdrawn, or unavailable"
             )
         return store.submit_claim(owner_id, request)
-    except Exception as exc:
-        raise _translate_write_error(exc) from exc
+    except _WRITE_REFUSALS as exc:
+        raise _write_refusal(exc) from exc
 
 
 @router.get("", response_model=ClaimPage)
@@ -230,8 +244,8 @@ def promote_claim(
             request,
             evidence_clear=evidence_clear,
         )
-    except Exception as exc:
-        raise _translate_write_error(exc) from exc
+    except _WRITE_REFUSALS as exc:
+        raise _write_refusal(exc) from exc
 
 
 @router.post(
@@ -255,10 +269,8 @@ def correct_claim(
         if corrected is None:
             raise HTTPException(404, "Claim not found")
         return corrected
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise _translate_write_error(exc) from exc
+    except _WRITE_REFUSALS as exc:
+        raise _write_refusal(exc) from exc
 
 
 @router.post(
@@ -279,10 +291,8 @@ def revoke_claim(
         if revoked is None:
             raise HTTPException(404, "Claim not found")
         return revoked
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise _translate_write_error(exc) from exc
+    except _WRITE_REFUSALS as exc:
+        raise _write_refusal(exc) from exc
 
 
 __all__ = ["get_claim_lifecycle_store", "reset_claim_lifecycle_store", "router"]
