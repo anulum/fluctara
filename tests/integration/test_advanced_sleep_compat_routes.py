@@ -126,7 +126,11 @@ def test_chronotype_routes_assess_and_recommend(client: TestClient) -> None:
 def test_unknown_chronotype_protocol_is_a_bad_request(client: TestClient) -> None:
     """An unknown chronotype is refused with 400."""
     invalid = client.post(f"{_BASE}/chronotype/protocol?chronotype=unknown&goal=sleep")
-    assert invalid.status_code == 400
+    # The allowed values as words, not the enum's own "is not a valid Chronotype".
+    assert (invalid.status_code, invalid.json()) == (
+        400,
+        {"detail": "chronotype must be one of: lion, bear, wolf, dolphin"},
+    )
 
 
 def test_advanced_sleep_routes_calculate_sleep_debt_and_recovery(client: TestClient) -> None:

@@ -488,13 +488,20 @@ class TestLeaderboards:
         page = client.get(f"{_BASE}/leaderboard/global", params={"limit": 1, "offset": 1}).json()
         assert [e["username"] for e in page["entries"]] == ["Carol"]
 
-    @pytest.mark.parametrize("username", ["a", "me@example.org", "ab​cd"])
-    def test_display_name_policy(self, client: TestClient, username: str) -> None:
-        """A name outside the display-name policy is 400 and nothing is listed."""
+    @pytest.mark.parametrize(
+        ("username", "detail"),
+        [
+            ("a", "display name must be 2 to 32 characters"),
+            ("me@example.org", "display name must not contain '@'"),
+            ("ab\u200bcd", "display name contains a control or invisible character"),
+        ],
+    )
+    def test_display_name_policy(self, client: TestClient, username: str, detail: str) -> None:
+        """A name outside the display-name policy is 400 with the rule, and nothing is listed."""
         response = client.post(
             f"{_BASE}/leaderboard/update", json={"user_id": "alice", "username": username}
         )
-        assert response.status_code == 400
+        assert (response.status_code, response.json()) == (400, {"detail": detail})
         assert gm_module._leaderboard == {}
 
     def test_friendship_needs_both_accounts(self, client: TestClient) -> None:

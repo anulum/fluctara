@@ -220,7 +220,12 @@ class AdvancedSleepCompatService:
 
     def get_chronotype_protocol(self, chronotype: str, goal: str = "sleep") -> dict[str, Any]:
         """Return the protocol for ``goal``; for sleep it depends on hours until bedtime."""
-        chrono = Chronotype(chronotype)
+        try:
+            chrono = Chronotype(chronotype)
+        except ValueError:
+            # Name the allowed values instead of the enum's own message.
+            allowed = ", ".join(member.value for member in Chronotype)
+            raise ValueError(f"chronotype must be one of: {allowed}") from None
         profile = self._chronotype_profiles[chrono]
         hour = _now().hour
 

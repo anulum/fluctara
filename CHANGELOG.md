@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Unknown chronotype is refused with the allowed values)
+
+- `POST /api/v3/advanced-sleep/chronotype/protocol` answered an unknown chronotype with the enum's own message ("'x'
+  is not a valid Chronotype"). It now reads "chronotype must be one of: lion, bear, wolf, dolphin". Route tests also
+  assert the GENUS session-date refusal and the gamification display-name refusals exactly.
+
 ### Fixed (2026-11-18 — Questionnaire answer refusals list the allowed values as words)
 
 - An out-of-range questionnaire answer was refused with a Python list and a repr of the caller's value ("PHQ-9 answer

@@ -275,7 +275,10 @@ def test_record_session_rejects_bad_date_without_poisoning(client: TestClient) -
             "date": "not-a-date",
         },
     )
-    assert bad.status_code == 400
+    assert (bad.status_code, bad.json()) == (
+        400,
+        {"detail": "Invalid session date 'not-a-date': expected ISO format YYYY-MM-DD"},
+    )
     # A subsequent metrics read still succeeds — the bad record was never stored.
     consistency = client.get("/api/v3/clinical-protocols/genus/consistency/whoever")
     assert consistency.status_code == 200
