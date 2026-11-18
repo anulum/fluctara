@@ -227,23 +227,28 @@ def test_routes_reject_automation_bad_evidence_origins_and_conflicts(claim_app: 
         f"{API}/{claim_id}/promotions",
         json=_promotion(1, "exploratory", fresh, reviewer_kind="automated_system"),
     )
-    assert automated.status_code == 422
-    assert "accountable human" in automated.json()["detail"]
+    assert (automated.status_code, automated.json()) == (
+        422,
+        {"detail": "only an accountable human may approve a promotion"},
+    )
 
     contradicted = _create_graph(owner, "contradicted", claim_id=claim_id, contradict=True)
     contradiction = reviewer.post(
         f"{API}/{claim_id}/promotions",
         json=_promotion(1, "exploratory", contradicted),
     )
-    assert contradiction.status_code == 422
-    assert "contradictory" in contradiction.json()["detail"]
+    assert (contradiction.status_code, contradiction.json()) == (
+        422,
+        {"detail": "promotion evidence is missing, withdrawn, or contradictory"},
+    )
     unlinked = _create_graph(owner, "unlinked")
-    assert (
-        reviewer.post(
-            f"{API}/{claim_id}/promotions",
-            json=_promotion(1, "exploratory", unlinked),
-        ).status_code
-        == 422
+    unlinked_response = reviewer.post(
+        f"{API}/{claim_id}/promotions",
+        json=_promotion(1, "exploratory", unlinked),
+    )
+    assert (unlinked_response.status_code, unlinked_response.json()) == (
+        422,
+        {"detail": "promotion evidence is missing, withdrawn, or contradictory"},
     )
 
     missing = _create_graph(owner, "missing", state="missing")
@@ -318,7 +323,10 @@ def test_routes_reject_automation_bad_evidence_origins_and_conflicts(claim_app: 
             stage="product_supported",
         ),
     )
-    assert lab.status_code == 422
+    assert (lab.status_code, lab.json()) == (
+        422,
+        {"detail": "cultural and Experimental Lab origins have fixed uses and stages"},
+    )
     cultural = owner.post(
         API,
         json=_submission(
@@ -383,10 +391,15 @@ def test_routes_fail_closed_on_claim_storage_tamper(claim_app: Any, tmp_path: Pa
             "UPDATE claim_lifecycle_heads SET head_mac='tampered' WHERE claim_id=?",
             (claim["claim_id"],),
         )
-    assert owner.get(API).status_code == 503
-    assert _client(claim_app, "reviewer").get(f"{API}/review-queue").status_code == 503
-    assert owner.get(f"{API}/{claim['claim_id']}").status_code == 503
-    assert owner.get(f"{API}/{claim['claim_id']}/history").status_code == 503
+    tampered = {"detail": "Claim integrity unavailable"}
+    for response in (
+        owner.get(API),
+        _client(claim_app, "reviewer").get(f"{API}/review-queue"),
+        owner.get(f"{API}/{claim['claim_id']}"),
+        owner.get(f"{API}/{claim['claim_id']}/history"),
+    ):
+        assert (response.status_code, response.json()) == (503, tampered)
+        assert "head_mac" not in response.text
 
 
 def test_write_routes_translate_real_evidence_integrity_and_unexpected_store_failure(
@@ -402,7 +415,11 @@ def test_write_routes_translate_real_evidence_integrity_and_unexpected_store_fai
             "UPDATE evidence_graph_revisions SET revision_json='{}' WHERE graph_id=?",
             (evidence["graph_id"],),
         )
-    assert owner.post(API, json=_submission(evidence)).status_code == 503
+    corrupted = owner.post(API, json=_submission(evidence))
+    assert (corrupted.status_code, corrupted.json()) == (
+        503,
+        {"detail": "Claim or evidence integrity unavailable"},
+    )
 
     reset_evidence_graph_store()
     clean_evidence = _create_graph(owner, "unexpected-store")
