@@ -22,9 +22,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   restoring over a WAL-mode database cannot replay uncheckpointed post-backup WAL frames, corrupt pages, or recreate
   read-only WAL sidecars during integrity checks.
 - `studio_renderer_identity` (`fluctara.studio.export_identity`) memoises chunked SHA-256 digests and verified
-  `ffmpeg`/`ffprobe` `-version` probes keyed by `(path, st_dev, st_ino, st_mtime_ns, st_size)` with bounded LRU
-  eviction, eliminating redundant multi-file hashing and subprocess spawns across `/capabilities` and export workers
-  while invalidating immediately whenever an artefact changes on disk.
+  `ffmpeg`/`ffprobe` `-version` probes keyed by `(path, st_dev, st_ino, st_mtime_ns, st_ctime_ns, st_size)` with bounded
+  LRU eviction, eliminating redundant multi-file hashing and subprocess spawns across `/capabilities` and export workers
+  while invalidating immediately whenever an artefact or its inode metadata changes on disk.
 
 ### Fixed (2026-11-18 — A chunked request body can no longer be buffered without limit)
 

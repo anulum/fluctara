@@ -15,6 +15,7 @@ import shutil
 import site
 import subprocess
 import sys
+import time
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Literal
@@ -168,6 +169,26 @@ def test_renderer_identity_memoises_unchanged_artifacts_and_invalidates_on_edit(
     assert len(spawn_calls) == 3
     assert third.toolchain["ffmpeg"] == "ffmpeg version 6.1.2-updated"
     assert third.dependency_sha256 != first.dependency_sha256
+
+    # An in-place overwrite of identical byte length that restores mtime still advances ctime_ns.
+    prior_stat = fake_ffmpeg.stat()
+    replacement_bytes = b"#!/bin/sh\necho 'ffmpeg version 6.1.2-patched'\n"
+    assert len(replacement_bytes) == prior_stat.st_size
+    time.sleep(0.02)
+    with fake_ffmpeg.open("r+b") as handle:
+        handle.seek(0)
+        handle.write(replacement_bytes)
+        handle.flush()
+    os.utime(fake_ffmpeg, ns=(prior_stat.st_atime_ns, prior_stat.st_mtime_ns))
+    post_stat = fake_ffmpeg.stat()
+    assert post_stat.st_ino == prior_stat.st_ino
+    assert post_stat.st_size == prior_stat.st_size
+    assert post_stat.st_mtime_ns == prior_stat.st_mtime_ns
+    assert post_stat.st_ctime_ns > prior_stat.st_ctime_ns
+    fourth = studio_renderer_identity(ffmpeg=str(fake_ffmpeg), ffprobe=str(fake_ffprobe))
+    assert len(spawn_calls) == 4
+    assert fourth.toolchain["ffmpeg"] == "ffmpeg version 6.1.2-patched"
+    assert fourth.dependency_sha256 != third.dependency_sha256
 
     # Bounded LRU eviction keeps both caches finite across arbitrary artifact churn.
     monkeypatch.setattr(export_identity, "_DIGEST_CACHE_LIMIT", 2)

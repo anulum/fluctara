@@ -20,8 +20,8 @@ from pathlib import Path
 
 from fluctara.contracts.studio_export import ExportRendererIdentity
 
-_StatKey = tuple[str, int, int, int, int]
-_ProbeKey = tuple[str, str, int, int, int, int]
+_StatKey = tuple[str, int, int, int, int, int]
+_ProbeKey = tuple[str, str, int, int, int, int, int]
 
 _DIGEST_CACHE_LIMIT = 256
 _PROBE_CACHE_LIMIT = 32
@@ -31,13 +31,14 @@ _PROBE_CACHE: OrderedDict[_ProbeKey, tuple[str, str]] = OrderedDict()
 
 
 def _stat_key(path: Path) -> _StatKey:
-    """Return a cache key bound to the target file's device, inode, mtime, and byte size."""
+    """Return a cache key bound to the target file's device, inode, mtime, ctime, and size."""
     stat_result = path.stat()
     return (
         str(path),
         stat_result.st_dev,
         stat_result.st_ino,
         stat_result.st_mtime_ns,
+        stat_result.st_ctime_ns,
         stat_result.st_size,
     )
 
