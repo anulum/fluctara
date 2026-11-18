@@ -258,6 +258,13 @@ def test_provider_outage_admits_only_on_an_independent_grant(
                 assert response.json() == {
                     "detail": "Membership could not be verified; retry without starting audio"
                 }
+                # The capability projection relays the same refusal, never cached.
+                projection = client.get("/api/v1/membership/capabilities")
+                assert (projection.status_code, projection.json()) == (
+                    503,
+                    {"detail": "Membership could not be verified; retry without starting audio"},
+                )
+                assert projection.headers["cache-control"] == "no-store"
         with sqlite3.connect(account.billing_db) as db:
             expected = 601 if granted else 600
             assert db.execute("SELECT COUNT(*) FROM resource_operations").fetchone() == (expected,)

@@ -173,6 +173,9 @@ def test_protocol_template_audio_refuses_unknown_ids_and_unrenderable_requests(
     ):
         response = render_client.post(path.format("deep_focus"), json=body, headers=headers)
         assert response.status_code == 422, (body, response.text)
+        # Field-level errors, never Pydantic's documentation links.
+        detail = response.json()["detail"]
+        assert detail and all("url" not in item for item in detail)
 
 
 def test_template_request_refuses_an_unknown_id_when_built_directly() -> None:
