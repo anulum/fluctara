@@ -383,7 +383,11 @@ def test_history_is_persisted_paginated_reconstructable_and_owner_scoped(
     assert cursor
     next_page = owner.get(API, params={"limit": 1, "cursor": cursor})
     assert [item["history_id"] for item in next_page.json()["items"]] == [first["history_id"]]
-    assert owner.get(API, params={"cursor": f"{cursor}x"}).status_code == 422
+    tampered = owner.get(API, params={"cursor": f"{cursor}x"})
+    assert (tampered.status_code, tampered.json()) == (
+        422,
+        {"detail": "history cursor is invalid or belongs to another owner"},
+    )
 
     comparison = owner.get(
         f"{API}/compare",
@@ -398,10 +402,19 @@ def test_history_is_persisted_paginated_reconstructable_and_owner_scoped(
     assert replay.json()["result"]["constraint_sha256"] == first["constraint_sha256"]
 
     stranger = _client(app, "history-stranger")
-    assert stranger.get(f"{API}/{first['history_id']}").status_code == 404
-    assert stranger.post(f"{API}/{first['history_id']}/replay").status_code == 404
+    for foreign in (
+        stranger.get(f"{API}/{first['history_id']}"),
+        stranger.post(f"{API}/{first['history_id']}/replay"),
+    ):
+        assert (foreign.status_code, foreign.json()) == (
+            404,
+            {"detail": "session history not found"},
+        )
     foreign_cursor = stranger.get(API, params={"cursor": cursor})
-    assert foreign_cursor.status_code == 422
+    assert (foreign_cursor.status_code, foreign_cursor.json()) == (
+        422,
+        {"detail": "history cursor is invalid or belongs to another owner"},
+    )
 
     reset_delivery_store()
     reset_rights_store()
@@ -509,8 +522,8 @@ def test_annotations_corrections_concurrency_sync_and_deletion_recover_cleanly(
     )
     assert deleted.status_code == 200, deleted.text
     assert deleted.json()["deleted_annotations"] == 4
-    assert owner.get(f"{API}/{history_id}").status_code == 404
-    assert owner.post(f"{API}/{history_id}/replay").status_code == 404
+    for gone in (owner.get(f"{API}/{history_id}"), owner.post(f"{API}/{history_id}/replay")):
+        assert (gone.status_code, gone.json()) == (404, {"detail": "session history not found"})
     export = owner.get(f"{API}/export")
     assert export.status_code == 200, export.text
     assert export.json()["entries"] == []
