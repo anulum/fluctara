@@ -127,14 +127,52 @@ def classify_brainwave_band(frequency_hz: float) -> str:
     return "gamma"
 
 
-def _require_positive_finite(value: float, name: str) -> None:
-    if not math.isfinite(value) or value <= 0.0:
+def _number(value: object, name: str) -> float:
+    """Return ``value`` as a float, refusing anything that is not a JSON number.
+
+    Socket clients send raw JSON, so a string, list or boolean can arrive where a
+    number belongs; Python's own error text for those must not reach the caller.
+    An integer too large for a float reads as infinite, so the finiteness check
+    that follows refuses it with the field's sentence.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a number")
+    try:
+        return float(value)
+    except OverflowError:
+        return math.inf
+
+
+def _require_positive_finite(value: object, name: str) -> float:
+    number = _number(value, name)
+    if not math.isfinite(number) or number <= 0.0:
         raise ValueError(f"{name} must be finite and greater than zero")
+    return number
 
 
-def _require_non_negative_finite(value: float, name: str) -> None:
-    if not math.isfinite(value) or value < 0.0:
+def _require_non_negative_finite(value: object, name: str) -> float:
+    number = _number(value, name)
+    if not math.isfinite(number) or number < 0.0:
         raise ValueError(f"{name} must be finite and non-negative")
+    return number
+
+
+def _finite_phases(values: object) -> list[float] | None:
+    """Return 16 finite phases as floats, or ``None`` when ``values`` is not that."""
+    if not isinstance(values, (list, tuple)) or len(values) != _SCPN_LAYER_COUNT:
+        return None
+    phases: list[float] = []
+    for value in values:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        try:
+            phase = float(value)
+        except OverflowError:
+            return None
+        if not math.isfinite(phase):
+            return None
+        phases.append(phase)
+    return phases
 
 
 def _require_positive_integer(value: int, name: str) -> None:
@@ -166,21 +204,20 @@ class SCPNBridge:
         initial_theta: list[float] | None = None,
     ) -> None:
         _require_rust()
-        _require_positive_finite(dt, "dt")
-        if not math.isfinite(field_pressure):
+        step_dt = _require_positive_finite(dt, "dt")
+        pressure = _number(field_pressure, "field_pressure")
+        if not math.isfinite(pressure):
             raise ValueError("field_pressure must be finite")
-        _require_non_negative_finite(noise_amplitude, "noise_amplitude")
-        if initial_theta is not None and (
-            len(initial_theta) != _SCPN_LAYER_COUNT
-            or any(not math.isfinite(value) for value in initial_theta)
-        ):
+        noise = _require_non_negative_finite(noise_amplitude, "noise_amplitude")
+        phases = None if initial_theta is None else _finite_phases(initial_theta)
+        if initial_theta is not None and phases is None:
             raise ValueError("initial_theta must contain 16 finite phase values")
-        self._stepper = RustUPDEStepper(dt, field_pressure, noise_amplitude)
+        self._stepper = RustUPDEStepper(step_dt, pressure, noise)
         self._sec = RustSECFunctional()
         state = (
             RustUPDEStepper.random_state()
-            if initial_theta is None
-            else RustUPDEStepper.create_state(initial_theta)
+            if phases is None
+            else RustUPDEStepper.create_state(phases)
         )
         self._theta: list[float] = state["theta"]
         self._t: float = state["t"]
@@ -253,8 +290,8 @@ class SCPNBridge:
         ValueError
             If ``dt`` is non-finite or not greater than zero.
         """
-        _require_positive_finite(dt, "dt")
-        result = self._sec.evaluate(self._theta, self._prev_theta, dt)
+        sec_dt = _require_positive_finite(dt, "dt")
+        result = self._sec.evaluate(self._theta, self._prev_theta, sec_dt)
         return SECSnapshot(
             v=result["v"],
             v_normalised=result["v_normalised"],

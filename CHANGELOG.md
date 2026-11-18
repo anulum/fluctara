@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — SCPN socket refuses the wrong kind of value with the field's sentence)
+
+- The SCPN WebSocket passed raw JSON values into the bridge, so a string, boolean or list where a number belongs
+  answered with Python's own text ("must be real number, not str", "object of type 'int' has no len()"), and an
+  integer too large for a float closed the socket with a server fault. The bridge now refuses them with the field's
+  sentence ("dt must be a number", "dt must be finite and greater than zero", "field_pressure must be finite",
+  "initial_theta must contain 16 finite phase values") and hands the Rust engine plain floats; the socket catches
+  only these refusals and stays usable after one.
+
 ### Fixed (2026-11-18 — Cosmic refusals name the impossible part and keep renderer text in the log)
 
 - An impossible birth or transit moment answered 400 "Invalid date/time: " followed by Python's own message ("day is

@@ -82,6 +82,47 @@ def test_scpn_websocket_rejects_an_invalid_initial_phase_state(client: TestClien
     }
 
 
+_THETA = "initial_theta must contain 16 finite phase values"
+
+
+@pytest.mark.parametrize(
+    ("fields", "msg"),
+    [
+        ({"dt": "abc"}, "dt must be a number"),
+        ({"dt": True}, "dt must be a number"),
+        ({"dt": 10**400}, "dt must be finite and greater than zero"),
+        ({"field_pressure": "x"}, "field_pressure must be a number"),
+        ({"field_pressure": 10**400}, "field_pressure must be finite"),
+        ({"noise_amplitude": []}, "noise_amplitude must be a number"),
+        ({"initial_theta": 5}, _THETA),
+        ({"initial_theta": ["a"] * 16}, _THETA),
+        ({"initial_theta": [True] * 16}, _THETA),
+        ({"initial_theta": [10**400] * 16}, _THETA),
+        ({"initial_theta": [float("nan")] * 16}, _THETA),
+    ],
+)
+def test_scpn_websocket_refuses_raw_json_of_the_wrong_kind(
+    client: TestClient, fields: dict[str, object], msg: str
+) -> None:
+    """A string, boolean, list or oversized number gets the field's sentence, not Python's."""
+    with client.websocket_connect(_url()) as ws:
+        ws.send_json({"action": "init", **fields})
+        response = ws.receive_json()
+        # The socket stays usable after a refusal.
+        _initialise(ws)
+
+    assert response == {"type": "error", "msg": msg}
+
+
+def test_scpn_websocket_refuses_a_non_number_sec_interval(client: TestClient) -> None:
+    with client.websocket_connect(_url()) as ws:
+        _initialise(ws)
+        ws.send_json({"action": "sec", "dt": "fast"})
+        response = ws.receive_json()
+
+    assert response == {"type": "error", "msg": "dt must be a number"}
+
+
 def test_scpn_websocket_rejects_step_before_initialisation(client: TestClient) -> None:
     with client.websocket_connect(_url()) as ws:
         ws.send_json({"action": "step"})

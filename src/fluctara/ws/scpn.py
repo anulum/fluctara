@@ -46,7 +46,7 @@ async def scpn_stream(ws: WebSocket) -> None:
                         noise_amplitude=msg.get("noise_amplitude", 0.05),
                         initial_theta=msg.get("initial_theta"),
                     )
-                except (TypeError, ValueError) as exc:
+                except ValueError as exc:
                     await ws.send_json({"type": "error", "msg": str(exc)})
                     continue
                 await ws.send_json({"type": "initialized"})
@@ -93,7 +93,7 @@ async def scpn_stream(ws: WebSocket) -> None:
                     continue
                 try:
                     sec = bridge.evaluate_sec(msg.get("dt", 0.01))
-                except (TypeError, ValueError) as exc:
+                except ValueError as exc:
                     await ws.send_json({"type": "error", "msg": str(exc)})
                     continue
                 await ws.send_json({"type": "sec_snapshot", "data": asdict(sec)})
