@@ -32,6 +32,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import fluctara.api.v1.immersive as imm
+from fluctara.api.v1.audio import ENGINE_UNAVAILABLE
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
@@ -274,8 +275,44 @@ class TestWebXRStaticAndMapping:
         # ImportError deterministically, whether or not the Rust wheel is built.
         monkeypatch.setitem(sys.modules, "fluctara_engine", None)
         r = client.post("/api/v1/webxr/mapping", json={"radius": 2.0}, headers=ALICE)
+        assert r.status_code == 503
+        assert r.json() == {"detail": ENGINE_UNAVAILABLE}
+
+
+try:
+    import fluctara_engine
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
+
+
+@pytest.mark.skipif(not _HAS_RUST, reason="Rust extension not built")
+class TestWebXRMappingNative:
+    """The route against the compiled engine, without a stub module."""
+
+    def test_mapping_uses_the_registered_engine_binding(self, client: TestClient) -> None:
+        """The engine exports the mapper the route imports, and the route returns its nodes.
+
+        Before the binding was registered the stubbed tests passed while the real
+        engine lacked the function, so every call answered with an error.
+        """
+        assert callable(getattr(fluctara_engine, "py_map_metatron_xr", None))
+        r = client.post("/api/v1/webxr/mapping", json={"radius": 3.0}, headers=ALICE)
         assert r.status_code == 200
-        assert "error" in r.json()
+        body = r.json()
+        assert body["pattern"] == "metatron"
+        assert body["nodes"][0] == {
+            "id": "core",
+            "azimuth": 0.0,
+            "elevation": 0.0,
+            "distance": 0.0,
+            "frequency_hz": 136.1,
+        }
+        assert [
+            (node["id"], node["azimuth"], node["elevation"], node["distance"], node["frequency_hz"])
+            for node in body["nodes"][1:]
+        ] == [(f"vertex_{i}", 60.0 * i, 0.0, 3.0, 432.0) for i in range(6)]
 
 
 class TestWebXRRoomsShared:

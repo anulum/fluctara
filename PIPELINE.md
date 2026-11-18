@@ -149,7 +149,7 @@ Device ──▶ Biometrics ──▶ ClosedLoop ──▶ Entrainment
 ## Rust Acceleration Summary
 
 - **<!-- metric:rust_crates -->17<!-- /metric --> crates**, <!-- metric:rust_tests -->790+<!-- /metric --> test functions, edition 2024
-- **<!-- metric:pyo3_classes -->39<!-- /metric --> PyClasses + <!-- metric:pyo3_functions -->90<!-- /metric --> PyFunctions** registered in the PyO3 module
+- **<!-- metric:pyo3_classes -->39<!-- /metric --> PyClasses + <!-- metric:pyo3_functions -->91<!-- /metric --> PyFunctions** registered in the PyO3 module
 - Python fallback for all Rust functions (graceful degradation)
 - Critical path: EVS (0.4 µs) + Entrainment (0.2 µs) + PLL (0.2 µs) = **<1 µs per tick**
 - Full pipeline tick with Lazarus + Vibrana + SpaceWeather + CGM: **~140 µs**

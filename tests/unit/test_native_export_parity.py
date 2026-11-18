@@ -111,6 +111,7 @@ EXPECTED_EXPORTS = (
     "py_linear_slope",
     "py_lissajous_pattern",
     "py_list_protocols",
+    "py_map_metatron_xr",
     "py_measure_ebu_mode",
     "py_measure_pac",
     "py_metatron_cube",

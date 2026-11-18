@@ -96,14 +96,24 @@ class RoomAction(BaseModel):
 
 @router.post("/mapping")
 async def get_xr_mapping(req: XRMappingRequest) -> Any:
-    """Get 3D spatial mapping for immersive geometry."""
+    """Get 3D spatial mapping for immersive geometry.
+
+    The compiled engine computes the nodes; there is no Python floor.
+
+    Raises
+    ------
+    HTTPException
+        503 with the shared audio engine refusal when the engine is not installed,
+        instead of a 200 that carries an error.
+    """
     try:
         from fluctara_engine import py_map_metatron_xr
-
-        nodes = py_map_metatron_xr(req.radius)
-        return {"pattern": req.pattern, "nodes": nodes}
     except ImportError:
-        return {"error": "Rust engine not available"}
+        from fluctara.api.v1.audio import ENGINE_UNAVAILABLE
+
+        raise HTTPException(status_code=503, detail=ENGINE_UNAVAILABLE) from None
+    nodes = py_map_metatron_xr(req.radius)
+    return {"pattern": req.pattern, "nodes": nodes}
 
 
 @router.get("/status")

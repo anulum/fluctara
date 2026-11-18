@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — WebXR spatial mapping reaches the compiled engine)
+
+- `POST /api/v1/webxr/mapping` always answered 200 with `{"error": "Rust engine not available"}`, even with the engine
+  installed: its PyO3 function was declared (with `#[allow(dead_code)]` hiding the warning) but never registered, and
+  the route tests replaced the engine with a stub, so nothing failed. The function is now registered and the route
+  returns the engine's seven Metatron nodes; without the engine it answers 503 with the shared audio engine refusal.
+  A test against the compiled engine (no stub) covers it, and the frozen export inventory lists the new export.
+
 ### Fixed (2026-11-18 — PIPELINE states the PyO3 exports the module registers)
 
 - `PIPELINE.md` claimed 37 PyO3 classes and 76 functions; the module registers 39 and 90 (the installed module agrees).

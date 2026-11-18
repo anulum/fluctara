@@ -19,7 +19,6 @@ use super::super::*;
 // ─── WebXR: Immersive Mapping ─────────────────────────────────────
 
 #[pyfunction]
-#[allow(dead_code)]
 fn py_map_metatron_xr(py: Python<'_>, radius: f64) -> PyResult<Vec<Py<PyAny>>> {
     let nodes = XRMapper::map_metatron(radius);
     let mut py_nodes = Vec::new();
@@ -576,5 +575,6 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyChaosEngine>()?;
     m.add_class::<PyGenerativeEngine>()?;
     m.add_class::<PySomaticEngine>()?;
+    m.add_function(wrap_pyfunction!(py_map_metatron_xr, m)?)?;
     Ok(())
 }
