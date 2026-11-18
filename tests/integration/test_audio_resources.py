@@ -400,6 +400,11 @@ def test_unavailable_operations_preserve_capacity(
         response = client.get(f"{url}/result")
         expected_status = 404 if state == "other-resource" else 410 if state == "released" else 409
         assert response.status_code == expected_status, response.text
+        expected_detail = {
+            "other-resource": "Audio operation not found",
+            "released": "This render ended without a retained result",
+        }.get(state, "Resource work has no confirmed result yet")
+        assert response.json() == {"detail": expected_detail}
         if state in {"reserved", "started"}:
             assert response.headers["retry-after"] == "2"
         if state == "other-resource":
