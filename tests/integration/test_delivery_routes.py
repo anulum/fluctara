@@ -93,7 +93,29 @@ def test_delivery_routes_enforce_auth_owner_scope_and_idempotency(
     assert replay.status_code == 201
     assert replay.json()["receipt_id"] == receipt_id
     changed = {**_header(), "ir_id": "different-ir"}
-    assert owner.post("/api/v1/delivery/receipts", json=changed).status_code == 409
+    conflict = owner.post("/api/v1/delivery/receipts", json=changed)
+    assert (conflict.status_code, conflict.json()) == (
+        409,
+        {"detail": "receipt idempotency key is bound to different content"},
+    )
+
+
+def test_delivery_event_identity_conflict_reads_exactly(delivery_app: Any) -> None:
+    """Reusing an event identity for different content is refused with the sentence."""
+    client = _client(delivery_app, "owner")
+    receipt_id = client.post("/api/v1/delivery/receipts", json=_header()).json()["receipt_id"]
+    event = _fixture()["events"][0]
+    first = client.post(f"/api/v1/delivery/receipts/{receipt_id}/events", json=event)
+    assert first.status_code < 300, first.text
+    changed = {
+        **event,
+        "observed_at": {**event["observed_at"], "ticks": event["observed_at"]["ticks"] + 1},
+    }
+    conflict = client.post(f"/api/v1/delivery/receipts/{receipt_id}/events", json=changed)
+    assert (conflict.status_code, conflict.json()) == (
+        409,
+        {"detail": "event identity is bound to different content"},
+    )
 
 
 def test_delivery_route_rejects_waveform_side_channel(delivery_app: Any) -> None:
