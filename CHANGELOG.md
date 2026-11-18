@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Wellness score refusals read plainly and only for unknown types)
+
+- `POST /api/v1/wellnessai/risk/assess` answered an unknown risk type with the text of a `KeyError`, quotes included
+  (`"'Unknown risk type: x'"`), and the predict routes of both wellness APIs turned any `KeyError` into "Unknown
+  prediction type: …". The fixed-weight rules now raise `UnknownScoreTypeError` (a `KeyError` whose text is the plain
+  sentence) for an unknown prediction or risk type; the routes catch only that, so another `KeyError` is a server
+  fault.
+
 ### Fixed (2026-11-18 — SCPN 503 answers no longer name build steps, settings or paths)
 
 - When no SCPN engine could serve, `/api/v1/scpn` answered 503 "SCPN engine unavailable: build fluctara_engine or set

@@ -27,6 +27,7 @@ from typing import Any
 
 import pytest
 
+from fluctara.wellness.fixed_weight_rules import UnknownScoreTypeError
 from fluctara.wellnessai import suite as wellness_engine
 from fluctara.wellnessai.suite import (
     InsightGenerator,
@@ -325,8 +326,12 @@ class TestPredictiveModel:
 
     def test_predict_unknown_type_raises(self) -> None:
         """An unknown type raises KeyError instead of inventing a neutral score."""
-        with pytest.raises(KeyError):
+        with pytest.raises(UnknownScoreTypeError) as refused:
             PredictiveModel().predict(["unmapped"], {"x": 1.0})
+        # Still a KeyError for existing callers, but its text has no KeyError quotes.
+        assert isinstance(refused.value, KeyError)
+        assert str(refused.value) == "Unknown prediction type: unmapped"
+        assert str(UnknownScoreTypeError()) == "unknown score type"
 
 
 class TestRiskAssessor:
@@ -425,8 +430,9 @@ class TestRiskAssessor:
 
     def test_assess_risk_unknown_raises(self) -> None:
         """An unknown risk type raises KeyError."""
-        with pytest.raises(KeyError, match="Unknown risk type"):
+        with pytest.raises(UnknownScoreTypeError) as refused:
             RiskAssessor().assess_risk("nope", {})
+        assert str(refused.value) == "Unknown risk type: nope"
 
     def test_assess_risk_relapse_levels(self) -> None:
         """Worse relapse indicators score higher."""

@@ -24,6 +24,7 @@ from fluctara.wellness.fixed_weight_rules import (
     BASIS,
     CRISIS_RISK_TYPE,
     METHOD,
+    UnknownScoreTypeError,
     crisis_risk_refusal,
 )
 
@@ -57,10 +58,12 @@ def _predict(prediction_type: str, features: dict[str, float]) -> dict[str, Any]
 
     Raises
     ------
-    KeyError
-        If ``prediction_type`` has no weights.
+    UnknownScoreTypeError
+        If ``prediction_type`` has no weights (a ``KeyError`` with a plain sentence).
     """
-    weights_map = _PREDICTION_WEIGHTS[prediction_type]
+    weights_map = _PREDICTION_WEIGHTS.get(prediction_type)
+    if weights_map is None:
+        raise UnknownScoreTypeError(f"Unknown prediction type: {prediction_type}")
     if _HAS_RUST:
         w_vec = list(weights_map.values())
         f_vec = [features.get(k, 5.0) for k in weights_map]

@@ -174,8 +174,10 @@ class TestPredictions:
                 "features": {},
             },
         )
-        assert r.status_code == 400
-        assert "quantum_vibe" in r.json()["detail"]
+        assert (r.status_code, r.json()) == (
+            400,
+            {"detail": "Unknown prediction type: quantum_vibe"},
+        )
 
     def test_predictions_state_their_method_without_confidence(self, client: TestClient) -> None:
         """A score names its fixed-weight method and basis and claims no confidence."""

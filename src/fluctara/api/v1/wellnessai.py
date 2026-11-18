@@ -34,7 +34,12 @@ from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import get_db
-from fluctara.wellness.fixed_weight_rules import BASIS, METHOD, crisis_risk_refusal
+from fluctara.wellness.fixed_weight_rules import (
+    BASIS,
+    METHOD,
+    UnknownScoreTypeError,
+    crisis_risk_refusal,
+)
 from fluctara.wellnessai.suite import (
     _FEATURE_WEIGHTS,
     _INTERVENTION_LIBRARY,
@@ -172,8 +177,8 @@ def get_predictions(
     """Return fixed-weight scores of the supplied features."""
     try:
         return {"predictions": suite.get_predictions(user_id, req.types, req.features)}
-    except KeyError as exc:
-        raise HTTPException(400, f"Unknown prediction type: {exc.args[0]}") from None
+    except UnknownScoreTypeError as exc:
+        raise HTTPException(400, str(exc)) from None
 
 
 @router.post("/predict/trajectory")
@@ -203,7 +208,7 @@ def assess_risk(
         return suite.get_risk(user_id, req.risk_type, req.indicators)
     except CrisisRiskNotScoredError:
         raise HTTPException(400, crisis_risk_refusal()) from None
-    except KeyError as exc:
+    except UnknownScoreTypeError as exc:
         raise HTTPException(400, str(exc)) from None
 
 

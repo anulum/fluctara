@@ -33,6 +33,20 @@ CRISIS_RISK_TYPE = "crisis"
 """The risk type that is never scored."""
 
 
+class UnknownScoreTypeError(KeyError):
+    """A prediction or risk type the fixed-weight rules do not define.
+
+    A ``KeyError`` subclass, so existing lookups keep catching it; unlike a plain
+    ``KeyError`` its text is the sentence itself, without the quotes ``KeyError``
+    adds. Routes catch this class alone, so any other ``KeyError`` stays a
+    programming error.
+    """
+
+    def __str__(self) -> str:
+        """Return the sentence without ``KeyError`` quoting."""
+        return str(self.args[0]) if self.args else "unknown score type"
+
+
 def crisis_risk_refusal() -> dict[str, Any]:
     """Return the error detail for a crisis-risk request, with crisis contacts."""
     return {

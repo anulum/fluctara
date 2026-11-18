@@ -175,6 +175,33 @@ class TestPredictions:
         assert [step["predictions"]["mood"] for step in body["trajectory"]] == [6.0, 7.0, 8.0]
         assert body["insufficient_history"] == ["focus"]
 
+    def test_unknown_prediction_type_is_400(self, client: TestClient) -> None:
+        """A type without weights is refused with its name."""
+        r = client.post(
+            "/api/v1/wellnessai/predict",
+            json={"types": ["luck"]},
+            headers=_auth("alice"),
+        )
+        assert (r.status_code, r.json()) == (400, {"detail": "Unknown prediction type: luck"})
+
+    def test_unrelated_key_error_is_a_server_fault(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Only an unknown score type is a 400; another KeyError keeps its text out."""
+
+        def broken(*args: object, **kwargs: object) -> None:
+            raise KeyError("internal-lookup-marker")
+
+        monkeypatch.setattr("fluctara.wellnessai.suite.WellnessAI.get_risk", broken)
+        faulting = TestClient(client.app, raise_server_exceptions=False)
+        r = faulting.post(
+            "/api/v1/wellnessai/risk/assess",
+            json={"risk_type": "relapse", "indicators": {}},
+            headers=_auth("alice"),
+        )
+        assert r.status_code == 500
+        assert "internal-lookup-marker" not in r.text
+
     def test_prediction_type_catalogue(self, client: TestClient) -> None:
         """Every score type is listed."""
         r = client.get("/api/v1/wellnessai/predict/types", headers=_auth("alice"))
@@ -214,7 +241,8 @@ class TestRisk:
             json={"risk_type": "made_up", "indicators": {}},
             headers=_auth("alice"),
         )
-        assert r.status_code == 400
+        # The sentence reads plainly, without the quotes a KeyError adds.
+        assert (r.status_code, r.json()) == (400, {"detail": "Unknown risk type: made_up"})
 
     def test_risk_type_catalogue(self, client: TestClient) -> None:
         """Burnout and relapse are scored; crisis risk is listed as not scored."""

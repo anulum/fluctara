@@ -22,7 +22,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from fluctara.api.v1.deps import get_current_user_id, require_same_account
-from fluctara.wellness.fixed_weight_rules import BASIS, METHOD
+from fluctara.wellness.fixed_weight_rules import BASIS, METHOD, UnknownScoreTypeError
 from fluctara.wellness.self_ratings import rating_extrapolation, rating_trend
 
 from .catalogues import (
@@ -156,8 +156,8 @@ def get_predictions(
     require_same_account(request.user_id, caller)
     try:
         predictions = [_predict(pt, request.features) for pt in request.prediction_types]
-    except KeyError as exc:
-        raise HTTPException(400, f"Unknown prediction type: {exc.args[0]}") from None
+    except UnknownScoreTypeError as exc:
+        raise HTTPException(400, str(exc)) from None
     return {"success": True, "predictions": predictions}
 
 

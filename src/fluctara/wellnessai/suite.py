@@ -40,7 +40,12 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from fluctara.db.persistent import PersistentEngineMixin
-from fluctara.wellness.fixed_weight_rules import BASIS, CRISIS_RISK_TYPE, METHOD
+from fluctara.wellness.fixed_weight_rules import (
+    BASIS,
+    CRISIS_RISK_TYPE,
+    METHOD,
+    UnknownScoreTypeError,
+)
 from fluctara.wellness.self_ratings import rating_extrapolation, rating_trend
 
 MAX_POINTS_PER_ACCOUNT = 10_000
@@ -318,7 +323,9 @@ class PredictiveModel:
         """
         results = []
         for ptype in prediction_types:
-            weights = _FEATURE_WEIGHTS[ptype]
+            weights = _FEATURE_WEIGHTS.get(ptype)
+            if weights is None:
+                raise UnknownScoreTypeError(f"Unknown prediction type: {ptype}")
             score = 5.0  # baseline midpoint (0-10 scale)
             factors: list[dict[str, Any]] = []
             for feat, w in weights.items():
@@ -408,7 +415,7 @@ class RiskAssessor:
             raise CrisisRiskNotScoredError(risk_type)
         cfg = _RISK_CONFIGS.get(risk_type)
         if cfg is None:
-            raise KeyError(f"Unknown risk type: {risk_type}")
+            raise UnknownScoreTypeError(f"Unknown risk type: {risk_type}")
         score = 0.5  # prior
         factors: list[dict[str, Any]] = []
         for ind, w in zip(cfg["indicators"], cfg["weights"], strict=False):
