@@ -167,7 +167,10 @@ class TestEhrCatalogueAndExport:
                 "format": "xlsx",
             },
         )
-        assert bad.status_code == 400
+        assert (bad.status_code, bad.json()) == (
+            400,
+            {"detail": "Format must be one of: ccda, fhir, hl7"},
+        )
 
 
 class TestHipaaChecklist:
@@ -273,15 +276,11 @@ class TestUnifiedSuiteGuardsAndScoping:
         assert admin.get("/api/v1/enterprise/telehealth/session/nope").status_code == 404
 
     def test_create_provider_for_unknown_org_is_404(self, app: FastAPI) -> None:
-        assert (
-            _as(app)
-            .post(
-                "/api/v1/enterprise/provider",
-                json={"org_id": "nope", "name": "Dr X", "email": "x@c.example"},
-            )
-            .status_code
-            == 404
+        r = _as(app).post(
+            "/api/v1/enterprise/provider",
+            json={"org_id": "nope", "name": "Dr X", "email": "x@c.example"},
         )
+        assert (r.status_code, r.json()) == (404, {"detail": "Organization nope not found"})
 
     def test_create_provider_for_foreign_org_is_404(self, app: FastAPI) -> None:
         org_id = _make_org(_as(app, "owner-2"))
@@ -290,18 +289,23 @@ class TestUnifiedSuiteGuardsAndScoping:
             "/api/v1/enterprise/provider",
             json={"org_id": org_id, "name": "Dr X", "email": "x@c.example"},
         )
-        assert r.status_code == 404
+        assert (r.status_code, r.json()) == (404, {"detail": f"Organization {org_id} not found"})
 
     def test_telehealth_for_unknown_provider_and_start_are_404(self, app: FastAPI) -> None:
         admin = _as(app)
-        assert (
-            admin.post(
-                "/api/v1/enterprise/telehealth/session",
-                json={"provider_id": "nope", "patient_id": "p1"},
-            ).status_code
-            == 404
+        unknown_provider = admin.post(
+            "/api/v1/enterprise/telehealth/session",
+            json={"provider_id": "nope", "patient_id": "p1"},
         )
-        assert admin.post("/api/v1/enterprise/telehealth/session/nope/start").status_code == 404
+        assert (unknown_provider.status_code, unknown_provider.json()) == (
+            404,
+            {"detail": "Provider nope not found"},
+        )
+        unknown_session = admin.post("/api/v1/enterprise/telehealth/session/nope/start")
+        assert (unknown_session.status_code, unknown_session.json()) == (
+            404,
+            {"detail": "Session nope not found"},
+        )
 
     def test_connect_ehr_unknown_org_is_400(self, app: FastAPI) -> None:
         r = _as(app).post(
@@ -314,7 +318,7 @@ class TestUnifiedSuiteGuardsAndScoping:
                 "fhir_endpoint": "https://fhir.example",
             },
         )
-        assert r.status_code == 400
+        assert (r.status_code, r.json()) == (400, {"detail": "Organization nope not found"})
 
     def test_connect_ehr_without_baa_is_403(self, app: FastAPI) -> None:
         # The reachable HIPAA-BAA gate: a non-BAA org is refused with 403.
@@ -330,7 +334,10 @@ class TestUnifiedSuiteGuardsAndScoping:
                 "fhir_endpoint": "https://fhir.example",
             },
         )
-        assert r.status_code == 403
+        assert (r.status_code, r.json()) == (
+            403,
+            {"detail": "HIPAA BAA required for EHR integration"},
+        )
 
     def test_connect_ehr_unsupported_system_on_baa_org_is_400(self, app: FastAPI) -> None:
         admin = _as(app)
@@ -345,10 +352,14 @@ class TestUnifiedSuiteGuardsAndScoping:
                 "fhir_endpoint": "https://fhir.example",
             },
         )
-        assert r.status_code == 400
+        assert (r.status_code, r.json()) == (
+            400,
+            {"detail": "Unsupported EHR system; supported: epic, cerner, allscripts, athenahealth"},
+        )
 
     def test_org_analytics_for_unknown_org_is_404(self, app: FastAPI) -> None:
-        assert _as(app).get("/api/v1/enterprise/analytics/dashboard/nope").status_code == 404
+        r = _as(app).get("/api/v1/enterprise/analytics/dashboard/nope")
+        assert (r.status_code, r.json()) == (404, {"detail": "Organization nope not found"})
 
     def test_provider_is_owner_scoped(self, app: FastAPI) -> None:
         owner = _as(app, "owner-3")

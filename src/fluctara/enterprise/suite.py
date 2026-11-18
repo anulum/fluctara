@@ -79,6 +79,24 @@ _EHR_SYSTEMS = {
     },
 }
 
+#: Export formats the synthetic bundle accepts, in the order a refusal names them.
+_EXPORT_FORMATS = ("ccda", "fhir", "hl7")
+
+
+def unsupported_ehr_system_message() -> str:
+    """Return the fixed refusal for an EHR system outside the catalogue.
+
+    The supported systems are named in catalogue order as plain words, so the sentence
+    is identical in every process (no ``list`` or ``set`` representation).
+
+    Returns
+    -------
+    str
+        For example ``"Unsupported EHR system; supported: epic, cerner, ..."``.
+    """
+    return "Unsupported EHR system; supported: " + ", ".join(_EHR_SYSTEMS)
+
+
 _BASE_FEATURES = ["telehealth", "provider_dashboard", "patient_management", "session_analytics"]
 _BAA_FEATURES = ["ehr_integration", "hipaa_audit_log", "phi_export", "clinical_notes"]
 
@@ -196,7 +214,7 @@ class EnterpriseSuite:
         if not org.hipaa_baa_signed:
             raise PermissionError("HIPAA BAA required for EHR integration")
         if ehr_system not in _EHR_SYSTEMS:
-            raise ValueError(f"Unsupported EHR system. Supported: {list(_EHR_SYSTEMS)}")
+            raise ValueError(unsupported_ehr_system_message())
         caps = _EHR_SYSTEMS[ehr_system]["capabilities"]
         conn = EHRConnection(
             connection_id=uuid.uuid4().hex[:16],
@@ -219,9 +237,8 @@ class EnterpriseSuite:
         date_end: str,
         fmt: str = "fhir",
     ) -> dict[str, Any]:
-        supported = {"fhir", "hl7", "ccda"}
-        if fmt not in supported:
-            raise ValueError(f"Format must be one of {supported}")
+        if fmt not in _EXPORT_FORMATS:
+            raise ValueError("Format must be one of: " + ", ".join(_EXPORT_FORMATS))
         # Honestly-labelled synthetic bundle: no real PHI store exists yet, so
         # the payload says so and carries no fabricated download endpoint.
         return {

@@ -58,6 +58,7 @@ from fluctara.enterprise.suite import (
     Organization,
     Provider,
     TelehealthSession,
+    unsupported_ehr_system_message,
 )
 
 # Generous ceiling for the per-org analytics scan; sealed rows cannot be SQL
@@ -228,7 +229,7 @@ class ORMEnterpriseSuiteStore(PersistentEngineMixin):
         if not org["hipaa_baa_signed"]:
             raise PermissionError("HIPAA BAA required for EHR integration")
         if ehr_system not in _EHR_SYSTEMS:
-            raise ValueError(f"Unsupported EHR system. Supported: {list(_EHR_SYSTEMS)}")
+            raise ValueError(unsupported_ehr_system_message())
         conn = EHRConnection(
             connection_id=uuid.uuid4().hex[:16],
             org_id=org_id,

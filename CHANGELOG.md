@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Enterprise refusals read the same in every process)
+
+- The patient-data export refusal formatted a Python `set` of formats, so the order of the named formats changed
+  from one server process to the next and the text showed set syntax; the unsupported-EHR refusal showed a Python
+  list. They now read "Format must be one of: ccda, fhir, hl7" and "Unsupported EHR system; supported: epic, cerner,
+  allscripts, athenahealth". Route tests assert the exact response of every enterprise refusal.
+
 ### Fixed (2026-11-18 — Audio engine failures no longer show native runtime text)
 
 - The audio routes answered an engine failure with the engine's message as `detail`. The generative engine forwards
