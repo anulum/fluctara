@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-18 — Security policy and repository metadata match the product)
+
+- `SECURITY.md` named version 0.1.x, a GitHub advisory route that is unavailable while the repository is private, and
+  a SvelteKit frontend. It now names the deployed 0.2.x release, a private e-mail route, the actual scope (package,
+  crates, deploy and tools, workflows, docs site) and the Next.js frontend; three other documents that still said
+  SvelteKit are corrected.
+- `.gitattributes` declares LF line endings and binary media; the legacy dashboard assets, committed with CRLF, keep
+  their exact bytes. `docs/adr/0001-repository-boundary.md` records the existing backend/frontend split.
+
 ### Fixed (2026-11-18 — Studio export browser harness selects non-root durable scratch and preflights streams)
 
 - `tests/e2e/serve_audio_runtime.py` now preflights `fluctara_engine` Studio export streams (`RustStudioTonalStream` and

@@ -387,7 +387,7 @@ API paths, and UI elements across the platform.
      - ---
      - Retrieve the full frontend gate configuration. Returns a
        mapping of UI elements to their required tier, used by the
-       SvelteKit frontend to show/hide features.
+       Next.js frontend to show/hide features.
 
 Tier Limits Response
 ~~~~~~~~~~~~~~~~~~~~

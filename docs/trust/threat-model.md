@@ -3,7 +3,7 @@
 Scope: the Fluctara backend — Python API (`src/fluctara/`), Rust workspace
 (`fluctara-rs/`), CI/CD (`.github/workflows/`), and the production host, a
 netcup VPS in Germany with Caddy terminating TLS in front of uvicorn on
-127.0.0.1. The SvelteKit frontend lives in a
+127.0.0.1. The Next.js frontend lives in a
 separate repository with its own policy.
 
 ## Known gaps first (open risk register)

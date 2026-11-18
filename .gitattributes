@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Line endings and binary handling
+* text=auto eol=lf
+# The legacy dashboard assets were committed with CRLF line endings (one file mixed); they keep their exact bytes
+# here. Normalising them changes served files and is a separate, reviewed change.
+src/fluctara/static/** -text
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.onnx binary
+*.wav binary
+*.flac binary
+*.mp3 binary
+*.mp4 binary
+*.woff binary
+*.woff2 binary
+*.zip binary
+*.gz binary

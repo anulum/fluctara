@@ -190,7 +190,7 @@ These endpoints expose the tier system that controls access to features, API pat
 | GET    | `/limits/{tier_name}`      | ---           | Retrieve the rate limits and quotas for a specific tier. Returns sessions per week, max duration, device integration count, history retention days, and expert mode availability. Returns an error object if the tier name is unknown. |
 | GET    | `/check/feature/{feature}` | ---           | Check whether a feature is accessible at a given tier. Accepts `tier` as a query parameter (default `FREE`). Returns `{"allowed": true}` or `{"allowed": false}`.                                                                      |
 | GET    | `/check/path`              | ---           | Check whether an API path is accessible at a given tier. Accepts `path` and `tier` as query parameters. Used by the middleware to gate access to premium endpoints.                                                                    |
-| GET    | `/gates`                   | ---           | Retrieve the full frontend gate configuration. Returns a mapping of UI elements to their required tier, used by the SvelteKit frontend to show/hide features.                                                                          |
+| GET    | `/gates`                   | ---           | Retrieve the full frontend gate configuration. Returns a mapping of UI elements to their required tier, used by the Next.js frontend to show/hide features.                                                                          |
 
 ### Tier Limits Response
 

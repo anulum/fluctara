@@ -1,33 +1,39 @@
-# Security Policy
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Backend security policy
+-->
+# Security policy
 
-## Supported Versions
+## Supported versions
 
-| Version | Supported |
-|---------|-----------|
-| 0.1.x | Yes |
+Only the release deployed at api.fluctara.com (version 0.2.x, the current `main`) receives security fixes. Earlier
+releases are replaced by the next release, never patched in place.
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-Report security vulnerabilities via [GitHub Security Advisories](https://github.com/anulum/fluctara/security/advisories/new).
+E-mail **protoscience@anulum.li** with the subject `[security] fluctara`, a description, the affected route or file
+and steps to reproduce. Do not open a public issue or discussion for a vulnerability.
 
-Do **not** open a public issue for security vulnerabilities.
+## Response timeline
 
-## Response Timeline
-
-- Acknowledgment: within 48 hours
+- Acknowledgement: within 48 hours
 - Assessment: within 7 days
-- Fix: within 30 days for critical, 90 days for non-critical
+- Fix: within 30 days for critical, 90 days for non-critical findings
 
 ## Scope
 
-- Fluctara Python package (`src/fluctara/`)
-- Fluctara Rust crates (`fluctara-rs/`)
-- CI/CD workflows (`.github/workflows/`)
-- Static site (`docs/site/`)
+- The Python package (`src/fluctara/`) and the Rust crates (`fluctara-rs/`)
+- Deployment and operations tooling (`deploy/`, `tools/`)
+- CI workflows (`.github/workflows/`) and the documentation site (`docs/site/`)
 
-Out of scope: the SvelteKit frontend (`fluctara.com` repo) has its own security policy.
+The Next.js web application has its own policy in the `fluctara.com` repository.
 
-## Trust Bundle
+## Trust bundle
 
-Threat model, data-flow map, claim registry, provenance policy, and
-CycloneDX SBOMs live in [`docs/trust/`](docs/trust/README.md).
+Threat model, data-flow map, claim registry, provenance policy and CycloneDX SBOMs live in
+[`docs/trust/`](docs/trust/README.md).
