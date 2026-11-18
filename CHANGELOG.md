@@ -26,6 +26,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   eviction, eliminating redundant multi-file hashing and subprocess spawns across `/capabilities` and export workers
   while invalidating immediately whenever an artefact changes on disk.
 
+### Fixed (2026-11-18 — A chunked request body can no longer be buffered without limit)
+
+- The input validator read a JSON or form body whole before checking its size, and a chunked body declares no
+  length, so one request to any public route (sign-in included) could make the service hold an unbounded amount of
+  memory. The body is now read in chunks and refused with 413 as soon as it passes the 1 MiB cap; a body within the
+  cap reaches the endpoint unchanged and is still scanned.
+
 ### Fixed (2026-11-18 — Paying members get their tier's daily budgets)
 
 - The authentication middleware gave every account except allowlisted enterprise ones the free tier, so Premium and

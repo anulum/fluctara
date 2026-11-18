@@ -50,7 +50,8 @@ trusted-proxy awareness; `QuotaManagerMiddleware` daily request budgets per
 authenticated account at its billing tier and, for anonymous traffic, per client network (IPv4
 address, IPv6 /64) rather than one shared bucket, with the liveness probe and the
 signature-verified payment webhooks never metered;
-`InputValidatorMiddleware` (1 MiB body cap); `SecurityHeadersMiddleware`
+`InputValidatorMiddleware` (1 MiB body cap, enforced while the body is read, so a chunked body
+that declares no length is refused at the cap instead of being buffered whole); `SecurityHeadersMiddleware`
 (HSTS on); TLS via Caddy with automatic ACME certificates.
 
 ### A2 — Authenticated cross-tenant abuser (BOLA/IDOR)

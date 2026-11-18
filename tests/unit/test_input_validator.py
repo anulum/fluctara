@@ -15,6 +15,7 @@ content-type bypass, the GET pass-through, and both installed scanner runtimes.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import pytest
@@ -23,6 +24,7 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
+from starlette.types import Message, Scope
 
 from fluctara.middleware.input_validator import InputValidatorMiddleware
 
@@ -183,3 +185,76 @@ def test_binary_profile_does_not_raise_other_path_method_or_json_limits(
         method, path, content=b"x" * 11, headers={"content-type": content_type}
     )
     assert response.status_code == 413
+
+
+async def _echo_json(request: Request) -> JSONResponse:
+    """Return the JSON body the endpoint received after the middleware read it."""
+    return JSONResponse({"echo": await request.json()})
+
+
+def _chunked_app(limit: int) -> Starlette:
+    app = Starlette(routes=[Route("/echo", _echo_json, methods=["POST"])])
+    app.add_middleware(InputValidatorMiddleware, max_body_bytes=limit)
+    return app
+
+
+def test_chunked_body_over_the_limit_stops_being_read() -> None:
+    """A chunked body is refused once it passes the limit, without reading the rest.
+
+    Driven at the ASGI boundary because the test client buffers request bodies; here each
+    10-byte chunk is handed over only when the server asks for it, as uvicorn does.
+    """
+    pulled = 0
+
+    async def receive() -> Message:
+        nonlocal pulled
+        pulled += 1
+        if pulled > 1000:
+            return {"type": "http.disconnect"}
+        return {"type": "http.request", "body": b"x" * 10, "more_body": True}
+
+    sent: list[Message] = []
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    scope: Scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/echo",
+        "raw_path": b"/echo",
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(b"content-type", b"application/json"), (b"transfer-encoding", b"chunked")],
+        "client": ("203.0.113.7", 50000),
+        "server": ("testserver", 80),
+    }
+    asyncio.run(_chunked_app(25)(scope, receive, send))
+
+    assert next(m["status"] for m in sent if m["type"] == "http.response.start") == 413
+    assert pulled < 10
+
+
+def test_chunked_body_within_the_limit_reaches_the_endpoint_unchanged() -> None:
+    """The body the middleware read is replayed to the endpoint byte for byte."""
+    parts = [b'{"note": "breath', b"ing at six ", b'per minute", "n": 6}']
+    response = TestClient(_chunked_app(1024)).post(
+        "/echo", content=iter(parts), headers={"content-type": "application/json"}
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"echo": {"note": "breathing at six per minute", "n": 6}}
+
+
+def test_chunked_body_is_still_scanned() -> None:
+    """Content checks apply to a body that declared no length."""
+    response = TestClient(_chunked_app(1024)).post(
+        "/echo",
+        content=iter([b'{"note": "<scr', b'ipt>alert(1)</script>"}']),
+        headers={"content-type": "application/json"},
+    )
+
+    assert response.status_code == 400

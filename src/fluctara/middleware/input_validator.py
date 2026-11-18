@@ -36,6 +36,38 @@ _SQL_INJECTION = re.compile(
 )
 
 
+async def _read_body_within(request: Request, limit: int) -> bytes | None:
+    """Read the request body, stopping as soon as it exceeds ``limit`` bytes.
+
+    A chunked body declares no length, so reading it whole before checking would let
+    one request hold an unbounded amount of memory. The body that fits is kept on the
+    request exactly as ``Request.body()`` keeps it, so the endpoint receives it
+    unchanged.
+
+    Parameters
+    ----------
+    request : Request
+        Incoming request whose stream has not been read.
+    limit : int
+        Largest accepted body in bytes.
+
+    Returns
+    -------
+    bytes | None
+        The whole body, or ``None`` once more than ``limit`` bytes arrived.
+    """
+    chunks: list[bytes] = []
+    received = 0
+    async for chunk in request.stream():
+        received += len(chunk)
+        if received > limit:
+            return None
+        chunks.append(chunk)
+    body = b"".join(chunks)
+    request._body = body  # the cache Request.body() fills and BaseHTTPMiddleware replays
+    return body
+
+
 def _contains_suspicious(text: str) -> str | None:
     if _HAS_RUST:
         result: str | None = _rust_suspicious(text)
@@ -103,8 +135,8 @@ class InputValidatorMiddleware(BaseHTTPMiddleware):
                     )
 
             if streamed_limit is None and ("json" in content_type or "form" in content_type):
-                body = await request.body()
-                if len(body) > self._max_body_bytes:
+                body = await _read_body_within(request, self._max_body_bytes)
+                if body is None:
                     return JSONResponse(
                         {"detail": "Request body too large"},
                         status_code=413,
