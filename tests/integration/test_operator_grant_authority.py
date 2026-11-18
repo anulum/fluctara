@@ -169,9 +169,14 @@ def test_conflicts_and_verified_identity_guard(
     payload = _intent(target_id, "apply")
     preview = _preview(operator, payload)
     changed = {**payload, "tier": "PRO"}
-    assert _apply(operator, changed, preview, "grant-owner-operation-0003").status_code == 409
+    stale = _apply(operator, changed, preview, "grant-owner-operation-0003")
+    assert (stale.status_code, stale.json()) == (409, {"detail": "Grant preview is stale"})
     assert _apply(operator, payload, preview, "grant-owner-operation-0003").status_code == 200
-    assert _apply(operator, changed, preview, "grant-owner-operation-0003").status_code == 409
+    rebound = _apply(operator, changed, preview, "grant-owner-operation-0003")
+    assert (rebound.status_code, rebound.json()) == (
+        409,
+        {"detail": "Operation ID is already bound to another action"},
+    )
     monkeypatch.setenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS", "target@example.test")
     assert (
         operator.post(
@@ -212,7 +217,11 @@ def test_stale_preview_config_retirement_and_reseed_guard(
     payload = _intent(target_id, "apply")
     preview = _preview(operator, payload)
     monkeypatch.setenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS", "target@example.test")
-    assert _apply(operator, payload, preview, "grant-owner-operation-0004").status_code == 409
+    configured = _apply(operator, payload, preview, "grant-owner-operation-0004")
+    assert (configured.status_code, configured.json()) == (
+        409,
+        {"detail": "Configured grant terms conflict with the requested grant"},
+    )
     monkeypatch.delenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS")
     assert _apply(operator, payload, preview, "grant-owner-operation-0004").status_code == 200
     assert operator.get(f"{API}/actions/unknown-operation-0000").status_code == 404
