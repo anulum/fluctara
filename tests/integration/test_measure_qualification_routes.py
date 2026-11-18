@@ -183,9 +183,12 @@ def test_authentication_operator_gate_and_owner_scope(
     aggregate_id = created["measure_qualification_id"]
     outsider = _as("measure-outsider")
     assert outsider.get(API).json() == []
-    assert outsider.get(f"{API}/{aggregate_id}").status_code == 404
-    assert outsider.get(f"{API}/{aggregate_id}/history").status_code == 404
-    assert outsider.get(f"{API}/{aggregate_id}/integrity").status_code == 404
+    for suffix in ("", "/history", "/integrity"):
+        foreign = outsider.get(f"{API}/{aggregate_id}{suffix}")
+        assert (foreign.status_code, foreign.json()) == (
+            404,
+            {"detail": "measure qualification not found"},
+        )
 
 
 def test_conflict_transition_and_integrity_errors_map_consistently(
@@ -205,7 +208,10 @@ def test_conflict_transition_and_integrity_errors_map_consistently(
             "target_state": "in_progress",
         },
     )
-    assert stale.status_code == 409
+    assert (stale.status_code, stale.json()) == (
+        409,
+        {"detail": "expected revision 99, current revision is 1"},
+    )
     invalid = client.post(
         f"{API}/{aggregate_id}/transitions",
         json={
@@ -225,7 +231,10 @@ def test_conflict_transition_and_integrity_errors_map_consistently(
             "qualification_id": "qualification.missing",
         },
     )
-    assert missing.status_code == 404
+    assert (missing.status_code, missing.json()) == (
+        404,
+        {"detail": "base qualification not found"},
+    )
     missing_append = client.post(
         f"{API}/measure-qualification.missing/evidence",
         json={
@@ -233,7 +242,10 @@ def test_conflict_transition_and_integrity_errors_map_consistently(
             "evidence": [examples["verification_positive"]],
         },
     )
-    assert missing_append.status_code == 404
+    assert (missing_append.status_code, missing_append.json()) == (
+        404,
+        {"detail": "measure qualification not found"},
+    )
 
     with _Session() as db:
         db.execute(
