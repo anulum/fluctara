@@ -143,23 +143,30 @@ def test_owner_and_tenant_boundaries_and_missing_scope(
         stranger.post(f"{ROOT}/tenants/{tenant_id}/keys", json={"label": "wrong"}).status_code
         == 404
     )
-    assert stranger.get(f"{ROOT}/tenants/{tenant_id}/keys").status_code == 404
+    foreign_keys = stranger.get(f"{ROOT}/tenants/{tenant_id}/keys")
+    assert (foreign_keys.status_code, foreign_keys.json()) == (404, {"detail": "Tenant not found"})
     assert (
         client.post(f"{ROOT}/tenants/{tenant_id}/keys", json={"label": "no account"}).status_code
         == 401
     )
 
     issued = _issue(owner, tenant_id)
-    assert _resolve(client, str(issued["service_key"]), other_tenant, ["1"]).status_code == 404
+    crossed = _resolve(client, str(issued["service_key"]), other_tenant, ["1"])
+    assert (crossed.status_code, crossed.json()) == (404, {"detail": "Tenant not found"})
     empty = _issue(owner, tenant_id, scopes=[])
-    assert _resolve(client, str(empty["service_key"]), tenant_id, ["1"]).status_code == 403
+    unscoped = _resolve(client, str(empty["service_key"]), tenant_id, ["1"])
+    assert (unscoped.status_code, unscoped.json()) == (
+        403,
+        {"detail": "Service capability not granted"},
+    )
     assert (
         client.post(
             f"{ROOT}/resolve", json={"tenant_id": tenant_id, "consumer_versions": ["1"]}
         ).status_code
         == 401
     )
-    assert _resolve(client, str(issued["service_key"]) + "x", tenant_id, ["1"]).status_code == 401
+    forged = _resolve(client, str(issued["service_key"]) + "x", tenant_id, ["1"])
+    assert (forged.status_code, forged.json()) == (401, {"detail": "Invalid service credential"})
 
 
 def test_unavailable_incompatible_rate_and_revoked_results(
@@ -247,10 +254,25 @@ def test_management_refusals_and_exact_secret_matching(
     unsupported = owner.post(
         key_route, json={"label": "unknown scope", "scopes": ["connector.write"]}
     )
-    assert unsupported.status_code == 422
-    assert stranger.post(f"{key_route}/{key_id}/revoke").status_code == 404
-    assert owner.post(f"{key_route}/{'0' * 32}/revoke").status_code == 404
-    assert owner.get(key_route, params={"before": "0" * 32}).status_code == 400
+    assert (unsupported.status_code, unsupported.json()) == (
+        422,
+        {"detail": "Unsupported service-key scope"},
+    )
+    foreign_revoke = stranger.post(f"{key_route}/{key_id}/revoke")
+    assert (foreign_revoke.status_code, foreign_revoke.json()) == (
+        404,
+        {"detail": "Tenant not found"},
+    )
+    unknown_key = owner.post(f"{key_route}/{'0' * 32}/revoke")
+    assert (unknown_key.status_code, unknown_key.json()) == (
+        404,
+        {"detail": "Service key not found"},
+    )
+    bad_cursor = owner.get(key_route, params={"before": "0" * 32})
+    assert (bad_cursor.status_code, bad_cursor.json()) == (
+        400,
+        {"detail": "Invalid service-key cursor"},
+    )
     assert owner.get(key_route, params={"limit": 101}).status_code == 422
     assert (
         _resolve(client, raw[:-1] + ("A" if raw[-1] != "A" else "B"), tenant_id, ["1"]).status_code
