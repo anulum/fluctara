@@ -202,6 +202,11 @@ Runnable examples live in [`examples/`](examples/):
 
 ## Docker
 
+The container is a self-hosting and development path, not the production one: production runs as a systemd
+service behind Caddy and is released with `deploy/release.sh`. CI does not build the image; its Rust, Python and
+maturin pins are checked against the CI toolchain by `tools/check_environment_alignment.py`. The image installs no
+FFmpeg, so Studio exports are unavailable in it.
+
 ```bash
 # Build
 docker build -t fluctara:latest .
@@ -215,7 +220,7 @@ docker compose up
 
 ## Devices
 
-`GET /api/v1/devices/catalog` lists 30 device types. Each entry names every path by which the device's data could reach FLUCTARA, that path's status, and what it still needs. No device is hardware-qualified.
+`GET /api/v1/devices/catalog` lists <!-- metric:device_types -->30<!-- /metric --> device types. Each entry names every path by which the device's data could reach FLUCTARA, that path's status, and what it still needs. No device is hardware-qualified.
 
 | Status | Devices |
 |--------|---------|
