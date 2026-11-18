@@ -92,4 +92,7 @@ Disallow: /
 User-agent: Google-CloudVertexBot
 Disallow: /
 
+User-agent: __usage_ai-training
+Disallow: /
+
 Sitemap: https://fluctara.com/sitemap.xml

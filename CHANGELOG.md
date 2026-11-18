@@ -18,7 +18,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The public site now states the owner's text and data mining reservation (EU DSM
   Art. 4(3)) in machine-readable form: `robots.txt` refuses 30 training and dataset
-  crawlers while search crawlers and per-request fetch agents stay allowed,
+  crawlers and adds the IETF AI Preferences group `User-agent: __usage_ai-training`
+  (honoured by Microsoft from 2027-02-01) while search crawlers and per-request fetch
+  agents stay allowed,
   `/.well-known/tdmrep.json` carries the W3C TDMRep reservation for the whole origin,
   and every page has `<meta name="tdm-reservation" content="1">`. The SEO tool writes
   and validates all three, its self-test gains three controls and runs in the Pages

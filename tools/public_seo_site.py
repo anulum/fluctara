@@ -92,9 +92,19 @@ AI_TRAINING_CRAWLERS = (
     "YandexAdditionalBot",
     "Google-CloudVertexBot",
 )
+#: Usage categories of the IETF AI Preferences vocabulary, written as pseudo user
+#: agents. ``__usage_ai-training`` states the training refusal to every crawler
+#: operator that reads it, whatever its crawler is called; Microsoft honours it from
+#: 2027-02-01 and retires NoArchive/NoCache as training signals on 2027-03-01.
+#: Grounding (citing a page in a generated answer) has no robots.txt form and stays
+#: allowed, matching the search and fetch agents left under ``*``.
+AI_USAGE_PREFERENCES = ("__usage_ai-training",)
 ROBOTS = (
     "User-agent: *\nAllow: /\nDisallow: /data/\n\n"
-    + "".join(f"User-agent: {name}\nDisallow: /\n\n" for name in AI_TRAINING_CRAWLERS)
+    + "".join(
+        f"User-agent: {name}\nDisallow: /\n\n"
+        for name in AI_TRAINING_CRAWLERS + AI_USAGE_PREFERENCES
+    )
     + f"Sitemap: {BASE_URL}/sitemap.xml\n"
 )
 #: Machine-readable reservation under the W3C TDM Reservation Protocol: the

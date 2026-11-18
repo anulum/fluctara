@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 from tools.public_seo_site import (
     AI_TRAINING_CRAWLERS,
+    AI_USAGE_PREFERENCES,
     ROBOTS,
     TDMREP,
     TDMREP_PATH,
@@ -44,8 +45,9 @@ def test_committed_site_carries_the_reservation_everywhere() -> None:
     assert (SITE / TDMREP_PATH).read_text(encoding="utf-8") == TDMREP
     robots = (SITE / "robots.txt").read_text(encoding="utf-8")
     assert robots == ROBOTS
-    for name in AI_TRAINING_CRAWLERS:
+    for name in AI_TRAINING_CRAWLERS + AI_USAGE_PREFERENCES:
         assert f"User-agent: {name}\nDisallow: /\n" in robots
+    assert "User-agent: __usage_ai-training\nDisallow: /\n" in robots
     assert robots.startswith("User-agent: *\nAllow: /\nDisallow: /data/\n")
 
 

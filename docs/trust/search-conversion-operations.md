@@ -110,7 +110,10 @@ never a `noindex` route.
 The site reserves text and data mining under Article 4(3) of Directive (EU) 2019/790
 (owner orders of 2026-10-19 and 2026-10-20) in three machine-readable places, all
 written and checked by `tools/public_seo_site.py`: `robots.txt` gives every
-training or dataset crawler in `AI_TRAINING_CRAWLERS` its own `Disallow: /` group,
+training or dataset crawler in `AI_TRAINING_CRAWLERS` its own `Disallow: /` group
+and adds the IETF AI Preferences usage group `User-agent: __usage_ai-training` with
+`Disallow: /` (Microsoft honours it from 2027-02-01 in place of NoArchive/NoCache;
+grounding has no robots.txt form and stays allowed),
 `/.well-known/tdmrep.json` states the W3C TDM Reservation Protocol reservation for
 the whole origin, and every page carries `<meta name="tdm-reservation" content="1">`.
 Search crawlers and the agents that fetch a page for a person stay under `*`, so the
