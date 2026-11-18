@@ -149,8 +149,11 @@ def test_real_audio_replays_and_rejects_changed_intent(client: TestClient, tmp_p
     assert replay.status_code == 200
     assert replay.content == first.content
     assert replay.headers["x-fluctara-operation-id"] == first.headers["x-fluctara-operation-id"]
-    assert client.post("/api/v1/audio/binaural", json={**body, "beat_hz": 15}).status_code == 409
-    assert client.post("/api/v1/audio/noise", json=body).status_code == 409
+    reused = {"detail": "Intent already names a different resource operation"}
+    changed = client.post("/api/v1/audio/binaural", json={**body, "beat_hz": 15})
+    assert (changed.status_code, changed.json()) == (409, reused)
+    other_generator = client.post("/api/v1/audio/noise", json=body)
+    assert (other_generator.status_code, other_generator.json()) == (409, reused)
     with sqlite3.connect(tmp_path / "billing.db") as db:
         assert db.execute("SELECT resource,status,units FROM resource_operations").fetchall() == [
             ("audio_generations", "succeeded", 1)
@@ -213,7 +216,10 @@ def test_generators_share_capacity_but_replay_and_reads_are_free(
         == 200
     )
     denied = client.post("/api/v1/audio/monaural", json=body, headers={"Idempotency-Key": "third"})
-    assert denied.status_code == 429
+    assert (denied.status_code, denied.json()) == (
+        429,
+        {"detail": "Resource operation capacity exhausted"},
+    )
     assert int(denied.headers["retry-after"]) > 0
     replay = client.post("/api/v1/audio/binaural", json=body)
     assert replay.status_code == 200 and replay.content == first.content
@@ -310,7 +316,11 @@ def test_confirmed_generator_failure_requires_new_intent(
     assert first.status_code == 503, first.text
     assert first.json() == {"detail": "Generative model is not configured"}
     replay = client.post("/api/v1/audio/generative", json=body)
-    assert replay.status_code == 409, replay.text
+    # The released operation answers its original refusal again, as a conflict.
+    assert (replay.status_code, replay.json()) == (
+        409,
+        {"detail": "Generative model is not configured"},
+    )
     assert replay.headers["x-fluctara-operation-state"] == "released"
     assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
     with sqlite3.connect(tmp_path / "billing.db") as db:
@@ -411,7 +421,11 @@ def test_impossible_pcm_storage_is_refused_before_native_computation(
         old = restarted.post(
             "/api/v1/audio/noise", json=body, headers={"Idempotency-Key": "too-large"}
         )
-        assert old.status_code == 409 and calls == 0
+        assert (old.status_code, old.json()) == (
+            409,
+            {"detail": "Audio result storage capacity is exhausted"},
+        )
+        assert calls == 0
         fresh = restarted.post(
             "/api/v1/audio/noise", json=body, headers={"Idempotency-Key": "explicit-new-render"}
         )
