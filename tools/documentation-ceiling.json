@@ -29,6 +29,17 @@
       "source_revision_context": "canonical main before documentation update; source manifest identifies the measured public library; final benchmark-only comments added after library measurement",
       "target_custody": "isolated fresh target created before baseline; actual crate compilation attributed from JSON diagnostics"
     },
+    "rust/fluctara-onnx": {
+      "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
+      "crate_lint": "deny(missing_docs)",
+      "measured_at": "2026-11-18T11:18:00+00:00",
+      "measured_by": "CI / Documentation 'Enforce measured native documentation ceilings', run 44293224810 (anulum/fluctara PR #140), whole-workspace RUSTFLAGS='-W missing_docs' build at e88a9197",
+      "missing_docs": 0,
+      "negative_control": "crate root #![deny(missing_docs)] turns any undocumented public item into a compile error",
+      "other_buckets": "unchanged; new crate recorded at its first measurement",
+      "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+      "source_revision": "e88a9197"
+    },
     "rust/fluctara-physics": {
       "baseline_all_targets_missing_docs": 63,
       "baseline_benchmark_crate_missing_docs": 1,
@@ -107,6 +118,7 @@
       "fluctara-entrainment": 0,
       "fluctara-evs": 0,
       "fluctara-llm": 0,
+      "fluctara-onnx": 0,
       "fluctara-physics": 0,
       "fluctara-protocols": 0,
       "fluctara-python": 0,
