@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Documentation (2026-11-18 — Seat identity of the coordination hooks)
+
+- `.githooks/README.md` explains that the coordination `post-commit`/`post-merge` hooks act as the seat recorded in
+  the running worktree's own configuration, that the canonical checkout records the project manager seat, and that
+  other seats record theirs in their own worktrees. The canonical checkouts of both repositories now record the
+  active manager seat instead of a retired one, so commit announcements and claim releases name the right seat.
+
 ### Fixed (2026-11-18 — Coherence-healing calibration anchors on their layer pairs)
 
 - The coherence-healing (Lazarus) Python model keyed its four SCPN calibration anchors one-based, so as array

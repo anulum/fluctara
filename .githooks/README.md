@@ -36,6 +36,24 @@ worktree; `git rev-parse --path-format=absolute --git-path hooks` run inside a
 worktree shows the directory actually used. The wrappers use `python3` by default;
 `FLUCTARA_HOOK_PYTHON` selects an existing compatible interpreter explicitly.
 
+## Coordination hooks and seat identity
+
+`post-commit` and `post-merge` are not installed from this directory: the
+coordination tool writes them, and they release the coordination claims a commit
+touched. They act as the seat recorded for the worktree that runs them, read from
+the worktree's own configuration (`extensions.worktreeConfig` is on, so the shared
+repository value is never used as a fallback):
+
+```sh
+git config --worktree synapse.identity        # the seat this worktree acts as
+git config --worktree synapse.identity <seat> # set by the seat that works here
+```
+
+The canonical checkout records the project manager seat, which makes the landings
+there. Every other seat works in its own worktree or clone, records its own seat
+there, and releases by hand any claim its landing in the canonical checkout leaves
+held. A worktree without a recorded seat releases nothing.
+
 ## Attribution contract
 
 The message requires a subject and exactly one canonical authorship line plus
