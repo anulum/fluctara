@@ -108,7 +108,8 @@ def test_authenticated_registry_lifecycle_and_owner_isolation(app: FastAPI) -> N
         == []
     )
     assert other.get("/api/v1/outcome-registries").json() == []
-    assert other.get(f"/api/v1/outcome-registries/{registry_id}").status_code == 404
+    foreign = other.get(f"/api/v1/outcome-registries/{registry_id}")
+    assert (foreign.status_code, foreign.json()) == (404, {"detail": "outcome registry not found"})
 
     revised_response = owner.post(
         f"/api/v1/outcome-registries/{registry_id}/revisions",
@@ -140,20 +141,26 @@ def test_authentication_validation_conflicts_and_absent_registry(app: FastAPI) -
     created = created_response.json()
     registry_id = created["registry_id"]
 
-    assert owner.post("/api/v1/outcome-registries", json=payload).status_code == 409
-    assert (
-        owner.post(
-            f"/api/v1/outcome-registries/{registry_id}/revisions",
-            json=_revision_payload(created, expected_revision=2),
-        ).status_code
-        == 409
+    duplicate = owner.post("/api/v1/outcome-registries", json=payload)
+    assert (duplicate.status_code, duplicate.json()) == (
+        409,
+        {"detail": "outcome registry id already exists"},
     )
-    assert (
-        owner.post(
-            f"/api/v1/outcome-registries/{registry_id}/revisions",
-            json=_revision_payload(created, context_of_use=created["context_of_use"]),
-        ).status_code
-        == 409
+    stale = owner.post(
+        f"/api/v1/outcome-registries/{registry_id}/revisions",
+        json=_revision_payload(created, expected_revision=2),
+    )
+    assert (stale.status_code, stale.json()) == (
+        409,
+        {"detail": "expected revision 2, current revision is 1"},
+    )
+    unchanged = owner.post(
+        f"/api/v1/outcome-registries/{registry_id}/revisions",
+        json=_revision_payload(created, context_of_use=created["context_of_use"]),
+    )
+    assert (unchanged.status_code, unchanged.json()) == (
+        409,
+        {"detail": "registry revision must change canonical content"},
     )
     invalid = deepcopy(payload)
     invalid["outcomes"] = []
@@ -161,15 +168,19 @@ def test_authentication_validation_conflicts_and_absent_registry(app: FastAPI) -
     assert owner.get("/api/v1/outcome-registries", params={"context_of_use": ""}).status_code == 422
 
     absent = "registry.absent"
-    assert owner.get(f"/api/v1/outcome-registries/{absent}").status_code == 404
-    assert owner.get(f"/api/v1/outcome-registries/{absent}/history").status_code == 404
-    assert owner.get(f"/api/v1/outcome-registries/{absent}/integrity").status_code == 404
-    assert (
-        owner.post(
-            f"/api/v1/outcome-registries/{absent}/revisions",
-            json=_revision_payload(created),
-        ).status_code
-        == 404
+    for suffix in ("", "/history", "/integrity"):
+        missing = owner.get(f"/api/v1/outcome-registries/{absent}{suffix}")
+        assert (missing.status_code, missing.json()) == (
+            404,
+            {"detail": "outcome registry not found"},
+        )
+    missing_revision = owner.post(
+        f"/api/v1/outcome-registries/{absent}/revisions",
+        json=_revision_payload(created),
+    )
+    assert (missing_revision.status_code, missing_revision.json()) == (
+        404,
+        {"detail": "outcome registry not found"},
     )
 
 
