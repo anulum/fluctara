@@ -6,14 +6,22 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Production update script
-# Fluctara Production Update — exact-source gate, backup, build, migrate, restart.
-# Run as root with FLUCTARA_RELEASE_SHA set to the full green-CI commit ID.
+# Fluctara Production Update — apply a staged release tree: verify, backup, sync, build, migrate, restart.
+# Run as root on the host with FLUCTARA_RELEASE_SHA (full green-CI commit ID) and FLUCTARA_STAGED_TREE
+# (the directory deploy/release.sh staged from that commit, named after it, with its manifest beside it).
+# deploy/release.sh streams this script from the same commit; see deploy/README.md.
 #
-# Layout-robust: APP_DIR holds the venv and is the systemd WorkingDirectory; the
-# git checkout is derived from it at runtime and may be APP_DIR itself (unified
-# layout, as provisioned by setup.sh) or an ancestor (split prod layout:
-# checkout /opt/fluctara, venv /opt/fluctara/app — see deploy/README.md).
+# The host keeps no Git checkout: APP_DIR holds the exact committed tree plus the runtime-only paths
+# listed in RUNTIME_EXCLUDES, which the sync never touches.
 set -euo pipefail
+
+RUNTIME_EXCLUDES=(
+  --exclude=/.venv/
+  --exclude=/fluctara-rs/target/
+  --exclude=/DEPLOYED_SHA
+  --exclude=__pycache__/
+  --exclude=*.egg-info/
+)
 
 main() {
   echo "=== Fluctara Update ==="
@@ -23,67 +31,47 @@ main() {
     echo "ABORT: FLUCTARA_RELEASE_SHA must be a full lowercase 40-character commit SHA." >&2
     return 1
   fi
+  STAGED_TREE="${FLUCTARA_STAGED_TREE:-}"
+  if [[ -z "${STAGED_TREE}" || ! -d "${STAGED_TREE}" ]]; then
+    echo "ABORT: FLUCTARA_STAGED_TREE must name the staged release directory." >&2
+    return 1
+  fi
+  STAGED_TREE="${STAGED_TREE%/}"
+  if [[ "$(basename "${STAGED_TREE}")" != "${release_sha}" ]]; then
+    echo "ABORT: the staged release directory is not named after FLUCTARA_RELEASE_SHA." >&2
+    return 1
+  fi
+  MANIFEST="${STAGED_TREE}.sha256"
 
   APP_DIR="${FLUCTARA_APP_DIR:-/opt/fluctara/app}"
   ENV_FILE="${FLUCTARA_ENV_FILE:-/etc/fluctara/fluctara.env}"
   BACKUP_BASE="${FLUCTARA_BACKUP_BASE:-/var/backups/fluctara}"
   STAGING_BASE="${FLUCTARA_STAGING_BASE:-/var/backups/fluctara/staging}"
   APP_USER="${FLUCTARA_APP_USER:-fluctara}"
+  APP_HOME="${FLUCTARA_APP_HOME:-/home/${APP_USER}}"
   SERVICE="${FLUCTARA_SERVICE:-fluctara}"
   HEALTH_URL="${FLUCTARA_HEALTH_URL:-http://127.0.0.1:8000/health}"
   HEALTH_TIMEOUT="${FLUCTARA_HEALTH_TIMEOUT:-120}"
-  # shellcheck disable=SC2016  # $PATH must expand in the app user's shell, not here
-  RUST_PATH='export PATH="/home/fluctara/.cargo/bin:/root/.cargo/bin:$PATH";'
+  # The host is shared: the Rust build gets two jobs at low priority.
+  BUILD_JOBS="${FLUCTARA_CARGO_BUILD_JOBS:-2}"
+  RUST_PATH="export PATH=\"${APP_HOME}/.cargo/bin:\$PATH\";"
   VENV="${APP_DIR}/.venv"
 
-  # The checkout may sit above APP_DIR — derive it, never assume they coincide.
-  # Git commands run as the app user (the checkout owner) so root's
-  # safe.directory protection cannot trip.
-  REPO_DIR="$(run_as_app git -C "${APP_DIR}" rev-parse --show-toplevel)"
+  # The staged tree must be byte for byte the tree release.sh exported from the selected commit.
+  if [[ ! -f "${MANIFEST}" ]] \
+      || ! (cd "${STAGED_TREE}" && find . -type f -print0 | sort -z | xargs -0 -r sha256sum) \
+        | cmp -s - "${MANIFEST}"; then
+    echo "ABORT: the staged release tree differs from its manifest." >&2
+    return 1
+  fi
+  OLD_SHA="$(cat "${APP_DIR}/DEPLOYED_SHA" 2>/dev/null || echo unknown)"
 
-  # Refuse local overlays before fetching or backing up. Runtime data must be
-  # gitignored or listed in the checkout's local .git/info/exclude.
-  if [[ "$(run_as_app git -C "${REPO_DIR}" symbolic-ref --quiet --short HEAD)" != main ]] \
-      || [[ -n "$(run_as_app git -C "${REPO_DIR}" status --porcelain --untracked-files=all)" ]]; then
-    echo "ABORT: deployment checkout must be clean and on main." >&2
-    return 1
-  fi
-  OLD_SHA="$(run_as_app git -C "${REPO_DIR}" rev-parse HEAD)"
-  run_as_app git -C "${REPO_DIR}" fetch --no-tags origin main
-  FETCHED_SHA="$(run_as_app git -C "${REPO_DIR}" rev-parse FETCH_HEAD)"
-  if [[ "${FETCHED_SHA}" != "${release_sha}" ]]; then
-    echo "ABORT: origin/main tip differs from FLUCTARA_RELEASE_SHA." >&2
-    return 1
-  fi
-  if ! run_as_app git -C "${REPO_DIR}" merge-base --is-ancestor "${OLD_SHA}" "${release_sha}"; then
-    echo "ABORT: selected release is not a fast-forward of the deployed checkout." >&2
-    return 1
-  fi
-
-  # The env file is root-only readable; export it here and let runuser carry
-  # the environment into the app user's processes (runuser without --login
-  # preserves everything except HOME/SHELL/USER/LOGNAME).
-  #
-  # It is a systemd EnvironmentFile: systemd reads KEY=VALUE lines LITERALLY,
-  # so credential values may contain $ ! ` * ~ and every other shell
-  # metacharacter. `source` would expand those (aborting under set -u, or
-  # silently mutating a password), so parse the file the way systemd does.
-  while IFS= read -r env_line; do
-    [[ "${env_line}" =~ ^[[:space:]]*(#|$) ]] && continue
-    env_key="${env_line%%=*}"
-    env_value="${env_line#*=}"
-    if ! [[ "${env_key}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-      echo "WARNING: skipping malformed env line (key ${env_key@Q})" >&2
-      continue
-    fi
-    # systemd strips one level of matching surrounding quotes.
-    if [[ "${env_value}" == \"*\" && ${#env_value} -ge 2 ]]; then
-      env_value="${env_value:1:${#env_value}-2}"
-    elif [[ "${env_value}" == \'*\' && ${#env_value} -ge 2 ]]; then
-      env_value="${env_value:1:${#env_value}-2}"
-    fi
-    export "${env_key}=${env_value}"
-  done < "${ENV_FILE}"
+  # The env file is root-only readable: export it here, literally, and let
+  # runuser carry it into the app user's processes. The loader comes from the
+  # release tree just verified against its manifest.
+  # shellcheck source=deploy/env_file.sh
+  source "${STAGED_TREE}/deploy/env_file.sh"
+  load_systemd_env_file "${ENV_FILE}"
 
   APP_DB="${FLUCTARA_DB_PATH:?FLUCTARA_DB_PATH must be set}"
   AUTH_DB="${FLUCTARA_AUTH_DB_PATH:?FLUCTARA_AUTH_DB_PATH must be set}"
@@ -98,13 +86,21 @@ main() {
   GATE_BACKUP="${BACKUP_BASE}/premigration/${STAMP}"
   GATE_STAGING="${STAGING_BASE}/${STAMP}"
 
+  # Classify the release by content before anything is touched: an itemized line
+  # starting with ">f" or "cf" is a file the sync would write, "*deleting" a path it
+  # would remove; ".f..t" (time only) is not a change. The tree holds no symlinks.
+  CHANGED="$(run_as_app rsync -a --checksum --delete --dry-run --out-format='%i %n' \
+    "${RUNTIME_EXCLUDES[@]}" "${STAGED_TREE}/" "${APP_DIR}/" \
+    | awk '/^[>c]f/ || /^\*deleting/ { sub(/^[^ ]+ +/, ""); print }')"
+  echo "Release ${OLD_SHA:0:7} -> ${release_sha:0:7}: $(grep -c . <<< "${CHANGED}" || true) changed path(s)"
+
   # Evidence and claim authorities are lazy. Materialize empty SQLite files
   # before backup so a deployment with no traffic still protects the exact set.
   run_as_app "${VENV}/bin/python" -c \
     'import sqlite3, sys; [sqlite3.connect(path).close() for path in sys.argv[1:]]' \
     "${DELIVERY_DB}" "${EVIDENCE_GRAPH_DB}" "${CLAIM_LIFECYCLE_DB}"
 
-  # Backup before code changes touch the checkout.
+  # Backup before the release touches the application tree.
   run_as_app "${VENV}/bin/fluctara" ops sqlite-backup \
     --reason predeploy \
     --backup-root "${PREDEPLOY_BACKUP}" \
@@ -117,36 +113,28 @@ main() {
     --database "claim-lifecycle=${CLAIM_LIFECYCLE_DB}" \
     --database "app=${APP_DB}"
 
-  # Deploy only the fetched, verified commit, even if remote main moves later.
-  run_as_app git -C "${REPO_DIR}" merge --ff-only "${release_sha}"
-  NEW_SHA="$(run_as_app git -C "${REPO_DIR}" rev-parse HEAD)"
-  if [[ "${NEW_SHA}" != "${release_sha}" ]]; then
-    echo "ABORT: checkout differs from FLUCTARA_RELEASE_SHA." >&2
-    return 1
-  fi
-  echo "Checkout: ${OLD_SHA:0:7} -> ${NEW_SHA:0:7}"
+  # Make the application tree equal to the staged tree; runtime-only paths stay.
+  run_as_app rsync -a --checksum --delete "${RUNTIME_EXCLUDES[@]}" "${STAGED_TREE}/" "${APP_DIR}/"
 
-  # Update Python deps + refresh the editable install (repo root -> app venv).
-  cd "${REPO_DIR}"
+  # Update Python deps + refresh the editable install.
+  cd "${APP_DIR}"
   run_as_app "${VENV}/bin/pip" install -e ".[all]" --quiet
 
   # Rebuild the Rust extension only when its source moved.
-  if [ "${FLUCTARA_FORCE_RUST:-0}" != "1" ] \
-      && run_as_app git -C "${REPO_DIR}" diff --quiet "${OLD_SHA}" "${NEW_SHA}" -- fluctara-rs; then
+  if [ "${FLUCTARA_FORCE_RUST:-0}" != "1" ] && ! grep -q '^fluctara-rs/' <<< "${CHANGED}"; then
     echo "Rust source unchanged — skipping maturin"
   else
-    run_as_app bash -c "${RUST_PATH} cd '${REPO_DIR}/fluctara-rs' \
+    run_as_app bash -c "${RUST_PATH} cd '${APP_DIR}/fluctara-rs' \
       && source '${VENV}/bin/activate' \
-      && maturin develop --release -m crates/fluctara-python/Cargo.toml"
+      && CARGO_BUILD_JOBS='${BUILD_JOBS}' nice -n 15 maturin develop --release -m crates/fluctara-python/Cargo.toml"
   fi
 
   # Rehearse + run migrations only when the migration tree moved; the DB is
   # already at head otherwise and the rehearsal restore costs minutes.
-  if [ "${FLUCTARA_FORCE_MIGRATE:-0}" != "1" ] \
-      && run_as_app git -C "${REPO_DIR}" diff --quiet "${OLD_SHA}" "${NEW_SHA}" -- src/fluctara/db/migrations; then
+  if [ "${FLUCTARA_FORCE_MIGRATE:-0}" != "1" ] && ! grep -q '^src/fluctara/db/migrations/' <<< "${CHANGED}"; then
     echo "Migrations unchanged — skipping rehearsal + alembic"
   else
-    run_as_app bash -c "source '${VENV}/bin/activate' && cd '${REPO_DIR}' && fluctara ops sqlite-safety-gate \
+    run_as_app bash -c "source '${VENV}/bin/activate' && cd '${APP_DIR}' && fluctara ops sqlite-safety-gate \
       --reason premigration \
       --backup-root '${GATE_BACKUP}' \
       --staging-root '${GATE_STAGING}' \
@@ -160,14 +148,16 @@ main() {
       --database 'app=${APP_DB}' \
       --migration-command 'alembic upgrade head' \
       --smoke-command 'python validation/scripts/smoke_test.py'"
-    run_as_app bash -c "source '${VENV}/bin/activate' && cd '${REPO_DIR}' && alembic upgrade head"
+    run_as_app bash -c "source '${VENV}/bin/activate' && cd '${APP_DIR}' && alembic upgrade head"
   fi
 
   # Validate the new code + extension + deps BEFORE touching the live service.
-  cd "${APP_DIR}"
   run_as_app "${VENV}/bin/python" -c "from fluctara.server import create_app; import fluctara; app = create_app(); print(f'dry-run OK: fluctara {fluctara.__version__}, {len(app.routes)} routes')"
 
-  # Restart and wait out the cold start (~40 s on the 2-vCPU box).
+  # The tree now on disk is the release: record it before the restart.
+  printf '%s\n' "${release_sha}" | run_as_app tee "${APP_DIR}/DEPLOYED_SHA" >/dev/null
+
+  # Restart and wait out the cold start.
   systemctl restart "${SERVICE}"
   echo "Waiting for ${HEALTH_URL} (timeout ${HEALTH_TIMEOUT}s)"
   DEADLINE=$((SECONDS + HEALTH_TIMEOUT))
@@ -180,16 +170,20 @@ main() {
     sleep 3
   done
 
+  # The staged copy has served its purpose once the release is healthy.
+  rm -rf -- "${STAGED_TREE:?}" "${MANIFEST:?}"
+
   echo "=== Update Complete ==="
+  echo "Deployed: ${release_sha}"
   echo "Status: $(systemctl is-active "${SERVICE}")"
   curl -fsS "${HEALTH_URL}" | python3 -m json.tool
 }
 
+# Run a command as the app user with the app user's HOME: runuser keeps the caller's
+# HOME, and cargo, rustup and pip resolve their state from it.
 run_as_app() {
-  runuser -u "${APP_USER:-${FLUCTARA_APP_USER:-fluctara}}" -- "$@"
+  local user="${APP_USER:-${FLUCTARA_APP_USER:-fluctara}}"
+  runuser -u "${user}" -- env HOME="${APP_HOME:-${FLUCTARA_APP_HOME:-/home/${user}}}" "$@"
 }
 
-# git merge rewrites this file mid-run; main() is fully parsed before execution
-# and the trailing exit stops bash reading any further (possibly shifted) bytes.
 main "$@"
-exit

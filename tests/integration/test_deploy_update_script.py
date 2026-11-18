@@ -4,38 +4,38 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test Deploy Update Script
-"""Hermetic tests for ``deploy/update.sh`` (layout-robust production update).
+# Fluctara — Production update script tests
+"""Hermetic tests for ``deploy/update.sh`` (apply a staged release tree on the host).
 
-Runs the real script against a disposable git checkout with stubbed system
-binaries (``runuser``/``systemctl``/``curl``) and a stubbed venv, so no root,
-network, or real service is involved.  Covers the split prod layout (checkout
-above APP_DIR) and the unified layout, the conditional maturin/alembic skips,
-the force-flag overrides, env-file propagation through ``runuser``, and the
-abort-before-restart failure paths.
+Runs the real script against a disposable application directory and a staged
+release tree with its manifest, with stubbed system binaries (``runuser``,
+``systemctl``, ``curl``) and a stubbed venv, so no root, network or real service
+is involved. ``rsync`` is real: the content classification, the sync and the
+protection of runtime-only paths are exercised as on the host.
 """
 
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 UPDATE_SH = REPO_ROOT / "deploy" / "update.sh"
+ENV_FILE_SH = REPO_ROOT / "deploy" / "env_file.sh"
 
 HEALTH_JSON = '{"status": "ok", "version": "9.9.9"}'
-
-
-def _git(cwd: Path, *args: str) -> str:
-    result = subprocess.run(
-        ["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid", *args],
-        cwd=cwd,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return result.stdout.strip()
+OLD_SHA = "a" * 40
+NEW_SHA = "b" * 40
+BASE_TREE = {
+    "pyproject.toml": "[project]\nname = 'fluctara'\n",
+    "alembic.ini": "[alembic]\n",
+    "README.md": "base\n",
+    "fluctara-rs/src/lib.rs": "// base\n",
+    "src/fluctara/db/migrations/env.py": "# base\n",
+    "validation/scripts/smoke_test.py": "print('smoke')\n",
+}
 
 
 def _write_stub(path: Path, body: str) -> None:
@@ -43,26 +43,58 @@ def _write_stub(path: Path, body: str) -> None:
     path.chmod(0o755)
 
 
-class DeployHarness:
-    """Disposable prod-like layout driving the real update.sh."""
+def _write_tree(root: Path, files: dict[str, str]) -> None:
+    for rel, content in files.items():
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
+    (root / "deploy").mkdir(exist_ok=True)
+    shutil.copyfile(ENV_FILE_SH, root / "deploy" / "env_file.sh")
 
-    def __init__(self, tmp_path: Path, split: bool) -> None:
+
+def manifest_of(root: Path) -> str:
+    """Return the tree manifest exactly as release.sh and update.sh compute it."""
+    result = subprocess.run(
+        ["bash", "-c", "find . -type f -print0 | sort -z | xargs -0 -r sha256sum"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout
+
+
+class UpdateHarness:
+    """Disposable host layout: a deployed tree, runtime paths and a staged release."""
+
+    def __init__(self, tmp_path: Path, release: dict[str, str | None] | None = None) -> None:
         self.tmp = tmp_path
         self.call_log = tmp_path / "calls.log"
         self.call_log.write_text("")
+        self.app_home = tmp_path / "home"
+        self.app_home.mkdir()
 
-        self.origin = tmp_path / "origin"
-        self.origin.mkdir()
-        self._seed_origin()
-
-        self.checkout = tmp_path / "srv" / "fluctara"
-        self.checkout.parent.mkdir()
-        _git(tmp_path, "clone", "--quiet", str(self.origin), str(self.checkout))
-
-        self.app_dir = self.checkout / "app" if split else self.checkout
+        self.app_dir = tmp_path / "opt" / "app"
+        _write_tree(self.app_dir, BASE_TREE)
+        (self.app_dir / "DEPLOYED_SHA").write_text(OLD_SHA + "\n")
+        (self.app_dir / "fluctara-rs" / "target").mkdir()
+        (self.app_dir / "fluctara-rs" / "target" / "libengine.so").write_text("built\n")
+        (self.app_dir / "src" / "fluctara" / "__pycache__").mkdir(parents=True)
+        (self.app_dir / "src" / "fluctara" / "__pycache__" / "x.pyc").write_text("pyc\n")
         self.venv_bin = self.app_dir / ".venv" / "bin"
         self.venv_bin.mkdir(parents=True)
         self._seed_venv()
+
+        tree = dict(BASE_TREE)
+        for rel, content in (release or {}).items():
+            if content is None:
+                tree.pop(rel)
+            else:
+                tree[rel] = content
+        self.staged = tmp_path / "releases" / NEW_SHA
+        _write_tree(self.staged, tree)
+        self.manifest = tmp_path / "releases" / f"{NEW_SHA}.sha256"
+        self.manifest.write_text(manifest_of(self.staged))
 
         self.stub_bin = tmp_path / "bin"
         self.stub_bin.mkdir()
@@ -86,24 +118,6 @@ class DeployHarness:
             'FLUCTARA_TEST_QUOTED="quoted value"\n'
         )
 
-    def _seed_origin(self) -> None:
-        _git(self.tmp, "init", "--quiet", "--initial-branch=main", str(self.origin))
-        files = {
-            ".gitignore": "app/\n.venv/\n",
-            "pyproject.toml": "[project]\nname = 'fluctara'\n",
-            "alembic.ini": "[alembic]\n",
-            "README.md": "base\n",
-            "fluctara-rs/src/lib.rs": "// base\n",
-            "src/fluctara/db/migrations/env.py": "# base\n",
-            "validation/scripts/smoke_test.py": "print('smoke')\n",
-        }
-        for rel, content in files.items():
-            target = self.origin / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(content)
-        _git(self.origin, "add", "-A")
-        _git(self.origin, "commit", "--quiet", "-m", "base")
-
     def _seed_venv(self) -> None:
         # activate must put the stub venv binaries on PATH, as a real venv does.
         (self.venv_bin / "activate").write_text(
@@ -113,10 +127,17 @@ class DeployHarness:
             f'echo "$(basename "$0") $* '
             f"SENTINEL=${{FLUCTARA_TEST_SENTINEL:-unset}} "
             f"METACHAR=${{FLUCTARA_TEST_METACHAR:-unset}} "
-            f'QUOTED=${{FLUCTARA_TEST_QUOTED:-unset}}" >> "{self.call_log}"\n'
+            f"QUOTED=${{FLUCTARA_TEST_QUOTED:-unset}} "
+            f'HOME=$HOME JOBS=${{CARGO_BUILD_JOBS:-unset}}" >> "{self.call_log}"\n'
         )
-        for name in ("pip", "python", "fluctara", "maturin", "alembic"):
+        for name in ("pip", "fluctara", "maturin", "alembic"):
             _write_stub(self.venv_bin / name, logger)
+        _write_stub(
+            self.venv_bin / "python",
+            logger
+            + '[[ "${FLUCTARA_TEST_FAIL_DRYRUN:-0}" == 1 && "$*" == *create_app* ]] && exit 3\n'
+            + "exit 0\n",
+        )
 
     def _seed_system_stubs(self) -> None:
         # runuser: drop "-u <user> --" and exec the payload as the same user.
@@ -130,93 +151,55 @@ class DeployHarness:
         )
         _write_stub(
             self.stub_bin / "curl",
-            f'echo "curl $*" >> "{self.call_log}"\necho \'{HEALTH_JSON}\'\n',
-        )
-        _write_stub(
-            self.stub_bin / "ssh",
-            '[[ "$1" == "-T" && "$2" == "root@fixture" ]] || exit 64\nshift 2\nexec bash -c "$1"\n',
+            f'echo "curl $*" >> "{self.call_log}"\n'
+            '[[ "${FLUCTARA_TEST_UNHEALTHY:-0}" == 1 ]] && exit 7\n'
+            f"echo '{HEALTH_JSON}'\n",
         )
 
-    def commit_upstream(self, rel_path: str, content: str) -> None:
-        target = self.origin / rel_path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content)
-        _git(self.origin, "add", "-A")
-        _git(self.origin, "commit", "--quiet", "-m", f"update {rel_path}")
-
-    def _environment(self, extra_env: dict[str, str] | None = None) -> dict[str, str]:
+    def run(self, extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+        """Run the real update.sh with the harness environment."""
         env = os.environ.copy()
         env["PATH"] = f"{self.stub_bin}:{env['PATH']}"
         env.update(
             {
                 "FLUCTARA_APP_DIR": str(self.app_dir),
+                "FLUCTARA_APP_HOME": str(self.app_home),
                 "FLUCTARA_ENV_FILE": str(self.env_file),
                 "FLUCTARA_BACKUP_BASE": str(self.tmp / "backups"),
                 "FLUCTARA_STAGING_BASE": str(self.tmp / "staging"),
                 "FLUCTARA_HEALTH_TIMEOUT": "4",
-                "FLUCTARA_RELEASE_SHA": self.origin_head(),
+                "FLUCTARA_RELEASE_SHA": NEW_SHA,
+                "FLUCTARA_STAGED_TREE": str(self.staged),
             }
         )
         env.update(extra_env or {})
-        return env
-
-    def run(self, extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ["bash", str(UPDATE_SH)],
-            env=self._environment(extra_env),
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-
-    def bootstrap(
-        self, selected: str, *, dirty_operator: bool = False
-    ) -> subprocess.CompletedProcess[str]:
-        operator = self.tmp / "operator"
-        _git(self.tmp, "clone", "--quiet", str(self.origin), str(operator))
-        if dirty_operator:
-            (operator / "deploy" / "update.sh").write_text("exit 91\n")
-        command = (
-            "set -euo pipefail; "
-            f"release_sha={selected}; "
-            "remote_sha=$(git ls-remote --exit-code origin refs/heads/main | awk '{print $1}'); "
-            '[[ "${remote_sha}" == "${release_sha}" ]]; '
-            'git show "${release_sha}:deploy/update.sh" | '
-            'ssh -T root@fixture "FLUCTARA_RELEASE_SHA=${release_sha} bash -s"'
-        )
-        return subprocess.run(
-            ["bash", "-c", command],
-            cwd=operator,
-            env=self._environment(),
-            capture_output=True,
-            text=True,
-            timeout=60,
+            ["bash", str(UPDATE_SH)], env=env, capture_output=True, text=True, timeout=60
         )
 
     @property
     def calls(self) -> str:
+        """Every stubbed command the run invoked, one per line."""
         return self.call_log.read_text()
 
-    def head(self) -> str:
-        return _git(self.checkout, "rev-parse", "HEAD")
-
-    def origin_head(self) -> str:
-        return _git(self.origin, "rev-parse", "HEAD")
+    def deployed_sha(self) -> str:
+        """The release the application directory records."""
+        return (self.app_dir / "DEPLOYED_SHA").read_text().strip()
 
 
-def test_split_layout_docs_change_skips_rust_and_migrations(tmp_path: Path) -> None:
-    harness = DeployHarness(tmp_path, split=True)
-    harness.commit_upstream("README.md", "docs only\n")
+def test_docs_change_syncs_tree_and_skips_rust_and_migrations(tmp_path: Path) -> None:
+    """A documentation release syncs, backs up eight databases and restarts without builds."""
+    harness = UpdateHarness(tmp_path, {"README.md": "docs only\n"})
 
     result = harness.run()
 
     assert result.returncode == 0, result.stderr
-    assert harness.head() == harness.origin_head()
+    assert (harness.app_dir / "README.md").read_text() == "docs only\n"
+    assert harness.deployed_sha() == NEW_SHA
     calls = harness.calls
     assert "fluctara ops sqlite-backup" in calls
-    assert "--database rights=" in calls
-    assert "--database delivery=" in calls
-    assert "--database evidence-graph=" in calls
+    for name in ("auth", "billing", "mail", "rights", "delivery", "evidence-graph"):
+        assert f"--database {name}=" in calls
     assert "--database claim-lifecycle=" in calls
     assert "--database app=" in calls
     assert "pip install -e .[all]" in calls
@@ -224,166 +207,173 @@ def test_split_layout_docs_change_skips_rust_and_migrations(tmp_path: Path) -> N
     assert "sqlite-safety-gate" not in calls
     assert "alembic" not in calls
     assert "systemctl restart fluctara" in calls
+    assert "1 changed path(s)" in result.stdout
     assert "Rust source unchanged" in result.stdout
     assert "Migrations unchanged" in result.stdout
+    assert f"Deployed: {NEW_SHA}" in result.stdout
+    assert not harness.staged.exists()
+    assert not harness.manifest.exists()
 
 
-def test_missing_release_sha_refuses_before_backup(tmp_path: Path) -> None:
-    harness = DeployHarness(tmp_path, split=True)
-    result = harness.run({"FLUCTARA_RELEASE_SHA": ""})
-    assert result.returncode != 0
-    assert "FLUCTARA_RELEASE_SHA must be" in result.stderr
-    assert harness.calls == ""
+def test_runtime_paths_survive_and_deleted_files_go(tmp_path: Path) -> None:
+    """The sync removes files the release dropped and never touches runtime-only paths."""
+    harness = UpdateHarness(tmp_path, {"validation/scripts/smoke_test.py": None})
 
-
-def test_wrong_remote_tip_refuses_before_backup(tmp_path: Path) -> None:
-    harness = DeployHarness(tmp_path, split=True)
-    selected = harness.origin_head()
-    harness.commit_upstream("README.md", "later unreviewed tip\n")
-    result = harness.run({"FLUCTARA_RELEASE_SHA": selected})
-    assert result.returncode != 0
-    assert "origin/main tip differs" in result.stderr
-    assert harness.head() == selected
-    assert harness.calls == ""
-
-
-def test_dirty_checkout_refuses_before_backup(tmp_path: Path) -> None:
-    harness = DeployHarness(tmp_path, split=True)
-    (harness.checkout / "README.md").write_text("local overlay\n")
     result = harness.run()
-    assert result.returncode != 0
-    assert "checkout must be clean" in result.stderr
-    assert harness.calls == ""
-
-
-def test_untracked_source_refuses_before_backup(tmp_path: Path) -> None:
-    harness = DeployHarness(tmp_path, split=True)
-    (harness.checkout / "untracked.py").write_text("print('overlay')\n")
-    result = harness.run()
-    assert result.returncode != 0
-    assert "checkout must be clean" in result.stderr
-    assert harness.calls == ""
-
-
-def test_pinned_git_object_bootstraps_checkout_without_new_updater(tmp_path: Path) -> None:
-    """The first guarded update executes the selected object, not the stale checkout copy."""
-    harness = DeployHarness(tmp_path, split=True)
-    assert not (harness.checkout / "deploy" / "update.sh").exists()
-    harness.commit_upstream("deploy/update.sh", UPDATE_SH.read_text(encoding="utf-8"))
-    selected = harness.origin_head()
-
-    result = harness.bootstrap(selected, dirty_operator=True)
 
     assert result.returncode == 0, result.stderr
-    assert harness.head() == selected
-    assert "fluctara ops sqlite-backup" in harness.calls
-    assert "systemctl restart fluctara" in harness.calls
-    assert (
-        (harness.checkout / "deploy" / "update.sh")
-        .read_text(encoding="utf-8")
-        .startswith("#!/usr/bin/env bash")
+    assert not (harness.app_dir / "validation" / "scripts" / "smoke_test.py").exists()
+    assert (harness.app_dir / ".venv" / "bin" / "pip").exists()
+    assert (harness.app_dir / "fluctara-rs" / "target" / "libengine.so").read_text() == "built\n"
+    assert (harness.app_dir / "src" / "fluctara" / "__pycache__" / "x.pyc").exists()
+    # The file and its two emptied directories.
+    assert "3 changed path(s)" in result.stdout
+
+
+def test_rust_and_migration_change_runs_full_path(tmp_path: Path) -> None:
+    """Rust and migration changes rebuild the extension and rehearse before migrating."""
+    harness = UpdateHarness(
+        tmp_path,
+        {
+            "fluctara-rs/src/lib.rs": "// changed\n",
+            "src/fluctara/db/migrations/env.py": "# changed\n",
+        },
     )
-
-
-def test_pinned_git_object_refuses_later_remote_tip_before_backup(tmp_path: Path) -> None:
-    """The selected command refuses a newer remote main before contacting production."""
-    harness = DeployHarness(tmp_path, split=True)
-    harness.commit_upstream("deploy/update.sh", UPDATE_SH.read_text(encoding="utf-8"))
-    selected = harness.origin_head()
-    harness.commit_upstream("README.md", "later unreviewed tip\n")
-
-    result = harness.bootstrap(selected)
-
-    assert result.returncode != 0
-    assert "=== Fluctara Update ===" not in result.stdout
-    assert harness.head() != harness.origin_head()
-    assert harness.calls == ""
-
-
-def test_split_layout_rust_and_migration_change_runs_full_path(tmp_path: Path) -> None:
-    harness = DeployHarness(tmp_path, split=True)
-    harness.commit_upstream("fluctara-rs/src/lib.rs", "// changed\n")
-    harness.commit_upstream("src/fluctara/db/migrations/0002_new.py", "# new\n")
 
     result = harness.run()
 
     assert result.returncode == 0, result.stderr
     calls = harness.calls
-    assert "maturin develop --release" in calls
-    assert "fluctara ops sqlite-safety-gate" in calls
-    assert "--database rights=" in calls
-    assert "--database delivery=" in calls
-    assert "--database evidence-graph=" in calls
+    assert "maturin develop --release -m crates/fluctara-python/Cargo.toml" in calls
+    assert f"HOME={harness.app_home} JOBS=2" in calls
+    assert "fluctara ops sqlite-safety-gate --reason premigration" in calls
     assert "--database claim-lifecycle=" in calls
-    assert "--database app=" in calls
     assert "alembic upgrade head" in calls
-    # Rehearsal gates the live migration; both precede the restart.
-    gate = calls.index("sqlite-safety-gate")
-    live = calls.index("alembic upgrade head")
-    restart = calls.index("systemctl restart")
-    assert gate < live < restart
+    assert calls.index("sqlite-backup") < calls.index("maturin") < calls.index("alembic")
+    assert calls.index("alembic") < calls.index("systemctl restart")
+    assert "2 changed path(s)" in result.stdout
 
 
-def test_unified_layout_still_works(tmp_path: Path) -> None:
-    harness = DeployHarness(tmp_path, split=False)
-    harness.commit_upstream("README.md", "docs only\n")
+def test_removed_rust_source_still_rebuilds(tmp_path: Path) -> None:
+    """A deletion inside the Rust tree counts as a Rust change."""
+    harness = UpdateHarness(tmp_path, {"fluctara-rs/src/lib.rs": None})
 
     result = harness.run()
 
     assert result.returncode == 0, result.stderr
-    assert harness.head() == harness.origin_head()
+    assert "maturin develop" in harness.calls
+
+
+def test_identical_release_reapplies_without_builds(tmp_path: Path) -> None:
+    """Re-applying the deployed tree changes no file and still restarts cleanly."""
+    harness = UpdateHarness(tmp_path)
+
+    result = harness.run()
+
+    assert result.returncode == 0, result.stderr
+    assert "0 changed path(s)" in result.stdout
+    assert "maturin" not in harness.calls
     assert "systemctl restart fluctara" in harness.calls
 
 
 def test_force_flags_override_skips(tmp_path: Path) -> None:
-    harness = DeployHarness(tmp_path, split=True)
-    harness.commit_upstream("README.md", "docs only\n")
+    """The force flags rebuild and migrate even when nothing in those trees moved."""
+    harness = UpdateHarness(tmp_path, {"README.md": "docs only\n"})
 
-    result = harness.run(extra_env={"FLUCTARA_FORCE_RUST": "1", "FLUCTARA_FORCE_MIGRATE": "1"})
+    result = harness.run({"FLUCTARA_FORCE_RUST": "1", "FLUCTARA_FORCE_MIGRATE": "1"})
+
+    assert result.returncode == 0, result.stderr
+    assert "maturin develop" in harness.calls
+    assert "alembic upgrade head" in harness.calls
+
+
+def test_missing_release_sha_refuses_before_backup(tmp_path: Path) -> None:
+    """Without a full commit ID nothing runs."""
+    harness = UpdateHarness(tmp_path, {"README.md": "x\n"})
+    result = harness.run({"FLUCTARA_RELEASE_SHA": ""})
+    assert result.returncode != 0
+    assert "FLUCTARA_RELEASE_SHA must be" in result.stderr
+    assert harness.calls == ""
+    assert harness.deployed_sha() == OLD_SHA
+
+
+def test_missing_staged_tree_refuses_before_backup(tmp_path: Path) -> None:
+    """A release needs its staged directory."""
+    harness = UpdateHarness(tmp_path, {"README.md": "x\n"})
+    result = harness.run({"FLUCTARA_STAGED_TREE": str(tmp_path / "absent")})
+    assert result.returncode != 0
+    assert "FLUCTARA_STAGED_TREE must name" in result.stderr
+    assert harness.calls == ""
+
+
+def test_staged_tree_of_another_release_refuses(tmp_path: Path) -> None:
+    """The staged directory must be the one named after the selected commit."""
+    harness = UpdateHarness(tmp_path, {"README.md": "x\n"})
+    result = harness.run({"FLUCTARA_RELEASE_SHA": "c" * 40})
+    assert result.returncode != 0
+    assert "not named after FLUCTARA_RELEASE_SHA" in result.stderr
+    assert harness.calls == ""
+
+
+def test_tampered_staged_tree_refuses_before_backup(tmp_path: Path) -> None:
+    """A staged file that no longer matches the manifest stops the release untouched."""
+    harness = UpdateHarness(tmp_path, {"README.md": "reviewed\n"})
+    (harness.staged / "README.md").write_text("altered after staging\n")
+
+    result = harness.run()
+
+    assert result.returncode != 0
+    assert "differs from its manifest" in result.stderr
+    assert harness.calls == ""
+    assert (harness.app_dir / "README.md").read_text() == "base\n"
+    assert harness.deployed_sha() == OLD_SHA
+
+
+def test_missing_manifest_refuses_before_backup(tmp_path: Path) -> None:
+    """A staged tree without its manifest is not trusted."""
+    harness = UpdateHarness(tmp_path, {"README.md": "x\n"})
+    harness.manifest.unlink()
+    result = harness.run()
+    assert result.returncode != 0
+    assert "differs from its manifest" in result.stderr
+    assert harness.calls == ""
+
+
+def test_env_file_propagates_literally_through_runuser(tmp_path: Path) -> None:
+    """Env values reach the app user's processes literally, quotes stripped once."""
+    harness = UpdateHarness(tmp_path, {"README.md": "x\n"})
+
+    result = harness.run()
 
     assert result.returncode == 0, result.stderr
     calls = harness.calls
-    assert "maturin develop --release" in calls
-    assert "sqlite-safety-gate" in calls
-    assert "alembic upgrade head" in calls
+    assert "SENTINEL=env-file-propagated" in calls
+    assert "METACHAR=p?@ss~word*$!?`x`*" in calls
+    assert "QUOTED=quoted value" in calls
 
 
-def test_env_file_propagates_through_runuser(tmp_path: Path) -> None:
-    harness = DeployHarness(tmp_path, split=True)
-    harness.commit_upstream("README.md", "docs only\n")
-
-    result = harness.run()
-
-    assert result.returncode == 0, result.stderr
-    # The backup step runs the app user's binary with the root-sourced env.
-    backup_line = next(line for line in harness.calls.splitlines() if "sqlite-backup" in line)
-    assert "SENTINEL=env-file-propagated" in backup_line
-
-
-def test_env_values_with_shell_metacharacters_survive_literally(tmp_path: Path) -> None:
-    """The env file is read the way systemd reads it: literally, no expansion."""
-    harness = DeployHarness(tmp_path, split=True)
-    harness.commit_upstream("README.md", "docs only\n")
+def test_malformed_env_line_is_reported_and_skipped(tmp_path: Path) -> None:
+    """A line whose key is not an identifier is skipped with a warning."""
+    harness = UpdateHarness(tmp_path, {"README.md": "x\n"})
+    with harness.env_file.open("a") as env:
+        env.write("not-a-key=value\n# comment\n\n")
 
     result = harness.run()
 
     assert result.returncode == 0, result.stderr
-    backup_line = next(line for line in harness.calls.splitlines() if "sqlite-backup" in line)
-    assert "METACHAR=p?@ss~word*$!?`x`*" in backup_line
-    assert "QUOTED=quoted value" in backup_line
+    assert "skipping malformed env line" in result.stderr
 
 
 def test_missing_claim_lifecycle_database_aborts_before_backup(tmp_path: Path) -> None:
-    harness = DeployHarness(tmp_path, split=True)
-    env_text = harness.env_file.read_text(encoding="utf-8")
+    """Every protected database path must be configured before anything is touched."""
+    harness = UpdateHarness(tmp_path, {"README.md": "x\n"})
     harness.env_file.write_text(
         "\n".join(
             line
-            for line in env_text.splitlines()
+            for line in harness.env_file.read_text().splitlines()
             if not line.startswith("FLUCTARA_CLAIM_LIFECYCLE_DB_PATH=")
         )
-        + "\n",
-        encoding="utf-8",
+        + "\n"
     )
 
     result = harness.run()
@@ -391,33 +381,29 @@ def test_missing_claim_lifecycle_database_aborts_before_backup(tmp_path: Path) -
     assert result.returncode != 0
     assert "FLUCTARA_CLAIM_LIFECYCLE_DB_PATH must be set" in result.stderr
     assert "sqlite-backup" not in harness.calls
-    assert "systemctl restart" not in harness.calls
+    assert (harness.app_dir / "README.md").read_text() == "base\n"
 
 
 def test_dry_run_failure_aborts_before_restart(tmp_path: Path) -> None:
-    harness = DeployHarness(tmp_path, split=True)
-    harness.commit_upstream("README.md", "docs only\n")
-    _write_stub(
-        harness.venv_bin / "python",
-        f'echo "python $*" >> "{harness.call_log}"\nexit 1\n',
-    )
+    """A release that cannot import never restarts the service or claims to be deployed."""
+    harness = UpdateHarness(tmp_path, {"README.md": "x\n"})
 
-    result = harness.run()
+    result = harness.run({"FLUCTARA_TEST_FAIL_DRYRUN": "1"})
 
     assert result.returncode != 0
     assert "systemctl restart" not in harness.calls
+    assert harness.deployed_sha() == OLD_SHA
+    assert harness.staged.exists()
 
 
 def test_unhealthy_service_fails_after_timeout(tmp_path: Path) -> None:
-    harness = DeployHarness(tmp_path, split=True)
-    harness.commit_upstream("README.md", "docs only\n")
-    _write_stub(
-        harness.stub_bin / "curl",
-        f'echo "curl $*" >> "{harness.call_log}"\nexit 7\n',
-    )
+    """A service that never answers fails the update and keeps the staged tree."""
+    harness = UpdateHarness(tmp_path, {"README.md": "x\n"})
 
-    result = harness.run()
+    result = harness.run({"FLUCTARA_TEST_UNHEALTHY": "1"})
 
     assert result.returncode != 0
-    assert "not healthy within" in result.stderr
-    assert "systemctl restart fluctara" in harness.calls
+    assert "not healthy within 4s" in result.stderr
+    assert "systemctl status fluctara --no-pager" in harness.calls
+    assert harness.deployed_sha() == NEW_SHA
+    assert harness.staged.exists()

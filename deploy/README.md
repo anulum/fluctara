@@ -8,153 +8,124 @@ Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Deployment guide
 -->
 
-# Fluctara Deployment — Hetzner CX22
+# Fluctara Deployment — shared production host
 
-## Step 1: Order Server
+## The host
 
-1. Go to https://console.hetzner.cloud
-2. Create project "Fluctara"
-3. Add Server:
-   - Location: **Helsinki** (closest to CH, GDPR-compliant)
-   - Image: **Ubuntu 24.04**
-   - Type: **CX22** (2 vCPU, 4 GB RAM, 40 GB SSD) — €4.35/month
-   - SSH Key: add your public key
-   - Name: `fluctara-prod`
-4. Note the IP address
+Since 2026-11-16 the backend runs on a netcup VPS (4 vCPU, 8 GB RAM, Ubuntu 24.04)
+that it shares with two other services. The host operator owns the baseline: the
+Caddy TLS proxy, the firewall, SSH access and host-level backups. FLUCTARA owns its
+user, application tree, data, environment file and systemd units.
 
-## Step 2: DNS
+| Concern | On the host |
+| --- | --- |
+| API service | `fluctara.service`: uvicorn on `127.0.0.1:8000`, `--proxy-headers --forwarded-allow-ips=127.0.0.1` |
+| Resource limits | `MemoryHigh=2600M`, `MemoryMax=3G`, `CPUQuota=300%`, `CPUWeight=80`, `IOWeight=60` |
+| Mail drain | `fluctara-mail-deliver.timer` (every minute) |
+| TLS proxy site | the frontend repository's `operations/caddy/fluctara.caddy`, installed by the host operator |
+| Release record | `/opt/fluctara/app/DEPLOYED_SHA` |
 
-Add these records at your registrar:
-
-```
-app.fluctara.com    A    <server-ip>
-api.fluctara.com    A    <server-ip>
-```
-
-`app.fluctara.com` serves the app and proxies `/api/` and `/ws/` to the same
-backend process (`fluctara-app/operations/nginx/app.fluctara.com.conf`), so the
-app, its API and the customer-facing purchase routes share one origin. The
-`api.fluctara.com` host stays while providers still call the URLs registered on
+`app.fluctara.com` serves the static app and proxies `/api/` and `/ws/` to the
+backend, so the app, its API and the customer-facing purchase routes share one
+origin. `api.fluctara.com` stays while providers still call the URLs registered on
 it; customer-facing defaults (access links, download tickets, the checkout
 confirmation) follow `FLUCTARA_APP_BASE_URL` and therefore the app host.
 
-## Step 3: Run Setup Script
+The host keeps no Git checkout and no repository credentials. Every release is the
+exact tree of one published commit, pushed from the canonical local checkout.
+
+## Releasing a backend commit
+
+First publish the commit: `origin/main` must point to it and its hosted CI run must
+be green. Record the run ID and conclusion in the release record; the scripts check
+the published tip, not CI. Do not release while release scope, backups, migration
+rehearsal or operator authority are unresolved. From the canonical checkout:
 
 ```bash
-ssh root@<server-ip>
-curl -sSL https://raw.githubusercontent.com/anulum/fluctara/main/deploy/setup.sh | bash
+FLUCTARA_RELEASE_SHA=<full 40-character commit ID> deploy/release.sh
 ```
 
-Or manually copy `deploy/setup.sh` and run it.
+`deploy/release.sh`:
 
-## Step 4: Verify Secrets and Configure Token Signing
+1. refuses an ID that is not a commit here or not the tip of `origin/main`;
+2. streams `git archive` of that commit to `/opt/fluctara/releases/<sha>` on the
+   host and proves the staged tree byte for byte against a SHA-256 manifest made
+   locally from the same Git object;
+3. streams that commit's own `deploy/update.sh` to the host and runs it, so an
+   edited working copy can never reach production.
 
-``setup.sh`` generates distinct 32-byte random auth and privacy-HMAC secrets
-directly into the root-owned environment file. Verify the file mode and add the
-protected Ed25519 signing seed and key ID described in the configuration guide;
-never reuse either generated HMAC secret as the Ed25519 seed. Delivery-receipt
-integrity uses a domain-separated key derived from the privacy HMAC key.
+`deploy/update.sh` then, as root on the host:
 
-```bash
-ssh root@<server-ip>
-stat -c '%U:%G %a %n' /etc/fluctara/fluctara.env
-# Expected: root:fluctara 640 /etc/fluctara/fluctara.env
-# Add FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY and FLUCTARA_TOKEN_SIGNING_KID.
-systemctl restart fluctara
-```
+1. re-checks the staged tree against its manifest and classifies the release by
+   content (`rsync --checksum --dry-run`);
+2. backs up all eight databases with `fluctara ops sqlite-backup` under
+   `/var/backups/fluctara/predeploy/`;
+3. syncs the tree into `/opt/fluctara/app` as the service user; the runtime-only
+   paths `.venv/`, `fluctara-rs/target/`, `DEPLOYED_SHA`, `__pycache__/` and
+   `*.egg-info/` are never touched;
+4. refreshes the editable install (`pip install -e ".[all]"`);
+5. rebuilds the Rust extension only when something under `fluctara-rs/` changed
+   (two cargo jobs at `nice 15`, because the host is shared);
+6. rehearses Alembic against restored staging copies and runs the live migration
+   only when `src/fluctara/db/migrations/` changed;
+7. dry-imports the app before touching the service, records `DEPLOYED_SHA`,
+   restarts, polls `/health` through the cold start and removes the staged tree.
 
-## Step 5: TLS Certificate
-
-```bash
-ssh root@<server-ip>
-certbot --nginx -d api.fluctara.com
-```
-
-## Step 6: Deploy Frontend
-
-Locally:
-```bash
-cd fluctara.com
-npm run build
-# FTP upload build/ contents to shared hosting → fluctara.com
-```
-
-## Updating
-
-First bind the selected backend SHA to a successful hosted CI run and confirm
-that the private remote `main` points to that same SHA. Record the run ID and
-conclusion in the release receipt. The updater checks source identity, not CI.
-Do not invoke it while release scope, backups, migration rehearsal or operator
-authority are unresolved.
-
-For the **first** release containing the exact-source guard, the on-server
-checkout still has the old updater, which pulls an unselected tip. Do not run
-that copy. From the canonical local backend repository, stream the updater
-stored in the selected committed object over the authorised SSH connection:
-
-```bash
-set -euo pipefail
-release_sha='REPLACE_WITH_FULL_40_CHARACTER_GREEN_CI_SHA'
-deploy_host='root@REPLACE_WITH_APPROVED_SERVER'
-[[ "${release_sha}" =~ ^[0-9a-f]{40}$ ]]
-git cat-file -e "${release_sha}^{commit}"
-remote_sha="$(git ls-remote --exit-code origin refs/heads/main | awk '{print $1}')"
-[[ "${remote_sha}" == "${release_sha}" ]]
-git show "${release_sha}:deploy/update.sh" |
-  ssh -T "${deploy_host}" "FLUCTARA_RELEASE_SHA=${release_sha} bash -s"
-```
-
-This reads source only from the selected Git object; untracked workstation
-files cannot alter the transmitted script. The script checks the production
-checkout and fetched remote tip before creating backups, then advances only to
-that SHA. A changed remote tip or dirty production checkout aborts rather than
-selecting another commit. Preserve the full command result and actual deployed
-SHA in the private release receipt. This command is an operator procedure,
-not permission to connect or deploy now.
-
-Once the guarded updater is present in the production checkout, later releases
-may use that checked-in copy:
-
-```bash
-ssh root@REPLACE_WITH_APPROVED_SERVER
-FLUCTARA_RELEASE_SHA='REPLACE_WITH_FULL_40_CHARACTER_GREEN_CI_SHA' bash /opt/fluctara/deploy/update.sh
-```
-
-The script is layout-robust: `FLUCTARA_APP_DIR` (default `/opt/fluctara/app`)
-holds the venv and runtime databases, while the git checkout is derived from it
-at runtime — it may be the same directory (as `setup.sh` provisions) or an
-ancestor (the current prod box keeps the checkout at `/opt/fluctara` with the
-venv in `/opt/fluctara/app`). Run the copy inside the git checkout; a stale
-copy under a non-checkout directory will not receive fixes. Set the full
-40-character lowercase commit SHA whose exact hosted CI run is green; the
-script does not verify CI itself. It requires a clean `main` checkout, fetches
-`origin/main`, refuses a different tip or non-fast-forward, and deploys only
-the selected object. Ignore runtime-only files in the local checkout's
-`.git/info/exclude` if needed; do not hide unreviewed source changes.
-
-The update creates a pre-deploy SQLite backup under
-`/var/backups/fluctara/predeploy/`, fast-forwards to the selected SHA and reinstalls
-the app into the venv, rebuilds the Rust extension only when `fluctara-rs/`
-changed, rehearses Alembic migration against restored staging copies under
-`/var/backups/fluctara/staging/` and runs the live migration only when the
-migration tree changed (`FLUCTARA_FORCE_RUST=1` / `FLUCTARA_FORCE_MIGRATE=1`
-override the skips), dry-imports the app **before** touching the service, then
-restarts and polls `/health` through the ~40 s cold start.
+`FLUCTARA_FORCE_RUST=1` and `FLUCTARA_FORCE_MIGRATE=1` override the two skips.
+A failed dry-run stops before the restart and leaves `DEPLOYED_SHA` unchanged; an
+unhealthy service fails the run and keeps the staged tree for inspection. The
+defaults (`FLUCTARA_DEPLOY_HOST`, `FLUCTARA_SSH_KEY`, the paths) are overridable.
 
 The protected database set includes `app.db` (the SQLAlchemy ORM and commerce
 tables), `delivery.db` (the append-only DeliveryReceipt authority),
 `evidence-graph.db` (the pseudonymous immutable intervention evidence history),
 and `claim-lifecycle.db` (the append-only accountable claim-review authority).
 Restore rehearsals keep all four aligned with the auth, billing, mail and rights
-databases.
+databases. The update fails closed when any of the eight paths is missing from
+`/etc/fluctara/fluctara.env` and materializes the lazy authorities before the
+backup.
 
-Before the first update that contains these authorities, existing installations
-must add `FLUCTARA_DELIVERY_DB_PATH=/var/lib/fluctara/delivery.db` and
-`FLUCTARA_EVIDENCE_GRAPH_DB_PATH=/var/lib/fluctara/evidence-graph.db`, plus
-`FLUCTARA_CLAIM_LIFECYCLE_DB_PATH=/var/lib/fluctara/claim-lifecycle.db` (or
-their equivalent protected data paths), to `/etc/fluctara/fluctara.env`. The
-update fails closed when any is absent and materializes empty SQLite authority
-files before the first eight-database backup.
+Take a host snapshot before a release that touches data
+(`systemctl start anulum-backup-dump.service`, owned by the host operator).
+
+## First provisioning
+
+On a host without FLUCTARA, stage the tree and run the setup from it:
+
+```bash
+FLUCTARA_STAGE_ONLY=1 FLUCTARA_RELEASE_SHA=<sha> deploy/release.sh
+ssh root@<host> "FLUCTARA_RELEASE_SHA=<sha> FLUCTARA_STAGED_TREE=/opt/fluctara/releases/<sha> \
+  bash /opt/fluctara/releases/<sha>/deploy/setup.sh"
+```
+
+`deploy/setup.sh` refuses a host that already records `DEPLOYED_SHA`, then installs
+the Python and build packages, the `fluctara` user, a Rust toolchain in that user's
+home, the application tree, the venv with the native extension, the data, backup,
+log and configuration directories, the environment file (if absent), the database
+schema, and the two systemd units with the limits above. It does not touch the TLS
+proxy, the firewall or DNS: the host operator installs the FLUCTARA Caddy site and
+points `app.fluctara.com` and `api.fluctara.com` at the host.
+
+The generated environment file (`root:fluctara`, mode 640) holds distinct 32-byte
+auth and privacy-HMAC secrets, the eight database paths and safe mail defaults. Add
+the protected Ed25519 signing seed and key ID described in the configuration guide;
+never reuse either generated HMAC secret as the Ed25519 seed. Delivery-receipt
+integrity uses a domain-separated key derived from the privacy HMAC key. Values
+from the vault never enter the repository; the template only names them:
+
+- `FLUCTARA_BILLING_GRANTED_ACCESS` — per-address permanent access as JSON
+  (`{"<address>": {"tier": "ENTERPRISE", "reason": "<reason>"}}`), from the vault
+  section "FLUCTARA Granted Access". It is read when the billing engine starts;
+  a grant resolves once the account with that address is verified.
+- `FLUCTARA_OPERATOR_USERS` — comma-separated account IDs with the operator role,
+  set after those accounts exist and are verified.
+
+```bash
+stat -c '%U:%G %a %n' /etc/fluctara/fluctara.env
+# Expected: root:fluctara 640 /etc/fluctara/fluctara.env
+systemctl restart fluctara
+curl -fsS http://127.0.0.1:8000/health
+```
 
 ## Mail Outbox Delivery
 
@@ -221,7 +192,9 @@ but performs **no** live send and refuses to run until the evidence files exist.
 
 | Concern | Path |
 | --- | --- |
-| Code | `/opt/fluctara/app` |
+| Code (exact release tree, no Git checkout) | `/opt/fluctara/app` |
+| Release record | `/opt/fluctara/app/DEPLOYED_SHA` |
+| Staged releases (removed after a healthy release) | `/opt/fluctara/releases` |
 | Persistent data | `/var/lib/fluctara` |
 | Backups | `/var/backups/fluctara` |
 | Logs | `/var/log/fluctara` |

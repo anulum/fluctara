@@ -1,0 +1,290 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Production setup script tests
+"""Hermetic tests for ``deploy/setup.sh`` (first provisioning on the shared host).
+
+The real script runs against disposable directories with stubbed system
+commands (package manager, user management, ``runuser``, ``install``,
+``chown``, ``systemctl``, the rustup download and ``python3.12``), so the
+provisioning order, the written environment file and systemd units, the
+literal environment loading and the refusals are exercised without root.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SETUP_SH = REPO_ROOT / "deploy" / "setup.sh"
+SHA = "e" * 40
+
+
+def _write_stub(path: Path, body: str) -> None:
+    path.write_text("#!/usr/bin/env bash\n" + body)
+    path.chmod(0o755)
+
+
+def _manifest_of(root: Path) -> str:
+    result = subprocess.run(
+        ["bash", "-c", "find . -type f -print0 | sort -z | xargs -0 -r sha256sum"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout
+
+
+class SetupHarness:
+    """A staged release and empty host directories for one provisioning run."""
+
+    def __init__(self, tmp_path: Path) -> None:
+        self.tmp = tmp_path
+        self.call_log = tmp_path / "calls.log"
+        self.call_log.write_text("")
+        self.home = tmp_path / "home" / "fluctara"
+        self.home.mkdir(parents=True)
+        self.app_dir = tmp_path / "opt" / "fluctara" / "app"
+        self.data_dir = tmp_path / "var" / "lib" / "fluctara"
+        self.config_dir = tmp_path / "etc" / "fluctara"
+        self.systemd_dir = tmp_path / "etc" / "systemd" / "system"
+        self.systemd_dir.mkdir(parents=True)
+
+        self.staged = tmp_path / "releases" / SHA
+        for rel, content in {
+            "pyproject.toml": "[project]\nname = 'fluctara'\n",
+            "fluctara-rs/crates/fluctara-python/Cargo.toml": "[package]\n",
+            "README.md": "release\n",
+        }.items():
+            target = self.staged / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content)
+        (self.staged / "deploy").mkdir()
+        shutil.copyfile(
+            REPO_ROOT / "deploy" / "env_file.sh", self.staged / "deploy" / "env_file.sh"
+        )
+        self.manifest = tmp_path / "releases" / f"{SHA}.sha256"
+        self.manifest.write_text(_manifest_of(self.staged))
+
+        self.stub_bin = tmp_path / "bin"
+        self.stub_bin.mkdir()
+        self._seed_stubs()
+
+    def _seed_stubs(self) -> None:
+        log = f'echo "$(basename "$0") $*" >> "{self.call_log}"\n'
+        for name in ("apt-get", "useradd", "chown", "systemctl"):
+            _write_stub(self.stub_bin / name, log)
+        _write_stub(self.stub_bin / "id", log + 'exit "${FLUCTARA_TEST_USER_EXISTS:-1}"\n')
+        _write_stub(
+            self.stub_bin / "runuser",
+            'while [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n',
+        )
+        # install -d [-o u -g g] -m mode dir: create the directory, ownership is the host's job.
+        _write_stub(self.stub_bin / "install", log + 'mkdir -p "${@: -1}"\n')
+        # The rustup download: a script that installs a cargo binary into $HOME.
+        _write_stub(
+            self.stub_bin / "curl",
+            log
+            + "cat <<'RUSTUP'\n"
+            + 'mkdir -p "$HOME/.cargo/bin"\n'
+            + "printf '#!/bin/sh\\n' > \"$HOME/.cargo/bin/cargo\"\n"
+            + 'chmod +x "$HOME/.cargo/bin/cargo"\n'
+            + "RUSTUP\n",
+        )
+        venv_logger = (
+            'echo "$(basename "$0") $* HOME=$HOME JOBS=${CARGO_BUILD_JOBS:-unset} '
+            'DB=${FLUCTARA_DB_PATH:-unset} SECRET=${FLUCTARA_TEST_SECRET:-unset}"'
+            f' >> "{self.call_log}"\n'
+        )
+        _write_stub(
+            self.stub_bin / "python3.12",
+            log
+            + '[[ "$1" == -m && "$2" == venv ]] || exit 2\n'
+            + 'mkdir -p "$3/bin"\n'
+            + 'printf \'export PATH="%s/bin:$PATH"\\n\' "$3" > "$3/bin/activate"\n'
+            + "for tool in pip python maturin alembic uvicorn fluctara; do\n"
+            + "  cat > \"$3/bin/$tool\" <<'TOOL'\n#!/usr/bin/env bash\n"
+            + venv_logger
+            + "TOOL\n"
+            + '  chmod +x "$3/bin/$tool"\n'
+            + "done\n",
+        )
+
+    def run(self, extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+        """Run the real setup.sh with the harness directories."""
+        env = os.environ.copy()
+        env["PATH"] = f"{self.stub_bin}:{env['PATH']}"
+        env.update(
+            {
+                "FLUCTARA_RELEASE_SHA": SHA,
+                "FLUCTARA_STAGED_TREE": str(self.staged),
+                "FLUCTARA_APP_HOME": str(self.home),
+                "FLUCTARA_APP_DIR": str(self.app_dir),
+                "FLUCTARA_DATA_DIR": str(self.data_dir),
+                "FLUCTARA_BACKUP_DIR": str(self.tmp / "var" / "backups" / "fluctara"),
+                "FLUCTARA_LOG_DIR": str(self.tmp / "var" / "log" / "fluctara"),
+                "FLUCTARA_CONFIG_DIR": str(self.config_dir),
+                "FLUCTARA_SYSTEMD_DIR": str(self.systemd_dir),
+            }
+        )
+        env.update(extra_env or {})
+        return subprocess.run(
+            ["bash", str(SETUP_SH)], env=env, capture_output=True, text=True, timeout=60
+        )
+
+    @property
+    def calls(self) -> str:
+        """Every stubbed command the run invoked, one per line."""
+        return self.call_log.read_text()
+
+    @property
+    def env_file(self) -> Path:
+        """The environment file setup writes or keeps."""
+        return self.config_dir / "fluctara.env"
+
+
+def test_fresh_host_is_provisioned_in_order(tmp_path: Path) -> None:
+    """A fresh host gets user, toolchain, tree, venv, extension, data, env, units, service."""
+    harness = SetupHarness(tmp_path)
+
+    result = harness.run()
+
+    assert result.returncode == 0, result.stderr
+    calls = harness.calls
+    assert "apt-get install -y" in calls and " rsync" in calls
+    assert "useradd -r -m -d" in calls
+    assert (harness.home / ".cargo" / "bin" / "cargo").exists()
+    assert (harness.app_dir / "README.md").read_text() == "release\n"
+    assert (harness.app_dir / "DEPLOYED_SHA").read_text() == SHA + "\n"
+    assert (
+        f"maturin develop --release -m crates/fluctara-python/Cargo.toml HOME={harness.home} JOBS=2"
+        in calls
+    )
+    assert "alembic upgrade head" in calls
+    assert f"DB={harness.data_dir}/app.db" in calls
+    order = [
+        calls.index("apt-get install"),
+        calls.index("useradd"),
+        calls.index("python3.12 -m venv"),
+        calls.index("maturin develop"),
+        calls.index("alembic upgrade head"),
+        calls.index("systemctl enable --now fluctara.service"),
+    ]
+    assert order == sorted(order)
+    assert "systemctl enable --now fluctara-mail-deliver.timer" in calls
+    assert "Setup Complete" in result.stdout
+
+
+def test_environment_template_has_fresh_secrets_paths_and_grant_names(tmp_path: Path) -> None:
+    """The first env file is private, has two distinct secrets and names the grant variables."""
+    harness = SetupHarness(tmp_path)
+
+    result = harness.run()
+
+    assert result.returncode == 0, result.stderr
+    text = harness.env_file.read_text()
+    assert oct(harness.env_file.stat().st_mode & 0o777) == "0o640"
+    auth = re.search(r"^FLUCTARA_AUTH_SECRET=([0-9a-f]{64})$", text, re.M)
+    privacy = re.search(r"^FLUCTARA_PRIVACY_HMAC_KEY=([0-9a-f]{64})$", text, re.M)
+    assert auth and privacy and auth.group(1) != privacy.group(1)
+    assert f"FLUCTARA_BILLING_DB_PATH={harness.data_dir}/billing.db" in text
+    assert "FLUCTARA_MAIL_ALLOW_REAL_SEND=false" in text
+    assert "# FLUCTARA_BILLING_GRANTED_ACCESS='{" in text
+    assert "# FLUCTARA_OPERATOR_USERS=" in text
+    assert f"chown root:fluctara {harness.env_file}" in harness.calls
+
+
+def test_api_unit_carries_proxy_headers_isolation_and_limits(tmp_path: Path) -> None:
+    """The API unit trusts only the local proxy, stays read-only on code and is resource-limited."""
+    harness = SetupHarness(tmp_path)
+
+    result = harness.run()
+
+    assert result.returncode == 0, result.stderr
+    unit = (harness.systemd_dir / "fluctara.service").read_text()
+    assert "--proxy-headers --forwarded-allow-ips=127.0.0.1" in unit
+    assert f"ReadOnlyPaths={harness.app_dir}" in unit
+    assert f"ReadWritePaths={harness.data_dir} " in unit
+    for limit in (
+        "MemoryHigh=2600M",
+        "MemoryMax=3G",
+        "CPUQuota=300%",
+        "CPUWeight=80",
+        "IOWeight=60",
+    ):
+        assert limit in unit
+    timer = (harness.systemd_dir / "fluctara-mail-deliver.timer").read_text()
+    assert "OnUnitActiveSec=1min" in timer
+    drain = (harness.systemd_dir / "fluctara-mail-deliver.service").read_text()
+    assert "fluctara ops mail-deliver --limit 100" in drain
+
+
+def test_existing_env_file_and_user_and_toolchain_are_kept(tmp_path: Path) -> None:
+    """A prepared env file is read literally and kept; an existing user and toolchain stay."""
+    harness = SetupHarness(tmp_path)
+    harness.config_dir.mkdir(parents=True)
+    prepared = (
+        f"FLUCTARA_DB_PATH={harness.data_dir}/app.db\n"
+        f"FLUCTARA_DELIVERY_DB_PATH={harness.data_dir}/delivery.db\n"
+        f"FLUCTARA_EVIDENCE_GRAPH_DB_PATH={harness.data_dir}/evidence-graph.db\n"
+        f"FLUCTARA_CLAIM_LIFECYCLE_DB_PATH={harness.data_dir}/claim-lifecycle.db\n"
+        "FLUCTARA_TEST_SECRET=p?@ss~word*$!\n"
+    )
+    harness.env_file.write_text(prepared)
+    (harness.home / ".cargo" / "bin").mkdir(parents=True)
+    _write_stub(harness.home / ".cargo" / "bin" / "cargo", "exit 0\n")
+
+    result = harness.run({"FLUCTARA_TEST_USER_EXISTS": "0"})
+
+    assert result.returncode == 0, result.stderr
+    assert harness.env_file.read_text() == prepared
+    assert "SECRET=p?@ss~word*$!" in harness.calls
+    assert "useradd" not in harness.calls
+    assert "sh.rustup.rs" not in harness.calls
+
+
+def test_provisioned_host_refuses_before_any_change(tmp_path: Path) -> None:
+    """A host that already records a release is updated with release.sh, not set up again."""
+    harness = SetupHarness(tmp_path)
+    harness.app_dir.mkdir(parents=True)
+    (harness.app_dir / "DEPLOYED_SHA").write_text("f" * 40 + "\n")
+
+    result = harness.run()
+
+    assert result.returncode != 0
+    assert "already provisioned" in result.stderr
+    assert harness.calls == ""
+
+
+def test_tampered_staged_tree_refuses_before_any_change(tmp_path: Path) -> None:
+    """A staged tree that no longer matches its manifest is never installed."""
+    harness = SetupHarness(tmp_path)
+    (harness.staged / "README.md").write_text("altered\n")
+
+    result = harness.run()
+
+    assert result.returncode != 0
+    assert "differs from its manifest" in result.stderr
+    assert harness.calls == ""
+
+
+def test_staged_tree_must_match_the_release(tmp_path: Path) -> None:
+    """The release ID must be well formed and name the staged directory."""
+    harness = SetupHarness(tmp_path)
+
+    malformed = harness.run({"FLUCTARA_RELEASE_SHA": "e" * 12})
+    other = harness.run({"FLUCTARA_RELEASE_SHA": "f" * 40})
+
+    assert malformed.returncode != 0
+    assert "FLUCTARA_RELEASE_SHA must be" in malformed.stderr
+    assert other.returncode != 0
+    assert "named after the SHA" in other.stderr
+    assert harness.calls == ""

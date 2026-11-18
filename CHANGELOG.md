@@ -14,6 +14,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-18 — Backend release tooling matches the production host)
+
+- `deploy/release.sh` (new) releases a published commit from the canonical checkout: it refuses a commit that is
+  not the tip of `origin/main`, stages the exact `git archive` tree on the host, proves it byte for byte against a
+  SHA-256 manifest made from the same Git object, and runs that commit's own `deploy/update.sh` there;
+  `FLUCTARA_STAGE_ONLY=1` stages for a first provisioning.
+- `deploy/update.sh` now applies a staged, verified tree instead of pulling into a Git checkout, which the shared
+  host does not keep: it classifies the release by content, backs up the eight databases, syncs the tree with the
+  runtime-only paths protected, rebuilds Rust or rehearses migrations only when those trees changed, dry-imports,
+  records `DEPLOYED_SHA`, restarts and checks health. Commands run as the service user with that user's `HOME`
+  (cargo and pip state), and the Rust build takes two jobs at low priority.
+- `deploy/setup.sh` provisions only FLUCTARA's part of the shared host (no web server, certificates or firewall,
+  which the host operator owns): user, Rust toolchain in the user's home, tree, venv, native extension, data
+  directories, environment file naming the permanent-access and operator variables, schema, and the API and mail
+  drain units with the host's resource limits and proxy-header trust. `deploy/env_file.sh` holds the literal
+  systemd EnvironmentFile loader both scripts share.
+- `deploy/README.md` and `docs/trust/provenance.md` describe the host and the procedure; 30 hermetic tests drive
+  the three real scripts with stubbed system commands and real `rsync`.
+
 ### Fixed (2026-11-18 — Deterministic clinical study analysis test)
 
 - The clinical study analysis test enrolled five participants by simple randomisation, so in about 37 % of runs

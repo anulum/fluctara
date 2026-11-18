@@ -9,13 +9,17 @@
 - The only automated publish pipeline is GitHub Pages (`pages.yml`): the
   static docs site + regenerated OpenAPI schema, deployed via GitHub's OIDC
   (`id-token: write`) — no long-lived deploy credentials.
-- Production deploy is a push of published `main` commits from the
-  canonical checkout: the files changed since the deployed commit are
-  streamed with `git archive` over key-only SSH into the install owned by the
-  unprivileged service user, the Rust extension is rebuilt when Rust or its
-  lock changed, `DEPLOYED_SHA` is recorded, and the service restarts behind a
-  `/health` check. Alembic runs only under the service environment. The
-  former pull script `deploy/update.sh` is not used on the current host.
+- Production deploy is a push of a published `main` commit from the
+  canonical checkout with `deploy/release.sh`: the commit must be the tip of
+  `origin/main`; its exact tree is streamed with `git archive` over key-only
+  SSH into a staging directory and proved byte for byte against a SHA-256
+  manifest made locally from the same Git object; then that commit's own
+  `deploy/update.sh` backs up all eight databases, syncs the tree into the
+  install owned by the unprivileged service user (runtime-only paths kept),
+  rebuilds the Rust extension when Rust sources changed, rehearses and runs
+  Alembic only when migrations changed, dry-imports the app, records
+  `DEPLOYED_SHA`, and restarts the service behind a `/health` check. The host
+  keeps no Git checkout and no repository credentials.
 
 ## Supply-chain integrity already in force
 

@@ -6,164 +6,240 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Production setup script
-# Fluctara Production Setup — Hetzner CX22 (Ubuntu 24.04)
-# Run as root: bash setup.sh
+# Fluctara Production Setup — FLUCTARA's part of the shared production host (Ubuntu 24.04).
+# The host baseline (TLS proxy, firewall, SSH, host backups) belongs to the host operator; this script
+# installs only FLUCTARA: its user, Rust toolchain, application tree, venv, native extension, data
+# directories, environment template and systemd units. First provisioning only; later releases go
+# through deploy/release.sh. Stage the tree first (FLUCTARA_STAGE_ONLY=1 deploy/release.sh), then on the
+# host, as root:
+#   FLUCTARA_RELEASE_SHA=<sha> FLUCTARA_STAGED_TREE=/opt/fluctara/releases/<sha> \
+#     bash /opt/fluctara/releases/<sha>/deploy/setup.sh
 set -euo pipefail
 
-echo "=== Fluctara Production Setup ==="
-# shellcheck disable=SC2016  # $PATH must expand in the target shell, not here
-RUST_PATH='export PATH="/home/fluctara/.cargo/bin:/root/.cargo/bin:$PATH";'
-APP_DIR="${FLUCTARA_APP_DIR:-/opt/fluctara/app}"
-DATA_DIR="${FLUCTARA_DATA_DIR:-/var/lib/fluctara}"
-BACKUP_DIR="${FLUCTARA_BACKUP_DIR:-/var/backups/fluctara}"
-LOG_DIR="${FLUCTARA_LOG_DIR:-/var/log/fluctara}"
-CONFIG_DIR="${FLUCTARA_CONFIG_DIR:-/etc/fluctara}"
-ENV_FILE="${CONFIG_DIR}/fluctara.env"
+RUNTIME_EXCLUDES=(
+  --exclude=/.venv/
+  --exclude=/fluctara-rs/target/
+  --exclude=/DEPLOYED_SHA
+  --exclude=__pycache__/
+  --exclude=*.egg-info/
+)
 
-# 1. System packages
-apt-get update
-apt-get install -y \
+main() {
+  echo "=== Fluctara Production Setup ==="
+
+  local release_sha="${FLUCTARA_RELEASE_SHA:-}"
+  if [[ ! "${release_sha}" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "ABORT: FLUCTARA_RELEASE_SHA must be a full lowercase 40-character commit SHA." >&2
+    return 1
+  fi
+  local staged="${FLUCTARA_STAGED_TREE:-}"
+  staged="${staged%/}"
+  if [[ -z "${staged}" || ! -d "${staged}" || "$(basename "${staged}")" != "${release_sha}" ]]; then
+    echo "ABORT: FLUCTARA_STAGED_TREE must be the staged release directory named after the SHA." >&2
+    return 1
+  fi
+  if [[ ! -f "${staged}.sha256" ]] \
+      || ! (cd "${staged}" && find . -type f -print0 | sort -z | xargs -0 -r sha256sum) \
+        | cmp -s - "${staged}.sha256"; then
+    echo "ABORT: the staged release tree differs from its manifest." >&2
+    return 1
+  fi
+
+  APP_USER="${FLUCTARA_APP_USER:-fluctara}"
+  APP_HOME="${FLUCTARA_APP_HOME:-/home/${APP_USER}}"
+  local app_home="${APP_HOME}"
+  local app_dir="${FLUCTARA_APP_DIR:-/opt/fluctara/app}"
+  local data_dir="${FLUCTARA_DATA_DIR:-/var/lib/fluctara}"
+  local backup_dir="${FLUCTARA_BACKUP_DIR:-/var/backups/fluctara}"
+  local log_dir="${FLUCTARA_LOG_DIR:-/var/log/fluctara}"
+  local config_dir="${FLUCTARA_CONFIG_DIR:-/etc/fluctara}"
+  local systemd_dir="${FLUCTARA_SYSTEMD_DIR:-/etc/systemd/system}"
+  local env_file="${config_dir}/fluctara.env"
+  local build_jobs="${FLUCTARA_CARGO_BUILD_JOBS:-2}"
+  local rust_path="export PATH=\"${app_home}/.cargo/bin:\$PATH\";"
+
+  if [[ -e "${app_dir}/DEPLOYED_SHA" ]]; then
+    echo "ABORT: ${app_dir} is already provisioned; release with deploy/release.sh instead." >&2
+    return 1
+  fi
+
+  echo "==> System packages"
+  apt-get update
+  apt-get install -y \
     python3.12 python3.12-venv python3.12-dev \
-    nginx certbot python3-certbot-nginx \
-    git build-essential pkg-config libssl-dev \
-    curl
+    build-essential pkg-config libssl-dev \
+    curl rsync
 
-# 2. Install Rust
-if ! command -v rustup &>/dev/null; then
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
-    # shellcheck disable=SC1091  # created by rustup at runtime
-    source "$HOME/.cargo/env"
-fi
+  echo "==> Service user ${APP_USER}"
+  if ! id -u "${APP_USER}" &>/dev/null; then
+    useradd -r -m -d "${app_home}" -s /bin/bash "${APP_USER}"
+  fi
 
-# 3. Create fluctara user
-if ! id -u fluctara &>/dev/null; then
-    useradd -r -m -s /bin/bash fluctara
-fi
+  echo "==> Rust toolchain for ${APP_USER}"
+  if [[ ! -x "${app_home}/.cargo/bin/cargo" ]]; then
+    run_as_app sh -c "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal"
+  fi
 
-# 4. Clone repo
-mkdir -p "$(dirname "${APP_DIR}")"
-if [ ! -d "${APP_DIR}" ]; then
-    git clone https://github.com/anulum/fluctara.git "${APP_DIR}"
-    chown -R fluctara:fluctara "${APP_DIR}"
-fi
+  echo "==> Application tree ${release_sha:0:12}"
+  install -d -o "${APP_USER}" -g "${APP_USER}" -m 0755 "${app_dir}"
+  run_as_app rsync -a --delete "${RUNTIME_EXCLUDES[@]}" "${staged}/" "${app_dir}/"
 
-cd "${APP_DIR}"
+  echo "==> Python environment and native extension"
+  run_as_app python3.12 -m venv "${app_dir}/.venv"
+  run_as_app "${app_dir}/.venv/bin/pip" install --upgrade pip
+  run_as_app bash -c "cd '${app_dir}' && '${app_dir}/.venv/bin/pip' install -e '.[all]' maturin"
+  run_as_app bash -c "${rust_path} cd '${app_dir}/fluctara-rs' \
+    && source '${app_dir}/.venv/bin/activate' \
+    && CARGO_BUILD_JOBS='${build_jobs}' nice -n 15 maturin develop --release -m crates/fluctara-python/Cargo.toml"
 
-# 5. Python venv + deps
-sudo -u fluctara python3.12 -m venv .venv
-sudo -u fluctara .venv/bin/pip install --upgrade pip
-sudo -u fluctara .venv/bin/pip install -e ".[all]"
-sudo -u fluctara .venv/bin/pip install maturin
+  echo "==> Data, backup, log and configuration directories"
+  mkdir -p "${data_dir}" "${backup_dir}" "${log_dir}" "${config_dir}"
+  chown "${APP_USER}:${APP_USER}" "${data_dir}" "${backup_dir}" "${log_dir}"
+  chmod 700 "${data_dir}" "${backup_dir}" "${config_dir}"
+  chmod 750 "${log_dir}"
 
-# 6. Build Rust extension
-cd fluctara-rs
-sudo -u fluctara bash -c "${RUST_PATH} source '${APP_DIR}/.venv/bin/activate' && maturin develop --release -m crates/fluctara-python/Cargo.toml"
-cd "${APP_DIR}"
+  if [[ ! -f "${env_file}" ]]; then
+    echo "==> Environment file ${env_file}"
+    write_env_template "${env_file}" "${data_dir}" "${backup_dir}"
+    chown "root:${APP_USER}" "${env_file}"
+    chmod 640 "${env_file}"
+  fi
 
-# 7. Persistent directories outside the code path
-mkdir -p "${DATA_DIR}" "${BACKUP_DIR}" "${LOG_DIR}" "${CONFIG_DIR}"
-chown fluctara:fluctara "${DATA_DIR}" "${BACKUP_DIR}" "${LOG_DIR}"
-chmod 700 "${DATA_DIR}" "${BACKUP_DIR}" "${CONFIG_DIR}"
-chmod 750 "${LOG_DIR}"
+  # The loader comes from the release tree verified above.
+  # shellcheck source=deploy/env_file.sh
+  source "${staged}/deploy/env_file.sh"
+  load_systemd_env_file "${env_file}"
 
-# 8. Environment file
-if [ ! -f "${ENV_FILE}" ]; then
-    GENERATED_AUTH_SECRET="$(openssl rand -hex 32)"
-    GENERATED_PRIVACY_HMAC_KEY="$(openssl rand -hex 32)"
-    cat > "${ENV_FILE}" <<ENVEOF
-FLUCTARA_AUTH_SECRET=${GENERATED_AUTH_SECRET}
-FLUCTARA_PRIVACY_HMAC_KEY=${GENERATED_PRIVACY_HMAC_KEY}
+  echo "==> Databases"
+  # Evidence and claim authorities are lazy; materialize them so the first backup has the full set.
+  run_as_app "${app_dir}/.venv/bin/python" -c \
+    'import sqlite3, sys; [sqlite3.connect(path).close() for path in sys.argv[1:]]' \
+    "${FLUCTARA_DELIVERY_DB_PATH:?}" "${FLUCTARA_EVIDENCE_GRAPH_DB_PATH:?}" \
+    "${FLUCTARA_CLAIM_LIFECYCLE_DB_PATH:?}"
+  run_as_app bash -c "cd '${app_dir}' && '${app_dir}/.venv/bin/alembic' upgrade head"
+
+  echo "==> systemd units"
+  write_units "${systemd_dir}" "${app_dir}" "${env_file}" "${data_dir}" "${log_dir}" "${backup_dir}"
+  printf '%s\n' "${release_sha}" | run_as_app tee "${app_dir}/DEPLOYED_SHA" >/dev/null
+  systemctl daemon-reload
+  systemctl enable --now fluctara.service
+  systemctl enable --now fluctara-mail-deliver.timer
+
+  echo ""
+  echo "=== Setup Complete: ${release_sha} ==="
+  echo "Next steps (deploy/README.md):"
+  echo "  1. Add the protected Ed25519 token key and the vault values to ${env_file}, then restart fluctara."
+  echo "  2. Host operator: install the FLUCTARA site from the frontend repository"
+  echo "     (operations/caddy/fluctara.caddy) and point app.fluctara.com and api.fluctara.com here."
+  echo "  3. Check: curl -fsS http://127.0.0.1:8000/health"
+}
+
+# Write the first environment file: generated secrets, data paths and safe mail defaults.
+#
+# Arguments:
+#   $1  environment file path
+#   $2  data directory
+#   $3  backup directory
+write_env_template() {
+  local auth_secret privacy_key
+  auth_secret="$(openssl rand -hex 32)"
+  privacy_key="$(openssl rand -hex 32)"
+  cat > "$1" <<ENVEOF
+FLUCTARA_AUTH_SECRET=${auth_secret}
+FLUCTARA_PRIVACY_HMAC_KEY=${privacy_key}
 # Ed25519 rollout: add FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY and
 # FLUCTARA_TOKEN_SIGNING_KID after generating a protected key seed. Keep this
 # true until every legacy token has exceeded its maximum lifetime.
 FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC=true
 FLUCTARA_PRODUCTION=true
-FLUCTARA_DB_PATH=${DATA_DIR}/app.db
-FLUCTARA_DB_URL=sqlite:///${DATA_DIR}/app.db
-FLUCTARA_AUTH_DB_PATH=${DATA_DIR}/auth.db
-FLUCTARA_BILLING_DB_PATH=${DATA_DIR}/billing.db
-FLUCTARA_MAIL_DB_PATH=${DATA_DIR}/mail.db
-FLUCTARA_RIGHTS_DB_PATH=${DATA_DIR}/rights.db
-FLUCTARA_DELIVERY_DB_PATH=${DATA_DIR}/delivery.db
-FLUCTARA_EVIDENCE_GRAPH_DB_PATH=${DATA_DIR}/evidence-graph.db
-FLUCTARA_CLAIM_LIFECYCLE_DB_PATH=${DATA_DIR}/claim-lifecycle.db
+FLUCTARA_DB_PATH=$2/app.db
+FLUCTARA_DB_URL=sqlite:///$2/app.db
+FLUCTARA_AUTH_DB_PATH=$2/auth.db
+FLUCTARA_BILLING_DB_PATH=$2/billing.db
+FLUCTARA_MAIL_DB_PATH=$2/mail.db
+FLUCTARA_RIGHTS_DB_PATH=$2/rights.db
+FLUCTARA_DELIVERY_DB_PATH=$2/delivery.db
+FLUCTARA_EVIDENCE_GRAPH_DB_PATH=$2/evidence-graph.db
+FLUCTARA_CLAIM_LIFECYCLE_DB_PATH=$2/claim-lifecycle.db
 FLUCTARA_MAIL_TRANSPORT=sink
 FLUCTARA_MAIL_ALLOW_REAL_SEND=false
 FLUCTARA_IMAP_ALLOW_REAL_POLL=false
-FLUCTARA_MAIL_READINESS_REPORT_PATH=${BACKUP_DIR}/evidence/mail-readiness.json
+FLUCTARA_MAIL_READINESS_REPORT_PATH=$3/evidence/mail-readiness.json
 FLUCTARA_LOG_LEVEL=INFO
 FLUCTARA_HOST=127.0.0.1
 FLUCTARA_PORT=8000
+# Permanent access, values from the vault section "FLUCTARA Granted Access" (never in the repository):
+# FLUCTARA_BILLING_GRANTED_ACCESS='{"<address>": {"tier": "ENTERPRISE", "reason": "<reason>"}}'
+# Operator role, by account id, once those accounts exist and are verified:
+# FLUCTARA_OPERATOR_USERS=<account id>[,<account id>...]
 ENVEOF
-    chown root:fluctara "${ENV_FILE}"
-    chmod 640 "${ENV_FILE}"
-    unset GENERATED_AUTH_SECRET GENERATED_PRIVACY_HMAC_KEY
-    echo "Generated distinct auth and privacy HMAC secrets in ${ENV_FILE}."
-    echo "!!! IMPORTANT: add the protected Ed25519 token key before closing the legacy-token window !!!"
-fi
+}
 
-# 8b. Materialize lazy evidence authorities so the first backup includes them
-sudo -u fluctara python3.12 -c \
-    "import sqlite3; [sqlite3.connect(path).close() for path in ('${DATA_DIR}/delivery.db', '${DATA_DIR}/evidence-graph.db', '${DATA_DIR}/claim-lifecycle.db')]"
-
-# 9. Database migrations
-sudo -u fluctara bash -c "source '${APP_DIR}/.venv/bin/activate' && cd '${APP_DIR}' && set -a && source '${ENV_FILE}' && set +a && alembic upgrade head"
-
-# 10. Systemd service
-cat > /etc/systemd/system/fluctara.service <<SVCEOF
+# Write the API service and the mail outbox drain (service + one-minute timer).
+#
+# The API unit is read-only on the code path, writes only data, log and backup
+# paths, and carries the resource limits the shared host gives FLUCTARA.
+#
+# Arguments:
+#   $1  systemd unit directory
+#   $2  application directory
+#   $3  environment file
+#   $4  data directory
+#   $5  log directory
+#   $6  backup directory
+write_units() {
+  cat > "$1/fluctara.service" <<SVCEOF
 [Unit]
-Description=Fluctara Engine
-After=network.target
+Description=Fluctara Engine (API + WebSocket)
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=exec
-User=fluctara
-Group=fluctara
-WorkingDirectory=${APP_DIR}
-EnvironmentFile=${ENV_FILE}
-ExecStart=${APP_DIR}/.venv/bin/uvicorn fluctara.server:create_app --factory --host 127.0.0.1 --port 8000
+User=${APP_USER}
+Group=${APP_USER}
+WorkingDirectory=$2
+EnvironmentFile=$3
+ExecStart=$2/.venv/bin/uvicorn fluctara.server:create_app --factory --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1
 Restart=always
 RestartSec=5
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadOnlyPaths=${APP_DIR}
-ReadWritePaths=${DATA_DIR} ${LOG_DIR} ${BACKUP_DIR}
+ReadOnlyPaths=$2
+ReadWritePaths=$4 $5 $6
+MemoryHigh=2600M
+MemoryMax=3G
+CPUQuota=300%
+CPUWeight=80
+IOWeight=60
 
 [Install]
 WantedBy=multi-user.target
 SVCEOF
 
-systemctl daemon-reload
-systemctl enable fluctara
-systemctl start fluctara
-
-# 10b. Mail outbox drain (oneshot service + minute timer)
-# The API server only enqueues durable outbox rows; this drains them through the
-# gated transport. It stays sink-safe until the real-send gate is enabled, so it
-# can run in production before live mail is switched on.
-cat > /etc/systemd/system/fluctara-mail-deliver.service <<MAILSVCEOF
+  cat > "$1/fluctara-mail-deliver.service" <<MAILSVCEOF
 [Unit]
 Description=Fluctara mail outbox drain
 After=network.target fluctara.service
 
 [Service]
 Type=oneshot
-User=fluctara
-Group=fluctara
-WorkingDirectory=${APP_DIR}
-EnvironmentFile=${ENV_FILE}
-ExecStart=${APP_DIR}/.venv/bin/fluctara ops mail-deliver --limit 100
+User=${APP_USER}
+Group=${APP_USER}
+WorkingDirectory=$2
+EnvironmentFile=$3
+ExecStart=$2/.venv/bin/fluctara ops mail-deliver --limit 100
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadOnlyPaths=${APP_DIR}
-ReadWritePaths=${DATA_DIR} ${LOG_DIR}
+ReadOnlyPaths=$2
+ReadWritePaths=$4 $5
 MAILSVCEOF
 
-cat > /etc/systemd/system/fluctara-mail-deliver.timer <<MAILTIMEREOF
+  cat > "$1/fluctara-mail-deliver.timer" <<MAILTIMEREOF
 [Unit]
 Description=Drain the Fluctara mail outbox every minute
 
@@ -176,54 +252,12 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 MAILTIMEREOF
-
-systemctl daemon-reload
-systemctl enable fluctara-mail-deliver.timer
-systemctl start fluctara-mail-deliver.timer
-
-# 11. Nginx reverse proxy
-cat > /etc/nginx/sites-available/fluctara <<'NGXEOF'
-server {
-    listen 80;
-    server_name api.fluctara.com;
-
-    location / {
-        proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-
-    location /ws/ {
-        proxy_pass http://127.0.0.1:8000;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_read_timeout 86400;
-    }
 }
-NGXEOF
 
-ln -sf /etc/nginx/sites-available/fluctara /etc/nginx/sites-enabled/
-rm -f /etc/nginx/sites-enabled/default
-nginx -t && systemctl reload nginx
+# Run a command as the app user with the app user's HOME: runuser keeps the caller's
+# HOME, and rustup, cargo and pip resolve their state from it.
+run_as_app() {
+  runuser -u "${APP_USER}" -- env HOME="${APP_HOME}" "$@"
+}
 
-# 12. Firewall
-ufw allow 22/tcp
-ufw allow 80/tcp
-ufw allow 443/tcp
-ufw --force enable
-
-echo ""
-echo "=== Setup Complete ==="
-echo ""
-echo "Next steps:"
-echo "  1. Add the protected Ed25519 token key to ${ENV_FILE}"
-echo "  2. Run: systemctl restart fluctara"
-echo "  3. Point DNS: api.fluctara.com → $(curl -s ifconfig.me)"
-echo "  4. Run: certbot --nginx -d api.fluctara.com"
-echo "  5. Test: curl https://api.fluctara.com/health"
-echo ""
+main "$@"
