@@ -426,16 +426,29 @@ def test_real_api_is_private_deterministic_restart_safe_and_owner_scoped(
 
     stale = deepcopy(command)
     stale["expected_profile_revision"] = 99
-    assert owner.post(API, json=stale).status_code == 409
+    refused_stale = owner.post(API, json=stale)
+    assert (refused_stale.status_code, refused_stale.json()) == (
+        409,
+        {"detail": "requested profile revision 99, current revision is 1"},
+    )
     stopped = deepcopy(command)
     stopped["user_stop_active"] = True
     stop_response = owner.post(API, json=stopped)
     assert stop_response.status_code == 422
-    assert stop_response.json()["detail"]["code"] == "readiness_blocked"
+    assert stop_response.json() == {
+        "detail": {
+            "code": "readiness_blocked",
+            "message": "stop, contraindication, or self-report blocks compilation",
+        }
+    }
 
     stranger = _client(app, "constraint-stranger")
     _grant(stranger, "PUR-PERSONALISE")
-    assert stranger.post(API, json=command).status_code == 404
+    foreign_profile = stranger.post(API, json=command)
+    assert (foreign_profile.status_code, foreign_profile.json()) == (
+        404,
+        {"detail": "profile not found"},
+    )
 
     reset_rights_store()
     engine_mod.init_db(f"sqlite:///{database}")
@@ -480,7 +493,11 @@ def test_registered_compile_keeps_packages_server_side_and_survives_restart(
     stranger = _client(app, "constraint-stranger")
     _grant(stranger, "PUR-PERSONALISE")
     assert stranger.get(CANDIDATE_API).json() == []
-    assert stranger.post(REGISTERED_API, json=command).status_code == 404
+    foreign_candidate = stranger.post(REGISTERED_API, json=command)
+    assert (foreign_candidate.status_code, foreign_candidate.json()) == (
+        404,
+        {"detail": "constraint candidate not found: candidate.audio"},
+    )
 
     reset_rights_store()
     engine_mod.init_db(f"sqlite:///{database}")
