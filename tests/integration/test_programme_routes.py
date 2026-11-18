@@ -267,3 +267,118 @@ def test_missing_nested_routes_and_mutation_errors_map_consistently(
     changed = dict(examples["collection_create"])
     changed["title"] = "Changed"
     assert alice.post(f"{API}/collections", json=changed).status_code == 409
+
+
+def test_programme_refusals_answer_their_authored_sentence_and_change_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+    examples: dict[str, Any],
+) -> None:
+    """Each programme refusal class answers its own sentence over HTTP and leaves the catalogue.
+
+    Not found is 404, a stale revision or reused idempotency key is 409, a lifecycle rule is
+    422; the exact authored text is the whole response, and the deterministic export is
+    unchanged after every refusal.
+    """
+    alice = _operator(monkeypatch)
+    programme_id = alice.post(API, json=examples["programme_create"]).json()["programme_id"]
+    versions = f"{API}/{programme_id}/versions"
+    assert alice.post(versions, json=examples["version_create"]).status_code == 201
+    collection = alice.post(f"{API}/collections", json=examples["collection_create"])
+    members = f"{API}/collections/{collection.json()['collection_id']}/members"
+
+    def refused(response: Any, status: int, detail: str) -> None:
+        assert (response.status_code, response.json()) == (status, {"detail": detail})
+
+    def transition(version: str, revision: int, **body: Any) -> Any:
+        return alice.post(
+            f"{versions}/{version}/transitions",
+            json={"expected_revision": revision, "reason": "route refusal probe", **body},
+        )
+
+    draft = alice.get(f"{API}/export").json()
+    refused(alice.get(f"{API}/programme.missing"), 404, "programme not found")
+    refused(alice.get(f"{versions}/9.9.9"), 404, "programme version not found")
+    refused(
+        alice.get(f"{API}/collections/collection.missing"), 404, "programme collection not found"
+    )
+    stale = {
+        **examples["version_create"],
+        "idempotency_key": "programme.version.stale",
+        "version": "1.1.0",
+        "expected_revision": 1,
+    }
+    refused(alice.post(versions, json=stale), 409, "expected revision 1, current revision is 2")
+    reused = {**examples["programme_create"], "title": "A different title"}
+    refused(
+        alice.post(API, json=reused), 409, "idempotency key was reused for a different mutation"
+    )
+    refused(
+        transition(
+            "1.0.0",
+            2,
+            idempotency_key="programme.transition.skip",
+            target="superseded",
+            superseded_by_version="1.0.1",
+        ),
+        422,
+        "transition draft->superseded is not allowed",
+    )
+    draft_member = {
+        "idempotency_key": "programme.collection.draft-member",
+        "expected_revision": 1,
+        "members": [{"position": 1, "programme_id": programme_id, "version": "1.0.0"}],
+    }
+    refused(
+        alice.put(members, json=draft_member),
+        422,
+        "new collection revisions may reference only active versions",
+    )
+    assert alice.get(f"{API}/export").json() == draft
+
+    activate = transition("1.0.0", 2, idempotency_key="programme.transition.on", target="active")
+    assert activate.status_code == 200
+    successor = {**stale, "idempotency_key": "programme.version.successor", "expected_revision": 3}
+    assert alice.post(versions, json=successor).status_code == 201
+    ready = alice.get(f"{API}/export").json()
+    refused(
+        transition(
+            "1.0.0",
+            4,
+            idempotency_key="programme.transition.self",
+            target="superseded",
+            superseded_by_version="1.0.0",
+        ),
+        422,
+        "a version cannot supersede itself",
+    )
+    refused(
+        transition(
+            "1.0.0",
+            4,
+            idempotency_key="programme.transition.draft-successor",
+            target="superseded",
+            superseded_by_version="1.1.0",
+        ),
+        422,
+        "superseding version must already be active",
+    )
+    assert alice.get(f"{API}/export").json() == ready
+
+    withdrawn = transition(
+        "1.1.0", 4, idempotency_key="programme.transition.off", target="withdrawn"
+    )
+    assert withdrawn.status_code == 200
+    retired = alice.get(f"{API}/export").json()
+    late_asset = {
+        **examples["asset_create"],
+        "idempotency_key": "programme.asset.retired",
+        "asset_id": "asset.alpha.retired",
+        "version": "1.1.0",
+        "expected_revision": 5,
+    }
+    refused(
+        alice.post(f"{API}/{programme_id}/assets", json=late_asset),
+        422,
+        "retired versions cannot accept new assets",
+    )
+    assert alice.get(f"{API}/export").json() == retired
