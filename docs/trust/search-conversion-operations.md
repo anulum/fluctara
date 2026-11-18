@@ -105,6 +105,20 @@ Submission is an outbound publication to third-party endpoints and stays
 owner-gated. Submit only canonical URLs that are already live and indexable, and
 never a `noindex` route.
 
+## Text and data mining reservation
+
+The site reserves text and data mining under Article 4(3) of Directive (EU) 2019/790
+(owner orders of 2026-10-19 and 2026-10-20) in three machine-readable places, all
+written and checked by `tools/public_seo_site.py`: `robots.txt` gives every
+training or dataset crawler in `AI_TRAINING_CRAWLERS` its own `Disallow: /` group,
+`/.well-known/tdmrep.json` states the W3C TDM Reservation Protocol reservation for
+the whole origin, and every page carries `<meta name="tdm-reservation" content="1">`.
+Search crawlers and the agents that fetch a page for a person stay under `*`, so the
+site remains findable in search and in AI search. The Pages workflow publishes the
+dot-directory with `include-hidden-files: true`; without it the upload drops
+`.well-known`. The reservation works from the day it is published and does not change
+the licence of the repository's code.
+
 ## Application-surface exclusion
 
 `app.fluctara.com` is the working application, not a public search surface. It is

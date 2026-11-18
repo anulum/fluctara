@@ -53,12 +53,55 @@ INDEXNOW_KEY_FILE = f"{INDEXNOW_KEY}.txt"
 # token its own filename names. That is self-checking, so a rotation stays a
 # `docs/site/**`-only change.
 SEZNAM_TOKEN_FILE = re.compile(r"seznam-wmt-([A-Za-z0-9]{16,64})\.txt")
-ROBOTS = f"""User-agent: *
-Allow: /
-Disallow: /data/
-
-Sitemap: {BASE_URL}/sitemap.xml
-"""
+#: Crawlers that collect content for training or datasets, refused under the
+#: owner's text and data mining reservation (EU DSM Directive Art. 4(3); owner
+#: orders of 2026-10-19 and 2026-10-20, list from the community
+#: ``ai-robots-txt/ai.robots.txt``). Search crawlers and the agents that fetch a
+#: page for a person (AI search and assistant fetchers) stay under ``*``, so the
+#: site remains findable. Matching is case-insensitive (RFC 9309), so a name is
+#: listed once.
+AI_TRAINING_CRAWLERS = (
+    "GPTBot",
+    "ClaudeBot",
+    "anthropic-ai",
+    "CCBot",
+    "Google-Extended",
+    "Applebot-Extended",
+    "Bytespider",
+    "meta-externalagent",
+    "PerplexityBot",
+    "Amazonbot",
+    "cohere-ai",
+    "cohere-training-data-crawler",
+    "Diffbot",
+    "AI2Bot",
+    "Ai2Bot-Dolma",
+    "omgili",
+    "omgilibot",
+    "Timpibot",
+    "ImagesiftBot",
+    "img2dataset",
+    "laion-huggingface-processor",
+    "LAIONDownloader",
+    "PanguBot",
+    "Kangaroo Bot",
+    "Webzio-Extended",
+    "MistralAI-Training",
+    "FacebookBot",
+    "YandexAdditional",
+    "YandexAdditionalBot",
+    "Google-CloudVertexBot",
+)
+ROBOTS = (
+    "User-agent: *\nAllow: /\nDisallow: /data/\n\n"
+    + "".join(f"User-agent: {name}\nDisallow: /\n\n" for name in AI_TRAINING_CRAWLERS)
+    + f"Sitemap: {BASE_URL}/sitemap.xml\n"
+)
+#: Machine-readable reservation under the W3C TDM Reservation Protocol: the
+#: well-known file covers the whole origin, and every page repeats it in its head.
+TDMREP_PATH = ".well-known/tdmrep.json"
+TDMREP = '[{"location": "/", "tdm-reservation": 1}]\n'
+TDM_RESERVATION = "1"
 
 
 class SEOError(ValueError):
@@ -264,6 +307,8 @@ def validate_page(site: Path, path: Path) -> PageRecord:
         raise SEOError(f"{relative}: expected one h1, found {parser.h1_count}")
     if parser.meta_refresh:
         raise SEOError(f"{relative}: meta refresh and soft redirects are forbidden")
+    if parser.meta_names["tdm-reservation"] != [TDM_RESERVATION]:
+        raise SEOError(f"{relative}: expected one tdm-reservation meta with content 1")
     if any("?page=" in href.lower() for href in parser.links):
         raise SEOError(f"{relative}: ungoverned pagination URL detected")
 
@@ -415,12 +460,14 @@ def validate_seznam_token(site: Path) -> str:
 
 
 def build(site: Path) -> list[PageRecord]:
-    """Write deterministic robots, sitemap, and IndexNow artifacts."""
+    """Write deterministic robots, sitemap, IndexNow, and TDM reservation artifacts."""
 
     records = inventory(site)
     (site / "robots.txt").write_text(ROBOTS, encoding="utf-8")
     (site / "sitemap.xml").write_text(render_sitemap(records), encoding="utf-8")
     (site / INDEXNOW_KEY_FILE).write_text(f"{INDEXNOW_KEY}\n", encoding="utf-8")
+    (site / TDMREP_PATH).parent.mkdir(exist_ok=True)
+    (site / TDMREP_PATH).write_text(TDMREP, encoding="utf-8")
     validate_seznam_token(site)
     return records
 
@@ -444,6 +491,9 @@ def validate(site: Path) -> list[PageRecord]:
     )
     if stray:
         raise SEOError(f"superseded IndexNow key files must be removed: {stray}")
+    tdmrep = site / TDMREP_PATH
+    if not tdmrep.is_file() or tdmrep.read_text(encoding="utf-8") != TDMREP:
+        raise SEOError(f"{TDMREP_PATH} must serve the exact TDM reservation")
     validate_seznam_token(site)
     return records
 
@@ -534,6 +584,24 @@ def self_test(site: Path) -> int:
                 root / "programmes/index.html",
                 '<link rel="canonical" href="https://fluctara.com/programmes/">',
                 '<link rel="canonical" href="https://fluctara.com/collections/">',
+            ),
+        ),
+        (
+            "ai training crawler admitted",
+            lambda root: replace_once(
+                root / "robots.txt", "User-agent: GPTBot\nDisallow: /\n\n", ""
+            ),
+        ),
+        (
+            "tdm reservation file drift",
+            lambda root: write_fixture(root / TDMREP_PATH, '[{"location": "/"}]\n'),
+        ),
+        (
+            "page without tdm reservation",
+            lambda root: replace_once(
+                root / "programmes/index.html",
+                '<meta name="tdm-reservation" content="1">',
+                "",
             ),
         ),
         (

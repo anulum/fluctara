@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-18 — Text and data mining reservation on fluctara.com)
+
+- The public site now states the owner's text and data mining reservation (EU DSM
+  Art. 4(3)) in machine-readable form: `robots.txt` refuses 30 training and dataset
+  crawlers while search crawlers and per-request fetch agents stay allowed,
+  `/.well-known/tdmrep.json` carries the W3C TDMRep reservation for the whole origin,
+  and every page has `<meta name="tdm-reservation" content="1">`. The SEO tool writes
+  and validates all three, its self-test gains three controls and runs in the Pages
+  workflow, and the upload now includes the dot-directory.
+
 ### Changed (2026-11-18 — ort 2.0.0-rc.15 and one shared ONNX environment)
 
 - Raise `ort`/`ort-sys` from 2.0.0-rc.13 to rc.15 (#127 had been closed). rc.15

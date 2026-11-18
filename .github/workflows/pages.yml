@@ -67,7 +67,9 @@ jobs:
             --publication docs/site/data/public_reliability.json \
             --site docs/site
       - name: Validate technical SEO
-        run: python tools/public_seo_site.py validate --site docs/site
+        run: |
+          python tools/public_seo_site.py validate --site docs/site
+          python tools/public_seo_site.py self-test --site docs/site
       - name: Validate privacy-respecting search operations
         run: |
           python -m tools.public_search_operations validate
@@ -81,5 +83,8 @@ jobs:
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
           path: docs/site
+          # v5 drops dot-directories by default; /.well-known/tdmrep.json carries
+          # the text and data mining reservation and must be published.
+          include-hidden-files: true
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

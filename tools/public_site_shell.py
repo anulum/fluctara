@@ -139,6 +139,7 @@ def page_head(
   <title>{escape(title)}</title>
   <meta name="description" content="{escape(description, quote=True)}">
   <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta name="tdm-reservation" content="1">
   <meta property="og:type" content="website">
   <meta property="og:title" content="{escape(title, quote=True)}">
   <meta property="og:description" content="{escape(description, quote=True)}">
