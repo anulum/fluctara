@@ -16,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.clinicalvalidation.research_export_compat as export_module
-from fluctara.clinicalvalidation.research_export_compat import _default_hmac_key
+from fluctara.clinicalvalidation.research_export_compat import DataType, _default_hmac_key
 
 
 @pytest.fixture(autouse=True)
@@ -225,8 +225,48 @@ def test_export_rejects_invalid_format(client: TestClient) -> None:
         "/api/v2/research-export/export",
         json={"format": "xml", "data": {}},
     )
-    assert response.status_code == 400
-    assert "Invalid parameter" in response.json()["detail"]
+    assert (response.status_code, response.json()) == (
+        400,
+        {"detail": "Invalid parameter: format must be one of: csv, json, bids, excel"},
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "detail"),
+    [
+        (
+            {"deidentification_level": "partial", "data": {}},
+            "deidentification_level must be one of: none, pseudonymized, full",
+        ),
+        ({"request": "csv", "data": {}}, "request must be an object"),
+        ({"format": 5, "data": {}}, "format: Input should be a valid string"),
+        (
+            {"include_metadata": "maybe", "data": {}},
+            "include_metadata: Input should be a valid boolean, unable to interpret input",
+        ),
+    ],
+)
+def test_export_refusals_name_the_field_without_echoing_the_input(
+    client: TestClient, body: dict[str, object], detail: str
+) -> None:
+    """Every refusal is one sentence; no Pydantic error dump, enum repr or input echo."""
+    response = client.post("/api/v2/research-export/export", json=body)
+    assert (response.status_code, response.json()) == (
+        400,
+        {"detail": f"Invalid parameter: {detail}"},
+    )
+    assert "errors.pydantic.dev" not in response.text
+
+
+def test_export_refuses_an_unknown_data_type_with_the_known_ones(client: TestClient) -> None:
+    response = client.post(
+        "/api/v2/research-export/export", json={"data_types": ["genome"], "data": {}}
+    )
+    allowed = ", ".join(member.value for member in DataType)
+    assert (response.status_code, response.json()) == (
+        400,
+        {"detail": f"Invalid parameter: data_types must be one of: {allowed}"},
+    )
 
 
 def test_default_hmac_key_uses_configured_env(monkeypatch: pytest.MonkeyPatch) -> None:

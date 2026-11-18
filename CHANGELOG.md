@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Research export refusals name the field in one sentence)
+
+- `POST /api/v2/research-export/export` answered 400 "Invalid parameter: " followed by whatever `ValueError` text
+  arose: Pydantic's full error dump (echoing the input and linking to its documentation), an enum's own message
+  ("'xml' is not a valid ExportFormat") or `dict()`'s message for a malformed `request`. Each refusal is now one
+  sentence after the same prefix: the first invalid field and Pydantic's message for it, "format must be one of: csv,
+  json, bids, excel" (likewise for `data_types` and `deidentification_level`), or "request must be an object".
+
 ### Fixed (2026-11-18 — Wellness score refusals read plainly and only for unknown types)
 
 - `POST /api/v1/wellnessai/risk/assess` answered an unknown risk type with the text of a `KeyError`, quotes included

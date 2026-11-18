@@ -21,10 +21,11 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from enum import Enum
+from typing import Any, TypeVar
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.export_accounting import charges_export_unit
@@ -68,13 +69,41 @@ class ExportPayload(BaseModel):
     data: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
 
 
+_EnumT = TypeVar("_EnumT", bound=Enum)
+
+
 def _parse_export_payload(payload: dict[str, Any]) -> ExportPayload:
+    """Validate the export body, refusing with a sentence that names the field.
+
+    Raises
+    ------
+    ValueError
+        With a caller-safe sentence: ``request`` is not an object, or the first
+        invalid field and Pydantic's message for it (never the whole error text,
+        which echoes the input and links to Pydantic's documentation).
+    """
     if "request" in payload:
+        if not isinstance(payload["request"], dict):
+            raise ValueError("request must be an object")
         normalized = dict(payload["request"])
         normalized["data"] = payload.get("data", {})
     else:
         normalized = dict(payload)
-    return ExportPayload.model_validate(normalized)
+    try:
+        return ExportPayload.model_validate(normalized)
+    except ValidationError as exc:
+        error = exc.errors()[0]
+        field = ".".join(str(part) for part in error["loc"])
+        raise ValueError(f"{field}: {error['msg']}") from None
+
+
+def _member(enum_type: type[_EnumT], value: str, field: str) -> _EnumT:
+    """Return the member named ``value`` or refuse with the allowed values as words."""
+    try:
+        return enum_type(value)
+    except ValueError:
+        allowed = ", ".join(str(member.value) for member in enum_type)
+        raise ValueError(f"{field} must be one of: {allowed}") from None
 
 
 @router.get("/formats")
@@ -107,9 +136,11 @@ def export_data(
     try:
         request = _parse_export_payload(payload)
         config = ExportConfig(
-            format=ExportFormat(request.format),
-            data_types=[DataType(item) for item in request.data_types],
-            deidentification_level=DeidentificationLevel(request.deidentification_level),
+            format=_member(ExportFormat, request.format, "format"),
+            data_types=[_member(DataType, item, "data_types") for item in request.data_types],
+            deidentification_level=_member(
+                DeidentificationLevel, request.deidentification_level, "deidentification_level"
+            ),
             include_metadata=request.include_metadata,
             include_timestamps=request.include_timestamps,
             date_range_start=request.date_range_start,
