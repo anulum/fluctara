@@ -446,3 +446,28 @@ def test_mfa_disable_audit_outage_preserves_enabled_state(
     assert failed.status_code == 500
     assert get_mfa_store().is_enabled(user_id) is True
     assert get_mfa_store().active_secret(user_id) == secret
+
+
+def test_audit_query_refusals_name_the_rule_without_echoing_input(
+    audit_client: tuple[TestClient, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A malformed event type is refused with the rule, not a repr of the input."""
+    client, _ = audit_client
+    user_id = _create_verified_user()
+    token = _login(client)["token"]
+    monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", user_id)
+
+    refused = client.get(
+        "/api/v1/auth/audit/events",
+        params={"event_type": "Login-Succeeded'"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert (refused.status_code, refused.json()) == (
+        400,
+        {
+            "detail": "invalid auth audit event type: it must be 3 to 64 lowercase letters, "
+            "digits or underscores, starting with a letter"
+        },
+    )

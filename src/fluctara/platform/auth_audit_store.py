@@ -83,6 +83,13 @@ _CREATE_INDEXES = (
 )
 
 
+_EVENT_TYPE_RULE = (
+    "invalid auth audit event type: it must be 3 to 64 lowercase letters, digits or "
+    "underscores, starting with a letter"
+)
+"""Fixed refusal for a malformed queried event type; it never echoes the caller's value."""
+
+
 class AuthAuditConfigurationError(RuntimeError):
     """The audit integrity key or store configuration is unsafe."""
 
@@ -538,7 +545,7 @@ class AuthAuditStore:
         if not 1 <= limit <= 200:
             raise ValueError("auth audit query limit must be between 1 and 200")
         if event_type is not None and _EVENT_TYPE_RE.fullmatch(event_type) is None:
-            raise ValueError(f"invalid auth audit event type: {event_type!r}")
+            raise ValueError(_EVENT_TYPE_RULE)
         if before_sequence is not None and before_sequence <= 0:
             raise ValueError("before_sequence must be positive")
         clauses: list[str] = []

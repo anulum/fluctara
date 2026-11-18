@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Auth audit query refusal states the rule)
+
+- `GET /api/v1/auth/audit/events` answered a malformed `event_type` with a Python repr of the input
+  ("invalid auth audit event type: 'X'"). It now states the rule: "invalid auth audit event type: it must be 3 to 64
+  lowercase letters, digits or underscores, starting with a letter". The internal write path keeps its diagnostic.
+
 ### Changed (2026-11-18 — Coherence-healing Python and Rust twins share one coupling matrix and state)
 
 - `fluctara.coherencehealing.simulator.build_coupling_matrix` now overwrites the two cross-hierarchy coupling pairs
