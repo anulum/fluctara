@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-18 — Descriptive titles on the public site)
+
+- Short page titles now say what the page holds: the programmes index ("Structured
+  Audio Sessions to Download"), collections ("Programme Bundles in Preparation"), the
+  Evidence Lens ("Claim States, Results, and Limitations"), the terms of sale ("Buying
+  Fluctara Audio Sessions") and every programme page ("<name> — Audio Programme —
+  Fluctara"). The collections description now states what the page offers (158
+  characters). Generators, structured data and social tags follow the titles.
+
 ### Added (2026-11-18 — Text and data mining reservation on fluctara.com)
 
 - The public site now states the owner's text and data mining reservation (EU DSM

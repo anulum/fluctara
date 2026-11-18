@@ -1230,7 +1230,7 @@ STATUTORY_RIGHTS_NOTICE_VERSION = "2026-09-04"
 
 TERMS = TopicPage(
     slug="terms-of-sale",
-    title="Terms of Sale — Fluctara",
+    title="Terms of Sale — Buying Fluctara Audio Sessions",
     description=(
         "What you are buying, who you are buying it from, how it is delivered, what it "
         "costs, and what happens if something is wrong."

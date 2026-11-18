@@ -769,7 +769,11 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
     """
     is_programmes = kind == "programmes"
     approvals = inputs.publication["programmes" if is_programmes else "collections"]
-    title = "Programmes — Fluctara" if is_programmes else "Collections — Fluctara"
+    title = (
+        "Programmes — Structured Audio Sessions to Download — Fluctara"
+        if is_programmes
+        else "Collections — Programme Bundles in Preparation — Fluctara"
+    )
     noun = "programme" if is_programmes else "collection"
     description = (
         "Review approved Fluctara programmes with exact versions, formats, direct-download availability, evidence, safety, and accessibility."
@@ -810,7 +814,10 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
     # that page, and the notice contradicts what sits above it. The publication
     # boundary further down still states that nothing is approved.
     if not cards and not is_programmes and inputs.offer_state == "on_sale" and inputs.offers:
-        description = "Explore Fluctara downloads available individually while programme collections are in preparation."
+        description = (
+            "Programme bundles are in preparation. Until they open, each Fluctara programme can be "
+            "bought on its own, as Audio or Audio + video, after a 30-second preview."
+        )
         cards.append(
             f"""<section class="catalogue-empty" aria-labelledby="empty-title">
   <div><span class="status-pill status-unavailable">Collections in preparation</span>
@@ -875,7 +882,7 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
 def render_programme(product: dict[str, Any], approval: dict[str, Any]) -> str:
     status = approval["publication_status"]
     canonical = f"https://fluctara.com/programmes/{approval['slug']}/"
-    title = f"{product['name']} — Fluctara"
+    title = f"{product['name']} — Audio Programme — Fluctara"
     formats = sorted(
         {
             asset.get("codec") or asset["media_type"].split("/", 1)[-1].upper()
@@ -1102,7 +1109,7 @@ def render_offer_page(
     carrier_note = CARRIER_NOTES[carrier]
     phases = offer["phases"]
 
-    title = f"{name} — Fluctara"
+    title = f"{name} — Audio Programme — Fluctara"
     description = (
         f"{name}: a {offer['minutes']}-minute {band} session in {phases} phases, "
         f"{beat} Hz beat on a {carrier} Hz carrier. What it is, its full phase plan, "

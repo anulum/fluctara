@@ -559,8 +559,8 @@ def self_test(site: Path) -> int:
             "duplicate title",
             lambda root: replace_once(
                 root / "evidence/index.html",
-                "<title>Evidence Lens — Fluctara</title>",
-                "<title>Programmes — Fluctara</title>",
+                "<title>Evidence Lens — Claim States, Results, and Limitations — Fluctara</title>",
+                "<title>Programmes — Structured Audio Sessions to Download — Fluctara</title>",
             ),
         ),
         (

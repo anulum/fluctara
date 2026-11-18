@@ -437,7 +437,7 @@ def render_index(inputs: EvidenceInputs) -> str:
     <a class="text-link" href="mailto:protoscience@anulum.li?subject=Fluctara%20evidence%20question">Ask about evidence status <span aria-hidden="true">&rarr;</span></a>
   </div>
 </section>"""
-    title = "Evidence Lens — Fluctara"
+    title = "Evidence Lens — Claim States, Results, and Limitations — Fluctara"
     description = "Inspect reviewed Fluctara claim states, evidence levels, setups, results, uncertainty, limitations, expiry, and corrections."
     canonical = "https://fluctara.com/evidence/"
     return (
