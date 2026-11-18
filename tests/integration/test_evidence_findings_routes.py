@@ -215,25 +215,39 @@ def test_auth_owner_validation_and_mapped_failures(
     finding_id = created["finding_id"]
 
     assert TestClient(app).get("/api/v1/evidence-findings").status_code == 401
-    assert other.get(f"/api/v1/evidence-findings/{finding_id}").status_code == 404
+    foreign = other.get(f"/api/v1/evidence-findings/{finding_id}")
+    assert (foreign.status_code, foreign.json()) == (404, {"detail": "evidence finding not found"})
     changed = deepcopy(payload)
     changed["observation"]["reason_code"] = "different"
-    assert owner.post("/api/v1/evidence-findings", json=changed).status_code == 409
+    reused = owner.post("/api/v1/evidence-findings", json=changed)
+    assert (reused.status_code, reused.json()) == (
+        409,
+        {"detail": "idempotency key conflicts with canonical request"},
+    )
     absent_source = deepcopy(payload)
     absent_source["idempotency_key"] = "request.absent-source"
     absent_source["finding_id"] = "finding.absent-source"
     absent_source["source"]["object_id"] = "absent"
-    assert owner.post("/api/v1/evidence-findings", json=absent_source).status_code == 404
-    assert (
-        owner.post(
-            f"/api/v1/evidence-findings/{finding_id}/revisions",
-            json={**_revision_request(created), "expected_revision": 2},
-        ).status_code
-        == 409
+    missing_source = owner.post("/api/v1/evidence-findings", json=absent_source)
+    assert (missing_source.status_code, missing_source.json()) == (
+        404,
+        {"detail": "exact evidence source object not found"},
+    )
+    stale = owner.post(
+        f"/api/v1/evidence-findings/{finding_id}/revisions",
+        json={**_revision_request(created), "expected_revision": 2},
+    )
+    assert (stale.status_code, stale.json()) == (
+        409,
+        {"detail": "evidence finding revision compare-and-set failed"},
     )
 
     monkeypatch.setattr(EvidenceFindingStore, "_MAX_QUERY_SCAN", 0)
-    assert owner.get("/api/v1/evidence-findings").status_code == 413
+    too_many = owner.get("/api/v1/evidence-findings")
+    assert (too_many.status_code, too_many.json()) == (
+        413,
+        {"detail": "owner finding set exceeds bounded query limit"},
+    )
     monkeypatch.setattr(EvidenceFindingStore, "_MAX_QUERY_SCAN", 10_000)
     with sessionmaker(bind=engine)() as db:
         db.execute(

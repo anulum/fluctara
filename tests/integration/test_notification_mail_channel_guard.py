@@ -57,6 +57,14 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
         notifications._inmem = None
 
 
+_EMAIL_DISABLED = {
+    "detail": {
+        "code": "legacy_notification_email_disabled",
+        "message": "legacy notification email channel is disabled; use the compliant mail outbox",
+    }
+}
+
+
 def test_templates_do_not_expose_legacy_email_default_channel(client: TestClient) -> None:
     """The template catalogue must not advertise fake notification email delivery."""
     response = client.get("/api/v1/notifications/templates")
@@ -147,8 +155,7 @@ def test_email_channel_requests_are_rejected(
     """Routes reject explicit email channels instead of silently pretending to send."""
     response = client.post(path, json=body)
 
-    assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "legacy_notification_email_disabled"
+    assert (response.status_code, response.json()) == (400, _EMAIL_DISABLED)
 
 
 def test_email_notification_preference_is_rejected(client: TestClient) -> None:
@@ -158,5 +165,4 @@ def test_email_notification_preference_is_rejected(client: TestClient) -> None:
         json={"enabled_channels": ["in_app", "email"]},
     )
 
-    assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "legacy_notification_email_disabled"
+    assert (response.status_code, response.json()) == (400, _EMAIL_DISABLED)

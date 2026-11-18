@@ -128,7 +128,15 @@ def test_session_work_is_cumulative_and_refusal_is_atomic(runtime: SSGFRuntime) 
         assert response.is_success and len(response.json()["logs"]) == 100
     before = client.get("/api/v1/ssgf/audio", headers=headers).json()
     refused = client.post("/api/v1/ssgf/step", headers=headers)
-    assert refused.status_code == 422 and refused.json()["detail"]["code"] == "session_limit"
+    assert (refused.status_code, refused.json()) == (
+        422,
+        {
+            "detail": {
+                "code": "session_limit",
+                "message": "SSGF session limit reached; initialise or reset before further steps.",
+            }
+        },
+    )
     assert client.get("/api/v1/ssgf/state", headers=headers).json()["step_count"] == 200
     assert client.get("/api/v1/ssgf/audio", headers=headers).json() == before
     assert client.post("/api/v1/ssgf/reset", headers=headers).is_success

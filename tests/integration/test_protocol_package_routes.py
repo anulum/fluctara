@@ -63,8 +63,10 @@ def test_invalid_compile_returns_no_ir(examples: dict[str, Any]) -> None:
     request = _compile_request(examples)
     request["proposals"][0]["value"] = 0.5
     response = _client().post(f"{API}/compile", json=request)
-    assert response.status_code == 422
-    assert "ir" not in response.json()
+    assert (response.status_code, response.json()) == (
+        422,
+        {"detail": "proposal exceeds declared adaptation bounds"},
+    )
 
 
 def test_migration_and_rollback_routes_round_trip(examples: dict[str, Any]) -> None:
