@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -35,12 +36,14 @@ from fluctara.cosmic.provenance import (
 )
 from fluctara.cosmic.sonification import (
     SonificationCompileRequest,
+    SonificationRenderError,
     compile_sonification,
     sonification_schema_bundle,
 )
 from fluctara.cosmic.tradition import TRADITION_DISCLAIMER
 
 _DISCLAIMER = TRADITION_DISCLAIMER
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/cosmic", tags=["cosmic (experimental)"])
 UserId = Annotated[str, Depends(get_current_user_id)]
@@ -90,13 +93,31 @@ def _birth_moment(year: int, month: int, day: int, hour: float) -> datetime:
     a bad calendar date and either ``ValueError`` or ``OverflowError`` when the
     coerced hour is out of range or non-finite — all of which must surface as a
     400, never an unhandled 500.
-    """
-    from datetime import datetime
 
-    try:
-        return datetime(year, month, day, int(hour), int((hour % 1) * 60))
-    except (ValueError, OverflowError) as exc:
-        raise HTTPException(status_code=400, detail=f"Invalid date/time: {exc}") from exc
+    The refusal names the impossible part in a fixed sentence rather than
+    returning Python's own message ("day is out of range for month",
+    "cannot convert float infinity to integer"). The accepted moments are
+    exactly the ones ``datetime`` accepts: an hour whose integer part is 0–23.
+    """
+    import calendar
+    import math
+    from datetime import MAXYEAR, MINYEAR, datetime
+
+    if not MINYEAR <= year <= MAXYEAR:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid date/time: the year must be from {MINYEAR} to {MAXYEAR}",
+        )
+    if day > calendar.monthrange(year, month)[1]:
+        raise HTTPException(
+            status_code=400, detail=f"Invalid date/time: {year:04d}-{month:02d} has no day {day}"
+        )
+    if not math.isfinite(hour) or not 0 <= int(hour) <= 23:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid date/time: the hour must be a finite number from 0 to below 24",
+        )
+    return datetime(year, month, day, int(hour), int((hour % 1) * 60))
 
 
 class ChartRequest(BaseModel):
@@ -371,14 +392,17 @@ def compile_sonification_audition(
     """Return a bounded quality-gated audition package without physical output."""
 
     del user_id
+    from fluctara.api.v1.audio import ENGINE_UNAVAILABLE
     from fluctara.audio.quality import AudioQualityViolation
 
     try:
         package = compile_sonification(request)
     except (ValueError, AudioQualityViolation) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from None
+    except SonificationRenderError as exc:
+        # Renderer diagnostics name native internals; the caller reads a fixed sentence.
+        logger.warning("sonification render unavailable: %s", exc)
+        raise HTTPException(status_code=503, detail=ENGINE_UNAVAILABLE) from None
     return Response(
         content=package.archive,
         media_type="application/zip",

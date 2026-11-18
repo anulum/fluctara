@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Cosmic refusals name the impossible part and keep renderer text in the log)
+
+- An impossible birth or transit moment answered 400 "Invalid date/time: " followed by Python's own message ("day is
+  out of range for month", "cannot convert float infinity to integer"). It now names the part: "Invalid date/time:
+  2024-02 has no day 31", "… the hour must be a finite number from 0 to below 24" or "… the year must be from 1 to
+  9999". The accepted moments are unchanged.
+- The sonification compiler answered 422 with the native renderer's own refusal text and 503 with any `RuntimeError`
+  text. Native refusals of a validated request, an unreadable manifest, a PCM shape or a manifest that does not bind
+  the PCM now raise `SonificationRenderError`; the route logs it and answers 503 "The audio engine cannot render this
+  request right now. Please try again later." Any other `RuntimeError` is a server fault.
+- Two sonification validation messages printed Python lists; they now list the identifiers as plain words.
+
 ### Changed (2026-11-18 — A backend release runs to completion without its client)
 
 - `deploy/release.sh` streamed `deploy/update.sh` over SSH, so the apply lived only as long as the client session; a

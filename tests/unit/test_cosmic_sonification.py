@@ -42,6 +42,7 @@ from fluctara.cosmic.sonification import (
     SonificationCompileRequest,
     SonificationConfig,
     SonificationDataset,
+    SonificationRenderError,
     StalePolicy,
     UncertaintyPolicy,
     compile_sonification,
@@ -422,7 +423,9 @@ def test_point_source_references_are_explicit_unique_and_resolved() -> None:
             source_record_ids=("annotation:test:1", "annotation:test:1"),
             values={"a": 1.0},
         )
-    with pytest.raises(ValidationError, match="unknown source records"):
+    with pytest.raises(
+        ValidationError, match=r"unknown source records: annotation:missing:1 \[type=value_error"
+    ):
         SonificationDataset(
             dataset_id="d",
             dataset_version="1",
@@ -500,7 +503,7 @@ def test_request_and_config_validators_fail_closed() -> None:
         SonificationCompileRequest.model_validate(payload)
     payload = _request().model_dump(mode="json")
     payload["config"]["mappings"][0]["dimension_id"] = "absent"
-    with pytest.raises(ValidationError, match="absent from dataset"):
+    with pytest.raises(ValidationError, match=r"absent from dataset: absent \[type=value_error"):
         SonificationCompileRequest.model_validate(payload)
     points = tuple(
         SonificationPoint(time_offset_ns=index, values={"brightness": 0.5}) for index in range(16)
@@ -573,7 +576,39 @@ def test_rust_boundary_is_verified_before_package_export(
         "fluctara_engine",
         SimpleNamespace(py_render_sonification=wrong_shape),
     )
-    with pytest.raises(RuntimeError, match="unexpected PCM shape"):
+    with pytest.raises(SonificationRenderError, match="unexpected PCM shape"):
+        compile_sonification(_request())
+
+    def native_refusal(request_json: str) -> tuple[list[list[float]], str]:
+        del request_json
+        raise ValueError("invalid sonification request: missing field `events`")
+
+    monkeypatch.setitem(
+        sys.modules,
+        "fluctara_engine",
+        SimpleNamespace(py_render_sonification=native_refusal),
+    )
+    with pytest.raises(SonificationRenderError) as refused:
+        compile_sonification(_request())
+    # A native refusal of a validated request is a renderer fault, never a caller 422.
+    assert not isinstance(refused.value, ValueError)
+    assert isinstance(refused.value, RuntimeError)
+    assert str(refused.value) == (
+        "Rust renderer refused a validated request: "
+        "invalid sonification request: missing field `events`"
+    )
+
+    def unreadable_manifest(request_json: str) -> tuple[list[list[float]], str]:
+        request = json.loads(request_json)
+        frames = request["frames_per_event"] * len(request["events"])
+        return [[0.0] * frames, [0.0] * frames], "{not json"
+
+    monkeypatch.setitem(
+        sys.modules,
+        "fluctara_engine",
+        SimpleNamespace(py_render_sonification=unreadable_manifest),
+    )
+    with pytest.raises(SonificationRenderError, match="refused a validated request"):
         compile_sonification(_request())
 
     def wrong_manifest(request_json: str) -> tuple[list[list[float]], str]:
@@ -586,7 +621,7 @@ def test_rust_boundary_is_verified_before_package_export(
         "fluctara_engine",
         SimpleNamespace(py_render_sonification=wrong_manifest),
     )
-    with pytest.raises(RuntimeError, match="does not bind"):
+    with pytest.raises(SonificationRenderError, match="does not bind"):
         compile_sonification(_request())
 
 

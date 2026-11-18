@@ -59,6 +59,14 @@ FiniteNumber = Annotated[float, Field(allow_inf_nan=False)]
 FloatArray = npt.NDArray[np.float64]
 
 
+class SonificationRenderError(RuntimeError):
+    """The native renderer could not render a validated audition.
+
+    Its text is an operator diagnostic (native refusal text, PCM shape, manifest
+    binding); routes log it and answer callers with a fixed sentence.
+    """
+
+
 class FrozenModel(BaseModel):
     """Closed immutable base for sonification wire records."""
 
@@ -158,7 +166,9 @@ class SonificationDataset(FrozenModel):
             if source_record_id not in record_ids
         }
         if unknown_refs:
-            raise ValueError(f"points reference unknown source records: {sorted(unknown_refs)}")
+            raise ValueError(
+                "points reference unknown source records: " + ", ".join(sorted(unknown_refs))
+            )
         return self
 
 
@@ -253,7 +263,9 @@ class SonificationCompileRequest(FrozenModel):
         dimensions = set(self.dataset.points[0].values)
         missing = {mapping.dimension_id for mapping in self.config.mappings} - dimensions
         if missing:
-            raise ValueError(f"mapped dimensions are absent from dataset: {sorted(missing)}")
+            raise ValueError(
+                "mapped dimensions are absent from dataset: " + ", ".join(sorted(missing))
+            )
         frames = len(self.dataset.points) * self.config.frames_per_point
         if frames > MAX_RENDER_FRAMES:
             raise ValueError(f"render exceeds {MAX_RENDER_FRAMES} frames")
@@ -481,11 +493,16 @@ def _render(ir: SonificationIR) -> tuple[FloatArray, dict[str, Any]]:
         from fluctara_engine import py_render_sonification
     except ImportError:
         return _python_render(ir)
-    raw_channels, raw_manifest = py_render_sonification(_canonical_bytes(request).decode())
+    try:
+        raw_channels, raw_manifest = py_render_sonification(_canonical_bytes(request).decode())
+        manifest = json.loads(raw_manifest)
+    except ValueError as exc:
+        # The request was validated here first, so a native refusal (serde or renderer
+        # text) or an unreadable manifest is a renderer fault, not a caller error.
+        raise SonificationRenderError(f"Rust renderer refused a validated request: {exc}") from exc
     channels = np.asarray(raw_channels, dtype=np.float64).T
-    manifest = json.loads(raw_manifest)
     if channels.shape != (len(ir.events) * ir.frames_per_point, 2):
-        raise RuntimeError("Rust renderer returned an unexpected PCM shape")
+        raise SonificationRenderError("Rust renderer returned an unexpected PCM shape")
     pcm_sha256 = hashlib.sha256(
         np.asarray(channels, dtype="<f4", order="C").tobytes(order="C")
     ).hexdigest()
@@ -498,7 +515,7 @@ def _render(ir: SonificationIR) -> tuple[FloatArray, dict[str, Any]]:
         "pcm_sha256": pcm_sha256,
     }
     if manifest != expected:
-        raise RuntimeError("Rust sonification manifest does not bind returned PCM")
+        raise SonificationRenderError("Rust sonification manifest does not bind returned PCM")
     return channels, expected | {"renderer_backend": "rust-f32-v1"}
 
 

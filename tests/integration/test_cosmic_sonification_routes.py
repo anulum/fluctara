@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import logging
 import zipfile
 from typing import Any, cast
 
@@ -19,7 +20,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from fluctara.api.v1.audio import ENGINE_UNAVAILABLE
 from fluctara.cosmic.provenance import get_cosmic_record_store
+from fluctara.cosmic.sonification import SonificationRenderError
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -111,6 +114,7 @@ def test_compile_route_returns_deterministic_audition_package(client: TestClient
 def test_route_maps_compiler_rejection_and_unavailability(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     import fluctara.api.v1.cosmic as cosmic_api
 
@@ -118,13 +122,37 @@ def test_route_maps_compiler_rejection_and_unavailability(
     rejected["dataset"]["points"][0]["values"]["brightness"] = 2.0
     rejected["config"]["mappings"][0]["outlier_policy"] = "reject"
     response = client.post("/api/v1/cosmic/sonification/compile", json=rejected)
-    assert response.status_code == 422
-    assert "outlier rejected" in response.json()["detail"]
+    assert (response.status_code, response.json()) == (
+        422,
+        {"detail": "outlier rejected for dimension brightness"},
+    )
 
     def unavailable(*args: Any, **kwargs: Any) -> Any:
-        raise RuntimeError("native renderer unavailable")
+        raise SonificationRenderError("Rust renderer returned an unexpected PCM shape")
 
     monkeypatch.setattr(cosmic_api, "compile_sonification", unavailable)
-    response = client.post("/api/v1/cosmic/sonification/compile", json=_request())
-    assert response.status_code == 503
-    assert response.json()["detail"] == "native renderer unavailable"
+    with caplog.at_level(logging.WARNING, logger="fluctara.api.v1.cosmic"):
+        response = client.post("/api/v1/cosmic/sonification/compile", json=_request())
+    # The renderer diagnostic reaches the log only; the caller reads the engine sentence.
+    assert (response.status_code, response.json()) == (
+        503,
+        {"detail": ENGINE_UNAVAILABLE},
+    )
+    assert ENGINE_UNAVAILABLE == (
+        "The audio engine cannot render this request right now. Please try again later."
+    )
+    assert "unexpected PCM shape" in caplog.text
+    assert "Rust" not in response.text
+
+    def unrelated_fault(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("internal-fault-marker")
+
+    monkeypatch.setattr(cosmic_api, "compile_sonification", unrelated_fault)
+    faulting = TestClient(client.app, headers=dict(client.headers), raise_server_exceptions=False)
+    try:
+        response = faulting.post("/api/v1/cosmic/sonification/compile", json=_request())
+    finally:
+        faulting.close()
+    # Only the renderer's own error class is a 503; any other fault stays a server error.
+    assert response.status_code == 500
+    assert "internal-fault-marker" not in response.text

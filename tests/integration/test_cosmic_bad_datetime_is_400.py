@@ -37,34 +37,39 @@ def client() -> TestClient:
 _VALID_BIRTH = {"year": 1990, "month": 5, "day": 15, "hour": 14.5}
 # Combinations that pass the Pydantic month/day/hour bounds but are still
 # impossible moments (or an unbounded hour), so they reach datetime() and raise.
+_HOUR = "Invalid date/time: the hour must be a finite number from 0 to below 24"
+_YEAR = "Invalid date/time: the year must be from 1 to 9999"
 _IMPOSSIBLE = [
-    {"year": 2024, "month": 2, "day": 31},  # 31 February never exists
-    {"year": 2023, "month": 2, "day": 29},  # 2023 is not a leap year
-    {"year": 2024, "month": 4, "day": 31},  # April has 30 days
-    {"year": 2024, "month": 6, "day": 15, "hour": 25.0},  # hour > 23
-    {"year": 2024, "month": 6, "day": 15, "hour": -3.0},  # negative hour
+    # 31 February never exists
+    ({"year": 2024, "month": 2, "day": 31}, "Invalid date/time: 2024-02 has no day 31"),
+    # 2023 is not a leap year
+    ({"year": 2023, "month": 2, "day": 29}, "Invalid date/time: 2023-02 has no day 29"),
+    # April has 30 days
+    ({"year": 2024, "month": 4, "day": 31}, "Invalid date/time: 2024-04 has no day 31"),
+    ({"year": 2024, "month": 6, "day": 15, "hour": 25.0}, _HOUR),  # hour > 23
+    ({"year": 2024, "month": 6, "day": 15, "hour": -3.0}, _HOUR),  # negative hour
+    ({"year": 0, "month": 6, "day": 15}, _YEAR),  # before datetime's first year
+    ({"year": 10_000, "month": 6, "day": 15}, _YEAR),  # after its last year
+    ({"year": 2**70, "month": 6, "day": 15}, _YEAR),  # beyond a C integer
 ]
 
 
-def _assert_clean_400(resp: Response) -> None:
-    assert resp.status_code == 400
-    body = resp.json()
-    assert isinstance(body, dict)
-    assert body["detail"].startswith("Invalid date/time")
+def _assert_clean_400(resp: Response, detail: str) -> None:
+    assert (resp.status_code, resp.json()) == (400, {"detail": detail})
 
 
 class TestChartBadDatetime:
-    @pytest.mark.parametrize("payload", _IMPOSSIBLE)
+    @pytest.mark.parametrize(("payload", "detail"), _IMPOSSIBLE)
     def test_chart_impossible_moment_is_400(
-        self, client: TestClient, payload: dict[str, object]
+        self, client: TestClient, payload: dict[str, object], detail: str
     ) -> None:
-        _assert_clean_400(client.post("/api/v1/cosmic/chart", json=payload))
+        _assert_clean_400(client.post("/api/v1/cosmic/chart", json=payload), detail)
 
-    @pytest.mark.parametrize("payload", _IMPOSSIBLE)
+    @pytest.mark.parametrize(("payload", "detail"), _IMPOSSIBLE)
     def test_arabic_parts_impossible_moment_is_400(
-        self, client: TestClient, payload: dict[str, object]
+        self, client: TestClient, payload: dict[str, object], detail: str
     ) -> None:
-        _assert_clean_400(client.post("/api/v1/cosmic/arabic-parts", json=payload))
+        _assert_clean_400(client.post("/api/v1/cosmic/arabic-parts", json=payload), detail)
 
     def test_chart_valid_fractional_hour_maps_to_minute(self, client: TestClient) -> None:
         resp = client.post("/api/v1/cosmic/chart", json=_VALID_BIRTH)
@@ -84,15 +89,21 @@ class TestTransitsBadDatetime:
 
     def test_transits_bad_natal_moment_is_400(self, client: TestClient) -> None:
         payload = {**self._TRANSIT_OK, "month": 2, "day": 31}
-        _assert_clean_400(client.post("/api/v1/cosmic/transits", json=payload))
+        _assert_clean_400(
+            client.post("/api/v1/cosmic/transits", json=payload),
+            "Invalid date/time: 1990-02 has no day 31",
+        )
 
     def test_transits_bad_transit_moment_is_400(self, client: TestClient) -> None:
         payload = {**self._TRANSIT_OK, "transit_month": 2, "transit_day": 31}
-        _assert_clean_400(client.post("/api/v1/cosmic/transits", json=payload))
+        _assert_clean_400(
+            client.post("/api/v1/cosmic/transits", json=payload),
+            "Invalid date/time: 2026-02 has no day 31",
+        )
 
     def test_transits_bad_transit_hour_is_400(self, client: TestClient) -> None:
         payload = {**self._TRANSIT_OK, "transit_hour": 99.0}
-        _assert_clean_400(client.post("/api/v1/cosmic/transits", json=payload))
+        _assert_clean_400(client.post("/api/v1/cosmic/transits", json=payload), _HOUR)
 
     def test_transits_valid_moment_is_200(self, client: TestClient) -> None:
         resp = client.post("/api/v1/cosmic/transits", json=self._TRANSIT_OK)
@@ -111,19 +122,26 @@ class TestBirthMomentHelper:
         dt = _birth_moment(2024, 6, 15, 0.0)
         assert (dt.hour, dt.minute) == (0, 0)
 
+    def test_fraction_below_zero_keeps_datetime_acceptance(self) -> None:
+        # int(-0.5) is 0, which datetime accepted before; the checks keep that set.
+        dt = _birth_moment(2024, 6, 15, -0.5)
+        assert (dt.hour, dt.minute) == (0, 30)
+
     @pytest.mark.parametrize(
-        "args",
+        ("args", "detail"),
         [
-            (2024, 2, 31, 12.0),  # ValueError: day out of range
-            (2024, 6, 15, 25.0),  # ValueError: hour out of range
-            (2024, 6, 15, float("inf")),  # OverflowError: int(inf)
-            (2024, 6, 15, float("nan")),  # ValueError: int(nan)
+            ((2024, 2, 31, 12.0), "Invalid date/time: 2024-02 has no day 31"),
+            ((2024, 6, 15, 25.0), _HOUR),
+            ((2024, 6, 15, float("inf")), _HOUR),  # int(inf) would overflow
+            ((2024, 6, 15, float("nan")), _HOUR),  # int(nan) would raise
+            ((0, 6, 15, 12.0), _YEAR),
         ],
     )
-    def test_bad_moment_raises_http_400(self, args: tuple[int, int, int, float]) -> None:
+    def test_bad_moment_raises_http_400(
+        self, args: tuple[int, int, int, float], detail: str
+    ) -> None:
         from fastapi import HTTPException
 
         with pytest.raises(HTTPException) as exc:
             _birth_moment(*args)
-        assert exc.value.status_code == 400
-        assert exc.value.detail.startswith("Invalid date/time")
+        assert (exc.value.status_code, exc.value.detail) == (400, detail)
