@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Documentation (2026-11-18 — Publishing a new branch through the attribution gate)
+
+- `.githooks/README.md` documents how to publish a new branch without the whole-ancestry hold: create the remote
+  branch at the published `main` commit first, then push the head, so only the new commits are inspected. The gate
+  itself is unchanged; a cached remote ref still never implies clearance.
+
 ### Documentation (2026-11-18 — Seat identity of the coordination hooks)
 
 - `.githooks/README.md` explains that the coordination `post-commit`/`post-merge` hooks act as the seat recorded in

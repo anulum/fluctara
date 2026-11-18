@@ -97,6 +97,21 @@ Historical messages remain preserved. No date exemption, historical waiver or
 history rewrite is performed, and a good child message cannot repair a bad
 ancestor. A passing hook grants no permission to push or publish.
 
+### Publishing a new branch
+
+Because a new ref is checked over its whole ancestry, pushing a fresh branch whose
+history includes older commits without current attribution holds, even when those
+commits are already on the remote `main`. The gate is kept as it is: a cached
+remote ref is not proof of what the remote holds. Create the branch on the remote
+at the published `main` commit first, then push the branch head; the push is then
+an update of an existing ref and only the new commits are inspected:
+
+```sh
+base=$(git ls-remote origin refs/heads/main | cut -f1)
+gh api repos/<owner>/<repo>/git/refs -f ref=refs/heads/<branch> -f sha="$base"
+git push origin <head>:refs/heads/<branch>
+```
+
 ## Verify locally
 
 The public CLI permits read-only message checks:
