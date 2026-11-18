@@ -150,6 +150,26 @@ def test_sky_rejects_invalid_queries(client: TestClient, params: dict[str, Any])
     assert client.get("/api/v1/cosmic/sky", params=params).status_code == 422
 
 
+_SPAN = "must lie between 1000-01-01 and 2999-12-31 UTC"
+
+
+@pytest.mark.parametrize(
+    ("params", "detail"),
+    [
+        ({"latitude": 46.95}, "latitude and longitude go together"),
+        ({"longitude": 7.45}, "latitude and longitude go together"),
+        ({"at": "0999-12-31T00:00:00+00:00"}, f"at {_SPAN}"),
+        ({"at": "3000-01-01T00:00:00+00:00"}, f"at {_SPAN}"),
+    ],
+)
+def test_sky_route_refusals_read_exactly(
+    client: TestClient, params: dict[str, Any], detail: str
+) -> None:
+    """The route's own refusals name the field and the supported span."""
+    response = client.get("/api/v1/cosmic/sky", params=params)
+    assert (response.status_code, response.json()) == (422, {"detail": detail})
+
+
 def test_polar_natal_chart_reports_porphyry(client: TestClient) -> None:
     payload = {"moment": "1990-12-21T12:00:00+01:00", "latitude": -77.85, "longitude": 166.67}
     body = client.post("/api/v1/cosmic/natal", json=payload).json()
@@ -250,3 +270,18 @@ def test_lunations_in_a_window(client: TestClient) -> None:
 )
 def test_lunations_reject_invalid_windows(client: TestClient, params: dict[str, Any]) -> None:
     assert client.get("/api/v1/cosmic/lunations", params=params).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("params", "detail"),
+    [
+        ({"start": "0999-01-01T00:00:00+00:00"}, f"start {_SPAN}"),
+        ({"start": "2999-12-20T00:00:00+00:00", "days": 30}, f"start + days {_SPAN}"),
+    ],
+)
+def test_lunation_window_refusals_read_exactly(
+    client: TestClient, params: dict[str, Any], detail: str
+) -> None:
+    """A window outside the span names which end left it."""
+    response = client.get("/api/v1/cosmic/lunations", params=params)
+    assert (response.status_code, response.json()) == (422, {"detail": detail})
