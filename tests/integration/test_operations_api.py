@@ -93,7 +93,11 @@ def test_operator_fault_pages_once_and_dashboard_matches_durable_state(
     assert replay.status_code == 201
     assert replay.json() == first.json()
     conflict = _failure() | {"correlation_sha256": _digest("different-incident")}
-    assert client.post(f"{API}/observations", json=conflict).status_code == 409
+    refused = client.post(f"{API}/observations", json=conflict)
+    assert (refused.status_code, refused.json()) == (
+        409,
+        {"detail": "observation idempotency key is bound to different content"},
+    )
     second = client.post(f"{API}/observations", json=_failure("webhook.failure.2"))
     assert second.status_code == 201
     assert second.json()["alert_id"] == first.json()["alert_id"]
@@ -133,12 +137,13 @@ def test_operator_fault_pages_once_and_dashboard_matches_durable_state(
     assert resolved.status_code == 200
     assert resolved.json()["state"] == "resolved"
     assert resolved.json()["page_state"] == "acknowledged"
-    assert (
-        client.post(
-            f"{API}/alerts/op-alert-00000000000000000000000000000000/resolve",
-            json={"resolved_at": NOW.isoformat()},
-        ).status_code
-        == 404
+    missing = client.post(
+        f"{API}/alerts/op-alert-00000000000000000000000000000000/resolve",
+        json={"resolved_at": NOW.isoformat()},
+    )
+    assert (missing.status_code, missing.json()) == (
+        404,
+        {"detail": "operational alert not found"},
     )
 
 
@@ -185,7 +190,11 @@ def test_reconciliation_repairs_projection_and_dashboard_truth(
             }
         ],
     }
-    assert client.post(f"{API}/reconcile", json=conflicting).status_code == 409
+    reused = client.post(f"{API}/reconcile", json=conflicting)
+    assert (reused.status_code, reused.json()) == (
+        409,
+        {"detail": "reconciliation idempotency key is bound to different content"},
+    )
 
     dashboard = client.get(f"{API}/dashboard").json()["domains"]
     entitlement = next(item for item in dashboard if item["domain"] == "entitlement")
@@ -214,19 +223,29 @@ def test_auth_privacy_disable_and_retention_boundaries(
         json={"cutoff": (datetime.now(UTC) + timedelta(days=31)).isoformat(), "limit": 1},
     )
     assert retention.status_code == 200 and retention.json()["removed"] == 1
+
+    def dashboard_refusal() -> tuple[int, Any]:
+        response = operator.get(f"{API}/dashboard")
+        return response.status_code, response.json()
+
+    # The control plane is operator-only, so its configuration diagnostics are the
+    # caller's own business and are named as written.
     monkeypatch.setenv("FLUCTARA_OPERATIONS_ENABLED", "false")
-    assert operator.get(f"{API}/dashboard").status_code == 503
+    assert dashboard_refusal() == (503, {"detail": "Operational control plane is disabled"})
     monkeypatch.setenv("FLUCTARA_OPERATIONS_ENABLED", "true")
     monkeypatch.delenv("FLUCTARA_OPERATIONS_OWNER_ID")
-    assert operator.get(f"{API}/dashboard").status_code == 503
+    assert dashboard_refusal() == (503, {"detail": "Operational control plane is not configured"})
     monkeypatch.setenv("FLUCTARA_OPERATIONS_OWNER_ID", "operations-owner")
     monkeypatch.setenv("FLUCTARA_OPERATIONS_RETENTION_DAYS", "invalid")
-    assert operator.get(f"{API}/dashboard").status_code == 503
+    assert dashboard_refusal() == (503, {"detail": "Invalid operational retention policy"})
     monkeypatch.setenv("FLUCTARA_OPERATIONS_OWNER_ID", "bad\nowner")
-    assert operator.get(f"{API}/dashboard").status_code == 503
+    assert dashboard_refusal() == (503, {"detail": "Invalid operational owner configuration"})
     monkeypatch.setenv("FLUCTARA_OPERATIONS_OWNER_ID", "operations-owner")
     monkeypatch.setenv("FLUCTARA_OPERATIONS_RETENTION_DAYS", "0")
-    assert operator.get(f"{API}/dashboard").status_code == 503
+    assert dashboard_refusal() == (
+        503,
+        {"detail": "operational retention_days must be between 1 and 365"},
+    )
     unprivileged.close()
 
 
