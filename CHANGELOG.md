@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Wearable refusals name the field instead of the parser)
+
+- A malformed date on the Apple Watch daily summary or the six Terra data routes answered 400 with Python's parser
+  message ("Invalid isoformat string: …"). It now names the query field: "date must be an ISO date (YYYY-MM-DD)",
+  "start_date must be an ISO date (YYYY-MM-DD)" or "end_date must be an ISO date (YYYY-MM-DD)".
+- The Apple Watch complication refusal printed a Python list; it now reads "complication_type must be one of:
+  hrv_gauge, readiness_ring, recovery_score, sleep_quality, strain_bar" on both hardware API versions.
+- Route tests assert the exact response of every wearable, Terra, Huawei, EmotiBit and Apple Watch refusal, including
+  the Terra webhook's configuration 503, which keeps its diagnostic for the provider as the commerce webhooks do.
+
 ### Fixed (2026-11-18 — Mobile refusals read the same in every process)
 
 - The offline-sync refusal for an unknown action printed a Python `set`, so the order of the allowed actions changed

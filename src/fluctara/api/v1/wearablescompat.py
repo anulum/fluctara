@@ -40,6 +40,39 @@ from fluctara.devices.wearables_compat import (
 )
 
 router = APIRouter()
+
+
+def _iso_date(value: str, field: str) -> date:
+    """Parse a query date, refusing a malformed one with a fixed sentence.
+
+    The parser's own message ("Invalid isoformat string: ...") is not returned; the
+    refusal names the query field and the expected form instead.
+
+    Parameters
+    ----------
+    value : str
+        The query value.
+    field : str
+        The query parameter name the caller used.
+
+    Returns
+    -------
+    datetime.date
+        The parsed calendar day.
+
+    Raises
+    ------
+    fastapi.HTTPException
+        400 when ``value`` is not an ISO calendar date.
+    """
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise HTTPException(
+            status_code=400, detail=f"{field} must be an ISO date (YYYY-MM-DD)"
+        ) from None
+
+
 wearable_router = APIRouter(prefix="/api/v2/wearables", tags=["Garmin & Whoop"])
 terra_router = APIRouter(prefix="/api/v2/terra", tags=["Terra Unified API"])
 apple_watch_router = APIRouter(prefix="/api/v2/apple-watch", tags=["Apple Watch HRV"])
@@ -234,7 +267,7 @@ def get_daily_summary(
 ) -> dict[str, Any]:
     """Summarise one day of pushed HealthKit samples."""
     try:
-        parsed = date.fromisoformat(query_date) if query_date else date.today()
+        parsed = _iso_date(query_date, "date") if query_date else date.today()
         return get_wearables_compat_service().apple_daily_summary(user_id, parsed)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
@@ -429,8 +462,8 @@ def get_terra_sleep_data(
         return get_wearables_compat_service().terra_sleep(
             user_id,
             terra_user_id,
-            date.fromisoformat(start_date),
-            date.fromisoformat(end_date) if end_date else None,
+            _iso_date(start_date, "start_date"),
+            _iso_date(end_date, "end_date") if end_date else None,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
@@ -448,8 +481,8 @@ def get_terra_daily_data(
         return get_wearables_compat_service().terra_daily(
             user_id,
             terra_user_id,
-            date.fromisoformat(start_date),
-            date.fromisoformat(end_date) if end_date else None,
+            _iso_date(start_date, "start_date"),
+            _iso_date(end_date, "end_date") if end_date else None,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
@@ -467,8 +500,8 @@ def get_terra_activity_data(
         return get_wearables_compat_service().terra_activity(
             user_id,
             terra_user_id,
-            date.fromisoformat(start_date),
-            date.fromisoformat(end_date) if end_date else None,
+            _iso_date(start_date, "start_date"),
+            _iso_date(end_date, "end_date") if end_date else None,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
@@ -486,8 +519,8 @@ def get_terra_body_data(
         return get_wearables_compat_service().terra_body(
             user_id,
             terra_user_id,
-            date.fromisoformat(start_date),
-            date.fromisoformat(end_date) if end_date else None,
+            _iso_date(start_date, "start_date"),
+            _iso_date(end_date, "end_date") if end_date else None,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
@@ -505,8 +538,8 @@ def get_terra_nutrition_data(
         return get_wearables_compat_service().terra_nutrition(
             user_id,
             terra_user_id,
-            date.fromisoformat(start_date),
-            date.fromisoformat(end_date) if end_date else None,
+            _iso_date(start_date, "start_date"),
+            _iso_date(end_date, "end_date") if end_date else None,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
@@ -524,8 +557,8 @@ def get_terra_comprehensive_data(
         return get_wearables_compat_service().terra_comprehensive(
             user_id,
             terra_user_id,
-            date.fromisoformat(start_date),
-            date.fromisoformat(end_date) if end_date else None,
+            _iso_date(start_date, "start_date"),
+            _iso_date(end_date, "end_date") if end_date else None,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None

@@ -501,9 +501,10 @@ class TestHealthKitPushBadValues:
                 "samples": [{"heart_rate": bad_value, "timestamp": "2099-01-01T10:00:00"}],
             },
         )
-        assert r.status_code == 400
-        assert "hr_bpm" in r.json()["detail"]
-        assert "numeric" in r.json()["detail"]
+        assert (r.status_code, r.json()) == (
+            400,
+            {"detail": "sample field 'hr_bpm' must be numeric"},
+        )
 
     @pytest.mark.parametrize("bad_value", ["abc", [1], {"x": 1}])
     def test_non_numeric_hrv_is_400(self, healthkit_client: TestClient, bad_value: object) -> None:
@@ -515,8 +516,10 @@ class TestHealthKitPushBadValues:
                 "samples": [{"hr_rr_ms": bad_value, "timestamp": "2099-01-01T10:05:00"}],
             },
         )
-        assert r.status_code == 400
-        assert "hr_rr_ms" in r.json()["detail"]
+        assert (r.status_code, r.json()) == (
+            400,
+            {"detail": "sample field 'hr_rr_ms' must be numeric"},
+        )
 
     def test_numeric_string_value_is_accepted(self, healthkit_client: TestClient) -> None:
         """A numeric string sample is accepted."""
@@ -548,9 +551,10 @@ class TestHealthKitPushBadValues:
         )
         assert push.status_code == 200
         summary = healthkit_client.get(self.SUMMARY, params={"date": "2099-03-03"})
-        assert summary.status_code == 400
-        assert "heart_rate" in summary.json()["detail"]
-        assert "numeric" in summary.json()["detail"]
+        assert (summary.status_code, summary.json()) == (
+            400,
+            {"detail": "sample field 'heart_rate' must be numeric"},
+        )
 
     def test_non_hr_data_type_tolerates_any_value(self, healthkit_client: TestClient) -> None:
         """Sample values of other data types are not validated."""
@@ -576,7 +580,10 @@ class TestDailySummaryBadDate:
     def test_malformed_date_is_400(self, healthkit_client: TestClient, bad_date: str) -> None:
         """A malformed summary date is rejected."""
         r = healthkit_client.get(self.SUMMARY, params={"date": bad_date})
-        assert r.status_code == 400
+        assert (r.status_code, r.json()) == (
+            400,
+            {"detail": "date must be an ISO date (YYYY-MM-DD)"},
+        )
 
     def test_empty_date_defaults_to_today(self, healthkit_client: TestClient) -> None:
         """An empty summary date means today."""
@@ -633,30 +640,32 @@ class TestWearableUnconnectedErrorPaths:
     than a 500."""
 
     @pytest.mark.parametrize(
-        "url",
+        ("url", "detail"),
         [
-            "/api/v2/wearables/stress",
-            "/api/v2/wearables/strain",
-            "/api/v2/huawei/heart-rate",
-            "/api/v2/huawei/hrv",
-            "/api/v2/huawei/stress",
-            "/api/v2/huawei/spo2",
-            "/api/v2/huawei/sleep",
-            "/api/v2/huawei/activity",
-            "/api/v2/huawei/workouts",
-            "/api/v2/huawei/daily-summary",
-            "/api/v2/emotibit/snapshot",
-            "/api/v2/emotibit/snapshots",
-            "/api/v2/emotibit/ppg",
-            "/api/v2/emotibit/eda",
-            "/api/v2/emotibit/heart-rate",
-            "/api/v2/emotibit/stress",
+            ("/api/v2/wearables/stress", "Garmin not connected for user"),
+            ("/api/v2/wearables/strain", "Whoop not connected for user"),
+            ("/api/v2/huawei/heart-rate", "Huawei not connected for user"),
+            ("/api/v2/huawei/hrv", "Huawei not connected for user"),
+            ("/api/v2/huawei/stress", "Huawei not connected for user"),
+            ("/api/v2/huawei/spo2", "Huawei not connected for user"),
+            ("/api/v2/huawei/sleep", "Huawei not connected for user"),
+            ("/api/v2/huawei/activity", "Huawei not connected for user"),
+            ("/api/v2/huawei/workouts", "Huawei not connected for user"),
+            ("/api/v2/huawei/daily-summary", "Huawei not connected for user"),
+            ("/api/v2/emotibit/snapshot", "EmotiBit not connected"),
+            ("/api/v2/emotibit/snapshots", "EmotiBit not connected"),
+            ("/api/v2/emotibit/ppg", "EmotiBit not connected"),
+            ("/api/v2/emotibit/eda", "EmotiBit not connected"),
+            ("/api/v2/emotibit/heart-rate", "EmotiBit not connected"),
+            ("/api/v2/emotibit/stress", "EmotiBit not connected"),
         ],
     )
-    def test_unconnected_get_is_400(self, unconnected_client: TestClient, url: str) -> None:
-        """A data read without a connection is rejected."""
+    def test_unconnected_get_is_400(
+        self, unconnected_client: TestClient, url: str, detail: str
+    ) -> None:
+        """A data read without a connection is rejected with the provider named."""
         r = unconnected_client.get(url)
-        assert r.status_code == 400
+        assert (r.status_code, r.json()) == (400, {"detail": detail})
 
     def test_unsupported_wearable_provider_auth_url_is_400(
         self, unconnected_client: TestClient
@@ -666,26 +675,42 @@ class TestWearableUnconnectedErrorPaths:
             "/api/v2/wearables/auth-url",
             params={"provider": "bogus", "redirect_uri": "https://example.com/cb"},
         )
-        assert r.status_code == 400
+        assert (r.status_code, r.json()) == (
+            400,
+            {"detail": "Unsupported wearable provider: bogus"},
+        )
 
     @pytest.mark.parametrize(
-        ("url", "body"),
+        ("url", "body", "detail"),
         [
-            ("/api/v2/wearables/connect-simulated", {"provider": "bogus"}),
+            (
+                "/api/v2/wearables/connect-simulated",
+                {"provider": "bogus"},
+                "Unsupported wearable provider: bogus",
+            ),
             (
                 "/api/v2/wearables/auth/callback",
                 {"provider": "bogus", "code": "x", "redirect_uri": "y", "state": "bad-state"},
+                "Unsupported wearable provider: bogus",
             ),
-            ("/api/v2/terra/connect/widget", {"providers": ["BOGUS_PROVIDER"]}),
-            ("/api/v2/terra/connect/simulated", {"provider": "BOGUS_PROVIDER"}),
+            (
+                "/api/v2/terra/connect/widget",
+                {"providers": ["BOGUS_PROVIDER"]},
+                "Unsupported Terra provider: BOGUS_PROVIDER",
+            ),
+            (
+                "/api/v2/terra/connect/simulated",
+                {"provider": "BOGUS_PROVIDER"},
+                "Unsupported Terra provider: BOGUS_PROVIDER",
+            ),
         ],
     )
     def test_unconnected_post_is_400(
-        self, unconnected_client: TestClient, url: str, body: dict[str, object]
+        self, unconnected_client: TestClient, url: str, body: dict[str, object], detail: str
     ) -> None:
-        """A control request without a connection is rejected."""
+        """A control request without a connection is rejected with the reason."""
         r = unconnected_client.post(url, json=body)
-        assert r.status_code == 400
+        assert (r.status_code, r.json()) == (400, {"detail": detail})
 
     @pytest.mark.parametrize(
         "url",
@@ -699,12 +724,38 @@ class TestWearableUnconnectedErrorPaths:
     ) -> None:
         """A bodiless control request without a connection is rejected."""
         r = unconnected_client.post(url)
-        assert r.status_code == 400
+        assert (r.status_code, r.json()) == (400, {"detail": "EmotiBit not connected"})
 
     def test_unknown_terra_user_disconnect_is_404(self, unconnected_client: TestClient) -> None:
         """Disconnecting an unknown Terra user is 404."""
         r = unconnected_client.delete("/api/v2/terra/users/nonexistent_terra_id")
-        assert r.status_code == 404
+        assert (r.status_code, r.json()) == (
+            404,
+            {"detail": "Unknown Terra user: nonexistent_terra_id"},
+        )
+
+    @pytest.mark.parametrize(
+        ("params", "detail"),
+        [
+            (
+                {"user_id": "any", "start_date": "2026/04/09"},
+                "start_date must be an ISO date (YYYY-MM-DD)",
+            ),
+            (
+                {"user_id": "any", "start_date": "2026-04-09", "end_date": "tomorrow"},
+                "end_date must be an ISO date (YYYY-MM-DD)",
+            ),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "kind", ["sleep", "daily", "activity", "body", "nutrition", "comprehensive"]
+    )
+    def test_malformed_terra_dates_name_the_field(
+        self, unconnected_client: TestClient, kind: str, params: dict[str, str], detail: str
+    ) -> None:
+        """A malformed Terra date range names the query field, not the parser."""
+        r = unconnected_client.get(f"/api/v2/terra/data/{kind}", params=params)
+        assert (r.status_code, r.json()) == (400, {"detail": detail})
 
 
 @pytest.fixture(scope="module")
@@ -743,7 +794,10 @@ class TestAppleWatchConnectedPaths:
             "/api/v2/apple-watch/session/start",
             json={"device_id": "ghost_device", "workout_type": "meditation"},
         )
-        assert r.status_code == 404
+        assert (r.status_code, r.json()) == (
+            404,
+            {"detail": "Unknown Apple Watch device: ghost_device"},
+        )
 
     def test_healthkit_sync_reports_sample_counts(
         self, make_client: Callable[[str], TestClient]
@@ -857,19 +911,26 @@ class TestTerraWebhook:
         # rather than silently accepted.
         monkeypatch.delenv("FLUCTARA_TERRA_SIGNING_SECRET", raising=False)
         payload = json.dumps({"type": "ping"})
+        # The provider reads the diagnostic, as for the commerce webhooks.
         r = client.post(self.URL, json={"payload": payload, "signature": _terra_signature(payload)})
-        assert r.status_code == 503
+        assert (r.status_code, r.json()) == (
+            503,
+            {
+                "detail": "Terra webhook signing secret is not configured; refusing to process "
+                "an unverifiable webhook"
+            },
+        )
 
     def test_empty_payload_is_400(self, client: TestClient) -> None:
         """An empty webhook payload is rejected."""
         r = client.post(self.URL, json={"payload": "   ", "signature": "x"})
-        assert r.status_code == 400
+        assert (r.status_code, r.json()) == (400, {"detail": "Invalid Terra webhook payload"})
 
     def test_invalid_json_payload_is_400(self, client: TestClient) -> None:
         """A signed payload that is not JSON is rejected."""
         payload = "not-json{"
         r = client.post(self.URL, json={"payload": payload, "signature": _terra_signature(payload)})
-        assert r.status_code == 400
+        assert (r.status_code, r.json()) == (400, {"detail": "Invalid Terra webhook payload"})
 
     def test_auth_event_registers_user(self, make_client: Callable[[str], TestClient]) -> None:
         """A signed auth event registers a Terra user for its reference account."""
@@ -985,7 +1046,7 @@ class TestWearablesBranchMopUp:
         c = make_client("r92_terra_sig")
         payload = json.dumps({"type": "auth", "user": {"user_id": "sig_user"}})
         r = c.post("/api/v2/terra/webhook", json={"payload": payload, "signature": "wrong-sig"})
-        assert r.status_code == 400
+        assert (r.status_code, r.json()) == (400, {"detail": "Invalid webhook signature"})
 
     def test_webhook_without_user_id(
         self, make_client: Callable[[str], TestClient], monkeypatch: pytest.MonkeyPatch
