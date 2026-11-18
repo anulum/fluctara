@@ -18,7 +18,6 @@ from pydantic import BaseModel, ConfigDict
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import get_rights_store, require_processing_allowed
 from fluctara.db.deps import Session, get_db
-from fluctara.devices.errors import DEVICE_CONNECT_UNAVAILABLE, DeviceNotIntegratedError
 from fluctara.privacy.registry import ProcessingAction
 
 if TYPE_CHECKING:
@@ -77,6 +76,7 @@ def connect_device(
     """Connect a synthetic source or a capability-discovered physical device."""
 
     from fluctara.devices.catalog import DeviceType
+    from fluctara.devices.errors import DEVICE_CONNECT_UNAVAILABLE, DeviceNotIntegratedError
     from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
 
     try:

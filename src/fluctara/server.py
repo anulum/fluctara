@@ -35,7 +35,6 @@ from fluctara.middleware.observability import AccessLogMiddleware, RequestIDMidd
 from fluctara.middleware.quota_manager import QuotaManagerMiddleware
 from fluctara.middleware.rate_limiter import RateLimiterMiddleware
 from fluctara.middleware.security_headers import SecurityHeadersMiddleware
-from fluctara.middleware.validation_errors import JsonUnicodeBoundaryMiddleware
 from fluctara.platform.auth import get_auth_secret
 from fluctara.platform.route_warmup import materialise_included_routers
 from fluctara.size_limits import MAX_EXPERIENCE_BYTES
@@ -286,6 +285,9 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     purchase_delivery_global_rate_limit_default = 10000 if dev_mode else 600
 
     # Middleware stack (outermost first — Starlette processes bottom-to-top)
+    # Imported here, not at module level: importing the server stays within its module budget.
+    from fluctara.middleware.validation_errors import JsonUnicodeBoundaryMiddleware
+
     app.add_middleware(JsonUnicodeBoundaryMiddleware)
     app.add_middleware(CapabilityPolicyMiddleware)
     app.add_middleware(FrontendCompatMiddleware)  # Rewrite before capability lookup.

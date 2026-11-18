@@ -17,7 +17,6 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from fluctara.devices.errors import DEVICE_CONNECT_UNAVAILABLE, DeviceNotIntegratedError
 from fluctara.ws.auth import authenticate_ws
 
 if TYPE_CHECKING:
@@ -58,6 +57,7 @@ def _handle_action(
 
     if action == "connect":
         from fluctara.devices.catalog import DeviceType
+        from fluctara.devices.errors import DEVICE_CONNECT_UNAVAILABLE, DeviceNotIntegratedError
         from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
 
         raw_type = msg.get("device_type", "")
