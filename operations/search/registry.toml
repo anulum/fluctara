@@ -249,19 +249,19 @@ consent_purpose = "aggregate_conversion_measurement"
 id = "google-search-console"
 ownership_state = "domain_property_accessible_sitemap_resubmitted_success"
 owner = "FLUCTARA owner"
-external_action = "Verified 2026-09-06 under owner-authorised discovery refresh: existing domain property accessible; canonical sitemap resubmission confirmed successful, 36 discovered pages. Separate page-indexing report shows 5 indexed, 8 crawled but not indexed and 3 redirects; these are provider observations, not a count of all live sitemap URLs. Programme landing recrawl request accepted. Retain existing DNS and HTML verification. Owner authority is required for further account mutations outside the authorised refresh."
+external_action = "Refreshed 2026-11-18 under the owner's SEO order (\"dajme to teda do poriadku\"): after the site release with the TDM reservation, tdmrep.json and the new titles, the canonical sitemap was resubmitted and Search Console confirmed it (36 pages; last read 17 Nov before the resubmission). Earlier, 2026-09-06 under owner-authorised discovery refresh: existing domain property accessible; canonical sitemap resubmission confirmed successful, 36 discovered pages. Separate page-indexing report shows 5 indexed, 8 crawled but not indexed and 3 redirects; these are provider observations, not a count of all live sitemap URLs. Programme landing recrawl request accepted. Retain existing DNS and HTML verification. Owner authority is required for further account mutations outside the authorised refresh."
 
 [[search_services]]
 id = "bing-webmaster-tools"
 ownership_state = "site_verified_sitemap_resubmitted_processing"
 owner = "FLUCTARA owner"
-external_action = "Verified 2026-09-06 under owner-authorised discovery refresh: existing fluctara.com property accessible; canonical sitemap submission accepted for processing. Previous successful crawl discovered 36 URLs. The discovered www sitemap redirects to the canonical non-www address; no duplicate property was created. Owner authority is required for further account mutations outside the authorised refresh."
+external_action = "Refreshed 2026-11-18 under the owner's SEO order: the canonical sitemap (36 URLs, last success 2026-09-06) was re-submitted and accepted for processing. Earlier, verified 2026-09-06 under owner-authorised discovery refresh: existing fluctara.com property accessible; canonical sitemap submission accepted for processing. Previous successful crawl discovered 36 URLs. The discovered www sitemap redirects to the canonical non-www address; no duplicate property was created. Owner authority is required for further account mutations outside the authorised refresh."
 
 [[search_services]]
 id = "indexnow"
 ownership_state = "key_live_36_canonical_urls_submitted_http_200"
 owner = "FLUCTARA owner"
-external_action = "Verified 2026-09-06: all 36 public canonical sitemap URLs returned HTTP 200 and self-canonicals; live ownership file matched. One owner-authorised POST to api.indexnow.org/indexnow returned HTTP 200. Participating engines share notifications; receipt is not indexing proof. No application or private URLs submitted. Owner authority is required for further submission outside the authorised refresh or key changes."
+external_action = "Refreshed 2026-11-18 under the owner's SEO order: all 36 sitemap URLs returned HTTP 200 on the canonical host and the key file was live; one POST to api.indexnow.org/indexnow with the 36 URLs returned HTTP 200 at 16:06Z. Earlier, verified 2026-09-06: all 36 public canonical sitemap URLs returned HTTP 200 and self-canonicals; live ownership file matched. One owner-authorised POST to api.indexnow.org/indexnow returned HTTP 200. Participating engines share notifications; receipt is not indexing proof. No application or private URLs submitted. Owner authority is required for further submission outside the authorised refresh or key changes."
 
 [[search_services]]
 id = "yandex-webmaster"
