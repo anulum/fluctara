@@ -107,7 +107,7 @@ python -m fluctara.edge_runtime \
 
 The key file contains exactly 32 raw bytes or 64 hexadecimal characters. `trusted-package-keys.json` is a non-empty mapping from release key IDs to base64-encoded Ed25519 public keys. Do not place either file in the repository.
 
-Available operations are `status`, `install`, `compile`, `stop`, `sync-batch`, `acknowledge` and `delete`. JSON input is validated against the same closed records as the embedded API. For example:
+Available operations are `status`, `install`, `compile`, `stop`, `sync-batch`, `acknowledge` and `delete`. JSON input is validated against the same closed records as the embedded API. A record that fails validation, such as a `compile_at` without a UTC offset or outside the representable UTC range, is reported on standard error and the command exits with status 2 without changing custody. For example:
 
 ``` bash
 python -m fluctara.edge_runtime [shared options] \

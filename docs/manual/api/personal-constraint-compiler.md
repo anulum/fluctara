@@ -26,4 +26,4 @@ The compiler is bounded control-plane decision logic. A separate Rust path is no
 
 ## Failure responses
 
-`401` rejects missing authentication, `403` rejects withdrawn or absent processing authority, `404` covers absent or foreign owner-scoped records, `409` reports revision conflicts, and `422` reports a deterministic fail-closed decision such as blocked readiness or no safe candidate.
+`401` rejects missing authentication, `403` rejects withdrawn or absent processing authority, `404` covers absent or foreign owner-scoped records, `409` reports revision conflicts, and `422` reports a deterministic fail-closed decision such as blocked readiness or no safe candidate. A `compile_at` without a UTC offset, or outside the representable UTC range, is a request-validation `422` naming the field.

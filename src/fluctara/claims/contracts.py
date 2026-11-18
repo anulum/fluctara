@@ -17,6 +17,8 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from fluctara.utc_instants import utc_instant
+
 CLAIM_LIFECYCLE_SCHEMA_V1 = "fluctara.claim-lifecycle.v1"
 
 Identifier = Annotated[
@@ -29,23 +31,6 @@ Statement = Annotated[
 ]
 Digest = Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
 IntegrityMac = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
-
-
-def _aware_utc(value: datetime, naive_message: str) -> datetime:
-    """Return an offset-bearing timestamp in UTC, refusing values that have no UTC form.
-
-    ``astimezone`` raises ``OverflowError`` when the UTC instant falls outside the range of
-    ``datetime`` (``9999-12-31T23:59:59-14:00`` or ``0001-01-01T00:00:00+01:00``). Pydantic
-    turns only ``ValueError`` into a field error, so that overflow used to escape request
-    parsing and answer a malformed timestamp with a server error.
-    """
-
-    if value.tzinfo is None or value.utcoffset() is None:
-        raise ValueError(naive_message)
-    try:
-        return value.astimezone(UTC)
-    except OverflowError as exc:
-        raise ValueError("timestamp is outside the representable UTC range") from exc
 
 
 class ClaimEvidenceStage(StrEnum):
@@ -149,7 +134,7 @@ class ClaimSubmission(StrictModel):
     def normalize_expiry(cls, value: datetime) -> datetime:
         """Require and normalize an aware expiry."""
 
-        return _aware_utc(value, "expires_at must include a UTC offset")
+        return utc_instant(value, "expires_at must include a UTC offset")
 
     @model_validator(mode="after")
     def stable_evidence(self) -> Self:
@@ -185,7 +170,7 @@ class ClaimPromotion(StrictModel):
     def normalize_expiry(cls, value: datetime) -> datetime:
         """Require and normalize an aware expiry."""
 
-        return _aware_utc(value, "expires_at must include a UTC offset")
+        return utc_instant(value, "expires_at must include a UTC offset")
 
 
 class ClaimCorrection(StrictModel):
@@ -212,7 +197,7 @@ class ClaimCorrection(StrictModel):
     def normalize_expiry(cls, value: datetime) -> datetime:
         """Require and normalize an aware expiry."""
 
-        return _aware_utc(value, "expires_at must include a UTC offset")
+        return utc_instant(value, "expires_at must include a UTC offset")
 
 
 class ClaimRevocation(StrictModel):
@@ -263,7 +248,7 @@ class ClaimLifecycleRevision(StrictModel):
     def normalize_time(cls, value: datetime) -> datetime:
         """Require canonical aware timestamps."""
 
-        return _aware_utc(value, "claim timestamps must include a UTC offset")
+        return utc_instant(value, "claim timestamps must include a UTC offset")
 
     @model_validator(mode="after")
     def validate_lineage_and_actor(self) -> Self:

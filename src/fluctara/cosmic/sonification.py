@@ -21,7 +21,7 @@ import json
 import math
 import zipfile
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal, Self
 
@@ -32,6 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from fluctara.audio.quality import QualityConfig, analyze_pcm, require_quality
 from fluctara.audio.synthesizer import stereo_to_wav_bytes
 from fluctara.cosmic.provenance import CosmicRecord
+from fluctara.utc_instants import utc_instant
 
 SONIFICATION_REQUEST_SCHEMA: Literal["fluctara.cosmic-sonification-request.v1"] = (
     "fluctara.cosmic-sonification-request.v1"
@@ -243,9 +244,7 @@ class SonificationCompileRequest(FrozenModel):
     def normalise_compiled_at(cls, value: datetime) -> datetime:
         """Normalise an explicitly offset compilation instant to UTC."""
 
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("compiled_at must carry an explicit UTC offset")
-        return value.astimezone(UTC)
+        return utc_instant(value, "compiled_at must carry an explicit UTC offset")
 
     @model_validator(mode="after")
     def mapped_dimensions_exist_and_fit(self) -> Self:

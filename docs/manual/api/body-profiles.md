@@ -21,7 +21,7 @@ Each field supplies:
 - a measurement method for calibrated provenance;
 - an optional earlier revision containing the corrected field.
 
-No value is inferred from identity, demographics, absence, or another profile field. When expiry is omitted, the service applies the field's reviewed maximum freshness. An expiry beyond that ceiling is rejected.
+No value is inferred from identity, demographics, absence, or another profile field. When expiry is omitted, the service applies the field's reviewed maximum freshness. An expiry beyond that ceiling is rejected. An effective or expiry time without a UTC offset, or whose UTC instant lies outside the representable range (such as `9999-12-31T23:59:59-14:00`), is refused with `422` naming the field.
 
 ## Disclosure and audit
 

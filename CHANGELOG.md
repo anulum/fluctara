@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Unrepresentable timestamps on nine routes)
+
+- Context events, protocol-package compilation, visual calibrations, sonification
+  compilation, Lab exploration create and update, both constraint-compile routes,
+  session-history creation and body-profile revisions answered a timestamp whose
+  UTC instant lies outside the representable range (`9999-12-31T23:59:59-14:00`,
+  `0001-01-01T00:00:00+01:00`) with a 500, for the same reason as the claim routes.
+  Their contract validators and the claim contracts now normalise through
+  `fluctara.utc_instants.utc_instant`, so each route answers 422 naming the field,
+  and the edge-runtime `compile` command reports such a request and exits 2 instead
+  of ending in an `OverflowError` traceback. Validators of server-generated
+  timestamps, which no request reaches, are unchanged.
+
 ### Fixed (2026-11-18 — Claim request refusals)
 
 - Claim submissions, promotions and corrections answered an expiry whose UTC

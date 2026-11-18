@@ -20,6 +20,7 @@ from fluctara.contracts.programme_catalogue import ProgrammeVersion
 from fluctara.contracts.protocol_package import ProtocolCompilationResult, ProtocolPackageV1
 from fluctara.contracts.qualification import QualificationClaim
 from fluctara.profiles.contracts import SelectiveProfileResponse
+from fluctara.utc_instants import utc_instant
 
 from .substitution_contracts import AccessibilitySubstitutionAtlas, SubstitutionDecision
 
@@ -245,9 +246,7 @@ class PersonalConstraintCommand(FrozenModel):
     def aware_compile_time(cls, value: datetime) -> datetime:
         """Require an offset-aware compilation instant and normalize it to UTC."""
 
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("compile_at must include a UTC offset")
-        return value.astimezone(UTC)
+        return utc_instant(value, "compile_at must include a UTC offset")
 
     @field_validator("contraindication_refs")
     @classmethod
@@ -335,9 +334,7 @@ class RegisteredPersonalConstraintCommand(FrozenModel):
     def aware_compile_time(cls, value: datetime) -> datetime:
         """Require an offset-aware compilation instant and normalize it to UTC."""
 
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("compile_at must include a UTC offset")
-        return value.astimezone(UTC)
+        return utc_instant(value, "compile_at must include a UTC offset")
 
     @field_validator("contraindication_refs", "candidate_ids")
     @classmethod

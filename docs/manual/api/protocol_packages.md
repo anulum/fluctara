@@ -1,6 +1,6 @@
 # Protocol Packages
 
-`fluctara.contracts.protocol_package` mirrors the Rust-owned versioned package and compilation records. `fluctara.protocol_compiler` is a pure, fail-closed compiler: a complete package, profile digest, context digest, compile time, capability descriptor, qualification claim, and bounded proposal set produce the same canonical intervention IR for identical inputs.
+`fluctara.contracts.protocol_package` mirrors the Rust-owned versioned package and compilation records. `fluctara.protocol_compiler` is a pure, fail-closed compiler: a complete package, profile digest, context digest, compile time, capability descriptor, qualification claim, and bounded proposal set produce the same canonical intervention IR for identical inputs. The compilation request's `compile_at` must carry a UTC offset and lie within the representable UTC range; otherwise `POST /api/v1/protocol-packages/compile` answers `422` naming the field.
 
 ## Package boundary
 

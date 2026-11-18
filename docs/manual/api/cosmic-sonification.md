@@ -14,7 +14,7 @@ The COSMIC sonification compiler turns a small, explicitly versioned dataset int
 - an offset-aware compilation instant and a reject-or-label staleness policy;
 - exact compiler and renderer versions.
 
-Input and output bounds are part of the contract. Frequency stays between 80 and 1,000 Hz, peak linear amplitude at or below 0.25, and pan between -1 and +1. The frame budget is 1,500,000. Missing values may create an explicitly silent point or hold the previous value; a first missing value cannot silently invent that previous value. An entirely silent audition is rejected.
+Input and output bounds are part of the contract. Frequency stays between 80 and 1,000 Hz, peak linear amplitude at or below 0.25, and pan between -1 and +1. The frame budget is 1,500,000. Missing values may create an explicitly silent point or hold the previous value; a first missing value cannot silently invent that previous value. An entirely silent audition is rejected. A `compiled_at` without a UTC offset, or whose UTC instant lies outside the representable range (such as `9999-12-31T23:59:59-14:00`), is refused with `422` naming the field.
 
 ## Rendering and quality
 

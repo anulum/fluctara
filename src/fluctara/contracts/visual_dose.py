@@ -9,10 +9,12 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from fluctara.utc_instants import utc_instant
 
 Identifier = Annotated[
     str,
@@ -107,9 +109,7 @@ class VisualCalibrationInput(FrozenModel):
     def aware_time(cls, value: datetime) -> datetime:
         """Require offset-aware timestamps and normalize them to UTC."""
 
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("visual calibration timestamps require a UTC offset")
-        return value.astimezone(UTC)
+        return utc_instant(value, "visual calibration timestamps require a UTC offset")
 
     @model_validator(mode="after")
     def coherent_measurement(self) -> Self:

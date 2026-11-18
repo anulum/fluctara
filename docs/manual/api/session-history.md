@@ -4,7 +4,7 @@ The session-history API retains an encrypted, owner-scoped original of an exact 
 
 ## Custody and reconstruction
 
-Creation sends programme, profile, context, capability and qualification identities to the server. The server reruns the registered compiler, verifies the constraint and IR digests against the receipt, and encrypts the resulting snapshot. It rejects incomplete or integrity-invalid compiler receipts.
+Creation sends programme, profile, context, capability and qualification identities to the server. The server reruns the registered compiler, verifies the constraint and IR digests against the receipt, and encrypts the resulting snapshot. It rejects incomplete or integrity-invalid compiler receipts. The creation command's `compile_at` must carry a UTC offset and lie within the representable UTC range; otherwise the request is refused with `422` before anything is stored.
 
 Reconstruction reruns the current programme/profile/context, capability, qualification, privacy and receipt authorities. It refuses withdrawn, unavailable, unsafe or changed inputs. A successful response is labelled `reconstructed` and never starts playback or physical device output.
 

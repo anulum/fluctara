@@ -168,6 +168,29 @@ def test_cli_attestation_hex_key_and_rejection_paths(
     assert "No such file" in capsys.readouterr().err
 
 
+def test_cli_refuses_an_unrepresentable_compile_time_without_a_traceback(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A compile_at with no UTC form is a reported rejection, not an OverflowError."""
+
+    base, _database = _base(tmp_path)
+    update = _write(tmp_path / "update.json", package_update())
+    assert main([*base, "install", "--update", str(update), "--now", NOW.isoformat()]) == 0
+    capsys.readouterr()
+    assert main([*base, "status"]) == 0
+    before = _output(capsys)
+    body = compilation_request().model_dump(mode="json", by_alias=True)
+    body["compile_at"] = "9999-12-31T23:59:59-14:00"
+    request = _write(tmp_path / "request.json", body)
+    assert main([*base, "compile", "--request", str(request)]) == 2
+    error = capsys.readouterr().err
+    assert "edge runtime rejected operation" in error
+    assert "timestamp is outside the representable UTC range" in error
+    assert main([*base, "status"]) == 0
+    assert _output(capsys) == before
+
+
 def test_module_entry_point_executes_public_status_command(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],

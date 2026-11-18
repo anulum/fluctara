@@ -6,7 +6,7 @@ The Experimental Lab is an authenticated, owner-only workspace for preserving a 
 
 The service keeps a stable owner-scoped exploration identity and appends an encrypted immutable snapshot for each optimistic revision. It never rewrites a prior version. Every lookup includes the authenticated owner, so a foreign identifier is indistinguishable from an absent identifier.
 
-The Lab accepts at most 64 data points and 480,000 render frames, below the general sonification compiler ceiling. Text, annotations, identifiers, sources, dimensions and mappings retain their strict contract bounds. Undeclared fields are rejected. The write surface has no programme, product, visibility, publication, efficacy or claim-state field.
+The Lab accepts at most 64 data points and 480,000 render frames, below the general sonification compiler ceiling. Text, annotations, identifiers, sources, dimensions and mappings retain their strict contract bounds. Undeclared fields are rejected. The write surface has no programme, product, visibility, publication, efficacy or claim-state field. The embedded sonification request keeps the compiler's timestamp rule: a `compiled_at` without a UTC offset, or outside the representable UTC range, is refused with `422`.
 
 Deletion removes the root and every encrypted revision. A value-free tombstone retains only the owner/request binding, final digest, revision count and deletion time so an exact retry can be acknowledged without retaining a hypothesis, dataset, mapping or annotation.
 

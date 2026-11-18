@@ -9,11 +9,13 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Any, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from fluctara.utc_instants import utc_instant
 
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")]
 
@@ -55,9 +57,7 @@ class ContextFieldInput(FrozenModel):
 
         if value is None:
             return None
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("context timestamps must include a UTC offset")
-        return value.astimezone(UTC)
+        return utc_instant(value, "context timestamps must include a UTC offset")
 
     @model_validator(mode="after")
     def value_matches_state(self) -> Self:
