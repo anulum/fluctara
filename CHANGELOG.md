@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-18 — ort 2.0.0-rc.15 and one shared ONNX environment)
+
+- Raise `ort`/`ort-sys` from 2.0.0-rc.13 to rc.15 (#127 had been closed). rc.15
+  makes `Session::builder` take an `Environment` and allows one environment per
+  process, with no public accessor for the active one, so an engine that built
+  its own would lose every model after the first in a process. The new crate
+  `fluctara-onnx` builds the environment once; the generative audio engine and
+  the LLM facade build their sessions on it. The LLM facade no longer panics
+  when no session builder can be created; it falls back as for a missing model.
+- `fluctara-llm` gains its first tests, including one that loads a model in the
+  audio and LLM engines in the same process. Only crates that run ONNX models
+  depend on `fluctara-onnx`, so `ort` stays out of the other crates' SBOMs.
+
 ### Fixed (2026-11-18 — Path-neutral Rust SBOMs)
 
 - The 16 per-crate Rust SBOMs published the absolute checkout directory in every

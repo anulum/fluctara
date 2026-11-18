@@ -19,7 +19,7 @@ Real-time EEG / HRV / fNIRS feedback drives a PID controller that adjusts freque
 
 | Layer                       | Role                                                                                                                                                                |
 |-----------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **Rust engine** (16 crates) | All numerically heavy work: audio synthesis, SCPN physics, DSP, EVS scoring, closed-loop control, stochastic computing. See [Rust Workspace](../architecture/rust-crates.md).                    |
+| **Rust engine** (17 crates) | All numerically heavy work: audio synthesis, SCPN physics, DSP, EVS scoring, closed-loop control, stochastic computing. See [Rust Workspace](../architecture/rust-crates.md).                    |
 | **Python orchestration**    | Session management, ORM-backed persistence, device adapters, the clinical stack, and the intelligence layer — deferring all maths to Rust. See [Python Packages](../architecture/python-packages.md). |
 | **API surface**             | A versioned FastAPI server: 176 REST routers (2,091 operations) and 15 WebSocket routers (25 endpoints). See [Authentication & User Management](../api/authentication.md).                                   |
 | **Embeddable SDK**          | `fluctara.embed` runs the closed loop in-process — no server, database, or hardware required.                                                                       |

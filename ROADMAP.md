@@ -6,7 +6,7 @@
 ## v0.1.0 — Foundation ✓
 
 - 16-layer SCPN physics engine (Rust)
-- 16 Rust crates (152 modules, 610 tests): audio, physics, signal, EVS, SSGF, consciousness, closed-loop, protocols, analytics, stochastic computing, WASM, LLM
+- 17 Rust crates (152 modules, 610 tests): audio, physics, signal, EVS, SSGF, consciousness, closed-loop, protocols, analytics, stochastic computing, WASM, LLM
 - FastAPI server: 176 REST routers (2,091 operations), 15 WebSocket routers (25 endpoints)
 - Device catalogue of 30 types with BrainFlow, LSL and replay adapters (per-device integration status added 2026-09-15; four types connect locally, unqualified)
 - Clinical outcome tracking (PHQ-9, GAD-7, ISI, FHIR R4)

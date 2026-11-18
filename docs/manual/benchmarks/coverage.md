@@ -1,8 +1,8 @@
 # Benchmark Coverage
 
-Which crates carry benchmarks, and why three do not. Measured by inspection of the workspace, not asserted: every crate with a `benches/` directory is listed as covered, and every one without is accounted for here.
+Which crates carry benchmarks, and why four do not. Measured by inspection of the workspace, not asserted: every crate with a `benches/` directory is listed as covered, and every one without is accounted for here.
 
-## Covered — 13 of 16 crates
+## Covered — 13 of 17 crates
 
 `analytics`, `audio`, `closedloop`, `consciousness`, `core`, `entrainment`, `evs`, `physics`, `protocols`, `sc`, `signal`, `ssgf`, `types`.
 
@@ -17,6 +17,9 @@ The cost of *reaching* the engine through the Python binding is measured instead
 
 `fluctara-llm`  
 Eighty lines with no inference. `generate_response` returns a formatted string and its own documentation says it "does not perform model inference". Benchmarking it would measure `format!` and publish the result under the name of a language-model path. It becomes measurable when the ONNX integration listed as remaining on the roadmap actually lands.
+
+`fluctara-onnx`  
+One accessor that builds the process ONNX Runtime environment once and returns it. It performs no computation of its own; its only cost is ONNX Runtime's one-time initialisation, which is paid by and belongs to the engines that load models. A benchmark would time `OnceLock` access.
 
 ## What would change this
 

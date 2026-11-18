@@ -38,15 +38,18 @@ pub struct GenerativeEngine {
 }
 
 impl GenerativeEngine {
-    /// Load the configured model once; a missing or invalid file leaves no session.
+    /// Load the configured model once on the process ONNX Runtime environment.
     ///
-    /// Construction never fails. Without a session every [`generate`](Self::generate)
-    /// call returns `Err("Generative model is unavailable")`.
+    /// A missing or invalid file, or an environment that cannot be built, leaves
+    /// no session. Construction never fails. Without a session every
+    /// [`generate`](Self::generate) call returns `Err("Generative model is unavailable")`.
     pub fn new(config: GenerativeConfig) -> Self {
         let session = if Path::new(&config.model_path).exists() {
-            Session::builder()
-                .and_then(|mut builder| builder.commit_from_file(&config.model_path))
-                .ok()
+            fluctara_onnx::environment().ok().and_then(|environment| {
+                Session::builder(environment)
+                    .and_then(|mut builder| builder.commit_from_file(&config.model_path))
+                    .ok()
+            })
         } else {
             None
         };
@@ -156,6 +159,19 @@ mod tests {
         }
         assert!(samples.iter().any(|value| *value != 0.0));
         assert_eq!(engine.generate(latent), Ok(samples));
+    }
+
+    #[test]
+    fn engines_in_one_process_share_the_onnx_environment() {
+        // ort allows one environment per process, so a second engine only loads
+        // its model when both build sessions on the same shared environment.
+        let mut first = engine("tile_tanh.onnx");
+        let mut second = engine("tile_tanh.onnx");
+        let latent = vec![0.25; 16];
+        let samples = first
+            .generate(latent.clone())
+            .expect("first engine renders");
+        assert_eq!(second.generate(latent), Ok(samples));
     }
 
     #[test]

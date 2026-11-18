@@ -13,9 +13,11 @@
 //! returns deterministic formatted text and never tokenizes input or executes
 //! the session. It must not be represented as model inference.
 //!
-//! Session-builder initialization can panic. A missing path or model-load error
-//! produces the fallback mode rather than an error. Inputs are interpolated into
-//! returned strings without semantic, factual, medical, or privacy validation.
+//! Sessions are built on the process-wide ONNX Runtime environment from
+//! `fluctara_onnx`, which the audio engine shares. A missing path, an
+//! environment or builder failure, or a model-load error produces the fallback
+//! mode rather than an error. Inputs are interpolated into returned strings
+//! without semantic, factual, medical, or privacy validation.
 
 // This crate measures zero undocumented public items, so the ratchet becomes a
 // denial here: a scope that reaches zero closes permanently rather than staying
@@ -29,8 +31,9 @@ use std::path::Path;
 
 /// Facade holding an optional ONNX session and the path it was asked to load.
 ///
-/// The session is `None` whenever the path was absent or the model failed to
-/// commit, and both of those reach this state without an error being reported.
+/// The session is `None` whenever the path was absent, no session could be
+/// built, or the model failed to commit, and all of those reach this state
+/// without an error being reported.
 /// A held session is not evidence that inference happens: nothing tokenizes
 /// input or runs the session today, so the two states differ only in which
 /// deterministic string [`ArcaneSapienceEngine::generate_response`] returns.
@@ -42,17 +45,14 @@ pub struct ArcaneSapienceEngine {
 impl ArcaneSapienceEngine {
     /// Create the compatibility facade and attempt to load `model_path`.
     ///
-    /// A missing path or failed model commit selects fallback mode.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the ONNX Runtime session builder cannot be initialized.
+    /// A missing path, an ONNX Runtime environment or session builder that cannot
+    /// be created, or a failed model commit selects fallback mode.
     pub fn new(model_path: &str) -> Self {
         let session = if Path::new(model_path).exists() {
-            Session::builder()
-                .unwrap()
-                .commit_from_file(model_path)
+            fluctara_onnx::environment()
                 .ok()
+                .and_then(|environment| Session::builder(environment).ok())
+                .and_then(|mut builder| builder.commit_from_file(model_path).ok())
         } else {
             None
         };
@@ -90,5 +90,54 @@ impl ArcaneSapienceEngine {
             "[Arcane Sapience] Acknowledged: {}. Biometrics: {}",
             user_message, biometric_context
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ArcaneSapienceEngine;
+    use fluctara_audio::{GenerativeConfig, GenerativeEngine};
+
+    /// A committed ONNX graph; the facade loads it but never runs it.
+    fn model() -> String {
+        format!(
+            "{}/../../../tests/fixtures/generative/tile_tanh.onnx",
+            env!("CARGO_MANIFEST_DIR")
+        )
+    }
+
+    #[test]
+    fn missing_model_selects_the_fallback_reply() {
+        let engine = ArcaneSapienceEngine::new("missing-model.onnx");
+        assert_eq!(
+            engine.generate_response("system", "hello", "hr 60"),
+            "[Fallback] Processing context: hr 60. Received: hello"
+        );
+    }
+
+    #[test]
+    fn unreadable_model_selects_the_fallback_reply() {
+        let path = format!("{}/Cargo.toml", env!("CARGO_MANIFEST_DIR"));
+        let engine = ArcaneSapienceEngine::new(&path);
+        assert!(engine
+            .generate_response("", "hello", "")
+            .starts_with("[Fallback]"));
+    }
+
+    #[test]
+    fn audio_and_language_engines_share_one_onnx_environment() {
+        // ort allows one environment per process; both engines load their model
+        // only because they build sessions on the same shared environment.
+        let mut audio = GenerativeEngine::new(GenerativeConfig {
+            model_path: model(),
+            latent_dim: 16,
+            sample_rate: 8_000,
+        });
+        let language = ArcaneSapienceEngine::new(&model());
+        assert!(audio.generate(vec![0.25; 16]).is_ok());
+        assert_eq!(
+            language.generate_response("system", "hello", "hr 60"),
+            "[Arcane Sapience] Acknowledged: hello. Biometrics: hr 60"
+        );
     }
 }

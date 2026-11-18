@@ -1,0 +1,9 @@
+[package]
+name = "fluctara-onnx"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The one process-wide ONNX Runtime environment shared by the Fluctara engines"
+
+[dependencies]
+ort = { workspace = true }

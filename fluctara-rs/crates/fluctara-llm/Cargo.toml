@@ -9,3 +9,8 @@ description = "Local ONNX-based LLM engine for Arcane Sapience integration"
 ort = { workspace = true }
 serde = { workspace = true }
 fluctara-types = { path = "../fluctara-types" }
+fluctara-onnx = { workspace = true }
+
+[dev-dependencies]
+# Proves the audio and LLM engines share one ONNX Runtime environment in a process.
+fluctara-audio = { workspace = true }

@@ -10,7 +10,7 @@ Fluctara — Native signal contracts
 
 # Rust Workspace
 
-The Rust workspace at `fluctara-rs/` contains 16 crates that handle all numerical computation. The workspace uses Rust 2024 edition with release-profile LTO, single codegen unit, and stripped binaries for minimal deployment size.
+The Rust workspace at `fluctara-rs/` contains 17 crates that handle all numerical computation. The workspace uses Rust 2024 edition with release-profile LTO, single codegen unit, and stripped binaries for minimal deployment size.
 
 Shared dependencies: `ndarray`, `num-complex`, `rand`, `serde`, `serde_json`, `thiserror`, `pyo3`, `criterion`.
 
@@ -31,13 +31,14 @@ Shared dependencies: `ndarray`, `num-complex`, `rand`, `serde`, `serde_json`, `t
 | `fluctara-sc`            | Stochastic computing engine: bipolar encoding, chaos-modulated generators, ultra-dense SCPN computation.                                                                                                                                                                                                                                          |
 | `fluctara-wasm`          | WebAssembly bindings via `wasm-bindgen`: browser-side entrainment, real-time audio synthesis in the browser.                                                                                                                                                                                                                                      |
 | `fluctara-llm`           | Generative AI integration: ONNX local LLM runtime, cognitive coach backend, tokenisation helpers.                                                                                                                                                                                                                                                 |
+| `fluctara-onnx`          | The one process-wide ONNX Runtime environment. `ort` allows one environment per process and has no public accessor for it, so the audio and LLM engines build every session on the environment this crate creates once. Only crates that run ONNX models depend on it. |
 | `fluctara-python`        | PyO3 bindings: exposes selected crate functions to Python via `maturin`. A narrow top-level initializer delegates registration to cohesive engine, physics, audio, signal/control, protocol, intelligence, scientific/analytics, and sonification modules. This is the only crate with I/O — it handles the Python ↔ Rust serialisation boundary. |
 
 ## Dependency Graph
 
     fluctara-python ─┬── fluctara-physics ────── fluctara-types
                      ├── fluctara-signal ─────── num-complex
-                     ├── fluctara-audio ──────── fluctara-types
+                     ├── fluctara-audio ──────── fluctara-onnx (feature native) ── ort
                      ├── fluctara-entrainment (standard library only)
                      ├── fluctara-evs ─────────┬─ fluctara-signal
                      │                         └─ fluctara-types
@@ -48,7 +49,8 @@ Shared dependencies: `ndarray`, `num-complex`, `rand`, `serde`, `serde_json`, `t
                      │                         ├─ fluctara-entrainment
                      │                         └─ fluctara-types
                      ├── fluctara-sc ──────────── fluctara-types
-                     ├── fluctara-llm ─────────── fluctara-types
+                     ├── fluctara-llm ─────────┬─ fluctara-types
+                     │                         └─ fluctara-onnx ── ort
                      └── fluctara-core ────────── fluctara-types
 
     fluctara-wasm ──────┬── fluctara-audio

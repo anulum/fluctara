@@ -15,10 +15,10 @@
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-anulum-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/anulum)
 
 
-> **Active development.** The Rust audio engine (16 crates, 610 tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (2,091 REST operations across 176 routers, 25 WebSocket endpoints) are available for local development and testing alongside the Next.js web platform. Production hosting is temporarily paused. Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
+> **Active development.** The Rust audio engine (17 crates, 610 tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (2,091 REST operations across 176 routers, 25 WebSocket endpoints) are available for local development and testing alongside the Next.js web platform. Production hosting is temporarily paused. Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
 
 **Version:** 0.2.0
-**Status:** 10,102 Python tests + 610 Rust tests | 16 Rust crates | 596 Python modules across 79 packages | 176 REST routers + 15 WebSocket routers | 56 Sphinx documentation pages | 30 catalogued device types (4 with an unqualified local adapter)
+**Status:** 10,102 Python tests + 610 Rust tests | 17 Rust crates | 596 Python modules across 79 packages | 176 REST routers + 15 WebSocket routers | 56 Sphinx documentation pages | 30 catalogued device types (4 with an unqualified local adapter)
 
 _Codebase counts in this document are regenerated with `python tools/repo_metrics.py` (verified 2026-07-26)._
 
@@ -32,7 +32,7 @@ Three ideas set it apart:
 2. **Measured, not assumed.** The EVS (Evoked Vibrational State) engine scores each session from the spectral response of the biometric signal, so entrainment depth is a number you can track — not a marketing claim.
 3. **Closed-loop, not open-loop.** Real-time EEG / HRV / fNIRS feedback drives a PID controller that adjusts frequency, intensity, and modality within clinically safe bounds, so the session responds to the person rather than a fixed timer.
 
-Everything numerically heavy runs in Rust (16 crates); Python/FastAPI orchestrates it and exposes it as a versioned HTTP + WebSocket API. You can use Fluctara as a **library** (generate audio in-process), an **embeddable SDK** (`fluctara.embed` — run the closed loop with no server), or a **service** (the full REST/WebSocket backend).
+Everything numerically heavy runs in Rust (17 crates); Python/FastAPI orchestrates it and exposes it as a versioned HTTP + WebSocket API. You can use Fluctara as a **library** (generate audio in-process), an **embeddable SDK** (`fluctara.embed` — run the closed loop with no server), or a **service** (the full REST/WebSocket backend).
 
 ## Who it's for
 
@@ -64,7 +64,7 @@ Fluctara is a **research-grade engine and API**, not a cleared medical device �
 | **Clinical Protocols** | PHQ-9, GAD-7, ISI outcome tracking, FHIR R4 export, CPT code assignment |
 | **EVS Scoring** | Evoked Vibrational State — composite entrainment depth metric from spectral analysis |
 | **Devices** | Catalogue of 30 device types with the status and requirement of every connection path; a local installation connects OpenBCI Cyton, Muse 2, Muse S and Neurosity Crown through BrainFlow, unqualified; the rest are not integrated yet |
-| **Rust Engine** | 16 crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics, stochastic computing, WASM, LLM |
+| **Rust Engine** | 17 crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics, stochastic computing, WASM, LLM |
 | **API Surface** | 176 REST routers, 15 WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | 54 persistent domain stores over 20 SQLAlchemy models, Alembic migrations, repository pattern |
 | **Test Coverage** | 10,712 tests (10,102 Python + 610 Rust), 96% coverage gate in CI |

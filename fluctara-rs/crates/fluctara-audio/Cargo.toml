@@ -7,7 +7,7 @@ description = "Audio synthesis engine — binaural, isochronic, carriers, spatia
 
 [features]
 default = ["native"]
-native = ["dep:ort", "dep:rayon"]
+native = ["dep:ort", "dep:rayon", "dep:fluctara-onnx"]
 
 [dependencies]
 serde = { workspace = true }
@@ -17,6 +17,7 @@ hex = { workspace = true }
 once_cell = { workspace = true }
 rayon = { workspace = true, optional = true }
 ort = { workspace = true, optional = true }
+fluctara-onnx = { workspace = true, optional = true }
 ndarray = { workspace = true }
 libm = "=0.2.16"
 

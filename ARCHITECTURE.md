@@ -5,7 +5,7 @@
 Rust-first SCPN audio engine with biometric feedback and Python orchestration.
 
 ```
-fluctara-rs/              Rust workspace (16 crates, 610 tests)
+fluctara-rs/              Rust workspace (17 crates, 610 tests)
   crates/
     fluctara-types          Shared types, config, error
     fluctara-physics        UPDE Kuramoto solver, L16 closure, SEC, CGP orbital
