@@ -47,7 +47,7 @@ to an anonymous caller (evidence: `tests/integration/test_*_authz.py`);
 `RateLimiterMiddleware` on the auth and audio prefixes and (one shared
 per-IP budget) on both review helpful-vote route families, all with
 trusted-proxy awareness; `QuotaManagerMiddleware` daily request budgets per
-authenticated account and, for anonymous traffic, per client network (IPv4
+authenticated account at its billing tier and, for anonymous traffic, per client network (IPv4
 address, IPv6 /64) rather than one shared bucket, with the liveness probe and the
 signature-verified payment webhooks never metered;
 `InputValidatorMiddleware` (1 MiB body cap); `SecurityHeadersMiddleware`

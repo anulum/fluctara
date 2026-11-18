@@ -10,14 +10,18 @@
 from __future__ import annotations
 
 import ipaddress
+import logging
 import time
 from collections import defaultdict
 from collections.abc import Callable
 from typing import Any
 
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+
+logger = logging.getLogger(__name__)
 
 # Tier-based quotas: requests per day
 TIER_QUOTAS: dict[str, int] = {
@@ -49,6 +53,44 @@ RESOURCE_PATHS: dict[str, str] = {
 QUOTA_EXEMPT_PATHS: frozenset[str] = frozenset(
     {"/health", "/api/v1/billing/webhook", "/api/v1/order-checkout/webhooks/polar"}
 )
+
+#: How long a resolved default-tier answer is reused before billing is asked again, so a
+#: member who upgrades after reaching the cap is served without waiting for the daily reset.
+DEFAULT_TIER_RECHECK_SECONDS = 300.0
+
+
+def _resource_limit(tier: str, resource: str) -> int:
+    """Return a tier's daily limit for one resource (unknown tiers count as free)."""
+    return RESOURCE_QUOTAS.get(tier, RESOURCE_QUOTAS["free"]).get(resource, 999999)
+
+
+def resolve_billing_tier(user_id: str) -> str:
+    """Return an account's effective tier from billing, as a quota tier name.
+
+    Uses the same resolution as listening admission (unexpired paid subscription or
+    operator grant, whichever is higher).
+
+    Parameters
+    ----------
+    user_id : str
+        Authenticated account identifier.
+
+    Returns
+    -------
+    str
+        ``"free"``, ``"premium"``, ``"pro"`` or ``"enterprise"``; a tier without a quota
+        entry counts as ``"free"``.
+
+    Raises
+    ------
+    BillingProviderError
+        Billing cannot resolve the account safely; the caller keeps the default tier.
+    """
+    from fluctara.api.v1.billing import billing_engine
+
+    name = billing_engine().user_tier(user_id).lower()
+    return name if name in TIER_QUOTAS else "free"
+
 
 #: Upper bound on tracked quota keys; beyond it the least recently reset keys are dropped,
 #: so many distinct clients cannot grow the counters without bound between daily sweeps.
@@ -89,9 +131,23 @@ def anonymous_key(host: str | None) -> str:
 
 
 class QuotaManagerMiddleware(BaseHTTPMiddleware):
-    def __init__(self, app: Any, default_tier: str = "free") -> None:
+    """Daily request and resource budgets per account or anonymous client network.
+
+    An authenticated account starts at the tier AuthMiddleware set (the default tier
+    unless allowlisted). Only when it reaches that tier's budget is its paid tier read
+    from billing, so ordinary requests never touch the billing store.
+    """
+
+    def __init__(
+        self,
+        app: Any,
+        default_tier: str = "free",
+        tier_resolver: Callable[[str], str] | None = None,
+    ) -> None:
         super().__init__(app)
         self._default_tier = default_tier
+        self._tier_resolver = tier_resolver or resolve_billing_tier
+        self._resolved_tiers: dict[str, tuple[str, float]] = {}
         self._counters: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
         self._reset_times: dict[str, float] = {}
         self._day_seconds = 86400
@@ -105,6 +161,7 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
         for uid in stale:
             self._counters.pop(uid, None)
             self._reset_times.pop(uid, None)
+            self._resolved_tiers.pop(uid, None)
         self._last_sweep = now
 
     async def dispatch(self, request: Request, call_next: Callable[[Request], Any]) -> Response:
@@ -125,10 +182,16 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
         if len(self._reset_times) > MAX_TRACKED_KEYS:
             self._evict_oldest()
 
+        authenticated = bool(getattr(request.state, "user_id", None))
+
         # Global request quota
-        max_requests = TIER_QUOTAS.get(tier, TIER_QUOTAS["free"])
         self._counters[user_id]["_total"] += 1
-        if self._counters[user_id]["_total"] > max_requests:
+        total = self._counters[user_id]["_total"]
+        max_requests = TIER_QUOTAS.get(tier, TIER_QUOTAS["free"])
+        if total > max_requests and authenticated and tier == self._default_tier:
+            tier = await self._effective_tier(user_id, now)
+            max_requests = TIER_QUOTAS.get(tier, TIER_QUOTAS["free"])
+        if total > max_requests:
             return JSONResponse(
                 {"detail": "Daily request quota exceeded", "tier": tier, "limit": max_requests},
                 status_code=429,
@@ -136,12 +199,15 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
 
         # Resource-specific quotas
         path = request.url.path
-        resource_limits = RESOURCE_QUOTAS.get(tier, RESOURCE_QUOTAS["free"])
         for prefix, resource_name in RESOURCE_PATHS.items():
             if path != AMBIENT_CHUNK_PATH and path.startswith(prefix):
                 self._counters[user_id][resource_name] += 1
-                limit = resource_limits.get(resource_name, 999999)
-                if self._counters[user_id][resource_name] > limit:
+                used = self._counters[user_id][resource_name]
+                limit = _resource_limit(tier, resource_name)
+                if used > limit and authenticated and tier == self._default_tier:
+                    tier = await self._effective_tier(user_id, now)
+                    limit = _resource_limit(tier, resource_name)
+                if used > limit:
                     return JSONResponse(
                         {
                             "detail": f"Daily {resource_name} quota exceeded",
@@ -156,6 +222,26 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
         response: Response = await call_next(request)
         return response
 
+    async def _effective_tier(self, user_id: str, now: float) -> str:
+        """Resolve an account's billing tier once it reaches the default tier's budget.
+
+        A paid answer is kept until the account's daily reset; a default-tier answer is
+        asked again after ``DEFAULT_TIER_RECHECK_SECONDS``. When billing cannot answer,
+        the default tier applies to this request and nothing is cached.
+        """
+        cached = self._resolved_tiers.get(user_id)
+        if cached is not None:
+            tier, resolved_at = cached
+            if tier != self._default_tier or now - resolved_at < DEFAULT_TIER_RECHECK_SECONDS:
+                return tier
+        try:
+            tier = await run_in_threadpool(self._tier_resolver, user_id)
+        except Exception:
+            logger.warning("quota tier lookup failed; the default tier applies", exc_info=True)
+            return self._default_tier
+        self._resolved_tiers[user_id] = (tier, now)
+        return tier
+
     def _evict_oldest(self) -> None:
         """Drop the least recently reset keys until a tenth of the cap is free again."""
         keep = MAX_TRACKED_KEYS - MAX_TRACKED_KEYS // 10
@@ -163,6 +249,7 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
         for key in oldest[: len(oldest) - keep]:
             self._counters.pop(key, None)
             self._reset_times.pop(key, None)
+            self._resolved_tiers.pop(key, None)
 
     def _maybe_reset(self, user_id: str) -> None:
         now = time.monotonic()
@@ -170,3 +257,4 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
         if now - last_reset > self._day_seconds:
             self._counters[user_id] = defaultdict(int)
             self._reset_times[user_id] = now
+            self._resolved_tiers.pop(user_id, None)

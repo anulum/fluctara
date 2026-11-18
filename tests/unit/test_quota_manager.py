@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import pytest
@@ -233,3 +234,143 @@ def test_new_clients_beyond_the_cap_trigger_eviction(monkeypatch: pytest.MonkeyP
     for index in range(6):
         assert TestClient(app, client=(f"203.0.113.{index}", 1)).get("/ping").status_code == 200
     assert middleware and len(middleware[0]._reset_times) <= 3
+
+
+class TestPaidTierQuota:
+    """Paid members get their tier's budget; billing is asked only past the default budget."""
+
+    def test_paid_member_is_served_up_to_the_paid_budget(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Billing is read once, after the free budget, and the answer is reused."""
+        monkeypatch.setitem(qm.TIER_QUOTAS, "free", 2)
+        monkeypatch.setitem(qm.TIER_QUOTAS, "pro", 4)
+        calls: list[str] = []
+
+        def resolver(user_id: str) -> str:
+            calls.append(user_id)
+            return "pro" if user_id == "paid" else "free"
+
+        monkeypatch.setattr(qm, "resolve_billing_tier", resolver)
+        client = TestClient(create_app())
+
+        paid = _bearer("paid")
+        statuses = [client.get(_AUTHED_PATH, headers=paid).status_code for _ in range(5)]
+        assert statuses == [404, 404, 404, 404, 429]
+        refused = client.get(_AUTHED_PATH, headers=paid).json()
+        assert (refused["tier"], refused["limit"]) == ("pro", 4)
+        assert calls == ["paid"]
+
+        free = _bearer("free-member")
+        statuses = [client.get(_AUTHED_PATH, headers=free).status_code for _ in range(4)]
+        assert statuses == [404, 404, 429, 429]
+        assert calls == ["paid", "free-member"]
+
+    def test_billing_failure_keeps_the_default_budget_uncached(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """When billing cannot answer, the default budget applies and billing is asked again."""
+        monkeypatch.setitem(qm.TIER_QUOTAS, "free", 1)
+        calls: list[str] = []
+
+        def failing(user_id: str) -> str:
+            calls.append(user_id)
+            raise RuntimeError("billing store unavailable")
+
+        monkeypatch.setattr(qm, "resolve_billing_tier", failing)
+        client = TestClient(create_app())
+        monkeypatch.setattr(qm.logger, "handlers", [*qm.logger.handlers, caplog.handler])
+        monkeypatch.setattr(qm.logger, "level", 0)
+
+        alice = _bearer("alice")
+        assert [client.get(_AUTHED_PATH, headers=alice).status_code for _ in range(3)] == [
+            404,
+            429,
+            429,
+        ]
+        assert calls == ["alice", "alice"]
+        assert "quota tier lookup failed; the default tier applies" in caplog.text
+
+    def test_resource_budget_follows_the_paid_tier(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A paid member's resource budget is its tier's, not the free one."""
+        monkeypatch.setitem(qm.RESOURCE_QUOTAS["free"], "sessions", 1)
+        monkeypatch.setitem(qm.RESOURCE_QUOTAS["pro"], "sessions", 3)
+        monkeypatch.setattr(qm, "resolve_billing_tier", lambda user_id: "pro")
+        client = TestClient(create_app())
+        paid = _bearer("paid")
+        path = "/api/v1/sessions/zzz-nonexistent"
+        assert [client.get(path, headers=paid).status_code for _ in range(4)] == [
+            404,
+            404,
+            404,
+            429,
+        ]
+
+
+def test_default_tier_answer_is_rechecked_and_paid_answer_kept() -> None:
+    """A free answer expires after the recheck window; a paid one lasts until reset."""
+    answers = iter(["free", "premium"])
+    calls: list[str] = []
+
+    def resolver(user_id: str) -> str:
+        calls.append(user_id)
+        return next(answers)
+
+    mw = QuotaManagerMiddleware(FastAPI(), tier_resolver=resolver)
+    start = 1_000.0
+    assert asyncio.run(mw._effective_tier("u", start)) == "free"
+    assert (
+        asyncio.run(mw._effective_tier("u", start + qm.DEFAULT_TIER_RECHECK_SECONDS - 1)) == "free"
+    )
+    assert calls == ["u"]
+    assert (
+        asyncio.run(mw._effective_tier("u", start + qm.DEFAULT_TIER_RECHECK_SECONDS + 1))
+        == "premium"
+    )
+    assert asyncio.run(mw._effective_tier("u", start + 50_000)) == "premium"
+    assert calls == ["u", "u"]
+
+
+def test_resolved_tiers_are_dropped_with_their_counters() -> None:
+    """Daily reset, the stale sweep and eviction forget the resolved tier too."""
+    mw = QuotaManagerMiddleware(FastAPI())
+    mw._day_seconds = 0
+    mw._resolved_tiers["reset"] = ("pro", 0.0)
+    mw._reset_times["reset"] = 0.0
+    mw._maybe_reset("reset")
+    assert "reset" not in mw._resolved_tiers
+
+    mw._day_seconds = 86_400
+    mw._reset_times["stale"] = 0.0
+    mw._resolved_tiers["stale"] = ("pro", 0.0)
+    mw._sweep(10_000_000.0)
+    assert "stale" not in mw._resolved_tiers
+
+
+def test_eviction_forgets_resolved_tiers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An evicted key leaves no resolved tier behind."""
+    monkeypatch.setattr(qm, "MAX_TRACKED_KEYS", 10)
+    mw = QuotaManagerMiddleware(FastAPI())
+    for index in range(11):
+        mw._reset_times[f"k{index}"] = float(index)
+        mw._resolved_tiers[f"k{index}"] = ("pro", 0.0)
+    mw._evict_oldest()
+    assert set(mw._resolved_tiers) == set(mw._reset_times)
+
+
+@pytest.mark.parametrize(
+    ("billing_name", "quota_tier"), [("PRO", "pro"), ("FREE", "free"), ("GOLD", "free")]
+)
+def test_resolve_billing_tier_maps_billing_names(
+    monkeypatch: pytest.MonkeyPatch, billing_name: str, quota_tier: str
+) -> None:
+    """The billing tier name maps to a quota tier; names without a quota count as free."""
+    from fluctara.api.v1 import billing as billing_routes
+
+    class Engine:
+        def user_tier(self, user_id: str) -> str:
+            assert user_id == "member"
+            return billing_name
+
+    monkeypatch.setattr(billing_routes, "_get_engine", Engine)
+    assert qm.resolve_billing_tier("member") == quota_tier

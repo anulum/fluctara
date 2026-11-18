@@ -26,6 +26,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   eviction, eliminating redundant multi-file hashing and subprocess spawns across `/capabilities` and export workers
   while invalidating immediately whenever an artefact changes on disk.
 
+### Fixed (2026-11-18 — Paying members get their tier's daily budgets)
+
+- The authentication middleware gave every account except allowlisted enterprise ones the free tier, so Premium and
+  Pro members were held to the free daily request and session budgets. When an account reaches its current budget,
+  the quota middleware now reads the member's effective tier from billing (the same resolution as listening
+  admission) and applies that tier's budgets. Billing is not touched below the free budget; a paid answer is kept
+  until the daily reset, a free answer is checked again after five minutes so an upgrade takes effect, and when
+  billing cannot answer the free budget applies and a warning is logged.
+
 ### Fixed (2026-11-18 — One anonymous client can no longer exhaust everyone's daily request budget)
 
 - Every unauthenticated request counted against one shared "anonymous" bucket of 10,000 requests a day, so a single

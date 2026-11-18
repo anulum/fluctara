@@ -72,6 +72,17 @@ def _get_engine() -> SubscriptionBilling:
     return _engine
 
 
+def billing_engine() -> SubscriptionBilling:
+    """Return the process-wide billing engine the billing routes use.
+
+    Returns
+    -------
+    SubscriptionBilling
+        The shared engine, created on first use.
+    """
+    return _get_engine()
+
+
 def _billing_notification_flow() -> BillingNotificationFlow:
     """Build the process-wide billing notification flow from provider stores."""
     return BillingNotificationFlow(
