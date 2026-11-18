@@ -74,7 +74,10 @@ def test_policy_does_not_bypass_listening_duration_or_consumption(client: TestCl
             "duration_s": 1201,
         },
     )
-    assert excessive.status_code == 409
+    assert (excessive.status_code, excessive.json()) == (
+        409,
+        {"detail": "Session duration exceeds the plan limit"},
+    )
     for index in range(3):
         response = client.post(
             path,
@@ -96,7 +99,18 @@ def test_policy_does_not_bypass_listening_duration_or_consumption(client: TestCl
             "duration_s": 60,
         },
     )
-    assert exhausted.status_code == 409
+    assert (exhausted.status_code, exhausted.json()) == (
+        409,
+        {"detail": "Weekly Free session allowance exhausted"},
+    )
+    reused = client.post(
+        path,
+        json={"intent_id": "start-0", "source_key": "plan:calm", "duration_s": 60},
+    )
+    assert (reused.status_code, reused.json()) == (
+        409,
+        {"detail": "Listening intent already belongs to another attempt"},
+    )
 
 
 def test_bad_rollout_blocks_mapped_operations_and_rollback_restores_them(

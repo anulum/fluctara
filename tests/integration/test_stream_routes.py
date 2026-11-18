@@ -88,8 +88,10 @@ class TestIssueToken:
             "/api/v1/stream/tokens",
             json={"protocol_id": "deep_focus", "sample_rate": 192000, "bit_depth": 32},
         )
-        assert resp.status_code == 422
-        assert "4 GiB" in resp.text
+        assert (resp.status_code, resp.json()) == (
+            422,
+            {"detail": "the render would exceed the 4 GiB WAV size limit"},
+        )
 
     def test_unknown_protocol_is_404(self, authed: TestClient) -> None:
         resp = authed.post("/api/v1/stream/tokens", json={"protocol_id": "nope"})
@@ -181,7 +183,11 @@ def test_activation_is_owner_bound_and_duration_limited(authed: TestClient) -> N
         },
     ).json()
     body = {"token": prepared["token"], "intent_id": "one"}
-    assert authed.post("/api/v1/stream/activate", json=body).status_code == 409
+    refused = authed.post("/api/v1/stream/activate", json=body)
+    assert (refused.status_code, refused.json()) == (
+        409,
+        {"detail": "Session duration exceeds the plan limit"},
+    )
     authed.headers["Authorization"] = f"Bearer {create_token('other', _AUTH_SECRET)}"
     assert authed.post("/api/v1/stream/activate", json=body).status_code == 403
 
