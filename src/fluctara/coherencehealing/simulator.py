@@ -41,11 +41,17 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-# Fail closed when ``fluctara_engine`` is installed: a missing or renamed PyO3
-# class raises ``ImportError`` immediately instead of silently falling back to
-# pure Python. Only a genuinely absent optional extension takes the Python twin.
+# Fail closed when ``fluctara_engine`` is installed: a missing or stale PyO3
+# binding raises ``ImportError`` immediately instead of silently falling back to
+# pure Python or failing later with ``AttributeError`` on session hydration.
 if importlib.util.find_spec("fluctara_engine") is not None:
     from fluctara_engine import RustHealingKuramoto
+
+    if not hasattr(RustHealingKuramoto, "set_phases"):
+        raise ImportError(
+            "fluctara_engine.RustHealingKuramoto lacks set_phases; rebuild with: "
+            "maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml"
+        )
 
     _HAS_RUST = True
 else:

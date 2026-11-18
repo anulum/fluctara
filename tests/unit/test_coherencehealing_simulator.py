@@ -318,11 +318,15 @@ class TestModelIdentityAndRustParity:
         if spec_present:
             import fluctara_engine
 
-            assert callable(getattr(fluctara_engine, "RustHealingKuramoto", None))
+            rust_cls = getattr(fluctara_engine, "RustHealingKuramoto", None)
+            assert callable(rust_cls)
+            assert hasattr(rust_cls, "set_phases")
+
+        real_find_spec = importlib.util.find_spec
+        source_path = Path(simulator_mod.__file__).resolve()
 
         # Verify the module's import guard raises ImportError (rather than setting
         # _HAS_RUST = False) if an installed fluctara_engine lacks RustHealingKuramoto.
-        source_path = Path(simulator_mod.__file__).resolve()
         probe_spec = importlib.util.spec_from_file_location(
             "_coherencehealing_import_guard_probe", source_path
         )
@@ -333,12 +337,36 @@ class TestModelIdentityAndRustParity:
         monkeypatch.setattr(
             importlib.util,
             "find_spec",
-            lambda name: object() if name == "fluctara_engine" else None,
+            lambda name, *args: (
+                object() if name == "fluctara_engine" else real_find_spec(name, *args)
+            ),
         )
         with pytest.raises(ImportError, match="RustHealingKuramoto"):
             probe_spec.loader.exec_module(probe_module)
 
-        real_find_spec = importlib.util.find_spec
+        # Verify a stale fluctara_engine that ships RustHealingKuramoto without
+        # set_phases also fails closed at import time naming the maturin rebuild.
+        class _StaleRustHealingKuramoto:
+            pass
+
+        stale_engine = types.ModuleType("fluctara_engine")
+        stale_engine.__dict__["RustHealingKuramoto"] = _StaleRustHealingKuramoto
+        monkeypatch.setitem(sys.modules, "fluctara_engine", stale_engine)
+        stale_spec = importlib.util.spec_from_file_location(
+            "_coherencehealing_stale_guard_probe", source_path
+        )
+        assert stale_spec is not None and stale_spec.loader is not None
+        stale_module = importlib.util.module_from_spec(stale_spec)
+        monkeypatch.setitem(sys.modules, "_coherencehealing_stale_guard_probe", stale_module)
+        with pytest.raises(
+            ImportError,
+            match=(
+                "maturin develop --release --locked -m "
+                "fluctara-rs/crates/fluctara-python/Cargo.toml"
+            ),
+        ):
+            stale_spec.loader.exec_module(stale_module)
+
         absent_spec = importlib.util.spec_from_file_location(
             "_coherencehealing_absent_guard_probe", source_path
         )
