@@ -67,6 +67,9 @@ _PLATFORM_CAPS: dict[str, list[str]] = {
     "web": ["push_notifications", "service_worker", "web_share"],
 }
 
+#: Offline sync actions, in the order a refusal names them (never a set: its order varies).
+_SYNC_ACTIONS = ("create", "update", "delete")
+
 _HEALTHKIT_TYPES = frozenset(
     {
         "heart_rate",
@@ -128,8 +131,8 @@ class MobileSuite(PersistentEngineMixin):
         try:
             plat = MobilePlatform(platform)
         except ValueError:
-            valid = [p.value for p in MobilePlatform]
-            raise ValueError(f"platform must be one of {valid}") from None
+            valid = ", ".join(p.value for p in MobilePlatform)
+            raise ValueError(f"platform must be one of: {valid}") from None
         info = device_info or {}
         now = datetime.now(UTC).isoformat()
         reg = DeviceRegistration(
@@ -197,9 +200,8 @@ class MobileSuite(PersistentEngineMixin):
         owner: str | None = None,
     ) -> OfflineQueueItem:
         dev = self._owned_device(device_id, owner)
-        valid_actions = {"create", "update", "delete"}
-        if action not in valid_actions:
-            raise ValueError(f"action must be one of {valid_actions}")
+        if action not in _SYNC_ACTIONS:
+            raise ValueError("action must be one of: " + ", ".join(_SYNC_ACTIONS))
         item = OfflineQueueItem(
             item_id=uuid.uuid4().hex[:16],
             device_id=device_id,
@@ -294,7 +296,8 @@ class MobileSuite(PersistentEngineMixin):
         invalid = [t for t in types if t not in _HEALTHKIT_TYPES]
         if invalid:
             raise ValueError(
-                f"Unknown HealthKit types: {invalid}. Supported: {sorted(_HEALTHKIT_TYPES)}"
+                f"Unknown HealthKit types: {', '.join(invalid)}. "
+                f"Supported: {', '.join(sorted(_HEALTHKIT_TYPES))}"
             )
 
         def _union(data: dict[str, Any]) -> dict[str, Any]:

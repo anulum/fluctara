@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Mobile refusals read the same in every process)
+
+- The offline-sync refusal for an unknown action printed a Python `set`, so the order of the allowed actions changed
+  from one server process to the next; the platform and HealthKit refusals printed Python lists. They now read
+  "action must be one of: create, update, delete", "platform must be one of: ios, android, web" and "Unknown HealthKit
+  types: … Supported: …" as plain comma-separated words. Route tests assert all three.
+
 ### Fixed (2026-11-18 — Enterprise refusals read the same in every process)
 
 - The patient-data export refusal formatted a Python `set` of formats, so the order of the named formats changed

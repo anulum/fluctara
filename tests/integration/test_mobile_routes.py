@@ -93,7 +93,10 @@ class TestDeviceRegistration:
 
     def test_unknown_platform_is_400(self, client: TestClient) -> None:
         r = client.post(f"{_BASE}/device/register", json={"platform": "blackberry"})
-        assert r.status_code == 400
+        assert (r.status_code, r.json()) == (
+            400,
+            {"detail": "platform must be one of: ios, android, web"},
+        )
 
     def test_user_device_listing(self, client: TestClient) -> None:
         _register(client, "ios")
@@ -149,7 +152,12 @@ class TestOfflineSync:
                 "resource_id": "s1",
             },
         )
-        assert r.status_code == 400
+        # Named in a fixed order: the refusal used to print a set, whose order
+        # changed from one server process to the next.
+        assert (r.status_code, r.json()) == (
+            400,
+            {"detail": "action must be one of: create, update, delete"},
+        )
 
     def test_process_batch(self, client: TestClient) -> None:
         device_id = _register(client)
@@ -204,6 +212,10 @@ class TestHealthIntegrations:
     def test_healthkit_authorize_unknown_type_is_400(self, client: TestClient) -> None:
         r = client.post(f"{_BASE}/healthkit/authorize", json={"types": ["telepathy"]})
         assert r.status_code == 400
+        assert r.json()["detail"] == (
+            "Unknown HealthKit types: telepathy. Supported: active_energy, blood_oxygen, "
+            "heart_rate, hrv, mindful_minutes, respiratory_rate, sleep_analysis, steps"
+        )
 
     def test_healthkit_sync_filters_to_authorised_fields(self, client: TestClient) -> None:
         client.post(f"{_BASE}/healthkit/authorize", json={"types": ["heart_rate"]})
