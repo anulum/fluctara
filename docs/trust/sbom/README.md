@@ -60,3 +60,41 @@ either committed artefact. `tests/unit/test_runtime_sbom.py` is the automatic
 drift gate.
 
 Regenerate on: any runtime dependency change and any `fluctara-rs/Cargo.lock` change (same commit), and at every release.
+
+## Python lock maintenance
+
+Dependabot does not update the root Python locks (they are `uv pip compile`
+output it cannot rewrite), and CI's `pip-audit` runs only when a push reaches
+the hosted runners, which for this private repository happens only in a public
+window. The locks are therefore maintained on a fixed cadence:
+
+- **Owner:** the FLUCTARA project manager seat.
+- **Same day:** when `pip-audit` reports a finding, locally or in CI, re-run the
+  affected lock's recorded command with the fixed version allowed, then audit again.
+- **Monthly, first working day:** re-run every lock's recorded command, audit
+  every lock locally, regenerate the runtime SBOM, and land the result as one
+  commit through the normal gates.
+- **Same commit:** any `pyproject.toml` dependency change regenerates every lock
+  generated from it.
+
+Each lock's command is recorded in its header (`#    uv pip compile …`), run from
+the checkout root with the pinned `uv` (`.venv/bin/uv`, 0.12.23).
+`requirements-ci-hdf5-py3.12.txt` has no generated header; it is the `--no-deps`
+lock of the single `h5py` pin, reproduced exactly by:
+
+```bash
+scratch="$(mktemp -d)"
+printf 'h5py==3.16.0\n' > "$scratch/hdf5.in"
+.venv/bin/uv pip compile "$scratch/hdf5.in" --no-deps --generate-hashes \
+  --python-version 3.12 --no-header -o requirements-ci-hdf5-py3.12.txt
+```
+
+Keep its three-line description at the top of the file after regenerating. The
+local audit is the CI loop:
+
+```bash
+git ls-files -z -- '*requirements*.txt' |
+  while IFS= read -r -d '' lock; do
+    .venv/bin/pip-audit --disable-pip --no-deps --require-hashes -r "$lock"
+  done
+```

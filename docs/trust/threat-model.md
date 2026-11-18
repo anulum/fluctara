@@ -66,7 +66,8 @@ processing. Pinned by unit + integration tests with genuine HMACs.
 Controls: every GitHub Action SHA-pinned (tag-resolved and verified at
 source); CI installs are hash-locked (`requirements-ci-py3.{11,12,13}.txt`,
 `--require-hashes`); `Cargo.lock` committed; `pip-audit` + `cargo audit` +
-`bandit` (medium+ gate) in CI; Dependabot majors are migrated, not
+`bandit` (medium+ gate) in CI; Python locks refreshed and audited locally on a
+monthly cadence (`docs/trust/sbom/README.md`); Dependabot majors are migrated, not
 auto-merged; fleet Tier-0 rule: version pins/digests verified at source
 before landing.
 
