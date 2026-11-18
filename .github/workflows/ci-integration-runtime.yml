@@ -122,7 +122,7 @@ jobs:
             tests/integration/test_postgres_parity.py::TestMigrationsOnPostgres \
             tests/integration/test_postgres_parity.py::TestEvidenceFrameStoreOnTimescale \
             -q --timeout=90
-          coverage report --show-missing --precision=2 --fail-under=99.5
+          coverage report --show-missing --precision=2 --fail-under=99.80
       - name: Enforce operational observability coverage
         env:
           FLUCTARA_TEST_PG_URL: postgresql+psycopg://fluctara_ci:fluctara_ci@localhost:5432/fluctara_ci
@@ -138,5 +138,5 @@ jobs:
           coverage combine
           coverage report \
             --include='src/fluctara/contracts/operations.py,src/fluctara/ops/observability.py,src/fluctara/api/v1/operations.py,src/fluctara/telemetry/metrics.py' \
-            --show-missing --precision=2 --fail-under=99
+            --show-missing --precision=2 --fail-under=99.70
         timeout-minutes: 15

@@ -120,7 +120,7 @@ class TestGateRoster:
     def test_coverage_gate_carries_the_ci_floor(self) -> None:
         """The coverage gate enforces the CI floor at two decimals."""
         _, cmd, _ = preflight.COVERAGE_GATE
-        assert "--cov-fail-under=97.00" in cmd
+        assert "--cov-fail-under=98.30" in cmd
         assert "--cov-precision=2" in cmd
 
 
@@ -156,17 +156,22 @@ class TestCoverageFloorAgreement:
         assert f"--cov-precision={precision}" in cmd
         assert f"--cov-fail-under={floor:.2f}" in cmd
 
-    def test_configured_precision_rejects_a_total_just_under_the_floor(self) -> None:
-        """A total that rounds up to the floor at precision 0 must still fail.
+    def test_configured_precision_compares_the_exact_total(self) -> None:
+        """Two decimals give the exact verdict on both sides of the floor; precision 0 does not.
 
-        This is the defect the precision setting closes: 96.97 % passed a 97.00
-        floor locally because coverage.py rounded it to 97 before comparing.
+        With precision 0, coverage.py rounds the total before comparing. Under the
+        former 97.00 floor 96.97 % rounded up to 97 and passed locally while CI
+        rejected it; under a fractional floor such as 98.30 a total of 98.33 %
+        rounds down to 98 and fails. Some total near any floor is misjudged.
         """
         report = self._project_report_config()
         floor = report["fail_under"]
-        assert not should_fail_under(floor - 0.03, floor, 0)
-        assert should_fail_under(floor - 0.03, floor, report["precision"])
-        assert not should_fail_under(floor, floor, report["precision"])
+        precision = report["precision"]
+        assert should_fail_under(floor - 0.01, floor, precision)
+        assert not should_fail_under(floor, floor, precision)
+        assert not should_fail_under(floor + 0.01, floor, precision)
+        near = [round(floor + step / 100, 2) for step in range(-50, 51)]
+        assert any(should_fail_under(total, floor, 0) != (total < floor) for total in near)
 
     def test_rust_gates_run_in_the_workspace(self) -> None:
         """Cargo gates run inside the Rust workspace."""
@@ -327,7 +332,7 @@ class TestMain:
         assert rc == 0
         pytest_calls = [call["cmd"] for call in record if "pytest" in call["cmd"]]
         assert len(pytest_calls) == 2
-        assert "--cov-fail-under=97.00" in pytest_calls[0]
+        assert "--cov-fail-under=98.30" in pytest_calls[0]
         assert pytest_calls[1].endswith("--timeout=300")
 
     def test_cargo_present_appends_the_rust_gates(

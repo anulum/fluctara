@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-18 — Coverage floors follow the measured totals)
+
+- Every coverage gate below 100 % is now a ratchet set to the total the last green CI
+  measured (run 44295122405 at d49cf986): the combined gate rises from 97.00 % to
+  98.30 % (pyproject, the coverage-evidence workflow and preflight), the
+  `scpn/bridge.py` gate from 97.5 % to 97.52 %, and the two integration-runtime gates
+  from 99.5 % to 99.80 % and from 99 % to 99.70 %. A floor is raised whenever a run
+  measures more and never lowered, until each reaches 100 %.
+
 ### Changed (2026-11-18 — Descriptive titles on the public site)
 
 - Short page titles now say what the page holds: the programmes index ("Structured

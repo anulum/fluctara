@@ -169,7 +169,7 @@ jobs:
           coverage report --include='src/fluctara/ws/scpn.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/scpn/bridge.py' \
-            --show-missing --precision=2 --fail-under=97.5
+            --show-missing --precision=2 --fail-under=97.52
           coverage run --append --branch --source=src/fluctara,benchmarks.benchmark_ssgf \
             -m pytest tests/integration/test_ssgf_benchmark.py -q --timeout=90
           .venv-ssgf-python-only/bin/coverage run --append --branch \
