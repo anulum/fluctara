@@ -7,25 +7,33 @@
 # Fluctara — Coherence Healing Simulator
 """Coherence-healing simulator — 16-layer Kuramoto sessions (Lazarus Protocol).
 
-Core mechanics: Kuramoto phase synchronization → global coherence order
-parameter Phi → theurgic mode (Phi > 0.95 → 1.75x healing acceleration).
-Coupling matrix Knm encodes inter-layer interactions from SCPN theory.
+Core mechanics: Kuramoto phase synchronisation → global coherence order
+parameter Phi → theurgic mode (Phi >= 0.95 → 1.75x healing acceleration).
+Coupling matrix ``Knm`` matches the canonical 16-layer SCPN matrix
+(:func:`fluctara.scpn.parameters.build_knm_matrix` and
+``fluctara_physics::params::build_knm_matrix``), while ``LAYER_FREQUENCIES``
+holds the healing-Kuramoto model's own narrow-band angular rates near
+``1 rad/s`` (shared identically with ``fluctara_physics::HealingKuramoto`` and
+distinct from ``OMEGA_N``).
 
 This subsystem is marketed as the **Lazarus Protocol**: the public HTTP
-surface (`/api/v1/lazarus`), the `/ws/lazarus` stream, payload keys
-(`vibrana_strength`, `theurgic_mode`, ...), the orchestrator's `lazarus`
+surface (``/api/v1/lazarus``), the ``/ws/lazarus`` stream, payload keys
+(``vibrana_strength``, ``theurgic_mode``, ...), the orchestrator's ``lazarus``
 event key and the static lazarus page keep that brand as a frozen
 external contract. Internally the code is named by content (P2 rename,
-2026-07-13): package `coherencehealing`, class
-`CoherenceHealingSimulator`, Rust twin `HealingKuramoto`.
+2026-07-13): package ``coherencehealing``, class
+``CoherenceHealingSimulator``, Rust twin ``HealingKuramoto`` (PyO3 class
+``RustHealingKuramoto``).
 """
 
 from __future__ import annotations
 
+import importlib.util
 import math
 import time
 import uuid
 import zlib
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -33,11 +41,14 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-try:
-    from fluctara_engine import RustCoherenceHealingSimulator
+# Fail closed when ``fluctara_engine`` is installed: a missing or renamed PyO3
+# class raises ``ImportError`` immediately instead of silently falling back to
+# pure Python. Only a genuinely absent optional extension takes the Python twin.
+if importlib.util.find_spec("fluctara_engine") is not None:
+    from fluctara_engine import RustHealingKuramoto
 
     _HAS_RUST = True
-except ImportError:
+else:
     _HAS_RUST = False
 
 PHI_THRESHOLD = 0.95
@@ -48,8 +59,13 @@ THEURGIC_MULTIPLIER = 1.75
 # callers. A NUL byte cannot appear in an authenticated token subject, so this
 # never collides with a real owner id.
 _ANON_OWNER = "\x00coherencehealing-anon"
+_U64_MASK = (1 << 64) - 1
+_LCG_MULTIPLIER = 6364136223846793005
+_LCG_INCREMENT = 1442695040888963407
+_LCG_DIVISOR = float(1 << 31)
 
-# Natural frequencies per SCPN layer (L1–L16, rad/s)
+# Narrow-band angular rates (rad/s) for the 16-layer healing-Kuramoto model.
+# Shared identically with ``fluctara_physics::HealingKuramoto``; distinct from ``OMEGA_N``.
 LAYER_FREQUENCIES = np.array(
     [
         1.329,
@@ -71,14 +87,14 @@ LAYER_FREQUENCIES = np.array(
     ]
 )
 
-# Base coupling strength, decay, calibration anchors — from SCPN parameter catalogue.
-# Layer pairs are zero-based array indices, as in ``fluctara.scpn.parameters`` and the
-# Rust twin: L1↔L2 = 0.302 is (0, 1). One-based keys put every anchor one layer too high.
+# Base coupling strength, decay, calibration anchors, and cross-hierarchy pairs —
+# matching ``fluctara.scpn.parameters.build_knm_matrix`` and ``fluctara_physics::params``.
+# Layer pairs are zero-based array indices: L1↔L2 = 0.302 is (0, 1).
 K_BASE = 0.45
 K_DECAY = 0.3
 CALIBRATION = {(0, 1): 0.302, (1, 2): 0.201, (2, 3): 0.252, (3, 4): 0.154}
-# Model-specific additive boosts, zero-based (L1↔L16, L5↔L7). The canonical catalogue sets
-# these pairs instead of adding to them; that difference is a separate model question.
+# Cross-hierarchy coupling overrides, zero-based (L1↔L16 = 0.05, L5↔L7 = 0.15),
+# overwriting the decay baseline identically to the canonical catalogue and Rust twin.
 CROSS_BOOSTS = {(0, 15): 0.05, (4, 6): 0.15}
 
 
@@ -108,13 +124,15 @@ def build_coupling_matrix(n: int = 16) -> npt.NDArray[np.float64]:
     """Build the symmetric inter-layer coupling matrix of the healing model.
 
     Exponential distance decay ``K_BASE * exp(-K_DECAY * |i - j|)`` off the diagonal,
-    then the SCPN calibration anchors overwrite their zero-based layer pairs, then the
-    model's cross-hierarchy boosts are added; the diagonal stays zero.
+    then the SCPN calibration anchors and cross-hierarchy overrides overwrite their
+    zero-based layer pairs (when within ``n``); the diagonal stays zero. For ``n = 16``
+    this equals :func:`fluctara.scpn.parameters.build_knm_matrix` and the Rust twin's
+    ``fluctara_physics::params::build_knm_matrix`` entry for entry.
 
     Parameters
     ----------
     n : int
-        Number of layers; the anchors and boosts assume the 16-layer hierarchy.
+        Number of layers; anchors and cross-hierarchy pairs apply within ``0 .. n - 1``.
 
     Returns
     -------
@@ -129,12 +147,37 @@ def build_coupling_matrix(n: int = 16) -> npt.NDArray[np.float64]:
             dist = abs(i - j)
             K[i, j] = K_BASE * math.exp(-K_DECAY * dist)
     for (a, b), val in CALIBRATION.items():
-        K[a, b] = val
-        K[b, a] = val
-    for (a, b), boost in CROSS_BOOSTS.items():
-        K[a, b] += boost
-        K[b, a] += boost
+        if a < n and b < n:
+            K[a, b] = val
+            K[b, a] = val
+    for (a, b), override in CROSS_BOOSTS.items():
+        if a < n and b < n:
+            K[a, b] = override
+            K[b, a] = override
     return K
+
+
+def lcg_initial_phases(seed: int, n: int = 16) -> npt.NDArray[np.float64]:
+    """Generate initial Kuramoto phases matching ``HealingKuramoto::randomise_phases`` bit-for-bit.
+
+    Parameters
+    ----------
+    seed : int
+        Unsigned 64-bit integer seed (for example :meth:`CoherenceHealingSimulator._seed_for`).
+    n : int
+        Number of oscillators to draw sequentially from the 64-bit LCG.
+
+    Returns
+    -------
+    numpy.ndarray
+        ``n`` phase angles in ``[0, 2π)`` with exact IEEE-754 ``float64`` parity with Rust.
+    """
+    state = (seed + 1) & _U64_MASK
+    phases = np.empty(n, dtype=np.float64)
+    for idx in range(n):
+        state = (state * _LCG_MULTIPLIER + _LCG_INCREMENT) & _U64_MASK
+        phases[idx] = (((state >> 33) / _LCG_DIVISOR) * 2.0) * math.pi
+    return phases
 
 
 @dataclass
@@ -202,6 +245,10 @@ class CoherenceHealingSimulator:
         from its own reproducible phase configuration, independent of the rest."""
         return zlib.crc32(key.encode()) & 0xFFFFFFFF
 
+    @staticmethod
+    def _weights_for(target: HealingTarget) -> list[float]:
+        return [float(w) for w in TARGET_WEIGHTS.get(target, [1.0] * 16)]
+
     @property
     def session(self) -> HealingSession | None:
         return self.session_of(None)
@@ -221,39 +268,57 @@ class CoherenceHealingSimulator:
         self,
         owner: str | None,
         session: HealingSession,
-        phases: npt.NDArray[np.float64],
+        phases: npt.NDArray[np.float64] | Sequence[float],
     ) -> None:
         """Re-seat a previously persisted session and its phase vector in memory.
 
         Used by :class:`~fluctara.coherencehealing.persistence.PersistedHealingSessions`
-        to hydrate an owner's session after a process restart. No Rust engine is
-        re-instantiated: the restored phase vector *is* the state, and a hydrated
-        session steps on the pure-Python phase law from it (the Rust engine keeps
-        its own internal phases, which a fresh seed could not match; the compiled
-        healing simulator is not currently shipped, so this branch is inert today).
+        to hydrate an owner's session after a process restart. When the native
+        ``RustHealingKuramoto`` extension is installed, a fresh per-owner Rust
+        engine is hydrated via ``set_phases`` and ``set_target_weights``; when
+        absent, the identical pure-Python twin resumes from the same wrapped
+        phase vector.
         """
+        arr = np.asarray(phases, dtype=np.float64)
+        if arr.shape != (self.N_LAYERS,):
+            raise ValueError("phases must contain exactly 16 entries")
+        if not np.all(np.isfinite(arr)):
+            raise ValueError("phases must contain only finite radians")
+        wrapped = np.mod(arr, 2.0 * math.pi)
         key = self._key(owner)
+        if _HAS_RUST:
+            rust = RustHealingKuramoto(seed=0)
+            rust.set_target_weights(self._weights_for(session.target))
+            rust.set_phases(wrapped.tolist())
+            self._rust_engines[key] = rust
+            self._phases[key] = np.asarray(rust.phases(), dtype=np.float64)
+        else:
+            self._rust_engines.pop(key, None)
+            self._phases[key] = wrapped
         self._sessions[key] = session
-        self._phases[key] = np.asarray(phases, dtype=np.float64)
 
     def create_session(
         self, target: str = "stress_reduction", owner: str | None = None
     ) -> HealingSession:
         key = self._key(owner)
+        healing_target = HealingTarget(target)
         session = HealingSession(
             session_id=uuid.uuid4().hex[:16],
-            target=HealingTarget(target),
+            target=healing_target,
             started_at=time.monotonic(),
             started_at_wall=time.time(),
         )
+        seed = self._seed_for(key)
         if _HAS_RUST:
-            rust = RustCoherenceHealingSimulator(seed=self._seed_for(key))
+            rust = RustHealingKuramoto(seed=seed)
+            rust.set_target_weights(self._weights_for(healing_target))
             self._rust_engines[key] = rust
             # Mirror the engine's initial phases so the per-layer phase readout
             # in update() stays consistent with the Rust state it now drives.
             self._phases[key] = np.asarray(rust.phases(), dtype=np.float64)
         else:
-            self._phases[key] = np.random.uniform(0, 2 * np.pi, self.N_LAYERS)
+            self._rust_engines.pop(key, None)
+            self._phases[key] = lcg_initial_phases(seed, self.N_LAYERS)
         self._sessions[key] = session
         return session
 
@@ -280,10 +345,11 @@ class CoherenceHealingSimulator:
         session.vibrana_strength = 0.3 + 0.7 * phi
 
         phases = self._phases[key]
-        weights = TARGET_WEIGHTS.get(session.target, [1] * 16)
+        weights = self._weights_for(session.target)
+        max_w = max(1.0, max(weights))
         for i, ls in enumerate(session.layers):
             ls.phase = float(phases[i])
-            ls.coherence = float(phi * weights[i] / max(weights))
+            ls.coherence = float(phi * weights[i] / max_w)
             ls.activation = 0.2 + 0.8 * ls.coherence * (1 + 0.3 * biometric_coherence)
 
         self._update_epigenetics(session, phi, biometric_coherence)
@@ -334,6 +400,7 @@ class CoherenceHealingSimulator:
         coupling = np.sum(self._Knm * np.sin(diff), axis=1)
         phases += dt * (LAYER_FREQUENCIES + coupling)
         phases %= 2 * np.pi
+        phases[phases < 0.0] += 2 * np.pi
 
     def _compute_phi(self, key: str) -> float:
         """Global coherence order parameter R = |1/N Σ exp(iθ_n)|.
@@ -343,8 +410,10 @@ class CoherenceHealingSimulator:
         rust = self._rust_engines.get(key)
         if rust is not None:
             return float(rust.compute_phi())
-        z = np.mean(np.exp(1j * self._phases[key]))
-        return float(np.abs(z))
+        phases = self._phases[key]
+        sin_mean = float(np.sum(np.sin(phases))) / self.N_LAYERS
+        cos_mean = float(np.sum(np.cos(phases))) / self.N_LAYERS
+        return math.hypot(sin_mean, cos_mean)
 
     def _update_epigenetics(self, session: HealingSession, phi: float, bio: float) -> None:
         markers = session.epigenetic_markers

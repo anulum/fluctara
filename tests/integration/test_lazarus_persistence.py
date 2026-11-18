@@ -23,12 +23,16 @@ is deleted on stop.
 
 from __future__ import annotations
 
+import importlib.util
+import json
+import math
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -36,8 +40,9 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import fluctara.api.v1.lazarus as rest_lazarus
+import fluctara.coherencehealing.simulator as simulator_mod
 import fluctara.ws.lazarus as ws_lazarus
-from fluctara.coherencehealing.persistence import LazarusSessionStore
+from fluctara.coherencehealing.persistence import LazarusSessionStore, PersistedHealingSessions
 from fluctara.coherencehealing.simulator import CoherenceHealingSimulator, HealingTarget
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base, GenericStore
@@ -322,3 +327,139 @@ class TestConcurrency:
                 .count()
             )
         assert count == 1
+
+
+class TestHydrationParityAndLegacyFixture:
+    """Prove 500-step restart hydration parity and pre-change stored-row compatibility."""
+
+    def test_persisted_session_500_step_parity_across_simulated_restart(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Stepping 250 + restart + 250 via PersistedHealingSessions matches 500 uninterrupted."""
+        monkeypatch.setattr(simulator_mod, "_HAS_RUST", False)
+        uninterrupted = CoherenceHealingSimulator()
+        uninterrupted.create_session("wound_healing", owner="hyd_owner")
+        for _ in range(500):
+            uninterrupted.update(0.01, 0.8, owner="hyd_owner")
+        ref_sess = uninterrupted.session_of("hyd_owner")
+        ref_phases = uninterrupted.phases_of("hyd_owner")
+        assert ref_sess is not None and ref_phases is not None
+
+        has_set_phases = False
+        if importlib.util.find_spec("fluctara_engine") is not None:
+            import fluctara_engine
+
+            rust_cls = getattr(fluctara_engine, "RustHealingKuramoto", None)
+            has_set_phases = callable(getattr(rust_cls, "set_phases", None))
+
+        modes = [False, True] if has_set_phases else [False]
+        for use_rust in modes:
+            Base.metadata.drop_all(bind=_test_engine)
+            Base.metadata.create_all(bind=_test_engine)
+            monkeypatch.setattr(simulator_mod, "_HAS_RUST", use_rust)
+
+            first_proc = CoherenceHealingSimulator()
+            with _TestSession() as db:
+                PersistedHealingSessions(first_proc, db).start("wound_healing", "hyd_owner")
+            for _ in range(250):
+                with _TestSession() as db:
+                    PersistedHealingSessions(first_proc, db).update(0.01, 0.8, "hyd_owner")
+
+            # Simulate a server restart: discard first_proc and hydrate into second_proc.
+            second_proc = CoherenceHealingSimulator()
+            for _ in range(250):
+                with _TestSession() as db:
+                    PersistedHealingSessions(second_proc, db).update(0.01, 0.8, "hyd_owner")
+
+            hyd_sess = second_proc.session_of("hyd_owner")
+            hyd_phases = second_proc.phases_of("hyd_owner")
+            assert hyd_sess is not None and hyd_phases is not None
+            if use_rust:
+                assert "hyd_owner" in second_proc._rust_engines
+            np.testing.assert_allclose(hyd_phases, ref_phases, rtol=0.0, atol=1e-12)
+            assert math.isclose(hyd_sess.phi, ref_sess.phi, rel_tol=0.0, abs_tol=1e-12)
+            assert math.isclose(
+                hyd_sess.alpha_heal, ref_sess.alpha_heal, rel_tol=0.0, abs_tol=1e-12
+            )
+            assert hyd_sess.theurgic_mode is ref_sess.theurgic_mode
+            assert math.isclose(
+                hyd_sess.vibrana_strength, ref_sess.vibrana_strength, rel_tol=0.0, abs_tol=1e-12
+            )
+            np.testing.assert_allclose(
+                [ls.coherence for ls in hyd_sess.layers],
+                [ls.coherence for ls in ref_sess.layers],
+                rtol=0.0,
+                atol=1e-12,
+            )
+
+    def test_pre_change_stored_row_fixture_hydrates_and_continues_under_canonical_matrix(
+        self,
+    ) -> None:
+        """A session row saved under the earlier additive matrix hydrates and steps cleanly."""
+        pre_change_phases = [
+            0.4123456789012345,
+            1.1823456789012345,
+            2.054321098765432,
+            0.9234567890123456,
+            1.7345678901234567,
+            2.5123456789012345,
+            0.6654321098765432,
+            1.443210987654321,
+            2.2210987654321097,
+            0.8876543210987654,
+            1.6654321098765433,
+            2.443210987654321,
+            0.33210987654321096,
+            1.1109876543210987,
+            1.8898765432109876,
+            2.6687654321098765,
+        ]
+        legacy_payload = {
+            "session_id": "aaaa000000000001",
+            "target": "stress_reduction",
+            "phi": 0.6412,
+            "alpha_heal": 1.51296,
+            "theurgic_mode": False,
+            "vibrana_strength": 0.74884,
+            "adaptation_count": 0,
+            "layers": [[0.3206, angle, 0.45648] for angle in pre_change_phases],
+            "epigenetic_markers": {
+                "telomerase_activation": 0.0128,
+                "nf_kb_suppression": 0.0218,
+                "bdnf_expression": 0.0102,
+                "sirt1_activation": 0.0064,
+            },
+            "phases": pre_change_phases,
+            "started_at_wall": time.time() - 45.0,
+        }
+        with _TestSession() as db:
+            db.add(
+                GenericStore(
+                    engine="coherencehealing",
+                    entity_type="session",
+                    entity_id="legacy_owner",
+                    user_id="legacy_owner",
+                    data_json=json.dumps(legacy_payload),
+                )
+            )
+            db.commit()
+
+        client = _as("legacy_owner")
+        status = client.get(f"{_BASE}/session")
+        assert status.status_code == 200
+        assert status.json()["active"] is True
+        assert status.json()["session_id"] == "aaaa000000000001"
+
+        step = client.post(
+            f"{_BASE}/sessions/update",
+            json={"dt": 0.02, "biometric_coherence": 0.7},
+        )
+        assert step.status_code == 200
+        step_body = step.json()
+        assert 0.0 <= step_body["phi"] <= 1.0
+        assert "error" not in step_body
+
+        stopped = client.post(f"{_BASE}/sessions/stop")
+        assert stopped.status_code == 200
+        assert stopped.json()["session_id"] == "aaaa000000000001"
+        assert stopped.json()["epigenetic_markers"]["telomerase_activation"] > 0.0128

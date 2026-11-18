@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-18 — Coherence-healing Python and Rust twins share one coupling matrix and state)
+
+-  now overwrites the two cross-hierarchy coupling pairs
+  (  →  and   → ) instead of adding to the distance-decay baseline,
+  matching  and  across all 256
+  entries. The model's narrow-band angular rates () remain shared by both twins and documented as
+  distinct from .
+-  now imports  from  (failing closed if an installed
+  extension lacks the class rather than silently falling back), seeds the pure-Python twin with the exact 64-bit LCG of
+  , and hydrates  across restarts via the new validated
+   method. Parity tests pin 500-step trajectories () including across a
+  persisted-session restart and verify hydration of pre-change stored session rows.
+
 ### Fixed (2026-11-18 — Device connections keep driver setup out of the answer)
 
 - `POST /api/v1/devices/connect` answered every `RuntimeError` or `ValueError` from the connection as 400 with its

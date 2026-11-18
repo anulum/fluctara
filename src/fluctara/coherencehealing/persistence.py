@@ -24,16 +24,15 @@ row, so they now share state and outlive a restart.
 
 Fidelity boundary
 -----------------
-The persisted phase vector *is* the integrator state the live (pure-Python) path
-uses, so a hydrated session resumes exactly. The optional Rust engine keeps its
-own internal phases that a fresh seed could not reproduce, so a hydrated session
-continues on the Python phase law rather than a reconstructed Rust handle — an
-inert distinction today (the compiled healing simulator is not shipped, so
-``_HAS_RUST`` is ``False``), documented so it is not mistaken for full Rust-state
-durability if that engine later lands. ``started_at`` is a process-relative
-monotonic clock; only its wall-clock twin is stored, and ``started_at`` is
-reconstructed from it on load so the end-of-session duration stays correct across
-a process boundary.
+The persisted phase vector *is* the complete integrator state of the 16-layer
+healing-Kuramoto model. When ``fluctara_engine.RustHealingKuramoto`` is present,
+:meth:`~fluctara.coherencehealing.simulator.CoherenceHealingSimulator.restore_session`
+hydrates a fresh per-owner native engine via ``set_phases`` and
+``set_target_weights``; when the compiled extension is absent, the pure-Python
+twin continues under the identical canonical coupling matrix and narrow-band
+angular rates. ``started_at`` is a process-relative monotonic clock; only its
+wall-clock twin is stored, and ``started_at`` is reconstructed from it on load
+so the end-of-session duration stays correct across a process boundary.
 """
 
 from __future__ import annotations

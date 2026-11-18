@@ -15,7 +15,10 @@ use std::f64::consts::PI;
 
 use crate::params::{N_LAYERS, build_knm_matrix};
 
-/// Natural frequencies per SCPN layer (L1–L16, rad/s).
+/// Narrow-band angular rates (rad/s) for the 16-layer healing-Kuramoto model.
+///
+/// These model-specific rates near `1 rad/s` belong to the healing model itself
+/// and intentionally differ from [`crate::params::OMEGA_N`].
 const LAYER_FREQUENCIES: [f64; N_LAYERS] = [
     1.329, 1.218, 1.155, 1.091, 1.047, 1.023, 1.012, 1.006, 1.003, 1.001, 1.000, 0.999, 0.998,
     0.997, 0.995, 0.991,
@@ -73,6 +76,41 @@ impl HealingKuramoto {
                 .wrapping_add(1442695040888963407);
             *p = (state >> 33) as f64 / (1u64 << 31) as f64 * 2.0 * PI;
         }
+    }
+
+    /// Hydrate all sixteen phases from an explicit slice, wrapping into `[0, 2π)`.
+    ///
+    /// Existing phases remain unchanged when validation fails.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `phases.len() != 16` or any entry is non-finite.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use fluctara_physics::HealingKuramoto;
+    /// let mut engine = HealingKuramoto::new();
+    /// engine.set_phases(&[0.5; 16]).unwrap();
+    /// assert_eq!(engine.phases(), &[0.5; 16]);
+    /// ```
+    pub fn set_phases(&mut self, phases: &[f64]) -> Result<(), &'static str> {
+        if phases.len() != N_LAYERS {
+            return Err("phases must contain exactly 16 entries");
+        }
+        if !phases.iter().all(|value| value.is_finite()) {
+            return Err("phases must contain only finite radians");
+        }
+        let mut wrapped = [0.0f64; N_LAYERS];
+        for (dst, &src) in wrapped.iter_mut().zip(phases.iter()) {
+            let mut angle = src % (2.0 * PI);
+            if angle < 0.0 {
+                angle += 2.0 * PI;
+            }
+            *dst = angle;
+        }
+        self.phases = wrapped;
+        Ok(())
     }
 
     /// Replace only the prefix of target weights supplied, up to sixteen.
@@ -199,5 +237,73 @@ mod tests {
         engine.set_target_weights(&[2.0; 16]);
         let result = engine.step(0.01, 0.0);
         assert_eq!(result.layer_coherences.len(), 16);
+    }
+
+    #[test]
+    fn test_set_phases_validates_length_and_finiteness_atomically() {
+        let mut engine = HealingKuramoto::new();
+        engine.randomise_phases(7);
+        let baseline = *engine.phases();
+
+        assert_eq!(
+            engine.set_phases(&[0.1; 15]),
+            Err("phases must contain exactly 16 entries")
+        );
+        assert_eq!(
+            engine.set_phases(&[0.1; 17]),
+            Err("phases must contain exactly 16 entries")
+        );
+        assert_eq!(engine.phases(), &baseline);
+
+        for invalid in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let mut candidate = [0.25; N_LAYERS];
+            candidate[9] = invalid;
+            assert_eq!(
+                engine.set_phases(&candidate),
+                Err("phases must contain only finite radians")
+            );
+            assert_eq!(engine.phases(), &baseline);
+        }
+    }
+
+    #[test]
+    fn test_set_phases_wraps_into_tau_and_preserves_continuation() {
+        let mut direct = HealingKuramoto::new();
+        direct.randomise_phases(12345);
+        direct.set_target_weights(&[1.0, 2.0, 1.0, 3.0, 1.0, 1.0, 2.0, 1.0]);
+        for _ in 0..50 {
+            direct.step(0.01, 0.0);
+        }
+
+        let mut hydrated = HealingKuramoto::new();
+        hydrated.set_target_weights(&[1.0, 2.0, 1.0, 3.0, 1.0, 1.0, 2.0, 1.0]);
+        let shifted: Vec<f64> = direct
+            .phases()
+            .iter()
+            .enumerate()
+            .map(|(idx, &angle)| {
+                if idx % 2 == 0 {
+                    angle + 4.0 * PI
+                } else {
+                    angle - 2.0 * PI
+                }
+            })
+            .collect();
+        hydrated.set_phases(&shifted).unwrap();
+
+        for _ in 0..50 {
+            let a = direct.step(0.01, 0.0);
+            let b = hydrated.step(0.01, 0.0);
+            for (pa, pb) in a.phases.iter().zip(b.phases.iter()) {
+                assert!((pa - pb).abs() < 1e-12);
+            }
+            assert!((a.phi - b.phi).abs() < 1e-12);
+            assert!((a.alpha_heal - b.alpha_heal).abs() < 1e-12);
+            assert_eq!(a.theurgic_mode, b.theurgic_mode);
+            assert!((a.vibrana_strength - b.vibrana_strength).abs() < 1e-12);
+            for (ca, cb) in a.layer_coherences.iter().zip(b.layer_coherences.iter()) {
+                assert!((ca - cb).abs() < 1e-12);
+            }
+        }
     }
 }

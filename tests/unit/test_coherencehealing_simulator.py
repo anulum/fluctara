@@ -8,12 +8,17 @@
 
 from __future__ import annotations
 
+import importlib.util
 import math
+import sys
+import types
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
 
+import fluctara.coherencehealing.simulator as simulator_mod
 from fluctara.coherencehealing.simulator import (
     CALIBRATION,
     K_BASE,
@@ -21,6 +26,7 @@ from fluctara.coherencehealing.simulator import (
     CoherenceHealingSimulator,
     HealingTarget,
     build_coupling_matrix,
+    lcg_initial_phases,
 )
 from fluctara.scpn.parameters import build_knm_matrix
 
@@ -254,8 +260,8 @@ class TestPersistencePrimitives:
         assert np.array_equal(restored_vector, vector)
 
     def test_restored_session_continues_via_the_python_phase_law(self) -> None:
-        # A hydrated session (no Rust engine re-instantiated) still evolves: an
-        # update advances from the restored vector rather than erroring.
+        # A hydrated session still evolves: an update advances from the restored
+        # vector rather than erroring.
         source = _eng()
         original = source.create_session(HealingTarget.COGNITIVE_ENHANCEMENT, owner="alice")
         vector = source.phases_of("alice")
@@ -266,3 +272,150 @@ class TestPersistencePrimitives:
         result = fresh.update(0.05, 0.5, owner="alice")
         assert "phi" in result
         assert "error" not in result
+
+    def test_restore_session_validates_shape_and_finiteness(self) -> None:
+        """Refuse wrong phase-vector lengths or non-finite radian values on hydration."""
+        source = _eng()
+        original = source.create_session(HealingTarget.LONGEVITY, owner="alice")
+        fresh = _eng()
+        with pytest.raises(ValueError, match="exactly 16 entries"):
+            fresh.restore_session("alice", original, np.zeros(15))
+        with pytest.raises(ValueError, match="finite radians"):
+            fresh.restore_session("alice", original, np.array([math.nan] + [0.1] * 15))
+        assert fresh.session_of("alice") is None
+
+
+class TestModelIdentityAndRustParity:
+    """Pin 256-entry K_nm equality, fail-closed native binding guard, and 500-step parity."""
+
+    def test_full_256_entry_equality_with_canonical_scpn_matrix_and_dimension_guard(self) -> None:
+        """Every entry of the 16x16 healing matrix equals the canonical SCPN matrix."""
+        canonical = np.asarray(build_knm_matrix(), dtype=np.float64)
+        healing = build_coupling_matrix(16)
+        assert healing.shape == (16, 16)
+        assert healing[0, 15] == 0.05
+        assert healing[15, 0] == 0.05
+        assert healing[4, 6] == 0.15
+        assert healing[6, 4] == 0.15
+        assert np.array_equal(healing, canonical)
+
+        smaller = build_coupling_matrix(6)
+        assert smaller.shape == (6, 6)
+        assert smaller[0, 1] == 0.302
+        assert smaller[3, 4] == 0.154
+
+        smaller_three = build_coupling_matrix(3)
+        assert smaller_three.shape == (3, 3)
+        assert smaller_three[0, 1] == 0.302
+        assert smaller_three[1, 2] == 0.201
+
+    def test_native_extension_presence_matches_has_rust_flag_and_fails_closed(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Never silently fall back to Python when fluctara_engine is present."""
+        spec_present = importlib.util.find_spec("fluctara_engine") is not None
+        assert simulator_mod._HAS_RUST is spec_present
+        if spec_present:
+            import fluctara_engine
+
+            assert callable(getattr(fluctara_engine, "RustHealingKuramoto", None))
+
+        # Verify the module's import guard raises ImportError (rather than setting
+        # _HAS_RUST = False) if an installed fluctara_engine lacks RustHealingKuramoto.
+        source_path = Path(simulator_mod.__file__).resolve()
+        probe_spec = importlib.util.spec_from_file_location(
+            "_coherencehealing_import_guard_probe", source_path
+        )
+        assert probe_spec is not None and probe_spec.loader is not None
+        probe_module = importlib.util.module_from_spec(probe_spec)
+        fake_engine = types.ModuleType("fluctara_engine")
+        monkeypatch.setitem(sys.modules, "fluctara_engine", fake_engine)
+        monkeypatch.setattr(
+            importlib.util,
+            "find_spec",
+            lambda name: object() if name == "fluctara_engine" else None,
+        )
+        with pytest.raises(ImportError, match="RustHealingKuramoto"):
+            probe_spec.loader.exec_module(probe_module)
+
+        real_find_spec = importlib.util.find_spec
+        absent_spec = importlib.util.spec_from_file_location(
+            "_coherencehealing_absent_guard_probe", source_path
+        )
+        assert absent_spec is not None and absent_spec.loader is not None
+        absent_module = importlib.util.module_from_spec(absent_spec)
+        monkeypatch.setitem(sys.modules, "_coherencehealing_absent_guard_probe", absent_module)
+        monkeypatch.setattr(
+            importlib.util,
+            "find_spec",
+            lambda name, *args: None if name == "fluctara_engine" else real_find_spec(name, *args),
+        )
+        absent_spec.loader.exec_module(absent_module)
+        assert absent_module._HAS_RUST is False
+
+    def test_pure_python_lcg_determinism_and_rust_500_step_parity(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Prove deterministic LCG seeding and 500-step trajectory parity with Rust."""
+        # Pure-Python path is deterministic for a given owner across instances.
+        monkeypatch.setattr(simulator_mod, "_HAS_RUST", False)
+        py_a = CoherenceHealingSimulator()
+        py_b = CoherenceHealingSimulator()
+        py_a.create_session(HealingTarget.WOUND_HEALING, owner="parity-owner")
+        py_b.create_session(HealingTarget.WOUND_HEALING, owner="parity-owner")
+        phases_a0 = py_a.phases_of("parity-owner")
+        phases_b0 = py_b.phases_of("parity-owner")
+        assert phases_a0 is not None and phases_b0 is not None
+        assert [float(x).hex() for x in phases_a0] == [float(x).hex() for x in phases_b0]
+
+        if importlib.util.find_spec("fluctara_engine") is None:
+            return
+        import fluctara_engine
+
+        rust_cls = getattr(fluctara_engine, "RustHealingKuramoto", None)
+        assert callable(rust_cls)
+        for seed in (0, 1, 42, CoherenceHealingSimulator._seed_for("parity-owner")):
+            py_seed_phases = lcg_initial_phases(seed, 16)
+            rust_seed_phases = rust_cls(seed=seed).phases()
+            assert [float(x).hex() for x in py_seed_phases] == [
+                float(x).hex() for x in rust_seed_phases
+            ]
+
+        monkeypatch.setattr(simulator_mod, "_HAS_RUST", True)
+        rust_sim = CoherenceHealingSimulator()
+        rust_sess = rust_sim.create_session(HealingTarget.WOUND_HEALING, owner="parity-owner")
+
+        monkeypatch.setattr(simulator_mod, "_HAS_RUST", False)
+        py_sim = CoherenceHealingSimulator()
+        py_sess = py_sim.create_session(HealingTarget.WOUND_HEALING, owner="parity-owner")
+
+        direct_rust = rust_cls(seed=CoherenceHealingSimulator._seed_for("parity-owner"))
+        direct_rust.set_target_weights(
+            [float(w) for w in simulator_mod.TARGET_WEIGHTS[HealingTarget.WOUND_HEALING]]
+        )
+
+        for _ in range(500):
+            py_out = py_sim.update(0.01, 0.85, owner="parity-owner")
+            rust_out = rust_sim.update(0.01, 0.85, owner="parity-owner")
+            raw_step = direct_rust.step(0.01, 0.85)
+            assert rust_out == py_out
+
+            py_vec = py_sim.phases_of("parity-owner")
+            rust_vec = rust_sim.phases_of("parity-owner")
+            assert py_vec is not None and rust_vec is not None
+            np.testing.assert_allclose(rust_vec, py_vec, rtol=0.0, atol=1e-12)
+            np.testing.assert_allclose(raw_step["phases"], py_vec, rtol=0.0, atol=1e-12)
+            assert math.isclose(rust_sess.phi, py_sess.phi, rel_tol=0.0, abs_tol=1e-12)
+            assert math.isclose(
+                rust_sess.alpha_heal, py_sess.alpha_heal, rel_tol=0.0, abs_tol=1e-12
+            )
+            assert rust_sess.theurgic_mode is py_sess.theurgic_mode
+            assert math.isclose(
+                rust_sess.vibrana_strength, py_sess.vibrana_strength, rel_tol=0.0, abs_tol=1e-12
+            )
+            py_coherences = [ls.coherence for ls in py_sess.layers]
+            rust_coherences = [ls.coherence for ls in rust_sess.layers]
+            np.testing.assert_allclose(rust_coherences, py_coherences, rtol=0.0, atol=1e-12)
+            np.testing.assert_allclose(
+                raw_step["layer_coherences"], py_coherences, rtol=0.0, atol=1e-12
+            )

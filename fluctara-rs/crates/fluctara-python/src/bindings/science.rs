@@ -32,6 +32,12 @@ impl PyHealingKuramoto {
         self.inner.set_target_weights(&weights);
     }
 
+    fn set_phases(&mut self, phases: Vec<f64>) -> PyResult<()> {
+        self.inner
+            .set_phases(&phases)
+            .map_err(PyValueError::new_err)
+    }
+
     fn step<'py>(
         &mut self,
         py: Python<'py>,

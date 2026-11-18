@@ -167,6 +167,38 @@ def test_compiled_extension_preserves_exact_export_inventory() -> None:
     assert observed == EXPECTED_EXPORTS
 
 
+RUST_HEALING_KURAMOTO_METHODS = (
+    "compute_phi",
+    "phases",
+    "set_phases",
+    "set_target_weights",
+    "step",
+)
+
+
+def test_compiled_healing_kuramoto_surface_and_phase_hydration_validation() -> None:
+    """Pin RustHealingKuramoto's public methods and set_phases validation contract."""
+    cls = fluctara_engine.RustHealingKuramoto
+    observed_methods = tuple(sorted(name for name in dir(cls) if not name.startswith("_")))
+    assert observed_methods == RUST_HEALING_KURAMOTO_METHODS
+
+    engine = cls(seed=42)
+    baseline = engine.phases()
+    assert len(baseline) == 16
+
+    for wrong_len in ([0.1] * 15, [0.1] * 17):
+        with pytest.raises(ValueError, match="exactly 16 entries"):
+            engine.set_phases(wrong_len)
+    for non_finite in (math.nan, math.inf, -math.inf):
+        with pytest.raises(ValueError, match="finite radians"):
+            engine.set_phases([non_finite] + [0.2] * 15)
+    assert engine.phases() == baseline
+
+    target_phases = [0.1 * idx for idx in range(16)]
+    engine.set_phases(target_phases)
+    assert engine.phases() == pytest.approx(target_phases)
+
+
 def test_compiled_frequency_refuses_reciprocal_overflow() -> None:
     """The actual raw export promptly returns NaN for an overflowing reciprocal.
 
