@@ -6,8 +6,7 @@
 
 [![CI](https://github.com/anulum/fluctara/actions/workflows/ci.yml/badge.svg)](https://github.com/anulum/fluctara/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/badge/version-0.2.0-blue)](https://github.com/anulum/fluctara/releases)
-[![Tests](https://img.shields.io/badge/tests-10564_passing-brightgreen)](https://github.com/anulum/fluctara)
-[![Docs](https://img.shields.io/badge/docs-GitHub_Pages-blue)](https://anulum.github.io/fluctara/)
+[![Docs](https://img.shields.io/badge/docs-manual-blue)](docs/manual/index.md)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![Rust](https://img.shields.io/badge/engine-Rust-orange)](https://www.rust-lang.org/)
@@ -15,12 +14,12 @@
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-anulum-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/anulum)
 
 
-> **Active development.** The Rust audio engine (17 crates, 610 tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (2,091 REST operations across 176 routers, 25 WebSocket endpoints) are available for local development and testing alongside the Next.js web platform. Production hosting is temporarily paused. Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
+> **Active development.** The Rust audio engine (<!-- metric:rust_crates -->17<!-- /metric --> crates, <!-- metric:rust_tests -->790+<!-- /metric --> tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (<!-- metric:rest_operations -->2,300+<!-- /metric --> REST operations across <!-- metric:rest_routers -->200+<!-- /metric --> routers, <!-- metric:ws_endpoints -->25<!-- /metric --> WebSocket endpoints) serve the Next.js web platform in production at app.fluctara.com and are available for local development and testing. Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
 
 **Version:** 0.2.0
-**Status:** 10,102 Python tests + 610 Rust tests | 17 Rust crates | 596 Python modules across 79 packages | 176 REST routers + 15 WebSocket routers | 56 Sphinx documentation pages | 30 catalogued device types (4 with an unqualified local adapter)
+**Status:** <!-- metric:python_tests -->14,000+<!-- /metric --> Python + <!-- metric:rust_tests -->790+<!-- /metric --> Rust test functions | <!-- metric:rust_crates -->17<!-- /metric --> Rust crates | <!-- metric:python_modules -->1,000+<!-- /metric --> Python modules across <!-- metric:python_packages -->110+<!-- /metric --> packages | <!-- metric:rest_routers -->200+<!-- /metric --> REST routers + <!-- metric:ws_routers -->15<!-- /metric --> WebSocket routers | <!-- metric:sphinx_pages -->120+<!-- /metric --> Sphinx documentation pages | <!-- metric:device_types -->30<!-- /metric --> catalogued device types (<!-- metric:device_adapters_unqualified -->4<!-- /metric --> with an unqualified local adapter)
 
-_Codebase counts in this document are regenerated with `python tools/repo_metrics.py` (verified 2026-07-26)._
+_Marked counts in this document are measured by `python tools/repo_metrics.py --write`; `--check` and a unit test fail when one drifts. Counts of 100 or more are lower bounds at two significant digits._
 
 ## What is Fluctara?
 
@@ -32,7 +31,7 @@ Three ideas set it apart:
 2. **Measured, not assumed.** The EVS (Evoked Vibrational State) engine scores each session from the spectral response of the biometric signal, so entrainment depth is a number you can track — not a marketing claim.
 3. **Closed-loop, not open-loop.** Real-time EEG / HRV / fNIRS feedback drives a PID controller that adjusts frequency, intensity, and modality within clinically safe bounds, so the session responds to the person rather than a fixed timer.
 
-Everything numerically heavy runs in Rust (17 crates); Python/FastAPI orchestrates it and exposes it as a versioned HTTP + WebSocket API. You can use Fluctara as a **library** (generate audio in-process), an **embeddable SDK** (`fluctara.embed` — run the closed loop with no server), or a **service** (the full REST/WebSocket backend).
+Everything numerically heavy runs in Rust (<!-- metric:rust_crates -->17<!-- /metric --> crates); Python/FastAPI orchestrates it and exposes it as a versioned HTTP + WebSocket API. You can use Fluctara as a **library** (generate audio in-process), an **embeddable SDK** (`fluctara.embed` — run the closed loop with no server), or a **service** (the full REST/WebSocket backend).
 
 ## Who it's for
 
@@ -64,10 +63,10 @@ Fluctara is a **research-grade engine and API**, not a cleared medical device �
 | **Clinical Protocols** | PHQ-9, GAD-7, ISI outcome tracking, FHIR R4 export, CPT code assignment |
 | **EVS Scoring** | Evoked Vibrational State — composite entrainment depth metric from spectral analysis |
 | **Devices** | Catalogue of 30 device types with the status and requirement of every connection path; a local installation connects OpenBCI Cyton, Muse 2, Muse S and Neurosity Crown through BrainFlow, unqualified; the rest are not integrated yet |
-| **Rust Engine** | 17 crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics, stochastic computing, WASM, LLM |
-| **API Surface** | 176 REST routers, 15 WebSocket routers, Pydantic request/response models |
+| **Rust Engine** | <!-- metric:rust_crates -->17<!-- /metric --> crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics, stochastic computing, WASM, LLM |
+| **API Surface** | <!-- metric:rest_routers -->200+<!-- /metric --> REST routers, <!-- metric:ws_routers -->15<!-- /metric --> WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | 54 persistent domain stores over 20 SQLAlchemy models, Alembic migrations, repository pattern |
-| **Test Coverage** | 10,712 tests (10,102 Python + 610 Rust), 96% coverage gate in CI |
+| **Test Coverage** | <!-- metric:total_tests -->15,000+<!-- /metric --> test functions (<!-- metric:python_tests -->14,000+<!-- /metric --> Python + <!-- metric:rust_tests -->790+<!-- /metric --> Rust), <!-- metric:coverage_floor -->98.30 %<!-- /metric --> combined coverage floor in CI |
 | **Feature Reference (27)** | Heun integrator, Welch PSD, sample/permutation entropy, DFA, 1/f slope, chirped beats, ISO 226, stochastic resonance, PLV, RSA, artifact classifier, heart-brain coherence, IAF-relative, closed-loop PID, sigmoid, adverse events, ultradian BRAC, dose-response, washout, reproducibility, polyvagal, sleep debt, neural efficiency, Discovery Engine, Session Context |
 
 ## Architecture
@@ -97,7 +96,7 @@ graph TD
     end
 
     subgraph "Python Package (src/fluctara/) — Orchestration"
-        M --> N[FastAPI Server<br/>2,091 REST + 25 WS endpoints]
+        M --> N[FastAPI Server<br/>REST + WebSocket API]
         N --> O[54 Persistent Stores<br/>ORM-backed · In-memory fallback]
         N --> P[Device Catalogue<br/>30 types · 4 local BrainFlow adapters]
         N --> Q[Clinical Stack<br/>PHQ-9 · GAD-7 · FHIR R4]
@@ -114,8 +113,8 @@ graph TD
 | Tier | Contents | Notes |
 |------|----------|-------|
 | **Rust Crates** (16) | Audio synthesis, SCPN physics, signal processing, closed-loop control, EVS, SSGF, consciousness metrics, protocols, analytics, stochastic computing, WASM, LLM | All computation. PyO3 bindings via `fluctara-python`. |
-| **Python Core** (596 modules across 79 packages) | FastAPI server, ORM engines, device adapters, clinical stack, intelligence layer | Orchestration only. Defers all heavy math to Rust. |
-| **API Layer** | 176 REST routers, 15 WebSocket routers | Versioned under `/api/v1/`. Pydantic models. |
+| **Python Core** (<!-- metric:python_modules -->1,000+<!-- /metric --> modules across <!-- metric:python_packages -->110+<!-- /metric --> packages) | FastAPI server, ORM engines, device adapters, clinical stack, intelligence layer | Orchestration only. Defers all heavy math to Rust. |
+| **API Layer** | <!-- metric:rest_routers -->200+<!-- /metric --> REST routers, <!-- metric:ws_routers -->15<!-- /metric --> WebSocket routers | Versioned under `/api/v1/`. Pydantic models. |
 | **Database** | SQLAlchemy ORM, Alembic migrations, repository pattern | 20 models, lazy imports, deferred startup. |
 
 ### Rust Crates
@@ -240,22 +239,23 @@ A device that cannot be connected is refused with its requirement; nothing falls
 
 ## Test Suite
 
-10,712 tests across two languages:
+<!-- metric:total_tests -->15,000+<!-- /metric --> test functions across two languages:
 
-| Layer | Count | Framework |
+| Layer | At least | Framework |
 |-------|------:|-----------|
-| Rust unit + doc tests | 610 | `cargo test` |
-| Python unit tests | 4,690 | pytest |
-| Python integration | 5,261 | pytest |
-| Python e2e | 151 | pytest (+ Playwright browser smoke; self-skips without it) |
-| **Total** | **10,712** | |
+| Rust (`#[test]` functions) | <!-- metric:rust_tests -->790+<!-- /metric --> | `cargo test` |
+| Python unit tests | <!-- metric:python_tests_unit -->7,700+<!-- /metric --> | pytest |
+| Python integration | <!-- metric:python_tests_integration -->6,300+<!-- /metric --> | pytest |
+| Python e2e | <!-- metric:python_tests_e2e -->170+<!-- /metric --> | pytest (+ Playwright browser smoke; self-skips without it) |
+| Python, other (top-level and support modules) | <!-- metric:python_tests_other -->10<!-- /metric --> | pytest |
+| **Total** | **<!-- metric:total_tests -->15,000+<!-- /metric -->** | |
 
 Counts are `def test_` definitions (the `tools/repo_metrics.py` method); pytest
 collects more instances because many are parametrised.
 
 CI runs the unit + integration suite as a plain full-suite pass on Python 3.11
 and 3.13, and on 3.12 as a three-way sharded coverage run whose partials are
-combined and gated at 96 %; the whole suite runs once more on 3.12 against the
+combined and gated at <!-- metric:coverage_floor -->98.30 %<!-- /metric -->; the whole suite runs once more on 3.12 against the
 maturin-built Rust extension, and Rust (fmt, clippy, test) on every push.
 
 ## Documentation
@@ -283,7 +283,7 @@ docs/sphinx build/sphinx`, pinned by `requirements-ci-sphinx-py3.12.txt`).
 
 ## API Overview
 
-REST endpoints under `/api/v1/` across 176 routers (2,091 operations). Key domains (approximate, representative sample):
+REST endpoints under `/api/v1/` across <!-- metric:rest_routers -->200+<!-- /metric --> routers (<!-- metric:rest_operations -->2,300+<!-- /metric --> operations). Key domains (approximate, representative sample):
 
 | Domain | Endpoints | Purpose |
 |--------|----------:|---------|
@@ -299,7 +299,7 @@ REST endpoints under `/api/v1/` across 176 routers (2,091 operations). Key domai
 | Community | ~25 | Group sessions, challenges, gamification |
 | Enterprise | ~40 | Multi-tenant, marketplace, SDK, federated learning |
 
-15 WebSocket routers (25 endpoints): `/ws/scpn`, `/ws/entrainment`, `/ws/evs`, `/ws/ssgf`, `/ws/devices`, `/ws/closedloop`, `/ws/orchestrator`, `/ws/auth`, `/ws/breath-pacer`, `/ws/cymatics`, `/ws/group-session`, `/ws/lazarus`, `/ws/notifications`, `/ws/sessions`, `/ws/vibrana`
+<!-- metric:ws_routers -->15<!-- /metric --> WebSocket routers (<!-- metric:ws_endpoints -->25<!-- /metric --> endpoints): `/ws/scpn`, `/ws/entrainment`, `/ws/evs`, `/ws/ssgf`, `/ws/devices`, `/ws/closedloop`, `/ws/orchestrator`, `/ws/auth`, `/ws/breath-pacer`, `/ws/cymatics`, `/ws/group-session`, `/ws/lazarus`, `/ws/notifications`, `/ws/sessions`, `/ws/vibrana`
 
 Health check: `GET /health`
 
@@ -309,7 +309,7 @@ Health check: `GET /health`
 |-----|---------------|
 | `python (3.11/3.13)` | ruff lint, ruff format, plain full-suite pass (no coverage) |
 | `coverage (0/1/2)` | full suite on 3.12, sharded three ways, each writing a partial coverage file |
-| `coverage-gate` | combines the shard partials and enforces the 96% coverage floor on the union |
+| `coverage-gate` | combines the shard partials and enforces the <!-- metric:coverage_floor -->98.30 %<!-- /metric --> coverage floor on the union |
 | `python-with-rust` | full suite against the maturin-built Rust extension |
 | `rust` | cargo fmt, cargo clippy (zero-warnings), cargo test |
 | `mypy` | strict type checking |

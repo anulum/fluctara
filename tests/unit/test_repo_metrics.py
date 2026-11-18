@@ -279,3 +279,221 @@ def test_module_runs_as_script(monkeypatch: pytest.MonkeyPatch) -> None:
             run_name="__main__",
         )
     assert exit_info.value.code == 0
+
+
+def _stub_metrics(python_tests: int = 5, rust_tests: int = 2) -> repo_metrics.RepoMetrics:
+    return repo_metrics.RepoMetrics(
+        rust_crates=17,
+        rust_modules=1,
+        rust_tests=rust_tests,
+        python_modules=1234,
+        python_packages=1,
+        python_test_files=1,
+        python_tests=python_tests,
+        rest_routers=1,
+        ws_routers=1,
+        rest_operations=1,
+        ws_endpoints=1,
+        sphinx_pages=1,
+        persistent_stores=1,
+        db_models=1,
+    )
+
+
+def _write_pyproject(root: Path, version: str = "1.2.3", floor: float = 97.5) -> None:
+    (root / "pyproject.toml").write_text(
+        f'[project]\nversion = "{version}"\n\n[tool.coverage.report]\nfail_under = {floor}\n',
+        encoding="utf-8",
+    )
+
+
+def test_count_python_tests_by_layer(synthetic_repo: Path) -> None:
+    """A layer counts only its own directory; support modules count where they live."""
+    unit = synthetic_repo / "tests" / "unit"
+    e2e = synthetic_repo / "tests" / "e2e"
+    unit.mkdir()
+    e2e.mkdir()
+    (unit / "test_u.py").write_text("def test_a():\n    pass\ndef test_b():\n    pass\n")
+    (e2e / "support.py").write_text("def test_served():\n    pass\n")
+
+    assert repo_metrics.count_python_tests(synthetic_repo, "unit") == 2
+    assert repo_metrics.count_python_tests(synthetic_repo, "e2e") == 1
+    assert repo_metrics.count_python_tests(synthetic_repo, "integration") == 0
+    assert repo_metrics.count_python_tests(synthetic_repo) == 6
+
+
+def test_documented_values_formats_counts_layers_version_and_floor(synthetic_repo: Path) -> None:
+    """Every marker value renders as the document must show it."""
+    _write_pyproject(synthetic_repo)
+    (synthetic_repo / "tests" / "unit").mkdir()
+    (synthetic_repo / "tests" / "unit" / "test_u.py").write_text("def test_a():\n    pass\n")
+
+    values = repo_metrics.documented_values(_stub_metrics(), synthetic_repo, devices=(30, 4))
+
+    assert values["python_modules"] == "1,200+"
+    assert values["total_tests"] == "7"
+    assert values["python_tests_unit"] == "1"
+    assert values["python_tests_integration"] == "0"
+    assert values["python_tests_e2e"] == "0"
+    assert values["python_tests_other"] == "4"
+    assert values["version"] == "1.2.3"
+    assert values["coverage_floor"] == "97.50 %"
+    assert values["device_types"] == "30"
+    assert values["device_adapters_unqualified"] == "4"
+
+
+def test_documented_values_loads_the_device_catalogue_when_omitted(
+    synthetic_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without injected device counts the catalogue is read."""
+    _write_pyproject(synthetic_repo)
+    monkeypatch.setattr(repo_metrics, "load_device_counts", lambda: (7, 2))
+
+    values = repo_metrics.documented_values(_stub_metrics(), synthetic_repo)
+
+    assert (values["device_types"], values["device_adapters_unqualified"]) == ("7", "2")
+
+
+def test_load_device_counts_reads_the_live_catalogue() -> None:
+    """The catalogue count and the unqualified adapters match the catalogue itself."""
+    from fluctara.devices.catalog import DEVICE_CATALOG
+
+    types, adapters = repo_metrics.load_device_counts()
+
+    assert types == len(DEVICE_CATALOG)
+    assert adapters == sum(
+        1
+        for info in DEVICE_CATALOG.values()
+        if info.integration.value == "adapter_implemented_unqualified"
+    )
+    assert 0 < adapters < types
+
+
+@pytest.mark.parametrize(
+    ("count", "stated"),
+    [
+        (0, "0"),
+        (17, "17"),
+        (99, "99"),
+        (100, "100+"),
+        (177, "170+"),
+        (795, "790+"),
+        (1073, "1,000+"),
+        (7694, "7,600+"),
+        (14226, "14,000+"),
+        (15021, "15,000+"),
+    ],
+)
+def test_at_least_states_small_counts_exactly_and_large_ones_as_lower_bounds(
+    count: int, stated: str
+) -> None:
+    """Below 100 exact; above, two significant digits rounded down with a plus."""
+    assert repo_metrics.at_least(count) == stated
+
+
+def test_render_document_sets_markers_and_the_version_badge() -> None:
+    """Marked values and the version badge take the measured text; prose stays."""
+    text = (
+        "![v](https://img.shields.io/badge/version-0.1.0-blue) "
+        "<!-- metric:rust_crates -->16<!-- /metric --> crates, "
+        "<!-- metric:python_tests_e2e -->151<!-- /metric --> e2e"
+    )
+    rendered = repo_metrics.render_document(
+        text, {"rust_crates": "17", "python_tests_e2e": "177", "version": "0.2.0"}
+    )
+    assert rendered == (
+        "![v](https://img.shields.io/badge/version-0.2.0-blue) "
+        "<!-- metric:rust_crates -->17<!-- /metric --> crates, "
+        "<!-- metric:python_tests_e2e -->177<!-- /metric --> e2e"
+    )
+
+
+def test_render_document_refuses_an_unknown_marker() -> None:
+    """A marker naming nothing measured cannot keep a hand-typed figure."""
+    with pytest.raises(ValueError, match="unknown metric marker: invented"):
+        repo_metrics.render_document("<!-- metric:invented -->9<!-- /metric -->", {"version": "1"})
+
+
+def test_stale_figures_names_each_difference() -> None:
+    """Each stale marker and a stale version badge are reported; current ones are not."""
+    text = (
+        "img.shields.io/badge/version-0.1.0-blue <!-- metric:rust_crates -->16<!-- /metric --> "
+        "<!-- metric:ws_routers -->15<!-- /metric -->"
+    )
+    assert repo_metrics.stale_figures(
+        text, {"rust_crates": "17", "ws_routers": "15", "version": "0.2.0"}
+    ) == [
+        "rust_crates: documents '16', measured '17'",
+        "version badge: documents '0.1.0', measured '0.2.0'",
+    ]
+
+
+def test_bind_documents_reports_then_rewrites(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Check mode leaves the file; write mode fixes it; a second check is clean."""
+    monkeypatch.setattr(repo_metrics, "DOCUMENTS", ("doc.md",))
+    document = tmp_path / "doc.md"
+    original = "We ship <!-- metric:rust_crates -->16<!-- /metric --> crates.\n"
+    document.write_text(original, encoding="utf-8")
+    values = {"rust_crates": "17", "version": "0.2.0"}
+
+    assert repo_metrics.bind_documents(tmp_path, values, write=False) == [
+        "doc.md: rust_crates: documents '16', measured '17'"
+    ]
+    assert document.read_text(encoding="utf-8") == original
+    assert len(repo_metrics.bind_documents(tmp_path, values, write=True)) == 1
+    assert "-->17<!--" in document.read_text(encoding="utf-8")
+    assert repo_metrics.bind_documents(tmp_path, values, write=False) == []
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ("No figures here.\n", "carries no metric marker"),
+        (
+            "<!-- metric:rust_crates -->17<!-- /metric --> and "
+            "<!-- metric:Bad-Name -->3<!-- /metric -->",
+            "carries a malformed metric marker",
+        ),
+    ],
+)
+def test_bind_documents_refuses_documents_that_bind_nothing_or_hide_a_marker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: str, message: str
+) -> None:
+    """A document without markers, or with one the pattern cannot read, is refused."""
+    monkeypatch.setattr(repo_metrics, "DOCUMENTS", ("doc.md",))
+    (tmp_path / "doc.md").write_text(content, encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        repo_metrics.bind_documents(tmp_path, {"rust_crates": "17", "version": "1"}, write=False)
+
+
+def test_main_check_and_write_modes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--check fails on a stale figure, --write fixes it, and --check then passes."""
+    monkeypatch.setattr(repo_metrics, "DOCUMENTS", ("doc.md",))
+    monkeypatch.setattr(repo_metrics, "_REPO_ROOT", tmp_path)
+    monkeypatch.setattr(repo_metrics, "collect", lambda: _stub_metrics())
+    monkeypatch.setattr(
+        repo_metrics, "documented_values", lambda _metrics: {"rust_crates": "17", "version": "1"}
+    )
+    (tmp_path / "doc.md").write_text("<!-- metric:rust_crates -->16<!-- /metric -->\n")
+
+    assert repo_metrics.main(["--check"]) == 1
+    assert "doc.md: rust_crates: documents '16', measured '17'" in capsys.readouterr().out
+    assert repo_metrics.main(["--write"]) == 0
+    assert "rewrote 1 stale figure(s)" in capsys.readouterr().out
+    assert repo_metrics.main(["--check"]) == 0
+
+
+def test_repository_documents_match_the_measurement() -> None:
+    """The bound README and architecture pages state the counts the tree has now.
+
+    This is the gate: a change that adds tests, routers, modules or devices, or moves
+    the coverage floor or version, fails here until `python tools/repo_metrics.py
+    --write` refreshes the documents.
+    """
+    values = repo_metrics.documented_values(repo_metrics.collect())
+    stale = repo_metrics.bind_documents(_REPO_ROOT, values, write=False)
+    assert stale == [], "run `python tools/repo_metrics.py --write`: " + "; ".join(stale)

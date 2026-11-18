@@ -2,21 +2,22 @@
 
 ## Test Matrix
 
-Counts are test-function definitions, regenerated with
-`python tools/repo_metrics.py` (2026-07-26); pytest collects more at runtime
-through parametrisation.
+Counts are test-function definitions measured by `python tools/repo_metrics.py --write`
+(`--check` and a unit test fail when one drifts; counts of 100 or more are lower bounds
+at two significant digits); pytest collects more at runtime through parametrisation.
 
-| Suite | Count | Scope |
+| Suite | At least | Scope |
 |-------|------:|-------|
-| Python unit | 4,690 | `pytest tests/unit/` across 286 files |
-| Python integration | 5,261 | `pytest tests/integration/` across 324 files |
-| Python e2e | 151 | `pytest tests/e2e/` across 3 files — full-stack API flows plus a Playwright browser smoke (the browser part self-skips where Playwright is not installed) |
-| Rust | 610 | `cargo test --all` in `fluctara-rs/` |
-| **Total** | **10,712** | |
+| Python unit | <!-- metric:python_tests_unit -->7,700+<!-- /metric --> | `pytest tests/unit/` |
+| Python integration | <!-- metric:python_tests_integration -->6,300+<!-- /metric --> | `pytest tests/integration/` |
+| Python e2e | <!-- metric:python_tests_e2e -->170+<!-- /metric --> | `pytest tests/e2e/` — full-stack API flows plus a Playwright browser smoke (the browser part self-skips where Playwright is not installed) |
+| Python, other | <!-- metric:python_tests_other -->10<!-- /metric --> | top-level test modules and support modules under `tests/` |
+| Rust | <!-- metric:rust_tests -->790+<!-- /metric --> | `cargo test --all` in `fluctara-rs/` |
+| **Total** | **<!-- metric:total_tests -->15,000+<!-- /metric -->** | |
 
 CI runs the whole Python suite (unit + integration + e2e) as a plain
 full-suite pass on Python 3.11 and 3.13, and on 3.12 as a three-way sharded
-coverage run whose partials are combined and gated at 96 %; the whole suite
+coverage run whose partials are combined and gated at <!-- metric:coverage_floor -->98.30 %<!-- /metric -->; the whole suite
 runs once more on 3.12 with the compiled Rust extension; Rust tests run on
 Ubuntu stable.
 

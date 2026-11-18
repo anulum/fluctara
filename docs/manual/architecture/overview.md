@@ -6,13 +6,13 @@ Fluctara is a dual-language system: **Rust** handles all numerical computation (
 
 |                 |                                                           |
 |-----------------|-----------------------------------------------------------|
-| Python files    | 596 modules across 79 domain packages                     |
-| Rust crates     | 16 (workspace in `fluctara-rs/`)                          |
-| API routers     | 176 REST (2,091 operations) + 15 WebSocket (25 endpoints) |
-| Engines         | 79 domain packages, 54 ORM-backed persistent stores       |
-| Database models | 20 SQLAlchemy tables + 1 generic key-value store          |
-| Device adapters | 30+ (EEG, HRV, fNIRS, CGM, wearables)                     |
-| Test files      | 613 (10,102 Python test definitions)                      |
+| Python files    | <!-- metric:python_modules -->1,000+<!-- /metric --> modules across <!-- metric:python_packages -->110+<!-- /metric --> packages |
+| Rust crates     | <!-- metric:rust_crates -->17<!-- /metric --> (workspace in `fluctara-rs/`) |
+| API routers     | <!-- metric:rest_routers -->200+<!-- /metric --> REST (<!-- metric:rest_operations -->2,300+<!-- /metric --> operations) + <!-- metric:ws_routers -->15<!-- /metric --> WebSocket (<!-- metric:ws_endpoints -->25<!-- /metric --> endpoints) |
+| Engines         | <!-- metric:persistent_stores -->63<!-- /metric --> ORM-backed persistent stores |
+| Database models | <!-- metric:db_models -->75<!-- /metric --> SQLAlchemy tables |
+| Device catalogue | <!-- metric:device_types -->30<!-- /metric --> device types (EEG, HRV, fNIRS, CGM, wearables), <!-- metric:device_adapters_unqualified -->4<!-- /metric --> with an unqualified local adapter |
+| Test files      | <!-- metric:python_test_files -->1,000+<!-- /metric --> (<!-- metric:python_tests -->14,000+<!-- /metric --> Python test definitions) |
 
 ## Boundary Principle
 
@@ -54,8 +54,8 @@ The Python package follows domain-driven design. Each domain gets its own packag
     ├── server.py              # FastAPI app factory
     ├── config.py              # Runtime configuration
     ├── cli.py                 # CLI entry point
-    ├── api/v1/                # API modules (174 Python files)
-    │   ├── registry.py        # LazyRouter registry (176 REST + 15 WS)
+    ├── api/v1/                # API modules
+    │   ├── registry.py        # LazyRouter registry (REST + WS)
     │   ├── auth.py
     │   ├── audio.py
     │   └── ...

@@ -1,17 +1,17 @@
 # Roadmap
 
-> Last updated: 2026-07-26 (v0.2.0). Codebase counts regenerated with
-> `python tools/repo_metrics.py`.
+> Last updated: 2026-11-18. Milestones list what each release delivered; current codebase counts are in
+> the README status line, bound to `python tools/repo_metrics.py`.
 
 ## v0.1.0 — Foundation ✓
 
 - 16-layer SCPN physics engine (Rust)
-- 17 Rust crates (152 modules, 610 tests): audio, physics, signal, EVS, SSGF, consciousness, closed-loop, protocols, analytics, stochastic computing, WASM, LLM
-- FastAPI server: 176 REST routers (2,091 operations), 15 WebSocket routers (25 endpoints)
+- Rust workspace: audio, physics, signal, EVS, SSGF, consciousness, closed-loop, protocols, analytics, stochastic computing, WASM, LLM
+- FastAPI server with versioned REST and WebSocket routers
 - Device catalogue of 30 types with BrainFlow, LSL and replay adapters (per-device integration status added 2026-09-15; four types connect locally, unqualified)
 - Clinical outcome tracking (PHQ-9, GAD-7, ISI, FHIR R4)
-- 10,712 tests (10,102 Python + 610 Rust test functions), 96% coverage gate
-- Sphinx documentation (56 pages)
+- Python and Rust test suites behind a CI coverage gate
+- Sphinx documentation
 - OpenAPI contract generation (public Pages/spec publication held until launch)
 
 ## Delivered since the April snapshot (2026-04 → 2026-07)

@@ -10,19 +10,19 @@ orchestration logic. The two are bridged via PyO3/maturin.
    :widths: 30 70
 
    * - Python files
-     - 596 modules across 79 domain packages
+     - Python modules across domain packages (current counts: README status line)
    * - Rust crates
-     - 16 (workspace in ``fluctara-rs/``)
+     - Workspace in ``fluctara-rs/`` (current count: README status line)
    * - API routers
-     - 176 REST (2,091 operations) + 15 WebSocket (25 endpoints)
+     - REST and WebSocket routers in the lazy registry (current counts: README status line)
    * - Engines
-     - 79 domain packages, 54 ORM-backed persistent stores
+     - ORM-backed persistent stores per domain package
    * - Database models
-     - 20 SQLAlchemy tables + 1 generic key-value store
+     - SQLAlchemy tables
    * - Device adapters
-     - 30+ (EEG, HRV, fNIRS, CGM, wearables)
+     - Catalogued device types (EEG, HRV, fNIRS, CGM, wearables)
    * - Test files
-     - 613 (10,102 Python test definitions)
+     - Unit, integration and e2e test modules (current counts: README test suite)
 
 Boundary Principle
 -------------------
@@ -88,7 +88,7 @@ own package under ``src/fluctara/``:
    ├── config.py              # Runtime configuration
    ├── cli.py                 # CLI entry point
    ├── api/v1/                # API modules (174 Python files)
-   │   ├── registry.py        # LazyRouter registry (176 REST + 15 WS)
+   │   ├── registry.py        # LazyRouter registry (REST + WS)
    │   ├── auth.py
    │   ├── audio.py
    │   └── ...

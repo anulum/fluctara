@@ -14,6 +14,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Documented codebase counts are measured and cannot drift)
+
+- README, ARCHITECTURE, PIPELINE, VALIDATION and the manual's overview pages quoted counts last regenerated on
+  2026-07-26 (10,712 tests, 176 REST routers, a 96 % coverage gate, 596 modules); the tree now has more than 15,000
+  test functions, 207 REST routers, a 98.30 % floor and over 1,000 modules, and the README badge claimed
+  "10564 passing" and said production hosting was paused. Each figure now sits between invisible
+  `<!-- metric:NAME -->` markers; `tools/repo_metrics.py --write` sets them from the live tree, router registry,
+  device catalogue and `pyproject.toml`, and `--check` plus a unit test fail when one drifts. Counts of 100 or more
+  are stated as lower bounds at two significant digits, so ordinary growth does not churn the documents.
+- The static test-count badge is removed (the CI badge shows the state), the docs badge points to the in-repository
+  manual instead of the marketing site, the version badge is checked against `pyproject.toml`, the roadmap's v0.1.0
+  milestone no longer carries present-day counts, the retained Sphinx pages point to the README for counts, and the
+  claim registry records the new binding.
+
 ### Fixed (2026-11-18 — Lowering documentation ceilings keeps their measurement evidence)
 
 - `fluctara-doc-audit --update` rewrote `tools/documentation-ceiling.json` from the three keys it owns and dropped

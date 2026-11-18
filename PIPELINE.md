@@ -148,7 +148,7 @@ Device ──▶ Biometrics ──▶ ClosedLoop ──▶ Entrainment
 
 ## Rust Acceleration Summary
 
-- **17 crates**, 610 tests, edition 2024
+- **<!-- metric:rust_crates -->17<!-- /metric --> crates**, <!-- metric:rust_tests -->790+<!-- /metric --> test functions, edition 2024
 - **37 PyClasses + 76 PyFunctions** exported via PyO3
 - Python fallback for all Rust functions (graceful degradation)
 - Critical path: EVS (0.4 µs) + Entrainment (0.2 µs) + PLL (0.2 µs) = **<1 µs per tick**

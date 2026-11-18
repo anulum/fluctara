@@ -46,8 +46,8 @@ How the pieces fit
        clinical stack, and the intelligence layer — deferring all maths to
        Rust. See :doc:`../architecture/python-packages`.
    * - **API surface**
-     - A versioned FastAPI server: 176 REST routers (2,091 operations) and 15
-       WebSocket routers (25 endpoints). See :doc:`../api/authentication`.
+     - A versioned FastAPI server with REST and WebSocket routers (current counts:
+       README status line). See :doc:`../api/authentication`.
    * - **Embeddable SDK**
      - ``fluctara.embed`` runs the closed loop in-process — no server, database,
        or hardware required.

@@ -16,6 +16,14 @@ guessed.
 
 Run ``python tools/repo_metrics.py`` for a Markdown table or
 ``python tools/repo_metrics.py --json`` for machine-readable output.
+
+The documents in ``DOCUMENTS`` carry their figures between invisible markers,
+``<!-- metric:NAME -->value<!-- /metric -->``, and the version badge carries the
+``pyproject.toml`` version. ``--write`` rewrites every marked value from the
+measurement and ``--check`` exits non-zero naming each stale one; a unit test runs
+the same check, so a documented count cannot drift silently. Counts below 100 are
+stated exactly; larger ones as a lower bound at two significant digits ("14,000+"),
+which stays true as the code grows and changes only when a boundary is crossed.
 """
 
 from __future__ import annotations
@@ -23,12 +31,13 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import tomllib
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -40,6 +49,24 @@ _TEST_DEF = re.compile(r"^\s*(?:async\s+)?def\s+test_")
 _RUST_TEST = re.compile(r"#\[(?:tokio::)?test\]")
 _CARGO_PACKAGE = re.compile(r"^[ \t]*\[package\]", re.MULTILINE)
 _PERSISTENT_STORE = re.compile(r"^\s*class\s+\w+\([^)]*\bPersistentEngineMixin\b")
+_MARKER = re.compile(r"<!-- metric:(?P<name>[a-z0-9_]+) -->(?P<value>.*?)<!-- /metric -->")
+_MARKER_OPENING = re.compile(r"<!-- metric:")
+_VERSION_BADGE = re.compile(
+    r"(?P<prefix>img\.shields\.io/badge/version-)(?P<value>[^-/)]+)(?P<suffix>-)"
+)
+
+#: Test layers under ``tests`` counted on their own; the rest is reported as "other".
+TEST_LAYERS: tuple[str, ...] = ("unit", "integration", "e2e")
+
+#: Documents whose figures are bound to the measurement through metric markers.
+DOCUMENTS: tuple[str, ...] = (
+    "README.md",
+    "ARCHITECTURE.md",
+    "PIPELINE.md",
+    "VALIDATION.md",
+    "docs/manual/architecture/overview.md",
+    "docs/manual/getting-started/overview.md",
+)
 
 
 class _Route(Protocol):
@@ -149,10 +176,15 @@ def count_python_test_files(root: Path) -> int:
     return sum(1 for _ in (root / "tests").rglob("test_*.py"))
 
 
-def count_python_tests(root: Path) -> int:
-    """Count test-function definitions across the ``tests`` tree."""
+def count_python_tests(root: Path, layer: str | None = None) -> int:
+    """Count test-function definitions across the ``tests`` tree, or one layer of it.
+
+    ``layer`` names a directory directly under ``tests`` (``unit``, ``integration``,
+    ``e2e``); without it every ``.py`` file under ``tests`` counts.
+    """
     total = 0
-    for source in (root / "tests").rglob("*.py"):
+    base = root / "tests" if layer is None else root / "tests" / layer
+    for source in base.rglob("*.py"):
         for line in source.read_text(encoding="utf-8").splitlines():
             if _TEST_DEF.match(line):
                 total += 1
@@ -259,6 +291,156 @@ def collect(
     )
 
 
+def load_device_counts() -> tuple[int, int]:
+    """Count catalogued device types and those with an unqualified local adapter.
+
+    Returns
+    -------
+    tuple[int, int]
+        Every entry of ``DEVICE_CATALOG``, and the entries whose integration is
+        ``adapter_implemented_unqualified``.
+    """
+    from fluctara.devices.catalog import DEVICE_CATALOG
+
+    adapters = sum(
+        1
+        for info in DEVICE_CATALOG.values()
+        if info.integration.value == "adapter_implemented_unqualified"
+    )
+    return len(DEVICE_CATALOG), adapters
+
+
+def at_least(count: int) -> str:
+    """State ``count`` exactly below 100, otherwise as a two-significant-digit lower bound.
+
+    Examples: ``17`` → ``"17"``, ``177`` → ``"170+"``, ``14226`` → ``"14,000+"``.
+    """
+    if count < 100:
+        return f"{count:,}"
+    step = 10 ** (len(str(count)) - 2)
+    return f"{count // step * step:,}+"
+
+
+def documented_values(
+    metrics: RepoMetrics,
+    root: Path = _REPO_ROOT,
+    devices: tuple[int, int] | None = None,
+) -> dict[str, str]:
+    """Render every value a document marker may cite.
+
+    Parameters
+    ----------
+    metrics
+        The measured counts; each field and ``total_tests`` render through
+        ``at_least``, plus ``python_tests_<layer>`` for each of ``TEST_LAYERS`` and
+        ``python_tests_other`` for the remainder of ``python_tests``.
+    root
+        Repository whose ``tests`` layers are counted and whose ``pyproject.toml``
+        supplies ``version`` and the combined ``coverage_floor``
+        (``[tool.coverage.report] fail_under``).
+    devices
+        Catalogued device types and unqualified local adapters; loaded from the
+        catalogue when omitted.
+
+    Returns
+    -------
+    dict[str, str]
+        Marker name to the exact text the document must show.
+    """
+    values = {name: at_least(count) for name, count in asdict(metrics).items()}
+    values["total_tests"] = at_least(metrics.total_tests)
+    layered = 0
+    for layer in TEST_LAYERS:
+        count = count_python_tests(root, layer)
+        layered += count
+        values[f"python_tests_{layer}"] = at_least(count)
+    values["python_tests_other"] = at_least(metrics.python_tests - layered)
+    pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    values["version"] = str(pyproject["project"]["version"])
+    floor = float(pyproject["tool"]["coverage"]["report"]["fail_under"])
+    values["coverage_floor"] = f"{floor:.2f} %"
+    device_types, unqualified_adapters = devices if devices is not None else load_device_counts()
+    values["device_types"] = at_least(device_types)
+    values["device_adapters_unqualified"] = at_least(unqualified_adapters)
+    return values
+
+
+def render_document(text: str, values: Mapping[str, str]) -> str:
+    """Return ``text`` with every metric marker and the version badge set from ``values``.
+
+    Raises
+    ------
+    ValueError
+        If a marker names a value that is not measured; an unknown name would
+        otherwise keep whatever figure was typed by hand.
+    """
+
+    def marker(match: re.Match[str]) -> str:
+        name = match["name"]
+        if name not in values:
+            raise ValueError(f"unknown metric marker: {name}")
+        return f"<!-- metric:{name} -->{values[name]}<!-- /metric -->"
+
+    def badge(match: re.Match[str]) -> str:
+        return f"{match['prefix']}{values['version']}{match['suffix']}"
+
+    return _VERSION_BADGE.sub(badge, _MARKER.sub(marker, text))
+
+
+def stale_figures(text: str, values: Mapping[str, str]) -> list[str]:
+    """Describe each marked figure or version badge in ``text`` that differs from ``values``."""
+    stale = [
+        f"{match['name']}: documents {match['value']!r}, measured {values[match['name']]!r}"
+        for match in _MARKER.finditer(text)
+        if values.get(match["name"], match["value"]) != match["value"]
+    ]
+    stale.extend(
+        f"version badge: documents {match['value']!r}, measured {values['version']!r}"
+        for match in _VERSION_BADGE.finditer(text)
+        if match["value"] != values["version"]
+    )
+    return stale
+
+
+def bind_documents(root: Path, values: Mapping[str, str], *, write: bool) -> list[str]:
+    """Check, and with ``write`` rewrite, every document in ``DOCUMENTS``.
+
+    Parameters
+    ----------
+    root
+        Repository root the document paths are relative to.
+    values
+        Output of ``documented_values``.
+    write
+        Rewrite stale documents in place instead of only reporting them.
+
+    Returns
+    -------
+    list[str]
+        One ``path: detail`` line per stale figure found before any rewrite.
+
+    Raises
+    ------
+    ValueError
+        If a document carries no marker (it would bind nothing), a marker the pattern
+        cannot read (it would be skipped silently) or one naming an unknown value.
+    """
+    findings: list[str] = []
+    for relative in DOCUMENTS:
+        path = root / relative
+        text = path.read_text(encoding="utf-8")
+        markers = len(_MARKER.findall(text))
+        if markers == 0:
+            raise ValueError(f"{relative} carries no metric marker")
+        if len(_MARKER_OPENING.findall(text)) != markers:
+            raise ValueError(f"{relative} carries a malformed metric marker")
+        rendered = render_document(text, values)
+        findings.extend(f"{relative}: {detail}" for detail in stale_figures(text, values))
+        if write and rendered != text:
+            path.write_text(rendered, encoding="utf-8")
+    return findings
+
+
 _ROWS: tuple[tuple[str, str], ...] = (
     ("Rust crates", "rust_crates"),
     ("Rust modules (.rs)", "rust_modules"),
@@ -287,15 +469,34 @@ def render_markdown(metrics: RepoMetrics) -> str:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entry point: print the metrics as Markdown (default) or JSON."""
+    """CLI entry point: print the metrics as Markdown (default) or JSON, or bind the documents."""
     parser = argparse.ArgumentParser(description="Regenerate Fluctara documentation counts.")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--json",
         action="store_true",
         help="emit machine-readable JSON instead of a Markdown table",
     )
+    mode.add_argument(
+        "--check",
+        action="store_true",
+        help="exit 1 when a documented figure differs from the measurement",
+    )
+    mode.add_argument(
+        "--write",
+        action="store_true",
+        help="rewrite every marked figure in the bound documents from the measurement",
+    )
     namespace = parser.parse_args(argv)
     metrics = collect()
+    if namespace.check or namespace.write:
+        findings = bind_documents(_REPO_ROOT, documented_values(metrics), write=namespace.write)
+        for finding in findings:
+            print(finding)
+        if namespace.write:
+            print(f"rewrote {len(findings)} stale figure(s)")
+            return 0
+        return 1 if findings else 0
     if namespace.json:
         payload = asdict(metrics)
         payload["total_tests"] = metrics.total_tests

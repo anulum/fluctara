@@ -5,7 +5,7 @@
 Rust-first SCPN audio engine with biometric feedback and Python orchestration.
 
 ```
-fluctara-rs/              Rust workspace (17 crates, 610 tests)
+fluctara-rs/              Rust workspace
   crates/
     fluctara-types          Shared types, config, error
     fluctara-physics        UPDE Kuramoto solver, L16 closure, SEC, CGP orbital
@@ -22,10 +22,11 @@ fluctara-rs/              Rust workspace (17 crates, 610 tests)
     fluctara-sc             Stochastic computing (bipolar encoding, chaos generators)
     fluctara-wasm           Browser-side entrainment (wasm-bindgen)
     fluctara-llm            ONNX local LLM, cognitive coach backend
+    fluctara-onnx           The one process-wide ONNX Runtime environment shared by the engines
     fluctara-python         PyO3 bridge (all above → Python FFI)
 
-src/fluctara/             Python package (596 modules, 10,102 tests)
-  api/v1/                   2,091 REST operations across 176 routers
+src/fluctara/             Python package
+  api/v1/                   REST routers (lazy registry)
   audio/                    Audio synthesis (wraps Rust)
   biometrics/               Biometric ingestion
   clinical/                 Outcomes, FHIR, reports, cognitive battery, terminology
@@ -48,11 +49,13 @@ src/fluctara/             Python package (596 modules, 10,102 tests)
   therapy/                  6 frameworks (CBT/ACT/DBT/MI/MBCT/SF)
   vibrana/                  Sacred geometry entrainment
   visualization/            Visual entrainment, A/V sync
-  ws/                       25 WebSocket endpoints across 15 routers
+  ws/                       WebSocket routers
 
 docs/site/                Static landing page (GitHub Pages → fluctara.com)
 tests/                    Unit, integration, e2e, benchmarks
 ```
+
+Counts at this revision: <!-- metric:rust_crates -->17<!-- /metric --> Rust crates with <!-- metric:rust_tests -->790+<!-- /metric --> Rust test functions; <!-- metric:python_modules -->1,000+<!-- /metric --> Python modules with <!-- metric:python_tests -->14,000+<!-- /metric --> Python test functions; <!-- metric:rest_operations -->2,300+<!-- /metric --> REST operations across <!-- metric:rest_routers -->200+<!-- /metric --> routers; <!-- metric:ws_endpoints -->25<!-- /metric --> WebSocket endpoints across <!-- metric:ws_routers -->15<!-- /metric --> routers (bound to `tools/repo_metrics.py`).
 
 ## Data Flow
 
