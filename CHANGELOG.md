@@ -16,15 +16,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed (2026-11-18 — Coherence-healing Python and Rust twins share one coupling matrix and state)
 
--  now overwrites the two cross-hierarchy coupling pairs
-  (  →  and   → ) instead of adding to the distance-decay baseline,
-  matching  and  across all 256
-  entries. The model's narrow-band angular rates () remain shared by both twins and documented as
-  distinct from .
--  now imports  from  (failing closed if an installed
+- `fluctara.coherencehealing.simulator.build_coupling_matrix` now overwrites the two cross-hierarchy coupling pairs
+  (`K[0, 15]` `0.054999` → `0.05` and `K[4, 6]` `0.396965` → `0.15`) instead of adding to the distance-decay baseline,
+  matching `fluctara.scpn.parameters.build_knm_matrix` and `fluctara_physics::params::build_knm_matrix` across all 256
+  entries. The model's narrow-band angular rates (`1.329 … 0.991 rad/s`) remain shared by both twins and documented as
+  distinct from `OMEGA_N`.
+- `CoherenceHealingSimulator` now imports `RustHealingKuramoto` from `fluctara_engine` (failing closed if an installed
   extension lacks the class rather than silently falling back), seeds the pure-Python twin with the exact 64-bit LCG of
-  , and hydrates  across restarts via the new validated
-   method. Parity tests pin 500-step trajectories () including across a
+  `HealingKuramoto::randomise_phases`, and hydrates `RustHealingKuramoto` across restarts via the new validated
+  `HealingKuramoto::set_phases` method. Parity tests pin 500-step trajectories (`atol = 1e-12`) including across a
   persisted-session restart and verify hydration of pre-change stored session rows.
 
 ### Fixed (2026-11-18 — Device connections keep driver setup out of the answer)
