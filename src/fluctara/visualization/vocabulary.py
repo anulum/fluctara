@@ -414,7 +414,7 @@ def figure(name: str) -> Figure:
     for candidate in FIGURES:
         if candidate.name == name:
             return candidate
-    raise VocabularyError(f"{name!r} is not a figure this system draws")
+    raise VocabularyError(f"Unknown figure: {name} is not a figure this system draws")
 
 
 def scheme(name: str) -> Scheme:
@@ -423,7 +423,7 @@ def scheme(name: str) -> Scheme:
     for candidate in SCHEMES:
         if candidate.name == name:
             return candidate
-    raise VocabularyError(f"{name!r} is not a colour scheme this system offers")
+    raise VocabularyError(f"Unknown colour scheme: {name} is not one this system offers")
 
 
 def modulation(name: str) -> Modulation:
@@ -432,7 +432,7 @@ def modulation(name: str) -> Modulation:
     for candidate in MODULATIONS:
         if candidate.name == name:
             return candidate
-    raise VocabularyError(f"{name!r} is not a brightness curve this system applies")
+    raise VocabularyError(f"Unknown brightness curve: {name} is not one this system applies")
 
 
 def deliverable_figures() -> tuple[Figure, ...]:

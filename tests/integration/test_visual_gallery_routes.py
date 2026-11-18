@@ -81,7 +81,10 @@ def test_every_catalogue_figure_has_a_static_preview_from_its_renderer(client: T
         assert client.get(f"/api/v1/visual/previews/{figure['id']}.svg").content == response.content
 
     missing = client.get("/api/v1/visual/previews/not-a-figure.svg")
-    assert missing.status_code == 404
+    assert (missing.status_code, missing.json()) == (
+        404,
+        {"detail": "Unknown figure: not-a-figure is not a figure this system draws"},
+    )
     changed_gate = client.get("/api/v1/visual/catalogue?export_allowed=true")
     assert changed_gate.status_code == 200
     assert changed_gate.json() == catalogue

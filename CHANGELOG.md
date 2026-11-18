@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Visual vocabulary refusals read plainly)
+
+- An unknown figure, colour scheme or brightness curve was refused with a Python repr of the name ("'spiral' is not
+  a figure this system draws"); the preview route returned it as its 404 detail. The sentences now read "Unknown
+  figure: spiral is not a figure this system draws" (likewise for colour schemes and brightness curves). The
+  vocabulary tests no longer need `type: ignore`: the runtime refusal of full-field flicker goes through
+  `model_validate`, and the lookup parameter is typed.
+
 ### Changed (2026-11-18 — Provider-neutral S3 object delivery and shared endpoint validation)
 
 - `ObjectStorageSettings` in `fluctara.commerce.object_storage` now accepts any valid HTTPS S3-compatible origin (or

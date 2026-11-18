@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal, get_args, get_origin
 
@@ -257,11 +258,11 @@ def test_the_signal_figures_are_refused_a_field_pair_rather_than_faked() -> None
     ("lookup", "name"),
     [(figure, "scope"), (scheme, "teal"), (modulation, "solid_flash")],
 )
-def test_a_name_no_layer_defines_is_refused(lookup: object, name: str) -> None:
+def test_a_name_no_layer_defines_is_refused(lookup: Callable[[str], object], name: str) -> None:
     """``scope`` and ``solid_flash`` are the two names this work retired."""
 
     with pytest.raises(VocabularyError):
-        lookup(name)  # type: ignore[operator]
+        lookup(name)
 
 
 def test_scheme_names_are_unique_and_so_are_figure_and_curve_names() -> None:
@@ -356,18 +357,21 @@ def test_the_delivered_envelope_cannot_be_talked_into_full_field_flicker() -> No
     assert get_origin(annotation) is Literal
     assert get_args(annotation) == (False,)
 
-    # The type checker rejects the next call outright, which is the guarantee
-    # this test is about: the refusal is not a runtime check someone can reach
-    # around, it is the declared type of the field. The ignore is here so the
-    # attempt can also be made at runtime and shown to fail there too.
+    # The type checker rejects ``VisualBound(full_field_flicker=True)`` outright,
+    # which is the guarantee this test is about: the refusal is the declared
+    # type of the field, not a runtime check someone can reach around. The
+    # untyped mapping below makes the same attempt at runtime and shows it fail
+    # there too.
     with pytest.raises(ValidationError):
-        VisualBound(
-            profiles=("alpha_relaxation",),
-            width=1920,
-            height=1080,
-            frame_rate_hz=60,
-            maximum_brightness=0.5,
-            full_field_flicker=True,  # type: ignore[arg-type]
+        VisualBound.model_validate(
+            {
+                "profiles": ("alpha_relaxation",),
+                "width": 1920,
+                "height": 1080,
+                "frame_rate_hz": 60,
+                "maximum_brightness": 0.5,
+                "full_field_flicker": True,
+            }
         )
     assert figure("entrainment").sale_state is SaleState.CONTRACT_CONFLICT
 
@@ -385,3 +389,18 @@ def test_a_delivered_copy_is_not_marked_and_stays_addressable_by_its_digest() ->
     copy_field = next(f for f in dataclasses.fields(SessionTags) if f.name == "copy")
     assert copy_field.default is None, "an unmarked master is what a build produces"
     assert CopyMark is not None, "the marker stays available for the day it is chosen"
+
+
+@pytest.mark.parametrize(
+    ("lookup", "detail"),
+    [
+        (figure, "Unknown figure: spiral is not a figure this system draws"),
+        (scheme, "Unknown colour scheme: spiral is not one this system offers"),
+        (modulation, "Unknown brightness curve: spiral is not one this system applies"),
+    ],
+)
+def test_unknown_names_read_plainly(lookup: Callable[[str], object], detail: str) -> None:
+    """Refusals name the requested identifier without a Python repr."""
+    with pytest.raises(VocabularyError) as refused:
+        lookup("spiral")
+    assert str(refused.value) == detail
