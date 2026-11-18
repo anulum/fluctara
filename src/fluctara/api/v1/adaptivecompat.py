@@ -18,6 +18,7 @@ from fluctara.api.v1.deps import get_current_user_id
 from fluctara.intelligence.adaptive_session_compat import (
     AdaptationMode,
     AdaptiveSessionCompatibilityService,
+    AdaptiveSessionNotFoundError,
     AdaptiveSessionRefusal,
     get_adaptive_session_service,
 )
@@ -54,8 +55,21 @@ def _service() -> AdaptiveSessionCompatibilityService:
     return get_adaptive_session_service()
 
 
-def _as_http_error(exc: KeyError | AdaptiveSessionRefusal) -> HTTPException:
-    if isinstance(exc, KeyError):
+def _as_http_error(exc: AdaptiveSessionNotFoundError | AdaptiveSessionRefusal) -> HTTPException:
+    """Map a missing session to 404 and an authored refusal to 400.
+
+    Parameters
+    ----------
+    exc : AdaptiveSessionNotFoundError or AdaptiveSessionRefusal
+        The service's caller-safe refusal.
+
+    Returns
+    -------
+    fastapi.HTTPException
+        404 with a fixed sentence for a missing session (the same for a foreign one),
+        otherwise 400 with the authored refusal text.
+    """
+    if isinstance(exc, AdaptiveSessionNotFoundError):
         return HTTPException(status_code=404, detail="Adaptive session not found.")
     return HTTPException(status_code=400, detail=str(exc))
 
@@ -72,7 +86,7 @@ def create_session(
 ) -> dict[str, Any]:
     try:
         session = _service().create_session(**request.model_dump(), owner=user_id)
-    except (KeyError, AdaptiveSessionRefusal) as exc:
+    except (AdaptiveSessionNotFoundError, AdaptiveSessionRefusal) as exc:
         raise _as_http_error(exc) from exc
     return session.to_dict()
 
@@ -84,7 +98,7 @@ def start_session(
 ) -> dict[str, Any]:
     try:
         return _service().start_session(session_id, owner=user_id)
-    except (KeyError, AdaptiveSessionRefusal) as exc:
+    except (AdaptiveSessionNotFoundError, AdaptiveSessionRefusal) as exc:
         raise _as_http_error(exc) from exc
 
 
@@ -101,7 +115,7 @@ def collect_baseline(
             eeg_samples=request.eeg_samples,
             owner=user_id,
         )
-    except (KeyError, AdaptiveSessionRefusal) as exc:
+    except (AdaptiveSessionNotFoundError, AdaptiveSessionRefusal) as exc:
         raise _as_http_error(exc) from exc
 
 
@@ -117,7 +131,7 @@ def process_sample(
             eeg_data=request.eeg_data,
             owner=user_id,
         )
-    except (KeyError, AdaptiveSessionRefusal) as exc:
+    except (AdaptiveSessionNotFoundError, AdaptiveSessionRefusal) as exc:
         raise _as_http_error(exc) from exc
 
 
@@ -128,7 +142,7 @@ def get_session_state(
 ) -> dict[str, Any]:
     try:
         return _service().get_session_state(session_id, owner=user_id)
-    except (KeyError, AdaptiveSessionRefusal) as exc:
+    except (AdaptiveSessionNotFoundError, AdaptiveSessionRefusal) as exc:
         raise _as_http_error(exc) from exc
 
 
@@ -140,7 +154,7 @@ def set_responsiveness(
 ) -> dict[str, Any]:
     try:
         return _service().set_responsiveness(session_id, request.level, owner=user_id)
-    except (KeyError, AdaptiveSessionRefusal) as exc:
+    except (AdaptiveSessionNotFoundError, AdaptiveSessionRefusal) as exc:
         raise _as_http_error(exc) from exc
 
 
@@ -151,7 +165,7 @@ def stop_session(
 ) -> dict[str, Any]:
     try:
         return _service().stop_session(session_id, owner=user_id)
-    except (KeyError, AdaptiveSessionRefusal) as exc:
+    except (AdaptiveSessionNotFoundError, AdaptiveSessionRefusal) as exc:
         raise _as_http_error(exc) from exc
 
 

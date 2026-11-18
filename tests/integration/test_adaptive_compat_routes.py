@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 from fluctara.intelligence.adaptive_session_compat import (
     AdaptationDecision,
     AdaptiveSessionCompatibilityService,
+    AdaptiveSessionNotFoundError,
     AdjustmentType,
 )
 
@@ -42,8 +43,12 @@ def test_service_owner_scoping_isolates_the_same_session_id() -> None:
     assert svc.get_session_state("dup", owner="alice")["target_band"] == "alpha"
     assert svc.get_session_state("dup", owner="bob")["target_band"] == "beta"
     # a third owner who never created "dup" cannot resolve it.
-    with pytest.raises(KeyError, match="Session dup not found"):
+    with pytest.raises(AdaptiveSessionNotFoundError) as missing:
         svc.get_session_state("dup", owner="carol")
+    # A KeyError subclass whose text is the plain sentence, without KeyError quoting.
+    assert isinstance(missing.value, KeyError)
+    assert str(missing.value) == "Session dup not found"
+    assert str(AdaptiveSessionNotFoundError()) == "adaptive session not found"
 
 
 def test_apply_frequency_shift_resolves_the_owner_scoped_eeg_source() -> None:
@@ -219,10 +224,16 @@ def test_adaptive_routes_validate_errors(client: TestClient) -> None:
             "initial_intensity": 0.5,
         },
     )
-    assert invalid.status_code == 400
+    assert (invalid.status_code, invalid.json()) == (
+        400,
+        {"detail": "Unsupported target band: bogus"},
+    )
 
     missing = client.get("/api/v2/adaptive/session/does-not-exist/state")
-    assert missing.status_code == 404
+    assert (missing.status_code, missing.json()) == (
+        404,
+        {"detail": "Adaptive session not found."},
+    )
 
 
 @pytest.fixture
@@ -233,6 +244,22 @@ def refusal_client(client: TestClient) -> Iterator[TestClient]:
         yield caller
     finally:
         caller.close()
+
+
+def test_adaptive_route_keeps_an_unrelated_key_error_a_server_fault(
+    refusal_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only a missing session reads as 404; any other KeyError is a programming error."""
+
+    class _BrokenService:
+        def get_session_state(self, session_id: str, owner: str | None = None) -> None:
+            raise KeyError("internal-lookup-marker")
+
+    monkeypatch.setattr("fluctara.api.v1.adaptivecompat._service", _BrokenService)
+    response = refusal_client.get("/api/v2/adaptive/session/any/state")
+    assert response.status_code == 500
+    assert "internal-lookup-marker" not in response.text
+    assert "Adaptive session not found." not in response.text
 
 
 @pytest.mark.parametrize("operation,field", [("sample", "eeg_data"), ("baseline", "eeg_samples")])

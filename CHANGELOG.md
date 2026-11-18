@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Adaptive session routes no longer read any KeyError as a missing session)
+
+- The adaptive entrainment routes turned every `KeyError` into 404 "Adaptive session not found.", so a programming
+  error inside the service read as a missing session. The service now raises `AdaptiveSessionNotFoundError` (a
+  `KeyError` whose text is the plain sentence) for a missing or foreign session, and the routes catch only that and
+  the authored `AdaptiveSessionRefusal`; any other `KeyError` is a server fault. Route tests assert the exact 404 and
+  400 bodies and prove an unrelated `KeyError` is a 500 that does not leak its text.
+
 ### Fixed (2026-11-18 — Wearable refusals name the field instead of the parser)
 
 - A malformed date on the Apple Watch daily summary or the six Terra data routes answered 400 with Python's parser

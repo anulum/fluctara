@@ -30,6 +30,20 @@ class AdaptiveSessionRefusal(ValueError):
     """A deliberate adaptive-session refusal safe for an HTTP caller."""
 
 
+class AdaptiveSessionNotFoundError(KeyError):
+    """The caller has no adaptive session with the requested id.
+
+    A ``KeyError`` subclass, so existing lookups keep catching it; unlike a plain
+    ``KeyError`` its text is the sentence itself, without the quotes ``KeyError``
+    adds. Routes catch this class alone, so any other ``KeyError`` stays a
+    programming error instead of reading as a missing session.
+    """
+
+    def __str__(self) -> str:
+        """Return the sentence without ``KeyError`` quoting."""
+        return str(self.args[0]) if self.args else "adaptive session not found"
+
+
 class AdaptationMode(StrEnum):
     CONSERVATIVE = "conservative"
     MODERATE = "moderate"
@@ -530,7 +544,7 @@ class AdaptiveSessionCompatibilityService:
         try:
             return self.sessions[self._scoped(session_id, owner)]
         except KeyError as exc:
-            raise KeyError(f"Session {session_id} not found") from exc
+            raise AdaptiveSessionNotFoundError(f"Session {session_id} not found") from exc
 
     def _require_source(self, session_id: str, owner: str | None = None) -> SimulatedEEGSource:
         return self.eeg_sources[self._scoped(session_id, owner)]
