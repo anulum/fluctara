@@ -130,9 +130,7 @@ def boundary_env(
     monkeypatch.setenv("FLUCTARA_CLAIM_LIFECYCLE_DB_PATH", str(tmp_path / "claims.db"))
     monkeypatch.setenv("FLUCTARA_EVIDENCE_GRAPH_DB_PATH", str(tmp_path / "evidence.db"))
     monkeypatch.setenv("FLUCTARA_COMMERCE_OWNER_ID", "merchant-boundary")
-    monkeypatch.setenv(
-        "FLUCTARA_COMMERCE_TOKEN_SECRET", "boundary-commerce-secret-material-32-bytes"
-    )
+    monkeypatch.setenv("FLUCTARA_COMMERCE_TOKEN_SECRET", "t" * 36)
     monkeypatch.setenv(
         "FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON",
         json.dumps({"sku-focus-chf": "polar-product-focus"}),
@@ -256,16 +254,19 @@ def test_login_lone_surrogates_refused_with_422_headers_and_zero_attempts(
         ),
         (
             "/api/v1/auth/password-reset/confirm",
-            '{"email": "reset@example.com", "token": "tok_'
+            '{"email": "reset@example.com", "token": "'
+            + ("a" * 16)
             + JSON_LOW_SURROGATE
-            + '_0123456789abcdef", "password": "UniquePassphrase!2026#Conf"}',
+            + '", "password": "UniquePassphrase!2026#Conf"}',
             ["body", "token"],
         ),
         (
             "/api/v1/auth/email/verify",
             '{"email": "verify'
             + JSON_HIGH_SURROGATE
-            + '@example.com", "token": "0123456789abcdef0123"}',
+            + '@example.com", "token": "'
+            + ("a" * 20)
+            + '"}',
             ["body", "email"],
         ),
         (
@@ -280,14 +281,16 @@ def test_login_lone_surrogates_refused_with_422_headers_and_zero_attempts(
         ),
         (
             "/api/v1/auth/passkeys/authentication/verify",
-            '{"ceremony_token": "0123456789abcdef0123", "credential": {"id": "cred'
+            '{"ceremony_token": "'
+            + ("a" * 20)
+            + '", "credential": {"id": "cred'
             + JSON_HIGH_SURROGATE
             + '"}}',
             ["body", "credential", "id"],
         ),
         (
             "/api/v1/public-purchases",
-            '{"idempotency_key": "idem-boundary-0001", "sku_id": "sku-focus-chf", '
+            '{"idempotency_key": "aaaa-aaaa-0001", "sku_id": "sku-focus-chf", '
             '"email": "buyer' + JSON_HIGH_SURROGATE + '@example.com", '
             '"locale": "en", "terms_version": "2026-01", '
             '"media_licence_version": "2026-01", '
@@ -303,7 +306,7 @@ def test_login_lone_surrogates_refused_with_422_headers_and_zero_attempts(
         ),
         (
             "/api/v1/public-purchases/access",
-            '{"token": "0123456789abcdef0123456789abcdef' + JSON_HIGH_SURROGATE + '"}',
+            '{"token": "' + ("a" * 32) + JSON_HIGH_SURROGATE + '"}',
             ["body", "token"],
         ),
         (
@@ -313,7 +316,7 @@ def test_login_lone_surrogates_refused_with_422_headers_and_zero_attempts(
         ),
         (
             "/api/v1/mail/unsubscribe/confirm",
-            '{"token": "0123456789abcdef0123456789abcdef' + JSON_LOW_SURROGATE + '"}',
+            '{"token": "' + ("a" * 32) + JSON_LOW_SURROGATE + '"}',
             ["body", "token"],
         ),
     ],
