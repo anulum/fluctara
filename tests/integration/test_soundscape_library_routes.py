@@ -19,6 +19,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from fluctara.api.v1.audio import ENGINE_UNAVAILABLE
+
 
 def test_catalogue_and_exact_version_routes_are_authenticated(
     client: TestClient,
@@ -121,7 +123,10 @@ def test_routes_fail_closed_for_unknown_withdrawn_and_malformed_requests(
     unknown = client.get(
         "/api/v1/audio/soundscape-library/procedural-gentle-thunder/versions/1.0.0"
     )
-    assert unknown.status_code == 404
+    assert (unknown.status_code, unknown.json()) == (
+        404,
+        {"detail": "soundscape source version not found"},
+    )
     assert client.get("/api/v1/audio/soundscape-library/bad!/versions/1.0.0").status_code == 422
     unknown_build = client.post(
         "/api/v1/audio/soundscape-library/build",
@@ -132,7 +137,10 @@ def test_routes_fail_closed_for_unknown_withdrawn_and_malformed_requests(
         },
         headers={"Idempotency-Key": "unknown-build"},
     )
-    assert unknown_build.status_code == 404
+    assert (unknown_build.status_code, unknown_build.json()) == (
+        404,
+        {"detail": "soundscape source version not found"},
+    )
     withdrawn = client.post(
         "/api/v1/audio/soundscape-library/build",
         json={
@@ -160,8 +168,7 @@ def test_routes_fail_closed_for_unknown_withdrawn_and_malformed_requests(
 
 
 def test_build_route_maps_native_unavailability_to_503(
-    render_client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
+    render_client: TestClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     client = render_client
     import fluctara.audio.soundscape_library as library
@@ -180,7 +187,8 @@ def test_build_route_maps_native_unavailability_to_503(
         headers={"Idempotency-Key": "unavailable-build"},
     )
     assert response.status_code == 503
-    assert response.json()["detail"] == "native unavailable"
+    assert response.json() == {"detail": ENGINE_UNAVAILABLE}
+    assert "audio engine unavailable: native unavailable" in caplog.text
     assert (
         client.post(
             "/api/v1/audio/soundscape-library/build",

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import os
 import zipfile
 from typing import Annotated, Any, Literal
@@ -30,6 +31,14 @@ from fluctara.api.v1.audio_resources import router as resource_router
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.audio.block_render import frame_count
 from fluctara.audio.pcm_stream import PcmWavStream, fits_wav, wav_content_length
+
+logger = logging.getLogger(__name__)
+
+#: Caller text when the audio engine cannot serve a request; the engine's own message,
+#: which can carry native runtime text, goes to the server log only.
+ENGINE_UNAVAILABLE = (
+    "The audio engine cannot render this request right now. Please try again later."
+)
 
 router = APIRouter(prefix="/api/v1/audio", tags=["audio"], route_class=AudioResourceRoute)
 router.include_router(resource_router)
@@ -375,12 +384,44 @@ def _lazy_engine(sample_rate: int) -> Any:
 
         return AudioSynthesizer(sample_rate)
     except RuntimeError as e:
-        raise HTTPException(status_code=503, detail=str(e)) from e
+        raise _rust_unavailable(e) from e
+
+
+#: Engine refusals authored in the engine itself, which a caller may read as written.
+_AUTHORED_ENGINE_REFUSALS = frozenset(
+    {
+        "Generative model is unavailable",
+        "Generative input values must be finite",
+        "Generative output is missing",
+        "Generative output contains no valid audio",
+        "Generative model output does not match the requested duration",
+    }
+)
 
 
 def _rust_unavailable(exc: RuntimeError) -> HTTPException:
-    """Report an engine that cannot serve the request as 503."""
-    return HTTPException(status_code=503, detail=str(exc))
+    """Report an engine that cannot serve the request as a caller-safe 503.
+
+    An authored engine refusal in :data:`_AUTHORED_ENGINE_REFUSALS` is returned as
+    written. Any other engine message can carry native runtime text (model runtime
+    errors, tensor shapes, file names) or operator diagnostics; it is logged and the
+    caller gets :data:`ENGINE_UNAVAILABLE`.
+
+    Parameters
+    ----------
+    exc : RuntimeError
+        The engine failure.
+
+    Returns
+    -------
+    fastapi.HTTPException
+        A 503 with the authored refusal or :data:`ENGINE_UNAVAILABLE`.
+    """
+    message = str(exc)
+    if message in _AUTHORED_ENGINE_REFUSALS:
+        return HTTPException(status_code=503, detail=message)
+    logger.warning("audio engine unavailable: %s", message)
+    return HTTPException(status_code=503, detail=ENGINE_UNAVAILABLE)
 
 
 WavRequest = (
@@ -721,11 +762,14 @@ def get_soundscape_library_version(
 ) -> dict[str, Any]:
     """Resolve an exact version without following supersession silently."""
     del user_id
-    from fluctara.audio.soundscape_library import get_soundscape_source
+    from fluctara.audio.soundscape_library import (
+        SoundscapeSourceNotFoundError,
+        get_soundscape_source,
+    )
 
     try:
         return get_soundscape_source(source_id, source_version)
-    except KeyError as exc:
+    except SoundscapeSourceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
@@ -744,6 +788,7 @@ def build_soundscape_library_package(
     from fluctara.audio.quality import AudioQualityViolation
     from fluctara.audio.soundscape_library import (
         SoundscapePackageRequest,
+        SoundscapeSourceNotFoundError,
         build_soundscape_package,
     )
 
@@ -760,12 +805,12 @@ def build_soundscape_library_package(
             ),
             environmental_mix_receipt=req.environmental_mix_receipt,
         )
-    except KeyError as exc:
+    except SoundscapeSourceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
     except (ValueError, AudioQualityViolation) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from None
+        raise _rust_unavailable(exc) from None
     return Response(
         content=package.archive,
         media_type="application/zip",

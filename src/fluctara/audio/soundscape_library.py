@@ -57,6 +57,19 @@ _CODEC_VARIANTS: tuple[tuple[Literal[16, 24, 32], str], ...] = (
 )
 
 
+class SoundscapeSourceNotFoundError(KeyError):
+    """No catalogue record has the requested source id and version.
+
+    A ``KeyError`` subclass, so existing lookups keep catching it; unlike a plain
+    ``KeyError`` its text is the sentence itself, without the quotes ``KeyError`` adds,
+    so it can be shown to a caller as written.
+    """
+
+    def __str__(self) -> str:
+        """Return the sentence without ``KeyError`` quoting."""
+        return str(self.args[0]) if self.args else "soundscape source version not found"
+
+
 @dataclass(frozen=True)
 class CatalogueRecord:
     """Python mirror of one immutable source-version identity."""
@@ -390,7 +403,7 @@ def _find_record(source_id: str, version: str) -> CatalogueRecord:
     for record in _CATALOGUE:
         if record.source_id == source_id and record.version == version:
             return record
-    raise KeyError("soundscape source version not found")
+    raise SoundscapeSourceNotFoundError("soundscape source version not found")
 
 
 def _validate_request(request: SoundscapePackageRequest, source: CatalogueRecord) -> None:

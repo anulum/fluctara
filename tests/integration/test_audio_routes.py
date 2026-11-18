@@ -28,6 +28,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx import Response
 
+from fluctara.api.v1.audio import ENGINE_UNAVAILABLE
 from fluctara.audio.synthesizer import _HAS_RUST
 
 needs_engine = pytest.mark.skipif(
@@ -392,7 +393,7 @@ def test_generative_writes_model_output_as_a_stereo_wav(
 
 @without_engine
 def test_engine_only_routes_refuse_and_release_without_the_engine(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Without the compiled engine no substitute audio is produced and no unit is consumed."""
     from tests.fixtures.generative_onnx_models import FIXTURE_DIRECTORY
@@ -401,7 +402,8 @@ def test_engine_only_routes_refuse_and_release_without_the_engine(
         "/api/v1/audio/environmental-mix", json={"duration_s": 1.0, "sample_rate": 48000}
     )
     assert environmental.status_code == 503, environmental.text
-    assert "rebuild fluctara_engine" in environmental.json()["detail"]
+    assert environmental.json() == {"detail": ENGINE_UNAVAILABLE}
+    assert "rebuild fluctara_engine" in caplog.text
     assert environmental.headers["x-fluctara-operation-state"] == "released"
     monkeypatch.setenv("FLUCTARA_GENERATIVE_MODEL_PATH", str(FIXTURE_DIRECTORY / "tile_tanh.onnx"))
     client.headers["Idempotency-Key"] = "regression-generative-without-engine"
@@ -409,9 +411,38 @@ def test_engine_only_routes_refuse_and_release_without_the_engine(
         "/api/v1/audio/generative", json={"latent_dim": 16, "duration_s": 0.1, "sample_rate": 8000}
     )
     assert generative.status_code == 503, generative.text
-    assert generative.json() == {"detail": "fluctara_engine not available"}
+    assert generative.json() == {"detail": ENGINE_UNAVAILABLE}
+    assert "audio engine unavailable: fluctara_engine not available" in caplog.text
     assert generative.headers["x-fluctara-operation-state"] == "released"
     assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
+
+
+def test_generative_runtime_text_never_reaches_the_caller(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A model runtime failure answers the fixed sentence; its native text is logged only."""
+    import fluctara.api.v1.audio as audio_api
+
+    native_text = (
+        "[ONNXRuntimeError] : 2 : INVALID_ARGUMENT : Got invalid dimensions for input: "
+        "index: 1 Got: 16 Expected: 32 (/srv/models/private-generator.onnx)"
+    )
+
+    class _FailingEngine:
+        def ai_soundscape(self, *args: Any) -> NoReturn:
+            raise RuntimeError(native_text)
+
+    monkeypatch.setenv("FLUCTARA_GENERATIVE_MODEL_PATH", "/srv/models/private-generator.onnx")
+    monkeypatch.setattr(audio_api, "_lazy_engine", lambda sample_rate: _FailingEngine())
+    client.headers["Idempotency-Key"] = "generative-native-failure"
+    response = client.post(
+        "/api/v1/audio/generative", json={"latent_dim": 16, "duration_s": 0.1, "sample_rate": 8000}
+    )
+    assert response.status_code == 503, response.text
+    assert response.json() == {"detail": ENGINE_UNAVAILABLE}
+    assert "ONNX" not in response.text and "/srv/models" not in response.text
+    assert native_text in caplog.text
+    assert response.headers["x-fluctara-operation-state"] == "released"
 
 
 def test_chaos_returns_wav(client: TestClient) -> None:

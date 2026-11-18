@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-18 — Audio engine failures no longer show native runtime text)
+
+- The audio routes answered an engine failure with the engine's message as `detail`. The generative engine forwards
+  model runtime errors verbatim (input shape, inference and tensor extraction), so ONNX Runtime text — tensor shapes,
+  node names, model file paths — could reach the caller, and environmental mixes showed operator diagnostics such as
+  "rebuild fluctara_engine". Now the engine's own authored refusals pass through as written, and any other engine
+  text is logged while the caller reads "The audio engine cannot render this request right now. Please try again
+  later." (generative, environmental mix, soundscape library build, and a native module that cannot load).
+- An unknown soundscape source version answered 404 with Python's `KeyError` quoting around the sentence, and the
+  routes turned any `KeyError` into a 404. The library now raises `SoundscapeSourceNotFoundError` (a `KeyError`
+  whose text is the plain sentence), and the routes catch only that; another `KeyError` is a programming error.
+- Unit tests pin the pass-through list to sentences the Rust and Python engines raise verbatim.
+
 ### Fixed (2026-11-18 — Commerce and billing 503 answers carry no operator diagnostics)
 
 - Commerce and billing routes answered `503` with the provider's or the configuration's own diagnostic — for example
