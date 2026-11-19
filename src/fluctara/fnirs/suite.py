@@ -91,10 +91,29 @@ class SignalQuality(StrEnum):
 # Scholkmann et al. 2014, doi:10.3389/fnhum.2014.00070
 DPF_VALUES: dict[int, float] = {760: 6.26, 850: 5.82, 940: 6.10}
 
-# Extinction coefficients in mM^-1 cm^-1 — Prahl 1999 tabulation
+# Decadic molar extinction coefficients in mM^-1 cm^-1: Prahl's compilation of the Gratzer and
+# Kollias data (omlc.org/spectra/hemoglobin, cm^-1/M divided by 1000), at every wavelength the
+# supported devices emit; 695 nm interpolates the 694 and 696 nm rows. Decadic, so optical
+# density is -log10(I/I0).
 EXTINCTION_COEFFICIENTS: dict[str, dict[int, float]] = {
-    "hbo": {760: 1.406, 850: 1.038, 940: 2.770},
-    "hbr": {760: 3.843, 850: 0.694, 940: 0.693},
+    "hbo": {
+        660: 0.3196,
+        695: 0.2806,
+        730: 0.3900,
+        760: 0.5860,
+        830: 0.9740,
+        850: 1.0580,
+        940: 1.2140,
+    },
+    "hbr": {
+        660: 3.22656,
+        695: 1.92330,
+        730: 1.10220,
+        760: 1.54852,
+        830: 0.69304,
+        850: 0.69132,
+        940: 0.69344,
+    },
 }
 
 _DEVICE_CONFIGS: dict[str, dict[str, Any]] = {
@@ -172,6 +191,7 @@ _PROTOCOL_CONFIGS: dict[str, dict[str, Any]] = {
         "target_region": BrainRegion.LEFT_PFC,
         "description": "Decrease HbR in PFC as stress proxy.",
         "threshold_sd": 1.0,
+        "direction": -1,
     },
     NeurofeedbackProtocol.FOCUS_TRAINING: {
         "target_measure": HemodynamicMeasure.HbO,
@@ -184,6 +204,7 @@ _PROTOCOL_CONFIGS: dict[str, dict[str, Any]] = {
         "target_region": BrainRegion.PARIETAL,
         "description": "Total Hb decrease indicating cortical deactivation.",
         "threshold_sd": 1.0,
+        "direction": -1,
     },
     NeurofeedbackProtocol.MEDITATION_DEPTH: {
         "target_measure": HemodynamicMeasure.HbO,
@@ -192,6 +213,14 @@ _PROTOCOL_CONFIGS: dict[str, dict[str, Any]] = {
         "threshold_sd": 1.5,
     },
 }
+
+
+def _protocol_config(protocol: str) -> dict[str, Any]:
+    """The protocol's configuration; an unknown protocol trains as focus training.
+
+    ``direction`` is +1 when the target measure should rise and -1 when it should fall.
+    """
+    return _PROTOCOL_CONFIGS.get(protocol, _PROTOCOL_CONFIGS[NeurofeedbackProtocol.FOCUS_TRAINING])
 
 
 @dataclass
@@ -269,20 +298,31 @@ class HemodynamicAnalyzer:
                 "error": "insufficient_channels",
             }
 
+        wl0, wl1 = wavelengths[0], wavelengths[1]
+        if any(wl not in EXTINCTION_COEFFICIENTS["hbo"] for wl in (wl0, wl1)):
+            # A guessed coefficient silently mis-scales both chromophores.
+            return {
+                "hbo": 0.0,
+                "hbr": 0.0,
+                "hbt": 0.0,
+                "coe": 0.0,
+                "error": "unsupported_wavelength",
+            }
+
         od = []
         for i, wl in enumerate(wavelengths[:2]):
             raw = max(raw_intensities[i], 1e-9)
             base = max(baseline_intensities[i], 1e-9)
             dpf = DPF_VALUES.get(wl, 6.0)
-            # Modified Beer-Lambert: ΔOD = -log(I/I0), concentration = ΔOD / (ε * DPF * d)
-            delta_od = -math.log(raw / base)
+            # Modified Beer-Lambert with decadic coefficients:
+            # ΔOD = -log10(I/I0) = (ε_HbO·ΔHbO + ε_HbR·ΔHbR) · DPF · d.
+            delta_od = -math.log10(raw / base)
             od.append(delta_od / (dpf * separation_mm * 0.1))  # convert mm to cm
 
-        wl0, wl1 = wavelengths[0], wavelengths[1]
-        e_hbo_0 = EXTINCTION_COEFFICIENTS["hbo"].get(wl0, 1.4)
-        e_hbr_0 = EXTINCTION_COEFFICIENTS["hbr"].get(wl0, 3.8)
-        e_hbo_1 = EXTINCTION_COEFFICIENTS["hbo"].get(wl1, 1.0)
-        e_hbr_1 = EXTINCTION_COEFFICIENTS["hbr"].get(wl1, 0.7)
+        e_hbo_0 = EXTINCTION_COEFFICIENTS["hbo"][wl0]
+        e_hbr_0 = EXTINCTION_COEFFICIENTS["hbr"][wl0]
+        e_hbo_1 = EXTINCTION_COEFFICIENTS["hbo"][wl1]
+        e_hbr_1 = EXTINCTION_COEFFICIENTS["hbr"][wl1]
 
         det = e_hbo_0 * e_hbr_1 - e_hbo_1 * e_hbr_0
         if abs(det) < 1e-12:
@@ -294,7 +334,9 @@ class HemodynamicAnalyzer:
             "hbo": round(hbo * 1000, 4),  # µM
             "hbr": round(hbr * 1000, 4),
             "hbt": round((hbo + hbr) * 1000, 4),
-            "coe": round((hbo / (hbo + hbr + 1e-12)), 4),
+            # Cerebral oxygen exchange (Kato 2004), µM: (ΔHbR − ΔHbO)/√2. The earlier
+            # ΔHbO/(ΔHbO + ΔHbR) ratio divided by a change that is often near zero.
+            "coe": round((hbr - hbo) / math.sqrt(2.0) * 1000, 4),
         }
 
     def assess_signal_quality(self, raw_data: list[float], sampling_rate: float) -> str:
@@ -360,9 +402,7 @@ class NeurofeedbackTrainer(PersistentEngineMixin):
         self, session_id: str, protocol: str, user_id: str, difficulty: int = 3
     ) -> dict[str, Any]:
         """Create an owner-bound fNIRS training session with bounded difficulty."""
-        cfg = _PROTOCOL_CONFIGS.get(
-            protocol, _PROTOCOL_CONFIGS[NeurofeedbackProtocol.FOCUS_TRAINING]
-        )
+        cfg = _protocol_config(protocol)
         training_id = uuid.uuid4().hex[:16]
         training = {
             "id": training_id,
@@ -398,10 +438,13 @@ class NeurofeedbackTrainer(PersistentEngineMixin):
             if len(t["samples"]) == 5:
                 t["baseline"] = statistics.mean(t["samples"])
 
+            # A decrease protocol (stress reduction, relaxation) succeeds when the measure
+            # falls; derived from the protocol so trainings stored earlier score the same way.
+            direction = _protocol_config(t["protocol"]).get("direction", 1)
             if t["baseline"] != 0.0:
                 delta = current - t["baseline"]
                 z = delta / (abs(t["baseline"]) * 0.1 + 1e-9)
-                success = z > t["threshold_sd"]
+                success = direction * z > t["threshold_sd"]
                 t["score"] = max(0.0, min(100.0, t["score"] + (5.0 if success else -1.0)))
             else:
                 z = 0.0
@@ -412,15 +455,16 @@ class NeurofeedbackTrainer(PersistentEngineMixin):
                     "training_id": training_id,
                     "current": current,
                     "z_score": round(z, 3),
+                    "target_direction": "decrease" if direction < 0 else "increase",
                     "success": success,
                     "score": t["score"],
                     "visual": {
                         "color": "#00ff88" if success else "#ff4444",
-                        "size": 1.0 + max(0.0, z) * 0.2,
+                        "size": 1.0 + max(0.0, direction * z) * 0.2,
                         "opacity": 0.8,
                     },
                     "audio": {
-                        "frequency": 440 + (z * 20) if success else 220.0,
+                        "frequency": 440 + (direction * z * 20) if success else 220.0,
                         "volume": 0.7 if success else 0.3,
                     },
                 }

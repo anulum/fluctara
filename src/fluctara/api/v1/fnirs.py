@@ -43,6 +43,7 @@ from fluctara.db.deps import get_db
 from fluctara.fnirs.suite import (
     _DEVICE_CONFIGS,
     _PROTOCOL_CONFIGS,
+    EXTINCTION_COEFFICIENTS,
     BrainRegion,
     FNIRSDevice,
     FNIRSSuite,
@@ -214,9 +215,10 @@ def supported_devices_alias() -> Any:
 
 @router.get("/wavelengths")
 def supported_wavelengths() -> Any:
-    """Wavelengths used by fNIRS devices (760 nm and 850 nm typical)."""
+    """Typical fNIRS wavelengths (760 and 850 nm) and every wavelength the conversion supports."""
     return {
         "wavelengths_nm": [760, 850],
+        "supported_wavelengths_nm": sorted(EXTINCTION_COEFFICIENTS["hbo"]),
         "near_infrared_window_nm": [650, 950],
         "absorption_targets": ["HbO2", "HbR"],
     }

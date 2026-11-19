@@ -122,6 +122,7 @@ class TestCatalogues:
     def test_wavelengths(self) -> None:
         body = _as().get(f"{_BASE}/wavelengths").json()
         assert body["wavelengths_nm"] == [760, 850]
+        assert body["supported_wavelengths_nm"] == [660, 695, 730, 760, 830, 850, 940]
         assert body["absorption_targets"] == ["HbO2", "HbR"]
 
     def test_status(self) -> None:

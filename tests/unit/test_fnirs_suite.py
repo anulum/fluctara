@@ -15,6 +15,8 @@ from typing import cast
 import pytest
 
 from fluctara.fnirs.suite import (
+    DPF_VALUES,
+    EXTINCTION_COEFFICIENTS,
     BrainMapper,
     BrainRegion,
     FNIRSDevice,
@@ -66,8 +68,61 @@ def test_hemodynamics_custom_wavelengths() -> None:
     baseline = [1000.0, 1000.0]
     result = analyzer.calculate_hemodynamics(raw, baseline, wavelengths=[760, 850])
     assert result["hbo"] != 0.0 or result["hbr"] != 0.0
-    # COE = hbo / (hbo + hbr + eps); not clamped, so just check it is finite
     assert math.isfinite(result["coe"])
+
+
+def _intensities(
+    wavelengths: tuple[int, int], hbo_um: float, hbr_um: float, separation_mm: int = 30
+) -> list[float]:
+    """Detected intensities (baseline 1000) for known concentration changes, decadic MBLL."""
+    out = []
+    for wl in wavelengths:
+        epsilon_hbo = EXTINCTION_COEFFICIENTS["hbo"][wl]
+        epsilon_hbr = EXTINCTION_COEFFICIENTS["hbr"][wl]
+        delta_od = (epsilon_hbo * hbo_um + epsilon_hbr * hbr_um) / 1000.0
+        delta_od *= DPF_VALUES.get(wl, 6.0) * separation_mm * 0.1
+        out.append(1000.0 * 10.0 ** (-delta_od))
+    return out
+
+
+@pytest.mark.parametrize("pair", [(660, 940), (760, 850), (730, 850), (695, 830)])
+def test_hemodynamics_recover_known_changes_for_every_device_pair(pair: tuple[int, int]) -> None:
+    """Every supported device's wavelengths round-trip: +1.0 µM HbO, -0.4 µM HbR.
+
+    660, 695, 730 and 830 nm were missing and fell back to guessed coefficients (660 nm
+    HbO 1.4 against 0.3196), and optical density used a natural logarithm with decadic
+    coefficients.
+    """
+    result = HemodynamicAnalyzer().calculate_hemodynamics(
+        _intensities(pair, 1.0, -0.4), [1000.0, 1000.0], wavelengths=list(pair)
+    )
+    assert result["hbo"] == pytest.approx(1.0, abs=1e-3)
+    assert result["hbr"] == pytest.approx(-0.4, abs=1e-3)
+
+
+def test_extinction_coefficients_are_prahls() -> None:
+    # omlc.org/spectra/hemoglobin (Prahl), cm^-1/M / 1000: the pulse-oximetry pair.
+    assert EXTINCTION_COEFFICIENTS["hbo"][660] == 0.3196
+    assert EXTINCTION_COEFFICIENTS["hbr"][660] == 3.22656
+    assert EXTINCTION_COEFFICIENTS["hbo"][940] == 1.2140
+    assert EXTINCTION_COEFFICIENTS["hbr"][940] == 0.69344
+
+
+def test_hemodynamics_refuse_an_unsupported_wavelength() -> None:
+    result = HemodynamicAnalyzer().calculate_hemodynamics(
+        [900.0, 900.0], [1000.0, 1000.0], wavelengths=[800, 850]
+    )
+    assert result["error"] == "unsupported_wavelength"
+    assert result["hbo"] == result["hbr"] == 0.0
+
+
+def test_coe_is_kato_exchange_and_finite_without_a_total_change() -> None:
+    """ΔHbO = +0.5, ΔHbR = -0.5 µM: no total change, which the old ratio divided by."""
+    result = HemodynamicAnalyzer().calculate_hemodynamics(
+        _intensities((760, 850), 0.5, -0.5), [1000.0, 1000.0]
+    )
+    assert result["hbt"] == pytest.approx(0.0, abs=1e-3)
+    assert result["coe"] == pytest.approx((-0.5 - 0.5) / math.sqrt(2.0), abs=1e-3)
 
 
 def test_signal_quality_excellent() -> None:
@@ -186,6 +241,32 @@ def test_neurofeedback_score_increases_on_success() -> None:
     assert fb["score"] > 0.0
     assert fb["success"] is True
     assert fb["visual"]["color"] == "#00ff88"
+
+
+@pytest.mark.parametrize(
+    "protocol", [NeurofeedbackProtocol.STRESS_REDUCTION, NeurofeedbackProtocol.RELAXATION]
+)
+def test_decrease_protocols_reward_a_fall(protocol: str) -> None:
+    """Stress reduction (HbR down) and relaxation (HbT down) used to reward a rise."""
+    mgr = NeurofeedbackTrainer()
+    info = mgr.start_training(session_id="sess-d", protocol=protocol, user_id="u", difficulty=1)
+    tid, measure = info["id"], info["target_measure"]
+    for _ in range(5):
+        mgr.process_feedback(tid, {measure: 10.0})
+    fall = mgr.process_feedback(tid, {measure: 5.0})
+    assert (fall["success"], fall["target_direction"]) == (True, "decrease")
+    assert fall["visual"]["size"] > 1.0
+    assert fall["audio"]["frequency"] > 440
+    rise = mgr.process_feedback(tid, {measure: 30.0})
+    assert rise["success"] is False
+
+
+def test_increase_protocols_report_their_direction() -> None:
+    mgr = NeurofeedbackTrainer()
+    info = mgr.start_training(
+        session_id="s", protocol=NeurofeedbackProtocol.PFC_UPREGULATION, user_id="u"
+    )
+    assert mgr.process_feedback(info["id"], {"hbo": 1.0})["target_direction"] == "increase"
 
 
 def test_neurofeedback_end_nonexistent_raises() -> None:

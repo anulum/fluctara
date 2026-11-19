@@ -14,6 +14,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — fNIRS hemodynamics use one coefficient table, decadic optical density and the trained direction)
+
+- The modified Beer-Lambert conversion had extinction coefficients only for 760, 850 and 940 nm, from mixed sources
+  (760 nm about 2.4× and 940 nm HbO 2.3× off Prahl's tabulation), and fell back to guessed values for the 660, 695,
+  730 and 830 nm wavelengths of four supported devices (660 nm HbO 1.4 against 0.3196, 4.4× too high). It also took
+  optical density with a natural logarithm. Coefficients now come from Prahl's compilation (omlc.org) at every
+  supported wavelength, optical density is −log₁₀(I/I₀), and another wavelength is refused (`unsupported_wavelength`):
+  known concentration changes round-trip exactly for every device pair.
+- `coe` was ΔHbO/(ΔHbO + ΔHbR), unbounded as the total change approached zero; it is now the cerebral oxygen exchange
+  of Kato (2004), (ΔHbR − ΔHbO)/√2.
+- The stress-reduction (HbR) and relaxation (HbT) neurofeedback protocols rewarded a rise in the measure they are meant
+  to lower. Decrease protocols now count a fall as success, and feedback reports `target_direction`.
+- `/api/v1/fnirs/wavelengths` lists every supported wavelength as `supported_wavelengths_nm`.
+
 ### Fixed (2026-11-19 — The synthetic neuron's phase locking needs a whole drive cycle)
 
 - `LIFNeuronEntrainment.simulate_entrainment` computed the phase-locking value over every spike, so a constant 0 Hz

@@ -65,6 +65,8 @@ This page covers API endpoints for domains not detailed in their own reference p
 | GET    | `/regions`                         | List brain regions of interest                        |
 | GET    | `/info`                            | fNIRS system information                              |
 
+**Hemodynamics.** `/analyze/hemodynamics` converts two-wavelength intensity changes to ΔHbO, ΔHbR and ΔHbT (µM) with the modified Beer-Lambert law: ΔOD = −log₁₀(I/I₀) and Prahl's decadic molar extinction coefficients (omlc.org, cm⁻¹/M ÷ 1000) at 660, 695 (interpolated), 730, 760, 830, 850 and 940 nm — every wavelength of the supported devices, listed by `/wavelengths` as `supported_wavelengths_nm`. Another wavelength returns `error: unsupported_wavelength` rather than a guessed coefficient. `coe` is the cerebral oxygen exchange of Kato (2004), (ΔHbR − ΔHbO)/√2 in µM. Neurofeedback protocols that train a decrease (`stress_reduction`: HbR; `relaxation`: HbT) count a fall below the baseline as success; feedback reports `target_direction`. Until 2026-11-19 the 660, 695, 730 and 830 nm devices used guessed coefficients (660 nm HbO 4.4× too high), optical density used a natural logarithm, `coe` was ΔHbO/ΔHbT (unbounded as ΔHbT approached 0), and decrease protocols rewarded a rise.
+
 ## Wellness Values
 
 **Module:** `src/fluctara/api/v1/wellnessai.py` **Prefix:** `/api/v1/wellnessai` — 22 endpoints
