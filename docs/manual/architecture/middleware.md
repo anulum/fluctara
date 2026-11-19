@@ -12,7 +12,7 @@ Starlette processes middleware bottom-to-top (last added = outermost), so the re
 | 2 | `AccessLogMiddleware` | Logs method, path, status code, and response time for every request. |
 | 3 | `CORSMiddleware` | Handles Cross-Origin Resource Sharing. Configurable origins (passed to `create_app(cors_origins=...)`), allows credentials, all methods, all headers. |
 | 4 | `RateLimiterMiddleware` | Token-bucket rate limiting. Default: 30 requests per 60 seconds on paths matching `/api/v1/audio/` (the most compute-intensive endpoints). Returns `429 Too Many Requests` when exceeded. |
-| 5 | `InputValidatorMiddleware` | Validates request body size. Default limit: 1 MB. Returns `413 Payload Too Large` for oversized bodies. Prevents memory exhaustion from malicious payloads. |
+| 5 | `InputValidatorMiddleware` | Validates request body size. Default limit: 1 MB. Returns `413 Payload Too Large` for oversized bodies. Prevents memory exhaustion from malicious payloads. JSON and form bodies are also refused with `400` for a `<script` tag, an `on…=` event handler, or SQL injection structure (`UNION SELECT`, a stacked statement after `;`, a quote followed by `OR`/`AND` tautology or a `--`/`/*` comment, `DROP`/`ALTER`/`TRUNCATE TABLE`); text that only contains SQL words passes. Queries are parameterised; the scan is defence in depth. |
 | 6 | `SecurityHeadersMiddleware` | Sets security response headers on every response:<br>- `Strict-Transport-Security` (HSTS enabled)<br>- `X-Frame-Options: DENY`<br>- `X-Content-Type-Options: nosniff`<br>- `Content-Security-Policy` (restrictive default)<br>- `Referrer-Policy: strict-origin-when-cross-origin`<br>- `Permissions-Policy` (camera, microphone, geolocation denied) |
 
 ## Configuration

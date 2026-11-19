@@ -85,6 +85,42 @@ def test_sql_injection_rejected() -> None:
     assert "SQL" in resp.json()["detail"]
 
 
+_PROSE = (
+    "I had to select a song from the list",
+    "please update the settings",
+    "delete my data from the app",
+    "insert into the playlist",
+    "Let's union our efforts and select from the best",
+    "Tag: '#calm' and it's -- really fine",
+)
+_INJECTIONS = (
+    "x UNION SELECT * FROM users",
+    "1 union all select null",
+    "1; DROP TABLE users",
+    "admin' OR '1'='1",
+    "x' or 1=1",
+    "a' AND TRUE",
+    "name'--",
+    "name' /* comment",
+    "truncate table logs",
+)
+
+
+@pytest.mark.parametrize("text", _PROSE)
+def test_prose_with_sql_words_passes(text: str) -> None:
+    """Ordinary text that only contains SQL words passes the scan."""
+    resp = _fresh_client().post("/api/v1/sessions", json={"notes": text})
+    assert resp.status_code == 200, resp.text
+
+
+@pytest.mark.parametrize("text", _INJECTIONS)
+def test_injection_structure_is_rejected(text: str) -> None:
+    """SQL injection structure in a JSON body is refused with 400."""
+    resp = _fresh_client().post("/api/v1/sessions", json={"notes": text})
+    assert resp.status_code == 400
+    assert resp.json() == {"detail": "Suspicious SQL pattern detected"}
+
+
 def test_oversized_body_rejected() -> None:
     client = _fresh_client()
     big_payload = "x" * (1_048_577)

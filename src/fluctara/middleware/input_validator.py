@@ -7,7 +7,13 @@
 # Fluctara — Input Validator
 """Input validation middleware: reject oversized bodies and suspicious payloads.
 
-Rust path: _contains_suspicious → py_contains_suspicious (808µs, Rust regex crate)."""
+The SQL check looks for injection structure (``UNION SELECT``, a stacked statement
+after ``;``, a quote followed by a tautology or a comment, ``DROP``/``ALTER``/
+``TRUNCATE TABLE``), not for SQL words: ordinary text such as "select a song from
+the list" or "update the settings" passes. Queries are parameterised throughout;
+this is defence in depth, not the injection control.
+
+Rust path: _contains_suspicious → py_contains_suspicious (same patterns, compiled once)."""
 
 from __future__ import annotations
 
@@ -30,10 +36,15 @@ MAX_BODY_BYTES = 1_048_576  # 1 MB
 
 _SCRIPT_TAG = re.compile(r"<\s*script", re.IGNORECASE)
 _EVENT_HANDLER = re.compile(r"\bon\w+\s*=", re.IGNORECASE)
-_SQL_INJECTION = re.compile(
-    r"(\b(UNION|SELECT|INSERT|UPDATE|DELETE|DROP|ALTER)\b.*\b(FROM|INTO|TABLE|SET)\b)",
-    re.IGNORECASE,
+#: Injection structure only; kept identical to the Rust ``SQL_INJECTION`` pattern.
+SQL_INJECTION_PATTERN = (
+    r"\bUNION\s+(?:ALL\s+)?SELECT\b"
+    r"|;\s*(?:DROP|DELETE|ALTER|INSERT|UPDATE|TRUNCATE|CREATE)\b"
+    r"|'\s*(?:OR|AND)\s+(?:'?\w+'?\s*=\s*'?\w+|TRUE\b)"
+    r"|\b(?:DROP|ALTER|TRUNCATE)\s+TABLE\b"
+    r"|'\s*(?:--|/\*)"
 )
+_SQL_INJECTION = re.compile(SQL_INJECTION_PATTERN, re.IGNORECASE)
 
 
 async def _read_body_within(request: Request, limit: int) -> bytes | None:

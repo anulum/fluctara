@@ -149,33 +149,42 @@ fn py_trend_metrics(values: Vec<f64>, window: usize) -> (f64, f64) {
 
 // ── Input validation + regex ─────────────────────────────────────
 
+/// Injection structure only; kept identical to `SQL_INJECTION_PATTERN` in
+/// `fluctara.middleware.input_validator`. Ordinary text that merely contains SQL
+/// words ("select a song from the list") passes.
+const SQL_INJECTION: &str = concat!(
+    r"\bUNION\s+(?:ALL\s+)?SELECT\b",
+    r"|;\s*(?:DROP|DELETE|ALTER|INSERT|UPDATE|TRUNCATE|CREATE)\b",
+    r"|'\s*(?:OR|AND)\s+(?:'?\w+'?\s*=\s*'?\w+|TRUE\b)",
+    r"|\b(?:DROP|ALTER|TRUNCATE)\s+TABLE\b",
+    r"|'\s*(?:--|/\*)",
+);
+
+fn case_insensitive(pattern: &str) -> regex::Regex {
+    regex::RegexBuilder::new(pattern)
+        .case_insensitive(true)
+        .build()
+        .expect("static input-validation pattern compiles")
+}
+
+static SCRIPT_TAG: std::sync::LazyLock<regex::Regex> =
+    std::sync::LazyLock::new(|| case_insensitive(r"<\s*script"));
+static EVENT_HANDLER: std::sync::LazyLock<regex::Regex> =
+    std::sync::LazyLock::new(|| case_insensitive(r"\bon\w+\s*="));
+static SQL_STRUCTURE: std::sync::LazyLock<regex::Regex> =
+    std::sync::LazyLock::new(|| case_insensitive(SQL_INJECTION));
+
 /// Check text for XSS/SQL injection patterns.
 /// Returns None if clean, Some(reason) if suspicious.
 #[pyfunction]
 fn py_contains_suspicious(text: &str) -> Option<String> {
-    use regex::RegexBuilder;
-    let script = RegexBuilder::new(r"<\s*script")
-        .case_insensitive(true)
-        .build()
-        .unwrap();
-    let event = RegexBuilder::new(r"\bon\w+\s*=")
-        .case_insensitive(true)
-        .build()
-        .unwrap();
-    let sql = RegexBuilder::new(
-        r"(\b(UNION|SELECT|INSERT|UPDATE|DELETE|DROP|ALTER)\b.*\b(FROM|INTO|TABLE|SET)\b)",
-    )
-    .case_insensitive(true)
-    .build()
-    .unwrap();
-
-    if script.is_match(text) {
+    if SCRIPT_TAG.is_match(text) {
         return Some("HTML script tags not allowed".to_string());
     }
-    if event.is_match(text) {
+    if EVENT_HANDLER.is_match(text) {
         return Some("HTML event handlers not allowed".to_string());
     }
-    if sql.is_match(text) {
+    if SQL_STRUCTURE.is_match(text) {
         return Some("Suspicious SQL pattern detected".to_string());
     }
     None

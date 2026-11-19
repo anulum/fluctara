@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — The SQL scan refuses injection structure, not SQL words)
+
+- The input scan refused any JSON or form body in which an SQL verb was later followed by `FROM`, `INTO`, `SET` or
+  `TABLE`, so notes such as "I had to select a song from the list" or "delete my data from the app" were answered with
+  400, while `' OR '1'='1`, `x' or 1=1` and quote-comment forms passed. It now looks for injection structure in both
+  the Python and the native scanner (`UNION SELECT`, a stacked statement after `;`, a quote followed by a tautology or
+  a `--`/`/*` comment, `DROP`/`ALTER`/`TRUNCATE TABLE`). The native scanner compiles its patterns once instead of on
+  every request.
+
 ### Security (2026-11-19 — Rotating the auth secret keeps MFA accounts usable)
 
 - Stored TOTP secrets are sealed with a key derived from `FLUCTARA_AUTH_SECRET`, so rotating that secret made every

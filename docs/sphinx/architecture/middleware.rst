@@ -42,6 +42,12 @@ Execution Order
      - Validates request body size. Default limit: 1 MB. Returns
        ``413 Payload Too Large`` for oversized bodies. Prevents memory
        exhaustion from malicious payloads.
+       JSON and form bodies are also refused with ``400`` for a ``<script``
+       tag, an ``on…=`` event handler, or SQL injection structure
+       (``UNION SELECT``, a stacked statement after ``;``, a quote followed
+       by an ``OR``/``AND`` tautology or a ``--``/``/*`` comment,
+       ``DROP``/``ALTER``/``TRUNCATE TABLE``); text that only contains SQL
+       words passes. Queries are parameterised; the scan is defence in depth.
    * - 6
      - ``SecurityHeadersMiddleware``
      - Sets security response headers on every response:

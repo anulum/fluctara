@@ -360,6 +360,31 @@ class TestInputValidationParity:
     def test_empty_string(self) -> None:
         assert py_contains_suspicious("") is None
 
+    @needs_rust
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "I had to select a song from the list",
+            "please update the settings",
+            "Tag: '#calm' and it's -- really fine",
+            "x UNION SELECT * FROM users",
+            "1; DROP TABLE users",
+            "admin' OR '1'='1",
+            "name'--",
+            "truncate table logs",
+            "<script>",
+            "onload = x",
+        ],
+    )
+    def test_rust_and_python_scanners_agree(
+        self, text: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The native and the Python scanner give the same verdict on prose and attacks."""
+        import fluctara.middleware.input_validator as validator
+
+        monkeypatch.setattr(validator, "_HAS_RUST", False)
+        assert py_contains_suspicious(text) == validator._contains_suspicious(text)
+
 
 class TestAnalyticsParity:
     """Rust streak computation matches Python implementation."""
