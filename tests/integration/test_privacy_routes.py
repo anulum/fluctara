@@ -17,7 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.devices as devices_mod
-from fluctara.api.v1.privacy import reset_rights_store
+from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.db import engine as engine_mod
 from fluctara.db.models import Profile
 from fluctara.platform import user_store_provider as provider
@@ -259,7 +259,9 @@ def test_delete_is_restart_safe_and_records_backup_tombstone(privacy_app: Any) -
     )
     assert backup["component_status"] == "delayed"
     assert backup["action_code"] == "backup.tombstone_recorded"
-    assert client.get("/api/v1/privacy/consent").json() == []
+    assert get_rights_store().latest_grants(user_id) == []
+    # Erasure ends the session on every route except the replay of this erasure.
+    assert client.get("/api/v1/privacy/consent").status_code == 401
 
     replay = client.delete("/api/v1/privacy/data?idempotency_key=erase-42")
     assert replay.status_code == 200

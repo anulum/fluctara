@@ -48,6 +48,19 @@ An operator must verify the new identity outside this API before either approval
 
 All five change endpoints require a current access session. Cookie-authenticated requests also require the `X-CSRF-Token` header matching the `fl_csrf` cookie. The approval requests use `{"target_user_id":"..."}`; the account identifier must be obtained through an authorised operator workflow, not inferred from an email address.
 
+## Sessions After Account Erasure
+
+Every access token carries the account's security epoch, and each request and socket compares it with the account's
+current epoch. An id without an account row reads as epoch 0, the epoch every new account starts with. Account
+erasure (`DELETE /api/v1/privacy/data`) therefore also writes a tombstone in the auth database holding only the opaque
+account id and the erasure time; an erased id reads as epoch −1, which no token carries, so its access tokens and
+other epoch-bound credentials stop at erasure — HTTP requests answer 401 and sockets are refused at the handshake —
+instead of running out their remaining lifetime (15 minutes for an access token). The tombstone also keeps the epoch
+the account had at erasure, for one exception: a token that was current at erasure may repeat `DELETE
+/api/v1/privacy/data`. With the same idempotency key this replays the receipt, and it finishes a job that a failing
+later component left partial (the auth store is erased early in the job). Tombstones are pruned after 30 days, the
+lifetime of the longest session credential.
+
 ## Authentication Audit Trail
 
 Login outcomes, first-seen client fingerprints, MFA lifecycle events, and password-reset events are appended to `FLUCTARA_AUTH_DB_PATH`. Each record authenticates its positive contiguous SQLite sequence, event fields, and the preceding record with a domain-separated HMAC-SHA256 chain, so mutation, insertion, renumbering, reordering, and deletion within the chain are detected by the operator query. If the chain is invalid, the endpoint returns no events and identifies the first invalid sequence. Detecting truncation of the newest records requires the operator to checkpoint the latest `event_mac` outside the auth database; the query response exposes `head_sequence` and the non-secret `head_event_mac` for this purpose.

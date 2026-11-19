@@ -22,6 +22,8 @@ from fluctara.platform.roles import is_operator
 
 # State-changing methods need CSRF protection when authenticated via cookie.
 _MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+#: The one request an erased account's last token may still make (see ``dispatch``).
+_ERASURE_REQUEST = ("DELETE", "/api/v1/privacy/data")
 _PUBLIC_GET_PREFIXES = ("/api/v1/catalogue",)
 _PUBLIC_PURCHASE_REQUESTS = frozenset(
     {
@@ -129,7 +131,13 @@ class AuthMiddleware(BaseHTTPMiddleware):
         from fluctara.platform.user_store_provider import get_user_store
 
         store = get_user_store()
-        if result["epoch"] != store.session_epoch(result["user_id"]):
+        if result["epoch"] != store.session_epoch(result["user_id"]) and not (
+            # A token current at erasure may only resume or replay that erasure: the
+            # auth store is erased before later components, and a partial job is
+            # finished by retrying this request with its idempotency key.
+            (request.method, path) == _ERASURE_REQUEST
+            and store.erasure_epoch(result["user_id"]) == result["epoch"]
+        ):
             return JSONResponse({"detail": "Invalid or expired token"}, status_code=401)
 
         # CSRF (double-submit): a cookie-authenticated mutating request must echo the

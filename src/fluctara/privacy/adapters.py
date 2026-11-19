@@ -57,6 +57,7 @@ from fluctara.db.models import (
     TenantMember,
     User,
 )
+from fluctara.platform.erasure_tombstones import account_epoch, record_erasure
 from fluctara.privacy.registry import MANIFEST_VERSION
 from fluctara.privacy.rights import (
     AdapterResult,
@@ -574,8 +575,13 @@ class SQLiteAuthRightsAdapter(SQLiteRightsAdapter):
                         deleted += self._delete(conn, statement, subject_id)
                 if email is not None and "login_attempts" in tables:
                     deleted += self._delete(conn, "DELETE FROM login_attempts WHERE email=?", email)
+                prior_epoch = account_epoch(conn, subject_id) if "users" in tables else 0
                 if "users" in tables:
                     deleted += self._delete(conn, "DELETE FROM users WHERE id=?", subject_id)
+                # Tokens already issued would otherwise stay valid: a missing row reads
+                # as epoch 0, the epoch they carry. The tombstone keeps the id, the time
+                # and the epoch, so only this erasure can still be resumed with them.
+                record_erasure(conn, subject_id, prior_epoch)
                 retained = 0
                 if "auth_audit_events" in tables:
                     retained = len(self._rows(conn, self._AUDIT_QUERY, subject_id))

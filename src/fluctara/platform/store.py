@@ -99,6 +99,10 @@ def _ensure_users_schema(conn: sqlite3.Connection) -> None:
         )
     _migrate_email_normalisation(conn)
     ensure_email_change_schema(conn)
+    # Imported where used: the server's import budget keeps this module out of startup.
+    from fluctara.platform.erasure_tombstones import ensure_tombstone_schema
+
+    ensure_tombstone_schema(conn)
     conn.commit()
 
 
@@ -273,14 +277,18 @@ class UserStore:
         return bool(row and row["email_verified_at"])
 
     def session_epoch(self, user_id: str) -> int:
-        """Return the committed account epoch used to invalidate old sessions."""
-        row = (
-            self._get_conn()
-            .execute("SELECT security_epoch FROM users WHERE id = ?", (user_id,))
-            .fetchone()
-        )
+        """Return the committed account epoch used to invalidate old sessions.
+
+        An id without an account row reads as 0, the epoch a new account starts with;
+        an erased account reads :data:`~fluctara.platform.erasure_tombstones.ERASED_EPOCH`
+        (-1), which no token carries, so its sessions end at erasure.
+        """
+        conn = self._get_conn()
+        row = conn.execute("SELECT security_epoch FROM users WHERE id = ?", (user_id,)).fetchone()
         if row is None:
-            return 0
+            from fluctara.platform.erasure_tombstones import ERASED_EPOCH, erasure_epoch
+
+            return ERASED_EPOCH if erasure_epoch(conn, user_id) is not None else 0
         value = row["security_epoch"]
         if not isinstance(value, int) or value < 0:
             raise RuntimeError("Account security epoch is invalid")
@@ -372,9 +380,25 @@ class UserStore:
             return None
         return _row_to_user(row)
 
+    def erasure_epoch(self, user_id: str) -> int | None:
+        """Return the epoch an erased account had at erasure, or ``None`` if not erased.
+
+        Only the erasure route uses it, so a token that was current at erasure can
+        resume or replay that erasure; every other route reads :meth:`session_epoch`.
+        """
+        from fluctara.platform.erasure_tombstones import erasure_epoch
+
+        return erasure_epoch(self._get_conn(), user_id)
+
     def delete_user(self, user_id: str) -> bool:
+        """Delete the account row and tombstone the id so its sessions end now."""
         conn = self._get_conn()
+        from fluctara.platform.erasure_tombstones import account_epoch, record_erasure
+
+        prior_epoch = account_epoch(conn, user_id)
         cur = conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        if cur.rowcount > 0:
+            record_erasure(conn, user_id, prior_epoch)
         conn.commit()
         return cur.rowcount > 0
 

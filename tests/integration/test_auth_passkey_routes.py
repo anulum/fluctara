@@ -376,11 +376,37 @@ def test_wrong_origin_registration_is_rejected_and_ceremony_cannot_replay() -> N
     assert replay.status_code == 400
 
 
-def test_registration_rechecks_account_at_both_ceremony_boundaries() -> None:
+def _remove_account_row_only(user_id: str) -> None:
+    """Delete only the row, as an erasure landing after the session check would look.
+
+    A completed erasure also tombstones the id, so the session check itself refuses
+    the token (see ``test_an_erased_account_cannot_start_a_ceremony``); the ceremony
+    rechecks below cover the window between that check and the ceremony.
+    """
+    conn = provider.get_user_store()._get_conn()
+    conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+    conn.commit()
+
+
+def test_an_erased_account_cannot_start_a_ceremony() -> None:
+    """An erased account cannot start a ceremony."""
     user_id = _verified_user()
     client = TestClient(create_app(), base_url="https://localhost")
     token = _login(client)
     assert provider.get_user_store().delete_user(user_id)
+    refused = client.post(
+        "/api/v1/auth/passkeys/registration/options",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"password": "secret123"},
+    )
+    assert refused.status_code == 401
+
+
+def test_registration_rechecks_account_at_both_ceremony_boundaries() -> None:
+    user_id = _verified_user()
+    client = TestClient(create_app(), base_url="https://localhost")
+    token = _login(client)
+    _remove_account_row_only(user_id)
     absent_at_start = client.post(
         "/api/v1/auth/passkeys/registration/options",
         headers={"Authorization": f"Bearer {token}"},
@@ -395,7 +421,7 @@ def test_registration_rechecks_account_at_both_ceremony_boundaries() -> None:
         headers={"Authorization": f"Bearer {token}"},
         json={"password": "secret123"},
     ).json()
-    assert provider.get_user_store().delete_user(user_id)
+    _remove_account_row_only(user_id)
     credential = _registration_credential(
         started["options"], ec.generate_private_key(ec.SECP256R1()), b"deleted-account"
     )

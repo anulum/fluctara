@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security (2026-11-19 — An erased account's sessions end at erasure)
+
+- A missing account row read as security epoch 0, the epoch every token of a new account carries, so after account
+  erasure the last access token kept opening HTTP routes and sockets for its remaining 15 minutes (and could write
+  new data for the erased id). Erasure (`DELETE /api/v1/privacy/data`, and `UserStore.delete_user`) now leaves a
+  tombstone in the auth database with only the opaque id, the erasure time and the epoch at erasure; an erased id
+  reads as epoch −1, which no token carries. Ids that never had a row keep epoch 0. A token that was current at
+  erasure may still repeat `DELETE /api/v1/privacy/data` — and nothing else — so a lost receipt can be replayed and a
+  job left partial by a failing component can be finished. Tombstones are pruned after 30 days.
+
 ### Fixed (2026-11-19 — The stochastic SCPN sums every neighbour's coupling with equal weight)
 
 - `StochasticSCPN::step` (`fluctara-sc`) summed the coupling products with a chain of two-input MUXes,

@@ -249,7 +249,7 @@ A device that cannot be connected is refused with its requirement; nothing falls
 | Layer | At least | Framework |
 |-------|------:|-----------|
 | Rust (`#[test]` functions) | <!-- metric:rust_tests -->830+<!-- /metric --> | `cargo test` |
-| Python unit tests | <!-- metric:python_tests_unit -->7,700+<!-- /metric --> | pytest |
+| Python unit tests | <!-- metric:python_tests_unit -->7,800+<!-- /metric --> | pytest |
 | Python integration | <!-- metric:python_tests_integration -->6,300+<!-- /metric --> | pytest |
 | Python e2e | <!-- metric:python_tests_e2e -->170+<!-- /metric --> | pytest (+ Playwright browser smoke; self-skips without it) |
 | Python, other (top-level and support modules) | <!-- metric:python_tests_other -->10<!-- /metric --> | pytest |
