@@ -170,8 +170,15 @@ Request Models
 The in-memory ``AdvancedAISuite`` returns configured biorhythm cycle values,
 rule-scored recommendations, protocol templates and coaching text. The separate
 ``ORMModelStore`` records session metadata. Recording an outcome does not train a
-model, and ``predicted_effectiveness`` is a rule score rather than an observed
-outcome. Account-specific operations take identity from the authenticated token;
+model. A recommendation ranks goals by a time-of-day and biorhythm rule
+(``heuristic_score``, not an effect size); ``predicted_effectiveness`` is the mean
+of the account's last five recorded ratings for the recommended goal
+(``effectiveness_basis`` ``own_recorded_ratings``, with ``recorded_ratings``), or
+``null`` without any, and ``confidence`` is always ``null`` because nothing is
+calibrated. Coaching lines are supportive wording and state no outcome figures or
+physiological mechanisms. The ``/api/v3/advanced-ai/recommend`` compatibility route
+follows the same rule: the mean of the account's recorded outcomes, or ``null``.
+Account-specific operations take identity from the authenticated token;
 request bodies and paths do not select another account. The style list is public.
 
 REST Endpoints

@@ -15,6 +15,7 @@ import pytest
 
 import fluctara.advancedai.suite as advancedai_module
 from fluctara.advancedai.suite import (
+    _COACH_RESPONSES,
     AdaptiveProtocolGenerator,
     AdvancedAISuite,
     BiorhythmCalculator,
@@ -69,7 +70,12 @@ def test_get_recommendation() -> None:
     eng = AdvancedAISuite()
     rec = eng.get_recommendation("u1")
     assert rec.recommended_goal
-    assert rec.confidence >= 0.5
+    # No ratings recorded: no effectiveness, and no calibrated confidence exists at all.
+    assert rec.predicted_effectiveness is None
+    assert rec.confidence is None
+    assert rec.effectiveness_basis == "none"
+    assert rec.recorded_ratings == 0
+    assert rec.heuristic_score > 0.0
     assert len(rec.personalization_factors) >= 2
 
 
@@ -253,12 +259,50 @@ class TestSessionRecommenderInternals:
         )
         assert "current biometrics" in rec.personalization_factors
 
-    def test_predict_confidence_grows_with_history(self) -> None:
+    def test_effectiveness_is_the_mean_of_the_users_own_recent_ratings(self) -> None:
+        """Effectiveness is the mean of the user's own recent ratings."""
         pe = SessionRecommender()
-        base = pe.predict_optimal_session("u1", goals=["focus"]).confidence
-        for _ in range(5):
-            pe.record_session("u1", {"goal": "focus"})
-        assert pe.predict_optimal_session("u1", goals=["focus"]).confidence >= base
+        for value in (0.0, 0.0, 0.2, 0.4, 0.6, 0.8, 1.0):
+            pe.record_session("u1", {"goal": "focus", "effectiveness": value})
+        pe.record_session("u1", {"goal": "sleep", "effectiveness": 0.0})
+        pe.record_session("u1", {"goal": "focus", "effectiveness": float("nan")})
+        pe.record_session("u1", {"goal": "focus"})
+        pe.record_session("u2", {"goal": "focus", "effectiveness": 0.0})
+        rec = pe.predict_optimal_session("u1", goals=["focus"])
+        assert rec.predicted_effectiveness == 0.6  # the last five finite focus ratings
+        assert rec.effectiveness_basis == "own_recorded_ratings"
+        assert rec.recorded_ratings == 5
+        assert rec.confidence is None
+
+    def test_a_heuristic_score_above_one_is_never_reported_as_effectiveness(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A morning-peak circadian value plus both bonuses exceeds 1 (the old field read 1.25).
+        """A heuristic score above one is never reported as effectiveness."""
+        monkeypatch.setattr(advancedai_module, "_circadian_score", lambda _goal, _hour: 0.9)
+        pe = SessionRecommender()
+        biorhythm = BiorhythmState(0.0, 0.0, 0.0, 0.0, -0.9)
+        rec = pe.predict_optimal_session(
+            "u1", biorhythm=biorhythm, biometrics={"hrv": 10}, goals=["relaxation"]
+        )
+        assert rec.heuristic_score > 1.0
+        assert rec.predicted_effectiveness is None
+
+
+def test_coaching_lines_state_no_outcome_figures() -> None:
+    """The coach states no percentages or physiological mechanisms as facts."""
+    for style_map in _COACH_RESPONSES.values():
+        for entry in style_map.values():
+            text = f"{entry['message']} {entry['encouragement']}"
+            assert "%" not in text
+            for term in (
+                "Cortisol",
+                "Glymphatic",
+                "neuroplasticity",
+                "HPA axis",
+                "Thalamocortical",
+            ):
+                assert term not in text
 
 
 class TestAdvancedAIPerformance:

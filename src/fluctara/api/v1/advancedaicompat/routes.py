@@ -167,19 +167,23 @@ def _recommendation(
         goal = "focus"
     with _LOCK:
         history = _session_outcomes.get(user_id, [])
-    effectiveness = sum(o["effectiveness"] for o in history) / len(history) if history else 60.0
+    # Only the account's own recorded outcomes count; without them there is no figure
+    # (a fixed 60.0 and a history-length "confidence" used to stand in for one).
+    effectiveness = (
+        round(sum(o["effectiveness"] for o in history) / len(history), 1) if history else None
+    )
     now = datetime.now(UTC)
     return {
         "recommended_goal": goal,
         "recommended_protocol": f"{goal}_default",
         "optimal_time": now.isoformat(),
-        "predicted_effectiveness": round(effectiveness, 1),
-        "confidence": round(min(1.0, 0.4 + len(history) * 0.05), 2),
+        "predicted_effectiveness": effectiveness,
+        "confidence": None,
         "reasoning": f"Based on {len(history)} prior sessions and current biometrics.",
         "alternatives": [g for g in ("focus", "relaxation", "meditation") if g != goal],
         "personalization_factors": {
             "history_length": len(history),
-            "avg_effectiveness": round(effectiveness, 1),
+            "avg_effectiveness": effectiveness,
         },
     }
 

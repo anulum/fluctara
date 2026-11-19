@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Advanced AI recommendations report only the account's own ratings)
+
+- `/api/v1/advancedai/recommend` returned its time-of-day ranking score as `predicted_effectiveness` (up to 1.25 on a
+  0–1 scale) and a `confidence` that grew with the number of recorded sessions, and the analytical coach stated "78%
+  reduction in subjective stress after 3 sessions" and similar mechanisms as facts. `predicted_effectiveness` is now
+  the mean of the account's last five recorded ratings for the recommended goal, or `null`; the ranking value is
+  `heuristic_score`; `confidence` is `null`; the coaching lines make no outcome or physiological claims. The
+  `/api/v3/advanced-ai/recommend` compatibility route no longer reports a fixed 60.0 and an invented confidence
+  without recorded outcomes.
+
 ### Fixed (2026-11-19 — A halted safety kernel emits nothing until it is reactivated)
 
 - `SafetyKernel::stream_output` (and `RustSafetyKernel.stream_output`) never read the kernel's active flag: after a

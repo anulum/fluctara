@@ -219,6 +219,27 @@ class TestRecommendations:
         assert r.status_code == 200
         body = r.json()
         assert body["recommendation"]["goal"] == "relaxation"
+        # No recorded outcome: no effectiveness figure and no invented confidence.
+        assert body["recommendation"]["predicted_effectiveness"] is None
+        assert body["recommendation"]["confidence"] is None
+        assert body["personalization_factors"]["avg_effectiveness"] is None
+
+    def test_recommend_reports_the_mean_of_recorded_outcomes(self, client: TestClient) -> None:
+        """The v3 recommendation reports the mean of recorded outcomes."""
+        for value in (70.0, 80.0):
+            client.post(
+                "/api/v3/advanced-ai/learn/session",
+                json={
+                    "user_id": USER,
+                    "goal": "focus",
+                    "protocol": "focus_default",
+                    "effectiveness": value,
+                    "duration": 20,
+                },
+            )
+        body = client.post("/api/v3/advanced-ai/recommend", json={"user_id": USER}).json()
+        assert body["recommendation"]["predicted_effectiveness"] == 75.0
+        assert body["recommendation"]["confidence"] is None
 
     def test_recommend_high_stress(self, client: TestClient) -> None:
         """High stress recommends stress relief."""

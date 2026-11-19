@@ -8,6 +8,13 @@
 """Advanced AI & personalisation suite.
 
 Biorhythm, predictive recommendations, adaptive protocols, AI coaching.
+
+Nothing here is an efficacy model. A recommendation is ranked by a time-of-day and
+biorhythm heuristic (``heuristic_score``); ``predicted_effectiveness`` is only the
+mean of the user's own recorded ratings for the recommended goal, or ``None`` when
+there are none, and ``confidence`` is ``None`` because no calibrated estimate
+exists. Coaching lines are supportive wording and make no physiological or outcome
+claims (see ``fluctara.claims.policy``).
 """
 
 from __future__ import annotations
@@ -38,16 +45,31 @@ class BiorhythmState:
     optimal_activities: list[str] = field(default_factory=list)
 
 
+#: Recorded ratings averaged for ``predicted_effectiveness`` (the most recent ones).
+_RATINGS_PER_GOAL = 5
+
+
 @dataclass
 class PredictiveRecommendation:
+    """A heuristic goal ranking with the user's own recorded ratings, never a prediction model.
+
+    ``predicted_effectiveness`` is the mean of the user's last recorded ratings (0–1)
+    for the recommended goal, or ``None`` without any; ``confidence`` stays ``None``
+    because nothing is calibrated; ``heuristic_score`` is the ranking value that
+    chose the goal and is not an effect size.
+    """
+
     recommended_goal: str
     recommended_protocol: str
     optimal_time: str
-    predicted_effectiveness: float
-    confidence: float
+    predicted_effectiveness: float | None
+    confidence: float | None
     reasoning: str
     alternatives: list[str] = field(default_factory=list)
     personalization_factors: list[str] = field(default_factory=list)
+    heuristic_score: float = 0.0
+    effectiveness_basis: str = "none"
+    recorded_ratings: int = 0
 
 
 @dataclass
@@ -125,25 +147,28 @@ _COACH_RESPONSES: dict[CoachingStyle, dict[str, dict[str, Any]]] = {
     CoachingStyle.ANALYTICAL: {
         "stressed": {
             "message": (
-                "Cortisol elevation responds well to 10Hz alpha"
-                " entrainment. Recommend coherence protocol."
+                "Your message reads as stressed. The coherence protocol is the closest"
+                " match in the library for a calming session."
             ),
-            "encouragement": "Data shows 78% reduction in subjective stress after 3 sessions.",
+            "encouragement": (
+                "Rate the session afterwards; your own ratings are the only effect data used here."
+            ),
             "protocols": ["coherence", "relaxation"],
         },
         "tired": {
             "message": (
-                "Fatigue correlates with theta dominance. A 14Hz beta-lift session may help."
+                "Your message reads as tired. The energy and focus protocols are the"
+                " library's activating sessions; rest may serve you better."
             ),
-            "encouragement": "Consistent sleep protocols improve HRV by measurable margins.",
+            "encouragement": "Compare how you feel before and after; that record is yours.",
             "protocols": ["energy", "focus"],
         },
         "default": {
             "message": (
-                "Baseline entrainment maintains neuroplasticity."
-                " Select a target goal for optimised parameters."
+                "No clear mood in your message. Select a target goal to get that"
+                " goal's session parameters."
             ),
-            "encouragement": "Regular sessions produce dose-dependent improvements.",
+            "encouragement": "Your recorded ratings show what works for you.",
             "protocols": ["focus"],
         },
     },
@@ -167,27 +192,26 @@ _COACH_RESPONSES: dict[CoachingStyle, dict[str, dict[str, Any]]] = {
     CoachingStyle.SCIENTIFIC: {
         "stressed": {
             "message": (
-                "HPA axis dysregulation benefits from"
-                " parasympathetic upregulation via"
-                " low-frequency entrainment."
+                "Stress keywords detected. Slow paced breathing is a studied relaxation"
+                " technique; the coherence protocol paces it. Effects differ between people."
             ),
-            "encouragement": "Neurobiological resilience is trainable.",
+            "encouragement": "Measure your own response rather than relying on averages.",
             "protocols": ["coherence", "relaxation"],
         },
         "tired": {
             "message": (
-                "Adenosine accumulation signals sleep pressure."
-                " Slow-wave entrainment facilitates clearance."
+                "Fatigue keywords detected. The sleep protocol plays slow, low-intensity"
+                " sound; it does not replace sleep."
             ),
-            "encouragement": "Glymphatic clearance peaks during deep sleep entrainment.",
+            "encouragement": "Track sleep and how rested you feel alongside sessions.",
             "protocols": ["sleep"],
         },
         "default": {
             "message": (
-                "Thalamocortical resonance at target frequencies"
-                " recruits endogenous oscillatory networks."
+                "No specific state detected. Session parameters are set per goal; this"
+                " app does not measure brain entrainment from them."
             ),
-            "encouragement": "Consistent protocols establish stable attractor states.",
+            "encouragement": "Your own ratings over time are the evidence that counts here.",
             "protocols": ["focus", "meditation"],
         },
     },
@@ -197,7 +221,7 @@ _COACH_RESPONSES: dict[CoachingStyle, dict[str, dict[str, Any]]] = {
                 "Stress lives in the body as well as the mind."
                 " Sound, breath, and intention work together."
             ),
-            "encouragement": "Integration heals what isolation cannot.",
+            "encouragement": "Sound, breath and rest can work together for you.",
             "protocols": ["coherence", "relaxation"],
         },
         "tired": {
@@ -387,7 +411,13 @@ class SessionRecommender:
             scores[g] = base
 
         best_goal = max(scores, key=lambda g: scores[g])
-        confidence = min(0.95, 0.5 + 0.05 * len(history))
+        ratings = [
+            float(session["effectiveness"])
+            for session in history
+            if session.get("goal") == best_goal
+            and isinstance(session.get("effectiveness"), int | float)
+            and math.isfinite(session["effectiveness"])
+        ][-_RATINGS_PER_GOAL:]
         factors = ["circadian rhythm", "time of day"]
         if biorhythm:
             factors.append("biorhythm state")
@@ -401,11 +431,17 @@ class SessionRecommender:
             recommended_goal=best_goal,
             recommended_protocol=best_goal,
             optimal_time=hour_str,
-            predicted_effectiveness=round(scores[best_goal], 2),
-            confidence=round(confidence, 2),
-            reasoning=f"Circadian score {scores[best_goal]:.2f} at {hour_str} favours {best_goal}.",
+            predicted_effectiveness=round(sum(ratings) / len(ratings), 2) if ratings else None,
+            confidence=None,
+            reasoning=(
+                f"Heuristic score {scores[best_goal]:.2f} at {hour_str} favours {best_goal};"
+                " it ranks goals and is not an effect estimate."
+            ),
             alternatives=alternatives,
             personalization_factors=factors,
+            heuristic_score=round(scores[best_goal], 2),
+            effectiveness_basis="own_recorded_ratings" if ratings else "none",
+            recorded_ratings=len(ratings),
         )
 
 
