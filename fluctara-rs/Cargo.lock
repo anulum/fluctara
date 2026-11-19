@@ -483,7 +483,12 @@ name = "fluctara-signal"
 version = "0.1.0"
 dependencies = [
  "criterion",
+ "fluctara-types",
+ "libm",
  "num-complex",
+ "serde",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]
@@ -517,6 +522,7 @@ dependencies = [
  "console_error_panic_hook",
  "fluctara-audio",
  "fluctara-physics",
+ "fluctara-signal",
  "fluctara-types",
  "js-sys",
  "serde",

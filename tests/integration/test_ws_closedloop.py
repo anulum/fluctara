@@ -216,3 +216,180 @@ def test_ws_history_refuses_an_invalid_count(n: object) -> None:
         }
         ws.send_json({"action": "status"})
         assert ws.receive_json()["type"] == "status"
+
+
+def _eeg_frame_payload(sequence: int = 1, num_hz: int = 250, den: int = 1) -> dict[str, Any]:
+    import math
+
+    from fluctara.devices.frames import SignalChannel, SignalFrameFactory
+
+    samples = [[20.0 * math.cos(math.tau * 10.0 * n / 250.0) for n in range(250)]]
+    frame = SignalFrameFactory(
+        stream_id="eeg.alpha",
+        source_id="headset-sim",
+        source_kind="eeg.headset",
+        channels=[SignalChannel("pz", "eeg.alpha", "uV")],
+        sample_rate_hz=250,
+        epoch_id="ep-ws",
+        simulated=True,
+    ).build(samples, ticks=sequence * 1_000_000_000, sequence=sequence)
+    payload: dict[str, Any] = frame.model_dump(mode="json", by_alias=True)
+    payload["sampling_rate"] = {"numerator_hz": num_hz, "denominator": den}
+    return payload
+
+
+def test_ws_closedloop_kuramoto_attach_canonical_frame_ingest_summary_and_unplug() -> None:
+    """`/ws/closedloop` attaches Kuramoto, projects canonical `SignalFrame`s, and hot-unplugs."""
+    client = _fresh_client()
+    with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
+        ws.send_json(
+            {
+                "action": "attach_kuramoto",
+                "objective": "phase_synchronisation",
+                "seed": 11,
+                "channel_bindings": [
+                    {
+                        "stream_id": "eeg.alpha",
+                        "channel_index": 0,
+                        "mode": "causal_quadrature_pll",
+                        "center_hz": 10.0,
+                        "transport_latency_s": 0.004,
+                        "transport_jitter_s": 0.001,
+                        "kuramoto_obs_idx": 0,
+                    },
+                    {
+                        "stream_id": "eeg.alpha",
+                        "channel_index": 1,
+                    },
+                ],
+            }
+        )
+        attached = ws.receive_json()
+        assert attached["type"] == "kuramoto_attached"
+        assert len(attached["program_sha256"]) == 64
+
+        ws.send_json({"action": "ingest", "frame": _eeg_frame_payload(sequence=1)})
+        ingested = ws.receive_json()
+        assert ingested["type"] == "ingested"
+        assert ingested["admitted"] is True
+        assert ingested["projection"]["channels"][0]["tier"] == "tier1_sub_cycle_phase_lock"
+
+        ws.send_json({"action": "sensor_summary"})
+        summary = ws.receive_json()
+        assert summary["type"] == "sensor_summary"
+        assert summary["data"]["has_kuramoto"] is True
+        assert summary["data"]["active_stream_count"] == 1
+
+        ws.send_json({"action": "unplug_sensor", "stream_id": "eeg.alpha"})
+        unplugged = ws.receive_json()
+        assert unplugged == {
+            "type": "sensor_unplugged",
+            "stream_id": "eeg.alpha",
+            "detached_kuramoto_slots": [0],
+        }
+
+
+def test_ws_closedloop_frame_adaptation_and_validation_refusals() -> None:
+    """Canonical `SignalFrame` adaptation emits `frequency_update`; bad payloads return errors."""
+
+    class _FrameEventCoordinator(ClosedLoopCoordinator):
+        def ingest_sensor_frame(self, frame: Any) -> dict[str, Any]:
+            outcome = super().ingest_sensor_frame(frame)
+            outcome["event"] = {
+                "timestamp": 2.0,
+                "evs_score": 61.0,
+                "outcomes": [],
+                "action": "adjust_frequency:9.25",
+            }
+            return outcome
+
+    client = _fresh_client()
+    set_coordinator("test", _FrameEventCoordinator())
+    with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
+        ws.send_json({"action": "ingest", "frame": _eeg_frame_payload(sequence=1)})
+        adapt = ws.receive_json()
+        assert adapt["type"] == "adaptation"
+        assert adapt["projection"]["stream_id"] == "eeg.alpha"
+        freq = ws.receive_json()
+        assert freq == {
+            "type": "frequency_update",
+            "target_hz": 9.25,
+            "timestamp": 2.0,
+            "evs_score": 61.0,
+        }
+
+        for bad_msg in (
+            {"action": "attach_kuramoto", "objective": "unknown"},
+            {"action": "attach_kuramoto", "seed": -1},
+            {"action": "attach_kuramoto", "channel_bindings": "bad"},
+            {"action": "attach_kuramoto", "channel_bindings": ["bad"]},
+            {"action": "attach_kuramoto", "channel_bindings": [{"stream_id": ""}]},
+            {
+                "action": "attach_kuramoto",
+                "channel_bindings": [{"stream_id": "s", "channel_index": -1}],
+            },
+            {
+                "action": "attach_kuramoto",
+                "channel_bindings": [{"stream_id": "s", "mode": 5}],
+            },
+            {
+                "action": "attach_kuramoto",
+                "channel_bindings": [{"stream_id": "s", "center_hz": True}],
+            },
+            {
+                "action": "attach_kuramoto",
+                "channel_bindings": [{"stream_id": "s", "center_hz": 10**400}],
+            },
+            {
+                "action": "attach_kuramoto",
+                "channel_bindings": [{"stream_id": "s", "kuramoto_obs_idx": True}],
+            },
+            {"action": "unplug_sensor", "stream_id": ""},
+            {"action": "ingest", "frame": "not-an-object"},
+            {"action": "ingest", "frame": {"schema": "broken"}},
+            {"action": "ingest", "frame": _eeg_frame_payload(sequence=2, num_hz=1, den=2)},
+        ):
+            ws.send_json(bad_msg)
+            assert ws.receive_json()["type"] == "error"
+        ws.send_text(
+            '{"action": "attach_kuramoto", '
+            '"channel_bindings": [{"stream_id": "s", "center_hz": 1e400}]}'
+        )
+        assert ws.receive_json()["type"] == "error"
+
+
+def test_ws_closedloop_runtime_error_surfaces_safe_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`RuntimeError` across `start` and sensor actions maps to a fixed safe sentence."""
+    import fluctara.biometrics.processing as bio_mod
+
+    class _FaultingCoordinator(ClosedLoopCoordinator):
+        def attach_kuramoto(self, _bridge: Any) -> None:
+            raise RuntimeError("engine unavailable")
+
+        def unplug_sensor_stream(self, _stream_id: str) -> list[Any]:
+            raise RuntimeError("engine unavailable")
+
+        def sensor_bus_summary(self) -> dict[str, Any]:
+            raise RuntimeError("engine unavailable")
+
+        def ingest_sensor_frame(self, _frame: Any) -> dict[str, Any]:
+            raise RuntimeError("engine unavailable")
+
+    def _raise_no_rust(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("no rust")
+
+    monkeypatch.setattr(bio_mod, "ClosedLoopController", _raise_no_rust)
+    client = _fresh_client()
+    set_coordinator("test", _FaultingCoordinator())
+    with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
+        for cmd in (
+            {"action": "start"},
+            {"action": "attach_kuramoto"},
+            {"action": "unplug_sensor", "stream_id": "eeg.alpha"},
+            {"action": "sensor_summary"},
+            {"action": "ingest", "frame": _eeg_frame_payload(sequence=1)},
+        ):
+            ws.send_json(cmd)
+            assert ws.receive_json() == {"type": "error", "msg": "Rust engine not available"}

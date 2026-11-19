@@ -28,6 +28,7 @@
 
 use fluctara_audio::{BinauralGenerator, IsochronicGenerator};
 use fluctara_physics::{CompiledKuramotoV1, RuntimeSensorObservation};
+use fluctara_signal::SensorProjector;
 use wasm_bindgen::prelude::*;
 
 /// Deterministic audio generators bound to one sample rate, exposed to JavaScript.
@@ -220,6 +221,82 @@ impl WasmCompiledKuramoto {
     }
 
     /// Reset solver state, delay history, metastability ring, and RNG to `t = 0`.
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
+/// Browser-facing WebAssembly wrapper for [`SensorProjector`].
+///
+/// Executes the identical `libm` causal complex baseband quadrature demodulator,
+/// 2nd-order Costas PLL, and cardiac inter-beat-interval phase interpolator over
+/// `fluctara.frame.v1` JSON frames as native `fluctara-signal` and PyO3
+/// `RustSensorProjector`. Projected observables are mathematical DSP states, not
+/// clinical measurements.
+#[wasm_bindgen]
+pub struct WasmSensorProjector {
+    inner: SensorProjector,
+}
+
+impl Default for WasmSensorProjector {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[wasm_bindgen]
+impl WasmSensorProjector {
+    /// Construct an empty [`WasmSensorProjector`] with no active streams.
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        console_error_panic_hook::set_once();
+        Self {
+            inner: SensorProjector::new(),
+        }
+    }
+
+    /// Configure causal phase-extraction parameters from a JSON `ChannelProjectionConfig` object.
+    pub fn configure_channel(
+        &mut self,
+        stream_id: &str,
+        channel_index: u16,
+        config_json: &str,
+    ) -> Result<(), JsValue> {
+        self.inner
+            .configure_channel_json(stream_id, channel_index, config_json)
+            .map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    /// Validate and project one `fluctara.frame.v1` `SignalFrame` JSON string.
+    pub fn ingest_frame_json(&mut self, frame_json: &str) -> Result<JsValue, JsValue> {
+        let res = self
+            .inner
+            .ingest_frame_json(frame_json)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        serde_wasm_bindgen::to_value(&res)
+            .map_err(|_| JsValue::from_str("projection result serialisation failed"))
+    }
+
+    /// Hot-unplug `stream_id` and return zero-quality Kuramoto slot updates.
+    pub fn unplug_stream(&mut self, stream_id: &str) -> Result<JsValue, JsValue> {
+        let updates = self.inner.unplug_stream(stream_id);
+        serde_wasm_bindgen::to_value(&updates)
+            .map_err(|_| JsValue::from_str("unplug update serialisation failed"))
+    }
+
+    /// Return the count of currently active sensor streams.
+    pub fn active_stream_count(&self) -> usize {
+        self.inner.active_stream_count()
+    }
+
+    /// Return Tier-3 empirical `PLV` and `wPLI` shrinkage pairs across active channels.
+    pub fn empirical_shrinkage_pairs(&self) -> Result<JsValue, JsValue> {
+        let pairs = self.inner.empirical_shrinkage_pairs();
+        serde_wasm_bindgen::to_value(&pairs)
+            .map_err(|_| JsValue::from_str("shrinkage summary serialisation failed"))
+    }
+
+    /// Clear all active stream states and empirical shrinkage accumulators.
     pub fn reset(&mut self) {
         self.inner.reset();
     }

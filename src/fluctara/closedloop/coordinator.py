@@ -14,7 +14,7 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fluctara.closedloop.frequency_controller import FrequencyController
 from fluctara.closedloop.state_metrics import (
@@ -27,7 +27,15 @@ from fluctara.closedloop.trust import ControlTrustGate, TrustDecision
 from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.acquisition import AcquisitionMonitor
 from fluctara.devices.frames import signal_frame_to_device_data
+from fluctara.devices.sensor_projector import (
+    ChannelProjectionConfig,
+    KuramotoObsTuple,
+    SensorBusRouter,
+)
 from fluctara.protocols.breath_pacer import extend_rr_window, valid_rr_chunk, window_coherence
+
+if TYPE_CHECKING:
+    from fluctara.scpn.bridge import CompiledKuramotoBridge
 
 
 @dataclass
@@ -84,6 +92,37 @@ class ClosedLoopCoordinator:
         self._eeg_rings: list[deque[float]] = []
         # Recent RR intervals, scored for spectral HRV coherence like the breath pacer.
         self._rr_window: deque[float] = deque()
+        self._sensor_bus: SensorBusRouter | None = None
+
+    def _bus(self) -> SensorBusRouter:
+        if self._sensor_bus is None:
+            self._sensor_bus = SensorBusRouter()
+        return self._sensor_bus
+
+    def attach_kuramoto(self, bridge: CompiledKuramotoBridge | None) -> None:
+        """Attach or detach a compiled Kuramoto bridge receiving Tier-1 sensor observations."""
+        with self._lock:
+            self._bus().attach_kuramoto(bridge)
+
+    def configure_sensor_channel(
+        self,
+        stream_id: str,
+        channel_index: int,
+        config: ChannelProjectionConfig,
+    ) -> None:
+        """Bind phase-extraction and optional Kuramoto slot parameters to a sensor channel."""
+        with self._lock:
+            self._bus().configure_channel(stream_id, channel_index, config)
+
+    def unplug_sensor_stream(self, stream_id: str) -> list[KuramotoObsTuple]:
+        """Hot-unplug ``stream_id`` mid-session and zero any bound Kuramoto observation slots."""
+        with self._lock:
+            return self._bus().unplug_stream(stream_id)
+
+    def sensor_bus_summary(self) -> dict[str, Any]:
+        """Return active sensor-bus streams, Tier 1/2 projections, and Tier-3 shrinkage pairs."""
+        with self._lock:
+            return self._bus().summary()
 
     def configure(
         self,
@@ -121,6 +160,8 @@ class ClosedLoopCoordinator:
             # survive into a session the operator has deliberately started.
             self._trust.reset()
             self._trust_events.clear()
+            if self._sensor_bus is not None:
+                self._sensor_bus.reset()
 
     def stop(self) -> None:
         """Stop the closed-loop session without clearing recorded events."""
@@ -133,22 +174,74 @@ class ClosedLoopCoordinator:
         """Return whether the coordinator is accepting device data."""
         return self._running
 
+    def _hold_if_latched_off(self) -> bool:
+        """Refuse legacy mapping commands once the trust gate has latched ``OFF``."""
+        with self._lock:
+            if not self._trust.is_off:
+                return False
+            decision = self._trust.evaluate_silence(time.monotonic_ns())
+        self._record_trust(decision)
+        return True
+
+    def ingest_sensor_frame(self, frame: SignalFrame) -> dict[str, Any]:
+        """Judge, project, and optionally adapt on one canonical :class:`SignalFrame`.
+
+        Even when the closed-loop rule session is idle, admitted frames update the
+        causal sensor projector and any attached Kuramoto $H_{ik}$ slots so connected
+        devices expose live phase, quality, and routing tiers without starting audio
+        adaptation.
+        """
+        admitted, decision = self._judge_frame(frame)
+        if not admitted:
+            with self._lock:
+                if self._sensor_bus is not None:
+                    self._sensor_bus.hold_stream(frame.stream_id)
+            return {
+                "admitted": False,
+                "admission": decision.admission.value,
+                "reason": decision.reason,
+                "projection": None,
+                "event": None,
+            }
+        with self._lock:
+            projection = self._bus().project_admitted_frame(frame)
+            running = self._running
+        event: dict[str, Any] | None = None
+        if running:
+            projected_data = signal_frame_to_device_data(frame)
+            projected_data["sensor_projection"] = projection
+            event = self._feed_and_evaluate(projected_data)
+        return {
+            "admitted": True,
+            "admission": decision.admission.value,
+            "reason": decision.reason,
+            "projection": projection,
+            "event": event,
+        }
+
     def on_data(self, device_data: dict[str, Any] | SignalFrame) -> dict[str, Any] | None:
         """Process one device-data packet through EVS, biometrics, and rules.
 
         A canonical :class:`SignalFrame` carries the provenance needed to judge
         whether it may drive a command at all, so it passes the control-admission
-        gate first. A refused frame produces no command and is recorded as a trust
-        receipt, which is kept apart from the adaptation history: a measurement
-        receipt and a command receipt must not be read as one record.
+        gate and :class:`SensorBusRouter` first. A refused frame produces no command
+        and is recorded as a trust receipt, which is kept apart from the adaptation
+        history: a measurement receipt and a command receipt must not be read as one
+        record.
 
-        A legacy mapping carries no provenance, so there is nothing to judge and
-        the gate is not applied to it. That path is unchanged and ungated.
+        A legacy mapping carries no provenance, so per-frame continuity cannot be
+        judged on it; however, once the gate has latched ``OFF``, every command path
+        is held until an operator deliberately restarts the session.
         """
         if isinstance(device_data, SignalFrame):
-            if not self._admit_frame(device_data):
-                return None
-            device_data = signal_frame_to_device_data(device_data)
+            outcome = self.ingest_sensor_frame(device_data)
+            res_event = outcome["event"]
+            return res_event if isinstance(res_event, dict) else None
+        if self._hold_if_latched_off():
+            return None
+        return self._feed_and_evaluate(device_data)
+
+    def _feed_and_evaluate(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
         with self._lock:
             if not self._running:
                 return None
@@ -162,9 +255,15 @@ class ClosedLoopCoordinator:
                 result = evs.add_sample(voltage)
                 if result is not None:
                     snapshot = result
-        hr_rr = device_data.get("hr_rr_ms")
-        if hr_rr is not None and bio is not None:
-            bio.add_rr_interval(hr_rr)
+        rr_list = device_data.get("rr_intervals_ms")
+        if isinstance(rr_list, list) and rr_list:
+            if bio is not None:
+                for interval_ms in rr_list:
+                    bio.add_rr_interval(interval_ms)
+        else:
+            hr_rr = device_data.get("hr_rr_ms")
+            if hr_rr is not None and bio is not None:
+                bio.add_rr_interval(hr_rr)
         return self.evaluate_ingested(device_data, snapshot)
 
     def evaluate_ingested(
@@ -189,6 +288,8 @@ class ClosedLoopCoordinator:
         dict or None
             The adaptation event when a rule fired, otherwise ``None``.
         """
+        if self._hold_if_latched_off():
+            return None
         with self._lock:
             if not self._running:
                 return None
@@ -209,7 +310,8 @@ class ClosedLoopCoordinator:
                 bands = bio.eeg_band_powers(window)
             hrv = bio.analyze_hrv()
 
-        metrics = self._rule_metrics(device_data.get("hr_rr_ms"), bands, hrv)
+        rr_arg = device_data.get("rr_intervals_ms", device_data.get("hr_rr_ms"))
+        metrics = self._rule_metrics(rr_arg, bands, hrv)
         outcomes = []
         if loop is not None:
             # An unavailable estimate is NaN, which no threshold comparison passes.
@@ -262,19 +364,8 @@ class ClosedLoopCoordinator:
                     return list(ring)
         return None
 
-    def _admit_frame(self, frame: SignalFrame) -> bool:
-        """Judge one canonical frame and record the decision as a trust receipt.
-
-        Parameters
-        ----------
-        frame:
-            Canonical signal frame whose provenance is about to be judged.
-
-        Returns
-        -------
-        bool
-            Whether the frame may drive a command.
-        """
+    def _judge_frame(self, frame: SignalFrame) -> tuple[bool, TrustDecision]:
+        """Judge one canonical frame and record the decision as a trust receipt."""
         observation = self._acquisition.observe(
             frame,
             stream_key=frame.stream_id,
@@ -284,7 +375,7 @@ class ClosedLoopCoordinator:
         )
         decision = self._trust.evaluate(observation)
         self._record_trust(decision)
-        return decision.admits_command
+        return decision.admits_command, decision
 
     def _record_trust(self, decision: TrustDecision) -> None:
         """Append one trust receipt, bounded like the adaptation history."""
@@ -324,6 +415,14 @@ class ClosedLoopCoordinator:
                 "frequency_adjustment_count": len(self._frequency_controller.history),
                 "control_admission_off": self._trust.is_off,
                 "trust_receipt_count": len(self._trust_events),
+                "active_sensor_streams": (
+                    0
+                    if self._sensor_bus is None
+                    else self._sensor_bus.projector.active_stream_count()
+                ),
+                "has_kuramoto": False
+                if self._sensor_bus is None
+                else self._sensor_bus.has_kuramoto,
             }
 
     def history(self, n: int = 20) -> list[dict[str, Any]]:
@@ -360,7 +459,10 @@ class ClosedLoopCoordinator:
         rmssd = finite(hrv.get("rmssd_ms")) if hrv else None
         heart_rate = finite(hrv.get("mean_hr_bpm")) if hrv else None
         alpha, theta = finite(bands.get("alpha")), finite(bands.get("theta"))
-        chunk = valid_rr_chunk([rr_ms]) if rr_ms is not None else None
+        if isinstance(rr_ms, list):
+            chunk = valid_rr_chunk(rr_ms) if rr_ms else None
+        else:
+            chunk = valid_rr_chunk([rr_ms]) if rr_ms is not None else None
         with self._lock:
             if chunk:
                 extend_rr_window(self._rr_window, chunk)

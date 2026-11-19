@@ -98,6 +98,25 @@ Actions
      - ``{"action": "history", "n": 20}``
      - ``{"type": "history", "events": [...]}`` with the last *n*
        adaptation events (default 20).
+   * - ``ingest``
+     - ``{"action": "ingest", "frame": {...}}`` or ``{"action": "ingest", "data": {...}}``
+     - Validates canonical ``fluctara.frame.v1`` ``SignalFrame`` (or legacy
+       ``data`` when ``control_admission_off`` is not latched), runs
+       ``ControlTrustGate`` + ``SensorBusRouter``, and returns
+       ``{"type": "ingested", ...}`` or ``{"type": "adaptation", ...}``.
+   * - ``attach_kuramoto``
+     - ``{"action": "attach_kuramoto", "objective": "phase_synchronisation", "channel_bindings": [...]}``
+     - Compiles and attaches a ``CompiledKuramotoBridge`` so Tier-1 sensor
+       channels drive live :math:`H_{ik}` phase observations
+       (``{"type": "kuramoto_attached", ...}``).
+   * - ``unplug_sensor``
+     - ``{"action": "unplug_sensor", "stream_id": "ble.hr"}``
+     - Detaches ``stream_id`` and zeroes bound Kuramoto observation slots
+       (``{"type": "sensor_unplugged", ...}``).
+   * - ``sensor_summary``
+     - ``{"action": "sensor_summary"}``
+     - Returns ``{"type": "sensor_summary", "data": {...}}`` with active
+       streams, Tier 1/2 states and Tier-3 ``PLV``/``wPLI`` pairs.
 
 /ws/devices
 -----------
@@ -142,6 +161,25 @@ Actions
      - ``{"action": "status"}``
      - ``{"type": "status", ...}`` with connected device list,
        adapter states, and queue depth.
+   * - ``ingest_frame``
+     - ``{"action": "ingest_frame", "frame": {...}}``
+     - Validates a canonical ``fluctara.frame.v1`` ``SignalFrame``
+       (``1–4000 Hz``), runs ``AcquisitionMonitor`` + ``ControlTrustGate``
+       + ``SensorBusRouter``, and responds with
+       ``{"type": "frame_ingested", "admitted": ..., "projection": ..., "adaptation": ...}``.
+   * - ``configure_sensor_bus``
+     - ``{"action": "configure_sensor_bus", "stream_id": "...", "channel_index": 0, ...}``
+     - Configures per-channel phase-estimator mode, centre frequency,
+       transport latency/jitter, and optional Kuramoto ``obs_idx``
+       (``{"type": "sensor_bus_configured", ...}``).
+   * - ``unplug_sensor_stream``
+     - ``{"action": "unplug_sensor_stream", "stream_id": "..."}``
+     - Hot-unplugs ``stream_id`` and zeroes bound Kuramoto observation
+       slots (``{"type": "sensor_stream_unplugged", ...}``).
+   * - ``sensor_bus_summary``
+     - ``{"action": "sensor_bus_summary"}``
+     - Returns ``{"type": "sensor_bus_summary", "data": {...}}`` with
+       active streams and Tier-3 empirical shrinkage pairs.
 
 The ``device_type`` value must be a valid ``DeviceType`` enum member
 (e.g., ``synthetic_eeg``, ``muse_2``, ``neurosity_crown``,

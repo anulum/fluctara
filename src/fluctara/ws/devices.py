@@ -12,10 +12,12 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import math
 from queue import Queue
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from pydantic import ValidationError
 
 from fluctara.ws.auth import authenticate_ws
 
@@ -35,6 +37,156 @@ def _lazy_manager() -> DeviceOrchestrator:
 
         _manager = DeviceOrchestrator()
     return _manager
+
+
+def _finite_number(value: object, name: str, refusal_cls: type[ValueError]) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise refusal_cls(f"{name} must be a finite number")
+    try:
+        out = float(value)
+    except OverflowError as exc:
+        raise refusal_cls(f"{name} must be a finite number") from exc
+    if not math.isfinite(out):
+        raise refusal_cls(f"{name} must be a finite number")
+    return out
+
+
+def _handle_sensor_bus_action(
+    user_id: str,
+    action: object,
+    msg: dict[str, Any],
+) -> tuple[list[dict[str, Any]], bool] | None:
+    if action not in {
+        "ingest_frame",
+        "configure_sensor_bus",
+        "unplug_sensor_stream",
+        "sensor_bus_summary",
+    }:
+        return None
+
+    from fluctara.closedloop.provider import get_coordinator
+    from fluctara.contracts.frames import SignalFrame
+    from fluctara.devices.sensor_projector import (
+        ChannelProjectionConfig,
+        SensorProjectorRefusalError,
+        _parse_mode,
+    )
+
+    if action == "ingest_frame":
+        raw_frame = msg.get("frame")
+        if not isinstance(raw_frame, dict):
+            return [{"type": "error", "msg": "ingest_frame.frame must be an object"}], False
+        try:
+            parsed = SignalFrame.model_validate(raw_frame)
+        except (ValidationError, ValueError, TypeError):
+            return [{"type": "error", "msg": "invalid signal frame"}], False
+        try:
+            outcome = get_coordinator(user_id).ingest_sensor_frame(parsed)
+        except SensorProjectorRefusalError as exc:
+            return [{"type": "error", "msg": str(exc)}], False
+        except RuntimeError as exc:
+            logger.warning("sensor projection engine unavailable: %s", exc)
+            return [
+                {"type": "error", "msg": "Sensor projection engine is currently unavailable"}
+            ], False
+        return [
+            {
+                "type": "frame_ingested",
+                "stream_id": parsed.stream_id,
+                "admitted": outcome["admitted"],
+                "admission": outcome["admission"],
+                "reason": outcome["reason"],
+                "projection": outcome["projection"],
+                "adaptation": outcome["event"],
+            }
+        ], False
+
+    if action == "configure_sensor_bus":
+        stream_id = msg.get("stream_id")
+        if not isinstance(stream_id, str) or not 1 <= len(stream_id) <= 128:
+            return [{"type": "error", "msg": "stream_id must contain 1 to 128 characters"}], False
+        ch_idx = msg.get("channel_index", 0)
+        if isinstance(ch_idx, bool) or not isinstance(ch_idx, int) or not 0 <= ch_idx <= 65_535:
+            return [{"type": "error", "msg": "channel_index must be an integer in 0..65535"}], False
+        raw_mode = msg.get("mode", "auto")
+        if not isinstance(raw_mode, str):
+            return [{"type": "error", "msg": "mode must be a string"}], False
+        try:
+            mode = _parse_mode(raw_mode)
+            raw_center = msg.get("center_hz")
+            center_hz = (
+                None
+                if raw_center is None
+                else _finite_number(raw_center, "center_hz", SensorProjectorRefusalError)
+            )
+            lat_s = _finite_number(
+                msg.get("transport_latency_s", 0.0),
+                "transport_latency_s",
+                SensorProjectorRefusalError,
+            )
+            jit_s = _finite_number(
+                msg.get("transport_jitter_s", 0.0),
+                "transport_jitter_s",
+                SensorProjectorRefusalError,
+            )
+            raw_obs = msg.get("kuramoto_obs_idx")
+            obs_idx: int | None = None
+            if raw_obs is not None:
+                if isinstance(raw_obs, bool) or not isinstance(raw_obs, int):
+                    raise SensorProjectorRefusalError(
+                        "kuramoto_obs_idx must be an integer in 0..63"
+                    )
+                obs_idx = raw_obs
+            cfg = ChannelProjectionConfig(
+                mode=mode,
+                center_hz=center_hz,
+                transport_latency_s=lat_s,
+                transport_jitter_s=jit_s,
+                kuramoto_obs_idx=obs_idx,
+            )
+            get_coordinator(user_id).configure_sensor_channel(stream_id, ch_idx, cfg)
+        except SensorProjectorRefusalError as exc:
+            return [{"type": "error", "msg": str(exc)}], False
+        except RuntimeError as exc:
+            logger.warning("sensor projection engine unavailable: %s", exc)
+            return [
+                {"type": "error", "msg": "Sensor projection engine is currently unavailable"}
+            ], False
+        return [
+            {
+                "type": "sensor_bus_configured",
+                "stream_id": stream_id,
+                "channel_index": ch_idx,
+            }
+        ], False
+
+    if action == "unplug_sensor_stream":
+        stream_id = msg.get("stream_id")
+        if not isinstance(stream_id, str) or not 1 <= len(stream_id) <= 128:
+            return [{"type": "error", "msg": "stream_id must contain 1 to 128 characters"}], False
+        try:
+            detached = get_coordinator(user_id).unplug_sensor_stream(stream_id)
+        except RuntimeError as exc:
+            logger.warning("sensor projection engine unavailable: %s", exc)
+            return [
+                {"type": "error", "msg": "Sensor projection engine is currently unavailable"}
+            ], False
+        return [
+            {
+                "type": "sensor_stream_unplugged",
+                "stream_id": stream_id,
+                "detached_kuramoto_slots": [item[0] for item in detached],
+            }
+        ], False
+
+    try:
+        summary = get_coordinator(user_id).sensor_bus_summary()
+    except RuntimeError as exc:
+        logger.warning("sensor projection engine unavailable: %s", exc)
+        return [
+            {"type": "error", "msg": "Sensor projection engine is currently unavailable"}
+        ], False
+    return [{"type": "sensor_bus_summary", "data": summary}], False
 
 
 def _handle_action(
@@ -136,6 +288,10 @@ def _handle_action(
     if action == "status":
         return [{"type": "status", **mgr.status(owner=user_id)}], False
 
+    sensor_handled = _handle_sensor_bus_action(user_id, action, msg)
+    if sensor_handled is not None:
+        return sensor_handled
+
     return [{"type": "error", "msg": f"Unknown action: {action}"}], False
 
 
@@ -171,6 +327,9 @@ async def devices_stream(ws: WebSocket) -> None:
     try:
         while True:
             msg = await ws.receive_json()
+            if not isinstance(msg, dict):
+                await ws.send_json({"type": "error", "msg": "message must be an object"})
+                continue
             from fluctara.db.engine import get_session
             from fluctara.devices.capability import CapabilityDiscoveryService
 

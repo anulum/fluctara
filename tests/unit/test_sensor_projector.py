@@ -1,0 +1,502 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Universal Sensor Projector and Sensor Bus Router Unit Tests
+"""Unit and polyglot parity tests for causal ``fluctara.frame.v1`` projection."""
+
+from __future__ import annotations
+
+import math
+from typing import Any, cast
+
+import pytest
+
+import fluctara.devices.sensor_projector as sp_mod
+from fluctara.contracts.frames import (
+    ChannelDescriptor,
+    MissingSpan,
+    PrivacyClass,
+    QualityAnnotation,
+    QualitySeverity,
+    SampleLayout,
+    SamplePayload,
+    SamplingRate,
+    SignalFrame,
+    SourceIdentity,
+    TimeOrigin,
+    TimePoint,
+    TimeRole,
+)
+from fluctara.devices.frames import (
+    SignalChannel,
+    SignalFrameFactory,
+    signal_frame_to_device_data,
+)
+from fluctara.devices.sensor_projector import (
+    ChannelProjectionConfig,
+    ReferenceSensorProjector,
+    SensorBusRouter,
+    SensorProjectorBridge,
+    SensorProjectorRefusalError,
+)
+from fluctara.scpn.bridge import CompiledKuramotoBridge
+from fluctara.scpn.kuramoto_compiler import KuramotoProtocolCompiler
+
+
+def _frame(
+    stream_id: str = "eeg.alpha",
+    seq: int = 1,
+    num_hz: int = 250,
+    den: int = 1,
+    uncertainty_ns: int = 500_000,
+    layout: SampleLayout = SampleLayout.CHANNEL_MAJOR,
+    channels: list[ChannelDescriptor] | None = None,
+    encoding: str = "float64",
+    values: list[int | float] | None = None,
+    missing: list[MissingSpan] | None = None,
+    quality: list[QualityAnnotation] | None = None,
+) -> SignalFrame:
+    ch_list = channels or [
+        ChannelDescriptor(index=0, channel_id="pz", measure_id="eeg.alpha", unit_ucum="uV")
+    ]
+    vals = (
+        values
+        if values is not None
+        else [20.0 * math.cos(math.tau * 10.0 * n / 250.0) for n in range(250)]
+    )
+    sample_count = len(vals) // len(ch_list)
+    return SignalFrame(
+        schema="fluctara.frame.v1",
+        frame_type="signal",
+        frame_id=f"{stream_id}:{seq}",
+        stream_id=stream_id,
+        source=SourceIdentity(
+            source_id=f"src-{stream_id}",
+            source_kind="sensor.generic",
+            simulated=True,
+        ),
+        time=TimePoint(
+            schema="fluctara.scientific-time.v1",
+            role=TimeRole.SYNTHETIC_SIMULATION,
+            origin=TimeOrigin.SYNTHETIC,
+            domain_id=f"simulation:{stream_id}",
+            epoch_id="ep-1",
+            ticks=seq * 100_000_000,
+            sequence=seq,
+            uncertainty_ns=uncertainty_ns,
+        ),
+        privacy_class=PrivacyClass.HEALTH,
+        authorization_refs=[],
+        quality=quality or [],
+        calibration_refs=[],
+        transformation_refs=[],
+        sampling_rate=SamplingRate(numerator_hz=num_hz, denominator=den),
+        sample_count=sample_count,
+        layout=layout,
+        channels=ch_list,
+        samples=SamplePayload(encoding=cast(Any, encoding), values=vals),
+        missing=missing or [],
+    )
+
+
+def test_config_validation_and_mode_aliases() -> None:
+    """Configuration validation rejects booleans, non-finite values, and out-of-range bounds."""
+    assert sp_mod._wrap_tau(-1.0e-17) == 0.0
+    assert sp_mod._wrap_tau(-0.25) == pytest.approx(math.tau - 0.25)
+    ChannelProjectionConfig(mode="auto", center_hz=10.0, kuramoto_obs_idx=0).validate()
+    assert sp_mod._parse_mode("PLL") == "causal_quadrature_pll"
+    assert sp_mod._parse_mode("ibi") == "interval_beat_to_phase"
+
+    with pytest.raises(SensorProjectorRefusalError, match="mode must be"):
+        sp_mod._parse_mode("fft_magic")
+    for bad_hz in (True, 0.0, -5.0, 2001.0, math.nan):
+        with pytest.raises(SensorProjectorRefusalError, match="center_hz"):
+            ChannelProjectionConfig(center_hz=cast(Any, bad_hz)).validate()
+    for bad_lat in (True, -0.1, 10.1, math.inf):
+        with pytest.raises(SensorProjectorRefusalError, match="transport_latency_s"):
+            ChannelProjectionConfig(transport_latency_s=cast(Any, bad_lat)).validate()
+    for bad_jit in (False, -0.1, 10.1, math.nan):
+        with pytest.raises(SensorProjectorRefusalError, match="transport_jitter_s"):
+            ChannelProjectionConfig(transport_jitter_s=cast(Any, bad_jit)).validate()
+    for bad_obs in (True, -1, 64):
+        with pytest.raises(SensorProjectorRefusalError, match="kuramoto_obs_idx"):
+            ChannelProjectionConfig(kuramoto_obs_idx=cast(Any, bad_obs)).validate()
+
+
+def test_nominal_center_inference_across_all_modalities() -> None:
+    """Open measure_id strings map to physically appropriate nominal carrier bands."""
+    cases = [
+        ("autonomic.respiration", 0.10),
+        ("cardiac.ppg", 1.20),
+        ("eeg.delta_sws", 1.00),
+        ("eeg.theta", 6.00),
+        ("eeg.smr", 14.00),
+        ("eeg.beta", 20.00),
+        ("eeg.gamma", 40.00),
+        ("somatic.emg", 60.00),
+        ("anulum.custom_field_sensor", 10.00),
+    ]
+    for measure_id, expected in cases:
+        assert sp_mod._infer_nominal_center_hz(measure_id) == expected
+
+
+def test_modality_aware_frame_projection_for_eeg_and_ibi() -> None:
+    """signal_frame_to_device_data separates neural potentials from cardiac RR intervals."""
+    rr_s_frame = SignalFrameFactory(
+        stream_id="ble.rr",
+        source_id="polar-1",
+        source_kind="wearable.ble",
+        channels=[SignalChannel("rr", "cardiac.ibi", "s")],
+        sample_rate_hz=1,
+        epoch_id="ep-1",
+        simulated=True,
+    ).build([[0.10, 0.82, 0.85]], ticks=100, sequence=1)
+    projected_rr = signal_frame_to_device_data(rr_s_frame)
+    assert projected_rr["eeg_channels"] == []
+    assert projected_rr["hr_rr_ms"] == pytest.approx(850.0)
+    assert projected_rr["rr_intervals_ms"] == [pytest.approx(820.0), pytest.approx(850.0)]
+
+    eda_frame = SignalFrameFactory(
+        stream_id="eda.stream",
+        source_id="ring-1",
+        source_kind="wearable.eda",
+        channels=[SignalChannel("eda", "autonomic.eda", "uS")],
+        sample_rate_hz=10,
+        epoch_id="ep-1",
+        simulated=False,
+    ).build([[4.1, 4.2]], ticks=100, sequence=1)
+    projected_eda = signal_frame_to_device_data(eda_frame)
+    assert projected_eda["eeg_channels"] == []
+    assert "hr_rr_ms" not in projected_eda
+
+
+def test_reference_projector_pll_ibi_layouts_missing_quality_and_shrinkage() -> None:
+    """ReferenceSensorProjector tracks phase, gates tiers, handles gaps, and computes wPLI."""
+    proj = ReferenceSensorProjector()
+    with pytest.raises(SensorProjectorRefusalError, match="stream_id"):
+        proj.configure_channel("", 0, ChannelProjectionConfig())
+    with pytest.raises(SensorProjectorRefusalError, match="channel_index"):
+        proj.configure_channel("s", True, ChannelProjectionConfig())
+    with pytest.raises(SensorProjectorRefusalError, match="invalid signal frame"):
+        proj.ingest_frame_json("{broken")
+
+    # Configure both an active stream and an unstreamed slot to exercise both unplug branches.
+    proj.configure_channel(
+        "eeg.bus",
+        0,
+        ChannelProjectionConfig(
+            mode="causal_quadrature_pll",
+            center_hz=10.0,
+            transport_latency_s=0.003,
+            transport_jitter_s=0.001,
+            kuramoto_obs_idx=1,
+        ),
+    )
+    proj.configure_channel(
+        "eeg.bus",
+        9,
+        ChannelProjectionConfig(kuramoto_obs_idx=9),
+    )
+
+    # 2-channel SampleMajor 250 Hz frame with phase offset -0.5 rad between ch0 and ch1
+    interleaved: list[float] = []
+    for n in range(250):
+        t = n / 250.0
+        interleaved.append(25.0 * math.cos(math.tau * 10.0 * t + 0.8))
+        interleaved.append(20.0 * math.cos(math.tau * 10.0 * t + 0.3))
+    frame_ok = _frame(
+        stream_id="eeg.bus",
+        seq=1,
+        layout=SampleLayout.SAMPLE_MAJOR,
+        channels=[
+            ChannelDescriptor(index=0, channel_id="c0", measure_id="eeg.alpha", unit_ucum="uV"),
+            ChannelDescriptor(index=1, channel_id="c1", measure_id="eeg.alpha", unit_ucum="uV"),
+        ],
+        values=interleaved,
+        missing=[MissingSpan(offset=10, length=1, reason="dropout")],
+        quality=[
+            QualityAnnotation(code="note", severity=QualitySeverity.INFORMATION, channel_index=0),
+            QualityAnnotation(code="imp", severity=QualitySeverity.WARNING, channel_index=1),
+        ],
+    )
+    res_json = proj.ingest_frame_json(frame_ok.model_dump_json(by_alias=True))
+    assert res_json["channels"][0]["tier"] == "tier1_sub_cycle_phase_lock"
+    assert res_json["channels"][0]["quality"] > res_json["channels"][1]["quality"]
+    assert res_json["kuramoto_updates"][0][0] == 1
+    assert res_json["kuramoto_updates"][0][3] > 0.5
+
+    # High clock uncertainty -> Tier 2 macro control (kuramoto_obs quality gated to 0.0)
+    frame_t2 = _frame(
+        stream_id="eeg.bus",
+        seq=2,
+        uncertainty_ns=25_000_000,
+        layout=SampleLayout.SAMPLE_MAJOR,
+        channels=frame_ok.channels,
+        values=interleaved,
+    )
+    res_t2 = proj.ingest_frame(frame_t2)
+    assert res_t2["channels"][0]["tier"] == "tier2_macro_control"
+    assert res_t2["kuramoto_updates"][0][3] == 0.0
+
+    # Zero-amplitude flatline -> sig_gate = 0 -> inactive
+    flat_res = proj.ingest_frame(_frame(stream_id="flat.s", values=[0.0] * 50))
+    assert flat_res["channels"][0]["tier"] == "inactive"
+    assert flat_res["channels"][0]["quality"] == 0.0
+
+    # Invalid quality annotation -> quality = 0.0
+    inv_res = proj.ingest_frame(
+        _frame(
+            stream_id="inv.s",
+            quality=[QualityAnnotation(code="off", severity=QualitySeverity.INVALID)],
+        )
+    )
+    assert inv_res["channels"][0]["quality"] == 0.0
+
+    # 1 Hz IBI stream in seconds with missing sample and out-of-range sample
+    ibi_frame = _frame(
+        stream_id="aaa.ibi",
+        num_hz=1,
+        den=1,
+        channels=[
+            ChannelDescriptor(index=0, channel_id="rr", measure_id="cardiac.rr", unit_ucum="s")
+        ],
+        values=[0.05, 1.0, 1.02, 0.99],
+        missing=[MissingSpan(offset=3, length=1, reason="missed_beat")],
+    )
+    ibi_res = proj.ingest_frame(ibi_frame)
+    assert ibi_res["channels"][0]["resolved_mode"] == "interval_beat_to_phase"
+    assert ibi_res["channels"][0]["amplitude"] == pytest.approx(1020.0)
+
+    # Identical-phase channels yield wpli == 0.0 (zero imaginary cross-spectrum)
+    sync_vals = [10.0 * math.cos(math.tau * 10.0 * n / 250.0) for n in range(100)] * 2
+    proj.ingest_frame(
+        _frame(
+            stream_id="sync.pair",
+            channels=[
+                ChannelDescriptor(index=0, channel_id="a", measure_id="eeg", unit_ucum="uV"),
+                ChannelDescriptor(index=1, channel_id="b", measure_id="eeg", unit_ucum="uV"),
+            ],
+            values=sync_vals,
+        )
+    )
+
+    pairs = proj.empirical_shrinkage_pairs()
+    eeg_pair = next(p for p in pairs if p["src_key"] == "eeg.bus:0" and p["dst_key"] == "eeg.bus:1")
+    assert eeg_pair["plv"] > 0.9
+    assert eeg_pair["wpli"] > 0.9
+    sync_pair = next(p for p in pairs if p["src_key"] == "sync.pair:0")
+    assert sync_pair["plv"] == pytest.approx(1.0)
+    assert sync_pair["wpli"] == 0.0
+
+    # Unplug returns zero-quality updates for both active (1) and configured-only (9) slots
+    detached = proj.unplug_stream("eeg.bus")
+    assert [u[0] for u in detached] == [1, 9]
+    assert all(u[3] == 0.0 for u in detached)
+
+    proj.reset()
+    assert proj.active_stream_count() == 0
+    assert proj.empirical_shrinkage_pairs() == []
+
+
+def test_stream_capacity_rate_bounds_and_shrinkage_pair_cap() -> None:
+    """Projector enforces [1, 4000] Hz, 64-stream ceiling, and 512-pair shrinkage cap."""
+    proj = ReferenceSensorProjector()
+    with pytest.raises(SensorProjectorRefusalError, match="outside supported"):
+        proj.ingest_frame(_frame(stream_id="slow", num_hz=1, den=2, values=[1.0, 2.0]))
+    with pytest.raises(SensorProjectorRefusalError, match="outside supported"):
+        proj.ingest_frame(_frame(stream_id="fast", num_hz=4001, den=1, values=[1.0, 2.0]))
+
+    # Multi-channel frame with 34 active channels -> C(34, 2) = 561 pairs > 512 cap
+    chans = [
+        ChannelDescriptor(index=i, channel_id=f"c{i}", measure_id="eeg.alpha", unit_ucum="uV")
+        for i in range(34)
+    ]
+    base = [15.0 * math.cos(math.tau * 10.0 * n / 100.0) for n in range(100)]
+    proj.ingest_frame(_frame(stream_id="s0", num_hz=100, channels=chans, values=base * 34))
+    proj.ingest_frame(_frame(stream_id="s0", seq=2, num_hz=100, channels=chans, values=base * 34))
+    assert len(proj.empirical_shrinkage_pairs()) == 512
+
+    for idx in range(1, 64):
+        proj.ingest_frame(_frame(stream_id=f"s{idx}", num_hz=100, values=base))
+    assert proj.active_stream_count() == 64
+    with pytest.raises(SensorProjectorRefusalError, match="capacity"):
+        proj.ingest_frame(_frame(stream_id="s64", num_hz=100, values=base))
+
+
+def test_bridge_fail_closed_and_stubbed_rust_delegation(monkeypatch: pytest.MonkeyPatch) -> None:
+    """SensorProjectorBridge fails closed on stale binaries and delegates cleanly to Rust."""
+    import importlib.util
+
+    monkeypatch.setattr(importlib.util, "find_spec", lambda _name: None)
+    assert sp_mod._probe_rust_sensor_projector() == (False, None)
+    monkeypatch.undo()
+
+    monkeypatch.setattr(sp_mod, "_probe_rust_sensor_projector", lambda: (True, None))
+    with pytest.raises(RuntimeError, match="maturin develop"):
+        SensorProjectorBridge(prefer_rust=True)
+
+    py_bridge = SensorProjectorBridge(prefer_rust=False)
+    assert py_bridge.has_rust is False
+    assert py_bridge.backend_name == "python-reference-sensor-projector-v1"
+    py_bridge.configure_channel(
+        "eeg", 0, ChannelProjectionConfig(center_hz=10.0, kuramoto_obs_idx=0)
+    )
+    py_res = py_bridge.ingest_frame(_frame(stream_id="eeg"))
+    assert py_bridge.active_stream_count() == 1
+    assert py_bridge.empirical_shrinkage_pairs() == []
+    assert py_bridge.unplug_stream("eeg")[0][0] == 0
+    py_bridge.reset()
+
+    class _StubRustProjector:
+        def configure_channel(self, stream_id: str, *args: Any) -> None:
+            if stream_id == "bad":
+                raise ValueError("bad stream")
+
+        def ingest_frame_json(self, frame_json: str) -> dict[str, Any]:
+            if "reject" in frame_json:
+                raise ValueError("rejected frame")
+            return py_res
+
+        def unplug_stream(self, stream_id: str) -> list[tuple[int, float, float, float, float]]:
+            return [(0, 0.0, 0.0, 0.0, 0.0)]
+
+        def active_stream_count(self) -> int:
+            return 1
+
+        def empirical_shrinkage_pairs(self) -> list[dict[str, Any]]:
+            return []
+
+        def reset(self) -> None:
+            return None
+
+    monkeypatch.setattr(sp_mod, "_probe_rust_sensor_projector", lambda: (True, _StubRustProjector))
+    rust_bridge = SensorProjectorBridge(prefer_rust=True)
+    assert rust_bridge.has_rust is True
+    assert rust_bridge.backend_name == "rust-sensor-projector-v1"
+    with pytest.raises(SensorProjectorRefusalError, match="channel_index"):
+        rust_bridge.configure_channel("ok", -1, ChannelProjectionConfig())
+    with pytest.raises(SensorProjectorRefusalError, match="bad stream"):
+        rust_bridge.configure_channel("bad", 0, ChannelProjectionConfig())
+    rust_bridge.configure_channel("ok", 0, ChannelProjectionConfig())
+    assert rust_bridge.ingest_frame(_frame(stream_id="ok"))["stream_id"] == "eeg"
+    with pytest.raises(SensorProjectorRefusalError, match="rejected frame"):
+        rust_bridge.ingest_frame(_frame(stream_id="reject"))
+    assert rust_bridge.active_stream_count() == 1
+    assert rust_bridge.empirical_shrinkage_pairs() == []
+    assert rust_bridge.unplug_stream("ok") == [(0, 0.0, 0.0, 0.0, 0.0)]
+    rust_bridge.reset()
+
+
+def test_rust_vs_python_exact_numerical_parity_and_router_kuramoto_coupling() -> None:
+    """Compiled RustSensorProjector outputs match ReferenceSensorProjector to < 1e-13."""
+    has_engine, rust_cls = sp_mod._probe_rust_sensor_projector()
+    if has_engine and rust_cls is not None:
+        rust_b = SensorProjectorBridge(prefer_rust=True)
+        py_b = SensorProjectorBridge(prefer_rust=False)
+        cfg = ChannelProjectionConfig(
+            mode="causal_quadrature_pll",
+            center_hz=10.0,
+            transport_latency_s=0.004,
+            transport_jitter_s=0.001,
+            kuramoto_obs_idx=0,
+        )
+        rust_b.configure_channel("eeg.parity", 0, cfg)
+        py_b.configure_channel("eeg.parity", 0, cfg)
+        frame = _frame(
+            stream_id="eeg.parity",
+            channels=[
+                ChannelDescriptor(index=0, channel_id="c0", measure_id="eeg.alpha", unit_ucum="uV"),
+                ChannelDescriptor(index=1, channel_id="c1", measure_id="eeg.theta", unit_ucum="uV"),
+            ],
+            layout=SampleLayout.SAMPLE_MAJOR,
+            values=[
+                v
+                for n in range(200)
+                for v in (
+                    20.0 * math.cos(math.tau * 10.0 * n / 250.0 + 0.4),
+                    15.0 * math.cos(math.tau * 6.0 * n / 250.0 - 0.2),
+                )
+            ],
+            missing=[MissingSpan(offset=20, length=4, reason="gap")],
+        )
+        r_out = rust_b.ingest_frame(frame)
+        p_out = py_b.ingest_frame(frame)
+        for r_ch, p_ch in zip(r_out["channels"], p_out["channels"], strict=True):
+            assert r_ch["tier"] == p_ch["tier"]
+            assert abs(r_ch["phase_rad"] - p_ch["phase_rad"]) < 1.0e-13
+            assert abs(r_ch["amplitude"] - p_ch["amplitude"]) < 1.0e-12
+            assert abs(r_ch["omega_rad_s"] - p_ch["omega_rad_s"]) < 1.0e-12
+            assert abs(r_ch["quality"] - p_ch["quality"]) < 1.0e-13
+        r_pairs = rust_b.empirical_shrinkage_pairs()
+        p_pairs = py_b.empirical_shrinkage_pairs()
+        assert len(r_pairs) == len(p_pairs) == 1
+        assert abs(r_pairs[0]["plv"] - p_pairs[0]["plv"]) < 1.0e-13
+        assert abs(r_pairs[0]["wpli"] - p_pairs[0]["wpli"]) < 1.0e-13
+
+    # SensorBusRouter live Kuramoto H_ik injection, hold, unplug, and reset
+    artifact = KuramotoProtocolCompiler.compile(objective="phase_synchronisation", seed=7)
+    kuramoto = CompiledKuramotoBridge(artifact)
+    router = SensorBusRouter(projector=SensorProjectorBridge(prefer_rust=False))
+    router.configure_channel(
+        "detached.pre",
+        0,
+        ChannelProjectionConfig(center_hz=10.0, kuramoto_obs_idx=0),
+    )
+    router.project_admitted_frame(_frame(stream_id="detached.pre"))
+    router.hold_stream("detached.pre")
+    router.unplug_stream("detached.pre")
+    router.reset()  # reset without attached kuramoto
+    router.attach_kuramoto(kuramoto)
+    router.reset()  # reset with attached kuramoto and empty slot map
+    assert router.has_kuramoto is True
+
+    # Stream bound solely to an out-of-range Kuramoto slot exercises empty bounded list
+    router.configure_channel(
+        "oob.only",
+        0,
+        ChannelProjectionConfig(center_hz=10.0, kuramoto_obs_idx=63),
+    )
+    router.hold_stream("oob.only")
+
+    router.configure_channel(
+        "eeg.live",
+        0,
+        ChannelProjectionConfig(center_hz=10.0, transport_latency_s=0.002, kuramoto_obs_idx=0),
+    )
+    # Out-of-range obs_idx (>= observation_channel_count) is filtered safely without raising
+    router.configure_channel(
+        "eeg.live",
+        1,
+        ChannelProjectionConfig(center_hz=10.0, kuramoto_obs_idx=63),
+    )
+    two_ch = _frame(
+        stream_id="eeg.live",
+        channels=[
+            ChannelDescriptor(index=0, channel_id="c0", measure_id="eeg.alpha", unit_ucum="uV"),
+            ChannelDescriptor(index=1, channel_id="c1", measure_id="eeg.alpha", unit_ucum="uV"),
+        ],
+        values=[25.0 * math.cos(math.tau * 10.0 * n / 250.0) for n in range(250)] * 2,
+    )
+    router.project_admitted_frame(two_ch)
+    assert kuramoto.snapshot()["active_observations"] == 1
+    summary = router.summary()
+    assert summary["active_stream_count"] == 1
+    assert summary["has_kuramoto"] is True
+    assert "eeg.live" in summary["streams"]
+
+    router.hold_stream("eeg.live")
+    assert kuramoto.snapshot()["active_observations"] == 0
+
+    router.project_admitted_frame(two_ch)
+    assert kuramoto.snapshot()["active_observations"] == 1
+
+    router.unplug_stream("eeg.live")
+    assert kuramoto.snapshot()["active_observations"] == 0
+
+    router.project_admitted_frame(two_ch)
+    assert kuramoto.snapshot()["active_observations"] == 1
+    router.reset()
+    assert kuramoto.snapshot()["active_observations"] == 0

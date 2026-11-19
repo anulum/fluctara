@@ -6,7 +6,12 @@ license.workspace = true
 description = "Signal processing — HRV analysis, EEG FFT, coherence, filters"
 
 [dependencies]
+fluctara-types = { workspace = true }
+libm = { workspace = true }
 num-complex = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
 
 [dev-dependencies]
 criterion = { workspace = true }

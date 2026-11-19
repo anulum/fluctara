@@ -135,3 +135,138 @@ def test_ws_connect_unconnectable_device_keeps_the_catalogue_sentence() -> None:
         resp = ws.receive_json()
     expected = str(DeviceNotIntegratedError(DEVICE_CATALOG[DeviceType("oura_ring")]))
     assert resp == {"type": "error", "msg": expected}
+
+
+def _live_ble_rr_frame_payload(
+    sequence: int = 1, num_hz: int = 1, den: int = 1
+) -> dict[str, object]:
+    from fluctara.devices.frames import SignalChannel, SignalFrameFactory
+
+    frame = SignalFrameFactory(
+        stream_id="ble.hr",
+        source_id="polar-h10-sim",
+        source_kind="wearable.ble",
+        channels=[SignalChannel("rr", "cardiac.rr", "ms")],
+        sample_rate_hz=1,
+        epoch_id="ep-ble",
+        simulated=True,
+    ).build([[840.0, 860.0]], ticks=sequence * 1_000_000_000, sequence=sequence)
+    payload: dict[str, object] = frame.model_dump(mode="json", by_alias=True)
+    payload["sampling_rate"] = {"numerator_hz": num_hz, "denominator": den}
+    return payload
+
+
+def test_ws_devices_sensor_bus_configure_ingest_summary_and_unplug() -> None:
+    """`/ws/devices` supports live `SignalFrame` setup, ingestion, summary, and hot-unplug."""
+    from fluctara.closedloop.provider import reset_coordinators
+
+    reset_coordinators()
+    client = _fresh_client()
+    with client.websocket_connect(_ws_url("/ws/devices")) as ws:
+        ws.send_json([1, 2, 3])
+        assert ws.receive_json() == {"type": "error", "msg": "message must be an object"}
+
+        ws.send_json(
+            {
+                "action": "configure_sensor_bus",
+                "stream_id": "ble.hr",
+                "channel_index": 0,
+                "mode": "interval_beat_to_phase",
+                "center_hz": 1.2,
+                "transport_latency_s": 0.015,
+                "transport_jitter_s": 0.004,
+                "kuramoto_obs_idx": 2,
+            }
+        )
+        assert ws.receive_json() == {
+            "type": "sensor_bus_configured",
+            "stream_id": "ble.hr",
+            "channel_index": 0,
+        }
+
+        ws.send_json({"action": "ingest_frame", "frame": _live_ble_rr_frame_payload(sequence=1)})
+        ingested = ws.receive_json()
+        assert ingested["type"] == "frame_ingested"
+        assert ingested["admitted"] is True
+        assert ingested["projection"]["channels"][0]["resolved_mode"] == "interval_beat_to_phase"
+
+        ws.send_json({"action": "sensor_bus_summary"})
+        summary = ws.receive_json()
+        assert summary["type"] == "sensor_bus_summary"
+        assert summary["data"]["active_stream_count"] == 1
+
+        ws.send_json({"action": "unplug_sensor_stream", "stream_id": "ble.hr"})
+        unplugged = ws.receive_json()
+        assert unplugged == {
+            "type": "sensor_stream_unplugged",
+            "stream_id": "ble.hr",
+            "detached_kuramoto_slots": [2],
+        }
+
+
+def test_ws_devices_sensor_bus_validation_and_engine_fault_refusals(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Malformed sensor-bus inputs and unavailable engines return safe error frames."""
+    import fluctara.closedloop.provider as provider_mod
+
+    provider_mod.reset_coordinators()
+    client = _fresh_client()
+    with client.websocket_connect(_ws_url("/ws/devices")) as ws:
+        ws.send_json({"action": "ingest_frame", "frame": "bad"})
+        assert ws.receive_json() == {"type": "error", "msg": "ingest_frame.frame must be an object"}
+
+        ws.send_json({"action": "ingest_frame", "frame": {"schema": "broken"}})
+        assert ws.receive_json() == {"type": "error", "msg": "invalid signal frame"}
+
+        ws.send_json(
+            {
+                "action": "ingest_frame",
+                "frame": _live_ble_rr_frame_payload(sequence=1, num_hz=1, den=2),
+            }
+        )
+        rate_err = ws.receive_json()
+        assert rate_err["type"] == "error"
+        assert "outside supported" in rate_err["msg"]
+
+        for bad_cfg in (
+            {"action": "configure_sensor_bus", "stream_id": ""},
+            {"action": "configure_sensor_bus", "stream_id": "s", "channel_index": True},
+            {"action": "configure_sensor_bus", "stream_id": "s", "mode": 123},
+            {"action": "configure_sensor_bus", "stream_id": "s", "center_hz": True},
+            {"action": "configure_sensor_bus", "stream_id": "s", "center_hz": 10**400},
+            {"action": "configure_sensor_bus", "stream_id": "s", "transport_latency_s": -1.0},
+            {"action": "configure_sensor_bus", "stream_id": "s", "kuramoto_obs_idx": "0"},
+            {"action": "unplug_sensor_stream", "stream_id": ""},
+        ):
+            ws.send_json(bad_cfg)
+            assert ws.receive_json()["type"] == "error"
+        ws.send_text('{"action": "configure_sensor_bus", "stream_id": "s", "center_hz": 1e400}')
+        assert ws.receive_json()["type"] == "error"
+
+    class _FaultingCoord:
+        def ingest_sensor_frame(self, _frame: object) -> dict[str, object]:
+            raise RuntimeError("stale binary")
+
+        def configure_sensor_channel(self, *_args: object) -> None:
+            raise RuntimeError("stale binary")
+
+        def unplug_sensor_stream(self, _stream_id: str) -> list[object]:
+            raise RuntimeError("stale binary")
+
+        def sensor_bus_summary(self) -> dict[str, object]:
+            raise RuntimeError("stale binary")
+
+    monkeypatch.setattr(provider_mod, "get_coordinator", lambda _uid: _FaultingCoord())
+    with client.websocket_connect(_ws_url("/ws/devices")) as ws:
+        for cmd in (
+            {"action": "ingest_frame", "frame": _live_ble_rr_frame_payload(sequence=2)},
+            {"action": "configure_sensor_bus", "stream_id": "s"},
+            {"action": "unplug_sensor_stream", "stream_id": "s"},
+            {"action": "sensor_bus_summary"},
+        ):
+            ws.send_json(cmd)
+            assert ws.receive_json() == {
+                "type": "error",
+                "msg": "Sensor projection engine is currently unavailable",
+            }

@@ -184,16 +184,45 @@ def signal_frame_channels(frame: SignalFrame) -> list[list[int | float]]:
     return [list(values[index::channel_count]) for index in range(channel_count)]
 
 
+def _is_ibi_channel(measure_id: str, unit_ucum: str) -> bool:
+    m = measure_id.lower()
+    u = unit_ucum.lower()
+    return any(tok in m for tok in ("rr", "ibi", "interbeat")) and u in {"ms", "s"}
+
+
+def _is_eeg_channel(measure_id: str, unit_ucum: str) -> bool:
+    m = measure_id.lower()
+    u = unit_ucum.lower()
+    return "eeg" in m or "potential" in m or u in {"uv", "µv"}
+
+
 def signal_frame_to_device_data(frame: SignalFrame) -> dict[str, Any]:
-    """Project a canonical frame for legacy coordinator and HTTP consumers."""
+    """Project a canonical frame for modality-aware coordinator and HTTP consumers."""
 
     rate = frame.sampling_rate.numerator_hz / frame.sampling_rate.denominator
-    return {
+    all_channels = signal_frame_channels(frame)
+    eeg_channels: list[list[int | float]] = []
+    rr_intervals_ms: list[float] = []
+    for descriptor, values in zip(frame.channels, all_channels, strict=True):
+        if _is_ibi_channel(descriptor.measure_id, descriptor.unit_ucum):
+            scale = 1000.0 if descriptor.unit_ucum.lower() == "s" else 1.0
+            for raw in values:
+                ibi_ms = float(raw) * scale
+                if 200.0 <= ibi_ms <= 3000.0:
+                    rr_intervals_ms.append(ibi_ms)
+        elif _is_eeg_channel(descriptor.measure_id, descriptor.unit_ucum):
+            eeg_channels.append(values)
+
+    projected: dict[str, Any] = {
         "frame": frame.model_dump(mode="json", by_alias=True),
-        "eeg_channels": signal_frame_channels(frame),
+        "eeg_channels": eeg_channels,
         "sample_rate": rate,
         "timestamp": frame.time.ticks / 1_000_000_000,
     }
+    if rr_intervals_ms:
+        projected["hr_rr_ms"] = rr_intervals_ms[-1]
+        projected["rr_intervals_ms"] = rr_intervals_ms
+    return projected
 
 
 __all__ = [

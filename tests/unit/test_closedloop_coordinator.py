@@ -623,3 +623,117 @@ class TestProductionRulesReadTheRightMetrics:
             "810", {"alpha": math.nan, "theta": True}, {"rmssd_ms": math.inf}
         )
         assert metrics == {"stress": None, "coherence": None, "focus": None, "arousal": None}
+
+
+def test_latched_off_holds_legacy_mapping_and_evaluate_ingested_commands() -> None:
+    """Once latched OFF, legacy dict packets and evaluate_ingested emit no commands."""
+    coordinator = ClosedLoopCoordinator()
+    coordinator.start()
+    assert coordinator.on_data({"rr_intervals_ms": [800.0, 820.0]}) is None
+
+    # Frame 3 establishes the stream baseline; four subsequent sequence gaps latch OFF.
+    for index, sequence in enumerate((3, 6, 9, 12, 15), start=1):
+        assert coordinator.on_data(_replay_frame(sequence=sequence, ticks=index * 100)) is None
+    assert coordinator.status()["control_admission_off"] is True
+
+    evs = _RecordingEvs()
+    bio = _RecordingBio()
+    mock_loop = MagicMock()
+    mock_loop.evaluate_rules = MagicMock(
+        return_value=[{"action": "adjust_frequency", "value": 9.0}]
+    )
+    coordinator.configure(evs=evs, bio=bio, loop_engine=mock_loop)
+    receipts_before = len(coordinator.trust_receipts(n=50))
+
+    assert coordinator.on_data({"eeg_channels": [[0.5] * 256], "hr_rr_ms": 820.0}) is None
+    assert (
+        coordinator.evaluate_ingested({"eeg_channels": [[0.5] * 256]}, {"evs_score": 90.0}) is None
+    )
+    assert evs.samples == []
+    assert bio.rr == []
+    assert mock_loop.evaluate_rules.call_count == 0
+    assert coordinator.history() == []
+    receipts_after = coordinator.trust_receipts(n=50)
+    assert len(receipts_after) == receipts_before + 2
+    assert receipts_after[-1]["reason"] == "latched_off"
+
+
+def test_coordinator_sensor_bus_routes_ibi_frame_and_kuramoto_observations() -> None:
+    """Canonical RR SignalFrame feeds multi-beat HRV, updates Kuramoto H_ik, and unplugs cleanly."""
+    from fluctara.devices.sensor_projector import (
+        ChannelProjectionConfig,
+        SensorBusRouter,
+        SensorProjectorBridge,
+    )
+    from fluctara.scpn.bridge import CompiledKuramotoBridge
+    from fluctara.scpn.kuramoto_compiler import KuramotoProtocolCompiler
+
+    coordinator = ClosedLoopCoordinator()
+    coordinator._sensor_bus = SensorBusRouter(projector=SensorProjectorBridge(prefer_rust=False))
+    evs = _RecordingEvs()
+    bio = _RecordingBio()
+    coordinator.configure(evs=evs, bio=bio)
+    kuramoto = CompiledKuramotoBridge(KuramotoProtocolCompiler.compile(seed=11))
+    coordinator.attach_kuramoto(kuramoto)
+    coordinator.configure_sensor_channel(
+        "ble.hr",
+        0,
+        ChannelProjectionConfig(mode="auto", transport_latency_s=0.010, kuramoto_obs_idx=0),
+    )
+    coordinator.start()
+
+    rr_frame = SignalFrameFactory(
+        stream_id="ble.hr",
+        source_id="strap-1",
+        source_kind="wearable.ble",
+        channels=[SignalChannel("rr", "cardiac.rr_interval", "ms")],
+        sample_rate_hz=1,
+        epoch_id="ep-ble",
+        simulated=True,
+        uncertainty_ns=1_000_000,
+    ).build([[810.0, 825.0]], ticks=1_000_000_000, sequence=1)
+
+    coordinator.on_data(rr_frame)
+    assert evs.samples == []
+    assert bio.rr == [810.0, 825.0]
+    assert kuramoto.snapshot()["active_observations"] == 1
+    status = coordinator.status()
+    assert status["active_sensor_streams"] == 1
+    assert status["has_kuramoto"] is True
+    assert coordinator.sensor_bus_summary()["active_stream_count"] == 1
+
+    # Untrusted frame holds the bound Kuramoto slot back to quality 0.0
+    bad_frame = SignalFrameFactory(
+        stream_id="ble.hr",
+        source_id="strap-1",
+        source_kind="wearable.ble",
+        channels=[SignalChannel("rr", "cardiac.rr_interval", "ms")],
+        sample_rate_hz=1,
+        epoch_id="ep-ble",
+        simulated=True,
+        uncertainty_ns=1_000_000,
+    ).build(
+        [[830.0]],
+        ticks=2_000_000_000,
+        sequence=2,
+        quality=[QualityAnnotation(code="lead_off", severity=QualitySeverity.INVALID)],
+    )
+    assert coordinator.on_data(bad_frame) is None
+    assert kuramoto.snapshot()["active_observations"] == 0
+
+    good_again = SignalFrameFactory(
+        stream_id="ble.hr",
+        source_id="strap-1",
+        source_kind="wearable.ble",
+        channels=[SignalChannel("rr", "cardiac.rr_interval", "ms")],
+        sample_rate_hz=1,
+        epoch_id="ep-ble",
+        simulated=True,
+        uncertainty_ns=1_000_000,
+    ).build([[820.0]], ticks=3_000_000_000, sequence=3)
+    coordinator.on_data(good_again)
+    assert kuramoto.snapshot()["active_observations"] == 1
+
+    detached = coordinator.unplug_sensor_stream("ble.hr")
+    assert detached[0][0] == 0
+    assert kuramoto.snapshot()["active_observations"] == 0

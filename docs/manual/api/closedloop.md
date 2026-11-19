@@ -54,7 +54,7 @@ on no data at all.
 
 ## Frequency Adaptation
 
-Rule-engine outcomes that target `param_index = 0` are applied through `FrequencyController` rather than an inline clamp in the coordinator. The shared controller clamps every requested delta to the supported 0.5–40 Hz beat band, records the accepted adjustment, and resets to the configured base frequency when a new closed-loop session starts. REST status exposes both `target_frequency` and `frequency_adjustment_count` so API and WebSocket clients can confirm that closed-loop frequency adaptation is active.
+Rule-engine outcomes that target `param_index = 0` are applied through `FrequencyController` rather than an inline clamp in the coordinator. The shared controller clamps every requested delta to the supported 0.5–40 Hz beat band, records the accepted adjustment, and resets to the configured base frequency when a new closed-loop session starts. REST status exposes `target_frequency`, `frequency_adjustment_count`, `control_admission_off`, `trust_receipt_count`, `active_sensor_streams`, and `has_kuramoto`. Once `ControlTrustGate` latches `OFF` (persistent stream discontinuity or staleness), every command path — including legacy dictionary mappings and `evaluate_ingested` — is held and recorded as a `latched_off` trust receipt until `start` resets the session. Admitted canonical `fluctara.frame.v1` frames also feed `SensorBusRouter` (`Tier 1` `delta_phi <= pi/6` sub-cycle Kuramoto $H_{ik}$ phase lock, `Tier 2` `delta_phi > pi/6` macro adaptation, and `Tier 3` `PLV`/`wPLI` shrinkage).
 
 **Client messages:**
 

@@ -304,6 +304,175 @@ impl PyAdaptationRuleEvaluator {
     }
 }
 
+// ─── Signal: PySensorProjector ────────────────────────────────────────
+
+#[pyclass(name = "RustSensorProjector")]
+struct PySensorProjector {
+    inner: fluctara_signal::SensorProjector,
+}
+
+#[pymethods]
+impl PySensorProjector {
+    #[new]
+    fn new() -> Self {
+        Self {
+            inner: fluctara_signal::SensorProjector::new(),
+        }
+    }
+
+    #[pyo3(signature = (stream_id, channel_index, mode = "auto", center_hz = None, transport_latency_s = 0.0, transport_jitter_s = 0.0, kuramoto_obs_idx = None))]
+    #[allow(clippy::too_many_arguments)]
+    fn configure_channel(
+        &mut self,
+        stream_id: &str,
+        channel_index: u16,
+        mode: &str,
+        center_hz: Option<f64>,
+        transport_latency_s: f64,
+        transport_jitter_s: f64,
+        kuramoto_obs_idx: Option<usize>,
+    ) -> PyResult<()> {
+        let parsed_mode = match mode.to_ascii_lowercase().as_str() {
+            "auto" => fluctara_signal::PhaseEstimatorMode::Auto,
+            "causal_quadrature_pll" | "pll" => {
+                fluctara_signal::PhaseEstimatorMode::CausalQuadraturePll
+            }
+            "interval_beat_to_phase" | "ibi" => {
+                fluctara_signal::PhaseEstimatorMode::IntervalBeatToPhase
+            }
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "unknown phase estimator mode '{other}': expected auto|causal_quadrature_pll|interval_beat_to_phase"
+                )));
+            }
+        };
+        let cfg = fluctara_signal::ChannelProjectionConfig {
+            mode: parsed_mode,
+            center_hz,
+            transport_latency_s,
+            transport_jitter_s,
+            kuramoto_obs_idx,
+        };
+        self.inner
+            .configure_channel(stream_id, channel_index, cfg)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    fn ingest_frame_json(&mut self, py: Python<'_>, frame_json: &str) -> PyResult<Py<PyAny>> {
+        let result = self
+            .inner
+            .ingest_frame_json(frame_json)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let out = PyDict::new(py);
+        out.set_item("schema", &result.schema)?;
+        out.set_item("frame_id", &result.frame_id)?;
+        out.set_item("stream_id", &result.stream_id)?;
+        out.set_item("sample_rate_hz", result.sample_rate_hz)?;
+
+        let ch_list = pyo3::types::PyList::empty(py);
+        for ch in &result.channels {
+            let d = PyDict::new(py);
+            d.set_item("stream_id", &ch.stream_id)?;
+            d.set_item("channel_index", ch.channel_index)?;
+            d.set_item("channel_id", &ch.channel_id)?;
+            d.set_item("measure_id", &ch.measure_id)?;
+            d.set_item("unit_ucum", &ch.unit_ucum)?;
+            let mode_str = match ch.resolved_mode {
+                fluctara_signal::PhaseEstimatorMode::Auto => "auto",
+                fluctara_signal::PhaseEstimatorMode::CausalQuadraturePll => "causal_quadrature_pll",
+                fluctara_signal::PhaseEstimatorMode::IntervalBeatToPhase => {
+                    "interval_beat_to_phase"
+                }
+            };
+            d.set_item("resolved_mode", mode_str)?;
+            d.set_item("phase_rad", ch.phase_rad)?;
+            d.set_item("amplitude", ch.amplitude)?;
+            d.set_item("omega_rad_s", ch.omega_rad_s)?;
+            d.set_item("quality", ch.quality)?;
+            d.set_item("sigma_tau_s", ch.sigma_tau_s)?;
+            d.set_item("delta_phi_rad", ch.delta_phi_rad)?;
+            d.set_item("latency_s", ch.latency_s)?;
+            let tier_str = match ch.tier {
+                fluctara_signal::SensorRoutingTier::Inactive => "inactive",
+                fluctara_signal::SensorRoutingTier::Tier1SubCyclePhaseLock => {
+                    "tier1_sub_cycle_phase_lock"
+                }
+                fluctara_signal::SensorRoutingTier::Tier2MacroControl => "tier2_macro_control",
+            };
+            d.set_item("tier", tier_str)?;
+            match ch.kuramoto_obs {
+                Some(obs) => {
+                    d.set_item(
+                        "kuramoto_obs",
+                        (
+                            obs.obs_idx,
+                            obs.phase_rad,
+                            obs.omega_rad_s,
+                            obs.quality,
+                            obs.latency_s,
+                        ),
+                    )?;
+                }
+                None => d.set_item("kuramoto_obs", py.None())?,
+            }
+            ch_list.append(d)?;
+        }
+        out.set_item("channels", ch_list)?;
+
+        let updates = pyo3::types::PyList::empty(py);
+        for obs in &result.kuramoto_updates {
+            updates.append((
+                obs.obs_idx,
+                obs.phase_rad,
+                obs.omega_rad_s,
+                obs.quality,
+                obs.latency_s,
+            ))?;
+        }
+        out.set_item("kuramoto_updates", updates)?;
+        Ok(out.into())
+    }
+
+    fn unplug_stream(&mut self, py: Python<'_>, stream_id: &str) -> PyResult<Py<PyAny>> {
+        let updates = self.inner.unplug_stream(stream_id);
+        let list = pyo3::types::PyList::empty(py);
+        for obs in &updates {
+            list.append((
+                obs.obs_idx,
+                obs.phase_rad,
+                obs.omega_rad_s,
+                obs.quality,
+                obs.latency_s,
+            ))?;
+        }
+        Ok(list.into())
+    }
+
+    fn active_stream_count(&self) -> usize {
+        self.inner.active_stream_count()
+    }
+
+    fn empirical_shrinkage_pairs(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let pairs = self.inner.empirical_shrinkage_pairs();
+        let list = pyo3::types::PyList::empty(py);
+        for p in &pairs {
+            let d = PyDict::new(py);
+            d.set_item("src_key", &p.src_key)?;
+            d.set_item("dst_key", &p.dst_key)?;
+            d.set_item("sample_count", p.sample_count)?;
+            d.set_item("plv", p.plv)?;
+            d.set_item("wpli", p.wpli)?;
+            d.set_item("mean_phase_diff_rad", p.mean_phase_diff_rad)?;
+            list.append(d)?;
+        }
+        Ok(list.into())
+    }
+
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
 // ─── Entrainment: PyProtocolRunner ───────────────────────────────────
 
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -314,5 +483,6 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyPidController>()?;
     m.add_class::<PySessionStateMachine>()?;
     m.add_class::<PyAdaptationRuleEvaluator>()?;
+    m.add_class::<PySensorProjector>()?;
     Ok(())
 }

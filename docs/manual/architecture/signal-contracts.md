@@ -10,9 +10,10 @@ Fluctara — Native signal contracts
 
 # Native signal contracts
 
-`fluctara-signal` owns nine signal-processing modules. Its runtime dependency
-is `num-complex`; Criterion is a development dependency. Public Rustdoc
-describes every public field, variant and method and includes executable examples.
+`fluctara-signal` owns ten signal-processing modules. Its runtime dependencies
+are `fluctara-types`, `libm`, `num-complex`, `serde`, `serde_json` and
+`thiserror`; Criterion is a development dependency. Public Rustdoc describes
+every public field, variant and method and includes executable examples.
 The crate enforces `deny(missing_docs)`.
 
 Bare numeric slices do not carry sample units, clocks, calibration or missingness.
@@ -272,23 +273,47 @@ result through 1−exp(−φ). The mathematical range excludes one, but floating
 point saturation can reach one. This is an estimator with explicit model
 assumptions, not exact IIT or a validated consciousness/causality measure.
 
+## Causal sensor frame projection
+
+`SensorProjector` projects canonical `fluctara.frame.v1` `SignalFrame` streams
+across 1.0–4000.0 Hz for open-string modalities (`EEG`, `ECG`, `PPG`, `RR`/`IBI`,
+`respiration`, `fNIRS`, `EDA`/`GSR`, `EMG`, `pupillometry`, `IMU`, `temperature`
+or custom hardware). All four `SamplePayload` encodings and both `SampleLayout`
+orders are supported. Missing spans advance NCO/beat phase without injecting
+corrupted mixer innovations; `QualitySeverity::Invalid` forces channel quality
+to zero and `QualitySeverity::Warning` halves it.
+
+Continuous waveforms use a `libm` causal complex baseband quadrature demodulator
+coupled to a 2nd-order Type-II Costas PLL; inter-beat interval channels (`ms` or
+`s` in 200–3000 ms) advance wrapped cardiac phase directly. Combined timing
+uncertainty `sigma_tau_s` merges scientific-time `uncertainty_ns`, transport
+jitter and missing-sample free-wheel duration. Channels with quality ≥ 0.05 and
+`delta_phi_rad <= pi/6` route to `Tier1SubCyclePhaseLock` (admitting bound
+`CompiledKuramotoV1` observation slots); channels with `delta_phi_rad > pi/6`
+route to `Tier2MacroControl` (zeroing sub-cycle Kuramoto coupling while keeping
+macro observables and accumulating pairwise `PLV` and `wPLI` shrinkage summaries).
+`unplug_stream` removes active stream state and emits zero-quality Kuramoto slot
+updates for glitch-free mid-session detachment.
+
 ## Python boundary and benchmarks
 
-The signal binding exposes RustHRVAnalyzer, RustEEGProcessor, RustBiquadFilter
-and RustCoherenceAnalyzer. Python's HRV dictionary exposes the original time/
-frequency/composite/state fields, but not every native nonlinear field.
+The signal binding exposes RustHRVAnalyzer, RustEEGProcessor, RustBiquadFilter,
+RustCoherenceAnalyzer and RustSensorProjector (`WasmSensorProjector` in
+`fluctara-wasm`; `ReferenceSensorProjector` in Python). Python's HRV dictionary
+exposes time, frequency, composite, nonlinear (`sample_entropy`, `dfa_alpha`,
+`rsa_ms`) and state fields.
 The intelligence binding exposes voice, permutation entropy, PLV, heart-brain
 association, artifact classification and Welch. It does not add general finite,
 clock or clinical validation to these native slice functions.
 The discovery Pearson/lagged APIs belong to fluctara-analytics rather than
 being aliases of signal's raw-product lag helpers.
 
-Criterion's signal_bench owns four existing workloads: persistent biquad
-processing of 44,100 samples, repeatedly mutated 1024-point complex FFT,
-Welch over 4096 constant samples at 256 Hz with 256-sample segments/50% overlap,
-and permutation entropy over 1024 constant samples at order 3/delay 1.
-The biquad state and mutable buffers are retained across iterations.
-These workload contracts are unchanged; reading or compiling them produces
-neither a new timing result nor physiological validation.
+Criterion's signal_bench owns five workloads: persistent biquad processing of
+44,100 samples, repeatedly mutated 1024-point complex FFT, Welch over 4096
+constant samples at 256 Hz with 256-sample segments/50% overlap, permutation
+entropy over 1024 constant samples at order 3/delay 1, and causal 4-channel
+256 Hz 32-sample `SensorProjector` frame projection.
+The biquad/projector states and mutable buffers are retained across iterations.
+These workload contracts do not constitute physiological validation.
 
 See the [Rust workspace](rust-crates.md), [feature reference](../theory/feature-reference.md) and [Python discovery bindings](../api/discovery.md).
