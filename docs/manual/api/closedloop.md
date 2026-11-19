@@ -19,6 +19,12 @@ Each account has its own closed-loop coordinator, created on first use and bound
 
 The WebSocket interface mirrors the REST endpoints but enables persistent, bidirectional communication for continuous closed-loop operation. The client sends JSON messages with an `action` field and receives JSON responses with a `type` field.
 
+## EEG Band Powers
+
+The coordinator keeps the latest 256 samples of every EEG channel across packets and computes band powers once a
+channel has a full window, so devices that deliver EEG in small chunks (an LSL inlet polled every 0.1 s at 256 Hz
+yields about 25 samples) still feed band powers to the adaptation rules. Starting a session clears the windows.
+
 ## Frequency Adaptation
 
 Rule-engine outcomes that target `param_index = 0` are applied through `FrequencyController` rather than an inline clamp in the coordinator. The shared controller clamps every requested delta to the supported 0.5–40 Hz beat band, records the accepted adjustment, and resets to the configured base frequency when a new closed-loop session starts. REST status exposes both `target_frequency` and `frequency_adjustment_count` so API and WebSocket clients can confirm that closed-loop frequency adaptation is active.

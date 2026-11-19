@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
@@ -51,6 +52,9 @@ class ClosedLoopCoordinator:
 
     MAX_HISTORY = 200
 
+    #: EEG samples per channel the band powers are computed over (the biometrics window).
+    EEG_WINDOW = 256
+
     #: Entrainment beat band the adapted frequency is clamped to (Hz).
     MIN_HZ = FrequencyController.MIN_BEAT_HZ
     MAX_HZ = FrequencyController.MAX_BEAT_HZ
@@ -68,6 +72,7 @@ class ClosedLoopCoordinator:
         self._acquisition = AcquisitionMonitor()
         self._trust = ControlTrustGate()
         self._trust_events: list[dict[str, Any]] = []
+        self._eeg_rings: list[deque[float]] = []
 
     def configure(
         self,
@@ -98,6 +103,8 @@ class ClosedLoopCoordinator:
             # Each session adapts outward from the configured base frequency.
             self._frequency_controller.reset()
             self._sync_evs_target()
+            # A new session never computes bands from the previous session's samples.
+            self._eeg_rings.clear()
             # A new session re-establishes trust; a latched refusal must not
             # survive into a session the operator has deliberately started.
             self._trust.reset()
@@ -185,11 +192,9 @@ class ClosedLoopCoordinator:
         bands = {}
         hrv = None
         if bio is not None:
-            if eeg:
-                for ch_data in eeg:
-                    if len(ch_data) >= 256:
-                        bands = bio.eeg_band_powers(ch_data[:256])
-                        break
+            window = self._eeg_window(eeg) if eeg else None
+            if window is not None:
+                bands = bio.eeg_band_powers(window)
             hrv = bio.analyze_hrv()
 
         metrics = self._build_metrics(evs_score, bands, hrv)
@@ -215,6 +220,33 @@ class ClosedLoopCoordinator:
                 self._history = self._history[-self.MAX_HISTORY :]
 
         return event
+
+    def _eeg_window(self, eeg: list[list[float]]) -> list[float] | None:
+        """Add a packet's EEG to the per-channel rings and return a full window, if any.
+
+        Live adapters deliver EEG in small chunks (an LSL inlet polled every 0.1 s at
+        256 Hz yields about 25 samples), so a single packet never holds a whole window;
+        band powers come from the latest ``EEG_WINDOW`` samples each channel has received.
+
+        Parameters
+        ----------
+        eeg:
+            One list of samples per channel.
+
+        Returns
+        -------
+        list of float or None
+            The latest window of the first channel that has filled one, else ``None``.
+        """
+        with self._lock:
+            while len(self._eeg_rings) < len(eeg):
+                self._eeg_rings.append(deque(maxlen=self.EEG_WINDOW))
+            for ring, samples in zip(self._eeg_rings, eeg, strict=False):
+                ring.extend(samples)
+            for ring in self._eeg_rings[: len(eeg)]:
+                if len(ring) == self.EEG_WINDOW:
+                    return list(ring)
+        return None
 
     def _admit_frame(self, frame: SignalFrame) -> bool:
         """Judge one canonical frame and record the decision as a trust receipt.

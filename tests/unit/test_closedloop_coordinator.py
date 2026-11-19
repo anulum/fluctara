@@ -483,3 +483,52 @@ def test_evaluate_ingested_is_inert_until_started() -> None:
     """Before start (or after stop) nothing is evaluated."""
     coordinator = ClosedLoopCoordinator()
     assert coordinator.evaluate_ingested({"eeg_channels": [[0.1]]}, None) is None
+
+
+class _WindowRecordingBio(_RecordingBio):
+    """Biometrics stand-in that records every window band powers were asked for."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.windows: list[list[float]] = []
+
+    def eeg_band_powers(self, signal: list[float]) -> dict[str, float]:
+        self.windows.append(list(signal))
+        return {"alpha": 1.0}
+
+
+def _started_with(bio: _WindowRecordingBio) -> ClosedLoopCoordinator:
+    coordinator = ClosedLoopCoordinator()
+    coordinator.configure(bio=bio)
+    coordinator.start()
+    return coordinator
+
+
+def test_small_packets_fill_a_window_before_bands_are_computed() -> None:
+    """Live adapters send ~25 samples a packet; bands use the latest full window."""
+    bio = _WindowRecordingBio()
+    coordinator = _started_with(bio)
+    samples = [float(i) for i in range(260)]
+    for start in range(0, 234, 26):
+        coordinator.evaluate_ingested({"eeg_channels": [samples[start : start + 26]]}, None)
+    assert bio.windows == []
+    coordinator.evaluate_ingested({"eeg_channels": [samples[234:260]]}, None)
+    assert bio.windows == [samples[4:260]]
+
+
+def test_start_discards_the_previous_sessions_samples() -> None:
+    """A new session does not compute bands from samples of the one before."""
+    bio = _WindowRecordingBio()
+    coordinator = _started_with(bio)
+    coordinator.evaluate_ingested({"eeg_channels": [[0.5] * 200]}, None)
+    coordinator.start()
+    coordinator.evaluate_ingested({"eeg_channels": [[0.5] * 100]}, None)
+    assert bio.windows == []
+
+
+def test_the_first_channel_with_a_full_window_is_used() -> None:
+    """A channel that has not filled its window is passed over."""
+    bio = _WindowRecordingBio()
+    coordinator = _started_with(bio)
+    coordinator.evaluate_ingested({"eeg_channels": [[], [2.0] * 256]}, None)
+    assert bio.windows == [[2.0] * 256]

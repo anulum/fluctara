@@ -26,6 +26,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   LRU eviction, eliminating redundant multi-file hashing and subprocess spawns across `/capabilities` and export workers
   while invalidating immediately whenever an artefact or its inode metadata changes on disk.
 
+### Fixed (2026-11-18 — Live headsets produce EEG band powers in the closed loop)
+
+- The coordinator computed band powers only from a single packet holding 256 samples. Live adapters deliver about 25
+  samples a packet (an LSL inlet polled every 0.1 s at 256 Hz), so the adaptation rules always saw empty bands. The
+  coordinator now keeps the latest 256 samples per channel across packets and computes bands from them.
+
 ### Fixed (2026-11-18 — The closed-loop socket survives every adaptation it reports)
 
 - `/ws/closedloop` parsed every adaptation action as a frequency, so an event whose action was `no_action` or

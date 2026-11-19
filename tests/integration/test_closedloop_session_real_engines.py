@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -101,3 +101,36 @@ def test_a_real_session_reaches_entraining_on_the_protocol_frequency() -> None:
         offset += _RATE
     assert bio.hrv_buffer_len() == 5
     orchestrator.abort()
+
+
+def test_live_sized_packets_yield_eeg_band_powers_with_the_real_analyzer() -> None:
+    """A 10 Hz signal in 26-sample packets (an LSL poll) produces alpha-dominant bands.
+
+    Bands used to need 256 samples in one packet, so live headsets always gave none.
+    """
+    from fluctara.biometrics.processing import BiometricsAnalyzer
+    from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+
+    seen: list[dict[str, Any]] = []
+
+    class RecordingAnalyzer(BiometricsAnalyzer):
+        """The compiled analyzer, recording the bands it computes."""
+
+        def eeg_band_powers(self, signal: list[float]) -> dict[str, Any]:
+            bands = super().eeg_band_powers(signal)
+            seen.append(bands)
+            return bands
+
+    bio = RecordingAnalyzer()
+    coordinator = ClosedLoopCoordinator()
+    coordinator.configure(bio=bio)
+    coordinator.start()
+    signal = _sine(10.0, 26 * 12)
+    for start in range(0, len(signal), 26):
+        coordinator.evaluate_ingested({"eeg_channels": [signal[start : start + 26]]}, None)
+    assert seen
+    last = seen[-1]
+    assert last["dominant"] == "Alpha"
+    assert all(
+        float(last["alpha"]) > float(last[band]) for band in ("delta", "theta", "beta", "gamma")
+    )
