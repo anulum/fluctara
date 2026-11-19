@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security (2026-11-19 — Rotating the auth secret keeps MFA accounts usable)
+
+- Stored TOTP secrets are sealed with a key derived from `FLUCTARA_AUTH_SECRET`, so rotating that secret made every
+  one unreadable and left each MFA account with its recovery codes only (an account without them was locked out).
+  `FLUCTARA_AUTH_SECRET_PREVIOUS` (comma-separated, newest first) now holds the earlier secrets during a rotation: a
+  TOTP secret sealed under one of them is opened and re-sealed under the current secret when read, and the process
+  MFA store re-seals every row when it starts, after which the previous secret can be removed. Legacy pre-AEAD rows
+  are accepted only when they open to a base32 secret, so a wrong key never yields a usable value.
+
 ### Fixed (2026-11-19 — The protocol optimiser learns per account and says what it rests on)
 
 - `/api/v1/intelligence/optimize/adapt` used one Q-table for every account, and nothing ever trained it (no caller

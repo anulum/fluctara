@@ -97,6 +97,14 @@ Environment Variables
      - ephemeral dev secret
      - Required in production for MFA-secret encryption and verification of
        legacy HMAC auth tokens during the migration window.
+   * - ``FLUCTARA_AUTH_SECRET_PREVIOUS``
+     - unset
+     - Comma-separated earlier auth secrets, newest first, kept only while
+       rotating ``FLUCTARA_AUTH_SECRET``. A stored TOTP secret sealed under
+       one of them is re-sealed under the current secret when read, and every
+       row is re-sealed when the process MFA store starts; then remove it.
+       Without it a rotation leaves MFA accounts with their recovery codes
+       only.
    * - ``FLUCTARA_PRIVACY_HMAC_KEY``
      - development fallback only
      - Key for non-reversible subject references in privacy evidence. Production

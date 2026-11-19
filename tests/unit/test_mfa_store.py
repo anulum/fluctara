@@ -14,7 +14,10 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fluctara.platform.mfa_store import MFAStore, _seal, _unseal
+import pytest
+
+import fluctara.platform.user_store_provider as provider
+from fluctara.platform.mfa_store import MFAStore, _seal, _seal_legacy, _unseal
 
 
 def _store() -> MFAStore:
@@ -116,3 +119,101 @@ def test_the_totp_clock_is_the_current_utc_time() -> None:
     after = datetime.now(UTC)
     assert observed.tzinfo is UTC
     assert before <= observed <= after
+
+
+_TOTP = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+
+
+def _rotate(monkeypatch: pytest.MonkeyPatch, current: str, previous: str | None) -> None:
+    monkeypatch.setenv("FLUCTARA_AUTH_SECRET", current)
+    if previous is None:
+        monkeypatch.delenv("FLUCTARA_AUTH_SECRET_PREVIOUS", raising=False)
+    else:
+        monkeypatch.setenv("FLUCTARA_AUTH_SECRET_PREVIOUS", previous)
+
+
+def test_a_rotated_auth_secret_still_opens_and_reseals_mfa_secrets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A rotated auth secret still opens stored MFA secrets and re-seals them."""
+    _rotate(monkeypatch, "old-secret", None)
+    s = _store()
+    s.start_enrollment("u1", _TOTP)
+    s.confirm_enrollment("u1", ["aaaa-bbbb"])
+    _rotate(monkeypatch, "new-secret", None)
+    assert s.active_secret("u1") is None  # without the previous secret: unreadable
+    _rotate(monkeypatch, "new-secret", "older-secret, old-secret")
+    assert s.active_secret("u1") == _TOTP
+    _rotate(monkeypatch, "new-secret", None)
+    assert s.active_secret("u1") == _TOTP  # re-sealed under the current secret on read
+
+
+def test_a_pending_enrollment_survives_a_rotation_and_is_resealed_on_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A pending TOTP secret sealed under the previous secret is re-sealed when read."""
+    _rotate(monkeypatch, "old-secret", None)
+    s = _store()
+    s.start_enrollment("u1", _TOTP)
+    _rotate(monkeypatch, "new-secret", "old-secret")
+    assert s.pending_secret("u1") == _TOTP
+    _rotate(monkeypatch, "new-secret", None)
+    assert s.pending_secret("u1") == _TOTP
+
+
+def test_reseal_all_moves_every_row_and_counts_unreadable_ones(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """reseal_all moves every row and counts the ones no secret opens."""
+    _rotate(monkeypatch, "old-secret", None)
+    s = _store()
+    s.start_enrollment("active", _TOTP)
+    s.confirm_enrollment("active", [])
+    s.start_enrollment("pending", _TOTP)
+    _rotate(monkeypatch, "unknown-secret", None)
+    s.start_enrollment("stranded", _TOTP)
+    _rotate(monkeypatch, "new-secret", "old-secret")
+    assert s.reseal_all() == (2, 1)
+    assert s.reseal_all() == (0, 1)  # nothing left to move
+    _rotate(monkeypatch, "new-secret", None)
+    assert s.active_secret("active") == _TOTP
+    assert s.pending_secret("pending") == _TOTP
+    assert s.pending_secret("stranded") is None
+
+
+def test_a_legacy_row_under_a_previous_secret_is_recovered_and_noise_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A legacy row under a previous secret is recovered and noise is refused."""
+    _rotate(monkeypatch, "old-secret", None)
+    legacy = _seal_legacy(_TOTP)
+    s = _store()
+    s._conn().execute(
+        "INSERT INTO mfa (user_id, secret_sealed, secret_version, enabled, recovery_json) "
+        "VALUES ('legacy', ?, 1, 1, '[]')",
+        (legacy,),
+    )
+    _rotate(monkeypatch, "new-secret", "wrong-secret,old-secret")
+    assert s.active_secret("legacy") == _TOTP  # the wrong key's noise was not taken
+    row = s._conn().execute("SELECT secret_sealed FROM mfa WHERE user_id = 'legacy'").fetchone()
+    assert row["secret_sealed"].startswith("v2:")
+
+
+def test_the_process_store_reseals_after_a_rotation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The process MFA store re-seals every row after a rotation."""
+    database = tmp_path / "auth.db"
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(database))
+    _rotate(monkeypatch, "old-secret", None)
+    s = MFAStore(db_path=database)
+    s.start_enrollment("u1", _TOTP)
+    s.confirm_enrollment("u1", [])
+    _rotate(monkeypatch, "new-secret", "old-secret")
+    provider.reset_user_store()
+    try:
+        provider.get_mfa_store()
+    finally:
+        provider.reset_user_store()
+    _rotate(monkeypatch, "new-secret", None)
+    assert MFAStore(db_path=database).active_secret("u1") == _TOTP

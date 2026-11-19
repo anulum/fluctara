@@ -16,7 +16,7 @@ module owns that single instance and the env-derived path resolution.
 
 from __future__ import annotations
 
-from fluctara.config import auth_db_path
+from fluctara.config import auth_db_path, previous_auth_secrets
 from fluctara.platform.auth import get_auth_secret
 from fluctara.platform.auth_audit_store import AuthAuditStore, derive_auth_audit_key
 from fluctara.platform.email_verification_store import EmailVerificationStore
@@ -81,6 +81,10 @@ def get_mfa_store() -> MFAStore:
     global _mfa_store
     if _mfa_store is None:
         _mfa_store = MFAStore(db_path=_resolve_db_path())
+        if previous_auth_secrets():
+            # After a rotation, move every row to the current secret at once, so the
+            # previous one can be removed without stranding accounts that stay away.
+            _mfa_store.reseal_all()
     return _mfa_store
 
 

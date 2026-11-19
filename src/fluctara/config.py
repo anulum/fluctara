@@ -188,6 +188,22 @@ def auth_secret() -> str | None:
     return os.environ.get("FLUCTARA_AUTH_SECRET")
 
 
+def previous_auth_secrets() -> tuple[str, ...]:
+    """Return earlier auth secrets kept for reading MFA secrets after a rotation.
+
+    ``FLUCTARA_AUTH_SECRET_PREVIOUS`` is a comma-separated list, newest first. A
+    TOTP secret sealed under one of them is opened and immediately re-sealed under
+    the current ``FLUCTARA_AUTH_SECRET``; nothing else accepts these values.
+
+    Returns
+    -------
+    tuple of str
+        The non-empty entries in order; empty when unset.
+    """
+    raw = os.environ.get("FLUCTARA_AUTH_SECRET_PREVIOUS", "")
+    return tuple(part.strip() for part in raw.split(",") if part.strip())
+
+
 def commerce_token_secret() -> str | None:
     """Return dedicated commerce claim-token key material.
 
