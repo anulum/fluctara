@@ -147,6 +147,21 @@ def test_calibration_page_consumes_the_passport_custody_operations(surface: _Sur
     assert eeg not in surface.app_reached
 
 
+def test_calibration_page_runs_the_breath_pacer_resonance_sweep(surface: _Surface) -> None:
+    """Bind the /calibration resonance test to the sweep's start, state and interval routes."""
+    record = _records()[("fluctara.api.v1.breathpacer", "router")]
+    sweep = frozenset(
+        (
+            RouteOperation("POST", "/api/v2/breath-pacer/resonance/test/start"),
+            RouteOperation("GET", "/api/v2/breath-pacer/resonance/test/{test_id}"),
+            RouteOperation("POST", "/api/v2/breath-pacer/resonance/test/{test_id}/hrv"),
+        )
+    )
+    assert record.disposition == SurfaceDisposition.IN_APP
+    assert sweep <= frozenset(surface.registered[record.selector])
+    assert sweep <= surface.app_reached
+
+
 def test_browser_sensor_bus_reaches_the_device_socket(surface: _Surface) -> None:
     """Bind the app's sensor bus to /ws/devices, the device registration's only socket."""
     record = _records()[("fluctara.ws.devices", "router")]

@@ -59,3 +59,8 @@ downmix), an adaptive per-ear threshold staircase at 1000, 2000, 4000 and 500 Hz
 every probe tone capped at −20 dB re full scale. A tone not heard at that ceiling is not stored. Each save is a new
 revision against the revision the page read and carries the server-measured components forward unchanged; a missing
 `PUR-PERSONALISE` choice is shown with a link to Privacy and data. The page does not upload EEG.
+
+The page also runs the breath pacer's resonance sweep (`/api/v2/breath-pacer/resonance/test/*`) with a Web Bluetooth
+heart-rate strap: it paces each stage as the server prescribes, sends the beat-to-beat intervals in five-second batches,
+and afterwards reads the passport to say whether the sweep was recorded as `measured_hrv_sweep`. Links to an
+instrument-measured display profile are made from the same page.

@@ -2086,6 +2086,27 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v2/breath-pacer/resonance/test/start",
+      "sources": [
+        "src/lib/calibration-resonance.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/breath-pacer/resonance/test/{}",
+      "sources": [
+        "src/lib/calibration-resonance.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/breath-pacer/resonance/test/{}/hrv",
+      "sources": [
+        "src/lib/calibration-resonance.ts"
+      ]
+    },
+    {
       "method": "WS",
       "path": "/ws/closedloop",
       "sources": [

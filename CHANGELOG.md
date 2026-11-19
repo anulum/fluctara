@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-19 — The resonance sweep and display link are used by the app)
+
+- `fluctara-app` now runs the breath pacer's resonance sweep from `/calibration` (start, state and interval routes
+  under `/api/v2/breath-pacer/resonance/test/`) with a Web Bluetooth heart-rate strap, and links the passport to the
+  account's instrument-measured display profiles. The consumption copy is refreshed (303 requests) and a registry
+  test binds the three sweep operations to the app.
+
 ### Added (2026-11-19 — The calibration passport has its app page)
 
 - `fluctara-app` now reads, saves and deletes the passport on its `/calibration` page (headphone check, per-ear
