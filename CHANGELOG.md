@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — VIBRANA entrainment readings need the biometric choice)
+
+- `POST /api/v2/vibrana-entrainment/sync/audio-biometric` used heart rate, HRV and an EEG band without checking
+  `PUR-BIOMETRIC`, and in the `biometric_adaptive` mode kept visual parameters scaled by HRV. With `biometrics` it now
+  answers 403 `privacy_choice_required` without the choice (audio alone stays open), and withdrawing `PUR-BIOMETRIC`
+  clears the caller's last visual parameters (`RET-BIOMETRIC`). The bridge is now documented with the audio API.
+
 ### Fixed (2026-11-19 — Effectiveness scoring needs the biometric choice and leaves with it)
 
 - `POST /api/v2/effectiveness/baseline` and `/calculate` stored a heart-rate, HRV, stress, coherence and EEG

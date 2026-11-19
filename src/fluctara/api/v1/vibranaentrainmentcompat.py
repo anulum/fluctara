@@ -11,22 +11,32 @@ Backed by the caller's own SacredGeometryVisualizer
 (:func:`fluctara.sacredgeometry.accounts.visualizer_for`), the one its ``/api/v1/vibrana``
 routes and ``/ws/vibrana`` socket use. The bridge keeps thin in-memory state per account
 for sync mode, harmonic divisor, and last visual params.
+
+Heart rate, HRV and an EEG band are biometric, so ``/sync/audio-biometric`` with
+``biometrics`` needs the explicit ``PUR-BIOMETRIC`` choice and otherwise answers 403
+``privacy_choice_required``. In the ``biometric_adaptive`` mode the visual frequency is scaled
+by HRV, so withdrawing the choice clears the caller's last visual parameters
+(:func:`forget_entrainment_biometrics`).
 """
 
 from __future__ import annotations
 
 from threading import RLock
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.sacredgeometry.accounts import visualizer_for
 from fluctara.visualization.photosensitivity import (
     MAXIMUM_GENERAL_FLASH_HZ,
     safe_subharmonic_hz,
 )
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/v2/vibrana-entrainment", tags=["vibrana-entrainment"])
 
@@ -51,6 +61,21 @@ def _new_state() -> dict[str, Any]:
 # and last computed visual params; one account's /configure never reaches
 # another's /status or /sync output.
 _states: dict[str, dict[str, Any]] = {}
+
+
+def forget_entrainment_biometrics(user_id: str, db: Session) -> int:
+    """Clear ``user_id``'s last visual parameters, which HRV may have scaled; returns 1 or 0.
+
+    The sync settings stay: they are the caller's choices, not readings. The state lives in
+    process memory, so ``db`` is not needed, and no state is created just to forget it.
+    """
+    del db
+    with _LOCK:
+        state = _states.get(user_id)
+        if state is None or state["last_visual_params"] is None:
+            return 0
+        state["last_visual_params"] = None
+        return 1
 
 
 def _state_for(user_id: str) -> dict[str, Any]:
@@ -153,6 +178,9 @@ def sync_from_audio(
 def sync_from_audio_biometric(
     request: SyncAudioBiometricRequest, user_id: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
+    """Compute visual parameters from audio and readings; readings need the choice."""
+    if request.biometrics is not None:
+        require_biometric_choice(user_id)
     return _calculate_visual_params(request.audio, request.biometrics, _state_for(user_id))
 
 

@@ -16,6 +16,14 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the bridge; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.vibranaentrainmentcompat.require_biometric_choice", lambda user_id: None
+    )
+
+
 @pytest.fixture(scope="module")
 def client() -> TestClient:
     c = TestClient(create_app())

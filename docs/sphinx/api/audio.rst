@@ -256,6 +256,21 @@ raised-cosine fade. Except for the focus mode, the render equals the compiled
 engine's whole-buffer output byte for byte. The output size is ``44 + frames × 2 × bit_depth / 8``
 bytes and is checked against the storage budget before rendering.
 
+VIBRANA entrainment bridge
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``/api/v2/vibrana-entrainment`` turns audio state into visual parameters for the
+caller's visualizer: ``/configure`` sets the sync mode, phase offset and
+harmonic divisor, ``/sync/audio`` and ``/sync/audio-biometric`` compute the
+visual frequency (capped for photosensitivity) and keep the last result, and
+``/feedback`` scores a subjective rating. In the ``biometric_adaptive`` mode the
+visual frequency is scaled by HRV. Heart rate, HRV and an EEG band are
+biometric, so ``/sync/audio-biometric`` with ``biometrics`` needs the explicit
+``PUR-BIOMETRIC`` choice and otherwise answers 403 ``privacy_choice_required``
+(reason ``missing_grant``); audio alone needs no choice. Withdrawing
+``PUR-BIOMETRIC`` clears the caller's last visual parameters and keeps the sync
+settings. Until 2026-11-19 the readings were used without checking the choice.
+
 Queued protocol template render and stream cache
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
