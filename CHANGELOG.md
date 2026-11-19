@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-19 — Measured calibration anchors come only from the server's own measurements)
+
+- `POST /api/v1/calibration/passport/iaf-from-eeg` measures the alpha frequency from a resting EEG channel (Welch +
+  1/f background) and records it as `measured_eeg` with the recording's content address; no peak means `422` and no
+  write. A breath-pacer resonance sweep that completes with every tested rate measured records its optimum as
+  `measured_hrv_sweep`. Both need `PUR-BIOMETRIC` and `PUR-PERSONALISE`; `PUR-BIOMETRIC` stays closed until the
+  owner approves its retention profile, so until then no passport carries a measured anchor.
+
 ### Added (2026-11-19 — Personal calibration passport)
 
 - `GET/POST/DELETE /api/v1/calibration/passport`: an owner-scoped, revisioned, sealed record of the account's

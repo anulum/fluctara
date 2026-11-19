@@ -17,9 +17,12 @@ may carry such a component forward unchanged.
 
 from __future__ import annotations
 
+import hashlib
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import get_rights_store, require_processing_allowed
@@ -27,6 +30,8 @@ from fluctara.contracts.calibration_passport import (
     CalibrationPassport,
     CalibrationPassportInput,
     CalibrationPassportView,
+    IafComponent,
+    IafProvenance,
 )
 from fluctara.db.deps import Session, get_db
 from fluctara.devices.visual_dose import VisualCalibrationNotFoundError, VisualCalibrationService
@@ -91,3 +96,58 @@ def delete_calibration_passport(user_id: UserId, service: Store) -> dict[str, bo
     """Delete the caller's passport; ``deleted`` is ``False`` when there was none."""
 
     return {"deleted": service.delete(user_id)}
+
+
+class EegIafRequest(BaseModel):
+    """One eyes-closed resting EEG channel for an alpha-frequency measurement."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    signal: list[float] = Field(min_length=512, max_length=262_144)
+    sample_rate: float = Field(ge=64.0, le=2048.0)
+
+
+def _signal_record_id(request: EegIafRequest) -> str:
+    """Content address of the analysed recording, kept as the component's source."""
+
+    import numpy as np
+
+    digest = hashlib.sha256(repr(request.sample_rate).encode())
+    digest.update(np.asarray(request.signal, dtype="<f8").tobytes())
+    return f"eeg.sha256:{digest.hexdigest()}"
+
+
+@router.post("/passport/iaf-from-eeg", response_model=CalibrationPassport)
+def measure_iaf_from_eeg(
+    request: EegIafRequest,
+    user_id: UserId,
+    service: Store,
+    rights: RightsStore,
+) -> CalibrationPassport:
+    """Measure the alpha frequency from the caller's EEG and record it as ``measured_eeg``.
+
+    Needs ``PUR-BIOMETRIC`` (the recording is biometric) and ``PUR-PERSONALISE``. The
+    peak must rise above the 1/f background (``fluctara.protocols.iaf``); otherwise
+    nothing is written and the answer is ``422``. The detector's prominence score is
+    not stored as a confidence.
+    """
+
+    import numpy as np
+
+    from fluctara.protocols.iaf import detect_iaf_from_eeg
+
+    require_processing_allowed(user_id, "PUR-BIOMETRIC", ProcessingAction.COLLECT, rights)
+    require_processing_allowed(user_id, "PUR-PERSONALISE", ProcessingAction.COLLECT, rights)
+    profile = detect_iaf_from_eeg(np.asarray(request.signal, dtype=float), request.sample_rate)
+    if profile.source != "eeg_measured":
+        raise HTTPException(
+            status_code=422,
+            detail="no alpha peak rises above the 1/f background in this recording",
+        )
+    component = IafComponent(
+        iaf_hz=profile.iaf_hz,
+        provenance=IafProvenance.MEASURED_EEG,
+        measured_at=datetime.now(UTC),
+        source_record_id=_signal_record_id(request),
+    )
+    return service.record_measured(user_id, iaf=component)

@@ -9,6 +9,7 @@ The calibration passport holds an account's own measurements that personalise pl
 | GET | `/passport` | --- | The caller's current passport as `{"passport": ...}`, or `{"passport": null}` before the first revision. Needs no privacy choice (owner inspection). |
 | POST | `/passport` | `CalibrationPassportInput` | Append a complete new revision. Needs an active `PUR-PERSONALISE` choice (`403 privacy_choice_required` otherwise); `expected_revision` is the revision the client read (`409` when stale); a repeated `idempotency_key` replays its first result (`409` when reused with another body). |
 | DELETE | `/passport` | --- | Delete the caller's passport; `{"deleted": false}` when there was none. |
+| POST | `/passport/iaf-from-eeg` | `EegIafRequest` | Measure the alpha frequency from one resting EEG channel (`signal`, 512–262 144 samples; `sample_rate` 64–2048 Hz) and record it as `measured_eeg` with the recording's content address (`eeg.sha256:…`). Needs `PUR-BIOMETRIC` and `PUR-PERSONALISE`; `422` and no write when no alpha peak rises above the 1/f background. The detector's prominence score is not stored as a confidence. |
 
 ## Components and provenance
 
@@ -29,6 +30,17 @@ may carry such a component forward unchanged from the current revision; introduc
 `409`. Replacing it with a typed value is allowed and is labelled `user_entered`. A revision reports
 `calibrated_anchors: true` only when the alpha frequency is `measured_eeg` **and** the breathing rate is
 `measured_hrv_sweep`; behavioural components never set it.
+
+## Measured sources
+
+- **Alpha frequency:** `POST /passport/iaf-from-eeg` (above).
+- **Breathing rate:** a breath-pacer resonance sweep (`/api/v2/breath-pacer/resonance/test/...`) that completes with
+  every tested rate measured writes its optimum as `measured_hrv_sweep` (source `breath.resonance-test:<test id>`),
+  when the caller holds `PUR-BIOMETRIC` and `PUR-PERSONALISE`. A partly measured sweep still stores its optimum in
+  the breath pacer as before but is not a measured anchor.
+
+Both sources are biometric. `PUR-BIOMETRIC` can be granted only once its retention profile (`RET-BIOMETRIC`) is
+approved by the owner; until then no account holds a measured anchor and `calibrated_anchors` stays `false`.
 
 ## Custody
 

@@ -189,18 +189,66 @@ def get_resonance_test_state(
     return state
 
 
+def _record_measured_resonance(caller_id: str, test_id: str, db: Session) -> None:
+    """Put a fully measured sweep's optimum into the caller's calibration passport.
+
+    Only a completed sweep in which every tested rate was measured counts as
+    ``measured_hrv_sweep``, and only with the caller's ``PUR-BIOMETRIC`` (the rate
+    is derived from heart-beat intervals) and ``PUR-PERSONALISE`` choices; otherwise
+    the passport is left as it is (the resonance store keeps its value). Imports are
+    deferred like the store's, to keep this route module light.
+    """
+    from datetime import UTC, datetime
+
+    from fluctara.api.v1.privacy import get_rights_store
+    from fluctara.contracts.calibration_passport import (
+        BreathResonanceComponent,
+        BreathResonanceProvenance,
+    )
+    from fluctara.personalization.calibration_passport import CalibrationPassportService
+    from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, ProcessingAction
+    from fluctara.privacy.rights import ProcessingGate
+
+    optimum = get_breath_pacer_compat_service().fully_measured_optimum(test_id, caller_id)
+    if optimum is None:
+        return
+    gate = ProcessingGate(get_rights_store())
+    for purpose in ("PUR-BIOMETRIC", "PUR-PERSONALISE"):
+        decision = gate.check(
+            caller_id,
+            purpose,
+            PURPOSE_REGISTRY_VERSION,
+            ProcessingAction.COLLECT,
+            requested_subject_id=caller_id,
+        )
+        if not decision.allowed:
+            return
+    CalibrationPassportService(db).record_measured(
+        caller_id,
+        breath_resonance=BreathResonanceComponent(
+            frequency_hz=optimum,
+            provenance=BreathResonanceProvenance.MEASURED_HRV_SWEEP,
+            measured_at=datetime.now(UTC),
+            source_record_id=f"breath.resonance-test:{test_id}",
+        ),
+    )
+
+
 @router.post("/resonance/test/{test_id}/hrv")
 def update_resonance_test_hrv(
     test_id: str,
     hrv_data: HRVUpdate,
     caller_id: str = Depends(get_current_user_id),
     store: BreathResonanceStore = Depends(_resonance_store),
+    db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     result = get_breath_pacer_compat_service().update_resonance_test_hrv(
         test_id, hrv_data.rr_intervals, caller_id, store
     )
     if "error" in result:
         raise HTTPException(status_code=400, detail=result["error"])
+    if result["phase"] == "complete":
+        _record_measured_resonance(caller_id, test_id, db)
     return result
 
 

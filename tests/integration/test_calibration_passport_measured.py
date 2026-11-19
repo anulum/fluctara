@@ -1,0 +1,208 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Measured calibration passport anchors
+"""Only the server's own measurements write measured_eeg and measured_hrv_sweep."""
+
+from __future__ import annotations
+
+import dataclasses
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from fluctara.api.v1.privacy import reset_rights_store
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
+from fluctara.platform.auth import create_token
+from fluctara.privacy.registry import RETENTION_PROFILES
+from fluctara.protocols.breath_pacer_compat import get_breath_pacer_compat_service
+from fluctara.server import _AUTH_SECRET, create_app
+from tests.unit._rr_series import rhythm
+
+PASSPORT = "/api/v1/calibration/passport"
+RESONANCE = "/api/v2/breath-pacer/resonance/test"
+
+_engine = create_engine(
+    "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+)
+_Session = sessionmaker(bind=_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_db() -> Iterator[Any]:
+    with _Session() as db:
+        yield db
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_db
+
+
+@pytest.fixture(autouse=True)
+def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    # The biometric retention profile awaits the owner's decision, so PUR-BIOMETRIC
+    # cannot be granted in the shipped registry; these tests stand in for an approval.
+    approved = dataclasses.replace(RETENTION_PROFILES["RET-BIOMETRIC"], approved=True)
+    monkeypatch.setitem(RETENTION_PROFILES, "RET-BIOMETRIC", approved)
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "passport-measured-key")
+    reset_rights_store()
+    Base.metadata.drop_all(_engine)
+    Base.metadata.create_all(_engine)
+    service = get_breath_pacer_compat_service()
+    service._resonance_tests.clear()
+    service._test_owner.clear()
+    service._user_resonance_frequencies.clear()
+    yield
+    reset_rights_store()
+
+
+def _as(user_id: str, *purposes: str) -> TestClient:
+    client = TestClient(_app)
+    client.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    for purpose in purposes:
+        granted = client.post("/api/v1/privacy/consent", json={"purpose": purpose, "granted": True})
+        assert granted.status_code == 200, granted.text
+    return client
+
+
+def _alpha_eeg(hz: float = 10.4) -> list[float]:
+    """8 s at 256 Hz of 1/f background with an alpha rhythm on top."""
+    rng = np.random.default_rng(5)
+    spectrum = np.fft.rfft(rng.standard_normal(2048))
+    freqs = np.fft.rfftfreq(2048, d=1 / 256.0)
+    freqs[0] = freqs[1]
+    background = 10.0 * np.fft.irfft(spectrum / freqs**0.5, 2048)
+    t = np.arange(2048) / 256.0
+    return [float(v) for v in background + 1.5 * np.sin(2 * np.pi * hz * t)]
+
+
+def _sweep(client: TestClient, frequencies: list[float], measure_all: bool = True) -> str:
+    """Run a resonance sweep; every rate gets 40 s of 0.1 Hz breathing unless told otherwise."""
+    started = client.post(
+        f"{RESONANCE}/start",
+        json={
+            "test_duration_per_frequency_seconds": 0.01,
+            "baseline_duration_seconds": 0.01,
+            "frequencies_to_test": frequencies,
+        },
+    )
+    test_id = str(started.json()["test_id"])
+    stream = rhythm(40 * (len(frequencies) + 1))
+    url = f"{RESONANCE}/{test_id}/hrv"
+    time.sleep(0.02)
+    assert client.post(url, json={"rr_intervals": stream[:40]}).json()["phase"] == "testing"
+    for index in range(len(frequencies)):
+        time.sleep(0.02)
+        if measure_all or index == 0:
+            chunk = stream[40 * (index + 1) : 40 * (index + 2)]
+        else:
+            chunk = [1000.0] * 40  # no variation: this rate measures nothing
+        body = client.post(url, json={"rr_intervals": chunk}).json()
+    assert body["phase"] == "complete"
+    return test_id
+
+
+def test_an_eeg_alpha_peak_is_recorded_as_measured_eeg() -> None:
+    """The server measures the alpha frequency and records it with the recording's address."""
+    alice = _as("alice-eeg", "PUR-BIOMETRIC", "PUR-PERSONALISE")
+    measured = alice.post(
+        f"{PASSPORT}/iaf-from-eeg", json={"signal": _alpha_eeg(), "sample_rate": 256.0}
+    )
+    assert measured.status_code == 200, measured.text
+    iaf = measured.json()["components"]["iaf"]
+    assert iaf["provenance"] == "measured_eeg"
+    assert abs(iaf["iaf_hz"] - 10.4) < 0.15
+    assert iaf["confidence"] is None
+    assert iaf["source_record_id"].startswith("eeg.sha256:")
+    assert measured.json()["calibrated_anchors"] is False  # the breathing anchor is missing
+
+
+def test_eeg_without_an_alpha_peak_writes_nothing() -> None:
+    """Background alone has no peak above 1/f: 422 and no passport."""
+    alice = _as("alice-eeg", "PUR-BIOMETRIC", "PUR-PERSONALISE")
+    rng = np.random.default_rng(3)
+    noise = [float(v) for v in rng.standard_normal(2048)]
+    refused = alice.post(f"{PASSPORT}/iaf-from-eeg", json={"signal": noise, "sample_rate": 256.0})
+    assert refused.status_code == 422
+    assert alice.get(PASSPORT).json() == {"passport": None}
+
+
+def test_eeg_measurement_needs_the_biometric_choice() -> None:
+    """The recording is biometric, so PUR-BIOMETRIC is required besides PUR-PERSONALISE."""
+    bob = _as("bob-eeg", "PUR-PERSONALISE")
+    refused = bob.post(
+        f"{PASSPORT}/iaf-from-eeg", json={"signal": _alpha_eeg(), "sample_rate": 256.0}
+    )
+    assert refused.status_code == 403
+    assert refused.json()["detail"]["purpose"] == "PUR-BIOMETRIC"
+
+
+def test_a_fully_measured_sweep_becomes_the_measured_breathing_anchor() -> None:
+    """With both measured anchors the passport counts as calibrated."""
+    alice = _as("alice-sweep", "PUR-BIOMETRIC", "PUR-PERSONALISE")
+    assert (
+        alice.post(
+            f"{PASSPORT}/iaf-from-eeg", json={"signal": _alpha_eeg(), "sample_rate": 256.0}
+        ).status_code
+        == 200
+    )
+    test_id = _sweep(alice, [0.08, 0.1])
+    passport = alice.get(PASSPORT).json()["passport"]
+    breath = passport["components"]["breath_resonance"]
+    assert breath["provenance"] == "measured_hrv_sweep"
+    assert breath["source_record_id"] == f"breath.resonance-test:{test_id}"
+    assert breath["frequency_hz"] in (0.08, 0.1)
+    assert passport["calibrated_anchors"] is True
+    assert passport["components"]["iaf"]["provenance"] == "measured_eeg"
+
+
+def test_a_partly_measured_sweep_or_no_choice_leaves_the_passport_alone() -> None:
+    """A sweep with an unmeasured rate, or without PUR-PERSONALISE, writes no measured anchor."""
+    alice = _as("alice-partial", "PUR-BIOMETRIC", "PUR-PERSONALISE")
+    _sweep(alice, [0.08, 0.1], measure_all=False)
+    assert alice.get(PASSPORT).json() == {"passport": None}
+    carol = _as("carol-nochoice")
+    _sweep(carol, [0.08, 0.1])
+    assert carol.get(PASSPORT).json() == {"passport": None}
+    dave = _as("dave-personalise-only", "PUR-PERSONALISE")
+    _sweep(dave, [0.08, 0.1])
+    assert dave.get(PASSPORT).json() == {"passport": None}  # heart-beat data needs PUR-BIOMETRIC
+
+
+def test_the_measured_optimum_is_only_reported_to_the_test_owner() -> None:
+    """Unknown, foreign and unfinished tests have no measured optimum."""
+    service = get_breath_pacer_compat_service()
+    alice = _as("alice-owner", "PUR-BIOMETRIC", "PUR-PERSONALISE")
+    assert service.fully_measured_optimum("missing", "alice-owner") is None
+    test_id = _sweep(alice, [0.08, 0.1])
+    assert service.fully_measured_optimum(test_id, "someone-else") is None
+    assert service.fully_measured_optimum(test_id, "alice-owner") in (0.08, 0.1)
+    unfinished = alice.post(
+        f"{RESONANCE}/start",
+        json={"test_duration_per_frequency_seconds": 60, "frequencies_to_test": [0.08]},
+    ).json()["test_id"]
+    assert service.fully_measured_optimum(str(unfinished), "alice-owner") is None
+
+
+def test_the_shipped_registry_keeps_biometric_choices_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Until the owner approves RET-BIOMETRIC nobody can grant it: no measured anchor can exist."""
+    shipped = dataclasses.replace(RETENTION_PROFILES["RET-BIOMETRIC"], approved=False)
+    monkeypatch.setitem(RETENTION_PROFILES, "RET-BIOMETRIC", shipped)
+    refused = _as("erin-unapproved").post(
+        "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
+    )
+    assert refused.status_code == 409

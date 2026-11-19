@@ -546,6 +546,39 @@ class BreathPacerCompatibilityService:
             "optimal_frequency": test.optimal_frequency,
         }
 
+    def fully_measured_optimum(self, test_id: str, caller: str) -> float | None:
+        """The optimum of a completed sweep in which every tested rate was measured.
+
+        A sweep that measured only some rates still stores its optimum as before, but
+        it is not a measured resonance sweep for the calibration passport.
+
+        Parameters
+        ----------
+        test_id:
+            Resonance test identifier.
+        caller:
+            Authenticated account; another account's test answers ``None``.
+
+        Returns
+        -------
+        float | None
+            The optimal rate in hertz, or ``None`` when the test is unknown, foreign,
+            incomplete, or left any tested rate without a measured coherence.
+        """
+        test = self._resonance_tests.get(test_id)
+        if (
+            test is None
+            or not self._test_owned_by(test_id, caller)
+            or test.phase != ResonanceTestPhase.COMPLETE
+            or test.optimal_frequency is None
+        ):
+            return None
+        for frequency in test.test_frequencies:
+            scores = test.coherence_by_frequency.get(frequency, [])
+            if not scores or _mean(scores) <= 0.0:
+                return None
+        return test.optimal_frequency
+
     def _resonance_interval_complete(self, elapsed: float, duration_seconds: float) -> bool:
         if duration_seconds <= 0.05:
             return True
