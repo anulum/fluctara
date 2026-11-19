@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Calculators that read HRV, EEG or fNIRS need the biometric choice)
+
+- `POST /api/v1/discovery/polyvagal`, `/api/v1/discovery/readiness` with `pre_hrv_rmssd`, `/api/v1/fnirs/fusion/analyze`
+  and `/validate`, `/api/v1/hrv/scan` and `/adjust`, and `GET /api/v1/apollo/recommend` with `hrv` took readings without
+  checking `PUR-BIOMETRIC`. They keep nothing, but now answer 403 `privacy_choice_required` without the choice; the same
+  requests without readings stay open. The route inventory lists the seven as gated.
+
 ### Added (2026-11-19 — An inventory of the routes that receive biometric values)
 
 - `fluctara.privacy.biometric_routes` lists every operation that receives biometric values as gated, pending (with

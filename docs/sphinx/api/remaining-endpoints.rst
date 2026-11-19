@@ -163,10 +163,12 @@ fNIRS (Functional Near-Infrared Spectroscopy)
      - Get protocol details
    * - POST
      - ``/fusion/analyze``
-     - Multimodal data fusion (``FusionRequest``)
+     - Multimodal data fusion (``FusionRequest``); needs ``PUR-BIOMETRIC``
+       since 2026-11-19
    * - POST
      - ``/fusion/validate``
-     - Validate fusion pipeline (``FusionRequest``)
+     - Validate fusion pipeline (``FusionRequest``); needs
+       ``PUR-BIOMETRIC`` since 2026-11-19
    * - POST
      - ``/mapping/activation``
      - Create activation map (``ActivationMapRequest``)

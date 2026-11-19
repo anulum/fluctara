@@ -474,7 +474,10 @@ calibration noise floor and fixed library versions.
      - ``POST /scan`` answers no devices with the catalogue requirement.
        ``GET /vibes`` lists the fixed vibe entries; ``GET /recommend`` looks
        up a fixed table by state and time of day and says in ``basis`` that
-       ``hrv`` and ``stress`` are not used.
+       ``hrv`` and ``stress`` are not used; a supplied ``hrv`` is still a
+       reading the request carries, so it needs the explicit
+       ``PUR-BIOMETRIC`` choice (403 ``privacy_choice_required`` without it,
+       since 2026-11-19).
      - ``connect`` and ``vibe/start`` (after the vibe name is validated)
        answer 501 (``provider: apollo_neuro``). ``vibe/stop``, ``intensity``
        and ``session/{id}`` answer 404; ``disconnect`` removes nothing.

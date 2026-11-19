@@ -25,6 +25,14 @@ _E = "/api/v1/apollo"
 _REQUIREMENT = DEVICE_CATALOG[DeviceType.APOLLO_NEURO].paths[0].requirement
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the routes; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.apollocompat.require_biometric_choice", lambda user_id: None
+    )
+
+
 @pytest.fixture(scope="module")
 def client() -> TestClient:
     """Return a client authenticated as ``test_user``."""

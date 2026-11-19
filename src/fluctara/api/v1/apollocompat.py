@@ -26,6 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
 from fluctara.devices.provider_integration import catalogue_requirement, device_unavailable
 
@@ -181,7 +182,12 @@ def get_apollo_recommendation(
     stress: float | None = None,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Look up a vibe in the fixed recommendation table and say how it was chosen."""
+    """Look up a vibe in the fixed recommendation table and say how it was chosen.
+
+    A supplied HRV value is biometric and needs the biometric choice.
+    """
+    if hrv is not None:
+        require_biometric_choice(user_id)
     vibe_id = _RECOMMENDATIONS.get((state, time_of_day), "clear_focused")
     vibe = _VIBES[vibe_id]
     return {

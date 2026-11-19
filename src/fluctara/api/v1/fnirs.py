@@ -412,12 +412,16 @@ def get_protocol(protocol_id: str) -> Any:
 
 
 @router.post("/fusion/analyze")
-def fuse_modalities(req: FusionRequest) -> Any:
+def fuse_modalities(req: FusionRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Fuse the caller's fNIRS, EEG and HRV readings; needs the biometric choice."""
+    _require_biometric_choice(user_id)
     return _STATELESS.fuse_modalities(req.fnirs, req.eeg, req.hrv)
 
 
 @router.post("/fusion/validate")
-def validate_fusion(req: FusionRequest) -> Any:
+def validate_fusion(req: FusionRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Say which modalities the caller's readings cover; needs the biometric choice."""
+    _require_biometric_choice(user_id)
     has_fnirs = bool(req.fnirs)
     has_eeg = bool(req.eeg)
     has_hrv = bool(req.hrv)

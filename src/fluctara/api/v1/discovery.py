@@ -38,6 +38,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
@@ -82,7 +83,10 @@ class ReadinessRequest(BaseModel):
 
 
 @router.post("/readiness")
-def compute_readiness(req: ReadinessRequest) -> Any:
+def compute_readiness(req: ReadinessRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Score session readiness; a supplied pre-session RMSSD needs the biometric choice."""
+    if "pre_hrv_rmssd" in req.model_fields_set:
+        require_biometric_choice(user_id)
     from fluctara.intelligence.session_context import (
         SessionContext,
         compute_readiness_score,
@@ -196,7 +200,9 @@ class PolyvagalRequest(BaseModel):
 
 
 @router.post("/polyvagal")
-def classify_polyvagal(req: PolyvagalRequest) -> Any:
+def classify_polyvagal(req: PolyvagalRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Classify the polyvagal state from the caller's HRV; needs the biometric choice."""
+    require_biometric_choice(user_id)
     from fluctara.protocols.polyvagal import PolyvagalClassifier
 
     classifier = PolyvagalClassifier()

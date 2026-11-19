@@ -21,7 +21,10 @@ Session Readiness
 
 .. http:post:: /api/v1/discovery/readiness
 
-   Compute pre-session readiness score (0–100) from contextual factors.
+   Compute pre-session readiness score (0–100) from contextual factors. A
+   request that sets ``pre_hrv_rmssd`` carries a biometric reading and needs
+   the explicit ``PUR-BIOMETRIC`` choice (403 ``privacy_choice_required``
+   without it, since 2026-11-19); the other factors need no choice.
 
    **Request body (JSON):**
 
@@ -155,7 +158,9 @@ Autonomic-State Estimation (HRV)
 .. http:post:: /api/v1/discovery/polyvagal
 
    Estimate autonomic state from HRV (polyvagal-labelled thresholds; the
-   underlying theory is scientifically debated).
+   underlying theory is scientifically debated). The readings are biometric,
+   so the request needs the explicit ``PUR-BIOMETRIC`` choice (403
+   ``privacy_choice_required`` without it, since 2026-11-19); nothing is kept.
 
    **Request:**
 

@@ -27,6 +27,12 @@ from fluctara.server import _AUTH_SECRET, create_app
 from tests.unit._perf_budget import perf_budget
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the routes; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.hrvextras.require_biometric_choice", lambda user_id: None)
+
+
 @pytest.fixture(scope="module")
 def client() -> TestClient:
     """Return a client authenticated as ``hrv_extras_test``."""
@@ -95,6 +101,8 @@ def test_module_import_defers_spaceweather_stack() -> None:
         "import sys, json; "
         "import fluctara.api.v1.hrvextras as mod; "
         "before = 'fluctara.spaceweather.hrv_correlation' in sys.modules; "
+        # The biometric choice has its own tests; this one is about deferred imports.
+        "mod.require_biometric_choice = lambda user_id: None; "
         "mod.scan_hrv(mod.HRVScanRequest(samples=["
         "{'kp_index': 1.0, 'rmssd_ms': 42.0},"
         "{'kp_index': 2.0, 'rmssd_ms': 36.0},"

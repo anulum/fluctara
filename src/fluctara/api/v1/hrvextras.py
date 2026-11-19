@@ -24,6 +24,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 
 if TYPE_CHECKING:
     from fluctara.spaceweather.hrv_correlation import HRVGeomagReport
@@ -87,7 +88,8 @@ def scan_hrv(
     request: HRVScanRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Return the Kp correlations of the supplied readings."""
+    """Return the Kp correlations of the supplied readings; needs the biometric choice."""
+    require_biometric_choice(user_id)
     return {
         "user_id": user_id,
         "sample_count": len(request.samples),
@@ -96,6 +98,10 @@ def scan_hrv(
 
 
 @router.post("/adjust")
-def adjust_hrv(request: HRVAdjustRequest) -> None:
-    """Answer 501: no protocol adjustment is derived from space weather."""
+def adjust_hrv(request: HRVAdjustRequest, user_id: str = Depends(get_current_user_id)) -> None:
+    """Answer 501: no protocol adjustment is derived from space weather.
+
+    The body carries HRV readings, so the biometric choice is checked first.
+    """
+    require_biometric_choice(user_id)
     raise HTTPException(status_code=501, detail=NO_ADJUSTMENT)

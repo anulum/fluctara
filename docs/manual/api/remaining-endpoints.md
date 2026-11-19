@@ -58,8 +58,8 @@ This page covers API endpoints for domains not detailed in their own reference p
 | POST   | `/training/{training_id}/end`      | End training session                                  |
 | GET    | `/protocols`                       | List fNIRS protocols                                  |
 | GET    | `/protocols/{protocol_id}`         | Get protocol details                                  |
-| POST   | `/fusion/analyze`                  | Multimodal data fusion (`FusionRequest`)              |
-| POST   | `/fusion/validate`                 | Validate fusion pipeline (`FusionRequest`)            |
+| POST   | `/fusion/analyze`                  | Multimodal data fusion (`FusionRequest`); needs `PUR-BIOMETRIC` since 2026-11-19 |
+| POST   | `/fusion/validate`                 | Validate fusion pipeline (`FusionRequest`); needs `PUR-BIOMETRIC` since 2026-11-19 |
 | POST   | `/mapping/activation`              | Create activation map (`ActivationMapRequest`)        |
 | POST   | `/mapping/heatmap`                 | Create heatmap visualisation (`HeatmapRequest`)       |
 | GET    | `/regions`                         | List brain regions of interest                        |

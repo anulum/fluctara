@@ -21,6 +21,12 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 
 @pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the routes; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.discovery.require_biometric_choice", lambda user_id: None)
+
+
+@pytest.fixture(autouse=True)
 def _isolated_discovery_db(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
     """Bind the persistent dose/washout stores to a fresh per-test SQLite file.
 

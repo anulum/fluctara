@@ -69,7 +69,7 @@ An alert has a `severity`, an `event_type` (`geomagnetic_storm`, `high_speed_sol
 
 `HRVGeomagCorrelator` pairs each HRV reading with the nearest Kp value within one hour and, with at least three pairs, reports Pearson's r and its two-sided p-value (Student's t on n − 2 degrees of freedom) for RMSSD against Kp, and for SDNN and LF/HF against Kp when every paired reading carries them. A constant series has no defined coefficient and is reported as `null`. No strength label, recommendation or protocol is derived.
 
-`/api/v1/hrv/scan` pairs every supplied reading with the Kp value it carries. Earlier versions also correlated HRV with a Schumann frequency fixed at 7.83 Hz and a "cosmic-ray flux" computed from Kp, filled missing SDNN and LF/HF with invented values, labelled correlations strong or weak without significance, and turned them into protocol advice.
+`/api/v1/hrv/scan` pairs every supplied reading with the Kp value it carries. Earlier versions also correlated HRV with a Schumann frequency fixed at 7.83 Hz and a "cosmic-ray flux" computed from Kp, filled missing SDNN and LF/HF with invented values, labelled correlations strong or weak without significance, and turned them into protocol advice. Both `/api/v1/hrv/scan` and `/api/v1/hrv/adjust` take HRV readings, so they need the explicit `PUR-BIOMETRIC` choice and otherwise answer 403 `privacy_choice_required` (since 2026-11-19); `/adjust` answers 501 after the check.
 
 Associations between geomagnetic activity and HRV have been reported (for example McCraty et al. 2017) but are not established, and a correlation in a few of a person's own readings is not evidence of any effect.
 
