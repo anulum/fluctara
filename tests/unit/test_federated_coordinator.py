@@ -8,12 +8,13 @@
 
 from __future__ import annotations
 
+import random
 import time
 from typing import Any
 
 import pytest
 
-from fluctara.federated.coordinator import FederatedCoordinator
+from fluctara.federated.coordinator import FederatedCoordinator, FLExperiment
 from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
 
@@ -159,12 +160,12 @@ class TestFederatedEdgeCases:
         outsider = eng.register_participant("u9", "Z")
         assert eng.submit_update(rnd.round_id, outsider.participant_id, [1.0]) is None
 
-    def test_submit_update_orphan_participant_skips_counter(self) -> None:
-        # A roster id with no registry entry must still record the update.
+    def test_submit_update_from_an_unregistered_roster_id_is_refused(self) -> None:
+        # A roster id with no registry entry is not an active participant.
+        """An update from an unregistered roster id is refused."""
         eng, _exp, _ps, rnd = self._ready_round()
         rnd.participant_ids.append("orphan")
-        update = eng.submit_update(rnd.round_id, "orphan", [1.0])
-        assert update is not None
+        assert eng.submit_update(rnd.round_id, "orphan", [1.0]) is None
 
     def test_aggregate_round_orphaned_experiment(self) -> None:
         eng, exp, ps, rnd = self._ready_round()
@@ -207,6 +208,7 @@ class TestFederatedEdgeCases:
         eng.join_experiment(exp.experiment_id, p2.participant_id)
         rnd = eng.start_round(exp.experiment_id)
         eng.submit_update(must(rnd).round_id, p1.participant_id, [1.0])
+        eng.submit_update(must(rnd).round_id, p2.participant_id, [1.0])
         eng.aggregate_round(must(rnd).round_id)  # spends the single per-round unit
         assert exp.dp_budget.exhausted
         assert eng.start_round(exp.experiment_id) is None
@@ -240,6 +242,7 @@ class TestFederatedEdgeCases:
         for _ in range(2):
             rnd = eng.start_round(exp.experiment_id)
             eng.submit_update(must(rnd).round_id, p1.participant_id, [0.5])
+            eng.submit_update(must(rnd).round_id, p2.participant_id, [0.5])
             eng.aggregate_round(must(rnd).round_id)
         # Second round had only 0.5 left — it must spend exactly that, not
         # overdraw to the nominal per-round unit.
@@ -292,3 +295,68 @@ class TestFederatedPerformance:
         eng.aggregate_round(must(rnd).round_id)
         elapsed = time.perf_counter() - start
         assert elapsed < perf_budget(6.0), f"federated submit+aggregate too slow: {elapsed:.3f}s"
+
+
+class TestRevocationAndQuorum:
+    """Revoked participants stop counting, and no round releases below its quorum."""
+
+    @staticmethod
+    def _round_of_three() -> tuple[FederatedCoordinator, FLExperiment, list[str], str]:
+        eng = FederatedCoordinator(rng=random.Random(7))
+        exp = eng.create_experiment("e", min_participants=2)
+        ids = [eng.register_participant(f"u{i}", f"P{i}").participant_id for i in range(3)]
+        for pid in ids:
+            eng.join_experiment(exp.experiment_id, pid)
+        rnd = must(eng.start_round(exp.experiment_id))
+        return eng, exp, ids, rnd.round_id
+
+    def test_a_revoked_participant_cannot_submit(self) -> None:
+        """A revoked participant cannot submit."""
+        eng, _exp, ids, rid = self._round_of_three()
+        eng.revoke_participant(ids[0])
+        assert eng.submit_update(rid, ids[0], [1.0]) is None
+
+    def test_one_update_per_participant_per_round(self) -> None:
+        """One update per participant per round."""
+        eng, _exp, ids, rid = self._round_of_three()
+        assert eng.submit_update(rid, ids[0], [1.0]) is not None
+        assert eng.submit_update(rid, ids[0], [1.0]) is None
+
+    def test_a_round_below_quorum_is_not_released(self) -> None:
+        """A round below quorum is not released."""
+        eng, exp, ids, rid = self._round_of_three()
+        eng.submit_update(rid, ids[0], [1.0])
+        assert eng.aggregate_round(rid) is None
+        assert exp.dp_budget.epsilon_spent == 0.0
+
+    def test_updates_of_participants_revoked_after_submitting_are_left_out(self) -> None:
+        """Updates of participants revoked after submitting are left out."""
+        eng, exp, ids, rid = self._round_of_three()
+        for pid in ids[:2]:
+            eng.submit_update(rid, pid, [1.0])
+        eng.revoke_participant(ids[1])
+        assert eng.aggregate_round(rid) is None  # one active update left, quorum is two
+        eng.submit_update(rid, ids[2], [1.0])
+        released = must(eng.aggregate_round(rid))
+        assert released.status == "completed"
+        assert exp.dp_budget.delta_spent == exp.dp_budget.delta
+        assert must(eng.privacy_report(exp.experiment_id))["delta_spent"] == exp.dp_budget.delta
+
+    def test_a_round_needs_enough_active_members_to_start(self) -> None:
+        """A round needs enough active members to start."""
+        eng = FederatedCoordinator()
+        exp = eng.create_experiment("e", min_participants=2)
+        ids = [eng.register_participant(f"u{i}", f"P{i}").participant_id for i in range(2)]
+        for pid in ids:
+            eng.join_experiment(exp.experiment_id, pid)
+        eng.revoke_participant(ids[0])
+        assert eng.start_round(exp.experiment_id) is None
+
+    def test_a_completed_round_is_not_released_twice(self) -> None:
+        """A completed round is not released twice."""
+        eng, exp, ids, rid = self._round_of_three()
+        for pid in ids[:2]:
+            eng.submit_update(rid, pid, [1.0])
+        assert eng.aggregate_round(rid) is not None
+        assert eng.aggregate_round(rid) is None
+        assert exp.dp_budget.epsilon_spent == exp.dp_budget.epsilon_per_round

@@ -39,6 +39,7 @@ from fluctara import dp
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.db.deps import get_db
 from fluctara.federated.aggregation import aggregate_protocol_updates
+from fluctara.federated.refusals import FederatedRefusal, FederatedUpdateShapeError
 
 if TYPE_CHECKING:
     from fluctara.federated.orm_registry import ORMFederatedRegistry
@@ -212,7 +213,11 @@ async def join_experiment(
         raise HTTPException(404, "Experiment not found")
     if store.get_participant(participant_id) is None:
         raise HTTPException(404, "Participant not found")
-    if store.join_experiment(eid, participant_id) is None:
+    try:
+        joined = store.join_experiment(eid, participant_id)
+    except FederatedRefusal as exc:
+        raise HTTPException(409, str(exc)) from None
+    if joined is None:
         raise HTTPException(404, "Experiment not found")
     return {"joined": True, "experiment_id": eid}
 
@@ -220,7 +225,10 @@ async def join_experiment(
 @router.post("/experiments/{eid}/rounds/start", dependencies=[Depends(require_operator)])
 async def start_round(eid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
     """Start an experiment round after deployment operator authorisation."""
-    rnd = store.start_round(eid)
+    try:
+        rnd = store.start_round(eid)
+    except FederatedRefusal as exc:
+        raise HTTPException(409, str(exc)) from None
     if rnd is None:
         raise HTTPException(404, "Experiment not found")
     return rnd
@@ -235,7 +243,13 @@ async def submit_update(
         raise HTTPException(404, "Round not found")
     if store.get_participant(req.participant_id) is None:
         raise HTTPException(404, "Participant not found")
-    if store.submit_update(rid, req.participant_id, req.weights, req.num_samples) is None:
+    try:
+        submitted = store.submit_update(rid, req.participant_id, req.weights, req.num_samples)
+    except FederatedRefusal as exc:
+        raise HTTPException(409, str(exc)) from None
+    except FederatedUpdateShapeError as exc:
+        raise HTTPException(422, str(exc)) from None
+    if submitted is None:
         raise HTTPException(404, "Round not found")
     return {"submitted": True, "round_id": rid}
 
@@ -245,7 +259,10 @@ async def aggregate_round(rid: str, store: ORMFederatedRegistry = Depends(_regis
     """Aggregate the shared round after deployment operator authorisation."""
     if store.get_round(rid) is None:
         raise HTTPException(404, "Round not found")
-    rnd = store.aggregate_round(rid)
+    try:
+        rnd = store.aggregate_round(rid)
+    except FederatedRefusal as exc:
+        raise HTTPException(409, str(exc)) from None
     if rnd is None:
         raise HTTPException(400, "No submissions to aggregate")
     return {"round_id": rid, "global_weights": rnd["global_weights"]}

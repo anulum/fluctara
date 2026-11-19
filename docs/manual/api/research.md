@@ -336,6 +336,8 @@ Participants, experiments and rounds form a shared ORM-backed deployment registr
 
 Stored training rounds use plain FedAvg without differential privacy. Their privacy report says so explicitly. The stateless `/aggregate` and `/stats/private` requests apply their own calibrated DP release and remain available to authenticated callers. This surface does not implement FedProx or a persisted per-experiment DP budget.
 
+Round rules: a revoked participant cannot join, submit or count in an aggregate; a repeated join is listed once; a round starts only with at least `min_participants` active members; each active member submits once, with the round's weight length; a round is aggregated once, from at least `min_participants` active members' updates (updates of members revoked after submitting are left out). Refusals answer 409, a malformed update 422.
+
 The native `/api/v1/hub` partner and webhook reads/writes also require an operator because their shared records include managed API keys and webhook secrets. Authenticated template catalogue reads remain available. Research collaboration membership and recipient-sharing qualification remain separate requirements.
 
 | Method | Path | Request model | Access | Behaviour |
@@ -349,10 +351,10 @@ The native `/api/v1/hub` partner and webhook reads/writes also require an operat
 | POST | /experiments | ExperimentCreate | Operator | Create a shared federation experiment as an authorised operator. |
 | GET | /experiments | --- | Operator | List the shared experiment registry after operator authorisation. |
 | GET | /experiments/{eid} | --- | Operator | Read one shared experiment after operator authorisation. |
-| POST | /experiments/{eid}/join | --- | Operator | Enroll an existing participant by participant_id query parameter; missing records return404. |
-| POST | /experiments/{eid}/rounds/start | --- | Operator | Start a shared experiment round; missing experiment returns404. |
-| POST | /rounds/{rid}/submit | RoundSubmit | Operator | Submit participant_id, weights and num_samples; missing records return404. |
-| POST | /rounds/{rid}/aggregate | --- | Operator | Apply sample-weighted FedAvg without DP; no submissions return400 and a missing round404. |
+| POST | /experiments/{eid}/join | --- | Operator | Enroll an existing participant by participant_id query parameter (once); missing records return404, a revoked participant 409. |
+| POST | /experiments/{eid}/rounds/start | --- | Operator | Start a shared experiment round; missing experiment returns404, fewer active members than min_participants 409. |
+| POST | /rounds/{rid}/submit | RoundSubmit | Operator | Submit participant_id, weights and num_samples once per active member; missing records return404, a non-member, revoked, repeated or late update 409, a different weight length 422. |
+| POST | /rounds/{rid}/aggregate | --- | Operator | Apply sample-weighted FedAvg without DP over active members' updates, once; no submissions return400, a missing round404, below quorum or repeated 409. |
 | GET | /rounds/{rid} | --- | Operator | Read the shared round after deployment operator authorisation. |
 | GET | /experiments/{eid}/history | --- | Operator | Read the shared experiment history after operator authorisation. |
 | GET | /experiments/{eid}/privacy | --- | Operator | Report plain FedAvg rounds: mechanism none, epsilon_spent zero, rounds_apply_dp false. |

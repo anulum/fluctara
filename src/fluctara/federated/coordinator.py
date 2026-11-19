@@ -65,6 +65,8 @@ class DPBudget:
     epsilon_per_round: float = 1.0
     delta: float = 1e-5
     mechanism: str = "gaussian"
+    #: Composed δ of the released Gaussian rounds (basic composition: δ per round).
+    delta_spent: float = 0.0
 
     @property
     def epsilon_remaining(self) -> float:
@@ -139,6 +141,7 @@ class PrivacyReport:
     mechanism: str
     rounds_completed: int
     exhausted: bool
+    delta_spent: float = 0.0
 
 
 class FederatedCoordinator:
@@ -263,7 +266,8 @@ class FederatedCoordinator:
             return None
         if exp.dp_budget.exhausted:
             return None
-        if len(exp.participant_ids) < exp.min_participants:
+        active = [pid for pid in exp.participant_ids if self._is_active(pid)]
+        if len(active) < exp.min_participants:
             return None
         rid = uuid.uuid4().hex[:12]
         rnd = FLRound(
@@ -271,7 +275,7 @@ class FederatedCoordinator:
             experiment_id=experiment_id,
             round_number=exp.rounds_completed + 1,
             status="collecting",
-            participant_ids=list(exp.participant_ids),
+            participant_ids=active,
             started_at=datetime.now(UTC).isoformat(),
         )
         self._rounds[rid] = rnd
@@ -289,7 +293,9 @@ class FederatedCoordinator:
         rnd = self._rounds.get(round_id)
         if not rnd or rnd.status != "collecting":
             return None
-        if participant_id not in rnd.participant_ids:
+        if participant_id not in rnd.participant_ids or not self._is_active(participant_id):
+            return None
+        if any(u.participant_id == participant_id for u in rnd.updates):
             return None
         uid = uuid.uuid4().hex[:12]
         update = ModelUpdate(
@@ -309,29 +315,37 @@ class FederatedCoordinator:
         sample-weighted mean with client-supplied counts has no finite
         sensitivity). The round spends ``min(epsilon_per_round,
         epsilon_remaining)``; an exhausted budget refuses the release.
+
+        Updates of participants revoked since they submitted are left out, and
+        the release is refused while fewer than ``min_participants`` updates
+        remain, so a round never publishes an aggregate of too few people.
         """
         rnd = self._rounds.get(round_id)
-        if not rnd or not rnd.updates:
+        if not rnd or rnd.status != "collecting":
             return None
         exp = self._experiments.get(rnd.experiment_id)
         if not exp:
             return None
         if exp.dp_budget.exhausted:
             return None
+        updates = [u for u in rnd.updates if self._is_active(u.participant_id)]
+        if not updates or len(updates) < exp.min_participants:
+            return None
         eps = min(exp.dp_budget.epsilon_per_round, exp.dp_budget.epsilon_remaining)
 
         rnd.status = "aggregating"
-        mean = self._clipped_uniform_mean(rnd.updates, exp.clip_norm, exp.privacy_mechanism)
+        mean = self._clipped_uniform_mean(updates, exp.clip_norm, exp.privacy_mechanism)
 
         # Replace-one adjacency: swapping one clipped update moves the mean
         # by at most 2C/n in the clipping norm.
-        sensitivity = 2.0 * exp.clip_norm / len(rnd.updates)
+        sensitivity = 2.0 * exp.clip_norm / len(updates)
         if exp.privacy_mechanism == PrivacyMechanism.LAPLACE:
             scale = dp.laplace_scale(eps, sensitivity)
             noised = dp.add_laplace_noise(mean, scale, self._rng)
         else:
             sigma = dp.analytic_gaussian_sigma(eps, exp.dp_budget.delta, sensitivity)
             noised = dp.add_gaussian_noise(mean, sigma, self._rng)
+            exp.dp_budget.delta_spent += exp.dp_budget.delta
 
         exp.dp_budget.epsilon_spent += eps
         rnd.epsilon_spent = eps
@@ -340,6 +354,10 @@ class FederatedCoordinator:
         rnd.completed_at = datetime.now(UTC).isoformat()
         exp.rounds_completed += 1
         return rnd
+
+    def _is_active(self, participant_id: str) -> bool:
+        participant = self._participants.get(participant_id)
+        return participant is not None and participant.status == "active"
 
     @staticmethod
     def _clipped_uniform_mean(
@@ -396,6 +414,7 @@ class FederatedCoordinator:
             mechanism=exp.privacy_mechanism,
             rounds_completed=exp.rounds_completed,
             exhausted=b.exhausted,
+            delta_spent=b.delta_spent,
         )
         return asdict(report)
 

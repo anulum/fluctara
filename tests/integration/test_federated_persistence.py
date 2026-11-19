@@ -103,23 +103,27 @@ class TestRegistryRestartSurvival:
     def test_experiment_round_and_submissions_survive_a_restart(self) -> None:
         alice = _as("alice-fl")
         eid = alice.post(f"{_V1}/experiments", json={"name": "Trial"}).json()["experiment_id"]
-        pid = alice.post(f"{_V1}/participants", json={"display_name": "A"}).json()["participant_id"]
-        alice.post(f"{_V1}/experiments/{eid}/join?participant_id={pid}")
+        pids = [
+            alice.post(f"{_V1}/participants", json={"display_name": name}).json()["participant_id"]
+            for name in ("A", "B")
+        ]
+        for pid in pids:
+            alice.post(f"{_V1}/experiments/{eid}/join?participant_id={pid}")
         rid = alice.post(f"{_V1}/experiments/{eid}/rounds/start").json()["round_id"]
         alice.post(
             f"{_V1}/rounds/{rid}/submit",
-            json={"participant_id": pid, "weights": [1.0, 3.0], "num_samples": 1},
+            json={"participant_id": pids[0], "weights": [1.0, 3.0], "num_samples": 1},
         )
         alice.post(
             f"{_V1}/rounds/{rid}/submit",
-            json={"participant_id": pid, "weights": [3.0, 5.0], "num_samples": 3},
+            json={"participant_id": pids[1], "weights": [3.0, 5.0], "num_samples": 3},
         )
 
         with _TestSession() as fresh_db:
             revived = ORMFederatedRegistry(db=fresh_db)
             experiment = revived.get_experiment(eid)
             assert experiment is not None
-            assert experiment["participants"] == [pid]
+            assert experiment["participants"] == pids
             assert experiment["rounds"] == [rid]
             # Aggregation AFTER the restart runs over the persisted
             # submissions: (1·1 + 3·3)/4 = 2.5 and (3·1 + 5·3)/4 = 4.5.
@@ -141,7 +145,12 @@ class TestRegistryRestartSurvival:
     def test_registry_store_shape(self) -> None:
         alice = _as("alice-fl")
         pid = alice.post(f"{_V1}/participants", json={"display_name": "A"}).json()["participant_id"]
+        pid_b = alice.post(f"{_V1}/participants", json={"display_name": "B"}).json()[
+            "participant_id"
+        ]
         eid = alice.post(f"{_V1}/experiments", json={"name": "T"}).json()["experiment_id"]
+        for member in (pid, pid_b):
+            alice.post(f"{_V1}/experiments/{eid}/join?participant_id={member}")
         rid = alice.post(f"{_V1}/experiments/{eid}/rounds/start").json()["round_id"]
 
         with _TestSession() as db:
@@ -153,6 +162,7 @@ class TestRegistryRestartSurvival:
         # participant row; the shared experiment/round rows carry no owner.
         assert rows == {
             ("participant", pid): "alice-fl",
+            ("participant", pid_b): "alice-fl",
             ("experiment", eid): None,
             ("round", rid): None,
         }
@@ -169,6 +179,12 @@ class TestRegistryRestartSurvival:
         with session_factory() as db:
             registry = ORMFederatedRegistry(db=db)
             eid = registry.create_experiment("Trial", 2)["experiment_id"]
+            members = [
+                registry.create_participant("alice-fl", f"Node {i}", 1)["participant_id"]
+                for i in range(8)
+            ]
+            for member in members:
+                registry.join_experiment(eid, member)
             rnd = registry.start_round(eid)
             assert rnd is not None
             rid = rnd["round_id"]
@@ -176,7 +192,7 @@ class TestRegistryRestartSurvival:
         def _submit(i: int) -> None:
             with session_factory() as db:
                 assert (
-                    ORMFederatedRegistry(db=db).submit_update(rid, f"p{i}", [float(i)], 1)
+                    ORMFederatedRegistry(db=db).submit_update(rid, members[i], [float(i)], 1)
                     is not None
                 )
 

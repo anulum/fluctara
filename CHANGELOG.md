@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Federated rounds honour revocation, membership and quorum)
+
+- The operator federation registry let a revoked participant join and submit, counted repeated joins and repeated
+  updates, accepted updates from participants who never joined, started rounds without members and aggregated a
+  single update, and re-aggregated finished rounds. Rounds now start only with `min_participants` active members,
+  take one update per active member with the round's weight length, and are aggregated once from at least
+  `min_participants` active members' updates (updates of members revoked after submitting are left out); refusals
+  answer 409, a malformed update 422. The in-memory `FederatedCoordinator` applies the same rules to its DP rounds
+  and reports the composed δ (`delta_spent`).
+
 ### Fixed (2026-11-19 — Advanced AI recommendations report only the account's own ratings)
 
 - `/api/v1/advancedai/recommend` returned its time-of-day ranking score as `predicted_effectiveness` (up to 1.25 on a

@@ -228,14 +228,36 @@ class TestExperimentLifecycle:
 
 
 class TestRoundsAndFedAvg:
+    def _members(self, client: TestClient, eid: str, *samples: int) -> list[str]:
+        """Register one participant per sample count and join each to ``eid``."""
+        pids: list[str] = []
+        for index, count in enumerate(samples):
+            pid = _participant(client, f"Node {index}", count)
+            joined = client.post(
+                f"/api/v1/federated/experiments/{eid}/join", params={"participant_id": pid}
+            )
+            assert joined.status_code == 200, joined.text
+            pids.append(pid)
+        return pids
+
     def _round(self, client: TestClient, eid: str) -> str:
         r = client.post(f"/api/v1/federated/experiments/{eid}/rounds/start")
         assert r.status_code == 200, r.text
         return str(r.json()["round_id"])
 
+    def _submit(
+        self, client: TestClient, rid: str, pid: str, weights: list[float], samples: int = 0
+    ) -> int:
+        response = client.post(
+            f"/api/v1/federated/rounds/{rid}/submit",
+            json={"participant_id": pid, "weights": weights, "num_samples": samples},
+        )
+        return int(response.status_code)
+
     def test_start_round_registers_on_experiment(self, app: FastAPI) -> None:
         alice = _as(app, "alice-fed")
         eid = _experiment(alice)
+        self._members(alice, eid, 0, 0)
         rid = self._round(alice, eid)
         body = alice.get(f"/api/v1/federated/rounds/{rid}").json()
         assert body == {
@@ -251,8 +273,8 @@ class TestRoundsAndFedAvg:
     def test_submit_records_update(self, app: FastAPI) -> None:
         alice = _as(app, "alice-fed")
         eid = _experiment(alice)
+        pid, _other = self._members(alice, eid, 5, 0)
         rid = self._round(alice, eid)
-        pid = _participant(alice, samples=5)
         r = alice.post(
             f"/api/v1/federated/rounds/{rid}/submit",
             json={"participant_id": pid, "weights": [0.1, 0.2], "num_samples": 5},
@@ -269,8 +291,8 @@ class TestRoundsAndFedAvg:
         # lands — the route folds the race into the same 404.
         alice = _as(app, "alice-fed")
         eid = _experiment(alice)
+        pid, _other = self._members(alice, eid, 0, 0)
         rid = self._round(alice, eid)
-        pid = _participant(alice)
         monkeypatch.setattr(ORMFederatedRegistry, "submit_update", lambda self, *a: None)
         r = alice.post(
             f"/api/v1/federated/rounds/{rid}/submit",
@@ -289,6 +311,7 @@ class TestRoundsAndFedAvg:
             == 404
         )
         eid = _experiment(alice)
+        self._members(alice, eid, 0, 0)
         rid = self._round(alice, eid)
         assert (
             alice.post(
@@ -301,17 +324,10 @@ class TestRoundsAndFedAvg:
     def test_fedavg_is_sample_weighted(self, app: FastAPI) -> None:
         alice = _as(app, "alice-fed")
         eid = _experiment(alice)
+        pa, pb = self._members(alice, eid, 5, 15)
         rid = self._round(alice, eid)
-        pa = _participant(alice, "A", 5)
-        pb = _participant(alice, "B", 15)
-        alice.post(
-            f"/api/v1/federated/rounds/{rid}/submit",
-            json={"participant_id": pa, "weights": [0.1, 0.2], "num_samples": 5},
-        )
-        alice.post(
-            f"/api/v1/federated/rounds/{rid}/submit",
-            json={"participant_id": pb, "weights": [0.3, 0.4], "num_samples": 15},
-        )
+        assert self._submit(alice, rid, pa, [0.1, 0.2], 5) == 200
+        assert self._submit(alice, rid, pb, [0.3, 0.4], 15) == 200
         r = alice.post(f"/api/v1/federated/rounds/{rid}/aggregate")
         assert r.status_code == 200
         # global = Σ(n_k · w_k) / Σ(n_k) = ([0.5+4.5]/20, [1.0+6.0]/20)
@@ -323,43 +339,33 @@ class TestRoundsAndFedAvg:
     def test_fedavg_zero_samples_falls_back_to_unweighted_mean(self, app: FastAPI) -> None:
         alice = _as(app, "alice-fed")
         eid = _experiment(alice)
+        pa, pb = self._members(alice, eid, 0, 0)
         rid = self._round(alice, eid)
-        pa = _participant(alice, "A")
-        pb = _participant(alice, "B")
-        alice.post(
-            f"/api/v1/federated/rounds/{rid}/submit",
-            json={"participant_id": pa, "weights": [1.0], "num_samples": 0},
-        )
-        alice.post(
-            f"/api/v1/federated/rounds/{rid}/submit",
-            json={"participant_id": pb, "weights": [3.0], "num_samples": 0},
-        )
+        assert self._submit(alice, rid, pa, [1.0]) == 200
+        assert self._submit(alice, rid, pb, [3.0]) == 200
         r = alice.post(f"/api/v1/federated/rounds/{rid}/aggregate")
         assert r.status_code == 200
         assert r.json()["global_weights"] == pytest.approx([2.0])
 
-    def test_fedavg_ragged_submission_contributes_only_its_dims(self, app: FastAPI) -> None:
+    def test_a_ragged_update_is_refused(self, app: FastAPI) -> None:
+        """A ragged update is refused."""
         alice = _as(app, "alice-fed")
         eid = _experiment(alice)
+        pa, pb = self._members(alice, eid, 0, 0)
         rid = self._round(alice, eid)
-        pa = _participant(alice, "A")
-        pb = _participant(alice, "B")
-        alice.post(
-            f"/api/v1/federated/rounds/{rid}/submit",
-            json={"participant_id": pa, "weights": [1.0, 1.0], "num_samples": 0},
-        )
-        alice.post(
+        assert self._submit(alice, rid, pa, [1.0, 1.0]) == 200
+        refused = alice.post(
             f"/api/v1/federated/rounds/{rid}/submit",
             json={"participant_id": pb, "weights": [3.0], "num_samples": 0},
         )
-        r = alice.post(f"/api/v1/federated/rounds/{rid}/aggregate")
-        assert r.status_code == 200
-        # dim taken from the first submission; the shorter one adds nothing to dim 2.
-        assert r.json()["global_weights"] == pytest.approx([2.0, 0.5])
+        assert refused.status_code == 422
+        assert refused.json() == {"detail": "round updates have 2 weights"}
+        assert self._submit(alice, rid, pb, []) == 422
 
     def test_aggregate_without_submissions_is_400(self, app: FastAPI) -> None:
         alice = _as(app, "alice-fed")
         eid = _experiment(alice)
+        self._members(alice, eid, 0, 0)
         rid = self._round(alice, eid)
         assert alice.post(f"/api/v1/federated/rounds/{rid}/aggregate").status_code == 400
 
@@ -371,10 +377,87 @@ class TestRoundsAndFedAvg:
     def test_history_returns_round_records(self, app: FastAPI) -> None:
         alice = _as(app, "alice-fed")
         eid = _experiment(alice)
+        self._members(alice, eid, 0, 0)
         rid = self._round(alice, eid)
         hist = alice.get(f"/api/v1/federated/experiments/{eid}/history").json()
         assert hist["experiment_id"] == eid
         assert [r["round_id"] for r in hist["rounds"]] == [rid]
+
+
+class TestMembershipRevocationAndQuorum:
+    """Revocation ends a participant's part in rounds; no round runs below its quorum."""
+
+    _rounds = TestRoundsAndFedAvg()
+
+    def test_a_round_needs_min_participants_active_members(self, app: FastAPI) -> None:
+        """A round needs min participants active members."""
+        alice = _as(app, "alice-fed")
+        eid = _experiment(alice)
+        refused = alice.post(f"/api/v1/federated/experiments/{eid}/rounds/start")
+        assert refused.status_code == 409
+        assert refused.json() == {"detail": "experiment has 0 active members; a round needs 2"}
+        pa, _pb = self._rounds._members(alice, eid, 0, 0)
+        assert alice.post(f"/api/v1/federated/participants/{pa}/revoke").status_code == 200
+        assert alice.post(f"/api/v1/federated/experiments/{eid}/rounds/start").status_code == 409
+
+    def test_a_repeated_join_is_listed_once_and_a_revoked_participant_cannot_join(
+        self, app: FastAPI
+    ) -> None:
+        """A repeated join is listed once and a revoked participant cannot join."""
+        alice = _as(app, "alice-fed")
+        eid = _experiment(alice)
+        (pa,) = self._rounds._members(alice, eid, 0)
+        again = alice.post(
+            f"/api/v1/federated/experiments/{eid}/join", params={"participant_id": pa}
+        )
+        assert again.status_code == 200
+        assert alice.get(f"/api/v1/federated/experiments/{eid}").json()["participants"] == [pa]
+        pb = _participant(alice, "B")
+        alice.post(f"/api/v1/federated/participants/{pb}/revoke")
+        refused = alice.post(
+            f"/api/v1/federated/experiments/{eid}/join", params={"participant_id": pb}
+        )
+        assert refused.status_code == 409
+        assert refused.json() == {"detail": "participant is revoked"}
+
+    def test_only_active_members_submit_once_each(self, app: FastAPI) -> None:
+        """Only active members submit once each."""
+        alice = _as(app, "alice-fed")
+        eid = _experiment(alice)
+        pa, pb = self._rounds._members(alice, eid, 0, 0)
+        rid = self._rounds._round(alice, eid)
+        outsider = _participant(alice, "Outsider")
+        assert self._rounds._submit(alice, rid, outsider, [1.0]) == 409
+        assert self._rounds._submit(alice, rid, pa, [1.0]) == 200
+        assert self._rounds._submit(alice, rid, pa, [1.0]) == 409
+        alice.post(f"/api/v1/federated/participants/{pb}/revoke")
+        assert self._rounds._submit(alice, rid, pb, [1.0]) == 409
+
+    def test_revoked_updates_leave_the_aggregate_and_quorum_holds(self, app: FastAPI) -> None:
+        """Revoked updates leave the aggregate and quorum holds."""
+        alice = _as(app, "alice-fed")
+        eid = _experiment(alice)
+        pa, pb, pc = self._rounds._members(alice, eid, 0, 0, 0)
+        rid = self._rounds._round(alice, eid)
+        assert self._rounds._submit(alice, rid, pa, [1.0]) == 200
+        assert self._rounds._submit(alice, rid, pb, [100.0]) == 200
+        alice.post(f"/api/v1/federated/participants/{pb}/revoke")
+        below = alice.post(f"/api/v1/federated/rounds/{rid}/aggregate")
+        assert below.status_code == 409
+        assert below.json() == {
+            "detail": "round has 1 updates from active members; aggregation needs 2"
+        }
+        assert self._rounds._submit(alice, rid, pc, [3.0]) == 200
+        released = alice.post(f"/api/v1/federated/rounds/{rid}/aggregate")
+        assert released.status_code == 200
+        assert released.json()["global_weights"] == pytest.approx([2.0])  # pb's 100 left out
+        assert alice.post(f"/api/v1/federated/rounds/{rid}/aggregate").status_code == 409
+        assert self._rounds._submit(alice, rid, pc, [3.0]) == 409
+
+
+def test_the_registry_answers_none_for_a_submit_to_a_missing_round() -> None:
+    """The registry answers None for a submit to a missing round."""
+    assert ORMFederatedRegistry().submit_update("nope", "pid", [1.0], 1) is None
 
 
 class TestDpAggregate:

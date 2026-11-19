@@ -21,6 +21,13 @@ Mutations that used to be bare dict writes run through the mixin's atomic
 concurrent joins or update submissions can no longer lose one of the writes.
 Round aggregation (sample-weighted FedAvg) computes inside the round's own
 mutation, so it always aggregates the submissions that are actually stored.
+
+Membership rules: a revoked participant cannot join, submit, or count in an
+aggregate; a joined participant is listed once; a round starts only with at
+least ``min_participants`` active members, takes one update per member with one
+weight length, and is aggregated once, from at least ``min_participants``
+active members' updates. Refusals raise :class:`FederatedRefusal` (state) or
+:class:`FederatedUpdateShapeError` (a malformed update).
 """
 
 from __future__ import annotations
@@ -32,6 +39,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from fluctara.db.persistent import PersistentEngineMixin
+from fluctara.federated.refusals import FederatedRefusal, FederatedUpdateShapeError
 
 
 def _now_iso() -> str:
@@ -140,11 +148,25 @@ class ORMFederatedRegistry(PersistentEngineMixin):
         that two concurrent joins both land.
         """
 
+        participant = self._load("participant", participant_id)
+        if participant is not None and participant["revoked"]:
+            raise FederatedRefusal("participant is revoked")
+
         def _append(data: dict[str, Any]) -> dict[str, Any]:
-            data["participants"].append(participant_id)
+            if participant_id not in data["participants"]:
+                data["participants"].append(participant_id)
             return data
 
         return self._mutate("experiment", eid, _append)
+
+    def _active_members(self, experiment: dict[str, Any]) -> list[str]:
+        """Joined participants that exist and are not revoked, each once, in join order."""
+        members: list[str] = []
+        for pid in experiment["participants"]:
+            participant = self._load("participant", pid)
+            if pid not in members and participant is not None and not participant["revoked"]:
+                members.append(pid)
+        return members
 
     # --- Rounds ---
 
@@ -155,8 +177,15 @@ class ORMFederatedRegistry(PersistentEngineMixin):
         through the atomic mutation. Experiments have no delete surface, so
         the gate cannot go stale between the two writes.
         """
-        if self._load("experiment", eid) is None:
+        experiment = self._load("experiment", eid)
+        if experiment is None:
             return None
+        active = len(self._active_members(experiment))
+        if active < experiment["min_participants"]:
+            raise FederatedRefusal(
+                f"experiment has {active} active members; a round needs "
+                f"{experiment['min_participants']}"
+            )
         rid = uuid.uuid4().hex[:12]
         rnd: dict[str, Any] = {
             "round_id": rid,
@@ -189,8 +218,26 @@ class ORMFederatedRegistry(PersistentEngineMixin):
         dict entry could lose one under a race).
         """
 
+        current = self._load("round", rid)
+        if current is None:
+            return None
+        experiment = self._load("experiment", current["experiment_id"])
+        if experiment is None or participant_id not in self._active_members(experiment):
+            raise FederatedRefusal("participant is not an active member of this experiment")
+        if not weights:
+            raise FederatedUpdateShapeError("an update needs at least one weight")
+
         def _append(data: dict[str, Any]) -> dict[str, Any]:
-            data["submissions"].append(
+            if data["aggregated"]:
+                raise FederatedRefusal("round is already aggregated")
+            submissions = data["submissions"]
+            if any(sub["participant_id"] == participant_id for sub in submissions):
+                raise FederatedRefusal("participant already submitted to this round")
+            if submissions and len(submissions[0]["weights"]) != len(weights):
+                raise FederatedUpdateShapeError(
+                    f"round updates have {len(submissions[0]['weights'])} weights"
+                )
+            submissions.append(
                 {
                     "participant_id": participant_id,
                     "weights": weights,
@@ -217,10 +264,28 @@ class ORMFederatedRegistry(PersistentEngineMixin):
         to an unweighted mean.
         """
 
+        current = self._load("round", rid)
+        experiment = (
+            self._load("experiment", current["experiment_id"]) if current is not None else None
+        )
+        active = set(self._active_members(experiment)) if experiment is not None else set()
+        quorum = int(experiment["min_participants"]) if experiment is not None else 1
+
         def _aggregate(data: dict[str, Any]) -> dict[str, Any] | None:
-            subs = data["submissions"]
-            if not subs:
+            if data["aggregated"]:
+                raise FederatedRefusal("round is already aggregated")
+            if not data["submissions"]:
                 return None
+            subs: list[dict[str, Any]] = []
+            for sub in data["submissions"]:  # first update per active member counts
+                if sub["participant_id"] in active and all(
+                    kept["participant_id"] != sub["participant_id"] for kept in subs
+                ):
+                    subs.append(sub)
+            if len(subs) < quorum:
+                raise FederatedRefusal(
+                    f"round has {len(subs)} updates from active members; aggregation needs {quorum}"
+                )
             sample_weights = [s["num_samples"] for s in subs]
             total_samples = sum(sample_weights)
             if total_samples <= 0:
