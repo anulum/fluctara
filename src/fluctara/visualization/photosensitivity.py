@@ -112,12 +112,25 @@ MAXIMUM_GENERAL_FLASH_HZ = 3.0
 PHOTOPAROXYSMAL_BAND_HZ = (15.0, 25.0)
 
 #: Lower bound in hertz for investigational gamma flicker on calibrated harmonic
-#: displays; direct repetitive flashes in ``(3.0, 30.0) Hz`` fall in the clinical
-#: photoparoxysmal provocation range and are refused even when harmonically divisible.
+#: displays. Direct repetitive flashes in ``(3.0, 30.0) Hz`` fall in the primary
+#: photoparoxysmal provocation band reported by the Epilepsy Foundation Working
+#: Group consensus (Fisher et al., *Epilepsia* 46(9):1426-1441, 2005) and are
+#: refused even when harmonically divisible. Because clinical photosensitivity
+#: extends up to 60-65 Hz in a subset of individuals (Harding & Jeavons, 1994;
+#: ITU-R BT.1702-3, 2023), clearing ``>= 30.0 Hz`` is not a safety guarantee:
+#: gamma protocols remain investigational and require user screening, reduced-
+#: motion opt-out, and instrument-qualified harmonic refresh gating.
 MINIMUM_QUALIFIED_GAMMA_HZ = 30.0
 
 #: Relative tolerance when checking integer display-refresh divisibility.
 HARMONIC_REFRESH_TOLERANCE = 0.02
+
+#: Sliding window length in nanoseconds (1 s) for ITU-R BT.1702-3 flash counting.
+FLASH_WINDOW_NS = 1_000_000_000
+
+#: Maximum opposing luminance transitions permitted in any 1 s window without
+#: triggering flash rules (3 flashes = 6 opposing luminance changes).
+MAXIMUM_FLASH_TRANSITIONS_PER_WINDOW = 6
 
 
 class MotionKind(StrEnum):
@@ -495,33 +508,167 @@ def assess_refresh_harmonicity(
     )
 
 
-def detect_repetitive_flash_hz(segments: Sequence[tuple[int, float]]) -> float | None:
-    """Detect repetitive alternating luminance flashes above 3 Hz from ``(duration_ns, target)``.
+@dataclass(frozen=True)
+class FlashTimelineScreening:
+    """Sliding 1-second opposing-luminance-change screening for a segment timeline.
+
+    Attributes
+    ----------
+    exceeds_general_flash_limit
+        Whether any 1-second window holds more than three flashes (seven or more
+        opposing luminance changes, per ITU-R BT.1702-3 Guideline 1).
+    periodic
+        Whether ``exceeds_general_flash_limit`` is ``True`` and every 1-second
+        window exceeding three flashes belongs to a single strictly periodic
+        pulse train within ``HARMONIC_REFRESH_TOLERANCE``.
+    cycle_hz
+        Cycle rate in hertz measured across whole opposing-change pairs in the
+        densest 1-second window when ``exceeds_general_flash_limit`` is ``True``
+        on finite inputs, else ``0.0``.
+    peak_window_flashes
+        Maximum opposing-change pair count observed in any 1-second window.
+    """
+
+    exceeds_general_flash_limit: bool
+    periodic: bool
+    cycle_hz: float
+    peak_window_flashes: float
+
+    @property
+    def flash_hz(self) -> float | None:
+        """Detected flash frequency above 3 Hz, or ``None`` when sub-threshold or invalid."""
+        return self.cycle_hz if self.cycle_hz > 0.0 else None
+
+
+def _is_periodic_window(win: Sequence[int]) -> bool:
+    """Return whether opposing transition timestamps form one periodic pulse train."""
+    even_half = win[1] - win[0]
+    odd_half = win[2] - win[1]
+    for idx in range(len(win) - 1):
+        half = win[idx + 1] - win[idx]
+        ref = even_half if idx % 2 == 0 else odd_half
+        if abs(half - ref) / ref > HARMONIC_REFRESH_TOLERANCE:
+            return False
+    return True
+
+
+def screen_flash_timeline(segments: Sequence[tuple[int, float]]) -> FlashTimelineScreening:
+    """Screen ordered ``(duration_ns, luminance)`` segments over all 1-second windows.
+
+    A flash is a pair of opposing luminance changes (ITU-R BT.1702-3 Annex 1).
+    Adjacent equal-luminance segments are coalesced and monotonic multi-step
+    ramps in the same direction collapse to their reversal boundaries, so
+    staircase waveforms, slow lead-in pairs, and bimodal cycle periods cannot
+    mask repetitive flashes inside any 1-second window.
 
     Parameters
     ----------
     segments
-        Ordered ``(duration_ns, target_value)`` pairs from one compiled visual channel.
+        Ordered ``(duration_ns, target_luminance)`` pairs for one visual channel.
+
+    Returns
+    -------
+    FlashTimelineScreening
+        Sliding 1-second flash-density and periodicity verdict.
+    """
+    plateaus: list[tuple[int, float]] = []
+    for duration_ns, value in segments:
+        if not np.isfinite(duration_ns) or not np.isfinite(value):
+            return FlashTimelineScreening(
+                exceeds_general_flash_limit=True,
+                periodic=False,
+                cycle_hz=0.0,
+                peak_window_flashes=float("inf"),
+            )
+        if duration_ns <= 0:
+            continue
+        if plateaus and plateaus[-1][1] == value:
+            prev_dur, prev_val = plateaus[-1]
+            plateaus[-1] = (prev_dur + int(duration_ns), prev_val)
+        else:
+            plateaus.append((int(duration_ns), float(value)))
+
+    transitions_ns: list[int] = []
+    elapsed_ns = 0
+    direction = 0
+    for idx in range(len(plateaus) - 1):
+        elapsed_ns += plateaus[idx][0]
+        step_dir = 1 if plateaus[idx + 1][1] > plateaus[idx][1] else -1
+        if step_dir != direction:
+            transitions_ns.append(elapsed_ns)
+            direction = step_dir
+
+    if not transitions_ns:
+        return FlashTimelineScreening(
+            exceeds_general_flash_limit=False,
+            periodic=False,
+            cycle_hz=0.0,
+            peak_window_flashes=0.0,
+        )
+
+    total = len(transitions_ns)
+    right = 0
+    peak_flashes = 0.0
+    exceeds = False
+    all_windows_periodic = True
+    reference_periodic_hz: float | None = None
+    best_count = 0
+    best_hz = 0.0
+
+    for left in range(total):
+        limit_ns = transitions_ns[left] + FLASH_WINDOW_NS
+        while right < total and transitions_ns[right] < limit_ns:
+            right += 1
+        count = right - left
+        flashes = count / 2.0
+        if flashes > peak_flashes:
+            peak_flashes = flashes
+        if count > MAXIMUM_FLASH_TRANSITIONS_PER_WINDOW:
+            exceeds = True
+            win = transitions_ns[left:right]
+            full_cycles = (count - 1) // 2
+            span_ns = win[2 * full_cycles] - win[0]
+            win_hz = (full_cycles * 1_000_000_000.0) / float(span_ns)
+            if not _is_periodic_window(win):
+                all_windows_periodic = False
+            elif reference_periodic_hz is None:
+                reference_periodic_hz = win_hz
+            elif (
+                abs(win_hz - reference_periodic_hz) / reference_periodic_hz
+                > HARMONIC_REFRESH_TOLERANCE
+            ):
+                all_windows_periodic = False
+            if count > best_count or (count == best_count and win_hz > best_hz):
+                best_count = count
+                best_hz = win_hz
+
+    if not exceeds:
+        return FlashTimelineScreening(
+            exceeds_general_flash_limit=False,
+            periodic=False,
+            cycle_hz=0.0,
+            peak_window_flashes=peak_flashes,
+        )
+    return FlashTimelineScreening(
+        exceeds_general_flash_limit=True,
+        periodic=all_windows_periodic,
+        cycle_hz=best_hz,
+        peak_window_flashes=peak_flashes,
+    )
+
+
+def detect_repetitive_flash_hz(segments: Sequence[tuple[int, float]]) -> float | None:
+    """Return the cycle flash rate above 3 Hz in ``segments``, or ``None`` if <= 3 flashes/s.
+
+    Parameters
+    ----------
+    segments
+        Ordered ``(duration_ns, target_luminance)`` pairs from one compiled visual channel.
 
     Returns
     -------
     float | None
-        Detected flash rate in hertz when ``>= 4`` alternating segments repeat above
-        ``MAXIMUM_GENERAL_FLASH_HZ`` within ``HARMONIC_REFRESH_TOLERANCE``, else ``None``.
+        Whole-cycle flash rate in hertz from the densest 1-second window when any
+        1-second window exceeds three flashes, else ``None``.
     """
-    if len(segments) < 4:
-        return None
-    pair_count = len(segments) // 2
-    first_pair_ns = segments[0][0] + segments[1][0]
-    if first_pair_ns <= 0 or segments[0][1] == segments[1][1]:
-        return None
-    for idx in range(pair_count):
-        dur_a, val_a = segments[2 * idx]
-        dur_b, val_b = segments[2 * idx + 1]
-        if val_a == val_b:
-            return None
-        period_ns = dur_a + dur_b
-        if abs(period_ns - first_pair_ns) / first_pair_ns > HARMONIC_REFRESH_TOLERANCE:
-            return None
-    flash_hz = 1_000_000_000.0 / first_pair_ns
-    return flash_hz if flash_hz > MAXIMUM_GENERAL_FLASH_HZ else None
+    return screen_flash_timeline(segments).flash_hz

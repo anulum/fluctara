@@ -101,9 +101,10 @@ def test_compile_route_refuses_photoparoxysmal_visual_flash_band(examples: dict[
             "quantity_id": "luminance",
             "target": {"value": 45.0 if idx % 2 == 0 else 0.2, "unit_ucum": "cd/m2"},
         }
-        for idx in range(4)
+        for idx in range(20)
     ]
-    pkg_v0["ir_template"]["timing"]["duration_ns"] = 100_000_000
+    pkg_v0["ir_template"]["timing"]["duration_ns"] = 500_000_000
+    pkg_v0["compiler"]["max_segments"] = 32
     pkg_v0["allowed_adaptations"] = []
     migrated = client.post(f"{API}/migrate/v0-to-v1", json=pkg_v0)
     assert migrated.status_code == 200

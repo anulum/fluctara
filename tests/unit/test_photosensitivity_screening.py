@@ -242,6 +242,7 @@ def test_temporal_flash_subharmonic_and_refresh_harmonicity() -> None:
         assess_refresh_harmonicity,
         detect_repetitive_flash_hz,
         safe_subharmonic_hz,
+        screen_flash_timeline,
     )
 
     assert MAXIMUM_GENERAL_FLASH_HZ == 3.0
@@ -266,6 +267,7 @@ def test_temporal_flash_subharmonic_and_refresh_harmonicity() -> None:
     assert s_provocative.effective_visual_hz == 2.5
     assert "photoparoxysmal provocation band" in s_provocative.concerns[0]
 
+    # Sub-threshold (<= 3 flashes in any 1 s window) returns None.
     assert detect_repetitive_flash_hz([(25_000_000, 45.0), (25_000_000, 0.2)]) is None
     assert detect_repetitive_flash_hz([(0, 45.0), (0, 0.2), (0, 45.0), (0, 0.2)]) is None
     assert detect_repetitive_flash_hz([(10_000_000, 45.0)] * 4) is None
@@ -281,10 +283,70 @@ def test_temporal_flash_subharmonic_and_refresh_harmonicity() -> None:
         )
         is None
     )
-    assert detect_repetitive_flash_hz([(250_000_000, 45.0), (250_000_000, 0.2)] * 2) is None
-    assert detect_repetitive_flash_hz([(25_000_000, 45.0), (25_000_000, 0.2)] * 2) == pytest.approx(
-        20.0
+    assert detect_repetitive_flash_hz([(250_000_000, 45.0), (250_000_000, 0.2)] * 4) is None
+    assert detect_repetitive_flash_hz([(166_666_667, 45.0), (166_666_667, 0.2)] * 5) is None
+
+    # Shared cross-language adversarial & periodic fixture set:
+    # 1. Standard 20 Hz square wave (40 segments = 1 s).
+    std_20 = screen_flash_timeline([(25_000_000, 45.0), (25_000_000, 0.2)] * 20)
+    assert std_20.exceeds_general_flash_limit is True
+    assert std_20.periodic is True
+    assert std_20.flash_hz == pytest.approx(20.0)
+
+    # 2. Alternating 45/55 ms periods (~20 Hz, non-periodic).
+    bimodal_20 = screen_flash_timeline(
+        [(22_000_000, 45.0), (23_000_000, 0.2), (27_000_000, 45.0), (28_000_000, 0.2)] * 10
     )
+    assert bimodal_20.exceeds_general_flash_limit is True
+    assert bimodal_20.periodic is False
+    assert bimodal_20.flash_hz == pytest.approx(20.0)
+
+    # 3. One slow lead-in pair (500 ms, 10.0), (500 ms, 10.5), then 20 Hz train.
+    slow_lead_20 = screen_flash_timeline(
+        [(500_000_000, 10.0), (500_000_000, 10.5)] + [(25_000_000, 45.0), (25_000_000, 0.2)] * 20
+    )
+    assert slow_lead_20.exceeds_general_flash_limit is True
+    assert slow_lead_20.periodic is False
+    assert slow_lead_20.flash_hz == pytest.approx(20.0)
+
+    # 4. Three-level staircase 45.0 / 20.0 / 0.2 at 16.7 ms each (~20 Hz dark-bright cycle).
+    staircase_20 = screen_flash_timeline(
+        [(16_700_000, 45.0), (16_700_000, 20.0), (16_700_000, 0.2)] * 20
+    )
+    assert staircase_20.exceeds_general_flash_limit is True
+    assert staircase_20.flash_hz == pytest.approx(1_000_000_000.0 / 50_100_000.0)
+
+    # 5. Periodic 40 Hz 1/3-duty train starting after a 2 s steady dark segment.
+    steady_lead_40 = screen_flash_timeline(
+        [(2_000_000_000, 0.2)] + [(8_333_333, 45.0), (16_666_667, 0.2)] * 40
+    )
+    assert steady_lead_40.exceeds_general_flash_limit is True
+    assert steady_lead_40.periodic is True
+    assert steady_lead_40.flash_hz == pytest.approx(40.0)
+
+    # 6. Bimodal 22.5/27.5 ms periods averaging 40 Hz (aliases to 20 Hz subharmonic).
+    bimodal_40 = screen_flash_timeline(
+        [(11_000_000, 45.0), (11_500_000, 0.2), (13_500_000, 45.0), (14_000_000, 0.2)] * 20
+    )
+    assert bimodal_40.exceeds_general_flash_limit is True
+    assert bimodal_40.periodic is False
+    assert bimodal_40.flash_hz == pytest.approx(40.0)
+
+    # 7. Two separated bursts at different rates (40 Hz then 2 s steady then 50 Hz -> non-periodic).
+    multi_rate = screen_flash_timeline(
+        [(12_500_000, 45.0), (12_500_000, 0.2)] * 10
+        + [(2_000_000_000, 0.2)]
+        + [(10_000_000, 45.0), (10_000_000, 0.2)] * 10
+    )
+    assert multi_rate.exceeds_general_flash_limit is True
+    assert multi_rate.periodic is False
+    assert multi_rate.flash_hz == pytest.approx(50.0)
+
+    # 8. Non-finite luminance fails closed.
+    nan_screen = screen_flash_timeline([(25_000_000, float("nan")), (25_000_000, 0.2)])
+    assert nan_screen.exceeds_general_flash_limit is True
+    assert nan_screen.periodic is False
+    assert nan_screen.flash_hz is None
 
     s_120 = assess_refresh_harmonicity(40.0, 120.0)
     assert s_120.passes is True

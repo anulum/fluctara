@@ -173,41 +173,143 @@ def test_unqualified_and_expired_claims_fail_closed(examples: dict[str, Any]) ->
         compile_protocol_package(_request(examples, compile_at="2028-01-01T00:00:00Z"))
 
 
-def test_refuses_visual_ir_repeating_inside_photoparoxysmal_band(examples: dict[str, Any]) -> None:
-    """Live visual IR channels repeating in (3, 30) Hz are refused at compile time."""
+def _compile_visual_segments(
+    examples: dict[str, Any],
+    segments: list[tuple[int, float, str, str]],
+    *,
+    limits: list[dict[str, Any]] | None = None,
+) -> ProtocolCompilationResult:
     pkg_v0 = deepcopy(examples["legacy_v0"])
     cap = deepcopy(examples["capability"])
-    pkg_v0["ir_template"]["channels"][0]["modality_id"] = "visual_display"
-    pkg_v0["ir_template"]["channels"][0]["limits"][0]["quantity_id"] = "luminance"
-    pkg_v0["ir_template"]["channels"][0]["limits"][0]["unit_ucum"] = "cd/m2"
-    pkg_v0["ir_template"]["channels"][0]["limits"][0]["maximum"] = 100.0
-    pkg_v0["ir_template"]["channels"][0]["segments"] = [
+    channel = pkg_v0["ir_template"]["channels"][0]
+    channel["modality_id"] = "visual_display"
+    channel["limits"] = limits or [
         {
-            "segment_id": f"seg-{idx}",
-            "offset_ns": idx * 25_000_000,
-            "duration_ns": 25_000_000,
+            **channel["limits"][0],
             "quantity_id": "luminance",
-            "target": {"value": 45.0 if idx % 2 == 0 else 0.2, "unit_ucum": "cd/m2"},
+            "unit_ucum": "cd/m2",
+            "minimum": 0.0,
+            "maximum": 100.0,
         }
-        for idx in range(4)
     ]
-    pkg_v0["ir_template"]["timing"]["duration_ns"] = 100_000_000
+    built: list[dict[str, Any]] = []
+    offset_ns = 0
+    for idx, (dur_ns, val, qty, unit) in enumerate(segments):
+        built.append(
+            {
+                "segment_id": f"seg-{idx}",
+                "offset_ns": offset_ns,
+                "duration_ns": dur_ns,
+                "quantity_id": qty,
+                "target": {"value": val, "unit_ucum": unit},
+            }
+        )
+        offset_ns += dur_ns
+    channel["segments"] = built
+    pkg_v0["ir_template"]["timing"]["duration_ns"] = offset_ns
+    pkg_v0["compiler"]["max_segments"] = max(16, len(built))
     pkg_v0["allowed_adaptations"] = []
     cap["channels"][0]["modality_id"] = "visual_display"
-    pkg_20 = migrate_protocol_package_v0(LegacyProtocolPackageV0.model_validate(pkg_v0))
+    pkg = migrate_protocol_package_v0(LegacyProtocolPackageV0.model_validate(pkg_v0))
+    return compile_protocol_package(_request(examples, package=pkg, capability=cap, proposals=[]))
 
-    req_20hz = _request(examples, package=pkg_20, capability=cap, proposals=[])
+
+def test_refuses_visual_ir_repeating_inside_photoparoxysmal_band(examples: dict[str, Any]) -> None:
+    """Live visual IR channels are screened over all 1 s windows and luminance units."""
+    # 1. Standard 20 Hz square wave (20 flashes in 1 s) -> refused.
     with pytest.raises(ProtocolCompilationError, match="photoparoxysmal provocation band"):
-        compile_protocol_package(req_20hz)
+        _compile_visual_segments(
+            examples,
+            [(25_000_000, 45.0 if i % 2 == 0 else 0.2, "luminance", "cd/m2") for i in range(40)],
+        )
 
-    # 40 Hz (12.5 ms ON / 12.5 ms OFF >= 30 Hz) clears the compile-time provocation gate.
-    pkg_40_v0 = deepcopy(pkg_v0)
-    for idx, seg in enumerate(pkg_40_v0["ir_template"]["channels"][0]["segments"]):
-        seg["offset_ns"] = idx * 12_500_000
-        seg["duration_ns"] = 12_500_000
-    pkg_40_v0["ir_template"]["timing"]["duration_ns"] = 50_000_000
-    pkg_40 = migrate_protocol_package_v0(LegacyProtocolPackageV0.model_validate(pkg_40_v0))
-    compiled_40 = compile_protocol_package(
-        _request(examples, package=pkg_40, capability=cap, proposals=[])
-    )
-    assert len(compiled_40.ir.channels[0].segments) == 4
+    # 2. Alternating 45/55 ms periods (~20 Hz, non-periodic) -> refused.
+    bimodal_20 = [
+        (22_000_000, 45.0, "luminance", "cd/m2"),
+        (23_000_000, 0.2, "luminance", "cd/m2"),
+        (27_000_000, 45.0, "luminance", "cd/m2"),
+        (28_000_000, 0.2, "luminance", "cd/m2"),
+    ] * 10
+    with pytest.raises(ProtocolCompilationError, match="strictly periodic pulse train"):
+        _compile_visual_segments(examples, bimodal_20)
+
+    # 3. Slow lead-in pair (500 ms, 10.0), (500 ms, 10.5), then 20 Hz train -> refused.
+    slow_lead_20 = [
+        (500_000_000, 10.0, "luminance", "cd/m2"),
+        (500_000_000, 10.5, "luminance", "cd/m2"),
+    ] + [(25_000_000, 45.0 if i % 2 == 0 else 0.2, "luminance", "cd/m2") for i in range(40)]
+    with pytest.raises(ProtocolCompilationError, match="strictly periodic pulse train"):
+        _compile_visual_segments(examples, slow_lead_20)
+
+    # 4. Three-level staircase 45.0 / 20.0 / 0.2 at 16.7 ms each (~20 Hz) -> refused.
+    staircase_20 = [
+        (16_700_000, 45.0, "luminance", "cd/m2"),
+        (16_700_000, 20.0, "luminance", "cd/m2"),
+        (16_700_000, 0.2, "luminance", "cd/m2"),
+    ] * 20
+    with pytest.raises(ProtocolCompilationError, match="photoparoxysmal provocation band"):
+        _compile_visual_segments(examples, staircase_20)
+
+    # 5. Periodic 40 Hz train starting after a 2 s steady dark segment -> admitted.
+    steady_lead_40 = [(2_000_000_000, 0.2, "luminance", "cd/m2")] + [
+        (
+            8_333_333 if i % 2 == 0 else 16_666_667,
+            45.0 if i % 2 == 0 else 0.2,
+            "luminance",
+            "cd/m2",
+        )
+        for i in range(80)
+    ]
+    compiled_40 = _compile_visual_segments(examples, steady_lead_40)
+    assert len(compiled_40.ir.channels[0].segments) == 81
+
+    # 6. Unsupported visual quantity (contrast / modulation_depth) fails closed.
+    with pytest.raises(ProtocolCompilationError, match="unsupported quantity"):
+        _compile_visual_segments(
+            examples,
+            [(1_000_000_000, 0.5, "contrast", "1")],
+            limits=[
+                {
+                    "limit_id": "visual-contrast",
+                    "quantity_id": "contrast",
+                    "unit_ucum": "1",
+                    "minimum": 0.0,
+                    "maximum": 1.0,
+                    "certainty": "qualified_device_profile",
+                    "policy_ref_id": "safety-v1",
+                    "source_refs": ["SRC-AUDIO-PRESSURE"],
+                }
+            ],
+        )
+
+    # 7. Mixing cd/m2 and relative_luminance across segments on one channel fails closed.
+    with pytest.raises(ProtocolCompilationError, match="mixes incompatible luminance units"):
+        _compile_visual_segments(
+            examples,
+            [
+                (500_000_000, 20.0, "luminance", "cd/m2"),
+                (500_000_000, 0.5, "relative_luminance", "1"),
+            ],
+            limits=[
+                {
+                    "limit_id": "visual-luminance",
+                    "quantity_id": "luminance",
+                    "unit_ucum": "cd/m2",
+                    "minimum": 0.0,
+                    "maximum": 100.0,
+                    "certainty": "qualified_device_profile",
+                    "policy_ref_id": "safety-v1",
+                    "source_refs": ["SRC-AUDIO-PRESSURE"],
+                },
+                {
+                    "limit_id": "visual-rel",
+                    "quantity_id": "relative_luminance",
+                    "unit_ucum": "1",
+                    "minimum": 0.0,
+                    "maximum": 1.0,
+                    "certainty": "qualified_device_profile",
+                    "policy_ref_id": "safety-v1",
+                    "source_refs": ["SRC-AUDIO-PRESSURE"],
+                },
+            ],
+        )

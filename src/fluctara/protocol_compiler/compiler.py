@@ -31,10 +31,16 @@ from fluctara.contracts.protocol_package import (
 from fluctara.contracts.qualification import QualificationStatus
 from fluctara.visualization.photosensitivity import (
     MINIMUM_QUALIFIED_GAMMA_HZ,
-    detect_repetitive_flash_hz,
+    screen_flash_timeline,
 )
 
 _VISUAL_MODALITIES = frozenset({"visual_display", "optical_emitter"})
+_SUPPORTED_VISUAL_LUMINANCE_UNITS = frozenset(
+    {
+        ("luminance", "cd/m2"),
+        ("relative_luminance", "1"),
+    }
+)
 
 
 class ProtocolCompilationError(ValueError):
@@ -212,13 +218,37 @@ def _validate_visual_flash_safety(ir: InterventionIR) -> None:
             or channel.modality_id not in _VISUAL_MODALITIES
         ):
             continue
-        flash_hz = detect_repetitive_flash_hz(
+        declared_units = {
+            (segment.quantity_id, segment.target.unit_ucum) for segment in channel.segments
+        }
+        unsupported = declared_units - _SUPPORTED_VISUAL_LUMINANCE_UNITS
+        if unsupported:
+            qty, unit = sorted(unsupported)[0]
+            raise ProtocolCompilationError(
+                f"compiled visual channel {channel.channel_id} uses unsupported quantity "
+                f"{qty!r} ({unit!r}); live visual flash screening requires luminance (cd/m2) "
+                "or relative_luminance (1)"
+            )
+        if len(declared_units) > 1:
+            raise ProtocolCompilationError(
+                f"compiled visual channel {channel.channel_id} mixes incompatible luminance "
+                "units across segments"
+            )
+        timeline = screen_flash_timeline(
             [(segment.duration_ns, float(segment.target.value)) for segment in channel.segments]
         )
-        if flash_hz is not None and flash_hz < MINIMUM_QUALIFIED_GAMMA_HZ:
+        if not timeline.exceeds_general_flash_limit:
+            continue
+        if not timeline.periodic:
             raise ProtocolCompilationError(
-                f"compiled visual channel {channel.channel_id} repeats at {flash_hz:.1f} Hz "
-                "inside the (3, 30) Hz photoparoxysmal provocation band"
+                f"compiled visual channel {channel.channel_id} exceeds 3 flashes/s without "
+                "a single strictly periodic pulse train"
+            )
+        if timeline.cycle_hz < MINIMUM_QUALIFIED_GAMMA_HZ:
+            raise ProtocolCompilationError(
+                f"compiled visual channel {channel.channel_id} repeats at "
+                f"{timeline.cycle_hz:.1f} Hz inside the (3, 30) Hz photoparoxysmal "
+                "provocation band"
             )
 
 
