@@ -7,7 +7,8 @@
 // Fluctara — SSGF Micro-Cycle Engine
 
 //! Seeded phase evolution in uncalibrated model time.
-//! The actual noise increment scales as dt_micro^(3/2); observables are simulation proxies.
+//! Euler–Maruyama stepping: the noise increment scales as sqrt(dt_micro); observables are
+//! simulation proxies.
 
 use fluctara_physics::SimpleRng;
 
@@ -26,6 +27,7 @@ pub struct MicroCycleEngine {
     pgbo_weight: f64,
     // Scratch arrays
     dtheta: Vec<f64>,
+    noise: Vec<f64>,
     rng: SimpleRng,
 }
 
@@ -59,6 +61,7 @@ impl MicroCycleEngine {
             field_pressure,
             pgbo_weight,
             dtheta: vec![0.0; n],
+            noise: vec![0.0; n],
             rng: SimpleRng::new(seed),
         }
     }
@@ -70,10 +73,11 @@ impl MicroCycleEngine {
     /// and nonnegative finite dt. Baseline, sigma_g*W and pgbo_weight*H couple
     /// through phase differences, with field_pressure*cos(theta) and noise.
     ///
-    /// The normal term enters the derivative as noise_amp*sqrt(dt_micro), then
-    /// the whole derivative is multiplied by dt_micro. Thus the actual random
-    /// phase increment scales as dt_micro^(3/2), not the usual sqrt(dt) SDE
-    /// increment. RNG advances even with zero noise; output wraps to `[0,2*pi)`.
+    /// Euler–Maruyama: the deterministic derivative is multiplied by dt_micro and
+    /// the noise increment noise_amp*sqrt(dt_micro)*N(0,1) is added separately, so
+    /// the phase diffuses with variance noise_amp²·dt per step. (Earlier versions
+    /// put the noise inside the derivative, an increment of order dt_micro^(3/2).)
+    /// RNG advances even with zero noise; output wraps to `[0,2*pi)`.
     #[allow(clippy::needless_range_loop)]
     pub fn step(&mut self, theta: &mut [f64], w: &[f64], h_munu: Option<&[f64]>) {
         let n = self.n;
@@ -129,12 +133,12 @@ impl MicroCycleEngine {
                 + coupling_k
                 + self.sigma_g * coupling_w
                 + self.pgbo_weight * coupling_h
-                + self.field_pressure * ci
-                + self.noise_amp * sqrt_dt * self.rng.next_normal();
+                + self.field_pressure * ci;
+            self.noise[i] = self.noise_amp * sqrt_dt * self.rng.next_normal();
         }
 
         for i in 0..n {
-            theta[i] += self.dtheta[i] * self.dt_micro;
+            theta[i] += self.dtheta[i] * self.dt_micro + self.noise[i];
             theta[i] = theta[i].rem_euclid(tau);
         }
     }
@@ -203,6 +207,41 @@ mod tests {
         let omega = vec![1.0; n];
         let k = vec![0.5; n * n]; // uniform coupling
         MicroCycleEngine::new(n, &omega, &k, 0.001, 0.1, 0.0, 0.0, 0.0, 42)
+    }
+
+    /// Wrapped one-step phase increment in (-π, π].
+    fn increment(before: f64, after: f64) -> f64 {
+        let tau = std::f64::consts::TAU;
+        let d = (after - before).rem_euclid(tau);
+        if d > std::f64::consts::PI { d - tau } else { d }
+    }
+
+    fn noise_variance(dt: f64) -> f64 {
+        // No drift: omega, coupling and field pressure are zero; noise_amp is 1.
+        let mut engine =
+            MicroCycleEngine::new(16, &[0.0; 16], &[0.0; 256], dt, 0.0, 1.0, 0.0, 0.0, 7);
+        let mut theta = [1.0; 16];
+        let w = [0.0; 256];
+        let mut increments = Vec::new();
+        for _ in 0..2_000 {
+            let before = theta;
+            engine.step(&mut theta, &w, None);
+            increments.extend(before.iter().zip(&theta).map(|(&b, &a)| increment(b, a)));
+        }
+        increments.iter().map(|d| d * d).sum::<f64>() / increments.len() as f64
+    }
+
+    #[test]
+    fn test_noise_increment_variance_is_proportional_to_dt() {
+        // Euler–Maruyama with unit amplitude: Var(dθ) = dt. The noise used to sit
+        // inside the derivative, giving dt³ (1e-6 instead of 0.01 at dt = 0.01).
+        for dt in [0.01, 0.001] {
+            let variance = noise_variance(dt);
+            assert!(
+                (variance / dt - 1.0).abs() < 0.05,
+                "dt={dt}: variance {variance}"
+            );
+        }
     }
 
     #[test]

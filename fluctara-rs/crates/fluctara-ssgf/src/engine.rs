@@ -9,6 +9,8 @@
 //! Outer-cycle orchestration and proposed audio intent.
 //! Logs, latent state and decoded matrices have distinct update stages; no physical output occurs.
 
+use std::collections::VecDeque;
+
 use serde::{Deserialize, Serialize};
 
 use fluctara_consciousness::{PGBOConfig, PGBOEngine};
@@ -168,6 +170,8 @@ pub struct SSGFEngine {
     micro: MicroCycleEngine,
     spectral: SpectralBridge,
     l16: L16Controller,
+    /// (cos, sin) of the monitored pair's phase difference over the last plv_window outer steps.
+    plv_pairs: VecDeque<(f64, f64)>,
     pgbo: Option<PGBOEngine>,
     tcbo_p_h1: f64,
     step_count: usize,
@@ -242,6 +246,7 @@ impl SSGFEngine {
             micro,
             spectral,
             l16,
+            plv_pairs: VecDeque::new(),
             pgbo,
             tcbo_p_h1: 0.0,
             step_count: 0,
@@ -260,6 +265,33 @@ impl SSGFEngine {
         );
 
         engine
+    }
+
+    /// Phase-locking value of oscillators `i` and `j` over the last `plv_window`
+    /// outer steps: |mean exp(i(θi − θj))|, appending this step's difference.
+    ///
+    /// A pair locked at any constant offset reads 1; independent phases read about
+    /// 1/sqrt(window). The instantaneous |cos(θi − θj)| it replaces averages
+    /// 2/π ≈ 0.64 for random phases, above the default 0.6 gate threshold, and
+    /// reads 0.54 for a pair locked one radian apart. A missing index returns 0
+    /// without recording a sample.
+    fn windowed_plv(&mut self, i: usize, j: usize) -> f64 {
+        let theta = &self.ns.theta;
+        if i >= theta.len() || j >= theta.len() {
+            return 0.0;
+        }
+        let difference = theta[i] - theta[j];
+        self.plv_pairs
+            .push_back((difference.cos(), difference.sin()));
+        while self.plv_pairs.len() > self.cfg.plv_window.max(1) {
+            self.plv_pairs.pop_front();
+        }
+        let count = self.plv_pairs.len() as f64;
+        let (cos_sum, sin_sum) = self
+            .plv_pairs
+            .iter()
+            .fold((0.0, 0.0), |(c, s), &(dc, ds)| (c + dc, s + ds));
+        ((cos_sum / count).hypot(sin_sum / count)).clamp(0.0, 1.0)
     }
 
     /// Construct the default 16-node engine; require 16 omega entries and 256 row-major k entries.
@@ -492,7 +524,7 @@ impl SSGFEngine {
         // 9. L16 closure
         let plv_i = 6.min(n.saturating_sub(2));
         let plv_j = 8.min(n.saturating_sub(1));
-        let plv = self.micro.compute_plv(&self.ns.theta, plv_i, plv_j);
+        let plv = self.windowed_plv(plv_i, plv_j);
 
         let l16_costs = L16CostInputs {
             c7_symbolic: log.costs.c7_symbolic,
@@ -740,6 +772,48 @@ mod tests {
         assert!(logs.iter().all(|l| l.w_valid));
         // All steps should have ordered eigenvalues
         assert!(logs.iter().all(|l| l.eigval_ordered));
+    }
+
+    fn engine_for_plv() -> SSGFEngine {
+        let cfg = SSGFConfig {
+            tcbo_enabled: false,
+            pgbo_enabled: false,
+            noise_amp: 0.0,
+            ..SSGFConfig::default()
+        };
+        SSGFEngine::new(&[1.0; 16], &[0.0; 256], cfg)
+    }
+
+    #[test]
+    fn test_windowed_plv_reads_locking_not_instantaneous_alignment() {
+        // Locked one radian apart: the old |cos Δθ| proxy read 0.54, below the gate.
+        let mut locked = engine_for_plv();
+        let mut plv = 0.0;
+        for step in 0..10 {
+            locked.ns.theta[6] = 0.3 * step as f64 + 1.0;
+            locked.ns.theta[8] = 0.3 * step as f64;
+            plv = locked.windowed_plv(6, 8);
+        }
+        assert!((plv - 1.0).abs() < 1e-12, "{plv}");
+
+        // Pseudo-random phase differences: |cos Δθ| averaged about 0.64, above 0.6.
+        let mut drifting = engine_for_plv();
+        let mut state: u64 = 0x2545_F491_4F6C_DD1D;
+        let mut proxy = 0.0;
+        for _ in 0..10 {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            drifting.ns.theta[6] = std::f64::consts::TAU * (state as f64 / u64::MAX as f64);
+            drifting.ns.theta[8] = 0.0;
+            plv = drifting.windowed_plv(6, 8);
+            proxy += drifting.ns.theta[6].cos().abs() / 10.0;
+        }
+        assert!(plv < 0.6, "plv {plv}");
+        assert!(proxy > plv, "proxy {proxy} vs plv {plv}");
+
+        assert_eq!(drifting.windowed_plv(6, 99), 0.0);
+        assert_eq!(drifting.plv_pairs.len(), 10);
     }
 
     #[test]

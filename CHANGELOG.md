@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — SSGF micro-cycle noise diffuses as √dt and the L16 gate reads a windowed PLV)
+
+- `MicroCycleEngine::step` added the noise term `noise_amp·√dt·N` to the phase derivative and then multiplied the
+  whole derivative by `dt`, so each random increment scaled as `dt^(3/2)`: at `dt = 0.01` the phase variance per step
+  was 1.0·10⁻⁶ instead of 0.01. The noise increment is now added after the drift step (Euler–Maruyama), as the UPDE
+  and compiled Kuramoto steppers already did.
+- `SSGFEngine` fed the L16 PLV gate the instantaneous `|cos(θ6 − θ8)|`, whose mean for independent phases is
+  2/π ≈ 0.64, above the default 0.6 threshold, while a pair locked one radian apart read 0.54. It now passes the
+  phase-locking value over the last `plv_window` outer steps, `|mean exp(i(θ6 − θ8))|`.
+
 ### Fixed (2026-11-19 — L16 cost-weight controllers respond to their costs)
 
 - The L16 controller's λ7, λ8 and λ10 PI loops target zero cost but used the direct-acting error
