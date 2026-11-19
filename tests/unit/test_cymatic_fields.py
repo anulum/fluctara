@@ -51,6 +51,7 @@ from fluctara.cymatics.fields import (
     faraday_pair,
     membrane_pair,
     mixing_angle,
+    sacred_mandala_pair,
     spiral_pair,
     visual_repetition_hz,
 )
@@ -437,3 +438,20 @@ def test_the_vignette_constants_are_held_in_the_player_too() -> None:
     assert f"var SPIRAL_CORE = {SPIRAL_CORE:g};" in PREVIEW_JS
     assert PREVIEW_JS.count("ringMask(SPIRAL_CORE)") == 2, "both spirals lose their centre"
     assert "ringMask(0)" in PREVIEW_JS, "the tunnel is vignetted but keeps its centre"
+
+
+@pytest.mark.parametrize("layer", range(1, 17))
+def test_sacred_mandala_layers_clear_screening_across_every_viewing_distance(layer: int) -> None:
+    """Every SCPN sacred-mandala quadrature pair clears all four viewing geometries."""
+    pair = sacred_mandala_pair(resolution=128, layer=layer, aspect=WIDE)
+    assert pair.support is not None
+    for label, degrees in VIEWING_GEOMETRIES.items():
+        screening = screen_cycle(pair, degrees_across=degrees)
+        assert screening.passes, f"layer {layer} at {label}: {screening.concerns}"
+
+
+@pytest.mark.parametrize("bad_layer", [0, 17, -1, True, False])
+def test_sacred_mandala_refuses_invalid_scpn_layers(bad_layer: int) -> None:
+    """Out-of-range or boolean SCPN layers raise FieldError."""
+    with pytest.raises(FieldError, match="sacred_mandala_pair"):
+        sacred_mandala_pair(resolution=32, layer=bad_layer)

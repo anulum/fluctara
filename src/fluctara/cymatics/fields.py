@@ -349,6 +349,62 @@ def concentric_pair(resolution: int = 256, n: int = 5, aspect: float = 1.0) -> F
     return membrane_pair(resolution, m=0, n=n, aspect=aspect)
 
 
+#: Screen-cleared dihedral rosette modes ``(angular_symmetry, radial_lobes)``
+#: used across the 16 SCPN layers so every sacred-geometry quadrature pair
+#: clears :func:`fluctara.visualization.photosensitivity.screen_cycle` across
+#: phone, laptop, and room viewing geometries.
+SACRED_MANDALA_MODES: tuple[tuple[int, float], ...] = (
+    (4, 1.0),
+    (4, 0.0),
+    (4, 3.0),
+    (4, 1.5),
+    (4, 2.0),
+    (4, 2.5),
+    (2, 2.5),
+    (2, 1.0),
+)
+
+
+def sacred_mandala_pair(
+    resolution: int = 256,
+    layer: int = 1,
+    aspect: float = 1.0,
+) -> FieldPair:
+    """Build a dihedral sacred-geometry quadrature pair for an SCPN layer.
+
+    Confines the rosette to the core-punctured inscribed annulus
+    ``[SPIRAL_CORE, VIGNETTE_RADIUS]`` so radial spokes never converge to an
+    infinite spatial frequency at the origin and lit-area swing stays within
+    :data:`fluctara.visualization.photosensitivity.MAXIMUM_AREA_SWING`.
+
+    Parameters
+    ----------
+    resolution
+        Vertical grid sample count (at least 2).
+    layer
+        Integer SCPN layer in ``1..16`` (booleans refused).
+    aspect
+        Frame width-to-height ratio (positive).
+
+    Returns
+    -------
+    FieldPair
+        Jointly normalised ``Style.NODAL`` quadrature pair with annulus support.
+    """
+    if isinstance(layer, bool) or not isinstance(layer, int) or layer < 1 or layer > 16:
+        raise FieldError("sacred_mandala_pair requires an integer SCPN layer in 1..16")
+
+    symmetry, radial_k = SACRED_MANDALA_MODES[(layer - 1) % len(SACRED_MANDALA_MODES)]
+    gx, gy = _grid(resolution, aspect, circular=True)
+    r, th = _polar(gx, gy)
+    mask = _vignette(r, SPIRAL_CORE)
+    annulus_t = np.clip((r - SPIRAL_CORE) / (VIGNETTE_RADIUS - SPIRAL_CORE), 0.0, 1.0)
+    envelope = np.sin(np.pi * annulus_t) * (1.0 + 0.35 * np.cos(radial_k * np.pi * r))
+    a = np.where(mask, envelope * np.cos(symmetry * th), 0.0)
+    b = np.where(mask, envelope * np.sin(symmetry * th), 0.0)
+    return _normalised(a, b, Style.NODAL, mask)
+
+
 #: Every figure this module builds, by the name the vocabulary gives it.
 FIELD_BUILDERS: dict[str, Callable[..., FieldPair]] = {
     "chladni": chladni_pair,

@@ -122,6 +122,47 @@ class TestSyncConfig:
         assert cfg["recommended_fps"] == 30.0
         assert cfg["photosensitivity_gated"] is False
 
+    def test_cortical_phase_offset_and_isoluminant_mode(self) -> None:
+        """Cortical phase offset shifts photonic timing and isoluminant mode suppresses flash."""
+        gen = AudioVisualGenerator()
+        base = gen.generate_frames(
+            40.0, 0.05, fps=120.0, qualified_refresh_hz=120.0, cortical_phase_offset_deg=0.0
+        )
+        shifted = gen.generate_frames(
+            40.0, 0.05, fps=120.0, qualified_refresh_hz=120.0, cortical_phase_offset_deg=-120.0
+        )
+        assert [f.is_flash for f in base[:3]] == [True, False, False]
+        assert [f.is_flash for f in shifted[:3]] == [False, True, False]
+
+        iso_frames = gen.generate_frames(
+            40.0,
+            0.05,
+            fps=120.0,
+            band="gamma",
+            qualified_refresh_hz=120.0,
+            cortical_phase_offset_deg=60.0,
+            isoluminant=True,
+        )
+        assert all(f.visual_brightness == 0.18 for f in iso_frames)
+        assert all(f.is_flash is False for f in iso_frames)
+        assert all(f.visual_color_hex != "#e74c3c" for f in iso_frames)
+
+        iso_cfg = gen.sync_config(
+            40.0,
+            "gamma",
+            qualified_refresh_hz=120.0,
+            cortical_phase_offset_deg=45.0,
+            isoluminant=True,
+        )
+        assert iso_cfg["cortical_phase_offset_deg"] == 45.0
+        assert iso_cfg["isoluminant"] is True
+        assert iso_cfg["primary_color"] != "#e74c3c"
+
+        with pytest.raises(ValueError, match="cortical_phase_offset_deg"):
+            gen.generate_frames(10.0, 0.1, cortical_phase_offset_deg=240.0)
+        with pytest.raises(ValueError, match="cortical_phase_offset_deg"):
+            gen.sync_config(10.0, cortical_phase_offset_deg=float("nan"))
+
 
 class TestPerformance:
     """Verify bounded wall-clock generation latency for 60-second audiovisual streams."""
