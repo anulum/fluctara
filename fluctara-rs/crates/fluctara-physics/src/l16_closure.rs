@@ -33,8 +33,14 @@ pub struct PIState {
     pub output_min: f64,
     /// Upper returned PI output clamp, initially 10.0.
     pub output_max: f64,
-    /// Most recently computed setpoint-minus-measured error.
+    /// Most recently computed error: setpoint minus measured, or measured minus
+    /// setpoint for a reverse-acting controller.
     pub last_error: f64,
+    /// Reverse acting: the output rises while the measured value exceeds the
+    /// setpoint, as a cost weight should rise with its cost. Absent in older
+    /// serialised states, where it reads as false.
+    #[serde(default)]
+    pub reverse_acting: bool,
 }
 
 impl PIState {
@@ -51,6 +57,24 @@ impl PIState {
             output_min: 0.01,
             output_max: 10.0,
             last_error: 0.0,
+            reverse_acting: false,
+        }
+    }
+
+    /// A reverse-acting controller: its error is measured minus setpoint, so a
+    /// measured value above the setpoint raises the output.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use fluctara_physics::{PIState, l16_closure::pi_step};
+    /// let mut weight = PIState::reverse(0.0, 0.3, 0.03);
+    /// assert!(pi_step(&mut weight, 2.0, 0.1) > 0.6);
+    /// ```
+    pub fn reverse(setpoint: f64, kp: f64, ki: f64) -> Self {
+        Self {
+            reverse_acting: true,
+            ..Self::new(setpoint, kp, ki)
         }
     }
 }
@@ -61,7 +85,8 @@ impl Default for PIState {
     }
 }
 
-/// Accumulate (setpoint-measured)*dt, clamp integral, then clamp PI output.
+/// Accumulate error*dt, clamp integral, then clamp PI output. The error is
+/// setpoint-measured, or measured-setpoint when the controller is reverse acting.
 /// dt is simulation seconds. Inputs must be finite and bounds non-NaN and
 /// ordered; reversed/NaN clamp bounds panic. Zero error still returns the
 /// positive output floor. State integral and last_error are updated.
@@ -75,7 +100,11 @@ impl Default for PIState {
 /// assert_eq!(pi.integral, 0.0);
 /// ```
 pub fn pi_step(pi: &mut PIState, measured: f64, dt: f64) -> f64 {
-    let error = pi.setpoint - measured;
+    let error = if pi.reverse_acting {
+        measured - pi.setpoint
+    } else {
+        pi.setpoint - measured
+    };
     pi.integral += error * dt;
     pi.integral = pi.integral.clamp(pi.integral_min, pi.integral_max);
     let output = pi.kp * error + pi.ki * pi.integral;
@@ -186,8 +215,11 @@ pub struct L16Controller {
 impl L16Controller {
     /// Configure matrix row capacity, PLV threshold/windows and refusal factors.
     /// Inputs are unchecked. Use finite scalars, PLV window >=1 and H_rec window
-    /// in 2..100 for a nonvacuous reachable step-based check. Lambda PIs target
-    /// zero with gains (0.3,0.03); nu_star targets 0.5 with gains (0.5,0.05).
+    /// in 2..100 for a nonvacuous reachable step-based check. Lambda PIs are
+    /// reverse acting toward zero cost with gains (0.3,0.03), so a weight grows
+    /// while its cost persists (direct-acting, a nonnegative cost pinned them at
+    /// the 0.01 floor); nu_star targets 0.5 with gains (0.5,0.05). The returned
+    /// weights are suggestions: `SSGFEngine` does not apply them to its cost weights.
     /// Public history starts empty.
     pub fn new(
         n: usize,
@@ -206,9 +238,9 @@ impl L16Controller {
             refusal_lr_factor,
             refusal_d_factor,
             refusal_tau_factor,
-            pi_lambda7: PIState::new(0.0, 0.3, 0.03),
-            pi_lambda8: PIState::new(0.0, 0.3, 0.03),
-            pi_lambda10: PIState::new(0.0, 0.3, 0.03),
+            pi_lambda7: PIState::reverse(0.0, 0.3, 0.03),
+            pi_lambda8: PIState::reverse(0.0, 0.3, 0.03),
+            pi_lambda10: PIState::reverse(0.0, 0.3, 0.03),
             pi_nu_star: PIState::new(0.5, 0.5, 0.05),
             state: L16ControllerState::default(),
         }
@@ -568,6 +600,69 @@ mod tests {
         assert!(result.lambda8 > 0.0, "lambda8 should be positive");
         assert!(result.lambda10 > 0.0, "lambda10 should be positive");
         assert!(result.nu_star > 0.0, "nu_star should be positive");
+    }
+
+    fn costs(c7: f64, c8: f64, c10: f64) -> L16CostInputs {
+        L16CostInputs {
+            c7_symbolic: c7,
+            c8_phase: c8,
+            c10_boundary: c10,
+            p_h1: 0.8,
+            h_frob: 0.0,
+        }
+    }
+
+    #[test]
+    fn test_cost_weights_rise_with_their_costs() {
+        // A nonnegative cost against a zero setpoint used to give a negative error,
+        // pinning every lambda at the 0.01 floor whatever the cost.
+        let mut ctrl = L16Controller::default_params();
+        let result = ctrl.step(
+            &[0.5; 16],
+            &[],
+            0,
+            &[],
+            0,
+            0.7,
+            0.65,
+            &costs(2.0, 0.5, 0.0),
+            0.1,
+        );
+        assert!((result.lambda7 - (0.3 * 2.0 + 0.03 * 0.2)).abs() < 1e-12);
+        assert!((result.lambda8 - (0.3 * 0.5 + 0.03 * 0.05)).abs() < 1e-12);
+        assert_eq!(result.lambda10, 0.01);
+    }
+
+    #[test]
+    fn test_cost_weight_grows_while_its_cost_persists() {
+        let mut ctrl = L16Controller::default_params();
+        let lambdas: Vec<f64> = (0..20)
+            .map(|_| {
+                ctrl.step(
+                    &[0.5; 16],
+                    &[],
+                    0,
+                    &[],
+                    0,
+                    0.7,
+                    0.65,
+                    &costs(1.0, 0.0, 0.0),
+                    0.5,
+                )
+                .lambda7
+            })
+            .collect();
+        assert!(lambdas.windows(2).all(|w| w[1] > w[0]), "{lambdas:?}");
+    }
+
+    #[test]
+    fn test_reverse_pi_state_reads_older_states_as_direct_acting() {
+        let mut stored = serde_json::to_value(PIState::new(1.0, 0.5, 0.05)).unwrap();
+        stored.as_object_mut().unwrap().remove("reverse_acting");
+        let pi: PIState = serde_json::from_value(stored).unwrap();
+        assert!(!pi.reverse_acting);
+        let mut reverse = PIState::reverse(1.0, 0.5, 0.05);
+        assert!((pi_step(&mut reverse, 3.0, 0.0) - 1.0).abs() < 1e-12);
     }
 
     #[test]

@@ -34,9 +34,9 @@ SimpleRng exposes deterministic xorshift64 seeding; zero uses a fixed replacemen
 
 ## L16 closure and PI state
 
-PIState stores setpoint, gains, integral, clamp bounds and last error. `pi_step` integrates `(setpoint-measured)*dt`, clamps the integral, computes proportional/integral output and clamps it. Defaults use integral bounds [-10,10] and output bounds [0.01,10]. Zero error therefore returns 0.01. Callers supply finite values and ordered non-NaN bounds; invalid clamp bounds panic.
+PIState stores setpoint, gains, integral, clamp bounds, last error and whether it is reverse acting. `pi_step` integrates `error*dt`, where the error is `setpoint-measured`, or `measured-setpoint` for a reverse-acting controller (`PIState::reverse`), clamps the integral, computes proportional/integral output and clamps it. Defaults use integral bounds [-10,10] and output bounds [0.01,10]. Zero error therefore returns 0.01. Callers supply finite values and ordered non-NaN bounds; invalid clamp bounds panic.
 
-L16Controller has mutable public state. new accepts dimensions, windows, threshold and refusal factors without validation. Defaults use `N=16`, PLV threshold 0.6, PLV window 10 and `H_rec` window 5. Lambda controllers target zero with gains (0.3,0.03); `nu_star` targets 0.5 with gains (0.5,0.05).
+L16Controller has mutable public state. new accepts dimensions, windows, threshold and refusal factors without validation. Defaults use `N=16`, PLV threshold 0.6, PLV window 10 and `H_rec` window 5. Lambda controllers are reverse acting toward zero cost with gains (0.3,0.03), so a weight grows while its cost persists; `nu_star` targets 0.5 with gains (0.5,0.05). Until 2026-11-19 the lambda controllers were direct acting, so a nonnegative cost always gave a negative error and every lambda stayed at the 0.01 floor. The lambdas are suggestions: `SSGFEngine` does not apply them to its cost weights.
 
 `compute_h_rec` does not change state. The full path sums squared matrix alignment, 1-clamp(R,0,1), sine/cosine phase variance, `max(0,0.72-p_h1)` and `0.01*h_frob`, then floors at zero. Matrices are flattened column-major. It uses the smaller column count and `min(N,eigvecs.len()/eigvecs_cols)` rows; missing target entries are skipped. This is permissive indexing, not exact shape validation.
 

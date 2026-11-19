@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — L16 cost-weight controllers respond to their costs)
+
+- The L16 controller's λ7, λ8 and λ10 PI loops target zero cost but used the direct-acting error
+  `setpoint − measured`; with a nonnegative cost the error was never positive, so every weight sat at the 0.01 output
+  floor whatever the cost (the existing test only checked "> 0"). `PIState` gains `reverse_acting` (serde default
+  false, so stored states read unchanged) and `PIState::reverse`; the three weight loops are reverse acting and now
+  rise with their costs and grow while a cost persists. `nu_star` is unchanged. The SSGF engine still does not apply
+  the weights; that remains a documented suggestion.
+
 ### Fixed (2026-11-19 — fNIRS hemodynamics use one coefficient table, decadic optical density and the trained direction)
 
 - The modified Beer-Lambert conversion had extinction coefficients only for 760, 850 and 940 nm, from mixed sources

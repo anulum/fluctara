@@ -127,7 +127,7 @@ Layer 16 (The Director) implements cybernetic closure over the SSGF engine, defi
 
 $$u(t) = K_p \cdot e(t) + K_i \int_0^t e(\tau)\,d\tau$$
 
-Integral is clamped to $[-10, +10]$; output bounded to $[0.01, 10.0]$.
+Integral is clamped to $[-10, +10]$; output bounded to $[0.01, 10.0]$. For the weights the error is the cost itself (reverse acting, setpoint 0), so a weight rises while its cost persists. The weights are reported as suggestions; the SSGF engine keeps its configured cost weights.
 
 **H_rec Lyapunov candidate** monitors attractor alignment + predictive error + entropy flux. If $H_{\text{rec}}$ rises for $K$ consecutive steps, the Director applies **refusal rules**:
 
