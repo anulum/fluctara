@@ -64,6 +64,14 @@ def _calc_payload(session_id: str, *, stressed: bool) -> dict[str, object]:
     }
 
 
+@pytest.fixture(autouse=True)
+def _effectiveness_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the routes; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.effectiveness.require_biometric_choice", lambda user_id: None
+    )
+
+
 @pytest.fixture(scope="module")
 def api() -> TestClient:
     return TestClient(create_app())

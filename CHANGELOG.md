@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Effectiveness scoring needs the biometric choice and leaves with it)
+
+- `POST /api/v2/effectiveness/baseline` and `/calculate` stored a heart-rate, HRV, stress, coherence and EEG
+  baseline and scores computed from session measurements, and `POST /api/v1/intelligence/effectiveness` scored a
+  baseline against measurements, without checking `PUR-BIOMETRIC`. All three now answer 403
+  `privacy_choice_required` without the choice, and withdrawing `PUR-BIOMETRIC` drops the caller's baseline and
+  scores (`RET-BIOMETRIC`). The effectiveness routes are now documented with the intelligence API.
+
 ### Fixed (2026-11-19 — Supplied EEG in adaptive sessions needs the biometric choice)
 
 - `POST /api/v2/adaptive/session/{id}/baseline` with `eeg_samples` and `/sample` with `eeg_data` took EEG supplied by

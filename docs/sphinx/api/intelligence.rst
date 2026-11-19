@@ -112,8 +112,8 @@ REST Endpoints
        aggregate statistics.
 
 **Biometric choice.** ``/optimize/adapt``, ``/optimize/outcome`` with a
-``biometric_state`` or ``next_biometric_state``, ``/monitor/start`` and
-``/monitor/sample`` process reported biometric states (heart rate,
+``biometric_state`` or ``next_biometric_state``, ``/monitor/start``,
+``/monitor/sample`` and ``/effectiveness`` process reported biometric states (heart rate,
 heart-rate variability, stress, coherence), so they need the explicit
 ``PUR-BIOMETRIC`` choice and otherwise answer 403 ``privacy_choice_required``
 (reason ``missing_grant``); an outcome with only a reward needs no choice.
@@ -715,6 +715,27 @@ anything. Withdrawing ``PUR-BIOMETRIC`` drops the caller's sessions with their
 samples and alerts, and the caller's baseline; other accounts keep theirs.
 Until 2026-11-19 these routes stored the readings without checking the choice
 and kept them after a withdrawal.
+
+``/api/v2/effectiveness`` — Objective effectiveness compatibility
+-----------------------------------------------------------------
+
+**Modules:** ``src/fluctara/api/v1/effectiveness.py``,
+``src/fluctara/api/v1/effectiveness_compat.py``
+
+``GET /metrics``, ``/levels`` and ``/goals`` describe the scoring.
+``POST /baseline`` stores the caller's resting heart rate, HRV, stress,
+coherence and EEG band values; ``GET /baseline/{id}`` and
+``GET /statistics/{id}`` serve the caller's own (the path user is ignored).
+``POST /calculate`` scores a session from its measurements against that
+baseline and ``GET /session/{id}`` reads a score; a score is kept under the
+caller and the session id, so another account's session id answers 404 like a
+missing one. Baselines and scores live in the serving process.
+
+**Biometric choice.** ``POST /baseline`` and ``POST /calculate`` need the
+explicit ``PUR-BIOMETRIC`` choice and otherwise answer 403
+``privacy_choice_required`` (reason ``missing_grant``). Withdrawing
+``PUR-BIOMETRIC`` drops the caller's baseline and scores. Until 2026-11-19
+both routes took the readings without checking the choice.
 
 ``/api/v2/adaptive`` — Adaptive session compatibility
 -----------------------------------------------------

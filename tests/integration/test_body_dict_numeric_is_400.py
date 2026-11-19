@@ -170,6 +170,13 @@ class TestEffectivenessCalculate:
     URL = "/api/v2/effectiveness/calculate"
     _BASE = {"session_id": "s1", "user_id": "numeric_user", "goal": "focus"}
 
+    @pytest.fixture(autouse=True)
+    def _effectiveness_choice_given(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """These tests exercise value checks; the biometric choice has its own tests."""
+        monkeypatch.setattr(
+            "fluctara.api.v1.effectiveness.require_biometric_choice", lambda user_id: None
+        )
+
     def test_bad_measurement_value_is_400(self, client: TestClient) -> None:
         resp = client.post(
             self.URL, json={**self._BASE, "measurements": [{"entrainment_ratio": "abc"}]}

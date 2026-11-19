@@ -251,8 +251,12 @@ class EffectivenessRequest(BaseModel):
 
 
 @router.post("/effectiveness")
-def effectiveness(req: EffectivenessRequest) -> Any:
-    """Estimate a protocol's effectiveness for the caller from recorded outcomes."""
+def effectiveness(
+    req: EffectivenessRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    """Score a session from the caller's baseline and measurements; needs the biometric choice."""
+    _require_biometric_choice(user_id)
     from fluctara.intelligence.effectiveness import (
         BiometricBaseline,
         SessionMeasurements,

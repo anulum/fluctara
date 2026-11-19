@@ -5,7 +5,14 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Effectiveness
-"""Effectiveness compatibility routes exposed under a logical module name."""
+"""Effectiveness compatibility routes exposed under a logical module name.
+
+A baseline holds heart-rate, HRV, stress, coherence and EEG band values, and a calculation
+reads the session's measurements, so ``POST /baseline`` and ``POST /calculate`` need the
+explicit ``PUR-BIOMETRIC`` choice and otherwise answer 403 ``privacy_choice_required``.
+Withdrawing the choice drops the caller's baseline and scores
+(:func:`fluctara.api.v1.effectiveness_compat.forget_effectiveness`).
+"""
 
 from __future__ import annotations
 
@@ -20,6 +27,7 @@ from fluctara.api.v1.effectiveness_compat import (
     StoredBaseline,
     _get_effectiveness_service,
 )
+from fluctara.api.v1.privacy import require_biometric_choice
 
 router = APIRouter(prefix="/api/v2/effectiveness", tags=["Objective Effectiveness"])
 
@@ -44,6 +52,8 @@ def set_user_baseline(
     request: BaselineRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Store the caller's biometric baseline; needs the biometric choice."""
+    require_biometric_choice(user_id)
     baseline = StoredBaseline(
         heart_rate_avg=request.heart_rate_avg,
         heart_rate_std=request.heart_rate_std,
@@ -79,6 +89,8 @@ def calculate_effectiveness(
     request: EffectivenessCalculateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Score a session from its measurements; needs the biometric choice."""
+    require_biometric_choice(user_id)
     score = _get_effectiveness_service().calculate_session_effectiveness(
         session_id=request.session_id,
         user_id=user_id,

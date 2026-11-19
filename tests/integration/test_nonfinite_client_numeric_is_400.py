@@ -190,6 +190,13 @@ class TestEffectivenessNonFinite:
     URL = "/api/v2/effectiveness/calculate"
     _BASE = {"session_id": "s1", "user_id": "nonfinite_user", "goal": "focus"}
 
+    @pytest.fixture(autouse=True)
+    def _effectiveness_choice_given(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """These tests exercise value checks; the biometric choice has its own tests."""
+        monkeypatch.setattr(
+            "fluctara.api.v1.effectiveness.require_biometric_choice", lambda user_id: None
+        )
+
     @pytest.mark.parametrize("bad", [NAN, INF])
     def test_non_finite_measurement_is_400(self, client: TestClient, bad: float) -> None:
         """A non-finite entrainment ratio is 400."""

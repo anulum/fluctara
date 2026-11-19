@@ -11,6 +11,9 @@
 Stores per-user biometric baselines and per-session effectiveness scores (keyed
 by ``(owner, session_id)`` so a client-supplied session_id cannot cross tenants)
 and derives user statistics/trends.
+
+Withdrawing ``PUR-BIOMETRIC`` drops an account's baseline and session scores
+(:func:`forget_effectiveness`).
 """
 
 from __future__ import annotations
@@ -36,6 +39,8 @@ from fluctara.intelligence.effectiveness import (
 )
 
 if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+
     from fluctara.intelligence.effectiveness import EffectivenessScore as CoreEffectivenessScore
 
 
@@ -178,6 +183,16 @@ class EffectivenessCompatibilityService:
             if baseline.timestamp is None:
                 baseline.timestamp = _now()
             self._user_baselines[user_id] = baseline
+
+    def forget(self, user_id: str) -> int:
+        """Drop ``user_id``'s baseline and session scores; returns how many records went."""
+        with self._lock:
+            forgotten = int(self._user_baselines.pop(user_id, None) is not None)
+            for key in [key for key in self._session_scores if key[0] == user_id]:
+                del self._session_scores[key]
+                forgotten += 1
+            self._user_sessions.pop(user_id, None)
+            return forgotten
 
     def get_baseline(self, user_id: str) -> StoredBaseline | None:
         return self._user_baselines.get(user_id)
@@ -493,3 +508,15 @@ def _get_effectiveness_service() -> EffectivenessCompatibilityService:
     if _effectiveness_service is None:
         _effectiveness_service = EffectivenessCompatibilityService()
     return _effectiveness_service
+
+
+def forget_effectiveness(user_id: str, db: Session) -> int:
+    """Drop ``user_id``'s biometric baseline and the session scores computed from readings.
+
+    Returns how many records went. They live in process memory, so ``db`` is not needed, and
+    the service is not created when it was never used.
+    """
+    del db
+    if _effectiveness_service is None:
+        return 0
+    return _effectiveness_service.forget(user_id)

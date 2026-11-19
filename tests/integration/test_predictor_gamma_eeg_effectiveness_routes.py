@@ -19,6 +19,14 @@ from fluctara.api.v1 import eeg_compat, effectiveness_compat, gamma_compat
 from fluctara.api.v1.genus import GENUS_PROTOCOL
 
 
+@pytest.fixture(autouse=True)
+def _effectiveness_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the routes; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.effectiveness.require_biometric_choice", lambda user_id: None
+    )
+
+
 def test_eeg_session_flow(client: TestClient) -> None:
     devices = client.get("/api/v2/eeg/devices")
     assert devices.status_code == 200
