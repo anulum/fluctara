@@ -15,6 +15,12 @@ from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from fluctara.closedloop.state_metrics import (
+    arousal_from_heart_rate,
+    focus_from_bands,
+    stress_from_rmssd,
+)
+
 
 class LoopState(StrEnum):
     IDLE = "idle"
@@ -562,21 +568,14 @@ class ClosedLoopCompatibilityOrchestrator:
         if hr_values:
             average_hr = sum(hr_values) / len(hr_values)
             signature.components["heart_rate"] = average_hr
-            if average_hr < 60:
-                signature.arousal_level = 0.3
-            elif average_hr < 80:
-                signature.arousal_level = 0.5
-            elif average_hr < 100:
-                signature.arousal_level = 0.7
-            else:
-                signature.arousal_level = 0.9
+            signature.arousal_level = arousal_from_heart_rate(average_hr)
 
         hrv_values = [sample.hrv_rmssd for sample in recent_samples if sample.hrv_rmssd is not None]
         if hrv_values:
             average_hrv = sum(hrv_values) / len(hrv_values)
             signature.components["hrv_rmssd"] = average_hrv
             signature.relaxation_index = min(1.0, average_hrv / 60.0)
-            signature.stress_level = max(0.0, 1.0 - average_hrv / 50.0)
+            signature.stress_level = stress_from_rmssd(average_hrv)
 
         coherence_values = [
             sample.coherence for sample in recent_samples if sample.coherence is not None
@@ -606,7 +605,7 @@ class ClosedLoopCompatibilityOrchestrator:
         if alpha_values and theta_values:
             alpha = signature.components["eeg_alpha"]
             theta = signature.components["eeg_theta"]
-            signature.focus_index = min(1.0, alpha / (theta + 0.1))
+            signature.focus_index = focus_from_bands(alpha, theta)
         if signature.focus_index > 0.6 and 0.4 < signature.arousal_level < 0.7:
             if gamma_values and signature.components.get("eeg_gamma", 0.0) > 0.3:
                 signature.flow_probability = 0.7 + (signature.focus_index - 0.6) * 0.5

@@ -25,6 +25,33 @@ The coordinator keeps the latest 256 samples of every EEG channel across packets
 channel has a full window, so devices that deliver EEG in small chunks (an LSL inlet polled every 0.1 s at 256 Hz
 yields about 25 samples) still feed band powers to the adaptation rules. Starting a session clears the windows.
 
+## Adaptation Rules and Their Inputs
+
+The Rust `ClosedLoopController` evaluates four rules, each against one 0–1 estimate:
+
+| Rule | Reads | Fires when | Adjustment |
+|------|-------|------------|------------|
+| `stress_high_reduce_freq` | stress | above 0.7 | −2 Hz |
+| `coherence_low_schumann` | coherence | below 0.4 | −2.17 Hz |
+| `focus_low_smr` | focus | below 0.4 | +4 Hz |
+| `arousal_high_alpha` | arousal | above 0.8 | −4 Hz |
+
+The coordinator builds the estimates from each packet, with the same definitions as the standalone-compatible loop
+(`fluctara.closedloop.state_metrics`):
+
+- **stress** — 1 − RMSSD / 50 ms, clamped to 0–1, from the HRV analyzer;
+- **coherence** — the spectral HRV coherence (as the breath pacer measures it) of the RR intervals the packets
+  carried in the last 64 s, available once they span 25 s;
+- **focus** — alpha / (theta + 0.1), capped at 1, from the latest EEG window's band powers;
+- **arousal** — 0.3 below 60 bpm, 0.5 below 80, 0.7 below 100, else 0.9, from the mean heart rate.
+
+An estimate whose inputs are missing is unavailable: the rules receive NaN, which never fires a rule, and the
+recorded event's `metrics` holds `null` for it. Each history event records `metrics` as an object with these four
+keys. These are coarse heuristics for choosing an adjustment, not measurements of a person's state. Before
+2026-11-19 the coordinator passed EVS score and raw band powers in the positions the rules read as stress,
+coherence, focus and arousal, and missing inputs counted as 0, so rules fired on data that meant something else or
+on no data at all.
+
 ## Frequency Adaptation
 
 Rule-engine outcomes that target `param_index = 0` are applied through `FrequencyController` rather than an inline clamp in the coordinator. The shared controller clamps every requested delta to the supported 0.5–40 Hz beat band, records the accepted adjustment, and resets to the configured base frequency when a new closed-loop session starts. REST status exposes both `target_frequency` and `frequency_adjustment_count` so API and WebSocket clients can confirm that closed-loop frequency adaptation is active.

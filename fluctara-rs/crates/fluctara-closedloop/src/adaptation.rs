@@ -76,8 +76,9 @@ impl AdaptationRuleEvaluator {
     }
 
     /// Evaluate all rules against current metrics. Returns triggered adjustments.
-    /// `metrics` is a flat slice indexed by each rule's `metric_index`.
-    /// `current_time_s` is the session clock for cooldown tracking.
+    /// `metrics` is a flat slice indexed by each rule's `metric_index`; a NaN entry
+    /// marks an unavailable metric and never triggers a rule (no comparison with NaN
+    /// passes). `current_time_s` is the session clock for cooldown tracking.
     pub fn evaluate(&mut self, metrics: &[f64], current_time_s: f64) -> Vec<RuleOutcome> {
         let mut outcomes = Vec::new();
 
@@ -112,8 +113,8 @@ impl AdaptationRuleEvaluator {
     }
 
     /// Default CCW adaptation rules.
-    /// Metric indices: 0=stress, 1=coherence, 2=focus, 3=arousal.
-    /// Param indices: 0=primary_frequency.
+    /// Metric indices: 0=stress, 1=coherence, 2=focus, 3=arousal, each in 0–1
+    /// (`fluctara.closedloop.state_metrics` builds them). Param indices: 0=primary_frequency.
     pub fn default_rules() -> Self {
         Self::new(vec![
             // High stress → lower frequency by 2 Hz
@@ -185,6 +186,13 @@ mod tests {
         )]);
         let outcomes = engine.evaluate(&[0.3], 0.0);
         assert_eq!(outcomes.len(), 1);
+    }
+
+    #[test]
+    fn test_nan_metric_never_triggers() {
+        // The coordinator passes NaN for a metric whose inputs are unavailable.
+        let mut engine = AdaptationRuleEvaluator::default_rules();
+        assert!(engine.evaluate(&[f64::NAN; 4], 0.0).is_empty());
     }
 
     #[test]

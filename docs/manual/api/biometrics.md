@@ -74,4 +74,4 @@ Each array holds 4 to 65 536 finite values.
 }
 ```
 
-`metrics` accepts 1–16 floats representing the current biometric feature vector. `time_s` is the elapsed session time (defaults to 0).
+`metrics` accepts 1–16 floats representing the current biometric feature vector. The default rules read index 0 as stress, 1 as coherence, 2 as focus and 3 as arousal, each 0–1 (definitions under [Closed-Loop Coordinator → Adaptation Rules](closedloop.md#adaptation-rules-and-their-inputs)); a rule whose index the vector lacks is skipped. `time_s` is the elapsed session time (defaults to 0).

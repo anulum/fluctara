@@ -8,14 +8,20 @@
 
 from __future__ import annotations
 
+import json
+import math
 import threading
 from typing import Any
 from unittest.mock import MagicMock
 
+import pytest
+
+from fluctara.biometrics.processing import _HAS_RUST
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.contracts.frames import QualityAnnotation, QualitySeverity, SignalFrame
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 from tests.unit._optional import must
+from tests.unit._rr_series import rhythm
 
 
 def test_defaults() -> None:
@@ -135,9 +141,12 @@ def test_history_is_capped_to_recent_events() -> None:
 
 
 def test_hrv_metrics_are_passed_to_loop_engine() -> None:
+    """The analyzer's keys (rmssd_ms, mean_hr_bpm) become stress and arousal, in rule order."""
     c = ClosedLoopCoordinator()
     mock_bio = MagicMock()
-    mock_bio.analyze_hrv = MagicMock(return_value={"rmssd": 42.0, "sdnn": 55.0})
+    mock_bio.analyze_hrv = MagicMock(
+        return_value={"rmssd_ms": 42.0, "sdnn_ms": 55.0, "mean_hr_bpm": 72.0}
+    )
     mock_loop = MagicMock()
     mock_loop.evaluate_rules = MagicMock(return_value=[{"action": "log"}])
     c.configure(bio=mock_bio, loop_engine=mock_loop)
@@ -146,14 +155,22 @@ def test_hrv_metrics_are_passed_to_loop_engine() -> None:
     event = c.on_data({"hr_rr_ms": 810.0})
 
     assert event is not None
-    assert event["metrics"][-2:] == [42.0, 55.0]
+    assert event["metrics"] == {
+        "stress": pytest.approx(0.16),
+        "coherence": None,
+        "focus": None,
+        "arousal": 0.5,
+    }
+    vector = mock_loop.evaluate_rules.call_args.args[0]
+    assert vector[0] == pytest.approx(0.16) and vector[3] == 0.5
+    assert math.isnan(vector[1]) and math.isnan(vector[2])
     mock_bio.add_rr_interval.assert_called_once_with(810.0)
 
 
 def test_biometrics_uses_first_full_eeg_channel_without_rr_interval() -> None:
     c = ClosedLoopCoordinator()
     mock_bio = MagicMock()
-    mock_bio.eeg_band_powers = MagicMock(return_value={"theta": 0.25})
+    mock_bio.eeg_band_powers = MagicMock(return_value={"alpha": 0.07, "theta": 0.25})
     mock_bio.analyze_hrv = MagicMock(return_value=None)
     mock_loop = MagicMock()
     mock_loop.evaluate_rules = MagicMock(return_value=[{"action": "log"}])
@@ -163,7 +180,7 @@ def test_biometrics_uses_first_full_eeg_channel_without_rr_interval() -> None:
     event = c.on_data({"eeg_channels": [[0.1] * 4, [0.2] * 256]})
 
     assert event is not None
-    assert event["metrics"][2] == 0.25
+    assert event["metrics"]["focus"] == pytest.approx(0.2)
     mock_bio.eeg_band_powers.assert_called_once_with([0.2] * 256)
     mock_bio.add_rr_interval.assert_not_called()
 
@@ -181,7 +198,7 @@ def test_short_eeg_channels_skip_band_power_extraction() -> None:
     event = c.on_data({"eeg_channels": [[0.1] * 4, [0.2] * 16]})
 
     assert event is not None
-    assert event["metrics"][1:6] == [0.0, 0.0, 0.0, 0.0, 0.0]
+    assert event["metrics"]["focus"] is None
     mock_bio.eeg_band_powers.assert_not_called()
 
 
@@ -532,3 +549,77 @@ def test_the_first_channel_with_a_full_window_is_used() -> None:
     coordinator = _started_with(bio)
     coordinator.evaluate_ingested({"eeg_channels": [[], [2.0] * 256]}, None)
     assert bio.windows == [[2.0] * 256]
+
+
+def _real_loop(bio: Any = None) -> ClosedLoopCoordinator:
+    """A started coordinator on the production rule engine (and analyzer, if given)."""
+    from fluctara.biometrics.processing import ClosedLoopController
+
+    coordinator = ClosedLoopCoordinator()
+    coordinator.configure(loop_engine=ClosedLoopController(), bio=bio)
+    coordinator.start()
+    return coordinator
+
+
+def _analyzer_with(rr: list[float]) -> Any:
+    from fluctara.biometrics.processing import BiometricsAnalyzer
+
+    analyzer = BiometricsAnalyzer()
+    for interval in rr:
+        analyzer.add_rr_interval(interval)
+    return analyzer
+
+
+@pytest.mark.skipif(not _HAS_RUST, reason="requires the Rust extension")
+class TestProductionRulesReadTheRightMetrics:
+    """The compiled rules read index 0 stress, 1 coherence, 2 focus, 3 arousal."""
+
+    def test_missing_inputs_fire_no_rule(self) -> None:
+        """No HRV, no EEG, no RR window: nothing to adapt to (formerly two rules fired on zeros)."""
+        assert _real_loop().evaluate_ingested({}, None) is None
+
+    def test_a_high_evs_score_is_not_read_as_stress(self) -> None:
+        """A relaxed heart and a well-entrained brain call for no change."""
+        relaxed = _analyzer_with([950.0, 1050.0] * 15)
+        assert _real_loop(relaxed).evaluate_ingested({}, {"evs_score": 0.95}) is None
+
+    def test_a_stressed_heart_fires_the_stress_rule(self) -> None:
+        stressed = _analyzer_with([580.0, 582.0] * 15)  # 103 bpm, RMSSD 2 ms
+        event = _real_loop(stressed).evaluate_ingested({}, None)
+        assert event is not None
+        assert event["metrics"]["stress"] > 0.7
+        assert event["metrics"]["arousal"] == 0.9
+        fired = {outcome["rule_name"] for outcome in event["outcomes"]}
+        assert fired == {"stress_high_reduce_freq", "arousal_high_alpha"}
+        json.dumps(event, allow_nan=False)
+
+    def test_coherence_comes_from_the_streamed_rr_window(self) -> None:
+        """A resonance rhythm keeps the coherence rule quiet; beat-to-beat alternation fires it."""
+        resonant = _real_loop()
+        assert all(resonant.evaluate_ingested({"hr_rr_ms": rr}, None) is None for rr in rhythm(60))
+        coherence = resonant._rule_metrics(None, {}, None)["coherence"]
+        assert coherence is not None and coherence > 0.6
+
+        irregular = _real_loop()
+        events = [
+            irregular.evaluate_ingested({"hr_rr_ms": 800.0 if i % 2 else 900.0}, None)
+            for i in range(60)
+        ]
+        fired = [event for event in events if event is not None]
+        assert len(fired) == 1
+        assert fired[0]["outcomes"][0]["rule_name"] == "coherence_low_schumann"
+        assert fired[0]["metrics"]["coherence"] < 0.4
+
+    def test_start_clears_the_rr_window(self) -> None:
+        coordinator = _real_loop()
+        for rr in rhythm(60):
+            coordinator.evaluate_ingested({"hr_rr_ms": rr}, None)
+        coordinator.start()
+        assert coordinator._rule_metrics(None, {}, None)["coherence"] is None
+
+    def test_unusable_inputs_are_unavailable(self) -> None:
+        coordinator = _real_loop()
+        metrics = coordinator._rule_metrics(
+            "810", {"alpha": math.nan, "theta": True}, {"rmssd_ms": math.inf}
+        )
+        assert metrics == {"stress": None, "coherence": None, "focus": None, "arousal": None}

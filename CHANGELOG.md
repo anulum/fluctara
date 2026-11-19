@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — The closed-loop rules read the metrics they were written for)
+
+- The compiled adaptation rules read their input as stress, coherence, focus and arousal (indices 0–3), but the
+  coordinator sent `[EVS score, alpha, theta, beta, delta, gamma, RMSSD, SDNN]`. A well-entrained session (EVS above
+  0.7) fired "high stress → −2 Hz", low alpha fired the coherence rule, low theta the focus rule and high beta the
+  arousal rule. RMSSD and SDNN were looked up as `rmssd`/`sdnn` while the analyzer returns `rmssd_ms`/`sdnn_ms`, so
+  both were always 0, and missing inputs counted as 0, so a packet with no data at all fired two rules.
+- The coordinator now builds the four estimates with the definitions the standalone-compatible loop already used,
+  moved into `fluctara.closedloop.state_metrics` and shared by both: stress from RMSSD, arousal from mean heart rate,
+  focus from alpha/theta, and coherence as the spectral HRV coherence of the RR intervals streamed in the last 64 s.
+  An unavailable estimate reaches the rules as NaN, which never fires, and history events record `metrics` as an
+  object with `null` for it.
+
 ### Fixed (2026-11-19 — HRV analysis: unpadded spectrum, finite sample entropy, complete Python metrics)
 
 - `HRVAnalyzer` (`fluctara-signal`) extended the 4 Hz tachogram to the FFT length by repeating the last interval and

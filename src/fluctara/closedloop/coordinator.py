@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 from collections import deque
@@ -16,10 +17,17 @@ from dataclasses import dataclass
 from typing import Any
 
 from fluctara.closedloop.frequency_controller import FrequencyController
+from fluctara.closedloop.state_metrics import (
+    RULE_METRICS,
+    arousal_from_heart_rate,
+    focus_from_bands,
+    stress_from_rmssd,
+)
 from fluctara.closedloop.trust import ControlTrustGate, TrustDecision
 from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.acquisition import AcquisitionMonitor
 from fluctara.devices.frames import signal_frame_to_device_data
+from fluctara.protocols.breath_pacer import extend_rr_window, valid_rr_chunk, window_coherence
 
 
 @dataclass
@@ -33,7 +41,8 @@ class AdaptationEvent:
     evs_score:
         Latest EVS score if EEG processing emitted one.
     metrics:
-        Numeric rule-engine input vector derived from EVS, EEG bands, and HRV.
+        The state estimates the rules read (``stress``, ``coherence``, ``focus``,
+        ``arousal``), each 0–1 or ``None`` when its inputs were unavailable.
     outcomes:
         Rule-engine outcomes returned by the configured closed-loop engine.
     action:
@@ -42,7 +51,7 @@ class AdaptationEvent:
 
     timestamp: float
     evs_score: float | None
-    metrics: list[float]
+    metrics: dict[str, float | None]
     outcomes: list[dict[str, Any]]
     action: str
 
@@ -73,6 +82,8 @@ class ClosedLoopCoordinator:
         self._trust = ControlTrustGate()
         self._trust_events: list[dict[str, Any]] = []
         self._eeg_rings: list[deque[float]] = []
+        # Recent RR intervals, scored for spectral HRV coherence like the breath pacer.
+        self._rr_window: deque[float] = deque()
 
     def configure(
         self,
@@ -105,6 +116,7 @@ class ClosedLoopCoordinator:
             self._sync_evs_target()
             # A new session never computes bands from the previous session's samples.
             self._eeg_rings.clear()
+            self._rr_window.clear()
             # A new session re-establishes trust; a latched refusal must not
             # survive into a session the operator has deliberately started.
             self._trust.reset()
@@ -197,10 +209,12 @@ class ClosedLoopCoordinator:
                 bands = bio.eeg_band_powers(window)
             hrv = bio.analyze_hrv()
 
-        metrics = self._build_metrics(evs_score, bands, hrv)
+        metrics = self._rule_metrics(device_data.get("hr_rr_ms"), bands, hrv)
         outcomes = []
         if loop is not None:
-            outcomes = loop.evaluate_rules(metrics, elapsed)
+            # An unavailable estimate is NaN, which no threshold comparison passes.
+            vector = [math.nan if metrics[name] is None else metrics[name] for name in RULE_METRICS]
+            outcomes = loop.evaluate_rules(vector, elapsed)
 
         if not outcomes:
             return None
@@ -317,20 +331,46 @@ class ClosedLoopCoordinator:
         with self._lock:
             return list(self._history[-n:])
 
-    @staticmethod
-    def _build_metrics(evs_score: Any, bands: Any, hrv: Any) -> list[float]:
-        m = [evs_score or 0.0]
-        m.append(bands.get("alpha", 0.0))
-        m.append(bands.get("theta", 0.0))
-        m.append(bands.get("beta", 0.0))
-        m.append(bands.get("delta", 0.0))
-        m.append(bands.get("gamma", 0.0))
-        if hrv is not None:
-            m.append(hrv.get("rmssd", 0.0))
-            m.append(hrv.get("sdnn", 0.0))
-        else:
-            m.extend([0.0, 0.0])
-        return m
+    def _rule_metrics(
+        self, rr_ms: Any, bands: dict[str, Any], hrv: dict[str, Any] | None
+    ) -> dict[str, float | None]:
+        """Return the state estimates the adaptation rules read, in their units (0–1).
+
+        The default rules index their input as stress, coherence, focus and arousal
+        (:data:`RULE_METRICS`). Stress comes from RMSSD and arousal from mean heart
+        rate, focus from the alpha and theta band powers, and coherence is the spectral
+        HRV coherence of the RR intervals received in the last 64 s. An estimate whose
+        inputs are missing, or a coherence window still under 25 s, is ``None``.
+
+        Parameters
+        ----------
+        rr_ms:
+            The packet's RR interval in milliseconds, if it carried one.
+        bands:
+            EEG band powers of the latest full window, or an empty mapping.
+        hrv:
+            The biometrics analyzer's HRV metrics, or ``None`` before it has enough beats.
+        """
+
+        def finite(value: Any) -> float | None:
+            if isinstance(value, bool) or not isinstance(value, int | float):
+                return None
+            return float(value) if math.isfinite(value) else None
+
+        rmssd = finite(hrv.get("rmssd_ms")) if hrv else None
+        heart_rate = finite(hrv.get("mean_hr_bpm")) if hrv else None
+        alpha, theta = finite(bands.get("alpha")), finite(bands.get("theta"))
+        chunk = valid_rr_chunk([rr_ms]) if rr_ms is not None else None
+        with self._lock:
+            if chunk:
+                extend_rr_window(self._rr_window, chunk)
+            coherence = window_coherence(self._rr_window)
+        return {
+            "stress": None if rmssd is None else stress_from_rmssd(rmssd),
+            "coherence": coherence,
+            "focus": None if alpha is None or theta is None else focus_from_bands(alpha, theta),
+            "arousal": None if heart_rate is None else arousal_from_heart_rate(heart_rate),
+        }
 
     def _apply_frequency_delta(self, delta: float) -> float:
         """Apply an adjustment delta to the running target, clamped to the band.
