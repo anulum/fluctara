@@ -72,7 +72,10 @@ impl Rng {
 /// retains each filter's previous state; [`Self::reset`] replays construction.
 pub struct NoiseGenerator {
     initial_seed: u64,
+    sample_rate: u32,
     rng: Rng,
+    pink_poles: [f32; 3],
+    pink_gains: [f32; 3],
     // Pink noise state (Paul Kellet 3-tap IIR)
     pink_b0: f32,
     pink_b1: f32,
@@ -84,12 +87,47 @@ pub struct NoiseGenerator {
     prev_blue: f64,
 }
 
+const KELLET_REF_SR: f64 = 44_100.0;
+const KELLET_POLES_44K1: [f32; 3] = [0.99765, 0.96300, 0.57000];
+const KELLET_GAINS_44K1: [f32; 3] = [0.0990460, 0.2965164, 1.0526913];
+
+fn pink_coefficients_for_rate(sample_rate: u32) -> ([f32; 3], [f32; 3]) {
+    if sample_rate == 44_100 {
+        return (KELLET_POLES_44K1, KELLET_GAINS_44K1);
+    }
+    let ratio = KELLET_REF_SR / f64::from(sample_rate);
+    let mut poles = [0.0f32; 3];
+    let mut gains = [0.0f32; 3];
+    for i in 0..3 {
+        let p_ref = f64::from(KELLET_POLES_44K1[i]);
+        let g_ref = f64::from(KELLET_GAINS_44K1[i]);
+        let p_fs = p_ref.powf(ratio);
+        let g_fs = g_ref * ((1.0 - p_fs * p_fs) / (1.0 - p_ref * p_ref)).sqrt();
+        poles[i] = p_fs as f32;
+        gains[i] = g_fs as f32;
+    }
+    (poles, gains)
+}
+
 impl NoiseGenerator {
-    /// Construct a deterministic stream; zero seed uses a fixed nonzero fallback.
+    /// Construct a deterministic stream at the default 44,100 Hz clock; zero seed uses a fixed nonzero fallback.
     pub fn new(seed: u64) -> Self {
+        Self::with_sample_rate(seed, crate::DEFAULT_SAMPLE_RATE)
+    }
+
+    /// Construct a deterministic stream whose pink-noise poles are mapped to `sample_rate` Hz.
+    ///
+    /// # Panics
+    /// Panics when `sample_rate` is zero.
+    pub fn with_sample_rate(seed: u64, sample_rate: u32) -> Self {
+        assert!(sample_rate > 0, "sample_rate must be > 0");
+        let (pink_poles, pink_gains) = pink_coefficients_for_rate(sample_rate);
         Self {
             initial_seed: seed,
+            sample_rate,
             rng: Rng::new(seed),
+            pink_poles,
+            pink_gains,
             pink_b0: 0.0f32,
             pink_b1: 0.0f32,
             pink_b2: 0.0f32,
@@ -97,6 +135,11 @@ impl NoiseGenerator {
             prev_white: 0.0,
             prev_blue: 0.0,
         }
+    }
+
+    /// Return the configured sample rate in hertz.
+    pub fn sample_rate(&self) -> u32 {
+        self.sample_rate
     }
 
     /// Create with time-based seed.
@@ -149,15 +192,16 @@ impl NoiseGenerator {
         }
     }
 
-    // Paul Kellet pink noise filter.
-    // Coefficients from musicdsp.org (widely used in audio DSP).
+    // Paul Kellet pink noise filter with sample-rate-mapped first-order poles.
     fn gen_pink(&mut self, amp: f64, out: &mut [f32]) {
         let amp_f32 = amp as f32;
+        let [p0, p1, p2] = self.pink_poles;
+        let [g0, g1, g2] = self.pink_gains;
         for s in out.iter_mut() {
             let white = self.rng.next_f32();
-            self.pink_b0 = 0.99765 * self.pink_b0 + white * 0.0990460;
-            self.pink_b1 = 0.96300 * self.pink_b1 + white * 0.2965164;
-            self.pink_b2 = 0.57000 * self.pink_b2 + white * 1.0526913;
+            self.pink_b0 = p0 * self.pink_b0 + white * g0;
+            self.pink_b1 = p1 * self.pink_b1 + white * g1;
+            self.pink_b2 = p2 * self.pink_b2 + white * g2;
             let pink = self.pink_b0 + self.pink_b1 + self.pink_b2 + white * 0.1848;
             *s = amp_f32 * pink * 0.11;
         }
@@ -377,5 +421,23 @@ mod tests {
             avg_jump(&brown),
             avg_jump(&white)
         );
+    }
+
+    #[test]
+    fn pink_noise_poles_adapt_between_44100_and_48000_hz() {
+        let mut g_default = NoiseGenerator::new(77);
+        let mut g_44k1 = NoiseGenerator::with_sample_rate(77, 44_100);
+        let mut g_48k = NoiseGenerator::with_sample_rate(77, 48_000);
+        let mut g_8k = NoiseGenerator::with_sample_rate(77, 8_000);
+        assert_eq!(g_default.sample_rate(), 44_100);
+        assert_eq!(g_48k.sample_rate(), 48_000);
+        let b_default = g_default.generate(NoiseColor::Pink, 0.8, 4_096);
+        let b_44k1 = g_44k1.generate(NoiseColor::Pink, 0.8, 4_096);
+        let b_48k = g_48k.generate(NoiseColor::Pink, 0.8, 4_096);
+        let b_8k = g_8k.generate(NoiseColor::Pink, 0.8, 4_096);
+        assert_eq!(b_default, b_44k1);
+        assert_ne!(b_44k1, b_48k);
+        assert!(b_48k.iter().all(|s| s.is_finite() && s.abs() <= 0.8 + 1e-6));
+        assert!(b_8k.iter().all(|s| s.is_finite() && s.abs() <= 0.8 + 1e-6));
     }
 }

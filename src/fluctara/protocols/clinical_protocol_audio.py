@@ -73,8 +73,28 @@ VAGUS_RHYTHMS: dict[str, float] = {
 
 _GAMMA_CARRIER_HZ = 250.0
 _FADE_SECONDS = 0.5
+_DECLICK_EDGE_SECONDS = 0.012
 _BURST_SECONDS = 10
 _CYCLE_SECONDS = 30
+
+
+def _raised_cosine_gate(
+    t: npt.NDArray[np.float64],
+    rate_hz: float,
+    duty: float = 0.5,
+    edge_seconds: float = _DECLICK_EDGE_SECONDS,
+) -> npt.NDArray[np.float64]:
+    """Return a periodic ``[0, duty)`` pulse gate with raised-cosine edges."""
+    cycle = np.mod(t * rate_hz, 1.0)
+    edge = min(rate_hz * edge_seconds, 0.5 * duty, 0.5 * (1.0 - duty))
+    gate = np.zeros_like(cycle)
+    rise = cycle < edge
+    plateau = (cycle >= edge) & (cycle <= duty - edge)
+    fall = (cycle > duty - edge) & (cycle < duty)
+    gate[rise] = 0.5 * (1.0 - np.cos(np.pi * cycle[rise] / edge))
+    gate[plateau] = 1.0
+    gate[fall] = 0.5 * (1.0 - np.cos(np.pi * (duty - cycle[fall]) / edge))
+    return gate
 
 
 def frame_count(duration_minutes: float, sample_rate: int) -> int:
@@ -117,13 +137,15 @@ def render_gamma(
             left = 0.55 * carrier * envelope + 0.25 * carrier
             right = 0.55 * carrier * envelope + 0.25 * beat
         elif modulation_type == "pulsed":
-            gate = 0.15 + 0.85 * (gamma >= 0).astype(np.float64)
+            edge_s = min(_DECLICK_EDGE_SECONDS, 0.05 / frequency)
+            gate = 0.15 + 0.85 * _raised_cosine_gate(t, frequency, duty=0.5, edge_seconds=edge_s)
             left = gate * carrier
             right = gate * beat
         else:
-            half_cycles = np.floor(t * frequency) % 2
-            left = (0.2 + 0.8 * (1.0 - half_cycles)) * carrier
-            right = (0.2 + 0.8 * half_cycles) * beat
+            edge_s = min(_DECLICK_EDGE_SECONDS, 0.05 / frequency)
+            left_share = _raised_cosine_gate(t, 0.5 * frequency, duty=0.5, edge_seconds=edge_s)
+            left = (0.2 + 0.8 * left_share) * carrier
+            right = (0.2 + 0.8 * (1.0 - left_share)) * beat
         return np.stack((left, right))
 
     return PcmWavStream.measure(
@@ -173,7 +195,7 @@ def render_vagus(
         phase = 2 * np.pi * rhythm_hz * t + offset
         signal = deliver(t, carrier_hz=carrier, rhythm_phase=phase, delivery=delivery)
         if protocol == "anti_inflammatory":
-            return signal * (np.sin(2 * np.pi * 0.5 * t) >= 0)
+            return signal * _raised_cosine_gate(t, 0.5, duty=0.5)
         return signal
 
     return PcmWavStream.measure(
@@ -275,8 +297,12 @@ def _neuromodulation(
 def _residual_inhibition(
     frames: int, sample_rate: int, rng: np.random.Generator
 ) -> Iterator[npt.NDArray[np.float64]]:
-    """Yield one fixed 10 s noise burst at the start of every 30 s cycle, silence between."""
+    """Yield one fixed 10 s noise burst with 12 ms raised-cosine edges every 30 s."""
     burst = rng.normal(0.0, 1.0, int(_BURST_SECONDS * sample_rate))
+    edge = min(max(1, round(_DECLICK_EDGE_SECONDS * sample_rate)), max(1, burst.size // 2))
+    ramp = 0.5 * (1.0 - np.cos(np.pi * np.arange(edge, dtype=np.float64) / edge))
+    burst[:edge] *= ramp
+    burst[-edge:] *= ramp[::-1]
     cycle = int(_CYCLE_SECONDS * sample_rate)
     for start, stop in block_ranges(frames):
         position = np.arange(start, stop) % cycle

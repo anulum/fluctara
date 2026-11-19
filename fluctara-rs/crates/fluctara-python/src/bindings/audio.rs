@@ -367,11 +367,18 @@ struct PyNoiseGenerator {
 #[pymethods]
 impl PyNoiseGenerator {
     #[new]
-    #[pyo3(signature = (seed = 42))]
-    fn new(seed: u64) -> Self {
-        Self {
-            inner: NoiseGenerator::new(seed),
+    #[pyo3(signature = (seed = 42, sample_rate = 44100))]
+    fn new(seed: u64, sample_rate: u32) -> PyResult<Self> {
+        if sample_rate == 0 {
+            return Err(PyValueError::new_err("sample_rate must be positive"));
         }
+        Ok(Self {
+            inner: NoiseGenerator::with_sample_rate(seed, sample_rate),
+        })
+    }
+
+    fn sample_rate(&self) -> u32 {
+        self.inner.sample_rate()
     }
 
     /// Generate colored noise. `color` is one of: "white", "pink", "brown", "blue", "violet".

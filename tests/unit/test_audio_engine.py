@@ -506,21 +506,42 @@ class TestPythonHelpers:
         with pytest.raises(ValueError, match="unsupported noise color"):
             _python_noise(NoiseParams(color=cast("Any", "green")), 100)
 
-    def test_python_spatialize_positive_azimuth_delays_right(self) -> None:
-        """A source on the left reaches the right ear later."""
+    def test_python_noise_adapts_pink_poles_across_rates_and_validates_rate(self) -> None:
+        """Pink-noise poles adapt between 44.1 and 48 kHz; non-positive rates are refused."""
+        from fluctara.audio.synthesizer import NoiseStream, _PythonNoiseGenerator
+
+        n_44 = _python_noise(NoiseParams(color="pink", amplitude=0.5, seed=77), 1024, 44_100)
+        n_48 = _python_noise(NoiseParams(color="pink", amplitude=0.5, seed=77), 1024, 48_000)
+        assert not np.array_equal(n_44, n_48)
+        assert np.all(np.isfinite(n_48))
+        with pytest.raises(ValueError, match="sample_rate must be positive"):
+            _PythonNoiseGenerator(42, 0)
+        with pytest.raises(ValueError, match="sample_rate must be positive"):
+            NoiseStream(NoiseParams(), sample_rate=0)
+
+    def test_python_spatialize_positive_azimuth_delays_left_and_caps_near_distance(self) -> None:
+        """A source on the right (azimuth > 0) reaches the left ear later with bounded gain."""
         left, right = _python_spatialize(
-            np.ones(400, dtype=np.float32), SpatialParams(azimuth=45.0, distance=1.0), 8000
+            np.ones(400, dtype=np.float32),
+            SpatialParams(azimuth=45.0, distance=0.25, frequency_hz=2000.0),
+            48_000,
         )
         assert left.dtype == np.float32
         assert right.dtype == np.float32
-        assert right[0] == pytest.approx(0.0)  # leading ITD pad on the lagging ear
-
-    def test_python_spatialize_negative_azimuth_delays_left(self) -> None:
-        """A source on the right reaches the left ear later."""
-        left, _right = _python_spatialize(
-            np.ones(400, dtype=np.float32), SpatialParams(azimuth=-60.0), 8000
-        )
         assert left[0] == pytest.approx(0.0)
+        assert right[0] == pytest.approx(1.0, abs=1e-6)
+        assert float(np.max(np.abs(right))) <= 1.0 + 1e-6
+        assert float(np.max(np.abs(left))) < float(np.max(np.abs(right)))
+
+    def test_python_spatialize_negative_azimuth_delays_right(self) -> None:
+        """A source on the left (azimuth < 0) reaches the right ear later."""
+        left, right = _python_spatialize(
+            np.ones(400, dtype=np.float32),
+            SpatialParams(azimuth=-60.0, distance=2.0, frequency_hz=1500.0),
+            48_000,
+        )
+        assert right[0] == pytest.approx(0.0)
+        assert left[0] == pytest.approx(0.5, abs=1e-6)
 
     def test_python_spatialize_centred_has_no_delay(self) -> None:
         """A centred source reaches both ears at once."""
@@ -782,6 +803,25 @@ class TestBackendParity:
         assert list(compiled[1]) == list(numpy_floor[1]) == expected_names
         for name in expected_names:
             assert np.array_equal(compiled[1][name], numpy_floor[1][name])
+
+    @pytest.mark.parametrize(
+        "params",
+        [
+            SpatialParams(azimuth=0.0, distance=1.0, frequency_hz=400.0),
+            SpatialParams(azimuth=55.0, distance=0.25, frequency_hz=2500.0),
+            SpatialParams(azimuth=-70.0, distance=2.5, frequency_hz=1250.0),
+        ],
+    )
+    def test_spatialize_matches_compiled_engine(
+        self, monkeypatch: pytest.MonkeyPatch, params: SpatialParams
+    ) -> None:
+        """Spatial ITD, frequency-dependent ILD and distance gain match on both backends."""
+        mono = np.sin(np.linspace(0.0, 12.0, 512, dtype=np.float32))
+        compiled, numpy_floor = self._both(
+            monkeypatch, lambda synth: synth.spatialize(mono, params)
+        )
+        assert np.array_equal(compiled[0], numpy_floor[0])
+        assert np.array_equal(compiled[1], numpy_floor[1])
 
 
 class TestAudioSynthesizerGuards:

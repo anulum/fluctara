@@ -223,7 +223,7 @@ def test_vagus_anti_stress_is_a_slowly_swelling_500_hz_tone() -> None:
 
 
 def test_vagus_anti_inflammatory_pulses_a_10_hz_tone_every_other_second() -> None:
-    """Anti-inflammatory sounds 10 Hz for one second and rests for the next."""
+    """Anti-inflammatory sounds 10 Hz for one second and rests with 12 ms edges."""
     samples = _samples(
         render_vagus(
             duration_minutes=0.1,
@@ -234,6 +234,10 @@ def test_vagus_anti_inflammatory_pulses_a_10_hz_tone_every_other_second() -> Non
     )
     assert np.max(np.abs(samples[int(2.1 * _RATE) : int(2.9 * _RATE), 0])) > 0.3
     assert np.max(np.abs(samples[int(3.1 * _RATE) : int(3.9 * _RATE), 0])) == 0.0
+    # Verify 12 ms raised-cosine de-click edge around t = 2.0 s: mid-rise at 2.006 s is attenuated.
+    mid_rise = float(np.max(np.abs(samples[int(2.004 * _RATE) : int(2.008 * _RATE), 0])))
+    plateau = float(np.max(np.abs(samples[int(2.1 * _RATE) : int(2.9 * _RATE), 0])))
+    assert 0.1 * plateau < mid_rise < 0.8 * plateau
 
 
 def test_vagus_anti_inflammatory_rhythm_modulates_an_audible_carrier() -> None:

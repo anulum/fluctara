@@ -59,6 +59,7 @@ HIGHEST_VAGAL_RHYTHM_HZ = 26.5
 MASKING_LEVEL = 0.3
 
 _RAMP_SECONDS = 30.0
+_DECLICK_EDGE_SECONDS = 0.012
 _BURST_SECONDS = 10
 _CYCLE_SECONDS = 30
 _BROWN_FLOOR_HZ = 20.0
@@ -124,7 +125,7 @@ def vagal_rhythm(mode: str, t: Signal) -> tuple[Signal, Signal | None]:
 
     ``ssp_inspired``: 0.1 Hz. ``low_frequency``: 1 Hz. ``anti_stress``: a rhythm gliding
     25 ± 1.5 Hz once every 10 s, phase ``2π·25t + 15(1 − cos 2π·0.1t)``.
-    ``anti_inflammatory``: 10 Hz, gated on while ``sin 2π·0.5t > 0`` (one second in two).
+    ``anti_inflammatory``: 10 Hz, gated on for 1 s in every 2 s with 12 ms raised-cosine edges.
     """
     if mode == "ssp_inspired":
         return 2 * np.pi * 0.1 * t, None
@@ -133,7 +134,15 @@ def vagal_rhythm(mode: str, t: Signal) -> tuple[Signal, Signal | None]:
     if mode == "anti_stress":
         # Instantaneous rhythm 25 + 1.5·sin(2π·0.1t) Hz, integrated in closed form.
         return 2 * np.pi * 25.0 * t + (1.5 / 0.1) * (1.0 - np.cos(2 * np.pi * 0.1 * t)), None
-    gate = (np.sin(2 * np.pi * 0.5 * t) > 0).astype(np.float64)
+    cycle = np.mod(t * 0.5, 1.0)
+    edge = 0.5 * _DECLICK_EDGE_SECONDS
+    gate = np.zeros_like(cycle)
+    rise = cycle < edge
+    plateau = (cycle >= edge) & (cycle <= 0.5 - edge)
+    fall = (cycle > 0.5 - edge) & (cycle < 0.5)
+    gate[rise] = 0.5 * (1.0 - np.cos(np.pi * cycle[rise] / edge))
+    gate[plateau] = 1.0
+    gate[fall] = 0.5 * (1.0 - np.cos(np.pi * (0.5 - cycle[fall]) / edge))
     return 2 * np.pi * 10.0 * t, gate
 
 
@@ -270,14 +279,22 @@ def render_tinnitus(
 
 
 def _bursts(noise: Iterator[Signal], frames: int, sample_rate: int) -> Iterator[Signal]:
-    """Silence ``noise`` outside the first 10 s of every 30 s cycle."""
+    """Shape ``noise`` into 10 s bursts with 12 ms raised-cosine edges every 30 s."""
     burst = int(_BURST_SECONDS * sample_rate)
     cycle = int(_CYCLE_SECONDS * sample_rate)
+    edge = min(max(1, round(_DECLICK_EDGE_SECONDS * sample_rate)), max(1, burst // 2))
     start = 0
     for block in noise:
         position = np.arange(start, start + block.size) % cycle
         start += block.size
-        yield np.where(position < burst, block, 0.0)
+        envelope = np.zeros(block.size, dtype=np.float64)
+        rise = position < edge
+        plateau = (position >= edge) & (position <= burst - edge)
+        fall = (position > burst - edge) & (position < burst)
+        envelope[rise] = 0.5 * (1.0 - np.cos(np.pi * position[rise] / edge))
+        envelope[plateau] = 1.0
+        envelope[fall] = 0.5 * (1.0 - np.cos(np.pi * (burst - position[fall]) / edge))
+        yield block * envelope
 
 
 __all__ = [

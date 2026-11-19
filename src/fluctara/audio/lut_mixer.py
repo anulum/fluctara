@@ -12,9 +12,10 @@
 * :func:`mixer_stereo` (``generate``) sums every carrier into both ears. A binaural
   carrier is a phase-accumulator tone per ear; an isochronic carrier is one tone gated by
   a pulse whose phase is a second 32-bit accumulator, with raised-cosine edges of
-  ``edge_samples`` that are not clamped to the on-time. Carrier ``i`` starts at its
-  golden-angle phase and is scaled by ``amplitude · master / √n`` and its relative
-  equal-loudness gain; a raised-cosine ramp fades both ends (:mod:`fluctara.audio.carrier_mix`).
+  ``edge_samples`` scaled by ``beat_hz / sample_rate`` and clamped to half the on-time.
+  Carrier ``i`` starts at its golden-angle phase and is scaled by ``amplitude · master / √n``
+  and its relative equal-loudness gain; a raised-cosine ramp fades both ends
+  (:mod:`fluctara.audio.carrier_mix`).
 * :func:`mixer_channels` (``generate_multichannel``) renders each carrier on its own:
   a binaural carrier as ``ch_i_L``/``ch_i_R`` from phase zero, an isochronic carrier as
   ``ch_i`` from the isochronic generator, each at ``amplitude · master`` with no loudness
@@ -29,6 +30,7 @@ block by block.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from numbers import Integral, Real
@@ -159,15 +161,22 @@ def _pulse_envelope(
     pulse_step = phase_increment(carrier.beat_hz, sample_rate)
     duty = float(np.clip(np.float64(carrier.duty_cycle), 0.0, 1.0))
     on_phase = saturating_u32(duty * _PHASE_SCALE)
-    edge_phase = saturating_u32(float(carrier.edge_samples) / sample_rate * _PHASE_SCALE)
+    if duty > 0.0 and math.isfinite(carrier.beat_hz) and carrier.beat_hz > 0.0:
+        edge_fraction = min(
+            (float(carrier.edge_samples) * carrier.beat_hz) / sample_rate,
+            duty * 0.5,
+        )
+        edge_phase = min(saturating_u32(edge_fraction * _PHASE_SCALE), on_phase // 2)
+    else:
+        edge_phase = 0
     index = np.arange(start, stop, dtype=np.uint64)
     pulse = (index * np.uint64(pulse_step)) & _PHASE_MASK
     envelope = np.ones(stop - start, dtype=np.float64)
     off = pulse >= on_phase
     if edge_phase > 0:
         rise = ~off & (pulse < edge_phase)
-        # The engine subtracts in wrapping 32-bit arithmetic.
-        fall = ~off & ~rise & (pulse > ((on_phase - edge_phase) & 0xFFFF_FFFF))
+        fall_start = on_phase - edge_phase
+        fall = ~off & ~rise & (pulse > fall_start)
         envelope[rise] = 0.5 * (1.0 - np.cos(np.pi * pulse[rise].astype(np.float64) / edge_phase))
         envelope[fall] = 0.5 * (
             1.0

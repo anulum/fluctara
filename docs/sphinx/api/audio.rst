@@ -1,3 +1,12 @@
+..
+   SPDX-License-Identifier: AGPL-3.0-or-later
+   Commercial license available
+   © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+   © Code 2020–2026 Miroslav Šotek. All rights reserved.
+   ORCID: 0009-0009-3560-0851
+   Contact: www.anulum.li | protoscience@anulum.li
+   Fluctara — Audio generation API reference
+
 Audio Generation
 ================
 
@@ -749,9 +758,10 @@ EBU Mode Loudness and Rate Profiles
 
 The file-based EBU Mode surface reports integrated, maximum momentary,
 maximum short-term and loudness-range observations with explicit channel
-roles. True-peak conformance is deliberately fail-closed outside the validated
-48 kHz profile. The supported 44.1, 48, 88.2, 96 and 192 kHz native rate
-profiles do not imply that the 48 kHz EBU corpus validates every rate family.
+roles. True-peak conformance is deliberately fail-closed outside the supported
+44.1 kHz and 48 kHz four-times oversampled profiles. The 88.2, 96 and 192 kHz
+native rate profiles do not imply that the 48 kHz EBU corpus validates higher
+rate families.
 The referenced test sequences are © EBU; FLUCTARA does not distribute the
 licensed corpus.
 

@@ -238,13 +238,16 @@ def test_binaural_ears_are_scaled_together() -> None:
 
 
 def test_anti_inflammatory_sounds_one_second_in_two() -> None:
-    """The 10 Hz pattern is gated on for a second and off for the next."""
+    """The 10 Hz pattern is gated on for a second and off for the next with 12 ms edges."""
     samples = _samples(
         render_vagus(
             duration_seconds=70.0, mode="anti_inflammatory", intensity=0.7, sample_rate=_RATE
         )
     )[:, 0]
-    assert np.max(np.abs(samples[int(32.1 * _RATE) : int(32.9 * _RATE)])) > 0.3
+    plateau = float(np.max(np.abs(samples[int(32.1 * _RATE) : int(32.9 * _RATE)])))
+    mid_rise = float(np.max(np.abs(samples[int(32.004 * _RATE) : int(32.008 * _RATE)])))
+    assert plateau > 0.3
+    assert 0.1 * plateau < mid_rise < 0.8 * plateau
     assert np.max(np.abs(samples[int(33.1 * _RATE) : int(33.9 * _RATE)])) == 0.0
 
 

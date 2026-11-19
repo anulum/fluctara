@@ -81,9 +81,15 @@ def test_silence_short_files_and_invalid_inputs_fail_closed() -> None:
 
 
 def test_true_peak_support_remains_bounded_to_validated_rate() -> None:
+    """True-peak and EBU Mode accept 44.1 kHz and 48 kHz and reject unvalidated rates."""
     samples = _stereo_tone(-6.0, 0.1)
     assert true_peak_linear(samples, 48_000) > 0.0
-    with pytest.raises(ValueError, match="only at 48000"):
+    samples_44k1 = _stereo_tone(-20.0, 4.0, sample_rate=44_100)
+    assert true_peak_linear(samples_44k1, 44_100) > 0.0
+    ebu_44k1 = measure_ebu_mode(samples_44k1, 44_100)
+    assert ebu_44k1.integrated_lufs == pytest.approx(-20.0, abs=0.15)
+    assert ebu_44k1.maximum_true_peak_dbtp is not None
+    with pytest.raises(ValueError, match="44100 or 48000 Hz"):
         true_peak_linear(samples, 96_000)
     with pytest.raises(ValueError, match="frame-by-channel"):
         four_phase_true_peak_estimate(np.zeros(10))

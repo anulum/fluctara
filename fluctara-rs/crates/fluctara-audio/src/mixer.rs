@@ -433,8 +433,16 @@ impl MultiCarrierMixer {
                         let p = (offset.rem_euclid(std::f64::consts::TAU) / std::f64::consts::TAU
                             * scale) as u32;
                         let pulse_d = (cfg.beat_hz / sr * scale) as u32;
-                        let on_phase = (cfg.duty_cycle.clamp(0.0, 1.0) * scale) as u32;
-                        let edge_phase = (cfg.edge_samples as f64 / sr * scale) as u32;
+                        let duty = cfg.duty_cycle.clamp(0.0, 1.0);
+                        let on_phase = (duty * scale) as u32;
+                        let edge_phase =
+                            if duty > 0.0 && cfg.beat_hz > 0.0 && cfg.beat_hz.is_finite() {
+                                (((cfg.edge_samples as f64 * cfg.beat_hz) / sr).min(duty * 0.5)
+                                    * scale) as u32
+                            } else {
+                                0
+                            }
+                            .min(on_phase / 2);
                         InternalCarrier::Isochronic {
                             d,
                             p: p.wrapping_add(advanced(d)),
@@ -492,14 +500,15 @@ impl MultiCarrierMixer {
                         on_phase,
                         edge_phase,
                     } => {
+                        let fall_start = on_phase.saturating_sub(*edge_phase);
                         for k in 0..8 {
                             let envelope = if *pulse_p >= *on_phase {
                                 0.0
-                            } else if *pulse_p < *edge_phase && *edge_phase > 0 {
+                            } else if *edge_phase > 0 && *pulse_p < *edge_phase {
                                 0.5 * (1.0
                                     - (std::f64::consts::PI * *pulse_p as f64 / *edge_phase as f64)
                                         .cos())
-                            } else if *pulse_p > *on_phase - *edge_phase && *edge_phase > 0 {
+                            } else if *edge_phase > 0 && *pulse_p > fall_start {
                                 0.5 * (1.0
                                     - (std::f64::consts::PI * (*on_phase - *pulse_p) as f64
                                         / *edge_phase as f64)
@@ -560,13 +569,14 @@ impl MultiCarrierMixer {
                         on_phase,
                         edge_phase,
                     } => {
+                        let fall_start = on_phase.saturating_sub(*edge_phase);
                         let envelope = if *pulse_p >= *on_phase {
                             0.0
-                        } else if *pulse_p < *edge_phase && *edge_phase > 0 {
+                        } else if *edge_phase > 0 && *pulse_p < *edge_phase {
                             0.5 * (1.0
                                 - (std::f64::consts::PI * *pulse_p as f64 / *edge_phase as f64)
                                     .cos())
-                        } else if *pulse_p > *on_phase - *edge_phase && *edge_phase > 0 {
+                        } else if *edge_phase > 0 && *pulse_p > fall_start {
                             0.5 * (1.0
                                 - (std::f64::consts::PI * (*on_phase - *pulse_p) as f64
                                     / *edge_phase as f64)
@@ -901,5 +911,42 @@ mod tests {
             rms_on < rms_off,
             "loudness normalisation should lower the better-heard carrier"
         );
+    }
+
+    #[test]
+    fn isochronic_edge_phase_scales_with_pulse_rate_and_clamps_short_pulses() {
+        let mut iso = CarrierConfig::isochronic(1000.0, 40.0, 1.0);
+        iso.duty_cycle = 0.5;
+        iso.edge_samples = 220; // ~5 ms at 44.1 kHz
+        let mixer = MultiCarrierMixer::new(MixerConfig {
+            carriers: vec![iso],
+            sample_rate: 44_100,
+            master_amplitude: 1.0,
+            ramp_seconds: 0.0,
+            loudness_normalise: false,
+        });
+        let (left, _) = mixer.generate(2_000);
+        // At sample 50 (~1.1 ms into a 5 ms raised-cosine rise), envelope must still be well below unity.
+        let early_peak = left[20..70].iter().map(|s| s.abs()).fold(0.0f32, f32::max);
+        let mid_peak = left[250..300]
+            .iter()
+            .map(|s| s.abs())
+            .fold(0.0f32, f32::max);
+        assert!(early_peak < 0.45, "early_peak={early_peak}");
+        assert!(mid_peak > 0.95, "mid_peak={mid_peak}");
+
+        // Overlapping edges (edge_samples exceeding half on-time) clamp cleanly without wrapping.
+        let mut tiny = CarrierConfig::isochronic(1000.0, 40.0, 1.0);
+        tiny.duty_cycle = 0.01;
+        tiny.edge_samples = 500;
+        let tiny_mixer = MultiCarrierMixer::new(MixerConfig {
+            carriers: vec![tiny],
+            sample_rate: 48_000,
+            master_amplitude: 1.0,
+            ramp_seconds: 0.0,
+            loudness_normalise: false,
+        });
+        let (tiny_l, _) = tiny_mixer.generate(2_000);
+        assert!(tiny_l.iter().all(|s| s.is_finite() && s.abs() <= 1.01));
     }
 }

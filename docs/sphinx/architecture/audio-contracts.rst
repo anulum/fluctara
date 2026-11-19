@@ -125,7 +125,9 @@ measured HRTF dataset.
 The PyO3 bridge exposes native generators to Python. ``AudioSynthesizer``
 returns separate left/right NumPy arrays. The WASM binaural wrapper explicitly
 interleaves them as ``L, R, L, R, ...`` in a ``Float32Array``; its isochronic
-wrapper returns mono. Browser scheduling and device clocks belong to the host.
+wrapper returns mono, and both retain their oscillator and pulse phases across
+consecutive block calls until ``reset()``. Browser scheduling and device clocks
+belong to the host.
 
 Gain, validation and admitted output
 ------------------------------------
@@ -164,8 +166,10 @@ Quality analysis can successfully return a report whose thresholds failed. Check
 ``passed`` as well as ``Result``. Optional observations remain absent when
 unavailable: exact codec equality produces no finite SNR value, short/silent
 material may have no gated loudness, and unsupported implicit loudness layouts
-cannot become a valid observation. The EBU meter accepts 48 kHz only. Other
-rate-profile metadata does not extend its official-vector evidence.
+cannot become a valid observation. The EBU meter accepts 44.1 kHz and 48 kHz
+with four-times oversampled true peak and bilinearly pre-warped K-weighting;
+official EBU Loudness Test Set v5.0 reference vectors apply at 48 kHz, and other
+rate-profile metadata does not extend that vector evidence.
 
 A gain-only mastering plan chooses the smaller of loudness and true-peak
 headroom. Applying a plan multiplies samples by its linear gain and rejects

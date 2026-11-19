@@ -33,14 +33,19 @@ use wasm_bindgen::prelude::*;
 /// Deterministic audio generators bound to one sample rate, exposed to JavaScript.
 ///
 /// The instance owns a binaural and an isochronic generator built for the rate
-/// given at construction, and nothing rebinds them afterwards. A host whose
-/// audio context runs at another rate must construct a new synthesizer rather
-/// than expect this one to follow.
+/// given at construction, retaining oscillator and pulse phases across consecutive
+/// block calls so streamed chunks join without boundary clicks until [`Self::reset`].
+/// A host whose audio context runs at another rate must construct a new synthesizer
+/// rather than expect this one to follow.
 #[wasm_bindgen]
 pub struct WasmAudioSynthesizer {
     sample_rate: u32,
     binaural: BinauralGenerator,
     isochronic: IsochronicGenerator,
+    binaural_phase_l: u32,
+    binaural_phase_r: u32,
+    isochronic_carrier_phase: f64,
+    isochronic_pulse_cycle: f64,
 }
 
 #[wasm_bindgen]
@@ -60,6 +65,10 @@ impl WasmAudioSynthesizer {
             sample_rate,
             binaural: BinauralGenerator::new(sample_rate),
             isochronic: IsochronicGenerator::new(sample_rate),
+            binaural_phase_l: 0,
+            binaural_phase_r: 0,
+            isochronic_carrier_phase: 0.0,
+            isochronic_pulse_cycle: 0.0,
         }
     }
 
@@ -68,17 +77,33 @@ impl WasmAudioSynthesizer {
         self.sample_rate
     }
 
-    /// Generate a block of binaural audio. Returns interleaved stereo Float32Array.
+    /// Reset binaural and isochronic oscillator phases to time zero.
+    pub fn reset(&mut self) {
+        self.binaural_phase_l = 0;
+        self.binaural_phase_r = 0;
+        self.isochronic_carrier_phase = 0.0;
+        self.isochronic_pulse_cycle = 0.0;
+    }
+
+    /// Generate a phase-continuous block of binaural audio as interleaved stereo `Float32Array`.
     pub fn generate_binaural(
-        &self,
+        &mut self,
         carrier_hz: f64,
         beat_hz: f64,
         amplitude: f32,
         num_samples: usize,
     ) -> js_sys::Float32Array {
-        let (left, right) =
-            self.binaural
-                .generate(carrier_hz, beat_hz, amplitude, 0.0, num_samples);
+        let mut left = vec![0.0f32; num_samples];
+        let mut right = vec![0.0f32; num_samples];
+        self.binaural.generate_into_stateful(
+            carrier_hz,
+            beat_hz,
+            amplitude,
+            &mut self.binaural_phase_l,
+            &mut self.binaural_phase_r,
+            &mut left,
+            &mut right,
+        );
         let mut interleaved = vec![0.0f32; num_samples * 2];
         for i in 0..num_samples {
             interleaved[i * 2] = left[i];
@@ -87,22 +112,25 @@ impl WasmAudioSynthesizer {
         js_sys::Float32Array::from(interleaved.as_slice())
     }
 
-    /// Generate a block of isochronic audio. Returns mono Float32Array.
+    /// Generate a phase-continuous block of isochronic audio as mono `Float32Array`.
     pub fn generate_isochronic(
-        &self,
+        &mut self,
         carrier_hz: f64,
         pulse_hz: f64,
         amplitude: f32,
         duty_cycle: f64,
         num_samples: usize,
     ) -> js_sys::Float32Array {
-        let mono = self.isochronic.generate(
+        let mut mono = vec![0.0f32; num_samples];
+        self.isochronic.generate_into_stateful(
             carrier_hz,
             pulse_hz,
             amplitude,
             duty_cycle,
             220,
-            num_samples,
+            &mut self.isochronic_carrier_phase,
+            &mut self.isochronic_pulse_cycle,
+            &mut mono,
         );
         js_sys::Float32Array::from(mono.as_slice())
     }

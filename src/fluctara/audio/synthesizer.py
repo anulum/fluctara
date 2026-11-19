@@ -250,11 +250,40 @@ def python_isochronic_range(
     return (float(np.clip(params.amplitude, 0.0, 1.0)) * carrier * pulse).astype(np.float32)
 
 
+_KELLET_REF_SR = 44_100.0
+_KELLET_POLES_44K1 = (0.99765, 0.96300, 0.57000)
+_KELLET_GAINS_44K1 = (0.0990460, 0.2965164, 1.0526913)
+_HEAD_RADIUS_M = 0.0875
+_SPEED_OF_SOUND_M_S = 343.0
+_MIN_DISTANCE_M = 0.1
+
+
+def _pink_coefficients_for_rate(
+    sample_rate: int,
+) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+    """Return Paul Kellet 3-pole IIR coefficients mapped to ``sample_rate`` Hz."""
+    if sample_rate == 44_100:
+        return _KELLET_POLES_44K1, _KELLET_GAINS_44K1
+    ratio = _KELLET_REF_SR / float(sample_rate)
+    poles: list[float] = []
+    gains: list[float] = []
+    for p, g in zip(_KELLET_POLES_44K1, _KELLET_GAINS_44K1, strict=True):
+        p_fs = p**ratio
+        g_fs = g * float(np.sqrt((1.0 - p_fs * p_fs) / (1.0 - p * p)))
+        poles.append(float(np.float32(p_fs)))
+        gains.append(float(np.float32(g_fs)))
+    return (poles[0], poles[1], poles[2]), (gains[0], gains[1], gains[2])
+
+
 class _PythonNoiseGenerator:
     """Stateful NumPy floor matching the Rust generator's stream lifetime."""
 
-    def __init__(self, seed: int):
+    def __init__(self, seed: int, sample_rate: int = DEFAULT_SAMPLE_RATE):
+        if sample_rate <= 0:
+            raise ValueError(f"sample_rate must be positive, got {sample_rate}")
         self._seed = seed if seed != 0 else 0xDEADBEEFCAFEBABE
+        self._sample_rate = sample_rate
+        self._pink_poles, self._pink_gains = _pink_coefficients_for_rate(sample_rate)
         self.reset()
 
     def reset(self) -> None:
@@ -278,10 +307,12 @@ class _PythonNoiseGenerator:
         if color == "white":
             shaped[:] = white
         elif color == "pink":
+            p0, p1, p2 = self._pink_poles
+            g0, g1, g2 = self._pink_gains
             for i, sample in enumerate(white):
-                self._pink_b0 = 0.99765 * self._pink_b0 + sample * 0.0990460
-                self._pink_b1 = 0.96300 * self._pink_b1 + sample * 0.2965164
-                self._pink_b2 = 0.57000 * self._pink_b2 + sample * 1.0526913
+                self._pink_b0 = p0 * self._pink_b0 + sample * g0
+                self._pink_b1 = p1 * self._pink_b1 + sample * g1
+                self._pink_b2 = p2 * self._pink_b2 + sample * g2
                 shaped[i] = (self._pink_b0 + self._pink_b1 + self._pink_b2 + sample * 0.1848) * 0.11
         elif color == "brown":
             for i, sample in enumerate(white):
@@ -302,19 +333,28 @@ class _PythonNoiseGenerator:
         return (shaped * amp).astype(np.float32)
 
 
-def _python_noise(params: NoiseParams, n_samples: int) -> npt.NDArray[np.float32]:
+def _python_noise(
+    params: NoiseParams, n_samples: int, sample_rate: int = DEFAULT_SAMPLE_RATE
+) -> npt.NDArray[np.float32]:
     """Compatibility one-shot backed by the same explicit stream primitive."""
-    return _PythonNoiseGenerator(params.seed).generate(params.color, params.amplitude, n_samples)
+    return _PythonNoiseGenerator(params.seed, sample_rate).generate(
+        params.color, params.amplitude, n_samples
+    )
 
 
 class NoiseStream:
     """Explicit continuous stochastic state with deterministic reset/replay."""
 
-    def __init__(self, params: NoiseParams):
+    def __init__(self, params: NoiseParams, sample_rate: int = DEFAULT_SAMPLE_RATE):
         """Start a noise stream for ``params`` on the compiled engine or the NumPy floor."""
+        if sample_rate <= 0:
+            raise ValueError(f"sample_rate must be positive, got {sample_rate}")
         self.params = params
+        self.sample_rate = sample_rate
         self._generator = (
-            RustNoiseGenerator(params.seed) if _HAS_RUST else _PythonNoiseGenerator(params.seed)
+            RustNoiseGenerator(params.seed, sample_rate)
+            if _HAS_RUST
+            else _PythonNoiseGenerator(params.seed, sample_rate)
         )
 
     def generate(self, n_samples: int) -> npt.NDArray[np.float32]:
@@ -334,19 +374,29 @@ def _python_spatialize(
     params: SpatialParams,
     sample_rate: int,
 ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
-    azimuth_rad = np.deg2rad(float(np.clip(params.azimuth, -90.0, 90.0)))
-    distance_gain = 1.0 / max(float(params.distance), 1.0e-6)
-    left_gain = float(np.cos(0.25 * np.pi * (np.sin(azimuth_rad) + 1.0)))
-    right_gain = float(np.sin(0.25 * np.pi * (np.sin(azimuth_rad) + 1.0)))
-    itd_samples = int(round(0.00065 * sample_rate * np.sin(azimuth_rad)))
+    az_rad = float(np.deg2rad(float(params.azimuth)))
+    sin_az = float(np.sin(az_rad))
+    itd = (_HEAD_RADIUS_M / _SPEED_OF_SOUND_M_S) * sin_az
+    itd_samples = int(np.floor(abs(itd) * float(sample_rate) + 0.5))
 
-    left = mono.astype(np.float32, copy=True) * left_gain * distance_gain
-    right = mono.astype(np.float32, copy=True) * right_gain * distance_gain
-    if itd_samples > 0:
-        right = np.pad(right, (itd_samples, 0), mode="constant")[: len(mono)]
-    elif itd_samples < 0:
-        left = np.pad(left, (-itd_samples, 0), mode="constant")[: len(mono)]
-    return left.astype(np.float32), right.astype(np.float32)
+    ild_factor = float(np.clip((float(params.frequency_hz) - 500.0) / 1500.0, 0.0, 1.0))
+    shadow = ild_factor * 0.3 * abs(sin_az)
+    gain_l, gain_r = (1.0 - shadow, 1.0) if params.azimuth >= 0.0 else (1.0, 1.0 - shadow)
+    dist_gain = min(1.0 / max(float(params.distance), _MIN_DISTANCE_M), 1.0)
+
+    gl = np.float32(gain_l * dist_gain)
+    gr = np.float32(gain_r * dist_gain)
+    mono_f32 = np.asarray(mono, dtype=np.float32)
+    n = len(mono_f32)
+    left = (mono_f32 * gl).astype(np.float32, copy=True)
+    right = (mono_f32 * gr).astype(np.float32, copy=True)
+    if itd > 0.0 and 0 < itd_samples < n:
+        # Source on the right (azimuth > 0) reaches the left ear later.
+        left = np.concatenate((np.zeros(itd_samples, dtype=np.float32), left[: n - itd_samples]))
+    elif itd < 0.0 and 0 < itd_samples < n:
+        # Source on the left (azimuth < 0) reaches the right ear later.
+        right = np.concatenate((np.zeros(itd_samples, dtype=np.float32), right[: n - itd_samples]))
+    return left, right
 
 
 class AudioSynthesizer:
@@ -436,7 +486,7 @@ class AudioSynthesizer:
     def noise(self, params: NoiseParams, duration_s: float) -> npt.NDArray[np.float32]:
         """Render ``duration_s`` of coloured noise from a fresh stream."""
         n = self._num_samples(duration_s)
-        return NoiseStream(params).generate(n)
+        return NoiseStream(params, sample_rate=self.sample_rate).generate(n)
 
     def spatialize(
         self, mono: npt.NDArray[np.floating[Any]], params: SpatialParams

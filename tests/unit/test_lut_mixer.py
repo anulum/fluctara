@@ -50,7 +50,7 @@ _CHANNELS_AT_1500 = {
 }
 
 #: Mixes that exercise every branch of the engine: loudness balance, a pulse whose
-#: edges overlap its tiny on-time (wrapping subtraction), a zero pulse rate, a ramp
+#: edges exceed half its on-time and clamp cleanly, a zero pulse rate, a ramp
 #: longer than half the render, a NaN carrier and an amplitude beyond 32-bit float.
 _ENGINE_CASES: list[tuple[list[dict[str, Any]], int, float, float, int]] = [
     (_CARRIERS, 44_100, 0.85, 0.25, 44_100),
@@ -222,6 +222,33 @@ def test_a_pulse_without_edges_gates_its_tone_on_and_off() -> None:
     # The pulse increment truncates to 4 294 967, so sample 500 is still inside the half turn.
     assert np.array_equal(left[:501], tone[:501])
     assert not left[501:].any()
+
+
+def test_isochronic_edges_scale_with_beat_rate_and_clamp_to_half_on_time() -> None:
+    """Raised-cosine pulse edges span edge_samples frames at beat_hz and clamp on short pulses."""
+    carrier = {
+        "type": "isochronic",
+        "carrier_hz": 1000.0,
+        "beat_hz": 40.0,
+        "amplitude": 1.0,
+        "duty_cycle": 0.5,
+        "edge_samples": 220,
+    }
+    left, right = _stereo([carrier], 44_100, 1.0, 0.0, 2_000)
+    assert np.array_equal(left, right)
+    assert float(np.max(np.abs(left[20:70]))) < 0.45
+    assert float(np.max(np.abs(left[250:300]))) > 0.95
+
+    short_pulse = {
+        "type": "isochronic",
+        "carrier_hz": 1000.0,
+        "beat_hz": 40.0,
+        "amplitude": 1.0,
+        "duty_cycle": 0.01,
+        "edge_samples": 500,
+    }
+    short_l, _ = _stereo([short_pulse], 48_000, 1.0, 0.0, 2_000)
+    assert np.all(np.isfinite(short_l)) and float(np.max(np.abs(short_l))) <= 1.01
 
 
 def test_isochronic_defaults_and_ignored_keys() -> None:

@@ -324,9 +324,9 @@ def four_phase_true_peak_estimate(samples: FloatArray) -> float:
 
 
 def true_peak_linear(samples: FloatArray, sample_rate_hz: int) -> float:
-    """Measure true peak for the validated 48 kHz Annex-2 profile only."""
-    if sample_rate_hz != 48_000:
-        raise ValueError("true-peak conformance is currently validated only at 48000 Hz")
+    """Measure true peak for the validated 44.1 kHz and 48 kHz four-phase profiles."""
+    if sample_rate_hz not in (44_100, 48_000):
+        raise ValueError("true-peak conformance is validated only at 44100 or 48000 Hz")
     return four_phase_true_peak_estimate(samples)
 
 

@@ -443,15 +443,16 @@ pub(crate) fn true_peak_linear(samples: &[f32]) -> f64 {
 /// short or silent material can produce absent optional observations.
 ///
 /// # Errors
-/// Rejects every rate except 48,000 Hz, unsupported implicit channel layouts,
-/// unequal or empty channels, non-finite samples, or role-count mismatch.
+/// Rejects every rate except 44,100 Hz and 48,000 Hz, unsupported implicit
+/// channel layouts, unequal or empty channels, non-finite samples, or
+/// role-count mismatch.
 pub fn measure_ebu_mode(
     channels: &[Vec<f32>],
     sample_rate_hz: u32,
     channel_roles: Option<&[ChannelRole]>,
 ) -> Result<EbuModeMeasurement, String> {
-    if sample_rate_hz != 48_000 {
-        return Err("true-peak conformance is currently validated only at 48000 Hz".into());
+    if sample_rate_hz != 44_100 && sample_rate_hz != 48_000 {
+        return Err("true-peak conformance is validated only at 44100 or 48000 Hz".into());
     }
     let roles = match channel_roles {
         Some(roles) => roles.to_vec(),
@@ -526,6 +527,15 @@ mod tests {
         assert!(result.maximum_true_peak_dbtp.is_some());
         assert!(result.authority.contains("not certification"));
         assert!(measure_ebu_mode(&channels, 96_000, None).is_err());
+
+        let frames_44k1 = (44_100.0 * 4.0f64).round() as usize;
+        let amp = 10.0_f64.powf(-20.0 / 20.0);
+        let tone_44k1: Vec<f32> = (0..frames_44k1)
+            .map(|frame| (amp * (TAU * 1_000.0 * frame as f64 / 44_100.0).sin()) as f32)
+            .collect();
+        let res_44k1 = measure_ebu_mode(&[tone_44k1.clone(), tone_44k1], 44_100, None).unwrap();
+        assert!((res_44k1.integrated_lufs.unwrap() + 20.0).abs() < 0.15);
+        assert!(res_44k1.maximum_true_peak_dbtp.is_some());
     }
 
     #[test]

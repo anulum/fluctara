@@ -97,6 +97,48 @@ impl BinauralGenerator {
         }
     }
 
+    /// Render a binaural block continuing from and updating caller-held 32-bit phases.
+    ///
+    /// Unlike [`Self::generate_into`], this replaces `left` and `right` and advances
+    /// `phase_l` and `phase_r` in place so consecutive blocks join without phase jumps
+    /// even when `carrier_hz` or `beat_hz` changes between blocks.
+    #[allow(clippy::too_many_arguments)]
+    pub fn generate_into_stateful(
+        &self,
+        carrier_hz: f64,
+        beat_hz: f64,
+        amplitude: f32,
+        phase_l: &mut u32,
+        phase_r: &mut u32,
+        left: &mut [f32],
+        right: &mut [f32],
+    ) {
+        debug_assert_eq!(left.len(), right.len());
+        let sr = self.sample_rate as f64;
+        let scale = 4294967296.0;
+
+        let d_phase_l = (carrier_hz / sr * scale) as u32;
+        let d_phase_r = ((carrier_hz + beat_hz) / sr * scale) as u32;
+
+        let mut pl = *phase_l;
+        let mut pr = *phase_r;
+
+        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+            let idx_l = (pl >> 19) as usize;
+            let frac_bits_l = (pl & 0x7FFFF) as f32;
+            *l = amplitude * (SIN_LUT[idx_l * 2] + SIN_LUT[idx_l * 2 + 1] * frac_bits_l);
+
+            let idx_r = (pr >> 19) as usize;
+            let frac_bits_r = (pr & 0x7FFFF) as f32;
+            *r = amplitude * (SIN_LUT[idx_r * 2] + SIN_LUT[idx_r * 2 + 1] * frac_bits_r);
+
+            pl = pl.wrapping_add(d_phase_l);
+            pr = pr.wrapping_add(d_phase_r);
+        }
+        *phase_l = pl;
+        *phase_r = pr;
+    }
+
     /// A binaural beat of `num_samples` samples whose level follows `chaos_engine` by
     /// `chaos_intensity`, starting at sample zero.
     /// The engine advances once per output frame. Level is multiplied by
@@ -395,5 +437,47 @@ mod tests {
             .filter(|w| w[0].signum() != w[1].signum())
             .count();
         assert!(crossings > 10);
+    }
+
+    #[test]
+    fn stateful_blocks_equal_continuous_render_and_stay_continuous_on_carrier_change() {
+        let bg = BinauralGenerator::new(48_000);
+        let (whole_l, whole_r) = bg.generate(257.3, 7.83, 0.75, 0.0, 2_005);
+        let mut phase_l = 0u32;
+        let mut phase_r = 0u32;
+        let mut joined_l = Vec::new();
+        let mut joined_r = Vec::new();
+        for count in [128usize, 513, 1_364] {
+            let mut l = vec![0.0f32; count];
+            let mut r = vec![0.0f32; count];
+            bg.generate_into_stateful(
+                257.3,
+                7.83,
+                0.75,
+                &mut phase_l,
+                &mut phase_r,
+                &mut l,
+                &mut r,
+            );
+            joined_l.extend(l);
+            joined_r.extend(r);
+        }
+        assert_eq!(joined_l, whole_l);
+        assert_eq!(joined_r, whole_r);
+
+        let last_l = *joined_l.last().unwrap();
+        let mut next_l = vec![0.0f32; 64];
+        let mut next_r = vec![0.0f32; 64];
+        bg.generate_into_stateful(
+            310.0,
+            10.0,
+            0.75,
+            &mut phase_l,
+            &mut phase_r,
+            &mut next_l,
+            &mut next_r,
+        );
+        let max_step = (TAU * 310.0 / 48_000.0) as f32 * 0.75 + 0.01;
+        assert!((next_l[0] - last_l).abs() <= max_step);
     }
 }
