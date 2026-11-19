@@ -21,6 +21,12 @@ from fluctara.server import _AUTH_SECRET, create_app
 from tests.unit._perf_budget import perf_budget
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the ANS routes; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.ans._require_biometric_choice", lambda user_id: None)
+
+
 @pytest.fixture(scope="module")
 def client() -> TestClient:
     c = TestClient(create_app())

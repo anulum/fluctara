@@ -24,6 +24,16 @@ through :func:`_load_owned`, and a session owned by another user is
 refused byte-identically to a missing one (constant 404, no existence
 oracle). The protocol catalogue, goal recommendation, breath-pattern
 lookup and state classifier hold no per-user data and stay shared.
+
+Biometric choice
+----------------
+LF/HF power, RMSSD, coherence, heart rate and breathing rate are biometric.
+Starting a session with initial metrics, updating a session, a recommendation
+from current metrics and the state classifier need the explicit
+``PUR-BIOMETRIC`` choice and otherwise answer 403 ``privacy_choice_required``;
+a session without metrics and a goal-only recommendation do not. Withdrawing
+the choice drops the caller's sessions with their metrics
+(:func:`forget_ans_sessions`).
 """
 
 from __future__ import annotations
@@ -38,8 +48,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 
 if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+
     from fluctara.protocols.ans import ANSMode, ANSProtocol
 
 router = APIRouter(prefix="/api/v1/ans", tags=["ans"])
@@ -183,6 +196,28 @@ def _classify_ans_state(metrics: ANSMetricsInput) -> str:
     return "balanced"
 
 
+def _require_biometric_choice(user_id: str) -> None:
+    """Refuse autonomic metrics without the explicit biometric choice.
+
+    HRV power bands, RMSSD, coherence, heart rate and breathing rate are biometric (see
+    :func:`require_biometric_choice`).
+    """
+    require_biometric_choice(user_id)
+
+
+def forget_ans_sessions(user_id: str, db: Session) -> int:
+    """Drop ``user_id``'s ANS sessions with the metrics they hold; returns how many went.
+
+    The sessions live in process memory, so ``db`` is not needed.
+    """
+    del db
+    with _LOCK:
+        owned = [sid for sid, item in _SESSIONS.items() if item.get("user_id") == user_id]
+        for sid in owned:
+            del _SESSIONS[sid]
+    return len(owned)
+
+
 def _store_session(session: dict[str, Any]) -> dict[str, Any]:
     with _LOCK:
         _SESSIONS[session["session_id"]] = session
@@ -289,7 +324,13 @@ def protocol_details(protocol_type: str) -> dict[str, Any]:
 
 
 @router.post("/recommend")
-def recommend(request: ANSRecommendationRequest) -> dict[str, Any]:
+def recommend(
+    request: ANSRecommendationRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Recommend a protocol for a goal, guided by the caller's metrics when given."""
+    if request.current_metrics is not None:
+        _require_biometric_choice(user_id)
     protocol, selection_mode = _recommend_protocol(request.goal, request.current_metrics)
     return {
         "goal": request.goal,
@@ -304,8 +345,11 @@ def start_session(
     request: ANSProtocolRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Start a session for the caller; initial metrics need the biometric choice."""
     from fluctara.protocols.ans import get_protocol
 
+    if request.initial_metrics is not None:
+        _require_biometric_choice(user_id)
     mode = _parse_mode(request.protocol_type)
     protocol = get_protocol(mode)
     return _session_snapshot(_new_session(protocol, request.initial_metrics, user_id))
@@ -316,6 +360,8 @@ def update_session(
     request: ANSSessionUpdateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record the caller's latest metrics in their session and classify the state."""
+    _require_biometric_choice(user_id)
     session = _load_owned(request.session_id, user_id)
     if session is None:
         raise HTTPException(status_code=404, detail=_SESSION_NOT_FOUND)
@@ -394,7 +440,10 @@ def classify(
     lf_hf_ratio: float = Query(..., ge=0.0, le=10.0),
     rmssd: float = Query(..., ge=0.0),
     heart_rate: float = Query(..., ge=30.0, le=220.0),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Classify the caller's autonomic state from LF/HF ratio, RMSSD and heart rate."""
+    _require_biometric_choice(user_id)
     state = _classify_ans_state(
         ANSMetricsInput(
             lf_power=0.5,

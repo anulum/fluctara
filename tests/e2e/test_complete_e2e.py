@@ -348,8 +348,12 @@ class TestEntrainment:
         iaf = r.json()["iaf_hz"]
         assert 7.0 <= iaf <= 13.0  # physiological range
 
-    def test_ans_catalogue_and_classify(self, client: TestClient) -> None:
+    def test_ans_catalogue_and_classify(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Five ANS protocols are listed and a state can be classified."""
+        # Classifying needs the biometric choice; its refusal has its own tests.
+        monkeypatch.setattr("fluctara.api.v1.ans._require_biometric_choice", lambda user_id: None)
         r = client.get("/api/v1/ans/protocols")
         assert r.status_code == 200
         assert len(r.json()["protocols"]) == 5

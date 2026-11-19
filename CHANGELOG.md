@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Autonomic metrics need the biometric choice and leave with it)
+
+- `POST /api/v1/ans/session/start` with initial metrics, `/session/update`, `/recommend` with current metrics and
+  `GET /api/v1/ans/classify` used and kept LF/HF power, RMSSD, coherence, heart rate and breathing rate without
+  checking `PUR-BIOMETRIC`. They now answer 403 `privacy_choice_required` without the choice (a session without
+  metrics and a goal-only recommendation stay open), and withdrawing `PUR-BIOMETRIC` drops the caller's ANS sessions
+  with their metrics (`RET-BIOMETRIC`). The ANS routes are now documented in the protocols API reference.
+
 ### Fixed (2026-11-19 — Wearable readings need the biometric choice and leave with it)
 
 - `POST /api/v2/apple-watch/healthkit/push` and `/session/start` stored heart rates and RR intervals without checking

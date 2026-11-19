@@ -56,6 +56,12 @@ def app() -> FastAPI:
 
 
 @pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the ANS routes; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.ans._require_biometric_choice", lambda user_id: None)
+
+
+@pytest.fixture(autouse=True)
 def _reset_sessions() -> Iterator[None]:
     """The session store is a module-level dict; keep each test hermetic."""
     ans_module._SESSIONS.clear()
