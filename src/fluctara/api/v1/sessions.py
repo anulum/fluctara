@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session as DBSession
 from fluctara.db.deps import get_db
 
@@ -92,6 +93,26 @@ class RecordingSampleRequest(BaseModel):
     eeg_beta: float | None = None
     eeg_gamma: float | None = None
     extra: dict[str, Any] | None = None
+
+
+_READING_FIELDS = (
+    "evs_score",
+    "hrv_rmssd",
+    "hrv_coherence",
+    "heart_rate",
+    "eeg_delta",
+    "eeg_theta",
+    "eeg_alpha",
+    "eeg_beta",
+    "eeg_gamma",
+)
+"""Recording sample fields that carry a reading or a score computed from one."""
+
+
+def forget_session_recordings(user_id: str, db: DBSession) -> int:
+    """Delete the recording samples of ``user_id``'s sessions; returns how many went."""
+    del db
+    return get_store().forget_recordings(user_id)
 
 
 class RecordingBatchRequest(BaseModel):
@@ -212,7 +233,12 @@ async def add_recording_batch(
     body: RecordingBatchRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
-    """Append a batch of telemetry samples to the caller's session recording."""
+    """Append a batch of telemetry samples to the caller's session recording.
+
+    Samples that carry readings need the biometric choice.
+    """
+    if any(getattr(r, name) is not None for r in body.samples for name in _READING_FIELDS):
+        require_biometric_choice(user_id)
     s = get_store()
     _owned_session_or_404(s, session_id, user_id)
     samples = [_to_recording_sample(r) for r in body.samples]

@@ -18,6 +18,8 @@ CRUD endpoints for session records. Each session stores its protocol binding, du
 | PATCH  | `/{session_id}` | `UpdateSessionRequest` | Update session fields: `duration_s`, `evs_grade`, `evs_avg`, `evs_peak`, and/or `state`. Only provided fields are updated. 404 if not found.                      |
 | DELETE | `/{session_id}` | ---                    | Delete a session. Returns `{"status": "deleted"}`. 404 if not found.                                                                                              |
 
+`POST /{session_id}/recording` appends a batch of timeline samples (protocol phase, target and carrier, and optionally EVS, HRV, heart rate and EEG band values); `GET /{session_id}/recording` and `/recording/summary` read the caller's timeline. A batch whose samples carry readings needs the explicit `PUR-BIOMETRIC` choice (403 `privacy_choice_required` without it, since 2026-11-19); protocol-only samples need none. Withdrawing `PUR-BIOMETRIC` deletes the recording samples of the caller's sessions and keeps the sessions.
+
 ### Request Models
 
 **CreateSessionRequest:**

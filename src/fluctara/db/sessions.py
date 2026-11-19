@@ -450,6 +450,20 @@ class SessionStore:
             ).fetchone()
         return row["cnt"] if row else 0
 
+    def forget_recordings(self, user_id: str) -> int:
+        """Delete the recording samples of every session ``user_id`` owns; returns how many.
+
+        The sessions stay; only their timelines of readings go.
+        """
+        with self._locked() as conn:
+            cur = conn.execute(
+                "DELETE FROM session_recordings WHERE session_id IN "
+                "(SELECT id FROM sessions WHERE user_id = ?)",
+                (user_id,),
+            )
+            conn.commit()
+            return cur.rowcount
+
     def delete_recording(self, session_id: str) -> int:
         """Delete all recording samples for a session and return how many went."""
         with self._locked() as conn:

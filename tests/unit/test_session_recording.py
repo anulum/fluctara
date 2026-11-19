@@ -38,6 +38,12 @@ from tests.unit._optional import must
 # ── Fixtures ────────────────────────────────────────────────────
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise recordings; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.sessions.require_biometric_choice", lambda user_id: None)
+
+
 @pytest.fixture
 def store() -> SessionStore:
     return SessionStore(":memory:")

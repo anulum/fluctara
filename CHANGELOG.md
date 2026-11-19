@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Session recordings of readings need the biometric choice and leave with it)
+
+- `POST /api/v1/sessions/{session_id}/recording` stored timeline samples with EVS, HRV, heart-rate and EEG band values
+  without checking `PUR-BIOMETRIC`, and kept them after a withdrawal. A batch with readings now answers 403
+  `privacy_choice_required` without the choice (protocol-only samples stay open), and withdrawing `PUR-BIOMETRIC`
+  deletes the recording samples of the caller's sessions while keeping the sessions (`RET-BIOMETRIC`). The recording
+  routes are now documented with session persistence.
+
 ### Fixed (2026-11-19 — Readings recorded with a data-collection outcome need the biometric choice)
 
 - `POST /api/v1/data/outcomes` stored a `biometrics` dict with the outcome without checking `PUR-BIOMETRIC`, and kept

@@ -31,6 +31,12 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise recordings; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.sessions.require_biometric_choice", lambda user_id: None)
+
+
 @pytest.fixture(scope="module")
 def session_server() -> Iterator[TestClient]:
     """Run the real server lifecycle before exercising session completion behavior."""

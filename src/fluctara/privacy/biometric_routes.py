@@ -104,6 +104,7 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/analytics/sessions/record"),
         ("POST", "/api/v3/analytics/sessions/record"),
         ("POST", "/api/v1/data/outcomes"),
+        ("POST", "/api/v1/sessions/{session_id}/recording"),
     }
 )
 """Operations whose endpoint checks ``PUR-BIOMETRIC`` before using the readings."""
@@ -129,7 +130,6 @@ PENDING: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v2/breath-pacer/session/{session_id}/hrv"): _NEXT,
         ("POST", "/api/v1/analytics/session/{session_id}/log/biofeedback"): _NEXT,
         ("POST", "/api/v1/lazarus/sessions/update"): _NEXT,
-        ("POST", "/api/v1/sessions/{session_id}/recording"): _NEXT,
     }
 )
 """Operations that receive readings without checking the choice yet, with the reason."""

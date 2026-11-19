@@ -20,6 +20,12 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 
 @pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise recordings; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.sessions.require_biometric_choice", lambda user_id: None)
+
+
+@pytest.fixture(autouse=True)
 def _fresh_store() -> Iterator[None]:
     set_store(SessionStore())
     yield

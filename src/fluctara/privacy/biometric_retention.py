@@ -67,6 +67,8 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.api.v1.analyticscompat.state:forget_session_biometrics",
     # Data collection: readings recorded with a session outcome.
     "fluctara.datacollection.orm_store:forget_outcome_biometrics",
+    # Session recordings: timelines of readings and scores computed from them.
+    "fluctara.api.v1.sessions:forget_session_recordings",
 )
 """Every biometric store's forgetter, as ``"module:function"``."""
 
