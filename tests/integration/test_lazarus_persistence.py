@@ -46,6 +46,7 @@ from fluctara.coherencehealing.persistence import LazarusSessionStore, Persisted
 from fluctara.coherencehealing.simulator import (
     CoherenceHealingSimulator,
     HealingTarget,
+    UnknownHealingTargetError,
     reset_shared_engine,
 )
 from fluctara.db.deps import get_db
@@ -313,6 +314,32 @@ class TestCrossTransport:
         final = _store_load("xt_alt")
         assert final is not None
         assert sum(final[0].epigenetic_markers.values()) > ws_total
+
+
+class TestUnknownTarget:
+    """An unknown target is refused with the allowed values on both transports."""
+
+    _EXPECTED = "target must be one of: " + ", ".join(member.value for member in HealingTarget)
+
+    def test_simulator_names_the_allowed_targets(self) -> None:
+        with pytest.raises(UnknownHealingTargetError) as refused:
+            CoherenceHealingSimulator().create_session("bogus", owner="o")
+        assert str(refused.value) == self._EXPECTED
+        assert isinstance(refused.value, ValueError)
+
+    def test_rest_answers_400_not_500(self) -> None:
+        response = _as("bad_target").post(f"{_BASE}/sessions/start", json={"target": "bogus"})
+        assert response.status_code == 400
+        assert response.json() == {"detail": self._EXPECTED}
+        assert _store_load("bad_target") is None
+
+    def test_websocket_reports_the_error_and_stays_open(self) -> None:
+        client = TestClient(_app)
+        with client.websocket_connect(_ws_url("bad_target_ws")) as ws:
+            ws.send_json({"action": "start", "target": "bogus"})
+            assert ws.receive_json() == {"type": "error", "msg": self._EXPECTED}
+            ws.send_json({"action": "status"})
+            assert ws.receive_json() == {"type": "status", "active": False}
 
 
 class TestConcurrency:

@@ -19,7 +19,11 @@ from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from fluctara.coherencehealing.simulator import CoherenceHealingSimulator, shared_engine
+from fluctara.coherencehealing.simulator import (
+    CoherenceHealingSimulator,
+    UnknownHealingTargetError,
+    shared_engine,
+)
 from fluctara.ws.auth import authenticate_ws
 
 if TYPE_CHECKING:
@@ -77,7 +81,11 @@ async def lazarus_stream(ws: WebSocket, session_id: str) -> None:
 
                 if action == "start":
                     target = msg.get("target", "stress_reduction")
-                    session = svc.start(target, user_id)
+                    try:
+                        session = svc.start(target, user_id)
+                    except UnknownHealingTargetError as exc:
+                        await ws.send_json({"type": "error", "msg": str(exc)})
+                        continue
                     await ws.send_json(
                         {
                             "type": "started",

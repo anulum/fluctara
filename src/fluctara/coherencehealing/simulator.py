@@ -214,6 +214,13 @@ class HealingSession:
     epigenetic_markers: dict[str, float] = field(default_factory=dict)
 
 
+class UnknownHealingTargetError(ValueError):
+    """A healing session was requested for a target that does not exist.
+
+    The text names the allowed targets, so a route can return it to the caller as written.
+    """
+
+
 class CoherenceHealingSimulator:
     """Consciousness-mediated healing sessions, scoped to their owner.
 
@@ -308,7 +315,11 @@ class CoherenceHealingSimulator:
         self, target: str = "stress_reduction", owner: str | None = None
     ) -> HealingSession:
         key = self._key(owner)
-        healing_target = HealingTarget(target)
+        try:
+            healing_target = HealingTarget(target)
+        except ValueError:
+            allowed = ", ".join(member.value for member in HealingTarget)
+            raise UnknownHealingTargetError(f"target must be one of: {allowed}") from None
         session = HealingSession(
             session_id=uuid.uuid4().hex[:16],
             target=healing_target,

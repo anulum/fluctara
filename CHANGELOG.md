@@ -26,6 +26,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   LRU eviction, eliminating redundant multi-file hashing and subprocess spawns across `/capabilities` and export workers
   while invalidating immediately whenever an artefact or its inode metadata changes on disk.
 
+### Fixed (2026-11-18 — An unknown healing target is refused with the allowed values)
+
+- `POST /api/v1/lazarus/sessions/start` answered an unknown `target` with 500, and the healing WebSocket's `start`
+  action dropped the connection. Both now refuse it with "target must be one of: …" naming every target: 400 over
+  REST, an `error` message over the WebSocket, which stays open.
+
 ### Fixed (2026-11-18 — Healing sessions no longer lose progress between REST and WebSocket)
 
 - The REST and WebSocket healing routes each held their own simulator and read the durable session only when they

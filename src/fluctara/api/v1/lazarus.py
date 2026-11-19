@@ -17,11 +17,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.coherencehealing.simulator import CoherenceHealingSimulator, shared_engine
+from fluctara.coherencehealing.simulator import (
+    CoherenceHealingSimulator,
+    UnknownHealingTargetError,
+    shared_engine,
+)
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
@@ -61,7 +65,10 @@ def start_session(
     user_id: str = Depends(get_current_user_id),
     svc: PersistedHealingSessions = Depends(_persisted),
 ) -> Any:
-    session = svc.start(req.target, user_id)
+    try:
+        session = svc.start(req.target, user_id)
+    except UnknownHealingTargetError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
     return {
         "session_id": session.session_id,
         "target": session.target.value,
