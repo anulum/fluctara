@@ -105,9 +105,10 @@ Measured sources
   (``/api/v2/breath-pacer/resonance/test/...``) that completes with every
   tested rate measured writes its optimum as ``measured_hrv_sweep`` (source
   ``breath.resonance-test:<test id>``), when the caller holds
-  ``PUR-BIOMETRIC`` and ``PUR-PERSONALISE``. A partly measured sweep still
-  stores its optimum in the breath pacer as before but is not a measured
-  anchor.
+  ``PUR-BIOMETRIC`` and ``PUR-PERSONALISE``. With the same two choices a
+  partly measured sweep still stores its optimum as the breath pacer's
+  resonance frequency, but it is not a measured anchor; without them the sweep
+  reports its optimum and keeps nothing.
 
 Both sources are biometric. ``PUR-BIOMETRIC`` follows the retention profile
 ``RET-BIOMETRIC`` (owner decision 2026-11-19: delete without undue delay after

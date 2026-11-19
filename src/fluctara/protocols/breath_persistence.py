@@ -21,16 +21,27 @@ session interrupted by a redeploy is simply restarted. The frequency is one
 owner-keyed ``resonance`` row in the shared ``GenericStore`` (engine
 ``"breath_resonance"``), read on first use and written whenever a test settles
 on a new value or a caller sets one explicitly.
+
+Each row says where its value came from. A value a sweep derived from heart-beat
+intervals (``measured_hrv_sweep``) is biometric-derived: it is written only with
+the account's biometric and personalisation choices and is deleted when the
+biometric choice is withdrawn (``RET-BIOMETRIC``). A value the user typed
+(``user_entered``) is a preference and stays. Rows written before the source was
+recorded carry none and are treated as measured, the conservative reading.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from fluctara.db.persistent import PersistentEngineMixin
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
+
+
+ResonanceSource = Literal["measured_hrv_sweep", "user_entered"]
+"""Where a stored resonance frequency came from."""
 
 
 class BreathResonanceStore(PersistentEngineMixin):
@@ -48,6 +59,18 @@ class BreathResonanceStore(PersistentEngineMixin):
             return None
         return float(data["frequency_hz"])
 
-    def set(self, user_id: str, frequency_hz: float) -> None:
-        """Persist the user's resonance frequency (Hz)."""
-        self._store("resonance", user_id, {"frequency_hz": float(frequency_hz)}, user_id=user_id)
+    def set(self, user_id: str, frequency_hz: float, source: ResonanceSource) -> None:
+        """Persist the user's resonance frequency (Hz) with where it came from."""
+        self._store(
+            "resonance",
+            user_id,
+            {"frequency_hz": float(frequency_hz), "source": source},
+            user_id=user_id,
+        )
+
+    def forget_measured(self, user_id: str) -> bool:
+        """Delete the stored frequency unless the user entered it; ``True`` when one was deleted."""
+        data = self._load_owned("resonance", user_id, user_id)
+        if data is None or data.get("source") == "user_entered":
+            return False
+        return self._delete_owned("resonance", user_id, user_id)

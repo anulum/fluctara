@@ -189,40 +189,47 @@ def get_resonance_test_state(
     return state
 
 
-def _record_measured_resonance(caller_id: str, test_id: str, db: Session) -> None:
-    """Put a fully measured sweep's optimum into the caller's calibration passport.
+def _measurement_choices_granted(caller_id: str) -> bool:
+    """Whether the caller holds the biometric and personalisation choices a sweep needs.
 
-    Only a completed sweep in which every tested rate was measured counts as
-    ``measured_hrv_sweep``, and only with the caller's ``PUR-BIOMETRIC`` (the rate
-    is derived from heart-beat intervals) and ``PUR-PERSONALISE`` choices; otherwise
-    the passport is left as it is (the resonance store keeps its value). Imports are
-    deferred like the store's, to keep this route module light.
+    A sweep's optimum is derived from heart-beat intervals and kept to personalise later
+    sessions, so both the stored rate and the passport anchor need ``PUR-BIOMETRIC`` and
+    ``PUR-PERSONALISE``. Imports are deferred like the store's, to keep this route module light.
     """
-    from datetime import UTC, datetime
-
     from fluctara.api.v1.privacy import get_rights_store
-    from fluctara.contracts.calibration_passport import (
-        BreathResonanceComponent,
-        BreathResonanceProvenance,
-    )
-    from fluctara.personalization.calibration_passport import CalibrationPassportService
     from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, ProcessingAction
     from fluctara.privacy.rights import ProcessingGate
 
-    optimum = get_breath_pacer_compat_service().fully_measured_optimum(test_id, caller_id)
-    if optimum is None:
-        return
     gate = ProcessingGate(get_rights_store())
-    for purpose in ("PUR-BIOMETRIC", "PUR-PERSONALISE"):
-        decision = gate.check(
+    return all(
+        gate.check(
             caller_id,
             purpose,
             PURPOSE_REGISTRY_VERSION,
             ProcessingAction.COLLECT,
             requested_subject_id=caller_id,
-        )
-        if not decision.allowed:
-            return
+        ).allowed
+        for purpose in ("PUR-BIOMETRIC", "PUR-PERSONALISE")
+    )
+
+
+def _record_measured_resonance(caller_id: str, test_id: str, db: Session) -> None:
+    """Put a fully measured sweep's optimum into the caller's calibration passport.
+
+    Only a completed sweep in which every tested rate was measured counts as
+    ``measured_hrv_sweep``; the caller's choices were checked before this call.
+    """
+    from datetime import UTC, datetime
+
+    from fluctara.contracts.calibration_passport import (
+        BreathResonanceComponent,
+        BreathResonanceProvenance,
+    )
+    from fluctara.personalization.calibration_passport import CalibrationPassportService
+
+    optimum = get_breath_pacer_compat_service().fully_measured_optimum(test_id, caller_id)
+    if optimum is None:
+        return
     CalibrationPassportService(db).record_measured(
         caller_id,
         breath_resonance=BreathResonanceComponent(
@@ -242,12 +249,13 @@ def update_resonance_test_hrv(
     store: BreathResonanceStore = Depends(_resonance_store),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    granted = _measurement_choices_granted(caller_id)
     result = get_breath_pacer_compat_service().update_resonance_test_hrv(
-        test_id, hrv_data.rr_intervals, caller_id, store
+        test_id, hrv_data.rr_intervals, caller_id, store, remember=granted
     )
     if "error" in result:
         raise HTTPException(status_code=400, detail=result["error"])
-    if result["phase"] == "complete":
+    if result["phase"] == "complete" and granted:
         _record_measured_resonance(caller_id, test_id, db)
     return result
 

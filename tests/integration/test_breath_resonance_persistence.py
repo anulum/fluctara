@@ -82,10 +82,35 @@ def _restart() -> None:
     svc._test_owner.clear()
 
 
-def _as(uid: str) -> TestClient:
+def _as(uid: str, *purposes: str) -> TestClient:
+    """A client for ``uid`` that first grants each of ``purposes``."""
     client = TestClient(_app)
     client.headers["Authorization"] = f"Bearer {create_token(uid, _AUTH_SECRET)}"
+    for purpose in purposes:
+        granted = client.post("/api/v1/privacy/consent", json={"purpose": purpose, "granted": True})
+        assert granted.status_code == 200, granted.text
     return client
+
+
+_CHOICES = ("PUR-BIOMETRIC", "PUR-PERSONALISE")
+
+
+def _complete_sweep(client: TestClient, uid: str) -> float:
+    """Run a fast sweep for ``uid`` until it completes and return its optimum."""
+    test_id = client.post(
+        f"{_BASE}/resonance/test/start?user_id={uid}",
+        json={"test_duration_per_frequency_seconds": 0.01, "baseline_duration_seconds": 0.01},
+    ).json()["test_id"]
+    rr = rhythm(60)
+    for _ in range(12):
+        body = client.post(
+            f"{_BASE}/resonance/test/{test_id}/hrv", json={"rr_intervals": rr}
+        ).json()
+        if body.get("phase") == "complete":
+            optimal = body["optimal_frequency"]
+            assert optimal is not None
+            return float(optimal)
+    raise AssertionError("the sweep did not complete")
 
 
 def _rows() -> dict[tuple[str, str], str | None]:
@@ -97,7 +122,7 @@ def _rows() -> dict[tuple[str, str], str | None]:
 class TestStoreRoundTrip:
     def test_set_and_get(self) -> None:
         with _TestSession() as db:
-            BreathResonanceStore(db=db).set("srt_a", 0.083)
+            BreathResonanceStore(db=db).set("srt_a", 0.083, "user_entered")
         with _TestSession() as db:
             assert BreathResonanceStore(db=db).get("srt_a") == pytest.approx(0.083)
 
@@ -107,7 +132,7 @@ class TestStoreRoundTrip:
 
     def test_foreign_owner_gets_none(self) -> None:
         with _TestSession() as db:
-            BreathResonanceStore(db=db).set("owner_a", 0.1)
+            BreathResonanceStore(db=db).set("owner_a", 0.1, "measured_hrv_sweep")
         with _TestSession() as db:
             assert BreathResonanceStore(db=db).get("owner_b") is None
 
@@ -129,7 +154,7 @@ class TestRestartSurvival:
         assert _rows() == {("resonance", "res_row"): "res_row"}
 
     def test_resonance_test_result_survives_a_restart(self) -> None:
-        client = _as("res_test")
+        client = _as("res_test", *_CHOICES)
         # A test with negligible per-interval durations completes in a handful of
         # HRV updates; each sends a minute of beats, so every tested frequency is
         # measured and the sweep settles on and persists an optimal frequency.
@@ -196,6 +221,56 @@ class TestRestartSurvival:
 
         rec = _as("res_rec").get(f"{_BASE}/recommend?goal=calm&user_id=res_rec").json()
         assert rec["user_resonance_applied"] is True
+
+
+class TestBiometricChoices:
+    """A sweep's optimum is derived from heart beats.
+
+    It is kept only with the choices and dropped when the biometric choice is withdrawn.
+    """
+
+    def test_sweep_without_the_choices_keeps_nothing(self) -> None:
+        client = _as("res_nochoice", "PUR-PERSONALISE")
+        _complete_sweep(client, "res_nochoice")
+        _restart()
+        got = _as("res_nochoice").get(f"{_BASE}/resonance/user/res_nochoice").json()
+        assert got["is_default"] is True
+        assert _rows() == {}
+
+    def test_withdrawing_the_biometric_choice_drops_a_measured_rate(self) -> None:
+        client = _as("res_withdraw", *_CHOICES)
+        optimal = _complete_sweep(client, "res_withdraw")
+        assert client.get(f"{_BASE}/resonance/user/res_withdraw").json()[
+            "resonance_frequency_hz"
+        ] == pytest.approx(optimal)
+        withdrawn = client.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC")
+        assert withdrawn.json() == {"withdrawn": True}
+        got = client.get(f"{_BASE}/resonance/user/res_withdraw").json()
+        assert got["is_default"] is True
+        assert _rows() == {}
+
+    def test_withdrawal_keeps_a_rate_the_user_entered(self) -> None:
+        client = _as("res_entered", *_CHOICES)
+        client.post(f"{_BASE}/resonance/user/res_entered?frequency_hz=0.075")
+        client.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC")
+        got = client.get(f"{_BASE}/resonance/user/res_entered").json()
+        assert got["resonance_frequency_hz"] == pytest.approx(0.075)
+        assert got["is_default"] is False
+
+    def test_forget_measured_reads_the_recorded_source(self) -> None:
+        with _TestSession() as db:
+            store = BreathResonanceStore(db=db)
+            store.set("src_measured", 0.1, "measured_hrv_sweep")
+            store.set("src_entered", 0.09, "user_entered")
+            store._store("resonance", "src_legacy", {"frequency_hz": 0.083}, user_id="src_legacy")
+        with _TestSession() as db:
+            store = BreathResonanceStore(db=db)
+            assert store.forget_measured("src_measured") is True
+            assert store.forget_measured("src_entered") is False
+            assert store.forget_measured("src_legacy") is True
+            assert store.forget_measured("src_absent") is False
+            assert store.get("src_entered") == pytest.approx(0.09)
+            assert store.get("src_measured") is None
 
 
 class TestUnstoredWhenNoUser:

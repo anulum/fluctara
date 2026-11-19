@@ -25,7 +25,7 @@ from fluctara.protocols.breath_pacer import (
 )
 
 if TYPE_CHECKING:
-    from fluctara.protocols.breath_persistence import BreathResonanceStore
+    from fluctara.protocols.breath_persistence import BreathResonanceStore, ResonanceSource
 
 try:
     from fluctara_engine import py_breath_cycle_phase as _rust_cycle_phase
@@ -490,7 +490,15 @@ class BreathPacerCompatibilityService:
         rr_intervals: list[float],
         caller: str,
         store: BreathResonanceStore | None = None,
+        *,
+        remember: bool,
     ) -> dict[str, Any]:
+        """Score one batch of heart-beat intervals and advance the sweep.
+
+        ``remember`` says whether a completed sweep's optimum may be kept for the
+        test's user: it is derived from heart beats, so the caller decides it from
+        the account's biometric and personalisation choices.
+        """
         test = self._resonance_tests.get(test_id)
         if (
             test is None
@@ -532,10 +540,11 @@ class BreathPacerCompatibilityService:
                 if test.current_frequency_idx >= len(test.test_frequencies):
                     test.phase = ResonanceTestPhase.ANALYSIS
                     test.optimal_frequency = self._analyse_resonance_results(test)
-                    # A sweep that measured nothing leaves the stored frequency alone.
-                    if test.user_id and test.optimal_frequency is not None:
+                    # A sweep that measured nothing leaves the stored frequency alone,
+                    # and so does one whose account withholds the needed choices.
+                    if remember and test.user_id and test.optimal_frequency is not None:
                         self.set_user_resonance_frequency(
-                            test.user_id, test.optimal_frequency, store
+                            test.user_id, test.optimal_frequency, store, "measured_hrv_sweep"
                         )
                     test.phase = ResonanceTestPhase.COMPLETE
 
@@ -603,12 +612,38 @@ class BreathPacerCompatibilityService:
         return self._user_resonance_frequencies.get(user_id, RESONANCE_FREQ_DEFAULT)
 
     def set_user_resonance_frequency(
-        self, user_id: str, frequency: float, store: BreathResonanceStore | None = None
+        self,
+        user_id: str,
+        frequency: float,
+        store: BreathResonanceStore | None = None,
+        source: ResonanceSource = "user_entered",
     ) -> None:
+        """Keep ``frequency`` (clamped to the tested range) as the user's resonance frequency.
+
+        Parameters
+        ----------
+        user_id:
+            Account the frequency belongs to.
+        frequency:
+            Resonance frequency in hertz.
+        store:
+            Durable store; ``None`` keeps it in this process only.
+        source:
+            ``user_entered`` for an explicit setting, ``measured_hrv_sweep`` for a sweep's optimum.
+        """
         clamped = max(RESONANCE_FREQ_MIN, min(RESONANCE_FREQ_MAX, frequency))
         self._user_resonance_frequencies[user_id] = clamped
         if store is not None:
-            store.set(user_id, clamped)
+            store.set(user_id, clamped, source)
+
+    def forget_measured_resonance(self, user_id: str, store: BreathResonanceStore) -> bool:
+        """Drop a sweep-derived resonance frequency from the store and the process cache.
+
+        The cache does not know where its value came from, so it is always cleared and
+        reloads a remaining user-entered value from the store on next use.
+        """
+        self._user_resonance_frequencies.pop(user_id, None)
+        return store.forget_measured(user_id)
 
     def recommend_pattern(
         self,

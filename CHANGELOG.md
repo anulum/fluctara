@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-19 — A heart-beat-derived resonance rate is kept only with the biometric choices)
+
+- The breath pacer's resonance sweep derives its optimum from heart-beat intervals. It is now stored as the account's
+  resonance frequency only when the caller holds `PUR-BIOMETRIC` and `PUR-PERSONALISE` (the passport anchor already
+  needed both), and each stored row records its source (`measured_hrv_sweep` or `user_entered`). Withdrawing
+  `PUR-BIOMETRIC` deletes a sweep-derived frequency, and rows stored before the source was recorded, as
+  `RET-BIOMETRIC` requires; a frequency the user set explicitly stays. Without the choices a sweep still reports its
+  optimum and keeps nothing.
+
 ### Added (2026-11-19 — Functional harmonic carriers, acoustic dose metering and 8-hour ambient soundscapes)
 
 - `fluctara-audio::functional` (`RustVelvetPinkCarrier`, `RustHarmonicTriadGenerator`, `py_master_lufs_dbtp` and

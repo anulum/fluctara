@@ -277,7 +277,8 @@ async def withdraw_consent(
     """Withdraw one authenticated consent record.
 
     Withdrawing ``PUR-BIOMETRIC`` also removes the biometric (measured) anchors from
-    the calibration passport, as ``RET-BIOMETRIC`` requires.
+    the calibration passport and a breath-pacer resonance rate derived from heart
+    beats (a rate the user entered stays), as ``RET-BIOMETRIC`` requires.
     """
     purpose = _require_purpose(purpose)
     current = {choice["purpose_id"]: choice for choice in store.latest_grants(user_id)}
@@ -302,8 +303,15 @@ async def withdraw_consent(
             from fluctara.personalization.calibration_passport import (
                 CalibrationPassportService,
             )
+            from fluctara.protocols.breath_pacer_compat import (
+                get_breath_pacer_compat_service,
+            )
+            from fluctara.protocols.breath_persistence import BreathResonanceStore
 
             CalibrationPassportService(db).forget_measured(user_id)
+            get_breath_pacer_compat_service().forget_measured_resonance(
+                user_id, BreathResonanceStore(db)
+            )
     return {"withdrawn": withdrawn}
 
 
