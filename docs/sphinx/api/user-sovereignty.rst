@@ -122,7 +122,14 @@ baselines and scores, and the VIBRANA bridge's HRV-scaled visual parameters
 What a withdrawal deletes is declared in one list, ``BIOMETRIC_FORGETTERS`` in
 ``fluctara.privacy.biometric_retention``; a store that keeps biometric data adds
 its forgetter there, and a test fails when a declared forgetter cannot be
-imported or does not take ``(user_id, db)``.
+imported or does not take ``(user_id, db)``. Which operations receive
+biometric values is declared in ``fluctara.privacy.biometric_routes``: each is
+gated (its endpoint checks ``PUR-BIOMETRIC``), pending with the reason it is
+not gated yet (for example, the app calls it and the owner decides how the
+page handles the refusal), or explained as carrying no reading; a test scans
+every route's body and query fields for biometric names and fails on an
+operation that is in none of the lists or on a gated endpoint that does not
+check the choice.
 
 ``DELETE /api/v1/privacy/data?idempotency_key=...`` runs account erasure through
 the cross-store rights coordinator. Its receipt reports every component as

@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-19 — An inventory of the routes that receive biometric values)
+
+- `fluctara.privacy.biometric_routes` lists every operation that receives biometric values as gated, pending (with
+  the reason) or carrying no reading, and a test scans every route's body and query fields so a new route that takes
+  readings cannot go unlisted, and a gated endpoint that stops checking `PUR-BIOMETRIC` fails. 39 operations are
+  gated; the first scan found 32 more, listed as pending: 25 scheduled for gating, five that the app calls (four
+  operations and the older path of one) waiting for the owner's decision, and two research validators waiting for a
+  research-consent decision.
+
 ### Fixed (2026-11-19 — The HRV-based ANS selector needs the biometric choice)
 
 - `POST /api/v1/protocols/ans/select` selected a protocol from the caller's RMSSD, SDNN and LF/HF powers without
