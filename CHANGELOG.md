@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — The HRV-based ANS selector needs the biometric choice)
+
+- `POST /api/v1/protocols/ans/select` selected a protocol from the caller's RMSSD, SDNN and LF/HF powers without
+  checking `PUR-BIOMETRIC`. It keeps nothing, but now answers 403 `privacy_choice_required` without the choice.
+
 ### Fixed (2026-11-19 — VIBRANA entrainment readings need the biometric choice)
 
 - `POST /api/v2/vibrana-entrainment/sync/audio-biometric` used heart rate, HRV and an EEG band without checking

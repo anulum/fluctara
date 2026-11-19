@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from fluctara.api.v1.audio_accounting import AudioResourceRoute
 from fluctara.api.v1.audio_render_queue import RenderedStreamResponse, estimated_output_bytes
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.audio.block_render import frame_count
 from fluctara.audio.pcm_stream import PcmWavStream
 from fluctara.audio.rhythm_delivery import CARRIER_MAX_HZ, CARRIER_MIN_HZ, DEFAULT_CARRIER_HZ
@@ -582,8 +583,13 @@ class ANSSelectRequest(BaseModel):
 
 
 @router.post("/ans/select", summary="Select an ANS protocol")
-def ans_select(req: ANSSelectRequest) -> Any:
-    """Select an autonomic-nervous-system protocol for a target state."""
+def ans_select(req: ANSSelectRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Select an autonomic-nervous-system protocol from the caller's HRV metrics.
+
+    RMSSD, SDNN and the LF/HF powers are biometric, so the selection needs the explicit
+    ``PUR-BIOMETRIC`` choice (:func:`require_biometric_choice`); nothing is kept.
+    """
+    require_biometric_choice(user_id)
     from dataclasses import asdict
 
     from fluctara.protocols.ans import HRVMetrics, select_protocol

@@ -88,7 +88,9 @@ Endpoints
      - ``ANSSelectRequest``
      - Select the optimal ANS protocol based on HRV metrics (RMSSD,
        SDNN, LF/HF) and the user's goal (balance, activation, or
-       calming).
+       calming). Keeps nothing; the metrics are biometric, so it needs
+       the explicit ``PUR-BIOMETRIC`` choice (403
+       ``privacy_choice_required`` without it, since 2026-11-19).
    * - GET
      - ``/ans/protocols``
      - —

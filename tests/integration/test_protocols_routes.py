@@ -66,6 +66,12 @@ _app.dependency_overrides[get_db] = _override_get_db
 
 
 @pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the calculators; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.protocols.require_biometric_choice", lambda user_id: None)
+
+
+@pytest.fixture(autouse=True)
 def _fresh_db() -> Iterator[None]:
     Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
