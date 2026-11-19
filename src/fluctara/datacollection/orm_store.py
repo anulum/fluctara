@@ -128,6 +128,19 @@ class ORMDataCollectionStore(PersistentEngineMixin):
         self._store("outcome", oid, data, user_id=user_id)
         return data
 
+    def forget_outcome_biometrics(self, user_id: str) -> int:
+        """Empty the readings of ``user_id``'s recorded outcomes; returns how many changed.
+
+        The outcomes (session, protocol, pre and post scores) are the caller's reports and stay.
+        """
+        changed = 0
+        for record in self._list_entities("outcome", user_id=user_id, limit=None):
+            if record.get("biometrics"):
+                record["biometrics"] = {}
+                self._store("outcome", str(record["outcome_id"]), record, user_id=user_id)
+                changed += 1
+        return changed
+
     def get_outcomes(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("outcome", user_id=user_id, limit=limit)
 
@@ -172,3 +185,8 @@ class ORMDataCollectionStore(PersistentEngineMixin):
 
     def delete_user_data(self, user_id: str) -> dict[str, Any]:
         return {"deleted": True, "user_id": user_id}
+
+
+def forget_outcome_biometrics(user_id: str, db: Session) -> int:
+    """Empty the readings of ``user_id``'s recorded data-collection outcomes; returns how many."""
+    return ORMDataCollectionStore(db).forget_outcome_biometrics(user_id)

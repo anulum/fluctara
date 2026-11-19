@@ -283,7 +283,10 @@ REST Endpoints
      - ``OutcomeRequest``
      - Record a session outcome with optional pre/post scores and
        biometric data. Links to ``user_id``, ``session_id``, and
-       ``protocol_id``.
+       ``protocol_id``. A non-empty ``biometrics`` needs the explicit
+       ``PUR-BIOMETRIC`` choice (403 ``privacy_choice_required`` without it,
+       since 2026-11-19); withdrawing the choice empties the readings of the
+       caller's outcomes and keeps the outcomes.
    * - GET
      - ``/outcomes/{user_id}``
      - Query params

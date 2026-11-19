@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Readings recorded with a data-collection outcome need the biometric choice)
+
+- `POST /api/v1/data/outcomes` stored a `biometrics` dict with the outcome without checking `PUR-BIOMETRIC`, and kept
+  it after a withdrawal. An outcome with readings now answers 403 `privacy_choice_required` without the choice (one
+  without readings stays open), and withdrawing `PUR-BIOMETRIC` empties the readings of the caller's outcomes while
+  keeping the outcomes (`RET-BIOMETRIC`).
+
 ### Fixed (2026-11-19 — Readings recorded with an analytics session need the biometric choice)
 
 - `POST /api/v1/analytics/sessions/record` and `/api/v3/analytics/sessions/record` stored a `biometrics` dict with the

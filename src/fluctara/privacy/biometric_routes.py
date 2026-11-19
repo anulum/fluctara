@@ -103,6 +103,7 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v3/therapy/analyze/text"),
         ("POST", "/api/v1/analytics/sessions/record"),
         ("POST", "/api/v3/analytics/sessions/record"),
+        ("POST", "/api/v1/data/outcomes"),
     }
 )
 """Operations whose endpoint checks ``PUR-BIOMETRIC`` before using the readings."""
@@ -124,7 +125,6 @@ PENDING: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v3/clinical-core/validate/eeg"): _RESEARCH,
         ("POST", "/api/v3/clinical-core/validate/hrv"): _RESEARCH,
         ("POST", "/api/v1/clinical/record"): _NEXT,
-        ("POST", "/api/v1/data/outcomes"): _NEXT,
         ("POST", "/api/v1/coach/{session_id}/message"): _NEXT,
         ("POST", "/api/v2/breath-pacer/session/{session_id}/hrv"): _NEXT,
         ("POST", "/api/v1/analytics/session/{session_id}/log/biofeedback"): _NEXT,
