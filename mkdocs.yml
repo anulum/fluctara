@@ -164,6 +164,7 @@ nav:
     - "Research Platform": api/research.md
     - "Privacy & Notifications": api/privacy.md
     - "Body and Sensory Profiles": api/body-profiles.md
+    - "Calibration Passport": api/calibration-passport.md
     - "Time-varying Context Profiles": api/context-profiles.md
     - "Personal Constraint Compiler": api/personal-constraint-compiler.md
     - "Accessibility Substitution Atlas": api/accessibility-substitution-atlas.md

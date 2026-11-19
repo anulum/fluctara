@@ -72,6 +72,16 @@ PRACTICE_REGISTRATION_RECORDS: tuple[_R, ...] = (
     _R("fluctara.api.v1.sessions", "router", _A.PRACTICE, _D.IN_APP),
     _R("fluctara.api.v1.ssgf", "router", _A.PRACTICE, _D.IN_APP),
     _R("fluctara.api.v1.visual_calibrations", "router", _A.PRACTICE, _D.IN_APP),
+    _R(
+        "fluctara.api.v1.calibration_passport",
+        "router",
+        _A.PRACTICE,
+        _D.FINISH_THEN_PORT,
+        reason=(
+            "Calibration passport custody; "
+            "the guided /calibration app workflow follows in the same card."
+        ),
+    ),
     _R("fluctara.api.v1.programmes", "router", _A.PRACTICE, _D.IN_APP),
     _R(
         "fluctara.api.v1.protocol_packages",

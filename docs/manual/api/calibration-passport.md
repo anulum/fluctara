@@ -1,0 +1,38 @@
+# Calibration Passport
+
+The calibration passport holds an account's own measurements that personalise playback and simulation: the individual alpha frequency (IAF), the resonance breathing rate, per-ear hearing thresholds, the headphone channel check, a tinnitus match, and a link to an instrument-measured display profile. Every component records how it was obtained, when, and from which record.
+
+**Module:** `src/fluctara/api/v1/calibration_passport.py` **Prefix:** `/api/v1/calibration`
+
+| Method | Path | Request model | Description |
+|---|---|---|---|
+| GET | `/passport` | --- | The caller's current passport as `{"passport": ...}`, or `{"passport": null}` before the first revision. Needs no privacy choice (owner inspection). |
+| POST | `/passport` | `CalibrationPassportInput` | Append a complete new revision. Needs an active `PUR-PERSONALISE` choice (`403 privacy_choice_required` otherwise); `expected_revision` is the revision the client read (`409` when stale); a repeated `idempotency_key` replays its first result (`409` when reused with another body). |
+| DELETE | `/passport` | --- | Delete the caller's passport; `{"deleted": false}` when there was none. |
+
+## Components and provenance
+
+| Component | Values | Provenance |
+|---|---|---|
+| `iaf` | `iaf_hz` (6–14), optional `confidence` | `measured_eeg` (server only), `population_estimate`, `user_entered` |
+| `breath_resonance` | `frequency_hz` (0.04–0.15) | `measured_hrv_sweep` (server only), `user_entered` |
+| `hearing` | `output_device_label`, per ear and tone `threshold_dbfs` (−120–0 dBFS, 125–16 000 Hz) | `behavioral_psychophysics` |
+| `headphones` | left heard, right heard, phase check passed, mono downmix detected | `behavioral_check` |
+| `tinnitus` | `matched_frequency_hz`, optional `loudness_dbfs` | `behavioral_match`, `user_entered` |
+| `display` | `visual_calibration_profile_id` of the caller's own display profile (`404` otherwise) | `instrument_measured` |
+
+Every component carries `measured_at` (UTC; not more than five minutes ahead of the server clock) and an optional
+`source_record_id`.
+
+`measured_eeg` and `measured_hrv_sweep` are written only by the server, from measurement records it holds. A client
+may carry such a component forward unchanged from the current revision; introducing or changing one is refused with
+`409`. Replacing it with a typed value is allowed and is labelled `user_entered`. A revision reports
+`calibrated_anchors: true` only when the alpha frequency is `measured_eeg` **and** the breathing rate is
+`measured_hrv_sweep`; behavioural components never set it.
+
+## Custody
+
+Hearing thresholds, an alpha frequency and a breathing rate are health-adjacent, so the passport is sealed at rest
+(`FLUCTARA_PHI_ENCRYPTION_KEY`), stored per account with its owner, and reached by privacy export and erasure through
+the generic store component. The record keeps the 50 most recent idempotency keys. Hearing thresholds are relative to
+the measured output device (dB re full scale), not audiometric dB HL, and no component is a diagnosis.

@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-19 — Personal calibration passport)
+
+- `GET/POST/DELETE /api/v1/calibration/passport`: an owner-scoped, revisioned, sealed record of the account's
+  alpha frequency, resonance breathing rate, per-ear hearing thresholds, headphone check, tinnitus match and display
+  profile link, each with its provenance, time and source record. Writes need the `PUR-PERSONALISE` choice. Measured
+  provenance (`measured_eeg`, `measured_hrv_sweep`) is written only by the server; a client may carry it forward but
+  not introduce or change it, and `calibrated_anchors` is true only when both measured anchors are present. This is
+  the record the simulation compiler will read instead of a client-supplied "calibrated" flag.
+
 ### Fixed (2026-11-19 — The SQL scan refuses injection structure, not SQL words)
 
 - The input scan refused any JSON or form body in which an SQL verb was later followed by `FROM`, `INTO`, `SET` or
