@@ -9,12 +9,43 @@
 
 from __future__ import annotations
 
+import ipaddress
 import time
 from typing import Any
 
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+
+
+def client_network(host: str | None) -> str:
+    """Return the network a client is budgeted under.
+
+    One subscriber usually holds a whole IPv6 /64 and can rotate addresses inside it, so
+    IPv6 clients are grouped by /64; IPv4 clients by address, IPv4-mapped IPv6 as IPv4.
+
+    Parameters
+    ----------
+    host : str | None
+        Client address as the server sees it.
+
+    Returns
+    -------
+    str
+        The IPv4 address, the IPv6 /64 network, or ``"unknown"`` when the value is
+        missing or not an IP address.
+    """
+    if not host:
+        return "unknown"
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return "unknown"
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped is not None:
+            return str(address.ipv4_mapped)
+        return str(ipaddress.IPv6Network((address, 64), strict=False))
+    return str(address)
 
 
 class RateLimiterMiddleware(BaseHTTPMiddleware):
@@ -71,11 +102,21 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         self._last_sweep = now
 
     def _client_ip(self, request: Request) -> str:
+        """Return the client network a request is counted against.
+
+        Behind a trusted proxy the client is the nearest ``X-Forwarded-For`` hop that is
+        not itself a trusted proxy, read from the right: hops to its left were supplied by
+        the client and can be anything. Without a trusted proxy the header is ignored.
+        """
         direct_ip = request.client.host if request.client else "unknown"
         forwarded = request.headers.get("x-forwarded-for")
-        if forwarded and direct_ip in self._trusted_proxies:
-            return forwarded.split(",")[0].strip()
-        return direct_ip
+        if not forwarded or direct_ip not in self._trusted_proxies:
+            return client_network(direct_ip)
+        hops = [hop.strip() for hop in forwarded.split(",") if hop.strip()]
+        for hop in reversed(hops):
+            if hop not in self._trusted_proxies:
+                return client_network(hop)
+        return client_network(hops[0] if hops else direct_ip)
 
     def _limited_response(self, hits: list[float], now: float, scope: str) -> JSONResponse:
         retry_after = int(self._window - (now - hits[0])) + 1

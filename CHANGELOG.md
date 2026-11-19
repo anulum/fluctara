@@ -26,6 +26,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   LRU eviction, eliminating redundant multi-file hashing and subprocess spawns across `/capabilities` and export workers
   while invalidating immediately whenever an artefact or its inode metadata changes on disk.
 
+### Fixed (2026-11-18 — Rate limits count a client once, however it presents itself)
+
+- The rate limiter counted each IPv6 address separately, so one subscriber could rotate through its /64 to get a
+  fresh per-client budget and fill the shared budget of the sign-in and purchase routes for everyone. Behind a
+  trusted proxy it also took the leftmost `X-Forwarded-For` hop, which the client writes. Clients are now counted per
+  network (IPv4 address, IPv6 /64) and by the nearest forwarded hop that is not a trusted proxy. Anonymous daily
+  budgets use the same client network.
+
 ### Fixed (2026-11-18 — A one-time code is accepted only once)
 
 - `/api/v1/auth/mfa/verify`, `/mfa/enable` and `/mfa/disable` accepted the same TOTP code for its whole 90-second

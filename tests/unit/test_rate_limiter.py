@@ -10,10 +10,11 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from fluctara.middleware.rate_limiter import RateLimiterMiddleware
+from fluctara.middleware.rate_limiter import RateLimiterMiddleware, client_network
 
 
 def _make_app(
@@ -204,3 +205,51 @@ def test_sweep_evicts_idle_ip_buckets() -> None:
     mw._sweep(now=1000.0)  # cutoff = 940
     assert "idle" not in mw._buckets
     assert "active" in mw._buckets
+
+
+@pytest.mark.parametrize(
+    ("host", "network"),
+    [
+        ("203.0.113.7", "203.0.113.7"),
+        ("2001:db8:1:2:aaaa::1", "2001:db8:1:2::/64"),
+        ("::ffff:198.51.100.4", "198.51.100.4"),
+        ("testclient", "unknown"),
+        (None, "unknown"),
+    ],
+)
+def test_client_network_groups_ipv6_by_slash_64(host: str | None, network: str) -> None:
+    """IPv4 per address, IPv6 per /64, mapped IPv4 as IPv4, anything else unknown."""
+    assert client_network(host) == network
+
+
+def test_ipv6_addresses_in_one_slash_64_share_a_client_budget() -> None:
+    """Rotating addresses inside one /64 does not buy a fresh budget."""
+    app = _make_app(max_requests=2)
+    assert TestClient(app, client=("2001:db8:1:2::1", 1)).get("/test").status_code == 200
+    assert TestClient(app, client=("2001:db8:1:2::2", 2)).get("/test").status_code == 200
+    blocked = TestClient(app, client=("2001:db8:1:2::3", 3)).get("/test")
+    assert blocked.status_code == 429
+    assert blocked.headers["X-RateLimit-Scope"] == "client"
+    assert TestClient(app, client=("2001:db8:1:3::1", 4)).get("/test").status_code == 200
+
+
+def test_spoofed_leftmost_forwarded_hops_do_not_split_a_client() -> None:
+    """Behind a trusted proxy the client is the nearest untrusted hop, not the leftmost."""
+    app = _make_app(max_requests=2, trusted_proxies=frozenset({"testclient"}))
+    client = TestClient(app)
+    statuses = [
+        client.get("/test", headers={"X-Forwarded-For": f"6.6.6.{index}, 1.2.3.4"}).status_code
+        for index in range(3)
+    ]
+    assert statuses == [200, 200, 429]
+
+
+def test_trusted_proxy_hops_are_skipped_from_the_right() -> None:
+    """Hops that are trusted proxies are passed over; an all-proxy chain uses its first hop."""
+    proxies = frozenset({"testclient", "10.0.0.2"})
+    app = _make_app(max_requests=1, trusted_proxies=proxies)
+    client = TestClient(app)
+    assert client.get("/test", headers={"X-Forwarded-For": "1.2.3.4, 10.0.0.2"}).status_code == 200
+    assert client.get("/test", headers={"X-Forwarded-For": "1.2.3.4"}).status_code == 429
+    assert client.get("/test", headers={"X-Forwarded-For": "10.0.0.2"}).status_code == 200
+    assert client.get("/test", headers={"X-Forwarded-For": " , ,"}).status_code == 200

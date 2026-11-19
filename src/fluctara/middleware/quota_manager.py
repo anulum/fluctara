@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import ipaddress
 import logging
 import time
 from collections import defaultdict
@@ -20,6 +19,8 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+
+from fluctara.middleware.rate_limiter import client_network
 
 logger = logging.getLogger(__name__)
 
@@ -117,17 +118,7 @@ def anonymous_key(host: str | None) -> str:
         ``"anonymous:<address or /64 network>"``, or ``"anonymous:unknown"`` when the
         address is missing or not an IP address.
     """
-    if not host:
-        return "anonymous:unknown"
-    try:
-        address = ipaddress.ip_address(host)
-    except ValueError:
-        return "anonymous:unknown"
-    if isinstance(address, ipaddress.IPv6Address):
-        if address.ipv4_mapped is not None:
-            return f"anonymous:{address.ipv4_mapped}"
-        return f"anonymous:{ipaddress.IPv6Network((address, 64), strict=False)}"
-    return f"anonymous:{address}"
+    return f"anonymous:{client_network(host)}"
 
 
 class QuotaManagerMiddleware(BaseHTTPMiddleware):
