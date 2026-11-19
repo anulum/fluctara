@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
 from fluctara.protocols.breath_pacer_compat import (
     RESONANCE_FREQ_DEFAULT,
@@ -130,6 +131,8 @@ def get_session_state(
 def update_session_hrv(
     session_id: str, hrv_data: HRVUpdate, caller_id: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
+    """Score the caller's beats in a pacer session; they need the biometric choice."""
+    require_biometric_choice(caller_id)
     result = get_breath_pacer_compat_service().update_hrv(
         session_id, hrv_data.rr_intervals, caller_id
     )

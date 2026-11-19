@@ -638,6 +638,32 @@ class BreathPacerCompatibilityService:
         if store is not None:
             store.set(user_id, clamped, source)
 
+    def forget_session_readings(self, user_id: str) -> int:
+        """Clear the heart-beat windows and coherence of ``user_id``'s sessions; returns how many.
+
+        A finished session's summary then reports what a session without heart data reports.
+        The sessions, their pattern and timing stay.
+        """
+        changed = 0
+        for session_id, owner in self._session_owner.items():
+            session = self._sessions.get(session_id)
+            if owner != user_id or session is None:
+                continue
+            if not (session.rr_window or session.coherence_scores or session.hrv_sample_count):
+                continue
+            session.rr_window.clear()
+            session.coherence_scores.clear()
+            session.hrv_sample_count = 0
+            if session.summary is not None:
+                session.summary.update(
+                    coherence_average=0.0,
+                    coherence_max=0.0,
+                    coherence_level=self._get_coherence_level(0.0),
+                    hrv_samples_collected=0,
+                )
+            changed += 1
+        return changed
+
     def forget_measured_resonance(self, user_id: str, store: BreathResonanceStore) -> bool:
         """Drop a sweep-derived resonance frequency from the store and the process cache.
 
@@ -856,3 +882,15 @@ def forget_heart_derived_resonance(user_id: str, db: Session) -> int:
             user_id, BreathResonanceStore(db)
         )
     )
+
+
+def forget_session_hrv(user_id: str, db: Session) -> int:
+    """Clear the heart-beat data of ``user_id``'s pacer sessions; returns how many changed.
+
+    The sessions live in process memory, so ``db`` is not needed, and the service is not
+    created when it was never used.
+    """
+    del db
+    if _service is None:
+        return 0
+    return _service.forget_session_readings(user_id)

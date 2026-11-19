@@ -57,6 +57,12 @@ def _start_resonance(token: str) -> str:
     return cast("str", started["test_id"])
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the pacer; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.ws.breath_pacer.biometric_choice_given", lambda user_id: True)
+
+
 class TestNativeSessionOwnership:
     def test_owner_reads_own_phase(self) -> None:
         sid = _start_session(_ALICE)

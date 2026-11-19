@@ -11,16 +11,41 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import suppress
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.protocols.breath_pacer import BreathPacer
 from fluctara.protocols.breath_pacer_compat import get_breath_pacer_compat_service
 from fluctara.ws.auth import authenticate_ws
 
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+
+#: Answer to a heart-beat action without the explicit biometric choice.
+BIOMETRIC_CHOICE_REQUIRED = {
+    "type": "error",
+    "code": "privacy_choice_required",
+    "purpose": "PUR-BIOMETRIC",
+    "reason": "missing_grant",
+}
+
 router = APIRouter()
 
 _engine: BreathPacer | None = None
+
+
+def forget_socket_readings(user_id: str, db: Session) -> int:
+    """Drop the heart-beat data the socket engine holds for ``user_id``; returns how many.
+
+    The engine lives in process memory, so ``db`` is not needed, and it is not created when
+    no socket ever used it.
+    """
+    del db
+    if _engine is None:
+        return 0
+    return _engine.forget_readings(user_id)
 
 
 def _get_engine() -> BreathPacer:
@@ -67,6 +92,9 @@ async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
                 await ws.send_json({"type": "phase", **phase})
 
             elif action == "hrv":
+                if not biometric_choice_given(user_id):
+                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                    continue
                 rr_intervals = msg.get("rr_intervals_ms", [])
                 coherence = engine.add_hrv(session_id, rr_intervals, owner=user_id)
                 await ws.send_json({"type": "coherence", "value": coherence})
@@ -98,6 +126,9 @@ async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
                 )
 
             elif action == "resonance_hrv":
+                if not biometric_choice_given(user_id):
+                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                    continue
                 test_id = msg.get("test_id", "")
                 rr_intervals = msg.get("rr_intervals_ms", [])
                 result = engine.add_resonance_hrv(test_id, rr_intervals, owner=user_id)

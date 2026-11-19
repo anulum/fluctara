@@ -24,6 +24,14 @@ from tests.unit._rr_series import rhythm
 
 
 @pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the pacer; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.breathpacer.require_biometric_choice", lambda user_id: None
+    )
+
+
+@pytest.fixture(autouse=True)
 def _reset_breath_pacer_service() -> None:
     """Isolate each test: the compat service is a module-global singleton, so its
     sessions, tests and per-user resonance would otherwise leak between tests (and

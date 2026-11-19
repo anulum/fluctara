@@ -71,6 +71,9 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.api.v1.sessions:forget_session_recordings",
     # Chakra assessment sessions: biofeedback logs with an HRV coherence reading.
     "fluctara.api.v1.chakraassessmentsession:forget_biofeedback_logs",
+    # Breath pacer: heart-beat windows and coherence of REST and socket sessions and tests.
+    "fluctara.protocols.breath_pacer_compat:forget_session_hrv",
+    "fluctara.ws.breath_pacer:forget_socket_readings",
 )
 """Every biometric store's forgetter, as ``"module:function"``."""
 

@@ -430,6 +430,33 @@ class BreathPacer:
             }
         return {"complete": False, "next_frequency": test.frequencies[test.current_idx]}
 
+    def forget_readings(self, owner: str) -> int:
+        """Drop ``owner``'s heart-beat windows, coherence and resonance results; returns how many.
+
+        Sessions and tests stay with their timings and frequencies; what the beats produced
+        (coherence scores, per-frequency coherence, an optimum, a stored resonance) goes.
+        """
+        forgotten = 0
+        for session_id, session_owner in self._session_owner.items():
+            session = self._sessions.get(session_id)
+            if session_owner != owner or session is None:
+                continue
+            had = bool(session.coherence_scores) or session_id in self._session_rr
+            session.coherence_scores.clear()
+            self._session_rr.pop(session_id, None)
+            forgotten += int(had)
+        for test_id, test_owner in self._test_owner.items():
+            test = self._tests.get(test_id)
+            if test_owner != owner or test is None:
+                continue
+            had = bool(test.coherence_by_freq) or test.optimal_frequency is not None
+            test.coherence_by_freq.clear()
+            test.optimal_frequency = None
+            self._test_rr.pop(test_id, None)
+            forgotten += int(had)
+        forgotten += int(self._user_resonance.pop(owner, None) is not None)
+        return forgotten
+
     def set_user_resonance(self, user_id: str, freq: float) -> None:
         self._user_resonance[user_id] = max(0.04, min(0.15, freq))
 

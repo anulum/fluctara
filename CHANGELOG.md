@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Heart beats sent to a pacer session or socket need the biometric choice)
+
+- `POST /api/v2/breath-pacer/session/{session_id}/hrv` and the `hrv` and `resonance_hrv` actions of the native socket
+  `/ws/breath-pacer/{session_id}` scored RR intervals without checking `PUR-BIOMETRIC`. The route now answers 403
+  `privacy_choice_required` and the socket an `error` with that code without the choice. Withdrawing `PUR-BIOMETRIC`
+  clears the beat windows and coherence of the caller's sessions and tests in both engines and keeps the sessions
+  (`RET-BIOMETRIC`). The breath-pacer HRV section, documented only in the manual, is now in the Sphinx reference too.
+
 ### Fixed (2026-11-19 — Readings sent with session updates and coaching need the biometric choice)
 
 - `POST /api/v1/lazarus/sessions/update` with `biometric_coherence`, `POST /api/v1/coach/{session_id}/message` with

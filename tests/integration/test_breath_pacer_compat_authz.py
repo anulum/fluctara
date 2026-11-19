@@ -36,6 +36,14 @@ _RR = [810, 790, 820, 800, 805, 795, 815, 785, 825, 805]
 
 
 @pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the pacer; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.breathpacer.require_biometric_choice", lambda user_id: None
+    )
+
+
+@pytest.fixture(autouse=True)
 def _reset_service() -> None:
     """Clear the module-global singleton so ids never leak across tests."""
     service = get_breath_pacer_compat_service()
