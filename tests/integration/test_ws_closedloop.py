@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from importlib.util import find_spec
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -143,3 +144,75 @@ def test_ws_real_biometrics_hrv_drives_a_frequency_update() -> None:
                 assert isinstance(freq["target_hz"], (int, float))
                 updates.append(freq["target_hz"])
     assert updates, "HRV ingestion did not produce any frequency_update"
+
+
+class _FixedEventCoordinator(ClosedLoopCoordinator):
+    """A coordinator whose every ingest yields one prepared adaptation event."""
+
+    def __init__(self, action: str) -> None:
+        super().__init__()
+        self._action = action
+
+    def on_data(self, device_data: Any) -> dict[str, Any] | None:
+        return {"timestamp": 1.0, "evs_score": 55.0, "outcomes": [], "action": self._action}
+
+
+def _client_with(action: str) -> TestClient:
+    client = _fresh_client()
+    set_coordinator("test", _FixedEventCoordinator(action))
+    return client
+
+
+@pytest.mark.parametrize(
+    "action",
+    ["no_action", "switch_protocol:deep_focus", "adjust_frequency:nan", "adjust_frequency:abc"],
+)
+def test_ws_events_without_a_frequency_do_not_drop_the_socket(action: str) -> None:
+    """Only a finite adjust_frequency yields a frequency update; the socket keeps serving."""
+    client = _client_with(action)
+    with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
+        ws.send_json({"action": "ingest", "data": {"eeg_channels": [[0.1]]}})
+        adaptation = ws.receive_json()
+        assert adaptation["type"] == "adaptation"
+        assert adaptation["event"]["action"] == action
+        ws.send_json({"action": "status"})
+        assert ws.receive_json()["type"] == "status"
+
+
+def test_ws_adjust_frequency_event_sends_the_new_target() -> None:
+    """A finite adjust_frequency action is followed by a frequency update."""
+    client = _client_with("adjust_frequency:11.5")
+    with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
+        ws.send_json({"action": "ingest", "data": {}})
+        assert ws.receive_json()["type"] == "adaptation"
+        update = ws.receive_json()
+        assert update == {
+            "type": "frequency_update",
+            "target_hz": 11.5,
+            "timestamp": 1.0,
+            "evs_score": 55.0,
+        }
+
+
+def test_ws_non_object_message_is_refused_and_the_socket_stays_open() -> None:
+    """A JSON array or string is answered with an error, not a dropped connection."""
+    client = _fresh_client()
+    with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
+        ws.send_json([1, 2])
+        assert ws.receive_json() == {"type": "error", "msg": "message must be an object"}
+        ws.send_json({"action": "status"})
+        assert ws.receive_json()["type"] == "status"
+
+
+@pytest.mark.parametrize("n", ["5", 0, True, 201, 2.5])
+def test_ws_history_refuses_an_invalid_count(n: object) -> None:
+    """history.n must be an integer within the stored history bound."""
+    client = _fresh_client()
+    with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
+        ws.send_json({"action": "history", "n": n})
+        assert ws.receive_json() == {
+            "type": "error",
+            "msg": f"history.n must be an integer from 1 to {ClosedLoopCoordinator.MAX_HISTORY}",
+        }
+        ws.send_json({"action": "status"})
+        assert ws.receive_json()["type"] == "status"

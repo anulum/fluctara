@@ -38,6 +38,10 @@ Streams closed-loop adaptation events from the `ClosedLoopCoordinator`. The coor
 | `stop`    | `{"action": "stop"}`             | `{"type": "stopped"}`                                                                                                                           |
 | `status`  | `{"action": "status"}`           | `{"type": "status", ...}` with coordinator state fields (running, iteration count, current parameters).                                         |
 | `history` | `{"action": "history", "n": 20}` | `{"type": "history", "events": [...]}` with the last *n* adaptation events (default 20).                                                        |
+| `ingest`  | `{"action": "ingest", "data": {...}}` | `{"type": "ingested", "event": null}` when no rule fired; otherwise `{"type": "adaptation", "event": {...}}`, followed by `{"type": "frequency_update", "target_hz": ...}` only when the event's action is `adjust_frequency:<hz>` with a finite number (`no_action` and `switch_protocol:<id>` carry no frequency). |
+
+A message that is not a JSON object, a `history` count outside 1–200, or ingest data that is not an object is
+answered with `{"type": "error", "msg": ...}`; the socket stays open.
 
 ## /ws/devices
 

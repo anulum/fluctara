@@ -26,6 +26,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   LRU eviction, eliminating redundant multi-file hashing and subprocess spawns across `/capabilities` and export workers
   while invalidating immediately whenever an artefact or its inode metadata changes on disk.
 
+### Fixed (2026-11-18 — The closed-loop socket survives every adaptation it reports)
+
+- `/ws/closedloop` parsed every adaptation action as a frequency, so an event whose action was `no_action` or
+  `switch_protocol:<id>` dropped the connection; a message that was not a JSON object or a `history` count that was
+  not an integer did too. Only a finite `adjust_frequency:<hz>` now yields a `frequency_update`, and malformed
+  messages are answered with an error while the socket stays open.
+
 ### Fixed (2026-11-18 — Closed-loop sessions score entrainment and leave the adapting state)
 
 - The EVS scorer returns no score until it has a target frequency, and the session orchestrator never gave it one,
