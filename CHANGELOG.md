@@ -14,6 +14,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — IAF detection finds alpha above the 1/f background, not the band edge)
+
+- `detect_iaf` (`fluctara-protocols`) and its numpy fallback took the highest 7–13 Hz bin of a single periodogram as the
+  individual alpha frequency whenever the band was not silent. Pink, brown and white noise read as alpha at 7.25,
+  7.38 and 12.88 Hz with confidence up to 0.94, and in a 1/f spectrum the "peak" sat at the band's lower edge.
+- The spectrum now averages 2-second Hann-windowed segments (Welch), a log-log line fitted over 2–6 and 14–30 Hz
+  models the aperiodic background, and the IAF is the alpha bin rising most above it, refined by a parabola. It is
+  reported only for a peak inside the band at least 3 dB and three residual standard deviations high; otherwise the
+  population 10 Hz with source `default`. On simulated noise this reports alpha in about 1 % of 8-second recordings
+  (the previous detector, in every one), while alpha of amplitude 1 on pink noise is found every time within 0.06 Hz
+  (p95).
+- Non-finite samples give the population default, and the numpy fallback now mirrors the compiled detector exactly
+  (Welch segments, fit, thresholds, interpolation and rounding).
+
 ### Fixed (2026-11-19 — The EVS baseline is measured on the session windows' scale)
 
 - `EVSScorer::finalize_baseline` zero-padded a baseline shorter than the FFT window and then tapered the whole frame,

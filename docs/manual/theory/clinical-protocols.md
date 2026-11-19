@@ -141,6 +141,8 @@ The chronotype engine recommends optimal session windows and adjusts carrier fre
 
 The IAF protocol detects each user's peak alpha frequency (typically 8–13 Hz, with individual variation) via EEG spectral analysis. This personalised frequency replaces the generic 10 Hz default for alpha-targeting protocols.
 
+Detection (`POST /api/v1/protocols/iaf/from-eeg`) separates the alpha peak from the aperiodic background, following Donoghue et al. (2020). The spectrum averages Hann-windowed 2-second segments that overlap by half (a shorter recording is one periodogram); a straight line fitted in log-log space over 2–6 Hz and 14–30 Hz models the 1/f background; the IAF is the 7–13 Hz bin that rises most above it, refined by a parabola through it and its neighbours. It counts as measured only if it is a peak inside the band, at least 3 dB and three residual standard deviations above the background. Otherwise the result is the population 10 Hz with source `default` and confidence 0.3. Confidence is 0.5 + height/20 dB, at most 0.95. Before 2026-11-19 the highest 7–13 Hz bin was taken as the IAF whatever lay under it, so pink noise read as alpha at 7.25 Hz with confidence 0.94; on simulated white, pink and brown noise the corrected detector reports alpha in about 1 % of 8-second recordings.
+
 All frequency-dependent protocols can use IAF as the anchor:
 
 - Alpha training targets IAF ± 0.5 Hz

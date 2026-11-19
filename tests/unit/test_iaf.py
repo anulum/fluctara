@@ -194,6 +194,71 @@ class TestNumpyDetectFallback:
         numpy_p = detect_iaf_from_eeg(signal, sample_rate=sr)
         assert abs(rust_p.iaf_hz - numpy_p.iaf_hz) < 1.0
 
+    def test_numpy_aperiodic_noise_rarely_shows_alpha(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """8 s of white, pink and brown noise: the uncorrected detector found alpha in ~all."""
+        monkeypatch.setattr(iaf_module, "_HAS_RUST", False)
+        rng = np.random.default_rng(2026)
+        detected = [
+            detect_iaf_from_eeg(_colored_noise(rng, exponent), sample_rate=256.0).source
+            for exponent in (0.0, 1.0, 2.0)
+            for _ in range(30)
+        ].count("eeg_measured")
+        assert detected <= 4
+
+    def test_numpy_finds_alpha_on_a_pink_background(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(iaf_module, "_HAS_RUST", False)
+        rng = np.random.default_rng(5)
+        t = np.arange(2048) / 256.0
+        for hz in (9.3, 10.4, 11.6):
+            signal = _colored_noise(rng, 1.0) + 1.5 * np.sin(2 * np.pi * hz * t)
+            p = detect_iaf_from_eeg(signal, sample_rate=256.0)
+            assert p.source == "eeg_measured"
+            assert abs(p.iaf_hz - hz) < 0.15
+
+    def test_numpy_non_finite_samples_are_not_detected(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(iaf_module, "_HAS_RUST", False)
+        signal = np.sin(2 * np.pi * 10 * np.arange(512) / 256.0)
+        signal[100] = np.nan
+        assert detect_iaf_from_eeg(signal, sample_rate=256.0).source == "default"
+
+    def test_numpy_without_background_bins_falls_back(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(iaf_module, "_HAS_RUST", False)
+        # 16 samples at 30 Hz: three alpha bins but only three background bins.
+        signal = np.sin(2 * np.pi * 10 * np.arange(16) / 30.0)
+        assert detect_iaf_from_eeg(signal, sample_rate=30.0).source == "default"
+
+    def test_numpy_silent_alpha_band_falls_back(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(iaf_module, "_HAS_RUST", False)
+        assert detect_iaf_from_eeg(np.zeros(512), sample_rate=256.0).source == "default"
+
+    @pytest.mark.skipif(not iaf_module._HAS_RUST, reason="requires the Rust extension")
+    def test_rust_and_numpy_agree_exactly(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        rng = np.random.default_rng(99)
+        t = np.arange(2048) / 256.0
+        signals = [_colored_noise(rng, exponent) for exponent in (0.0, 1.0, 2.0) for _ in range(5)]
+        signals += [_colored_noise(rng, 1.0) + a * np.sin(2 * np.pi * 10.3 * t) for a in (0.5, 1.5)]
+        signals += [np.sin(2 * np.pi * 10 * np.arange(256) / 256.0)]
+        compiled = [detect_iaf_from_eeg(s, sample_rate=256.0) for s in signals]
+        monkeypatch.setattr(iaf_module, "_HAS_RUST", False)
+        python = [detect_iaf_from_eeg(s, sample_rate=256.0) for s in signals]
+        assert [(p.iaf_hz, p.confidence, p.source) for p in python] == [
+            (p.iaf_hz, p.confidence, p.source) for p in compiled
+        ]
+
+
+def _colored_noise(rng: np.random.Generator, exponent: float, n: int = 2048) -> np.ndarray:
+    """Gaussian noise of 8 s at 256 Hz shaped to power ∝ 1/f^exponent."""
+    spectrum = np.fft.rfft(rng.standard_normal(n))
+    freqs = np.fft.rfftfreq(n, d=1 / 256.0)
+    freqs[0] = freqs[1]
+    return 10.0 * np.fft.irfft(spectrum / freqs ** (exponent / 2), n)
+
 
 class TestIAFPerformance:
     """Age/trait estimation is a hot personalisation call; keep it cheap."""

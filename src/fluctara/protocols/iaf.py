@@ -13,6 +13,7 @@ Population IAF ~10 Hz (Klimesch 1999). Age decline ~0.015 Hz/year after 20
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
@@ -30,6 +31,18 @@ except ImportError:
 POPULATION_IAF = 10.0  # Hz — Klimesch 1999
 IAF_MIN, IAF_MAX = 7.5, 13.0
 AGE_DECLINE = 0.015  # Hz/year after age 20 — Grandy et al. 2013
+
+#: Alpha search band, aperiodic-fit bands, fewest fit bins, minimum peak height (dB), the
+#: residual standard deviations the peak must clear, the Welch segment length (s) and the
+#: dynamic range below the strongest bin kept before logarithms. Identical to
+#: ``fluctara-protocols/src/iaf.rs``.
+_ALPHA_LOW, _ALPHA_HIGH = 7.0, 13.0
+_FIT_BANDS = ((2.0, 6.0), (14.0, 30.0))
+_MIN_FIT_BINS = 4
+_MIN_PEAK_DB = 3.0
+_SIGMA_FACTOR = 3.0
+_SEGMENT_SECONDS = 2.0
+_DYNAMIC_RANGE = 1e-12
 
 TRAIT_ADJUSTMENTS = {
     "meditation_experienced": 0.3,
@@ -103,28 +116,105 @@ def estimate_iaf(age: int, traits: list[str] | None = None) -> IAFProfile:
     return IAFProfile(round(iaf, 2), confidence, "estimated", age)
 
 
+def _round_half_away(value: float, digits: int) -> float:
+    """Round like Rust's ``f64::round`` (halves away from zero) at ``digits`` decimals."""
+    scale = 10.0**digits
+    return math.copysign(math.floor(abs(value) * scale + 0.5), value) / scale
+
+
+def _hann(length: int) -> npt.NDArray[np.float64]:
+    """Periodic Hann window of ``length`` samples."""
+    return 0.5 * (1.0 - np.cos(2.0 * np.pi * np.arange(length) / length))
+
+
+def _welch_power(
+    eeg: npt.NDArray[np.float64], sample_rate: float
+) -> tuple[npt.NDArray[np.float64], float]:
+    """Welch power spectrum and bin width, as ``welch_power`` in the compiled engine."""
+    n = len(eeg)
+    samples_per_segment = int(_round_half_away(_SEGMENT_SECONDS * sample_rate, 0))
+    segment = 1 << (max(4, samples_per_segment) - 1).bit_length()
+    if n < segment:
+        size = 1 << (n - 1).bit_length()
+        padded = np.zeros(size)
+        padded[:n] = eeg * _hann(n)
+        return np.abs(np.fft.rfft(padded)) ** 2, sample_rate / size
+    window = _hann(segment)
+    total = np.zeros(segment // 2 + 1)
+    count = 0
+    for start in range(0, n - segment + 1, segment // 2):
+        total += np.abs(np.fft.rfft(eeg[start : start + segment] * window)) ** 2
+        count += 1
+    return total / count, sample_rate / segment
+
+
+def _detect_iaf_python(
+    eeg: npt.NDArray[np.floating[Any]], sample_rate: float
+) -> tuple[float, float, bool]:
+    """Pure-numpy mirror of ``detect_iaf`` in the compiled engine."""
+    default = (POPULATION_IAF, 0.3, False)
+    samples = np.asarray(eeg, dtype=float)
+    if len(samples) < 4 or not bool(np.all(np.isfinite(samples))):
+        return default
+    power, resolution = _welch_power(samples, sample_rate)
+    half = len(power)
+    start = math.ceil(_ALPHA_LOW / resolution)
+    end = math.floor(_ALPHA_HIGH / resolution)
+    if start >= half or end >= half or start >= end:
+        return default
+    if float(np.mean(power[start : end + 1])) < 1e-20:
+        return default
+    power = np.fmax(power, float(power.max()) * _DYNAMIC_RANGE)
+    freqs = np.arange(half) * resolution
+    fit = np.zeros(half, dtype=bool)
+    for lo, hi in _FIT_BANDS:
+        fit |= (freqs >= lo) & (freqs <= hi)
+    fit[0] = False
+    if int(fit.sum()) < _MIN_FIT_BINS:
+        return default
+    x = np.log10(freqs[fit])
+    y = np.log10(power[fit])
+    mx, my = float(x.mean()), float(y.mean())
+    sxx = float(np.sum((x - mx) ** 2))
+    slope = float(np.sum((x - mx) * (y - my))) / sxx if sxx > 0 else 0.0
+    intercept = my - slope * mx
+    residual_sd_db = 10.0 * math.sqrt(float(np.mean((y - intercept - slope * x) ** 2)))
+    bins = np.arange(start, end + 1)
+    background = intercept + slope * np.log10(bins * resolution)
+    heights = 10.0 * (np.log10(power[start : end + 1]) - background)
+    peak = int(np.argmax(heights))
+    peak_db = float(heights[peak])
+    threshold = max(_MIN_PEAK_DB, _SIGMA_FACTOR * residual_sd_db)
+    if peak in (0, len(bins) - 1) or peak_db < threshold:
+        return default
+    left, right = float(heights[peak - 1]), float(heights[peak + 1])
+    curvature = left - 2.0 * peak_db + right
+    offset = 0.5 * (left - right) / curvature if curvature < 0.0 else 0.0
+    confidence = min(0.95, 0.5 + peak_db / 20.0)
+    return (
+        _round_half_away((start + peak + offset) * resolution, 2),
+        _round_half_away(confidence, 3),
+        True,
+    )
+
+
 def detect_iaf_from_eeg(
     eeg_data: npt.NDArray[np.floating[Any]], sample_rate: float = 256.0
 ) -> IAFProfile:
-    """Peak frequency in 7–13 Hz via windowed FFT.
+    """Alpha peak above the aperiodic (1/f) background in 7–13 Hz.
 
-    Delegates to Rust ``py_detect_iaf`` when the compiled extension is
-    available, falling back to numpy otherwise.
+    The spectrum averages 2-second Hann-windowed segments (Welch); the background is a
+    log-log line fitted over 2–6 and 14–30 Hz; the IAF is the alpha bin rising most
+    above it, refined by a parabola, and counts only as a peak inside the band at least
+    3 dB and three residual standard deviations high. Without one the result is the
+    population 10 Hz, source ``"default"``. Delegates to Rust ``py_detect_iaf`` when the
+    compiled extension is available, falling back to an identical numpy implementation.
     """
     if _HAS_RUST:
         peak_hz, confidence, detected = _rust_detect_iaf(eeg_data.tolist(), sample_rate)
-        source = "eeg_measured" if detected else "default"
-        return IAFProfile(peak_hz, confidence, source)
-    freqs = np.fft.rfftfreq(len(eeg_data), d=1.0 / sample_rate)
-    power = np.abs(np.fft.rfft(eeg_data * np.hanning(len(eeg_data)))) ** 2
-    alpha_mask = (freqs >= 7.0) & (freqs <= 13.0)
-    if not np.any(alpha_mask):
-        return IAFProfile(POPULATION_IAF, 0.3, "default")
-    alpha_power = power[alpha_mask]
-    peak_freq = float(freqs[alpha_mask][np.argmax(alpha_power)])
-    prominence = float(alpha_power.max() / (alpha_power.mean() + 1e-10))
-    confidence = min(0.95, 0.5 + 0.1 * prominence)
-    return IAFProfile(round(peak_freq, 2), round(confidence, 3), "eeg_measured")
+    else:
+        peak_hz, confidence, detected = _detect_iaf_python(eeg_data, sample_rate)
+    return IAFProfile(peak_hz, confidence, "eeg_measured" if detected else "default")
 
 
 def recommend(profile: IAFProfile, state: CognitiveState) -> EntrainmentTarget:
