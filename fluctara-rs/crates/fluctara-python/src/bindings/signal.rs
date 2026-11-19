@@ -51,6 +51,9 @@ impl PyHRVAnalyzer {
                 dict.set_item("stress_index", m.stress_index)?;
                 dict.set_item("recovery_index", m.recovery_index)?;
                 dict.set_item("coherence_score", m.coherence_score)?;
+                dict.set_item("sample_entropy", m.sample_entropy)?;
+                dict.set_item("dfa_alpha", m.dfa_alpha)?;
+                dict.set_item("rsa_ms", m.rsa_ms)?;
                 dict.set_item("state", format!("{:?}", m.state))?;
                 Ok(Some(dict.into()))
             }

@@ -52,6 +52,25 @@ class TestBiometricsAnalyzer:
         assert "stress_index" in result
         assert result["mean_hr_bpm"] > 0
 
+    def test_analyze_hrv_exposes_nonlinear_metrics(self) -> None:
+        """Sample entropy, DFA alpha and RSA reach Python, finite even when SampEn is undefined."""
+        eng = BiometricsAnalyzer()
+        for i in range(30):
+            eng.add_rr_interval(1000.0 + 40.0 * math.sin(2.0 * math.pi * 0.25 * i))
+        result = eng.analyze_hrv()
+        assert result is not None
+        for key in ("sample_entropy", "dfa_alpha", "rsa_ms"):
+            assert math.isfinite(result[key]), key
+        assert result["rsa_ms"] > 0.0
+
+        ramp = BiometricsAnalyzer()
+        for i in range(10):
+            ramp.add_rr_interval(600.0 + 50.0 * i)
+        ramp_result = ramp.analyze_hrv()
+        assert ramp_result is not None
+        # No template pair matches: the bound ln(C(8, 2)) = ln 28, not 0 ("regular").
+        assert ramp_result["sample_entropy"] == pytest.approx(math.log(28.0))
+
     def test_eeg_band_powers(self) -> None:
         eng = BiometricsAnalyzer(eeg_sample_rate=256.0, eeg_window=256)
         signal = [math.sin(2.0 * math.pi * 10.0 * i / 256.0) for i in range(256)]

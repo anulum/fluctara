@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — HRV analysis: unpadded spectrum, finite sample entropy, complete Python metrics)
+
+- `HRVAnalyzer` (`fluctara-signal`) extended the 4 Hz tachogram to the FFT length by repeating the last interval and
+  then removed the mean, which left a step in the series: a pure 0.25 Hz rhythm read LF/HF 0.10, and the same rhythm's
+  HF power ranged from 63 to 120 ms² with the recording length. The recording is now centred and Hann-windowed over
+  its own samples, zero-padded, and normalised so the bins sum to its mean square: LF/HF at most 0.001 and HF power
+  within 2 % across lengths.
+- Sample entropy returned +∞ when no pair matched one sample longer (A = 0) and 0, "perfectly regular", when no pair
+  matched at all (B = 0). Both now report the largest finite value the series can yield, ln of the number of template
+  pairs (Richman & Moorman 2000).
+- `RustHRVAnalyzer.analyze()` (PyO3) dropped `sample_entropy`, `dfa_alpha` and `rsa_ms`; `/api/v1/biometrics/hrv/analyze`
+  now returns them.
+
 ### Fixed (2026-11-19 — HRV coherence measures the resonance peak, over a rolling window)
 
 - The breath pacer scored coherence as RMSSD / SDNN, which rewards beat-to-beat irregularity: a series alternating

@@ -10,8 +10,9 @@
 //!
 //! Ported from CCW's hrv_integration.py HRVAnalyzer.
 
-use crate::fft::FFTProcessor;
+use crate::fft::{fft_in_place, hanning_window};
 use crate::filters::ButterworthBandpass;
+use num_complex::Complex64;
 
 const MIN_RR_INTERVALS: usize = 10;
 
@@ -41,10 +42,10 @@ pub enum HRVState {
 
 /// Metrics of the current accepted RR buffer and uncalibrated composites.
 ///
-/// Intervals are milliseconds. FFT powers use the existing held-sample
-/// tachogram and raw Hann bin sums; RSA uses a separate linear resampling path.
-/// No ectopic-beat correction, respiratory measurement or clinical calibration
-/// is performed. A metric may be a fallback or nonfinite sample-entropy value.
+/// Intervals are milliseconds. FFT powers use a held-sample tachogram of the
+/// recording, Hann-windowed and zero-padded; RSA uses a separate linear
+/// resampling path. No ectopic-beat correction, respiratory measurement or
+/// clinical calibration is performed. Every metric is finite.
 #[derive(Debug, Clone)]
 pub struct HRVMetrics {
     /// Arithmetic mean accepted RR interval, in milliseconds.
@@ -57,9 +58,10 @@ pub struct HRVMetrics {
     pub rmssd_ms: f64,
     /// Percentage 0–100 of adjacent absolute differences strictly above 50 ms.
     pub pnn50: f64,
-    /// Raw FFT bin-power sum over inclusive 0.04–0.15 Hz, in ms².
+    /// FFT bin-power sum over inclusive 0.04–0.15 Hz, in ms² (bins sum to the
+    /// windowed tachogram's mean square, whatever the zero padding).
     pub lf_power: f64,
-    /// Raw FFT bin-power sum over inclusive 0.15–0.40 Hz, in ms²; shared edge can overlap LF.
+    /// FFT bin-power sum over inclusive 0.15–0.40 Hz, in ms²; shared edge can overlap LF.
     pub hf_power: f64,
     /// LF/HF if HF>1e-15, otherwise 0; zero can mean unavailable denominator.
     pub lf_hf_ratio: f64,
@@ -69,8 +71,9 @@ pub struct HRVMetrics {
     pub recovery_index: f64,
     /// `0.7*recovery_index+0.3*(100−stress_index)`, on 0–100; not cross-signal coherence.
     pub coherence_score: f64,
-    /// −ln(A/B) with embedding 2 and tolerance 0.2*SDNN; 0 for no denominator matches/nonpositive
-    /// tolerance, +infinity if A=0<B.
+    /// −ln(A/B) with embedding 2 and tolerance 0.2*SDNN; 0 for nonpositive tolerance. When A or
+    /// B is 0 the ratio is undefined and the largest finite value the series can yield,
+    /// ln((N−2)(N−3)/2), is reported instead.
     pub sample_entropy: f64,
     /// DFA log-log slope clamped 0–2.5; fallback 1 for insufficient data/usable scales
     /// or singular regression.
@@ -141,9 +144,10 @@ impl HRVAnalyzer {
 
     /// Summarise the current buffer without mutation; fewer than ten returns None.
     ///
-    /// LF/HF uses a 4 Hz held-value tachogram extended to at least 64/next-radix-2
-    /// samples by repeating the final value, mean removal and raw Hann FFT bin sums.
-    /// It is not linear interpolation or Welch density. RSA separately linearly
+    /// LF/HF uses a 4 Hz held-value tachogram of the recording, centred and
+    /// Hann-windowed over the recording, then zero-padded to at least 64 /
+    /// next-radix-2 samples; bin power is |X|²/(n·N) so band sums do not depend
+    /// on the padding. It is not linear interpolation or Welch density. RSA separately linearly
     /// resamples at 4 Hz and forward/backward filters before sample SD.
     /// Sample entropy is quadratic in interval count; choose bounded windows.
     /// Composites and labels have no fitted individual or clinical calibration.
@@ -207,44 +211,57 @@ impl HRVAnalyzer {
     }
 
     fn frequency_domain_metrics(&self, rr: &[f64]) -> (f64, f64, f64) {
-        // Resample RR intervals to 4 Hz for spectral analysis
-        let resample_rate = 4.0;
-        let total_time_s: f64 = rr.iter().sum::<f64>() / 1000.0;
-        let n_samples = (total_time_s * resample_rate).ceil() as usize;
-        let n_fft = n_samples.next_power_of_two().max(64);
+        let tachogram = held_tachogram(rr, SPECTRUM_RESAMPLE_HZ);
+        let n = tachogram.len();
+        let n_fft = n.next_power_of_two().max(64);
 
-        // Hold the current RR value on the uniform grid; extend the last value to n_fft.
-        let mut resampled = vec![0.0f64; n_fft];
-        let mut cum_time = 0.0;
-        let dt = 1.0 / resample_rate;
-        let mut rr_idx = 0;
-        let mut rr_cum = 0.0;
-
-        for sample in resampled.iter_mut() {
-            let target_time = cum_time;
-            while rr_idx < rr.len() - 1 && rr_cum + rr[rr_idx] / 1000.0 < target_time {
-                rr_cum += rr[rr_idx] / 1000.0;
-                rr_idx += 1;
-            }
-            *sample = rr[rr_idx.min(rr.len() - 1)];
-            cum_time += dt;
+        // Centre and window the recording itself, then zero-pad. Padding with the
+        // held last value before removing the mean left a step that leaked into LF.
+        let mean = tachogram.iter().sum::<f64>() / n as f64;
+        let window = hanning_window(n);
+        let mut spectrum = vec![Complex64::new(0.0, 0.0); n_fft];
+        for ((slot, &value), &weight) in spectrum.iter_mut().zip(&tachogram).zip(&window) {
+            *slot = Complex64::new((value - mean) * weight, 0.0);
         }
+        fft_in_place(&mut spectrum);
 
-        // Remove mean
-        let mean = resampled.iter().sum::<f64>() / resampled.len() as f64;
-        for s in &mut resampled {
-            *s -= mean;
-        }
-
-        let proc = FFTProcessor::new(resample_rate, n_fft);
-        let (freqs, power) = proc.power_spectrum(&resampled);
-
-        let lf = proc.band_power(&freqs, &power, 0.04, 0.15);
-        let hf = proc.band_power(&freqs, &power, 0.15, 0.4);
+        // |X|²/(n·N): the bins sum to the windowed series' mean square whatever N is.
+        let norm = 1.0 / (n as f64 * n_fft as f64);
+        let band = |lo: f64, hi: f64| -> f64 {
+            (0..=n_fft / 2)
+                .filter(|&k| (lo..=hi).contains(&(k as f64 * SPECTRUM_RESAMPLE_HZ / n_fft as f64)))
+                .map(|k| spectrum[k].norm_sqr() * norm)
+                .sum()
+        };
+        let lf = band(0.04, 0.15);
+        let hf = band(0.15, 0.4);
         let ratio = if hf > 1e-15 { lf / hf } else { 0.0 };
 
         (lf, hf, ratio)
     }
+}
+
+/// Resampling rate (Hz) of the tachogram behind LF and HF power.
+const SPECTRUM_RESAMPLE_HZ: f64 = 4.0;
+
+/// Held-value tachogram of a non-empty RR series: sample `k` at `k / rate_hz` seconds
+/// holds the interval in progress, for the `ceil(duration × rate_hz)` samples the
+/// recording spans.
+fn held_tachogram(rr: &[f64], rate_hz: f64) -> Vec<f64> {
+    let total_time_s: f64 = rr.iter().sum::<f64>() / 1000.0;
+    let n_samples = (total_time_s * rate_hz).ceil() as usize;
+    let mut out = Vec::with_capacity(n_samples);
+    let mut rr_idx = 0;
+    let mut rr_cum = 0.0;
+    for k in 0..n_samples {
+        let target_time = k as f64 / rate_hz;
+        while rr_idx < rr.len() - 1 && rr_cum + rr[rr_idx] / 1000.0 < target_time {
+            rr_cum += rr[rr_idx] / 1000.0;
+            rr_idx += 1;
+        }
+        out.push(rr[rr_idx]);
+    }
+    out
 }
 
 /// Stress index (0-100). Higher = more stress.
@@ -267,6 +284,11 @@ fn compute_recovery_index(rmssd: f64, pnn50: f64) -> f64 {
 /// Sample entropy (Richman & Moorman 2000): regularity measure.
 /// m = embedding dimension (typically 2), r = tolerance (typically 0.2*SDNN).
 /// Complexity: O(n²). For n > 1000, consider windowing.
+///
+/// −ln(A/B) is undefined when no template pair matches at length m + 1 (A = 0) or
+/// at length m (B = 0). Both then report the largest finite value the series can
+/// yield, ln of the number of length-m template pairs (Richman & Moorman's bound):
+/// the series is at least that irregular, and the metric stays finite.
 fn compute_sample_entropy(data: &[f64], m: usize, r: f64) -> f64 {
     let n = data.len();
     if n < m + 2 || r <= 0.0 {
@@ -291,8 +313,9 @@ fn compute_sample_entropy(data: &[f64], m: usize, r: f64) -> f64 {
     let b = count_matches(m) as f64;
     let a = count_matches(m + 1) as f64;
 
-    if b == 0.0 {
-        return 0.0;
+    if a == 0.0 || b == 0.0 {
+        let templates = (n - m) as f64;
+        return (templates * (templates - 1.0) / 2.0).ln();
     }
     -(a / b).ln()
 }
@@ -747,6 +770,72 @@ mod tests {
         // A constant RR series has no HF content — RSA ≈ 0.
         let flat = vec![1000.0; 200];
         assert!(compute_rsa(&flat) < 1e-6, "flat RR should give ~0 RSA");
+    }
+
+    fn analyze_series(rr: &[f64]) -> HRVMetrics {
+        let mut analyzer = HRVAnalyzer::new(1000);
+        for &interval in rr {
+            analyzer.add_rr_interval(interval);
+        }
+        analyzer.analyze().unwrap()
+    }
+
+    #[test]
+    fn test_hf_rhythm_leaks_no_low_frequency_power() {
+        // 70 s at 4 Hz is 280 samples padded to 512. Holding the last interval over
+        // the padding before removing the mean put a step into the tachogram, which
+        // read as LF power (LF/HF 0.10 for a pure 0.25 Hz rhythm).
+        let m = analyze_series(&modulated_rr(70, 0.25, 40.0));
+        assert!(m.lf_hf_ratio < 0.01, "LF/HF {}", m.lf_hf_ratio);
+    }
+
+    #[test]
+    fn test_band_power_does_not_depend_on_padding() {
+        // The same rhythm over 70, 120 and 130 s pads 280→512, 480→512 and
+        // 520→1024 samples; band power used to swing from 63 to 120 ms².
+        let hf: Vec<f64> = [70, 120, 130]
+            .iter()
+            .map(|&beats| analyze_series(&modulated_rr(beats, 0.25, 40.0)).hf_power)
+            .collect();
+        let lf_short = analyze_series(&modulated_rr(70, 0.1, 40.0)).lf_power;
+        let lf_long = analyze_series(&modulated_rr(120, 0.1, 40.0)).lf_power;
+        for value in &hf {
+            assert!((value / hf[1] - 1.0).abs() < 0.05, "HF {hf:?}");
+        }
+        assert!(
+            (lf_short / lf_long - 1.0).abs() < 0.05,
+            "LF {lf_short} vs {lf_long}"
+        );
+    }
+
+    #[test]
+    fn test_sample_entropy_without_longer_matches_is_finite() {
+        // One length-2 match (B = 1), no length-3 match (A = 0): −ln(0/1) is infinite.
+        // The bound is ln of the number of length-2 template pairs, C(4, 2) = 6.
+        let se = compute_sample_entropy(&[0.0, 0.0, 1.0, 0.0, 0.0, 2.0], 2, 0.5);
+        assert!((se - 6.0f64.ln()).abs() < 1e-12, "{se}");
+    }
+
+    #[test]
+    fn test_sample_entropy_without_any_match_is_most_irregular() {
+        // No pair matches at all (B = 0): formerly 0, i.e. perfectly regular.
+        let se = compute_sample_entropy(&[0.0, 10.0, 20.0, 30.0, 40.0], 2, 1.0);
+        assert!((se - 3.0f64.ln()).abs() < 1e-12, "{se}");
+    }
+
+    #[test]
+    fn test_metrics_are_finite_for_a_ramp() {
+        // Strictly rising intervals 600..1050 ms: no template pair within 0.2·SDNN.
+        let ramp: Vec<f64> = (0..10).map(|i| 600.0 + 50.0 * i as f64).collect();
+        let m = analyze_series(&ramp);
+        assert!(
+            (m.sample_entropy - 28.0f64.ln()).abs() < 1e-12,
+            "{}",
+            m.sample_entropy
+        );
+        for value in [m.lf_power, m.hf_power, m.lf_hf_ratio, m.dfa_alpha, m.rsa_ms] {
+            assert!(value.is_finite());
+        }
     }
 
     #[test]
