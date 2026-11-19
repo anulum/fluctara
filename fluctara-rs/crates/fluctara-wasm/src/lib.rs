@@ -26,10 +26,26 @@
 // documentation says is the only contract a caller has.
 #![deny(missing_docs)]
 
+/// Sub-5 ms `AudioWorkletGlobalScope` and typed WebAssembly closed-loop engine bindings.
+pub mod closedloop;
+
 use fluctara_audio::{BinauralGenerator, IsochronicGenerator};
 use fluctara_physics::{CompiledKuramotoV1, RuntimeSensorObservation};
 use fluctara_signal::SensorProjector;
 use wasm_bindgen::prelude::*;
+
+pub use closedloop::{
+    closedloop_worklet_configure_slot, closedloop_worklet_create, closedloop_worklet_destroy,
+    closedloop_worklet_ingest_staged_samples, closedloop_worklet_ingest_staging_ptr,
+    closedloop_worklet_left_out_ptr, closedloop_worklet_load_program_utf8,
+    closedloop_worklet_max_quantum_frames, closedloop_worklet_program_scratch_ptr,
+    closedloop_worklet_render_quantum, closedloop_worklet_reset, closedloop_worklet_reset_trust,
+    closedloop_worklet_right_out_ptr, closedloop_worklet_set_mode,
+    closedloop_worklet_set_pac_parameters, closedloop_worklet_set_plas_thresholds,
+    closedloop_worklet_set_route_profile, closedloop_worklet_telemetry_len,
+    closedloop_worklet_telemetry_ptr, closedloop_worklet_unplug_slot, WasmClosedLoopEngine,
+    MAX_PROGRAM_UTF8_BYTES,
+};
 
 /// Deterministic audio generators bound to one sample rate, exposed to JavaScript.
 ///

@@ -17,6 +17,18 @@ A full closed-loop update — PID, mapping, rule evaluation and state advance �
 
 Rule evaluation is the only call whose two branches differ materially: firing costs about ten times a quiet pass, because outcomes are collected into a vector while an empty result allocates nothing. Clamping the PID output is, if anything, marginally cheaper than not clamping.
 
+## Real-time AudioWorklet quantum cost (`ClosedLoopAudioEngine`)
+
+`ClosedLoopAudioEngine::render_quantum` synthesises a 128-frame stereo audio quantum (`2,666.7 µs` real-time budget at `48 kHz`) while co-evolving the internal 4-node conduction-delayed `CompiledKuramotoV1` oscillator twin (`dt = 1 ms`) and evaluating `ClosedLoopTrustGate` plus `40 ms` / Bluetooth `A2DP` route admission. Figures below were measured with Criterion (`rustc 1.98.1`, release LTO) on a shared non-isolated dual Intel Xeon E5-2640 @ 2.50 GHz server (`loadavg` recorded in the session evidence; non-isolated smoke/parity context):
+
+| 128-frame `48 kHz` quantum (`2,666.7 µs` budget) | Native Criterion Median | 95% CI           | V8 WASM Worklet Median | Budget share (native / WASM) |
+|--------------------------------------------------|-------------------------|------------------|------------------------|------------------------------|
+| `SwsPlas` (`0.85 Hz` SO + pink-noise burst)      | `10.67 µs`              | `10.65–10.69 µs` | `28.50 µs`             | `0.40 %` / `1.07 %`          |
+| `RsaBaroreflex` (`0.1 Hz` tonal + pink bed)      | `24.75 µs`              | `24.71–24.79 µs` | `42.79 µs`             | `0.93 %` / `1.60 %`          |
+| `ThetaGammaPac` (`6→40 Hz` dichotic PAC)         | `39.12 µs`              | `39.05–39.20 µs` | `65.22 µs`             | `1.47 %` / `2.45 %`          |
+
+In the V8 WebAssembly `AudioWorkletGlobalScope` SPSC `SharedArrayBuffer` harness (`fluctara-app/benchmarks/closedloop-worklet.mjs`, Node `v24.22.3`, non-isolated dual Xeon E5-2640 @ 2.50 GHz), measured packet-enqueue-to-quantum actuation latency on the `48 kHz` hardware sample clock is `2.667 ms` (`128 / 48,000 s`, below the `5 ms` ceiling).
+
 ## Scope and limits
 
 These measure the controller's own arithmetic. They do not measure sensor acquisition, transport, or audio rendering, and — as the crate's documentation states — a controller state or mapped audio parameter is an algorithmic result, not a physiological safety determination.

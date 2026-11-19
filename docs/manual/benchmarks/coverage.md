@@ -11,7 +11,7 @@ Results for the four added most recently are published here: [Protocol Engine Pe
 ## Not covered, with reasons
 
 `fluctara-wasm` and `fluctara-python`  
-Both declare `crate-type = ["cdylib"]` and expose no `rlib`, so a Criterion benchmark cannot link against them. Their functions also require the host they were built for — `js_sys::Float32Array` in one case, a Python interpreter in the other — and cannot run on a native benchmark target at all. Both are marshalling layers: the work they wrap lives in `fluctara-audio`, `fluctara-entrainment` and `fluctara-physics`, which are benchmarked.
+Both declare `crate-type = ["cdylib"]` and expose no `rlib`, so a Criterion benchmark cannot link against them. Their functions also require the host they were built for — `js_sys::Float32Array` in one case, a Python interpreter in the other — and cannot run on a native benchmark target at all. Both are marshalling layers: the work they wrap lives in `fluctara-audio`, `fluctara-closedloop`, `fluctara-entrainment`, `fluctara-physics` and `fluctara-signal`, which are benchmarked.
 
 The cost of *reaching* the engine through the Python binding is measured instead, and it is the number that matters for those layers: see [Protocol Engine Performance](protocol-engine.md), where a call costing 6.74 ns natively costs 535 ns through PyO3.
 

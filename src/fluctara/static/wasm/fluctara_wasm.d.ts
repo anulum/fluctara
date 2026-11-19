@@ -1,33 +1,362 @@
 /* tslint:disable */
 /* eslint-disable */
 
+/**
+ * Deterministic audio generators bound to one sample rate, exposed to JavaScript.
+ *
+ * The instance owns a binaural and an isochronic generator built for the rate
+ * given at construction, retaining oscillator and pulse phases across consecutive
+ * block calls so streamed chunks join without boundary clicks until [`Self::reset`].
+ * A host whose audio context runs at another rate must construct a new synthesizer
+ * rather than expect this one to follow.
+ */
 export class WasmAudioSynthesizer {
     free(): void;
     [Symbol.dispose](): void;
     /**
-     * Generate a block of binaural audio. Returns interleaved stereo Float32Array.
+     * Generate a phase-continuous block of binaural audio as interleaved stereo `Float32Array`.
      */
     generate_binaural(carrier_hz: number, beat_hz: number, amplitude: number, num_samples: number): Float32Array;
     /**
-     * Generate a block of isochronic audio. Returns mono Float32Array.
+     * Generate a phase-continuous block of isochronic audio as mono `Float32Array`.
      */
     generate_isochronic(carrier_hz: number, pulse_hz: number, amplitude: number, duty_cycle: number, num_samples: number): Float32Array;
+    /**
+     * Construct a synthesizer generating at `sample_rate` hertz.
+     *
+     * Installs the hook that forwards a Rust panic to the browser console;
+     * without it a panic in WebAssembly surfaces only as an `unreachable` trap
+     * with nothing naming its cause. Installing it more than once is harmless.
+     *
+     * The rate is taken as given. It is not checked against the rate the host's
+     * audio context actually runs at, so a mismatch is the host's to notice.
+     */
     constructor(sample_rate: number);
+    /**
+     * Reset binaural and isochronic oscillator phases to time zero.
+     */
+    reset(): void;
+    /**
+     * Return the sample rate this synthesizer generates for, in hertz.
+     */
     sample_rate(): number;
 }
+
+/**
+ * Typed `wasm-bindgen` wrapper around [`ClosedLoopAudioEngine`] for main-thread and Node parity callers.
+ */
+export class WasmClosedLoopEngine {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Ingest contiguous sensor samples into preallocated slot `slot_idx` (`0..8`).
+     */
+    ingest_samples(slot_idx: number, samples: Float64Array, sample_rate_hz: number, clock_uncertainty_ns: number, quality_flag_code: number, host_enqueue_ms: number): void;
+    /**
+     * Load a validated `CompiledKuramotoProgramV1` JSON string into the internal oscillator twin.
+     */
+    load_compiled_program(program_json: string): void;
+    /**
+     * Construct a typed WebAssembly closed-loop engine (`mode_code`: `0 = SwsPlas`, `1 = ThetaGammaPac`, `2 = RsaBaroreflex`).
+     */
+    constructor(sample_rate: number, mode_code: number);
+    /**
+     * Render `frames` stereo samples at `host_now_ms` and return interleaved stereo `Float32Array`.
+     */
+    render_interleaved(frames: number, host_now_ms: number): Float32Array;
+    /**
+     * Reset all internal engine states to `t = 0`.
+     */
+    reset(): void;
+    /**
+     * Clear a latched `Off` trust state.
+     */
+    reset_trust(): void;
+    /**
+     * Update the active closed-loop mode (`0..=2`).
+     */
+    set_mode(mode_code: number): void;
+    /**
+     * Update observed output route latency (ms) and Bluetooth `A2DP` transport flag.
+     */
+    set_route_profile(output_latency_ms: number, is_bluetooth_a2dp: boolean): void;
+    /**
+     * Return a copy of the 16-element telemetry vector as a `Float64Array`.
+     */
+    telemetry(): Float64Array;
+}
+
+/**
+ * Browser-facing WebAssembly wrapper for [`CompiledKuramotoV1`].
+ *
+ * Executes the identical pure-Rust `libm` + `Pcg64Mcg` conduction-delayed
+ * Kuramoto-Sakaguchi-PRC kernel as native `fluctara-physics` and PyO3
+ * `RustCompiledKuramoto`, preserving IEEE-754 phase bit equality across targets.
+ * Simulation outputs are mathematical model readouts, not physiological measurements.
+ */
+export class WasmCompiledKuramoto {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Clear all runtime sensor observations (`quality = 0.0`).
+     */
+    clear_observations(): void;
+    /**
+     * Validate and compile a `fluctara.compiled-kuramoto-program.v1` JSON string.
+     */
+    constructor(program_json: string);
+    /**
+     * Return raw IEEE-754 `u64` bit patterns of the oscillator phases as a `BigUint64Array`.
+     */
+    phase_bits(): BigUint64Array;
+    /**
+     * Return a copy of the current oscillator phases in radians as a `Float64Array`.
+     */
+    phases(): Float64Array;
+    /**
+     * Reset solver state, delay history, metastability ring, and RNG to `t = 0`.
+     */
+    reset(): void;
+    /**
+     * Attach or update one hot-plugged runtime sensor observation channel.
+     */
+    set_observation(obs_idx: number, phase_rad: number, omega_rad_s: number, quality: number, latency_s: number): void;
+    /**
+     * Replace all oscillator phases atomically and re-seed the conduction-delay history ring.
+     */
+    set_phases(phases: Float64Array): void;
+    /**
+     * Update normalised actuation drive envelopes `u_m` in `[0, 1]`.
+     */
+    set_stimulus_drives(drives: Float64Array): void;
+    /**
+     * Return the current `CompiledKuramotoSnapshot` object without advancing time.
+     */
+    snapshot(): any;
+    /**
+     * Advance the network by `n_steps` and return a serialised `CompiledKuramotoSnapshot` object.
+     */
+    step(n_steps: number): any;
+}
+
+/**
+ * Browser-facing WebAssembly wrapper for [`SensorProjector`].
+ *
+ * Executes the identical `libm` causal complex baseband quadrature demodulator,
+ * 2nd-order Costas PLL, and cardiac inter-beat-interval phase interpolator over
+ * `fluctara.frame.v1` JSON frames as native `fluctara-signal` and PyO3
+ * `RustSensorProjector`. Projected observables are mathematical DSP states, not
+ * clinical measurements.
+ */
+export class WasmSensorProjector {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Return the count of currently active sensor streams.
+     */
+    active_stream_count(): number;
+    /**
+     * Configure causal phase-extraction parameters from a JSON `ChannelProjectionConfig` object.
+     */
+    configure_channel(stream_id: string, channel_index: number, config_json: string): void;
+    /**
+     * Return Tier-3 empirical `PLV` and `wPLI` shrinkage pairs across active channels.
+     */
+    empirical_shrinkage_pairs(): any;
+    /**
+     * Validate and project one `fluctara.frame.v1` `SignalFrame` JSON string.
+     */
+    ingest_frame_json(frame_json: string): any;
+    /**
+     * Construct an empty [`WasmSensorProjector`] with no active streams.
+     */
+    constructor();
+    /**
+     * Clear all active stream states and empirical shrinkage accumulators.
+     */
+    reset(): void;
+    /**
+     * Hot-unplug `stream_id` and return zero-quality Kuramoto slot updates.
+     */
+    unplug_stream(stream_id: string): any;
+}
+
+/**
+ * Configure one preallocated real-time sensor slot (`0..8`) without string allocations.
+ *
+ * `mode_and_flags` encodes `estimator_mode_code` in bits `0..8` (`0 = Auto`,
+ * `1 = CausalQuadraturePll`, `2 = IntervalBeatToPhase`) and `unit_is_seconds` in bit `8` (`0x100`).
+ * Pass `kuramoto_obs_idx < 0` to leave the slot unbound from Kuramoto observation channels.
+ */
+export function closedloop_worklet_configure_slot(handle: number, slot_idx: number, mode_and_flags: number, center_hz: number, transport_latency_s: number, transport_jitter_s: number, kuramoto_obs_idx: number): number;
+
+/**
+ * Allocate a preallocated [`ClosedLoopAudioEngine`] inside the WASM linear-memory arena.
+ *
+ * Returns a 1-based non-zero handle on success, or `0` if `sample_rate`, `mode_code` (`0..=2`),
+ * or handle capacity (`32`) is invalid.
+ */
+export function closedloop_worklet_create(sample_rate: number, mode_code: number): number;
+
+/**
+ * Release a previously created worklet engine handle (`1..=32`). Returns `1` if freed, `0` otherwise.
+ */
+export function closedloop_worklet_destroy(handle: number): number;
+
+/**
+ * Ingest `sample_count` (`1..=1024`) `f64` samples previously copied into [`closedloop_worklet_ingest_staging_ptr`].
+ *
+ * Executes with zero heap allocations. Returns `1` on success, `0` on validation refusal.
+ */
+export function closedloop_worklet_ingest_staged_samples(handle: number, slot_idx: number, sample_count: number, sample_rate_hz: number, clock_uncertainty_ns: number, quality_flag_code: number, host_enqueue_ms: number): number;
+
+/**
+ * Return linear-memory byte offset of the `MAX_STAGED_SENSOR_SAMPLES` (`1024`) `f64` staging buffer.
+ */
+export function closedloop_worklet_ingest_staging_ptr(handle: number): number;
+
+/**
+ * Return linear-memory byte offset of the rendered left-channel `f32` quantum buffer.
+ */
+export function closedloop_worklet_left_out_ptr(handle: number): number;
+
+/**
+ * Parse and install a UTF-8 `CompiledKuramotoProgramV1` JSON of `byte_len` bytes staged at
+ * [`closedloop_worklet_program_scratch_ptr`]. Returns `1` on valid load, `0` on refusal.
+ */
+export function closedloop_worklet_load_program_utf8(handle: number, byte_len: number): number;
+
+/**
+ * Return the maximum frames supported per render quantum (`4096`).
+ */
+export function closedloop_worklet_max_quantum_frames(): number;
+
+/**
+ * Return linear-memory byte offset of the UTF-8 scratch buffer (`MAX_PROGRAM_UTF8_BYTES` = `262144`)
+ * used to load a custom `CompiledKuramotoProgramV1` JSON inside `AudioWorkletGlobalScope` without `TextDecoder`.
+ */
+export function closedloop_worklet_program_scratch_ptr(handle: number): number;
+
+/**
+ * Render `frames` (`1..=4096`) stereo PCM samples at `host_now_ms` with zero heap allocations.
+ *
+ * Returns `1` on success, `0` if `handle` is invalid or `frames > 4096`.
+ */
+export function closedloop_worklet_render_quantum(handle: number, frames: number, host_now_ms: number): number;
+
+/**
+ * Reset oscillator, filter, trust, and telemetry states on `handle`. Returns `1` on success.
+ */
+export function closedloop_worklet_reset(handle: number): number;
+
+/**
+ * Explicitly clear a latched `Off` trust state on `handle`. Returns `1` on success.
+ */
+export function closedloop_worklet_reset_trust(handle: number): number;
+
+/**
+ * Return linear-memory byte offset of the rendered right-channel `f32` quantum buffer.
+ */
+export function closedloop_worklet_right_out_ptr(handle: number): number;
+
+/**
+ * Switch closed-loop actuation mode (`0 = SwsPlas`, `1 = ThetaGammaPac`, `2 = RsaBaroreflex`).
+ */
+export function closedloop_worklet_set_mode(handle: number, mode_code: number): number;
+
+/**
+ * Configure Theta-Gamma `PAC` target theta phase (radians) and modulation depth (`[0, 1]`).
+ */
+export function closedloop_worklet_set_pac_parameters(handle: number, target_theta_phase_rad: number, modulation_depth: number): number;
+
+/**
+ * Configure Slow-Wave Sleep `PLAS` target phase (radians) and amplitude threshold (`uV`).
+ */
+export function closedloop_worklet_set_plas_thresholds(handle: number, target_phase_rad: number, min_amplitude_uv: number): number;
+
+/**
+ * Update observed audio output route latency (ms) and Bluetooth `A2DP` transport flag (`1` = A2DP).
+ */
+export function closedloop_worklet_set_route_profile(handle: number, output_latency_ms: number, is_bluetooth_a2dp: boolean): number;
+
+/**
+ * Return the number of `f64` elements in the telemetry vector (`16`).
+ */
+export function closedloop_worklet_telemetry_len(): number;
+
+/**
+ * Return linear-memory byte offset of the 16-element `f64` telemetry vector.
+ */
+export function closedloop_worklet_telemetry_ptr(handle: number): number;
+
+/**
+ * Hot-unplug real-time sensor slot `slot_idx` (`0..8`). Returns `1` on valid handle.
+ */
+export function closedloop_worklet_unplug_slot(handle: number, slot_idx: number): number;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_wasmaudiosynthesizer_free: (a: number, b: number) => void;
+    readonly __wbg_wasmclosedloopengine_free: (a: number, b: number) => void;
+    readonly __wbg_wasmcompiledkuramoto_free: (a: number, b: number) => void;
+    readonly __wbg_wasmsensorprojector_free: (a: number, b: number) => void;
+    readonly closedloop_worklet_configure_slot: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly closedloop_worklet_create: (a: number, b: number) => number;
+    readonly closedloop_worklet_destroy: (a: number) => number;
+    readonly closedloop_worklet_ingest_staged_samples: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly closedloop_worklet_ingest_staging_ptr: (a: number) => number;
+    readonly closedloop_worklet_left_out_ptr: (a: number) => number;
+    readonly closedloop_worklet_load_program_utf8: (a: number, b: number) => number;
+    readonly closedloop_worklet_max_quantum_frames: () => number;
+    readonly closedloop_worklet_program_scratch_ptr: (a: number) => number;
+    readonly closedloop_worklet_render_quantum: (a: number, b: number, c: number) => number;
+    readonly closedloop_worklet_reset: (a: number) => number;
+    readonly closedloop_worklet_reset_trust: (a: number) => number;
+    readonly closedloop_worklet_right_out_ptr: (a: number) => number;
+    readonly closedloop_worklet_set_mode: (a: number, b: number) => number;
+    readonly closedloop_worklet_set_pac_parameters: (a: number, b: number, c: number) => number;
+    readonly closedloop_worklet_set_plas_thresholds: (a: number, b: number, c: number) => number;
+    readonly closedloop_worklet_set_route_profile: (a: number, b: number, c: number) => number;
+    readonly closedloop_worklet_telemetry_len: () => number;
+    readonly closedloop_worklet_telemetry_ptr: (a: number) => number;
+    readonly closedloop_worklet_unplug_slot: (a: number, b: number) => number;
     readonly wasmaudiosynthesizer_generate_binaural: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly wasmaudiosynthesizer_generate_isochronic: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly wasmaudiosynthesizer_new: (a: number) => number;
+    readonly wasmaudiosynthesizer_reset: (a: number) => void;
     readonly wasmaudiosynthesizer_sample_rate: (a: number) => number;
+    readonly wasmclosedloopengine_ingest_samples: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly wasmclosedloopengine_load_compiled_program: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmclosedloopengine_new: (a: number, b: number, c: number) => void;
+    readonly wasmclosedloopengine_render_interleaved: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmclosedloopengine_reset: (a: number) => void;
+    readonly wasmclosedloopengine_reset_trust: (a: number) => void;
+    readonly wasmclosedloopengine_set_mode: (a: number, b: number, c: number) => void;
+    readonly wasmclosedloopengine_set_route_profile: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmclosedloopengine_telemetry: (a: number) => number;
+    readonly wasmcompiledkuramoto_clear_observations: (a: number) => void;
+    readonly wasmcompiledkuramoto_new: (a: number, b: number, c: number) => void;
+    readonly wasmcompiledkuramoto_phase_bits: (a: number) => number;
+    readonly wasmcompiledkuramoto_phases: (a: number) => number;
+    readonly wasmcompiledkuramoto_reset: (a: number) => void;
+    readonly wasmcompiledkuramoto_set_observation: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly wasmcompiledkuramoto_set_phases: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmcompiledkuramoto_set_stimulus_drives: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmcompiledkuramoto_snapshot: (a: number, b: number) => void;
+    readonly wasmcompiledkuramoto_step: (a: number, b: number, c: number) => void;
+    readonly wasmsensorprojector_active_stream_count: (a: number) => number;
+    readonly wasmsensorprojector_configure_channel: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly wasmsensorprojector_empirical_shrinkage_pairs: (a: number, b: number) => void;
+    readonly wasmsensorprojector_ingest_frame_json: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmsensorprojector_new: () => number;
+    readonly wasmsensorprojector_reset: (a: number) => void;
+    readonly wasmsensorprojector_unplug_stream: (a: number, b: number, c: number, d: number) => void;
     readonly __wbindgen_export: (a: number, b: number, c: number) => void;
     readonly __wbindgen_export2: (a: number, b: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
 }
 
 export type SyncInitInput = BufferSource | WebAssembly.Module;

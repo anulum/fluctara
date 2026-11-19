@@ -6,7 +6,10 @@ license.workspace = true
 description = "Closed-loop controller — biometric→audio feedback, PID, prediction"
 
 [dependencies]
+fluctara-audio = { path = "../fluctara-audio", default-features = false }
+fluctara-physics = { workspace = true }
 fluctara-signal = { workspace = true }
+libm = { workspace = true }
 
 [dev-dependencies]
 criterion = { workspace = true }

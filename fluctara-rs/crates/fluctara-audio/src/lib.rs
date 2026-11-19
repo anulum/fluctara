@@ -132,6 +132,10 @@ pub use soundscape_library::{
     get_soundscape_source, soundscape_catalogue, verify_soundscape_build_manifest,
 };
 pub use spatial::{Position3D, SpatialProcessor};
+pub use studio_stream::{
+    MAX_STUDIO_BLOCK_FRAMES, StudioNoiseStream, StudioStreamError, StudioTonalConfig,
+    StudioTonalStream,
+};
 pub use webxr::{XRMapper, XRNode};
 
 /// Number of equal phase intervals in one turn of the sine interpolation table.

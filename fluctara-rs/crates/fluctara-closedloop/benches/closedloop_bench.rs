@@ -12,9 +12,11 @@
 // single-branch figure would report whichever half happened to be cheaper.
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use fluctara_closedloop::{
-    AdaptationRuleEvaluator, AudioParams, BiometricSnapshot, BiometricToAudioMapper, PidController,
+    AdaptationRuleEvaluator, AudioParams, AudioRouteLatencyProfile, BiometricSnapshot,
+    BiometricToAudioMapper, ClosedLoopActuationMode, ClosedLoopAudioEngine, PidController,
     SessionStateMachine,
 };
+use fluctara_signal::RealtimeQualityFlag;
 use std::hint::black_box;
 
 fn bench_pid_update_linear(c: &mut Criterion) {
@@ -80,6 +82,109 @@ fn bench_state_machine_tick(c: &mut Criterion) {
     });
 }
 
+fn bench_worklet_quantum_sws_plas(c: &mut Criterion) {
+    let mut engine =
+        ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::SwsPlas).expect("engine");
+    engine
+        .set_route_profile(AudioRouteLatencyProfile {
+            output_latency_ms: 6.0,
+            is_bluetooth_a2dp: false,
+        })
+        .expect("route");
+    let eeg: Vec<f64> = (0..64)
+        .map(|n| 55.0 * (2.0 * std::f64::consts::PI * 0.85 * (n as f64) / 250.0).cos())
+        .collect();
+    engine
+        .ingest_samples(0, &eeg, 250.0, 500_000, RealtimeQualityFlag::Normal, 0.0)
+        .expect("warmup");
+    let mut now_ms = 1.0_f64;
+    c.bench_function("worklet_quantum_128_sws_plas", |b| {
+        b.iter(|| {
+            if now_ms > 1_000.0 {
+                let _ = engine.ingest_samples(
+                    0,
+                    black_box(&eeg[..8]),
+                    250.0,
+                    500_000,
+                    RealtimeQualityFlag::Normal,
+                    now_ms,
+                );
+                now_ms = 1.0;
+            }
+            now_ms += 2.666_667;
+            black_box(&mut engine)
+                .render_quantum(black_box(128), black_box(now_ms))
+                .expect("quantum");
+        })
+    });
+}
+
+fn bench_worklet_quantum_theta_gamma_pac(c: &mut Criterion) {
+    let mut engine =
+        ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::ThetaGammaPac).expect("engine");
+    let eeg: Vec<f64> = (0..125)
+        .map(|n| 35.0 * (2.0 * std::f64::consts::PI * 6.0 * (n as f64) / 250.0).cos())
+        .collect();
+    engine
+        .ingest_samples(1, &eeg, 250.0, 500_000, RealtimeQualityFlag::Normal, 0.0)
+        .expect("warmup");
+    let mut now_ms = 1.0_f64;
+    c.bench_function("worklet_quantum_128_theta_gamma_pac", |b| {
+        b.iter(|| {
+            if now_ms > 1_000.0 {
+                let _ = engine.ingest_samples(
+                    1,
+                    black_box(&eeg[..8]),
+                    250.0,
+                    500_000,
+                    RealtimeQualityFlag::Normal,
+                    now_ms,
+                );
+                now_ms = 1.0;
+            }
+            now_ms += 2.666_667;
+            black_box(&mut engine)
+                .render_quantum(black_box(128), black_box(now_ms))
+                .expect("quantum");
+        })
+    });
+}
+
+fn bench_worklet_quantum_rsa_baroreflex(c: &mut Criterion) {
+    let mut engine =
+        ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::RsaBaroreflex).expect("engine");
+    engine
+        .ingest_samples(
+            2,
+            &[980.0, 1020.0],
+            1.0,
+            1_000_000,
+            RealtimeQualityFlag::Normal,
+            0.0,
+        )
+        .expect("warmup");
+    let mut now_ms = 1.0_f64;
+    c.bench_function("worklet_quantum_128_rsa_baroreflex", |b| {
+        b.iter(|| {
+            if now_ms > 1_000.0 {
+                let _ = engine.ingest_samples(
+                    2,
+                    black_box(&[1000.0]),
+                    1.0,
+                    1_000_000,
+                    RealtimeQualityFlag::Normal,
+                    now_ms,
+                );
+                now_ms = 1.0;
+            }
+            now_ms += 2.666_667;
+            black_box(&mut engine)
+                .render_quantum(black_box(128), black_box(now_ms))
+                .expect("quantum");
+        })
+    });
+}
+
 criterion_group!(
     benches,
     bench_pid_update_linear,
@@ -88,5 +193,8 @@ criterion_group!(
     bench_adaptation_quiet,
     bench_adaptation_firing,
     bench_state_machine_tick,
+    bench_worklet_quantum_sws_plas,
+    bench_worklet_quantum_theta_gamma_pac,
+    bench_worklet_quantum_rsa_baroreflex,
 );
 criterion_main!(benches);

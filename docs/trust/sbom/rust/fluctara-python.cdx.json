@@ -3317,7 +3317,10 @@
     {
       "ref": "path+file://fluctara-rs/crates/fluctara-closedloop#0.1.0",
       "dependsOn": [
-        "path+file://fluctara-rs/crates/fluctara-signal#0.1.0"
+        "path+file://fluctara-rs/crates/fluctara-audio#0.1.0",
+        "path+file://fluctara-rs/crates/fluctara-physics#0.1.0",
+        "path+file://fluctara-rs/crates/fluctara-signal#0.1.0",
+        "registry+https://github.com/rust-lang/crates.io-index#libm@0.2.16"
       ]
     },
     {

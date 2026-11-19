@@ -138,6 +138,9 @@ pub const MAX_SENSOR_STREAMS: usize = 64;
 /// Maximum Kuramoto observation slot index (`CompiledKuramotoV1` supports `0..64`).
 pub const MAX_KURAMOTO_OBS_CHANNELS: usize = 64;
 
+/// Number of preallocated zero-allocation real-time sensor slots for audio-thread worklets.
+pub const MAX_REALTIME_SLOTS: usize = 8;
+
 /// Maximum pairwise empirical shrinkage accumulators retained per session.
 const MAX_SHRINKAGE_PAIRS: usize = 512;
 
@@ -398,6 +401,68 @@ impl Default for ChannelState {
     }
 }
 
+/// Per-packet signal quality flag supplied on zero-allocation real-time slot ingestion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RealtimeQualityFlag {
+    /// Contiguous finite samples with no quality warning.
+    Normal,
+    /// Degraded contact/artifact warning (`0.5` quality multiplier).
+    Warning,
+    /// Discontinuity or invalid packet (`0.0` quality).
+    Invalid,
+}
+
+/// Stack-allocated channel projection emitted by [`SensorProjector::ingest_realtime_slot`].
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct RealtimeChannelProjection {
+    /// Concrete estimator mode executed on this slot.
+    pub resolved_mode: PhaseEstimatorMode,
+    /// Instantaneous phase $\hat{\theta}_k \in [0, 2\pi)$ in radians.
+    pub phase_rad: f64,
+    /// Envelope amplitude $\hat{a}_k \ge 0$ (`ms` for IBI mode).
+    pub amplitude: f64,
+    /// Instantaneous angular velocity $\hat{\omega}_k \ge 0$ in radians per second.
+    pub omega_rad_s: f64,
+    /// Estimator quality $q_k \in [0, 1]$.
+    pub quality: f64,
+    /// Combined timing uncertainty $\sigma_{\tau,k} \ge 0$ in seconds.
+    pub sigma_tau_s: f64,
+    /// Phase uncertainty $\Delta\phi_k = \hat{\omega}_k \sigma_{\tau,k} \ge 0$ in radians.
+    pub delta_phi_rad: f64,
+    /// Transport latency $\hat{\tau}_{\text{lat},k} \ge 0$ in seconds.
+    pub latency_s: f64,
+    /// Assigned closed-loop routing tier.
+    pub tier: SensorRoutingTier,
+    /// Optional `CompiledKuramotoV1` observation update when `kuramoto_obs_idx` is configured.
+    pub kuramoto_obs: Option<KuramotoObsUpdate>,
+}
+
+#[derive(Debug, Clone)]
+struct RealtimeSlot {
+    configured: bool,
+    active: bool,
+    config: ChannelProjectionConfig,
+    default_mode: PhaseEstimatorMode,
+    nominal_center_hz: f64,
+    unit_is_seconds: bool,
+    state: ChannelState,
+}
+
+impl Default for RealtimeSlot {
+    fn default() -> Self {
+        Self {
+            configured: false,
+            active: false,
+            config: ChannelProjectionConfig::default(),
+            default_mode: PhaseEstimatorMode::CausalQuadraturePll,
+            nominal_center_hz: 10.0,
+            unit_is_seconds: false,
+            state: ChannelState::default(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 struct PairAccumulator {
     count: u64,
@@ -414,6 +479,7 @@ pub struct SensorProjector {
     states: BTreeMap<(String, u16), ChannelState>,
     active_streams: BTreeSet<String>,
     pairs: BTreeMap<(String, String), PairAccumulator>,
+    realtime_slots: [RealtimeSlot; MAX_REALTIME_SLOTS],
 }
 
 impl SensorProjector {
@@ -735,6 +801,204 @@ impl SensorProjector {
         self.states.clear();
         self.active_streams.clear();
         self.pairs.clear();
+        for slot in &mut self.realtime_slots {
+            slot.active = false;
+            slot.state = ChannelState::default();
+        }
+    }
+
+    /// Configure one preallocated zero-allocation real-time sensor slot (`0..8`) for audio worklets.
+    ///
+    /// Preserves existing causal filter/PLL state when reconfiguring latency or centre frequency
+    /// mid-session so hot parameter updates introduce no discontinuity.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SensorProjectorError::InvalidConfig`] when `slot_idx >= MAX_REALTIME_SLOTS`,
+    /// `nominal_center_hz` lies outside `(0.0, 2000.0]`, or `config` fails validation.
+    pub fn configure_realtime_slot(
+        &mut self,
+        slot_idx: usize,
+        config: ChannelProjectionConfig,
+        default_mode: PhaseEstimatorMode,
+        nominal_center_hz: f64,
+        unit_is_seconds: bool,
+    ) -> Result<(), SensorProjectorError> {
+        if slot_idx >= MAX_REALTIME_SLOTS {
+            return Err(SensorProjectorError::InvalidConfig(
+                "realtime slot_idx must be less than 8",
+            ));
+        }
+        if !nominal_center_hz.is_finite()
+            || !(0.0 < nominal_center_hz && nominal_center_hz <= 2_000.0)
+        {
+            return Err(SensorProjectorError::InvalidConfig(
+                "nominal_center_hz must be finite and in (0.0, 2000.0] Hz",
+            ));
+        }
+        config.validate()?;
+        let slot = &mut self.realtime_slots[slot_idx];
+        slot.configured = true;
+        slot.config = config;
+        slot.default_mode = match default_mode {
+            PhaseEstimatorMode::Auto => PhaseEstimatorMode::CausalQuadraturePll,
+            explicit => explicit,
+        };
+        slot.nominal_center_hz = nominal_center_hz;
+        slot.unit_is_seconds = unit_is_seconds;
+        Ok(())
+    }
+
+    /// Ingest contiguous `f64` samples into preallocated real-time slot `slot_idx` with zero heap allocations.
+    ///
+    /// Executes the identical causal quadrature Costas PLL or cardiac inter-beat-interval phase
+    /// interpolator and $\Delta\phi_k \le \pi/6$ Tier-1 uncertainty gate as [`Self::ingest_frame`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SensorProjectorError`] if `slot_idx >= MAX_REALTIME_SLOTS`, `samples` is empty or
+    /// contains non-finite numbers, or `rate_hz` lies outside `[1.0, 4000.0]` Hz.
+    pub fn ingest_realtime_slot(
+        &mut self,
+        slot_idx: usize,
+        samples: &[f64],
+        rate_hz: f64,
+        clock_uncertainty_ns: u64,
+        quality_flag: RealtimeQualityFlag,
+    ) -> Result<RealtimeChannelProjection, SensorProjectorError> {
+        if slot_idx >= MAX_REALTIME_SLOTS {
+            return Err(SensorProjectorError::InvalidConfig(
+                "realtime slot_idx must be less than 8",
+            ));
+        }
+        if samples.is_empty() || samples.iter().any(|v| !v.is_finite()) {
+            return Err(SensorProjectorError::InvalidConfig(
+                "samples must be non-empty and contain only finite values",
+            ));
+        }
+        if !rate_hz.is_finite() || !(MIN_SAMPLING_RATE_HZ..=MAX_SAMPLING_RATE_HZ).contains(&rate_hz)
+        {
+            return Err(SensorProjectorError::UnsupportedSamplingRate { rate_hz });
+        }
+
+        let slot = &mut self.realtime_slots[slot_idx];
+        slot.active = true;
+        let resolved_mode = match slot.config.mode {
+            PhaseEstimatorMode::Auto => slot.default_mode,
+            explicit => explicit,
+        };
+        let f0_eff = slot
+            .config
+            .center_hz
+            .unwrap_or(slot.nominal_center_hz)
+            .clamp(0.02, 0.45 * rate_hz);
+
+        match resolved_mode {
+            PhaseEstimatorMode::CausalQuadraturePll | PhaseEstimatorMode::Auto => {
+                update_pll_slice(&mut slot.state, samples, rate_hz, f0_eff);
+            }
+            PhaseEstimatorMode::IntervalBeatToPhase => {
+                let unit_scale_ms = if slot.unit_is_seconds { 1_000.0 } else { 1.0 };
+                update_ibi_slice(&mut slot.state, samples, rate_hz, unit_scale_ms);
+            }
+        }
+
+        let has_invalid = quality_flag == RealtimeQualityFlag::Invalid;
+        let warn_scale = if quality_flag == RealtimeQualityFlag::Warning {
+            0.5
+        } else {
+            1.0
+        };
+        let quality = if has_invalid || slot.state.valid_samples == 0 {
+            0.0
+        } else {
+            match resolved_mode {
+                PhaseEstimatorMode::IntervalBeatToPhase => {
+                    let stability = libm::exp(-2.5 * slot.state.ibi_rel_jitter);
+                    (stability * warn_scale).clamp(0.0, 1.0)
+                }
+                PhaseEstimatorMode::CausalQuadraturePll | PhaseEstimatorMode::Auto => {
+                    let r_pll = libm::hypot(slot.state.coh_cos, slot.state.coh_sin).clamp(0.0, 1.0);
+                    let warmup_tau = (0.5 * rate_hz).max(4.0);
+                    let warmup = 1.0 - libm::exp(-(slot.state.valid_samples as f64) / warmup_tau);
+                    let sig_gate = if slot.state.amp_est > 1.0e-9 {
+                        1.0
+                    } else {
+                        0.0
+                    };
+                    (r_pll * warmup * warn_scale * sig_gate).clamp(0.0, 1.0)
+                }
+            }
+        };
+
+        slot.state.last_quality = quality;
+        slot.state.last_latency_s = slot.config.transport_latency_s;
+
+        let clock_sigma_s = (clock_uncertainty_ns as f64) * 1.0e-9;
+        let sigma_tau_s = libm::hypot(clock_sigma_s, slot.config.transport_jitter_s);
+        let delta_phi_rad = slot.state.omega_est * sigma_tau_s;
+        let tier = if quality < MIN_ACTIVE_QUALITY {
+            SensorRoutingTier::Inactive
+        } else if delta_phi_rad <= TIER1_MAX_PHASE_UNCERTAINTY_RAD {
+            SensorRoutingTier::Tier1SubCyclePhaseLock
+        } else {
+            SensorRoutingTier::Tier2MacroControl
+        };
+
+        let kuramoto_obs = slot
+            .config
+            .kuramoto_obs_idx
+            .map(|obs_idx| KuramotoObsUpdate {
+                obs_idx,
+                phase_rad: slot.state.phase_est,
+                omega_rad_s: slot.state.omega_est,
+                quality: if tier == SensorRoutingTier::Tier1SubCyclePhaseLock {
+                    quality
+                } else {
+                    0.0
+                },
+                latency_s: slot.config.transport_latency_s,
+            });
+
+        Ok(RealtimeChannelProjection {
+            resolved_mode,
+            phase_rad: slot.state.phase_est,
+            amplitude: slot.state.amp_est,
+            omega_rad_s: slot.state.omega_est,
+            quality,
+            sigma_tau_s,
+            delta_phi_rad,
+            latency_s: slot.config.transport_latency_s,
+            tier,
+            kuramoto_obs,
+        })
+    }
+
+    /// Hot-unplug preallocated real-time slot `slot_idx` without heap allocation, returning a
+    /// zero-quality [`KuramotoObsUpdate`] when bound to a Kuramoto observation channel.
+    pub fn unplug_realtime_slot(&mut self, slot_idx: usize) -> Option<KuramotoObsUpdate> {
+        if slot_idx >= MAX_REALTIME_SLOTS {
+            return None;
+        }
+        let slot = &mut self.realtime_slots[slot_idx];
+        let phase_rad = slot.state.phase_est;
+        let omega_rad_s = slot.state.omega_est;
+        let latency_s = if slot.active {
+            slot.state.last_latency_s
+        } else {
+            slot.config.transport_latency_s
+        };
+        slot.active = false;
+        slot.state = ChannelState::default();
+        slot.config
+            .kuramoto_obs_idx
+            .map(|obs_idx| KuramotoObsUpdate {
+                obs_idx,
+                phase_rad,
+                omega_rad_s,
+                quality: 0.0,
+                latency_s,
+            })
     }
 
     fn accumulate_shrinkage(&mut self, touched_keys: &[(String, u16)]) {
@@ -984,6 +1248,79 @@ fn update_ibi_channel(
         }
         let ibi_ms =
             sample_at(payload, layout, chan_pos, chan_count, sample_count, s) * unit_scale_ms;
+        if (200.0..=3_000.0).contains(&ibi_ms) {
+            let omega_beat = TAU / (ibi_ms * 1.0e-3);
+            if state.valid_samples > 0 && state.amp_est > 0.0 {
+                let rel_diff = libm::fabs(ibi_ms - state.amp_est) / state.amp_est;
+                state.ibi_rel_jitter += 0.25 * (rel_diff - state.ibi_rel_jitter);
+            }
+            state.initialized = true;
+            state.amp_est = ibi_ms;
+            state.omega_est = omega_beat;
+            state.phase_est = wrap_tau(state.phase_est + omega_beat * dt);
+            state.valid_samples += 1;
+        }
+    }
+}
+
+fn update_pll_slice(state: &mut ChannelState, samples: &[f64], rate_hz: f64, f0_eff: f64) {
+    let dt = 1.0 / rate_hz;
+    let omega0 = TAU * f0_eff;
+    if !state.initialized || libm::fabs(state.last_omega0 - omega0) > 1.0e-9 {
+        state.omega_nco = omega0;
+        state.omega_est = omega0;
+        state.last_omega0 = omega0;
+    }
+
+    let f_dc = (0.25 * f0_eff).min(0.5);
+    let alpha_dc = 1.0 - libm::exp(-TAU * f_dc * dt);
+    let b_lp = (0.35 * f0_eff).min(0.20 * rate_hz);
+    let alpha_lp = 1.0 - libm::exp(-TAU * b_lp * dt);
+    let w_pll = TAU * (0.15 * f0_eff).min(0.08 * rate_hz);
+    let kp = SQRT_2 * w_pll;
+    let ki = w_pll * w_pll;
+    let alpha_q = 1.0 - libm::exp(-TAU * (0.20 * f0_eff).min(0.10 * rate_hz) * dt);
+
+    for &x in samples {
+        if !state.initialized {
+            state.dc_mean = x;
+            state.initialized = true;
+        }
+        state.dc_mean += alpha_dc * (x - state.dc_mean);
+        let x_zero = x - state.dc_mean;
+        let (sin_p, cos_p) = libm::sincos(state.phi_nco);
+        let u_i = 2.0 * x_zero * cos_p;
+        let u_q = -2.0 * x_zero * sin_p;
+
+        state.i1 += alpha_lp * (u_i - state.i1);
+        state.q1 += alpha_lp * (u_q - state.q1);
+        state.i2 += alpha_lp * (state.i1 - state.i2);
+        state.q2 += alpha_lp * (state.q1 - state.q2);
+
+        let amp = libm::hypot(state.i2, state.q2);
+        let err = if amp > 1.0e-12 {
+            libm::atan2(state.q2, state.i2)
+        } else {
+            0.0
+        };
+        let (sin_e, cos_e) = libm::sincos(err);
+        state.coh_cos += alpha_q * (cos_e - state.coh_cos);
+        state.coh_sin += alpha_q * (sin_e - state.coh_sin);
+
+        state.amp_est = amp;
+        state.phase_est = wrap_tau(state.phi_nco + err);
+        state.omega_nco = (state.omega_nco + ki * err * dt).clamp(0.5 * omega0, 1.5 * omega0);
+        let omega_inst = (state.omega_nco + kp * err).clamp(0.25 * omega0, 2.0 * omega0);
+        state.omega_est = omega_inst;
+        state.phi_nco = wrap_tau(state.phi_nco + omega_inst * dt);
+        state.valid_samples += 1;
+    }
+}
+
+fn update_ibi_slice(state: &mut ChannelState, samples: &[f64], rate_hz: f64, unit_scale_ms: f64) {
+    let dt = 1.0 / rate_hz;
+    for &raw in samples {
+        let ibi_ms = raw * unit_scale_ms;
         if (200.0..=3_000.0).contains(&ibi_ms) {
             let omega_beat = TAU / (ibi_ms * 1.0e-3);
             if state.valid_samples > 0 && state.amp_est > 0.0 {
@@ -1327,5 +1664,135 @@ mod tests {
             proj.ingest_frame(&too_fast),
             Err(SensorProjectorError::UnsupportedSamplingRate { .. })
         ));
+    }
+
+    #[test]
+    fn realtime_slot_matches_ingest_frame_bit_for_bit_and_unplugs_cleanly() {
+        let mut frame_proj = SensorProjector::new();
+        let mut slot_proj = SensorProjector::new();
+        let cfg = ChannelProjectionConfig {
+            mode: PhaseEstimatorMode::CausalQuadraturePll,
+            center_hz: Some(6.0),
+            transport_latency_s: 0.004,
+            transport_jitter_s: 0.001,
+            kuramoto_obs_idx: Some(1),
+        };
+        frame_proj
+            .configure_channel("eeg.theta", 0, cfg.clone())
+            .expect("frame config");
+        slot_proj
+            .configure_realtime_slot(0, cfg, PhaseEstimatorMode::Auto, 6.0, false)
+            .expect("slot config");
+
+        let fs = 250.0_f64;
+        let samples: Vec<f64> = (0..125)
+            .map(|n| 30.0 * libm::cos(TAU * 6.0 * (n as f64) / fs + 0.4))
+            .collect();
+        let frame = make_frame(FrameSpec {
+            stream_id: "eeg.theta",
+            seq: 1,
+            rate: (250, 1),
+            uncertainty_ns: 1_000_000,
+            layout: SampleLayout::ChannelMajor,
+            channels: vec![desc(0, "fz", "eeg.theta", "uV")],
+            samples: SamplePayload::Float64(samples.clone()),
+            missing: vec![],
+            quality: vec![],
+        });
+        let f_res = frame_proj.ingest_frame(&frame).expect("frame ingest");
+        let s_res = slot_proj
+            .ingest_realtime_slot(0, &samples, fs, 1_000_000, RealtimeQualityFlag::Normal)
+            .expect("slot ingest");
+
+        assert_eq!(
+            f_res.channels[0].phase_rad.to_bits(),
+            s_res.phase_rad.to_bits()
+        );
+        assert_eq!(
+            f_res.channels[0].amplitude.to_bits(),
+            s_res.amplitude.to_bits()
+        );
+        assert_eq!(
+            f_res.channels[0].omega_rad_s.to_bits(),
+            s_res.omega_rad_s.to_bits()
+        );
+        assert_eq!(f_res.channels[0].quality.to_bits(), s_res.quality.to_bits());
+        assert_eq!(f_res.channels[0].tier, s_res.tier);
+        assert_eq!(f_res.channels[0].kuramoto_obs, s_res.kuramoto_obs);
+
+        // Also verify IBI slot mode, warning/invalid flags, unplug, and validation bounds.
+        slot_proj
+            .configure_realtime_slot(
+                1,
+                ChannelProjectionConfig {
+                    mode: PhaseEstimatorMode::IntervalBeatToPhase,
+                    center_hz: None,
+                    transport_latency_s: 0.015,
+                    transport_jitter_s: 0.002,
+                    kuramoto_obs_idx: Some(2),
+                },
+                PhaseEstimatorMode::IntervalBeatToPhase,
+                1.0,
+                true,
+            )
+            .expect("ibi slot config");
+        let ibi_warn = slot_proj
+            .ingest_realtime_slot(1, &[0.95, 1.02], 1.0, 0, RealtimeQualityFlag::Warning)
+            .expect("ibi warn");
+        assert!(ibi_warn.quality > 0.0 && ibi_warn.quality <= 0.5);
+        let ibi_inv = slot_proj
+            .ingest_realtime_slot(1, &[1.0], 1.0, 0, RealtimeQualityFlag::Invalid)
+            .expect("ibi invalid");
+        assert_eq!(ibi_inv.quality, 0.0);
+        assert_eq!(ibi_inv.tier, SensorRoutingTier::Inactive);
+
+        let detached = slot_proj.unplug_realtime_slot(0).expect("bound slot");
+        assert_eq!(detached.obs_idx, 1);
+        assert_eq!(detached.quality, 0.0);
+        assert!(slot_proj.unplug_realtime_slot(MAX_REALTIME_SLOTS).is_none());
+
+        assert!(
+            slot_proj
+                .configure_realtime_slot(
+                    MAX_REALTIME_SLOTS,
+                    ChannelProjectionConfig::default(),
+                    PhaseEstimatorMode::Auto,
+                    10.0,
+                    false
+                )
+                .is_err()
+        );
+        assert!(
+            slot_proj
+                .configure_realtime_slot(
+                    0,
+                    ChannelProjectionConfig::default(),
+                    PhaseEstimatorMode::Auto,
+                    0.0,
+                    false
+                )
+                .is_err()
+        );
+        assert!(
+            slot_proj
+                .ingest_realtime_slot(0, &[], 250.0, 0, RealtimeQualityFlag::Normal)
+                .is_err()
+        );
+        assert!(
+            slot_proj
+                .ingest_realtime_slot(0, &[f64::NAN], 250.0, 0, RealtimeQualityFlag::Normal)
+                .is_err()
+        );
+        assert!(
+            slot_proj
+                .ingest_realtime_slot(
+                    MAX_REALTIME_SLOTS,
+                    &[1.0],
+                    250.0,
+                    0,
+                    RealtimeQualityFlag::Normal
+                )
+                .is_err()
+        );
     }
 }

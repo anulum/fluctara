@@ -20,5 +20,6 @@ src/fluctara/static/** -text
 *.mp4 binary
 *.woff binary
 *.woff2 binary
+*.wasm binary
 *.zip binary
 *.gz binary

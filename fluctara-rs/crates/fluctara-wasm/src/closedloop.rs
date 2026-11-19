@@ -1,0 +1,555 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — WebAssembly AudioWorklet Closed-Loop Engine Bindings
+
+//! Dual-surface WebAssembly bindings for [`ClosedLoopAudioEngine`]:
+//!
+//! 1. **Zero-allocation numeric handle exports (`closedloop_worklet_*`)** designed for direct
+//!    `WebAssembly.Instance` execution inside `AudioWorkletGlobalScope`, where `TextDecoder`,
+//!    `TextEncoder`, `fetch`, and JS heap allocations on the real-time audio thread are avoided.
+//!    All sample ingestion, stereo PCM generation, and 16-slot `f64` telemetry reads operate on
+//!    preallocated linear-memory slices exposed via constant/mutable byte offsets.
+//! 2. **Typed `wasm-bindgen` class [`WasmClosedLoopEngine`]** for main-thread, worker, and Node
+//!    parity harnesses.
+
+use std::sync::{LazyLock, Mutex};
+
+use fluctara_closedloop::{
+    AudioRouteLatencyProfile, ClosedLoopActuationMode, ClosedLoopAudioEngine, SensorSlotConfig,
+    CLOSEDLOOP_TELEMETRY_LEN, MAX_STAGED_SENSOR_SAMPLES, MAX_WORKLET_QUANTUM_FRAMES,
+};
+use fluctara_signal::{PhaseEstimatorMode, RealtimeQualityFlag};
+use wasm_bindgen::prelude::*;
+
+/// Maximum UTF-8 byte length accepted for a custom `CompiledKuramotoProgramV1` JSON payload.
+pub const MAX_PROGRAM_UTF8_BYTES: usize = 262_144;
+
+/// Maximum concurrent worklet engine handles retained inside one WASM instance.
+const MAX_WORKLET_HANDLES: usize = 32;
+
+struct WorkletEngineSlot {
+    engine: ClosedLoopAudioEngine,
+    ingest_staging: Vec<f64>,
+    program_scratch: Vec<u8>,
+}
+
+static WORKLET_SLOTS: LazyLock<Mutex<Vec<Option<WorkletEngineSlot>>>> =
+    LazyLock::new(|| Mutex::new(Vec::new()));
+
+fn decode_quality_flag(code: u32) -> RealtimeQualityFlag {
+    match code {
+        0 => RealtimeQualityFlag::Normal,
+        1 => RealtimeQualityFlag::Warning,
+        _ => RealtimeQualityFlag::Invalid,
+    }
+}
+
+fn decode_estimator_mode(code: u32) -> PhaseEstimatorMode {
+    match code {
+        1 => PhaseEstimatorMode::CausalQuadraturePll,
+        2 => PhaseEstimatorMode::IntervalBeatToPhase,
+        _ => PhaseEstimatorMode::Auto,
+    }
+}
+
+/// Allocate a preallocated [`ClosedLoopAudioEngine`] inside the WASM linear-memory arena.
+///
+/// Returns a 1-based non-zero handle on success, or `0` if `sample_rate`, `mode_code` (`0..=2`),
+/// or handle capacity (`32`) is invalid.
+#[wasm_bindgen]
+pub fn closedloop_worklet_create(sample_rate: u32, mode_code: u32) -> u32 {
+    let Some(mode) = ClosedLoopActuationMode::from_code(mode_code) else {
+        return 0;
+    };
+    let Ok(engine) = ClosedLoopAudioEngine::new(sample_rate, mode) else {
+        return 0;
+    };
+    let slot = WorkletEngineSlot {
+        engine,
+        ingest_staging: vec![0.0_f64; MAX_STAGED_SENSOR_SAMPLES],
+        program_scratch: vec![0_u8; MAX_PROGRAM_UTF8_BYTES],
+    };
+    let Ok(mut table) = WORKLET_SLOTS.lock() else {
+        return 0;
+    };
+    for (idx, entry) in table.iter_mut().enumerate() {
+        if entry.is_none() {
+            *entry = Some(slot);
+            return (idx + 1) as u32;
+        }
+    }
+    if table.len() >= MAX_WORKLET_HANDLES {
+        return 0;
+    }
+    table.push(Some(slot));
+    table.len() as u32
+}
+
+/// Release a previously created worklet engine handle (`1..=32`). Returns `1` if freed, `0` otherwise.
+#[wasm_bindgen]
+pub fn closedloop_worklet_destroy(handle: u32) -> u32 {
+    if handle == 0 {
+        return 0;
+    }
+    let Ok(mut table) = WORKLET_SLOTS.lock() else {
+        return 0;
+    };
+    let Some(entry) = table.get_mut((handle - 1) as usize) else {
+        return 0;
+    };
+    if entry.take().is_some() {
+        1
+    } else {
+        0
+    }
+}
+
+/// Reset oscillator, filter, trust, and telemetry states on `handle`. Returns `1` on success.
+#[wasm_bindgen]
+pub fn closedloop_worklet_reset(handle: u32) -> u32 {
+    with_slot_mut(handle, |slot| {
+        slot.engine.reset();
+        1
+    })
+}
+
+/// Explicitly clear a latched `Off` trust state on `handle`. Returns `1` on success.
+#[wasm_bindgen]
+pub fn closedloop_worklet_reset_trust(handle: u32) -> u32 {
+    with_slot_mut(handle, |slot| {
+        slot.engine.reset_trust();
+        1
+    })
+}
+
+/// Switch closed-loop actuation mode (`0 = SwsPlas`, `1 = ThetaGammaPac`, `2 = RsaBaroreflex`).
+#[wasm_bindgen]
+pub fn closedloop_worklet_set_mode(handle: u32, mode_code: u32) -> u32 {
+    let Some(mode) = ClosedLoopActuationMode::from_code(mode_code) else {
+        return 0;
+    };
+    with_slot_mut(handle, |slot| {
+        slot.engine.set_mode(mode);
+        1
+    })
+}
+
+/// Update observed audio output route latency (ms) and Bluetooth `A2DP` transport flag (`1` = A2DP).
+#[wasm_bindgen]
+pub fn closedloop_worklet_set_route_profile(
+    handle: u32,
+    output_latency_ms: f64,
+    is_bluetooth_a2dp: bool,
+) -> u32 {
+    with_slot_mut(handle, |slot| {
+        u32::from(
+            slot.engine
+                .set_route_profile(AudioRouteLatencyProfile {
+                    output_latency_ms,
+                    is_bluetooth_a2dp,
+                })
+                .is_ok(),
+        )
+    })
+}
+
+/// Configure Slow-Wave Sleep `PLAS` target phase (radians) and amplitude threshold (`uV`).
+#[wasm_bindgen]
+pub fn closedloop_worklet_set_plas_thresholds(
+    handle: u32,
+    target_phase_rad: f64,
+    min_amplitude_uv: f64,
+) -> u32 {
+    with_slot_mut(handle, |slot| {
+        u32::from(
+            slot.engine
+                .set_plas_thresholds(target_phase_rad, min_amplitude_uv)
+                .is_ok(),
+        )
+    })
+}
+
+/// Configure Theta-Gamma `PAC` target theta phase (radians) and modulation depth (`[0, 1]`).
+#[wasm_bindgen]
+pub fn closedloop_worklet_set_pac_parameters(
+    handle: u32,
+    target_theta_phase_rad: f64,
+    modulation_depth: f64,
+) -> u32 {
+    with_slot_mut(handle, |slot| {
+        u32::from(
+            slot.engine
+                .set_pac_parameters(target_theta_phase_rad, modulation_depth)
+                .is_ok(),
+        )
+    })
+}
+
+/// Configure one preallocated real-time sensor slot (`0..8`) without string allocations.
+///
+/// `mode_and_flags` encodes `estimator_mode_code` in bits `0..8` (`0 = Auto`,
+/// `1 = CausalQuadraturePll`, `2 = IntervalBeatToPhase`) and `unit_is_seconds` in bit `8` (`0x100`).
+/// Pass `kuramoto_obs_idx < 0` to leave the slot unbound from Kuramoto observation channels.
+#[wasm_bindgen]
+pub fn closedloop_worklet_configure_slot(
+    handle: u32,
+    slot_idx: usize,
+    mode_and_flags: u32,
+    center_hz: f64,
+    transport_latency_s: f64,
+    transport_jitter_s: f64,
+    kuramoto_obs_idx: i32,
+) -> u32 {
+    let obs = if kuramoto_obs_idx >= 0 {
+        Some(kuramoto_obs_idx as usize)
+    } else {
+        None
+    };
+    let estimator_mode_code = mode_and_flags & 0xff;
+    let unit_is_seconds = (mode_and_flags & 0x100) != 0;
+    with_slot_mut(handle, |slot| {
+        u32::from(
+            slot.engine
+                .configure_sensor_slot(
+                    slot_idx,
+                    SensorSlotConfig {
+                        mode: decode_estimator_mode(estimator_mode_code),
+                        center_hz,
+                        transport_latency_s,
+                        transport_jitter_s,
+                        kuramoto_obs_idx: obs,
+                        unit_is_seconds,
+                    },
+                )
+                .is_ok(),
+        )
+    })
+}
+
+/// Hot-unplug real-time sensor slot `slot_idx` (`0..8`). Returns `1` on valid handle.
+#[wasm_bindgen]
+pub fn closedloop_worklet_unplug_slot(handle: u32, slot_idx: usize) -> u32 {
+    with_slot_mut(handle, |slot| {
+        slot.engine.unplug_sensor_slot(slot_idx);
+        1
+    })
+}
+
+/// Return linear-memory byte offset of the `MAX_STAGED_SENSOR_SAMPLES` (`1024`) `f64` staging buffer.
+#[wasm_bindgen]
+pub fn closedloop_worklet_ingest_staging_ptr(handle: u32) -> *mut f64 {
+    with_slot_mut_ptr(handle, |slot| slot.ingest_staging.as_mut_ptr())
+}
+
+/// Ingest `sample_count` (`1..=1024`) `f64` samples previously copied into [`closedloop_worklet_ingest_staging_ptr`].
+///
+/// Executes with zero heap allocations. Returns `1` on success, `0` on validation refusal.
+#[wasm_bindgen]
+pub fn closedloop_worklet_ingest_staged_samples(
+    handle: u32,
+    slot_idx: usize,
+    sample_count: usize,
+    sample_rate_hz: f64,
+    clock_uncertainty_ns: f64,
+    quality_flag_code: u32,
+    host_enqueue_ms: f64,
+) -> u32 {
+    if sample_count == 0 || sample_count > MAX_STAGED_SENSOR_SAMPLES {
+        return 0;
+    }
+    let unc_ns = if clock_uncertainty_ns.is_finite() && clock_uncertainty_ns >= 0.0 {
+        clock_uncertainty_ns as u64
+    } else {
+        0
+    };
+    with_slot_mut(handle, |slot| {
+        let slice = &slot.ingest_staging[..sample_count];
+        u32::from(
+            slot.engine
+                .ingest_samples(
+                    slot_idx,
+                    slice,
+                    sample_rate_hz,
+                    unc_ns,
+                    decode_quality_flag(quality_flag_code),
+                    host_enqueue_ms,
+                )
+                .is_ok(),
+        )
+    })
+}
+
+/// Return linear-memory byte offset of the UTF-8 scratch buffer (`MAX_PROGRAM_UTF8_BYTES` = `262144`)
+/// used to load a custom `CompiledKuramotoProgramV1` JSON inside `AudioWorkletGlobalScope` without `TextDecoder`.
+#[wasm_bindgen]
+pub fn closedloop_worklet_program_scratch_ptr(handle: u32) -> *mut u8 {
+    with_slot_mut_ptr(handle, |slot| slot.program_scratch.as_mut_ptr())
+}
+
+/// Parse and install a UTF-8 `CompiledKuramotoProgramV1` JSON of `byte_len` bytes staged at
+/// [`closedloop_worklet_program_scratch_ptr`]. Returns `1` on valid load, `0` on refusal.
+#[wasm_bindgen]
+pub fn closedloop_worklet_load_program_utf8(handle: u32, byte_len: usize) -> u32 {
+    if byte_len == 0 || byte_len > MAX_PROGRAM_UTF8_BYTES {
+        return 0;
+    }
+    with_slot_mut(handle, |slot| {
+        let Ok(json_str) = core::str::from_utf8(&slot.program_scratch[..byte_len]) else {
+            return 0;
+        };
+        u32::from(slot.engine.load_compiled_program_json(json_str).is_ok())
+    })
+}
+
+/// Render `frames` (`1..=4096`) stereo PCM samples at `host_now_ms` with zero heap allocations.
+///
+/// Returns `1` on success, `0` if `handle` is invalid or `frames > 4096`.
+#[wasm_bindgen]
+pub fn closedloop_worklet_render_quantum(handle: u32, frames: usize, host_now_ms: f64) -> u32 {
+    with_slot_mut(handle, |slot| {
+        u32::from(slot.engine.render_quantum(frames, host_now_ms).is_ok())
+    })
+}
+
+/// Return linear-memory byte offset of the rendered left-channel `f32` quantum buffer.
+#[wasm_bindgen]
+pub fn closedloop_worklet_left_out_ptr(handle: u32) -> *const f32 {
+    with_slot_const_ptr(handle, |slot| slot.engine.left_output_ptr())
+}
+
+/// Return linear-memory byte offset of the rendered right-channel `f32` quantum buffer.
+#[wasm_bindgen]
+pub fn closedloop_worklet_right_out_ptr(handle: u32) -> *const f32 {
+    with_slot_const_ptr(handle, |slot| slot.engine.right_output_ptr())
+}
+
+/// Return linear-memory byte offset of the 16-element `f64` telemetry vector.
+#[wasm_bindgen]
+pub fn closedloop_worklet_telemetry_ptr(handle: u32) -> *const f64 {
+    with_slot_const_ptr(handle, |slot| slot.engine.telemetry_ptr())
+}
+
+/// Return the number of `f64` elements in the telemetry vector (`16`).
+#[wasm_bindgen]
+pub fn closedloop_worklet_telemetry_len() -> usize {
+    CLOSEDLOOP_TELEMETRY_LEN
+}
+
+/// Return the maximum frames supported per render quantum (`4096`).
+#[wasm_bindgen]
+pub fn closedloop_worklet_max_quantum_frames() -> usize {
+    MAX_WORKLET_QUANTUM_FRAMES
+}
+
+fn with_slot_mut<F>(handle: u32, f: F) -> u32
+where
+    F: FnOnce(&mut WorkletEngineSlot) -> u32,
+{
+    if handle == 0 {
+        return 0;
+    }
+    let Ok(mut table) = WORKLET_SLOTS.lock() else {
+        return 0;
+    };
+    let Some(Some(slot)) = table.get_mut((handle - 1) as usize) else {
+        return 0;
+    };
+    f(slot)
+}
+
+fn with_slot_mut_ptr<T, F>(handle: u32, f: F) -> *mut T
+where
+    F: FnOnce(&mut WorkletEngineSlot) -> *mut T,
+{
+    if handle == 0 {
+        return core::ptr::null_mut();
+    }
+    let Ok(mut table) = WORKLET_SLOTS.lock() else {
+        return core::ptr::null_mut();
+    };
+    let Some(Some(slot)) = table.get_mut((handle - 1) as usize) else {
+        return core::ptr::null_mut();
+    };
+    f(slot)
+}
+
+fn with_slot_const_ptr<T, F>(handle: u32, f: F) -> *const T
+where
+    F: FnOnce(&WorkletEngineSlot) -> *const T,
+{
+    if handle == 0 {
+        return core::ptr::null();
+    }
+    let Ok(table) = WORKLET_SLOTS.lock() else {
+        return core::ptr::null();
+    };
+    let Some(Some(slot)) = table.get((handle - 1) as usize) else {
+        return core::ptr::null();
+    };
+    f(slot)
+}
+
+/// Typed `wasm-bindgen` wrapper around [`ClosedLoopAudioEngine`] for main-thread and Node parity callers.
+#[wasm_bindgen]
+pub struct WasmClosedLoopEngine {
+    inner: ClosedLoopAudioEngine,
+}
+
+#[wasm_bindgen]
+impl WasmClosedLoopEngine {
+    /// Construct a typed WebAssembly closed-loop engine (`mode_code`: `0 = SwsPlas`, `1 = ThetaGammaPac`, `2 = RsaBaroreflex`).
+    #[wasm_bindgen(constructor)]
+    pub fn new(sample_rate: u32, mode_code: u32) -> Result<WasmClosedLoopEngine, JsValue> {
+        console_error_panic_hook::set_once();
+        let mode = ClosedLoopActuationMode::from_code(mode_code)
+            .ok_or_else(|| JsValue::from_str("mode_code must be 0, 1, or 2"))?;
+        let inner = ClosedLoopAudioEngine::new(sample_rate, mode)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        Ok(Self { inner })
+    }
+
+    /// Update the active closed-loop mode (`0..=2`).
+    pub fn set_mode(&mut self, mode_code: u32) -> Result<(), JsValue> {
+        let mode = ClosedLoopActuationMode::from_code(mode_code)
+            .ok_or_else(|| JsValue::from_str("mode_code must be 0, 1, or 2"))?;
+        self.inner.set_mode(mode);
+        Ok(())
+    }
+
+    /// Update observed output route latency (ms) and Bluetooth `A2DP` transport flag.
+    pub fn set_route_profile(
+        &mut self,
+        output_latency_ms: f64,
+        is_bluetooth_a2dp: bool,
+    ) -> Result<(), JsValue> {
+        self.inner
+            .set_route_profile(AudioRouteLatencyProfile {
+                output_latency_ms,
+                is_bluetooth_a2dp,
+            })
+            .map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    /// Load a validated `CompiledKuramotoProgramV1` JSON string into the internal oscillator twin.
+    pub fn load_compiled_program(&mut self, program_json: &str) -> Result<(), JsValue> {
+        self.inner
+            .load_compiled_program_json(program_json)
+            .map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    /// Ingest contiguous sensor samples into preallocated slot `slot_idx` (`0..8`).
+    pub fn ingest_samples(
+        &mut self,
+        slot_idx: usize,
+        samples: &[f64],
+        sample_rate_hz: f64,
+        clock_uncertainty_ns: f64,
+        quality_flag_code: u32,
+        host_enqueue_ms: f64,
+    ) -> Result<(), JsValue> {
+        let unc = if clock_uncertainty_ns.is_finite() && clock_uncertainty_ns >= 0.0 {
+            clock_uncertainty_ns as u64
+        } else {
+            0
+        };
+        self.inner
+            .ingest_samples(
+                slot_idx,
+                samples,
+                sample_rate_hz,
+                unc,
+                decode_quality_flag(quality_flag_code),
+                host_enqueue_ms,
+            )
+            .map(|_| ())
+            .map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    /// Render `frames` stereo samples at `host_now_ms` and return interleaved stereo `Float32Array`.
+    pub fn render_interleaved(
+        &mut self,
+        frames: usize,
+        host_now_ms: f64,
+    ) -> Result<js_sys::Float32Array, JsValue> {
+        self.inner
+            .render_quantum(frames, host_now_ms)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let left = self.inner.left_output(frames);
+        let right = self.inner.right_output(frames);
+        let mut out = vec![0.0_f32; frames * 2];
+        for i in 0..frames {
+            out[i * 2] = left[i];
+            out[i * 2 + 1] = right[i];
+        }
+        Ok(js_sys::Float32Array::from(out.as_slice()))
+    }
+
+    /// Return a copy of the 16-element telemetry vector as a `Float64Array`.
+    pub fn telemetry(&self) -> js_sys::Float64Array {
+        js_sys::Float64Array::from(self.inner.telemetry().as_slice())
+    }
+
+    /// Clear a latched `Off` trust state.
+    pub fn reset_trust(&mut self) {
+        self.inner.reset_trust();
+    }
+
+    /// Reset all internal engine states to `t = 0`.
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numeric_handle_lifecycle_and_zero_glue_quantum_execution() {
+        assert_eq!(closedloop_worklet_create(48_000, 99), 0);
+        assert_eq!(closedloop_worklet_create(1_000, 0), 0);
+        assert_eq!(closedloop_worklet_destroy(0), 0);
+        assert!(closedloop_worklet_left_out_ptr(0).is_null());
+        assert!(closedloop_worklet_ingest_staging_ptr(0).is_null());
+
+        let h = closedloop_worklet_create(48_000, 1);
+        assert!(h >= 1);
+        assert_eq!(closedloop_worklet_telemetry_len(), 16);
+        assert_eq!(closedloop_worklet_max_quantum_frames(), 4_096);
+        assert_eq!(closedloop_worklet_set_route_profile(h, 8.0, false), 1);
+        assert_eq!(closedloop_worklet_set_pac_parameters(h, 0.0, 0.8), 1);
+        assert_eq!(closedloop_worklet_set_plas_thresholds(h, 0.0, 15.0), 1);
+        assert_eq!(
+            closedloop_worklet_configure_slot(h, 1, 1, 6.0, 0.004, 0.001, 1),
+            1
+        );
+
+        // Stage 125 samples of 6 Hz theta into slot 1 via the arena staging slice.
+        {
+            let mut guard = WORKLET_SLOTS.lock().expect("lock");
+            let slot = guard[(h - 1) as usize].as_mut().expect("slot");
+            for (n, dst) in slot.ingest_staging.iter_mut().enumerate().take(125) {
+                *dst = 35.0 * (core::f64::consts::TAU * 6.0 * (n as f64) / 250.0).cos();
+            }
+        }
+        assert_eq!(
+            closedloop_worklet_ingest_staged_samples(h, 1, 125, 250.0, 500_000.0, 0, 10.0),
+            1
+        );
+        assert_eq!(closedloop_worklet_render_quantum(h, 128, 12.0), 1);
+        assert!(!closedloop_worklet_left_out_ptr(h).is_null());
+        assert!(!closedloop_worklet_right_out_ptr(h).is_null());
+        assert!(!closedloop_worklet_telemetry_ptr(h).is_null());
+
+        assert_eq!(closedloop_worklet_unplug_slot(h, 1), 1);
+        assert_eq!(closedloop_worklet_reset_trust(h), 1);
+        assert_eq!(closedloop_worklet_set_mode(h, 2), 1);
+        assert_eq!(closedloop_worklet_reset(h), 1);
+        assert_eq!(closedloop_worklet_destroy(h), 1);
+        assert_eq!(closedloop_worklet_destroy(h), 0);
+    }
+}

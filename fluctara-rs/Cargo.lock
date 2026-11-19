@@ -368,7 +368,10 @@ name = "fluctara-closedloop"
 version = "0.1.0"
 dependencies = [
  "criterion",
+ "fluctara-audio",
+ "fluctara-physics",
  "fluctara-signal",
+ "libm",
 ]
 
 [[package]]
@@ -521,6 +524,7 @@ version = "0.1.0"
 dependencies = [
  "console_error_panic_hook",
  "fluctara-audio",
+ "fluctara-closedloop",
  "fluctara-physics",
  "fluctara-signal",
  "fluctara-types",

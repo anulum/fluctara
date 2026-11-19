@@ -1,5 +1,14 @@
 /* @ts-self-types="./fluctara_wasm.d.ts" */
 
+/**
+ * Deterministic audio generators bound to one sample rate, exposed to JavaScript.
+ *
+ * The instance owns a binaural and an isochronic generator built for the rate
+ * given at construction, retaining oscillator and pulse phases across consecutive
+ * block calls so streamed chunks join without boundary clicks until [`Self::reset`].
+ * A host whose audio context runs at another rate must construct a new synthesizer
+ * rather than expect this one to follow.
+ */
 export class WasmAudioSynthesizer {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -12,7 +21,7 @@ export class WasmAudioSynthesizer {
         wasm.__wbg_wasmaudiosynthesizer_free(ptr, 0);
     }
     /**
-     * Generate a block of binaural audio. Returns interleaved stereo Float32Array.
+     * Generate a phase-continuous block of binaural audio as interleaved stereo `Float32Array`.
      * @param {number} carrier_hz
      * @param {number} beat_hz
      * @param {number} amplitude
@@ -24,7 +33,7 @@ export class WasmAudioSynthesizer {
         return takeObject(ret);
     }
     /**
-     * Generate a block of isochronic audio. Returns mono Float32Array.
+     * Generate a phase-continuous block of isochronic audio as mono `Float32Array`.
      * @param {number} carrier_hz
      * @param {number} pulse_hz
      * @param {number} amplitude
@@ -37,15 +46,30 @@ export class WasmAudioSynthesizer {
         return takeObject(ret);
     }
     /**
+     * Construct a synthesizer generating at `sample_rate` hertz.
+     *
+     * Installs the hook that forwards a Rust panic to the browser console;
+     * without it a panic in WebAssembly surfaces only as an `unreachable` trap
+     * with nothing naming its cause. Installing it more than once is harmless.
+     *
+     * The rate is taken as given. It is not checked against the rate the host's
+     * audio context actually runs at, so a mismatch is the host's to notice.
      * @param {number} sample_rate
      */
     constructor(sample_rate) {
         const ret = wasm.wasmaudiosynthesizer_new(sample_rate);
-        this.__wbg_ptr = ret >>> 0;
+        this.__wbg_ptr = ret;
         WasmAudioSynthesizerFinalization.register(this, this.__wbg_ptr, this);
         return this;
     }
     /**
+     * Reset binaural and isochronic oscillator phases to time zero.
+     */
+    reset() {
+        wasm.wasmaudiosynthesizer_reset(this.__wbg_ptr);
+    }
+    /**
+     * Return the sample rate this synthesizer generates for, in hertz.
      * @returns {number}
      */
     sample_rate() {
@@ -55,13 +79,712 @@ export class WasmAudioSynthesizer {
 }
 if (Symbol.dispose) WasmAudioSynthesizer.prototype[Symbol.dispose] = WasmAudioSynthesizer.prototype.free;
 
+/**
+ * Typed `wasm-bindgen` wrapper around [`ClosedLoopAudioEngine`] for main-thread and Node parity callers.
+ */
+export class WasmClosedLoopEngine {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmClosedLoopEngineFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmclosedloopengine_free(ptr, 0);
+    }
+    /**
+     * Ingest contiguous sensor samples into preallocated slot `slot_idx` (`0..8`).
+     * @param {number} slot_idx
+     * @param {Float64Array} samples
+     * @param {number} sample_rate_hz
+     * @param {number} clock_uncertainty_ns
+     * @param {number} quality_flag_code
+     * @param {number} host_enqueue_ms
+     */
+    ingest_samples(slot_idx, samples, sample_rate_hz, clock_uncertainty_ns, quality_flag_code, host_enqueue_ms) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF64ToWasm0(samples, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmclosedloopengine_ingest_samples(retptr, this.__wbg_ptr, slot_idx, ptr0, len0, sample_rate_hz, clock_uncertainty_ns, quality_flag_code, host_enqueue_ms);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Load a validated `CompiledKuramotoProgramV1` JSON string into the internal oscillator twin.
+     * @param {string} program_json
+     */
+    load_compiled_program(program_json) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passStringToWasm0(program_json, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmclosedloopengine_load_compiled_program(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Construct a typed WebAssembly closed-loop engine (`mode_code`: `0 = SwsPlas`, `1 = ThetaGammaPac`, `2 = RsaBaroreflex`).
+     * @param {number} sample_rate
+     * @param {number} mode_code
+     */
+    constructor(sample_rate, mode_code) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmclosedloopengine_new(retptr, sample_rate, mode_code);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmClosedLoopEngineFinalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Render `frames` stereo samples at `host_now_ms` and return interleaved stereo `Float32Array`.
+     * @param {number} frames
+     * @param {number} host_now_ms
+     * @returns {Float32Array}
+     */
+    render_interleaved(frames, host_now_ms) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmclosedloopengine_render_interleaved(retptr, this.__wbg_ptr, frames, host_now_ms);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Reset all internal engine states to `t = 0`.
+     */
+    reset() {
+        wasm.wasmclosedloopengine_reset(this.__wbg_ptr);
+    }
+    /**
+     * Clear a latched `Off` trust state.
+     */
+    reset_trust() {
+        wasm.wasmclosedloopengine_reset_trust(this.__wbg_ptr);
+    }
+    /**
+     * Update the active closed-loop mode (`0..=2`).
+     * @param {number} mode_code
+     */
+    set_mode(mode_code) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmclosedloopengine_set_mode(retptr, this.__wbg_ptr, mode_code);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Update observed output route latency (ms) and Bluetooth `A2DP` transport flag.
+     * @param {number} output_latency_ms
+     * @param {boolean} is_bluetooth_a2dp
+     */
+    set_route_profile(output_latency_ms, is_bluetooth_a2dp) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmclosedloopengine_set_route_profile(retptr, this.__wbg_ptr, output_latency_ms, is_bluetooth_a2dp);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Return a copy of the 16-element telemetry vector as a `Float64Array`.
+     * @returns {Float64Array}
+     */
+    telemetry() {
+        const ret = wasm.wasmclosedloopengine_telemetry(this.__wbg_ptr);
+        return takeObject(ret);
+    }
+}
+if (Symbol.dispose) WasmClosedLoopEngine.prototype[Symbol.dispose] = WasmClosedLoopEngine.prototype.free;
+
+/**
+ * Browser-facing WebAssembly wrapper for [`CompiledKuramotoV1`].
+ *
+ * Executes the identical pure-Rust `libm` + `Pcg64Mcg` conduction-delayed
+ * Kuramoto-Sakaguchi-PRC kernel as native `fluctara-physics` and PyO3
+ * `RustCompiledKuramoto`, preserving IEEE-754 phase bit equality across targets.
+ * Simulation outputs are mathematical model readouts, not physiological measurements.
+ */
+export class WasmCompiledKuramoto {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmCompiledKuramotoFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmcompiledkuramoto_free(ptr, 0);
+    }
+    /**
+     * Clear all runtime sensor observations (`quality = 0.0`).
+     */
+    clear_observations() {
+        wasm.wasmcompiledkuramoto_clear_observations(this.__wbg_ptr);
+    }
+    /**
+     * Validate and compile a `fluctara.compiled-kuramoto-program.v1` JSON string.
+     * @param {string} program_json
+     */
+    constructor(program_json) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passStringToWasm0(program_json, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmcompiledkuramoto_new(retptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmCompiledKuramotoFinalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Return raw IEEE-754 `u64` bit patterns of the oscillator phases as a `BigUint64Array`.
+     * @returns {BigUint64Array}
+     */
+    phase_bits() {
+        const ret = wasm.wasmcompiledkuramoto_phase_bits(this.__wbg_ptr);
+        return takeObject(ret);
+    }
+    /**
+     * Return a copy of the current oscillator phases in radians as a `Float64Array`.
+     * @returns {Float64Array}
+     */
+    phases() {
+        const ret = wasm.wasmcompiledkuramoto_phases(this.__wbg_ptr);
+        return takeObject(ret);
+    }
+    /**
+     * Reset solver state, delay history, metastability ring, and RNG to `t = 0`.
+     */
+    reset() {
+        wasm.wasmcompiledkuramoto_reset(this.__wbg_ptr);
+    }
+    /**
+     * Attach or update one hot-plugged runtime sensor observation channel.
+     * @param {number} obs_idx
+     * @param {number} phase_rad
+     * @param {number} omega_rad_s
+     * @param {number} quality
+     * @param {number} latency_s
+     */
+    set_observation(obs_idx, phase_rad, omega_rad_s, quality, latency_s) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmcompiledkuramoto_set_observation(retptr, this.__wbg_ptr, obs_idx, phase_rad, omega_rad_s, quality, latency_s);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Replace all oscillator phases atomically and re-seed the conduction-delay history ring.
+     * @param {Float64Array} phases
+     */
+    set_phases(phases) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF64ToWasm0(phases, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmcompiledkuramoto_set_phases(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Update normalised actuation drive envelopes `u_m` in `[0, 1]`.
+     * @param {Float64Array} drives
+     */
+    set_stimulus_drives(drives) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF64ToWasm0(drives, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmcompiledkuramoto_set_stimulus_drives(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Return the current `CompiledKuramotoSnapshot` object without advancing time.
+     * @returns {any}
+     */
+    snapshot() {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmcompiledkuramoto_snapshot(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Advance the network by `n_steps` and return a serialised `CompiledKuramotoSnapshot` object.
+     * @param {number} n_steps
+     * @returns {any}
+     */
+    step(n_steps) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmcompiledkuramoto_step(retptr, this.__wbg_ptr, n_steps);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+}
+if (Symbol.dispose) WasmCompiledKuramoto.prototype[Symbol.dispose] = WasmCompiledKuramoto.prototype.free;
+
+/**
+ * Browser-facing WebAssembly wrapper for [`SensorProjector`].
+ *
+ * Executes the identical `libm` causal complex baseband quadrature demodulator,
+ * 2nd-order Costas PLL, and cardiac inter-beat-interval phase interpolator over
+ * `fluctara.frame.v1` JSON frames as native `fluctara-signal` and PyO3
+ * `RustSensorProjector`. Projected observables are mathematical DSP states, not
+ * clinical measurements.
+ */
+export class WasmSensorProjector {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmSensorProjectorFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmsensorprojector_free(ptr, 0);
+    }
+    /**
+     * Return the count of currently active sensor streams.
+     * @returns {number}
+     */
+    active_stream_count() {
+        const ret = wasm.wasmsensorprojector_active_stream_count(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Configure causal phase-extraction parameters from a JSON `ChannelProjectionConfig` object.
+     * @param {string} stream_id
+     * @param {number} channel_index
+     * @param {string} config_json
+     */
+    configure_channel(stream_id, channel_index, config_json) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passStringToWasm0(stream_id, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
+            const len0 = WASM_VECTOR_LEN;
+            const ptr1 = passStringToWasm0(config_json, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
+            const len1 = WASM_VECTOR_LEN;
+            wasm.wasmsensorprojector_configure_channel(retptr, this.__wbg_ptr, ptr0, len0, channel_index, ptr1, len1);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Return Tier-3 empirical `PLV` and `wPLI` shrinkage pairs across active channels.
+     * @returns {any}
+     */
+    empirical_shrinkage_pairs() {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmsensorprojector_empirical_shrinkage_pairs(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Validate and project one `fluctara.frame.v1` `SignalFrame` JSON string.
+     * @param {string} frame_json
+     * @returns {any}
+     */
+    ingest_frame_json(frame_json) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passStringToWasm0(frame_json, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmsensorprojector_ingest_frame_json(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Construct an empty [`WasmSensorProjector`] with no active streams.
+     */
+    constructor() {
+        const ret = wasm.wasmsensorprojector_new();
+        this.__wbg_ptr = ret;
+        WasmSensorProjectorFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * Clear all active stream states and empirical shrinkage accumulators.
+     */
+    reset() {
+        wasm.wasmsensorprojector_reset(this.__wbg_ptr);
+    }
+    /**
+     * Hot-unplug `stream_id` and return zero-quality Kuramoto slot updates.
+     * @param {string} stream_id
+     * @returns {any}
+     */
+    unplug_stream(stream_id) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passStringToWasm0(stream_id, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmsensorprojector_unplug_stream(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+}
+if (Symbol.dispose) WasmSensorProjector.prototype[Symbol.dispose] = WasmSensorProjector.prototype.free;
+
+/**
+ * Configure one preallocated real-time sensor slot (`0..8`) without string allocations.
+ *
+ * `mode_and_flags` encodes `estimator_mode_code` in bits `0..8` (`0 = Auto`,
+ * `1 = CausalQuadraturePll`, `2 = IntervalBeatToPhase`) and `unit_is_seconds` in bit `8` (`0x100`).
+ * Pass `kuramoto_obs_idx < 0` to leave the slot unbound from Kuramoto observation channels.
+ * @param {number} handle
+ * @param {number} slot_idx
+ * @param {number} mode_and_flags
+ * @param {number} center_hz
+ * @param {number} transport_latency_s
+ * @param {number} transport_jitter_s
+ * @param {number} kuramoto_obs_idx
+ * @returns {number}
+ */
+export function closedloop_worklet_configure_slot(handle, slot_idx, mode_and_flags, center_hz, transport_latency_s, transport_jitter_s, kuramoto_obs_idx) {
+    const ret = wasm.closedloop_worklet_configure_slot(handle, slot_idx, mode_and_flags, center_hz, transport_latency_s, transport_jitter_s, kuramoto_obs_idx);
+    return ret >>> 0;
+}
+
+/**
+ * Allocate a preallocated [`ClosedLoopAudioEngine`] inside the WASM linear-memory arena.
+ *
+ * Returns a 1-based non-zero handle on success, or `0` if `sample_rate`, `mode_code` (`0..=2`),
+ * or handle capacity (`32`) is invalid.
+ * @param {number} sample_rate
+ * @param {number} mode_code
+ * @returns {number}
+ */
+export function closedloop_worklet_create(sample_rate, mode_code) {
+    const ret = wasm.closedloop_worklet_create(sample_rate, mode_code);
+    return ret >>> 0;
+}
+
+/**
+ * Release a previously created worklet engine handle (`1..=32`). Returns `1` if freed, `0` otherwise.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function closedloop_worklet_destroy(handle) {
+    const ret = wasm.closedloop_worklet_destroy(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Ingest `sample_count` (`1..=1024`) `f64` samples previously copied into [`closedloop_worklet_ingest_staging_ptr`].
+ *
+ * Executes with zero heap allocations. Returns `1` on success, `0` on validation refusal.
+ * @param {number} handle
+ * @param {number} slot_idx
+ * @param {number} sample_count
+ * @param {number} sample_rate_hz
+ * @param {number} clock_uncertainty_ns
+ * @param {number} quality_flag_code
+ * @param {number} host_enqueue_ms
+ * @returns {number}
+ */
+export function closedloop_worklet_ingest_staged_samples(handle, slot_idx, sample_count, sample_rate_hz, clock_uncertainty_ns, quality_flag_code, host_enqueue_ms) {
+    const ret = wasm.closedloop_worklet_ingest_staged_samples(handle, slot_idx, sample_count, sample_rate_hz, clock_uncertainty_ns, quality_flag_code, host_enqueue_ms);
+    return ret >>> 0;
+}
+
+/**
+ * Return linear-memory byte offset of the `MAX_STAGED_SENSOR_SAMPLES` (`1024`) `f64` staging buffer.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function closedloop_worklet_ingest_staging_ptr(handle) {
+    const ret = wasm.closedloop_worklet_ingest_staging_ptr(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Return linear-memory byte offset of the rendered left-channel `f32` quantum buffer.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function closedloop_worklet_left_out_ptr(handle) {
+    const ret = wasm.closedloop_worklet_left_out_ptr(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Parse and install a UTF-8 `CompiledKuramotoProgramV1` JSON of `byte_len` bytes staged at
+ * [`closedloop_worklet_program_scratch_ptr`]. Returns `1` on valid load, `0` on refusal.
+ * @param {number} handle
+ * @param {number} byte_len
+ * @returns {number}
+ */
+export function closedloop_worklet_load_program_utf8(handle, byte_len) {
+    const ret = wasm.closedloop_worklet_load_program_utf8(handle, byte_len);
+    return ret >>> 0;
+}
+
+/**
+ * Return the maximum frames supported per render quantum (`4096`).
+ * @returns {number}
+ */
+export function closedloop_worklet_max_quantum_frames() {
+    const ret = wasm.closedloop_worklet_max_quantum_frames();
+    return ret >>> 0;
+}
+
+/**
+ * Return linear-memory byte offset of the UTF-8 scratch buffer (`MAX_PROGRAM_UTF8_BYTES` = `262144`)
+ * used to load a custom `CompiledKuramotoProgramV1` JSON inside `AudioWorkletGlobalScope` without `TextDecoder`.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function closedloop_worklet_program_scratch_ptr(handle) {
+    const ret = wasm.closedloop_worklet_program_scratch_ptr(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Render `frames` (`1..=4096`) stereo PCM samples at `host_now_ms` with zero heap allocations.
+ *
+ * Returns `1` on success, `0` if `handle` is invalid or `frames > 4096`.
+ * @param {number} handle
+ * @param {number} frames
+ * @param {number} host_now_ms
+ * @returns {number}
+ */
+export function closedloop_worklet_render_quantum(handle, frames, host_now_ms) {
+    const ret = wasm.closedloop_worklet_render_quantum(handle, frames, host_now_ms);
+    return ret >>> 0;
+}
+
+/**
+ * Reset oscillator, filter, trust, and telemetry states on `handle`. Returns `1` on success.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function closedloop_worklet_reset(handle) {
+    const ret = wasm.closedloop_worklet_reset(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Explicitly clear a latched `Off` trust state on `handle`. Returns `1` on success.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function closedloop_worklet_reset_trust(handle) {
+    const ret = wasm.closedloop_worklet_reset_trust(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Return linear-memory byte offset of the rendered right-channel `f32` quantum buffer.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function closedloop_worklet_right_out_ptr(handle) {
+    const ret = wasm.closedloop_worklet_right_out_ptr(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Switch closed-loop actuation mode (`0 = SwsPlas`, `1 = ThetaGammaPac`, `2 = RsaBaroreflex`).
+ * @param {number} handle
+ * @param {number} mode_code
+ * @returns {number}
+ */
+export function closedloop_worklet_set_mode(handle, mode_code) {
+    const ret = wasm.closedloop_worklet_set_mode(handle, mode_code);
+    return ret >>> 0;
+}
+
+/**
+ * Configure Theta-Gamma `PAC` target theta phase (radians) and modulation depth (`[0, 1]`).
+ * @param {number} handle
+ * @param {number} target_theta_phase_rad
+ * @param {number} modulation_depth
+ * @returns {number}
+ */
+export function closedloop_worklet_set_pac_parameters(handle, target_theta_phase_rad, modulation_depth) {
+    const ret = wasm.closedloop_worklet_set_pac_parameters(handle, target_theta_phase_rad, modulation_depth);
+    return ret >>> 0;
+}
+
+/**
+ * Configure Slow-Wave Sleep `PLAS` target phase (radians) and amplitude threshold (`uV`).
+ * @param {number} handle
+ * @param {number} target_phase_rad
+ * @param {number} min_amplitude_uv
+ * @returns {number}
+ */
+export function closedloop_worklet_set_plas_thresholds(handle, target_phase_rad, min_amplitude_uv) {
+    const ret = wasm.closedloop_worklet_set_plas_thresholds(handle, target_phase_rad, min_amplitude_uv);
+    return ret >>> 0;
+}
+
+/**
+ * Update observed audio output route latency (ms) and Bluetooth `A2DP` transport flag (`1` = A2DP).
+ * @param {number} handle
+ * @param {number} output_latency_ms
+ * @param {boolean} is_bluetooth_a2dp
+ * @returns {number}
+ */
+export function closedloop_worklet_set_route_profile(handle, output_latency_ms, is_bluetooth_a2dp) {
+    const ret = wasm.closedloop_worklet_set_route_profile(handle, output_latency_ms, is_bluetooth_a2dp);
+    return ret >>> 0;
+}
+
+/**
+ * Return the number of `f64` elements in the telemetry vector (`16`).
+ * @returns {number}
+ */
+export function closedloop_worklet_telemetry_len() {
+    const ret = wasm.closedloop_worklet_telemetry_len();
+    return ret >>> 0;
+}
+
+/**
+ * Return linear-memory byte offset of the 16-element `f64` telemetry vector.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function closedloop_worklet_telemetry_ptr(handle) {
+    const ret = wasm.closedloop_worklet_telemetry_ptr(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Hot-unplug real-time sensor slot `slot_idx` (`0..8`). Returns `1` on valid handle.
+ * @param {number} handle
+ * @param {number} slot_idx
+ * @returns {number}
+ */
+export function closedloop_worklet_unplug_slot(handle, slot_idx) {
+    const ret = wasm.closedloop_worklet_unplug_slot(handle, slot_idx);
+    return ret >>> 0;
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
-        __wbg___wbindgen_throw_81fc77679af83bc6: function(arg0, arg1) {
+        __wbg_Error_30c8987f7c2ed4e2: function(arg0, arg1) {
+            const ret = Error(getStringFromWasm0(arg0, arg1));
+            return addHeapObject(ret);
+        },
+        __wbg___wbindgen_throw_41e9ee4f547fc59a: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
-        __wbg_error_a6fa202b58aa1cd3: function(arg0, arg1) {
+        __wbg_error_757e9472f8410341: function(arg0, arg1) {
             let deferred0_0;
             let deferred0_1;
             try {
@@ -76,9 +799,31 @@ function __wbg_get_imports() {
             const ret = new Error();
             return addHeapObject(ret);
         },
-        __wbg_new_from_slice_d85ad974cf8f6f35: function(arg0, arg1) {
+        __wbg_new_617a8cdb8bb1130e: function() {
+            const ret = new Object();
+            return addHeapObject(ret);
+        },
+        __wbg_new_ee2291f50781bf1d: function() {
+            const ret = new Array();
+            return addHeapObject(ret);
+        },
+        __wbg_new_from_slice_ca6ad97db1f4779a: function(arg0, arg1) {
             const ret = new Float32Array(getArrayF32FromWasm0(arg0, arg1));
             return addHeapObject(ret);
+        },
+        __wbg_new_from_slice_f545fd22ddc142b8: function(arg0, arg1) {
+            const ret = new Float64Array(getArrayF64FromWasm0(arg0, arg1));
+            return addHeapObject(ret);
+        },
+        __wbg_new_from_slice_f6cd96ab370a57b3: function(arg0, arg1) {
+            const ret = new BigUint64Array(getArrayU64FromWasm0(arg0, arg1));
+            return addHeapObject(ret);
+        },
+        __wbg_set_6be42768c690e380: function(arg0, arg1, arg2) {
+            getObject(arg0)[takeObject(arg1)] = takeObject(arg2);
+        },
+        __wbg_set_bea140a88be9b277: function(arg0, arg1, arg2) {
+            getObject(arg0)[arg1 >>> 0] = takeObject(arg2);
         },
         __wbg_stack_3b0d974bbf31e44f: function(arg0, arg1) {
             const ret = getObject(arg1).stack;
@@ -86,6 +831,25 @@ function __wbg_get_imports() {
             const len1 = WASM_VECTOR_LEN;
             getDataViewMemory0().setInt32(arg0 + 4 * 1, len1, true);
             getDataViewMemory0().setInt32(arg0 + 4 * 0, ptr1, true);
+        },
+        __wbindgen_generic_0000000000000001: function(arg0) {
+            // Cast intrinsic for `F64 -> Externref`.
+            const ret = arg0;
+            return addHeapObject(ret);
+        },
+        __wbindgen_generic_0000000000000002: function(arg0, arg1) {
+            // Cast intrinsic for `Ref(String) -> Externref`.
+            const ret = getStringFromWasm0(arg0, arg1);
+            return addHeapObject(ret);
+        },
+        __wbindgen_generic_0000000000000003: function(arg0) {
+            // Cast intrinsic for `U64 -> Externref`.
+            const ret = BigInt.asUintN(64, arg0);
+            return addHeapObject(ret);
+        },
+        __wbindgen_object_clone_ref: function(arg0) {
+            const ret = getObject(arg0);
+            return addHeapObject(ret);
         },
         __wbindgen_object_drop_ref: function(arg0) {
             takeObject(arg0);
@@ -99,7 +863,16 @@ function __wbg_get_imports() {
 
 const WasmAudioSynthesizerFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
-    : new FinalizationRegistry(ptr => wasm.__wbg_wasmaudiosynthesizer_free(ptr >>> 0, 1));
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmaudiosynthesizer_free(ptr, 1));
+const WasmClosedLoopEngineFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmclosedloopengine_free(ptr, 1));
+const WasmCompiledKuramotoFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmcompiledkuramoto_free(ptr, 1));
+const WasmSensorProjectorFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmsensorprojector_free(ptr, 1));
 
 function addHeapObject(obj) {
     if (heap_next === heap.length) heap.push(heap.length + 1);
@@ -121,6 +894,24 @@ function getArrayF32FromWasm0(ptr, len) {
     return getFloat32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
 }
 
+function getArrayF64FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getFloat64ArrayMemory0().subarray(ptr / 8, ptr / 8 + len);
+}
+
+function getArrayU64FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getBigUint64ArrayMemory0().subarray(ptr / 8, ptr / 8 + len);
+}
+
+let cachedBigUint64ArrayMemory0 = null;
+function getBigUint64ArrayMemory0() {
+    if (cachedBigUint64ArrayMemory0 === null || cachedBigUint64ArrayMemory0.byteLength === 0) {
+        cachedBigUint64ArrayMemory0 = new BigUint64Array(wasm.memory.buffer);
+    }
+    return cachedBigUint64ArrayMemory0;
+}
+
 let cachedDataViewMemory0 = null;
 function getDataViewMemory0() {
     if (cachedDataViewMemory0 === null || cachedDataViewMemory0.buffer.detached === true || (cachedDataViewMemory0.buffer.detached === undefined && cachedDataViewMemory0.buffer !== wasm.memory.buffer)) {
@@ -137,9 +928,16 @@ function getFloat32ArrayMemory0() {
     return cachedFloat32ArrayMemory0;
 }
 
+let cachedFloat64ArrayMemory0 = null;
+function getFloat64ArrayMemory0() {
+    if (cachedFloat64ArrayMemory0 === null || cachedFloat64ArrayMemory0.byteLength === 0) {
+        cachedFloat64ArrayMemory0 = new Float64Array(wasm.memory.buffer);
+    }
+    return cachedFloat64ArrayMemory0;
+}
+
 function getStringFromWasm0(ptr, len) {
-    ptr = ptr >>> 0;
-    return decodeText(ptr, len);
+    return decodeText(ptr >>> 0, len);
 }
 
 let cachedUint8ArrayMemory0 = null;
@@ -156,6 +954,13 @@ let heap = new Array(1024).fill(undefined);
 heap.push(undefined, null, true, false);
 
 let heap_next = heap.length;
+
+function passArrayF64ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 8, 8) >>> 0;
+    getFloat64ArrayMemory0().set(arg, ptr / 8);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
 
 function passStringToWasm0(arg, malloc, realloc) {
     if (realloc === undefined) {
@@ -229,23 +1034,30 @@ if (!('encodeInto' in cachedTextEncoder)) {
 
 let WASM_VECTOR_LEN = 0;
 
-let wasmModule, wasm;
+let wasmModule, wasmInstance, wasm;
 function __wbg_finalize_init(instance, module) {
+    wasmInstance = instance;
     wasm = instance.exports;
     wasmModule = module;
+    cachedBigUint64ArrayMemory0 = null;
     cachedDataViewMemory0 = null;
     cachedFloat32ArrayMemory0 = null;
+    cachedFloat64ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;
     return wasm;
 }
 
 async function __wbg_load(module, imports) {
     if (typeof Response === 'function' && module instanceof Response) {
+        if (!module.ok) {
+            throw new Error(`failed to fetch Wasm: ${module.status} ${module.statusText} fetching '${module.url}'`);
+        }
+
         if (typeof WebAssembly.instantiateStreaming === 'function') {
             try {
                 return await WebAssembly.instantiateStreaming(module, imports);
             } catch (e) {
-                const validResponse = module.ok && expectedResponseType(module.type);
+                const validResponse = expectedResponseType(module.type);
 
                 if (validResponse && module.headers.get('Content-Type') !== 'application/wasm') {
                     console.warn("`WebAssembly.instantiateStreaming` failed because your server does not serve Wasm with `application/wasm` MIME type. Falling back to `WebAssembly.instantiate` which is slower. Original error:\n", e);

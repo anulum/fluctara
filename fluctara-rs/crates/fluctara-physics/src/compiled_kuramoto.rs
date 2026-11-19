@@ -1351,6 +1351,12 @@ impl CompiledKuramotoV1 {
         &self.theta
     }
 
+    /// Compute the target-subnetwork order parameter $(R_{\mathcal{S}}, \Psi_{\mathcal{S}})$ without allocating.
+    #[must_use]
+    pub fn target_order_parameter(&self) -> (f64, f64) {
+        self.subset_order_parameter(&self.program.target_indices)
+    }
+
     /// Borrow the underlying validated [`CompiledKuramotoProgramV1`].
     pub fn program(&self) -> &CompiledKuramotoProgramV1 {
         &self.program

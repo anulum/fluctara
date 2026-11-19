@@ -22,8 +22,17 @@ pub mod adaptation;
 pub mod mapper;
 pub mod pid;
 pub mod state;
+/// Allocation-free real-time closed-loop acoustic actuation engine (`SWS PLAS`, `θ–γ PAC`, `0.1 Hz RSA`).
+pub mod worklet_engine;
 
 pub use adaptation::{AdaptationRule, AdaptationRuleEvaluator, Condition, RuleOutcome};
 pub use mapper::{AudioParams, BiometricSnapshot, BiometricToAudioMapper};
 pub use pid::PidController;
 pub use state::{SessionState, SessionStateMachine};
+pub use worklet_engine::{
+    AudioRouteLatencyProfile, CLOSEDLOOP_TELEMETRY_LEN, ClosedLoopActuationMode,
+    ClosedLoopAudioEngine, ClosedLoopEngineError, ClosedLoopTrustGate, GATE_SLEW_SECONDS,
+    MAX_STAGED_SENSOR_SAMPLES, MAX_WORKLET_QUANTUM_FRAMES, RouteRefusalCode,
+    SWS_PLAS_BURST_SECONDS, SWS_PLAS_EDGE_SECONDS, SensorSlotConfig, TIER1_MAX_TOTAL_LATENCY_MS,
+    TrustAdmissionCode,
+};
