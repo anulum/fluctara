@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — XR gaze and heart readings need the biometric choice)
+
+- `POST /api/v3/xr/eye-tracking/record` kept gaze fixations, and `POST /api/v3/webxr/session/{id}/eye` and
+  `/biometrics` took gaze and heart samples, without checking `PUR-BIOMETRIC`. All three now answer 403
+  `privacy_choice_required` without the choice (pose and hand samples stay open), and withdrawing `PUR-BIOMETRIC`
+  drops the fixations kept for the caller's XR sessions (`RET-BIOMETRIC`).
+
 ### Fixed (2026-11-19 — Protocol tuning and scripts need the biometric choice for biometrics)
 
 - `/api/v3/ai` (a session started with biometrics, session update and end, an outcome score of current biometrics,

@@ -52,6 +52,8 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     # Protocol tuning and scripts: sessions, achievement scores and biometric-labelled scripts.
     "fluctara.api.v1.aicompat:forget_tuning_biometrics",
     "fluctara.api.v1.aicontentcompat:forget_script_biometrics",
+    # XR: gaze fixations recorded for a session (WebXR only counts samples and keeps none).
+    "fluctara.api.v1.xrcompat:forget_eye_tracking",
 )
 """Every biometric store's forgetter, as ``"module:function"``."""
 

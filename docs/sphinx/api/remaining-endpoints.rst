@@ -819,3 +819,12 @@ standard engine pattern with full CRUD operations:
    * - WellnessAI
      - 18
      - Wellness recommendations, activity tracking, coaching
+
+**XR gaze and heart readings.** ``POST /api/v3/xr/eye-tracking/record`` keeps
+gaze fixations per session, and ``POST /api/v3/webxr/session/{id}/eye`` and
+``/biometrics`` take gaze and heart samples (they count each sample and keep no
+value). All three need the explicit ``PUR-BIOMETRIC`` choice and otherwise
+answer 403 ``privacy_choice_required`` (reason ``missing_grant``); pose and hand
+samples are motion and stay open. Withdrawing ``PUR-BIOMETRIC`` drops the
+fixations kept for the caller's XR sessions; the sessions stay. Until
+2026-11-19 these routes took the readings without checking the choice.

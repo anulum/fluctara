@@ -17,6 +17,15 @@ from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.server import _AUTH_SECRET, create_app
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the XR routes; the biometric choice has its own tests."""
+    for module in ("xrcompat", "webxrcompat"):
+        monkeypatch.setattr(
+            f"fluctara.api.v1.{module}.require_biometric_choice", lambda user_id: None
+        )
+
+
 @pytest.fixture(scope="module")
 def client() -> TestClient:
     c = TestClient(create_app())

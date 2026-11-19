@@ -29,6 +29,12 @@ Rooms are, by contrast, an **intentionally shared** primitive: any authenticated
 account may create a room and any account holding the opaque ``room_id`` may
 join, leave, or read it (that is the feature). ``/environments`` and ``/status``
 are static reference / aggregate data.
+
+Gaze and heart readings are biometric, so ``/eye`` and ``/biometrics`` need the
+explicit ``PUR-BIOMETRIC`` choice and otherwise answer 403
+``privacy_choice_required``. Both count the sample and keep no value, so a
+withdrawal has nothing to delete here; pose and hand samples are motion, not
+readings, and stay open.
 """
 
 from __future__ import annotations
@@ -42,6 +48,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id, require_operator
+from fluctara.api.v1.privacy import require_biometric_choice
 
 router = APIRouter(prefix="/api/v3/webxr", tags=["webxr"])
 
@@ -245,6 +252,8 @@ def record_eye(
     sample: EyeSample,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Count a gaze sample of the caller's session; needs the biometric choice."""
+    require_biometric_choice(user_id)
     with _LOCK:
         session = _owned_session(session_id, user_id)
         session["eye_samples"] = int(session["eye_samples"]) + 1
@@ -257,6 +266,8 @@ def record_biometrics(
     sample: BiometricSample,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Count a heart sample of the caller's session; needs the biometric choice."""
+    require_biometric_choice(user_id)
     with _LOCK:
         session = _owned_session(session_id, user_id)
         session["biometric_samples"] = int(session["biometric_samples"]) + 1

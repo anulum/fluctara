@@ -27,6 +27,11 @@ Social rooms are, by contrast, an **intentionally shared** primitive: any
 authenticated account may create a room and any account holding the opaque
 ``room_id`` may join it (that is the feature). ``/environments`` and
 ``/status`` are static reference / aggregate data.
+
+Gaze fixations are biometric, so recording them needs the explicit
+``PUR-BIOMETRIC`` choice and otherwise answers 403 ``privacy_choice_required``.
+Withdrawing the choice drops the fixations recorded for the caller's sessions
+(:func:`forget_eye_tracking`); the sessions themselves stay.
 """
 
 from __future__ import annotations
@@ -34,12 +39,16 @@ from __future__ import annotations
 import time
 import uuid
 from threading import RLock
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id, require_operator
+from fluctara.api.v1.privacy import require_biometric_choice
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/v3/xr", tags=["xr"])
 
@@ -83,6 +92,18 @@ class SocialRoomCreateRequest(BaseModel):
 class EyeTrackingRecordRequest(BaseModel):
     session_id: str
     fixations: list[dict[str, Any]] = Field(default_factory=list)
+
+
+def forget_eye_tracking(user_id: str, db: Session) -> int:
+    """Drop the gaze fixations recorded for ``user_id``'s sessions; returns how many went.
+
+    The sessions stay: start time, environment and audio settings are not readings. The
+    records live in process memory, so ``db`` is not needed.
+    """
+    del db
+    with _LOCK:
+        owned = [sid for sid, item in _sessions.items() if item["user_id"] == user_id]
+        return sum(len(_eye_records.pop(sid, [])) for sid in owned)
 
 
 def _owned_session(session_id: str, user_id: str) -> dict[str, Any]:
@@ -228,6 +249,8 @@ def record_eye_tracking(
     request: EyeTrackingRecordRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record gaze fixations for the caller's session; needs the biometric choice."""
+    require_biometric_choice(user_id)
     with _LOCK:
         _owned_session(request.session_id, user_id)
         records = _eye_records.setdefault(request.session_id, [])

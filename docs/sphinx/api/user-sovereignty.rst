@@ -116,8 +116,8 @@ Terra webhook events, ANS sessions with their autonomic metrics, and the
 closed loop's baseline and signature history together with the bridge's
 adaptation results, the account's readings in every multi-person room, and
 protocol-tuning sessions, achievement scores and scripts labelled from
-biometrics (``RET-BIOMETRIC``, owner decision 2026-11-19: delete without undue
-delay).
+biometrics, and XR gaze fixations (``RET-BIOMETRIC``, owner decision
+2026-11-19: delete without undue delay).
 What a withdrawal deletes is declared in one list, ``BIOMETRIC_FORGETTERS`` in
 ``fluctara.privacy.biometric_retention``; a store that keeps biometric data adds
 its forgetter there, and a test fails when a declared forgetter cannot be
