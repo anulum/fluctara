@@ -238,11 +238,14 @@ def test_temporal_flash_subharmonic_and_refresh_harmonicity() -> None:
     """ITU-R BT.1702-3 temporal flash rules match the frontend visual-dose contract."""
     from fluctara.visualization.photosensitivity import (
         MAXIMUM_GENERAL_FLASH_HZ,
+        MINIMUM_QUALIFIED_GAMMA_HZ,
         assess_refresh_harmonicity,
+        detect_repetitive_flash_hz,
         safe_subharmonic_hz,
     )
 
     assert MAXIMUM_GENERAL_FLASH_HZ == 3.0
+    assert MINIMUM_QUALIFIED_GAMMA_HZ == 30.0
     assert safe_subharmonic_hz(2.5) == (2.5, 1, False)
     assert safe_subharmonic_hz(40.0) == (2.5, 16, True)
     assert safe_subharmonic_hz(15.0) == (1.875, 8, True)
@@ -254,6 +257,34 @@ def test_temporal_flash_subharmonic_and_refresh_harmonicity() -> None:
     s_sub3 = assess_refresh_harmonicity(2.0, 60.0)
     assert s_sub3.passes is True
     assert s_sub3.frames_per_cycle is None
+
+    # 20 Hz on 120 Hz is harmonically divisible (6 frames/cycle) yet inside (3, 30) Hz -> refused!
+    s_provocative = assess_refresh_harmonicity(20.0, 120.0)
+    assert s_provocative.passes is False
+    assert s_provocative.harmonic is False
+    assert s_provocative.gated_to_subharmonic is True
+    assert s_provocative.effective_visual_hz == 2.5
+    assert "photoparoxysmal provocation band" in s_provocative.concerns[0]
+
+    assert detect_repetitive_flash_hz([(25_000_000, 45.0), (25_000_000, 0.2)]) is None
+    assert detect_repetitive_flash_hz([(0, 45.0), (0, 0.2), (0, 45.0), (0, 0.2)]) is None
+    assert detect_repetitive_flash_hz([(10_000_000, 45.0)] * 4) is None
+    assert (
+        detect_repetitive_flash_hz(
+            [(10_000_000, 45.0), (10_000_000, 0.2), (10_000_000, 45.0), (10_000_000, 45.0)]
+        )
+        is None
+    )
+    assert (
+        detect_repetitive_flash_hz(
+            [(10_000_000, 45.0), (10_000_000, 0.2), (30_000_000, 45.0), (30_000_000, 0.2)]
+        )
+        is None
+    )
+    assert detect_repetitive_flash_hz([(250_000_000, 45.0), (250_000_000, 0.2)] * 2) is None
+    assert detect_repetitive_flash_hz([(25_000_000, 45.0), (25_000_000, 0.2)] * 2) == pytest.approx(
+        20.0
+    )
 
     s_120 = assess_refresh_harmonicity(40.0, 120.0)
     assert s_120.passes is True

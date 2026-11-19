@@ -109,11 +109,11 @@ def _calculate_visual_params(
         if biometrics and biometrics.hrv_rmssd is not None:
             modifier = max(0.5, min(1.5, biometrics.hrv_rmssd / 50.0))
             target_freq *= modifier
-    target_freq, harmonic_applied, clamped = safe_subharmonic_hz(target_freq, _MAX_VISUAL_FREQ)
+    target_freq, octave_divisor, clamped = safe_subharmonic_hz(target_freq, _MAX_VISUAL_FREQ)
     params = {
         "visual_freq_hz": round(target_freq, 3),
         "clamped": clamped,
-        "octave_divisor": harmonic_applied,
+        "octave_divisor": octave_divisor,
         "intensity": round(audio.amplitude * audio.coherence, 3),
         "phase_offset": phase_offset,
         "sync_mode": sync_mode,

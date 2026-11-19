@@ -49,6 +49,7 @@ sufficient by the clinical consensus.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -109,6 +110,11 @@ MAXIMUM_GENERAL_FLASH_HZ = 3.0
 
 #: Peak photoparoxysmal provocation band in hertz reported in clinical consensus.
 PHOTOPAROXYSMAL_BAND_HZ = (15.0, 25.0)
+
+#: Lower bound in hertz for investigational gamma flicker on calibrated harmonic
+#: displays; direct repetitive flashes in ``(3.0, 30.0) Hz`` fall in the clinical
+#: photoparoxysmal provocation range and are refused even when harmonically divisible.
+MINIMUM_QUALIFIED_GAMMA_HZ = 30.0
 
 #: Relative tolerance when checking integer display-refresh divisibility.
 HARMONIC_REFRESH_TOLERANCE = 0.02
@@ -429,6 +435,18 @@ def assess_refresh_harmonicity(
             harmonic_divisor=1,
             gated_to_subharmonic=False,
         )
+    if flash_hz < MINIMUM_QUALIFIED_GAMMA_HZ:
+        return TemporalFlashScreening(
+            harmonic=False,
+            flash_hz=float(flash_hz),
+            effective_visual_hz=sub_hz,
+            harmonic_divisor=sub_div,
+            gated_to_subharmonic=True,
+            concerns=(
+                f"direct flicker at {flash_hz:.1f} Hz falls inside the (3, 30) Hz "
+                "photoparoxysmal provocation band and is refused even on a harmonic display",
+            ),
+        )
     if variable_refresh and (
         maximum_refresh_hz is None
         or not np.isfinite(maximum_refresh_hz)
@@ -475,3 +493,35 @@ def assess_refresh_harmonicity(
         duty_cycle=on_frames / frames_per_cycle,
         gated_to_subharmonic=False,
     )
+
+
+def detect_repetitive_flash_hz(segments: Sequence[tuple[int, float]]) -> float | None:
+    """Detect repetitive alternating luminance flashes above 3 Hz from ``(duration_ns, target)``.
+
+    Parameters
+    ----------
+    segments
+        Ordered ``(duration_ns, target_value)`` pairs from one compiled visual channel.
+
+    Returns
+    -------
+    float | None
+        Detected flash rate in hertz when ``>= 4`` alternating segments repeat above
+        ``MAXIMUM_GENERAL_FLASH_HZ`` within ``HARMONIC_REFRESH_TOLERANCE``, else ``None``.
+    """
+    if len(segments) < 4:
+        return None
+    pair_count = len(segments) // 2
+    first_pair_ns = segments[0][0] + segments[1][0]
+    if first_pair_ns <= 0 or segments[0][1] == segments[1][1]:
+        return None
+    for idx in range(pair_count):
+        dur_a, val_a = segments[2 * idx]
+        dur_b, val_b = segments[2 * idx + 1]
+        if val_a == val_b:
+            return None
+        period_ns = dur_a + dur_b
+        if abs(period_ns - first_pair_ns) / first_pair_ns > HARMONIC_REFRESH_TOLERANCE:
+            return None
+    flash_hz = 1_000_000_000.0 / first_pair_ns
+    return flash_hz if flash_hz > MAXIMUM_GENERAL_FLASH_HZ else None

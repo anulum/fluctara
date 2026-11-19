@@ -17,8 +17,10 @@ from typing import Any, cast
 import pytest
 
 from fluctara.contracts.protocol_package import (
+    LegacyProtocolPackageV0,
     ProtocolCompilationRequest,
     ProtocolCompilationResult,
+    migrate_protocol_package_v0,
 )
 from fluctara.contracts.qualification import (
     QualificationClaim,
@@ -169,3 +171,43 @@ def test_unqualified_and_expired_claims_fail_closed(examples: dict[str, Any]) ->
 
     with pytest.raises(ProtocolCompilationError, match="expired"):
         compile_protocol_package(_request(examples, compile_at="2028-01-01T00:00:00Z"))
+
+
+def test_refuses_visual_ir_repeating_inside_photoparoxysmal_band(examples: dict[str, Any]) -> None:
+    """Live visual IR channels repeating in (3, 30) Hz are refused at compile time."""
+    pkg_v0 = deepcopy(examples["legacy_v0"])
+    cap = deepcopy(examples["capability"])
+    pkg_v0["ir_template"]["channels"][0]["modality_id"] = "visual_display"
+    pkg_v0["ir_template"]["channels"][0]["limits"][0]["quantity_id"] = "luminance"
+    pkg_v0["ir_template"]["channels"][0]["limits"][0]["unit_ucum"] = "cd/m2"
+    pkg_v0["ir_template"]["channels"][0]["limits"][0]["maximum"] = 100.0
+    pkg_v0["ir_template"]["channels"][0]["segments"] = [
+        {
+            "segment_id": f"seg-{idx}",
+            "offset_ns": idx * 25_000_000,
+            "duration_ns": 25_000_000,
+            "quantity_id": "luminance",
+            "target": {"value": 45.0 if idx % 2 == 0 else 0.2, "unit_ucum": "cd/m2"},
+        }
+        for idx in range(4)
+    ]
+    pkg_v0["ir_template"]["timing"]["duration_ns"] = 100_000_000
+    pkg_v0["allowed_adaptations"] = []
+    cap["channels"][0]["modality_id"] = "visual_display"
+    pkg_20 = migrate_protocol_package_v0(LegacyProtocolPackageV0.model_validate(pkg_v0))
+
+    req_20hz = _request(examples, package=pkg_20, capability=cap, proposals=[])
+    with pytest.raises(ProtocolCompilationError, match="photoparoxysmal provocation band"):
+        compile_protocol_package(req_20hz)
+
+    # 40 Hz (12.5 ms ON / 12.5 ms OFF >= 30 Hz) clears the compile-time provocation gate.
+    pkg_40_v0 = deepcopy(pkg_v0)
+    for idx, seg in enumerate(pkg_40_v0["ir_template"]["channels"][0]["segments"]):
+        seg["offset_ns"] = idx * 12_500_000
+        seg["duration_ns"] = 12_500_000
+    pkg_40_v0["ir_template"]["timing"]["duration_ns"] = 50_000_000
+    pkg_40 = migrate_protocol_package_v0(LegacyProtocolPackageV0.model_validate(pkg_40_v0))
+    compiled_40 = compile_protocol_package(
+        _request(examples, package=pkg_40, capability=cap, proposals=[])
+    )
+    assert len(compiled_40.ir.channels[0].segments) == 4

@@ -83,3 +83,35 @@ def test_migration_and_rollback_routes_round_trip(examples: dict[str, Any]) -> N
     )
     assert rolled_back.status_code == 200
     assert rolled_back.json() == examples["legacy_v0"]
+
+
+def test_compile_route_refuses_photoparoxysmal_visual_flash_band(examples: dict[str, Any]) -> None:
+    """The HTTP compile route rejects 20 Hz visual IR with an authored 422 refusal."""
+    client = _client()
+    pkg_v0 = deepcopy(examples["legacy_v0"])
+    pkg_v0["ir_template"]["channels"][0]["modality_id"] = "visual_display"
+    pkg_v0["ir_template"]["channels"][0]["limits"][0]["quantity_id"] = "luminance"
+    pkg_v0["ir_template"]["channels"][0]["limits"][0]["unit_ucum"] = "cd/m2"
+    pkg_v0["ir_template"]["channels"][0]["limits"][0]["maximum"] = 100.0
+    pkg_v0["ir_template"]["channels"][0]["segments"] = [
+        {
+            "segment_id": f"seg-{idx}",
+            "offset_ns": idx * 25_000_000,
+            "duration_ns": 25_000_000,
+            "quantity_id": "luminance",
+            "target": {"value": 45.0 if idx % 2 == 0 else 0.2, "unit_ucum": "cd/m2"},
+        }
+        for idx in range(4)
+    ]
+    pkg_v0["ir_template"]["timing"]["duration_ns"] = 100_000_000
+    pkg_v0["allowed_adaptations"] = []
+    migrated = client.post(f"{API}/migrate/v0-to-v1", json=pkg_v0)
+    assert migrated.status_code == 200
+
+    request = _compile_request(examples)
+    request["package"] = migrated.json()
+    request["capability"]["channels"][0]["modality_id"] = "visual_display"
+    request["proposals"] = []
+    response = client.post(f"{API}/compile", json=request)
+    assert response.status_code == 422
+    assert "photoparoxysmal provocation band" in response.json()["detail"]

@@ -83,6 +83,8 @@ class TestGenerateFrames:
             gen.generate_frames(40.0, 1.0, fps=60.0, qualified_refresh_hz=120.0)
         with pytest.raises(ValueError, match="not an integer multiple"):
             gen.generate_frames(40.0, 1.0, fps=144.0, qualified_refresh_hz=144.0)
+        with pytest.raises(ValueError, match="photoparoxysmal provocation band"):
+            gen.generate_frames(20.0, 1.0, fps=120.0, qualified_refresh_hz=120.0)
 
 
 class TestSyncConfig:

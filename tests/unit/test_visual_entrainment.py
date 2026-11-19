@@ -70,6 +70,12 @@ def test_qualified_harmonic_and_non_harmonic_refresh() -> None:
     assert cfg_144.frequency_hz == 2.5
     assert cfg_144.safety_warnings is not None
 
+    # 20 Hz on a harmonic 120 Hz display is still inside (3, 30) Hz -> refused and folded to 2.5 Hz.
+    cfg_20_120 = _ctrl().configure(20.0, qualified_refresh_hz=120.0)
+    assert cfg_20_120.is_safe is False
+    assert cfg_20_120.frequency_hz == 2.5
+    assert cfg_20_120.safety_warnings is not None
+
 
 def test_sync_params() -> None:
     """Audio-synchronised visual parameters fold theta into <= 3 Hz subharmonic breathing."""

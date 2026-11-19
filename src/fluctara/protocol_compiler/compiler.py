@@ -29,6 +29,12 @@ from fluctara.contracts.protocol_package import (
     ProtocolCompilationResult,
 )
 from fluctara.contracts.qualification import QualificationStatus
+from fluctara.visualization.photosensitivity import (
+    MINIMUM_QUALIFIED_GAMMA_HZ,
+    detect_repetitive_flash_hz,
+)
+
+_VISUAL_MODALITIES = frozenset({"visual_display", "optical_emitter"})
 
 
 class ProtocolCompilationError(ValueError):
@@ -66,6 +72,7 @@ def compile_protocol_package(
         ir = InterventionIR.model_validate(ir_data)
     except ValueError as exc:
         raise ProtocolCompilationError("compiled IR violates package constraints") from exc
+    _validate_visual_flash_safety(ir)
     return ProtocolCompilationResult(
         package_sha256=request.package.package_sha256,
         inputs_sha256=inputs_sha256,
@@ -196,6 +203,23 @@ def _segment(
             if segment["segment_id"] == segment_id:
                 return cast(dict[str, Any], segment)
     raise ProtocolCompilationError("package adaptation target is missing")
+
+
+def _validate_visual_flash_safety(ir: InterventionIR) -> None:
+    for channel in ir.channels:
+        if (
+            channel.delivery_mode.value != "live_output"
+            or channel.modality_id not in _VISUAL_MODALITIES
+        ):
+            continue
+        flash_hz = detect_repetitive_flash_hz(
+            [(segment.duration_ns, float(segment.target.value)) for segment in channel.segments]
+        )
+        if flash_hz is not None and flash_hz < MINIMUM_QUALIFIED_GAMMA_HZ:
+            raise ProtocolCompilationError(
+                f"compiled visual channel {channel.channel_id} repeats at {flash_hz:.1f} Hz "
+                "inside the (3, 30) Hz photoparoxysmal provocation band"
+            )
 
 
 def _digest(value: Any) -> str:
