@@ -81,7 +81,8 @@ Environment Variables
        provision the file at deploy time.
    * - ``FLUCTARA_CORS_ORIGINS``
      - Fluctara production origins
-     - Comma-separated list of allowed CORS origins.
+     - Comma-separated list of allowed CORS origins. Authenticated WebSocket
+       handshakes from a browser must come from one of them.
    * - ``FLUCTARA_APP_BASE_URL``
      - ``https://app.fluctara.com``
      - App origin used in account emails and the only origin accepted for

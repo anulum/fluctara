@@ -272,6 +272,9 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     # Falls back to the Bearer secret when a dedicated one is not configured.
     app.state.stream_secret = cfg.stream_token_secret or auth_secret
     app.state.stream_token_ttl = cfg.stream_token_ttl_seconds
+    # Browser WebSocket handshakes must come from the same origins CORS admits
+    # (fluctara.ws.auth.authenticate_ws); clients without an Origin header pass.
+    app.state.websocket_origins = tuple(cors_origins or cfg.cors_origins)
     dev_mode = os.environ.get("FLUCTARA_DEV_MODE", "") == "1"
     auth_rate_limit_default = 1000 if dev_mode else 10
     # The aggregate budget protects the process, not individual accounts (per-client budgets and

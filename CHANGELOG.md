@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security (2026-11-19 — Browser socket handshakes come from an admitted origin)
+
+- Authenticated WebSocket endpoints accepted a handshake from any page origin, so a foreign page in a signed-in
+  browser could open `/ws/*` with the session cookie (cross-site WebSocket hijacking). A browser handshake whose
+  `Origin` is not one of the CORS origins the app admits (`FLUCTARA_CORS_ORIGINS`, or the production defaults) now
+  closes with 1008 before any message, even with a valid token. Clients that send no `Origin` header are unchanged.
+
 ### Security (2026-11-19 — An erased account's sessions end at erasure)
 
 - A missing account row read as security epoch 0, the epoch every token of a new account carries, so after account

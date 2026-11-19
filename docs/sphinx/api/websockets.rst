@@ -55,6 +55,16 @@ actions.
      - ``cymatics.py``
      - Cymatics pattern streaming
 
+Handshake Origin
+----------------
+
+Authenticated endpoints refuse a browser handshake whose ``Origin`` header is
+not one of the CORS origins the application admits (``FLUCTARA_CORS_ORIGINS``,
+or the production defaults). The refusal closes with 1008 before any message,
+even when the access cookie or ``?token=`` is valid. A client that sends no
+``Origin`` header, such as a native or server-side client, is not affected; it
+still needs a valid token.
+
 /ws/closedloop
 --------------
 

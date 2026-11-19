@@ -9,7 +9,11 @@
 
 Prefers the httpOnly access cookie (sent automatically on the same-origin upgrade
 handshake — no token in the URL, which can leak via logs/referrers); falls back to
-the ``?token=`` query parameter for non-browser clients.
+the ``?token=`` query parameter for non-browser clients. A handshake that carries an
+``Origin`` header (every browser sends one) must come from an origin the app admits
+for CORS, so a page elsewhere cannot open an authenticated socket (cross-site
+WebSocket hijacking); SameSite=Strict cookies already block the cookie path, and
+this also covers a token the page has obtained.
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ from typing import cast
 
 from fastapi import WebSocket, status
 
+from fluctara.config import load_config
 from fluctara.platform.auth import ACCESS_COOKIE, get_auth_secret, verify_token
 from fluctara.platform.user_store_provider import get_user_store
 
@@ -26,15 +31,31 @@ def _ws_secret() -> str:
     return get_auth_secret()
 
 
+def _origin_allowed(ws: WebSocket) -> bool:
+    """Whether the handshake's ``Origin``, if any, is one the app admits.
+
+    The list is the app's CORS origins (``app.state.websocket_origins``, set by
+    ``create_app``), or the configured CORS origins for an app built another way.
+    """
+    origin = ws.headers.get("origin")
+    if origin is None:
+        return True
+    allowed = getattr(ws.app.state, "websocket_origins", None)
+    if allowed is None:
+        allowed = load_config().cors_origins
+    return origin in allowed
+
+
 async def authenticate_ws(ws: WebSocket) -> str | None:
     """Authenticate a WebSocket via the access cookie or ``?token=``.
 
-    Accepts the connection if valid, closes with a policy violation if not.
+    Accepts the connection if valid, closes with a policy violation if not —
+    including a browser handshake from an origin the app does not admit.
     """
     token = ws.cookies.get(ACCESS_COOKIE) or ws.query_params.get("token", "").strip()
     secret = _ws_secret()
 
-    if not token or not secret:
+    if not token or not secret or not _origin_allowed(ws):
         await ws.close(code=status.WS_1008_POLICY_VIOLATION)
         return None
 
