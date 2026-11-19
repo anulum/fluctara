@@ -539,7 +539,8 @@
       "method": "GET",
       "path": "/api/v1/capabilities/visual-calibrations",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api.ts",
+        "src/lib/calibration-displays.ts"
       ]
     },
     {
