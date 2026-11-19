@@ -21,6 +21,7 @@ from fluctara.api.v1.arsis import (
     _lazy_service,
 )
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 
 router = APIRouter(prefix="/api/v2/predictor", tags=["predictor"])
 
@@ -58,8 +59,10 @@ def get_recommendations(
     dict[str, Any]
         Ranked editorial controls and reasons. confidence_kind is editorial_rank;
         readiness_score and expected_effectiveness are None. Missing context remains
-        unknown.
+        unknown. A supplied biometric context needs the biometric choice.
     """
+    if request.biometrics is not None:
+        require_biometric_choice(user_id)
     biometrics = request.biometrics.model_dump() if request.biometrics else None
     return _lazy_service().get_recommendations(
         user_id=user_id,

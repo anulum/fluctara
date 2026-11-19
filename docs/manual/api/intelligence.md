@@ -419,7 +419,7 @@ Until 2026-11-19 supplied EEG was taken without checking the choice.
 `/api/v1/arsis` and `/api/v2/arsis` share these semantics. The Predictor
 aliases are `/api/v2/predictor/recommend`, `/session/record`,
 `/effectiveness/record`, `PUT /preferences`, `/user/{path_user_id}/stats`,
-`/status`, `/goals` and `/protocols`. Identity comes from the authenticated token.
+`/status`, `/goals` and `/protocols`. Identity comes from the authenticated token. On the predictor alias, a recommendation with `biometrics` needs the explicit `PUR-BIOMETRIC` choice (403 `privacy_choice_required` without it, since 2026-11-19); the `/api/v1/arsis` and `/api/v2/arsis` recommendation paths, which the app calls, do not check it yet.
 
 | ARSIS operation | Recorded or returned data |
 |---|---|

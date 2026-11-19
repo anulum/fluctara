@@ -20,6 +20,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from fluctara.api.v1.deps import get_current_user_id, require_same_account
+from fluctara.api.v1.privacy import require_biometric_choice
 
 from .catalogues import _GOALS, _PROTOCOLS, _band_for_hz
 from .models import (
@@ -78,8 +79,13 @@ def coach_v2_recommend(
     request: RecommendationRequest,
     caller: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Rank goals for the caller from the self-assessment, readings and requested goal."""
+    """Rank goals for the caller from the self-assessment, readings and requested goal.
+
+    Readings need the biometric choice; the self-assessment does not.
+    """
     user_id = require_same_account(request.user_id, caller)
+    if request.biometrics is not None:
+        require_biometric_choice(user_id)
     biometrics: dict[str, Any] = {}
     if request.state_assessment:
         s = request.state_assessment

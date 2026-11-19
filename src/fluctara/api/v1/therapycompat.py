@@ -68,6 +68,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
 from fluctara.therapy.orm_compat_store import ORMTherapyCompatStore
 from fluctara.wellness.crisis_support import (
@@ -854,8 +855,15 @@ def _analyse_text_payload(text: str) -> dict[str, Any]:
 
 
 @router.post("/analyze/text")
-def analyze_emotional_text(request: EmotionalAnalysisRequest) -> dict[str, Any]:
-    """Return the word-list tone and distortion cues of a text."""
+def analyze_emotional_text(
+    request: EmotionalAnalysisRequest, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Return the word-list tone and distortion cues of a text.
+
+    Biometrics sent with the text are readings and need the biometric choice.
+    """
+    if request.biometrics:
+        require_biometric_choice(user_id)
     analysis = _analyse_text_payload(request.text)
     if request.biometrics:
         analysis["biometrics"] = request.biometrics
@@ -863,10 +871,16 @@ def analyze_emotional_text(request: EmotionalAnalysisRequest) -> dict[str, Any]:
 
 
 @router.post("/analyze/biometric-fusion")
-def analyze_with_biometrics(request: EmotionalAnalysisRequest) -> dict[str, Any]:
-    """Return the word-list analysis with the supplied biometrics echoed back."""
+def analyze_with_biometrics(
+    request: EmotionalAnalysisRequest, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Return the word-list analysis with the supplied biometrics echoed back.
+
+    The biometrics are readings and need the biometric choice.
+    """
     if not request.biometrics:
         raise HTTPException(400, "Biometric data required for this endpoint")
+    require_biometric_choice(user_id)
     analysis = _analyse_text_payload(request.text)
     analysis["biometrics"] = request.biometrics
     return {

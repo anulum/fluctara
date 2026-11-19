@@ -97,6 +97,10 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v3/advanced-ai/protocol/generate"),
         ("POST", "/api/v3/advanced-ai/protocol/real-time-adjust"),
         ("POST", "/api/v3/advanced-ai/recommend"),
+        ("POST", "/api/v2/coach/recommend"),
+        ("POST", "/api/v2/predictor/recommend"),
+        ("POST", "/api/v3/therapy/analyze/biometric-fusion"),
+        ("POST", "/api/v3/therapy/analyze/text"),
     }
 )
 """Operations whose endpoint checks ``PUR-BIOMETRIC`` before using the readings."""
@@ -124,12 +128,8 @@ PENDING: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v1/coach/{session_id}/message"): _NEXT,
         ("POST", "/api/v2/breath-pacer/session/{session_id}/hrv"): _NEXT,
         ("POST", "/api/v1/analytics/session/{session_id}/log/biofeedback"): _NEXT,
-        ("POST", "/api/v2/coach/recommend"): _NEXT,
         ("POST", "/api/v1/lazarus/sessions/update"): _NEXT,
-        ("POST", "/api/v2/predictor/recommend"): _NEXT,
         ("POST", "/api/v1/sessions/{session_id}/recording"): _NEXT,
-        ("POST", "/api/v3/therapy/analyze/biometric-fusion"): _NEXT,
-        ("POST", "/api/v3/therapy/analyze/text"): _NEXT,
     }
 )
 """Operations that receive readings without checking the choice yet, with the reason."""

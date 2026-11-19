@@ -314,6 +314,13 @@ outcome, an assessment is recorded against it, or a score is requested.
    * - POST
      - ``/analyze/text``
      - Word-list analysis of ``text``: valence, arousal, tone, distortion cues (whole-word phrases) and ``crisis_indicated``.
+       ``biometrics`` sent with the text are echoed and need the explicit
+       ``PUR-BIOMETRIC`` choice (since 2026-11-19).
+   * - POST
+     - ``/analyze/biometric-fusion``
+     - The same analysis with the required ``biometrics`` echoed; 400 without
+       them, and they need the explicit ``PUR-BIOMETRIC`` choice (since
+       2026-11-19).
    * - POST
      - ``/interventions/recommend``
      - Up to four exercises of a framework; a low state keeps only regulation exercises.

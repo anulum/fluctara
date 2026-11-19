@@ -29,6 +29,14 @@ from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.therapy.orm_compat_store import ORMTherapyCompatStore
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the routes; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.therapycompat.require_biometric_choice", lambda user_id: None
+    )
+
+
 @pytest.fixture(scope="module", autouse=True)
 def _therapy_db(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     # Sessions/profiles now persist in the sealed GenericStore; give this module

@@ -9,7 +9,14 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
+
+
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the routes; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.predictor.require_biometric_choice", lambda user_id: None)
 
 
 def test_predictor_status_reports_arsis_runtime(client: TestClient) -> None:

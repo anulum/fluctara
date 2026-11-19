@@ -848,7 +848,11 @@ Recommendations have ``confidence_kind=editorial_rank`` and equal
 ``readiness_score`` are null; there is no qualified predictor. Missing context
 remains absent and supplied zeros survive. Context labels, scheduling tags,
 traditional labels and declared frequencies establish no diagnosis, efficacy or
-actual stimulation delivery.
+actual stimulation delivery. On the predictor alias, a recommendation with
+``biometrics`` needs the explicit ``PUR-BIOMETRIC`` choice (403
+``privacy_choice_required`` without it, since 2026-11-19); the
+``/api/v1/arsis`` and ``/api/v2/arsis`` recommendation paths, which the app
+calls, do not check it yet.
 
 Statistics return ``score_summaries`` with source-specific ``samples`` and
 ``mean`` (null for empty sources). ``average_effectiveness`` is solely the

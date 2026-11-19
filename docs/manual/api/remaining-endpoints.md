@@ -116,7 +116,8 @@ Scripted sessions, an exercise library, template content, questionnaires, a ther
 | POST | `/session/{session_id}/message` | Send `text` (1–4 000 characters) and receive the template reply. Self-harm language raises the crisis level and is answered with crisis contacts for the optional `region` (ISO 3166-1 alpha-2); the answer carries `crisis_support`. 404 for a session the caller does not own. |
 | POST | `/session/{session_id}/end` | End the caller's session. |
 | GET | `/session/{session_id}` | Return the caller's session. |
-| POST | `/analyze/text` | Word-list analysis of `text`: valence, arousal, tone, distortion cues (whole-word phrases) and `crisis_indicated`. |
+| POST | `/analyze/text` | Word-list analysis of `text`: valence, arousal, tone, distortion cues (whole-word phrases) and `crisis_indicated`. `biometrics` sent with the text are echoed and need the explicit `PUR-BIOMETRIC` choice (since 2026-11-19). |
+| POST | `/analyze/biometric-fusion` | The same analysis with the required `biometrics` echoed; 400 without them, and they need the explicit `PUR-BIOMETRIC` choice (since 2026-11-19). |
 | POST | `/interventions/recommend` | Up to four exercises of a framework; a low state keeps only regulation exercises. |
 | GET | `/exercises` | The exercise library, optionally filtered by `framework`. |
 | GET | `/exercises/categories` | Exercise categories. |

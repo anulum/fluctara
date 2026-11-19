@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Recommenders and analyses that take readings need the biometric choice)
+
+- `POST /api/v2/coach/recommend` and `/api/v2/predictor/recommend` with `biometrics`, and `/api/v3/therapy/analyze/text`
+  and `/analyze/biometric-fusion` with `biometrics`, used or echoed readings without checking `PUR-BIOMETRIC`. They
+  keep nothing, but now answer 403 `privacy_choice_required` without the choice; a self-assessment, a goal or a text
+  alone needs none. The route inventory lists the four as gated.
+
 ### Fixed (2026-11-19 — Advanced AI requests with readings need the biometric choice)
 
 - `POST /api/v1/advancedai/recommend` with `biometrics` and, under `/api/v3/advanced-ai`, a recommendation with current
