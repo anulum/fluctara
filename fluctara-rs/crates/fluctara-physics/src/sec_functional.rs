@@ -54,6 +54,17 @@ pub struct SECFunctional {
     prev_v: Option<f64>,
 }
 
+/// Wrap a phase difference into (-π, π].
+fn wrap_to_pi(delta: f64) -> f64 {
+    let tau = std::f64::consts::TAU;
+    let wrapped = (delta + std::f64::consts::PI).rem_euclid(tau) - std::f64::consts::PI;
+    if wrapped == -std::f64::consts::PI {
+        std::f64::consts::PI
+    } else {
+        wrapped
+    }
+}
+
 impl SECFunctional {
     /// Use catalogue matrix/rates, supplied unchecked penalty weights and
     /// empty evaluation history. See [Self::with_params] for limits.
@@ -120,9 +131,11 @@ impl SECFunctional {
         (self.knm_total - (sum_cos_cos + sum_sin_sin)).max(0.0)
     }
 
-    /// Compute lambda_omega*sum(((theta-prev)/max(dt,1e-12)-omega)^2).
+    /// Compute lambda_omega*sum((wrap(theta-prev)/max(dt,1e-12)-omega)^2).
     /// Uses the common prefix up to sixteen entries; no previous vector gives
-    /// zero. Raw phase differences are not unwrapped across TAU boundaries.
+    /// zero. The phase difference is wrapped into (-π, π] first: the steppers
+    /// wrap phases into [0, TAU), so a raw difference across that boundary read
+    /// as a jump of nearly -TAU/dt. Valid while |omega·dt| < π.
     /// dt is simulation seconds and angular rates radians per second.
     pub fn frequency_penalty(&self, theta: &[f64], theta_prev: Option<&[f64]>, dt: f64) -> f64 {
         let prev = match theta_prev {
@@ -133,7 +146,7 @@ impl SECFunctional {
         let safe_dt = dt.max(1e-12);
         let mut v = 0.0;
         for i in 0..n {
-            let dtheta_dt = (theta[i] - prev[i]) / safe_dt;
+            let dtheta_dt = wrap_to_pi(theta[i] - prev[i]) / safe_dt;
             let dev = dtheta_dt - self.omega[i];
             v += dev * dev;
         }
@@ -417,6 +430,25 @@ mod tests {
         let v = sec.frequency_penalty(&theta, Some(&prev), 0.01);
         // Should be small-ish since we're close to natural frequency
         assert!(v.is_finite());
+    }
+
+    #[test]
+    fn test_frequency_penalty_unwraps_the_phase_boundary() {
+        // Every layer advances 0.01 rad; one pair straddles the wrap at TAU.
+        let sec = SECFunctional::default_params();
+        let tau = std::f64::consts::TAU;
+        let inside: Vec<f64> = (0..N_LAYERS).map(|_| 1.0).collect();
+        let prev_inside: Vec<f64> = (0..N_LAYERS).map(|_| 0.99).collect();
+        let crossing: Vec<f64> = (0..N_LAYERS).map(|_| 0.005).collect();
+        let prev_crossing: Vec<f64> = (0..N_LAYERS).map(|_| tau - 0.005).collect();
+        let a = sec.frequency_penalty(&inside, Some(&prev_inside), 0.01);
+        let b = sec.frequency_penalty(&crossing, Some(&prev_crossing), 0.01);
+        assert!((a - b).abs() <= 1e-9 * a.abs().max(1.0), "{a} vs {b}");
+        assert_eq!(wrap_to_pi(-std::f64::consts::PI), std::f64::consts::PI);
+        assert!(
+            (wrap_to_pi(3.0 * std::f64::consts::PI / 2.0) + std::f64::consts::PI / 2.0).abs()
+                < 1e-12
+        );
     }
 
     #[test]

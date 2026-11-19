@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Phase derivatives take the short way round the 0/2π wrap)
+
+- `SECFunctional::frequency_penalty` differentiated wrapped phases directly, so a layer stepping from just below 2π to
+  just above 0 read as a jump of nearly −2π/dt and spiked the functional for that step. The difference is now wrapped
+  into (−π, π] first (valid while |ω·dt| < π).
+- The SCPN bridge's beat mapping (`SCPNBridge.audio_mapping`) read the same raw step: across the wrap a 0.1 rad step
+  gave 40 Hz (the clamp) instead of 1 Hz. It now takes the step on the circle.
+
 ### Fixed (2026-11-19 — SSGF micro-cycle noise diffuses as √dt and the L16 gate reads a windowed PLV)
 
 - `MicroCycleEngine::step` added the noise term `noise_amp·√dt·N` to the phase derivative and then multiplied the

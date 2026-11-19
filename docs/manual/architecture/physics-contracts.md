@@ -54,7 +54,7 @@ SECFunctional owns a fixed sixteen-layer matrix/rate catalogue, unchecked penalt
 
 With sixteen phases, `coupling_potential` is `sum(K*(1-cos(theta_n-theta_m)))`, floored at zero. For shorter vectors, the trigonometric subtraction uses only the available prefix but the baseline stays the entire sum(K). Entries beyond sixteen are ignored by this term.
 
-`frequency_penalty` uses the common prefix of current/previous phases up to sixteen. Without previous phases it returns zero. It uses raw phase differences divided by max(dt,1e-12), without phase unwrapping, then penalises angular-rate deviations. Wrapped phases crossing TAU can therefore produce large penalties.
+`frequency_penalty` uses the common prefix of current/previous phases up to sixteen. Without previous phases it returns zero. It wraps each phase difference into (−π, π], divides it by max(dt,1e-12) and penalises angular-rate deviations, so a step across the 0/2π wrap counts as the short way round (valid while |ω·dt| < π); until 2026-11-19 the raw difference read as a jump of nearly −2π/dt and produced large penalties.
 
 `entropy_term` wraps every supplied phase into a histogram with max(length,8) bins. It returns `lambda_entropy*(ln(bins)-H)`, where `H=-sum(p*ln(p))` and 1e-12 is added to each normalised bin count. It uses all input entries, including beyond sixteen. This is an entropy deficit, not the older negative-log formula or thermodynamic entropy. The histogram epsilon can produce a tiny negative deficit; raw V has no unconditional zero floor.
 

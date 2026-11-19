@@ -143,7 +143,7 @@ The `SCPNBridge` (in `src/fluctara/scpn/`) translates SCPN state into audio synt
 
 | Audio parameter | SCPN source          | Formula                                                                     |
 |-----------------|----------------------|-----------------------------------------------------------------------------|
-| Beat frequency  | L2 phase velocity    | $\text{beat\_hz} = \text{clamp}(|\dot{\theta}_2| \times 10,\; 0.5,\; 40.0)$ |
+| Beat frequency  | L2 phase velocity    | $\text{beat\_hz} = \text{clamp}(|\Delta\theta_2| \times 10,\; 0.5,\; 40.0)$, with $\Delta\theta_2$ the last step taken on the circle (wrapped into $[-\pi, \pi]$) |
 | Brainwave band  | Derived from beat_hz | delta \< 4, theta 4–8, alpha 8–13, beta 13–30, gamma \> 30                  |
 | Spatial angle   | L7 phase             | $(\theta_7 \times 57.2958) \bmod 360°$                                      |
 | Theurgic mode   | Global $R$           | Activated when $R > 0.95$                                                   |

@@ -122,6 +122,15 @@ def test_compiled_bridge_audio_mapping_uses_real_phase_evolution() -> None:
     assert 0.0 <= mapping["spatial_angle_deg"] < 360.0
 
 
+def test_compiled_bridge_beat_follows_the_step_across_the_phase_wrap() -> None:
+    """A 0.1 rad step from just below 2π to just above 0 is 0.1 rad, not 6.18."""
+    bridge = SCPNBridge(noise_amplitude=0.0, initial_theta=[0.0] * 16)
+    bridge.step(1)
+    bridge._prev_theta = [math.tau - 0.05] * 16
+    bridge._theta = [0.05] * 16
+    assert bridge.audio_mapping()["beat_hz"] == pytest.approx(1.0)
+
+
 def test_compiled_bridge_reset_discards_cumulative_state() -> None:
     bridge = SCPNBridge(noise_amplitude=0.0, initial_theta=[0.0] * 16)
     bridge.step(4)

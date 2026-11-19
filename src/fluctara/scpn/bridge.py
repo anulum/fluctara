@@ -320,9 +320,12 @@ class SCPNBridge:
             and high-coherence mode derived from the current phase state.
         """
         r = self._r_global
-        # Layer 2 phase velocity -> beat frequency (0.5-40 Hz)
+        # Layer 2 phase velocity -> beat frequency (0.5-40 Hz). Phases are wrapped into
+        # [0, 2π), so the step is taken on the circle: a raw difference across the
+        # wrap read as ~2π and pinned the beat at 40 Hz for one step.
         if self._prev_theta is not None:
-            dphi = abs(self._theta[1] - self._prev_theta[1])
+            step = self._theta[1] - self._prev_theta[1]
+            dphi = abs(math.remainder(step, math.tau))
             beat_hz = max(0.5, min(40.0, dphi * 10.0))
         else:
             beat_hz = 10.0
