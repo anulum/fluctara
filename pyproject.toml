@@ -151,6 +151,7 @@ packages = ["src/fluctara"]
 "privacy/profile_field_taxonomy_v1.json" = "fluctara/profiles/profile_field_taxonomy_v1.json"
 "src/fluctara/personalization/substitution_atlas_v1.json" = "fluctara/personalization/substitution_atlas_v1.json"
 "src/fluctara/biometrics/data/synthetic_observation_v1.edf" = "fluctara/biometrics/data/synthetic_observation_v1.edf"
+"src/fluctara/scpn/data/neuro_autonomic_connectome_prior_v1.json" = "fluctara/scpn/data/neuro_autonomic_connectome_prior_v1.json"
 
 [tool.ruff]
 target-version = "py311"

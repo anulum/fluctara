@@ -1,0 +1,421 @@
+{
+  "schema": "fluctara.neuro-autonomic-connectome-prior.v1",
+  "illustrative": true,
+  "provenance_kind": "literature_anchored_illustrative_prior",
+  "description": "Sixteen-parcel illustrative human cortico-thalamo-autonomic structural prior derived from MNI152 parcel centroids, white-matter tortuosity scaling (1.35x Euclidean), exponential distance-rule weights, and vagal/baroreflex conduction delays. Computational model prior only; not individual tractography.",
+  "citations": [
+    "Hagmann et al. (2008) PLoS Biology 6(7):e159, doi:10.1371/journal.pbio.0060159 (CC-BY-4.0)",
+    "Deco et al. (2009) PNAS 106(25):10302-10307, doi:10.1073/pnas.0901831106",
+    "Ercsey-Ravasz et al. (2013) Neuron 80(1):184-197, doi:10.1016/j.neuron.2013.07.036",
+    "Lehrer & Gevirtz (2014) Frontiers in Psychology 5:756, doi:10.3389/fpsyg.2014.00756 (CC-BY)"
+  ],
+  "default_axon_velocity_m_s": 7.5,
+  "tortuosity_factor": 1.35,
+  "distance_decay_per_mm": 0.018,
+  "nodes": [
+    {
+      "index": 0,
+      "id": "auditory_a1_left",
+      "role": "auditory_primary",
+      "mni_mm": [
+        -42.0,
+        -22.0,
+        7.0
+      ],
+      "band_anchor": "alpha",
+      "prc_kind": "type_ii"
+    },
+    {
+      "index": 1,
+      "id": "auditory_a1_right",
+      "role": "auditory_primary",
+      "mni_mm": [
+        46.0,
+        -18.0,
+        8.0
+      ],
+      "band_anchor": "alpha",
+      "prc_kind": "type_ii"
+    },
+    {
+      "index": 2,
+      "id": "auditory_belt_assoc",
+      "role": "auditory_secondary",
+      "mni_mm": [
+        -54.0,
+        -28.0,
+        10.0
+      ],
+      "band_anchor": "gamma",
+      "prc_kind": "type_ii"
+    },
+    {
+      "index": 3,
+      "id": "visual_v1_calcarine",
+      "role": "visual_primary",
+      "mni_mm": [
+        0.0,
+        -82.0,
+        4.0
+      ],
+      "band_anchor": "gamma",
+      "prc_kind": "type_i"
+    },
+    {
+      "index": 4,
+      "id": "visual_extrastriate",
+      "role": "visual_secondary",
+      "mni_mm": [
+        28.0,
+        -72.0,
+        -10.0
+      ],
+      "band_anchor": "alpha",
+      "prc_kind": "type_i"
+    },
+    {
+      "index": 5,
+      "id": "thalamocortical_relay",
+      "role": "thalamic_hub",
+      "mni_mm": [
+        0.0,
+        -16.0,
+        8.0
+      ],
+      "band_anchor": "alpha",
+      "prc_kind": "type_i"
+    },
+    {
+      "index": 6,
+      "id": "hippocampal_theta",
+      "role": "limbic_memory",
+      "mni_mm": [
+        -26.0,
+        -20.0,
+        -14.0
+      ],
+      "band_anchor": "theta",
+      "prc_kind": "type_i"
+    },
+    {
+      "index": 7,
+      "id": "prefrontal_dlpf",
+      "role": "executive",
+      "mni_mm": [
+        38.0,
+        36.0,
+        28.0
+      ],
+      "band_anchor": "theta",
+      "prc_kind": "type_i"
+    },
+    {
+      "index": 8,
+      "id": "parietal_precuneus",
+      "role": "posterior_alpha",
+      "mni_mm": [
+        0.0,
+        -60.0,
+        40.0
+      ],
+      "band_anchor": "alpha",
+      "prc_kind": "type_i"
+    },
+    {
+      "index": 9,
+      "id": "sensorimotor_c3c4",
+      "role": "sensorimotor",
+      "mni_mm": [
+        -38.0,
+        -24.0,
+        56.0
+      ],
+      "band_anchor": "smr",
+      "prc_kind": "type_i"
+    },
+    {
+      "index": 10,
+      "id": "anterior_insula_salience",
+      "role": "interoceptive",
+      "mni_mm": [
+        36.0,
+        18.0,
+        0.0
+      ],
+      "band_anchor": "alpha",
+      "prc_kind": "type_i"
+    },
+    {
+      "index": 11,
+      "id": "posterior_cingulate_dmn",
+      "role": "default_mode",
+      "mni_mm": [
+        0.0,
+        -52.0,
+        26.0
+      ],
+      "band_anchor": "alpha",
+      "prc_kind": "type_i"
+    },
+    {
+      "index": 12,
+      "id": "locus_coeruleus_arousal",
+      "role": "brainstem_arousal",
+      "mni_mm": [
+        4.0,
+        -36.0,
+        -24.0
+      ],
+      "band_anchor": "theta",
+      "prc_kind": "type_i"
+    },
+    {
+      "index": 13,
+      "id": "vagal_nts_nucleus",
+      "role": "brainstem_autonomic",
+      "mni_mm": [
+        0.0,
+        -40.0,
+        -48.0
+      ],
+      "band_anchor": "respiratory",
+      "prc_kind": "type_ii"
+    },
+    {
+      "index": 14,
+      "id": "cardiac_sa_pacemaker",
+      "role": "autonomic_cardiac",
+      "mni_mm": null,
+      "band_anchor": "cardiac",
+      "prc_kind": "type_ii"
+    },
+    {
+      "index": 15,
+      "id": "respiratory_pacer",
+      "role": "autonomic_respiratory",
+      "mni_mm": null,
+      "band_anchor": "respiratory",
+      "prc_kind": "type_ii"
+    }
+  ],
+  "symmetric_cortical_tracts": [
+    {
+      "u": 0,
+      "v": 1,
+      "weight": 0.08729,
+      "tract_length_mm": 118.93
+    },
+    {
+      "u": 0,
+      "v": 2,
+      "weight": 0.63009,
+      "tract_length_mm": 18.559
+    },
+    {
+      "u": 1,
+      "v": 2,
+      "weight": 0.04542,
+      "tract_length_mm": 135.7
+    },
+    {
+      "u": 0,
+      "v": 5,
+      "weight": 0.29416,
+      "tract_length_mm": 57.292
+    },
+    {
+      "u": 1,
+      "v": 5,
+      "weight": 0.26949,
+      "tract_length_mm": 62.159
+    },
+    {
+      "u": 2,
+      "v": 6,
+      "weight": 0.18687,
+      "tract_length_mm": 50.943
+    },
+    {
+      "u": 2,
+      "v": 7,
+      "weight": 0.0279,
+      "tract_length_mm": 153.235
+    },
+    {
+      "u": 3,
+      "v": 4,
+      "weight": 0.40834,
+      "tract_length_mm": 44.366
+    },
+    {
+      "u": 3,
+      "v": 5,
+      "weight": 0.17096,
+      "tract_length_mm": 89.263
+    },
+    {
+      "u": 3,
+      "v": 8,
+      "weight": 0.22689,
+      "tract_length_mm": 56.957
+    },
+    {
+      "u": 4,
+      "v": 8,
+      "weight": 0.16572,
+      "tract_length_mm": 79.041
+    },
+    {
+      "u": 5,
+      "v": 6,
+      "weight": 0.28684,
+      "tract_length_mm": 46.295
+    },
+    {
+      "u": 5,
+      "v": 7,
+      "weight": 0.13887,
+      "tract_length_mm": 91.042
+    },
+    {
+      "u": 5,
+      "v": 8,
+      "weight": 0.19794,
+      "tract_length_mm": 73.448
+    },
+    {
+      "u": 5,
+      "v": 9,
+      "weight": 0.17789,
+      "tract_length_mm": 83.351
+    },
+    {
+      "u": 5,
+      "v": 11,
+      "weight": 0.25853,
+      "tract_length_mm": 54.336
+    },
+    {
+      "u": 6,
+      "v": 7,
+      "weight": 0.07134,
+      "tract_length_mm": 128.044
+    },
+    {
+      "u": 6,
+      "v": 11,
+      "weight": 0.18384,
+      "tract_length_mm": 77.552
+    },
+    {
+      "u": 7,
+      "v": 8,
+      "weight": 0.055,
+      "tract_length_mm": 140.322
+    },
+    {
+      "u": 7,
+      "v": 9,
+      "weight": 0.05224,
+      "tract_length_mm": 136.076
+    },
+    {
+      "u": 7,
+      "v": 10,
+      "weight": 0.34243,
+      "tract_length_mm": 45.018
+    },
+    {
+      "u": 8,
+      "v": 9,
+      "weight": 0.17454,
+      "tract_length_mm": 73.893
+    },
+    {
+      "u": 8,
+      "v": 11,
+      "weight": 0.61331,
+      "tract_length_mm": 21.768
+    },
+    {
+      "u": 10,
+      "v": 11,
+      "weight": 0.07704,
+      "tract_length_mm": 111.912
+    },
+    {
+      "u": 10,
+      "v": 12,
+      "weight": 0.12355,
+      "tract_length_mm": 90.722
+    },
+    {
+      "u": 10,
+      "v": 13,
+      "weight": 0.08687,
+      "tract_length_mm": 112.658
+    },
+    {
+      "u": 12,
+      "v": 5,
+      "weight": 0.25153,
+      "tract_length_mm": 51.229
+    },
+    {
+      "u": 12,
+      "v": 7,
+      "weight": 0.05454,
+      "tract_length_mm": 128.385
+    },
+    {
+      "u": 12,
+      "v": 13,
+      "weight": 0.39272,
+      "tract_length_mm": 33.288
+    }
+  ],
+  "autonomic_directed_links": [
+    {
+      "src": 13,
+      "dst": 14,
+      "weight": 0.48,
+      "delay_s": 0.08,
+      "pathway": "vagal_efferent_to_sa_node"
+    },
+    {
+      "src": 14,
+      "dst": 13,
+      "weight": 0.36,
+      "delay_s": 0.045,
+      "pathway": "baroreceptor_afferent_to_nts"
+    },
+    {
+      "src": 15,
+      "dst": 13,
+      "weight": 0.52,
+      "delay_s": 0.05,
+      "pathway": "medullary_respiratory_to_nts"
+    },
+    {
+      "src": 13,
+      "dst": 15,
+      "weight": 0.3,
+      "delay_s": 0.05,
+      "pathway": "nts_cardiorespiratory_feedback"
+    },
+    {
+      "src": 15,
+      "dst": 14,
+      "weight": 0.58,
+      "delay_s": 0.06,
+      "pathway": "respiratory_sinus_arrhythmia_gate"
+    },
+    {
+      "src": 14,
+      "dst": 10,
+      "weight": 0.24,
+      "delay_s": 0.065,
+      "pathway": "cardiac_interoceptive_afferent"
+    }
+  ]
+}

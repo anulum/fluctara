@@ -15,10 +15,18 @@ from typing import cast
 
 import pytest
 
+import fluctara.scpn.bridge as bridge_module
 from fluctara.scpn.bridge import (
+    CompiledKuramotoBridge,
     SCPNBridge,
     StochasticSCPNBridge,
     classify_brainwave_band,
+)
+from fluctara.scpn.kuramoto_compiler import (
+    CompiledKuramotoArtifact,
+    CompiledKuramotoRefusalError,
+    CustomStructuralPrior,
+    KuramotoProtocolCompiler,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -208,3 +216,68 @@ def test_compiled_stochastic_bridge_rejects_a_non_positive_step_count() -> None:
     bridge = StochasticSCPNBridge(num_oscillators=4, bit_len=32)
     with pytest.raises(ValueError, match="n_steps must be a positive integer"):
         bridge.step(0)
+
+
+def test_compiled_kuramoto_bridge_runtime_and_fallback_parity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify CompiledKuramotoBridge across native Rust, non-16-node SEC, and Python fallback."""
+    art = KuramotoProtocolCompiler.compile(dt_s=0.001, seed=2026, noise_sigma=0.2)
+    bridge = CompiledKuramotoBridge(art)
+    assert bridge.has_rust is True
+    assert bridge.backend_name == "rust-compiled-kuramoto-v1"
+    assert bridge.artifact == art
+    bridge.set_observations([(0, 0.5, math.tau * 10.0, 0.8, 0.005)])
+    rust_snap = bridge.step(20)
+    assert bridge.step_count == 20
+    assert 0.0 <= bridge.r_global <= 1.0
+    assert len(bridge.theta) == 16
+    assert 0.5 <= bridge.audio_mapping()["beat_hz"] <= 80.0
+    sec = bridge.evaluate_sec(0.01)
+    assert 0.0 <= sec.coherence_score <= 1.0
+    with pytest.raises(CompiledKuramotoRefusalError, match="obs_idx"):
+        bridge.set_observations([(99, 0.0, 1.0, 0.5, 0.0)])
+    with pytest.raises(ValueError, match="between 1 and 100000"):
+        bridge.step(100_001)
+    bridge.reset()
+    assert bridge.step_count == 0
+
+    # Non-16-node compiled program omits 16-layer SEC evaluator cleanly.
+    small_prior = CustomStructuralPrior(
+        node_names=("a0", "a1"),
+        band_anchors=("alpha", "alpha"),
+        prc_kinds=("type_i", "type_ii"),
+        weights=((0.0, 0.5), (0.5, 0.0)),
+        delays_s=((0.0, 0.0), (0.0, 0.0)),
+    )
+    small_bridge = CompiledKuramotoBridge(
+        KuramotoProtocolCompiler.compile(custom_prior=small_prior)
+    )
+    with pytest.raises(RuntimeError, match="16-node Rust engine"):
+        small_bridge.evaluate_sec(0.01)
+
+    # Pure-Python reference fallback parity when _HAS_RUST is False.
+    monkeypatch.setattr(bridge_module, "_HAS_RUST", False)
+    py_bridge = CompiledKuramotoBridge(art)
+    assert py_bridge.has_rust is False
+    assert py_bridge.backend_name == "python-reference-compiled-kuramoto-v1"
+    py_bridge.set_observations([(0, 0.5, math.tau * 10.0, 0.8, 0.005)])
+    py_snap = py_bridge.step(20)
+    assert py_snap["theta"] == pytest.approx(rust_snap["theta"], abs=1.0e-12)
+    py_bridge.reset()
+    assert py_bridge.step_count == 0
+
+    # Fail-closed guard when _HAS_RUST is True without RustCompiledKuramoto.
+    monkeypatch.setattr(bridge_module, "_HAS_RUST", True)
+    monkeypatch.setattr(bridge_module, "_RustCompiledKuramoto", None)
+    with pytest.raises(RuntimeError, match="RustCompiledKuramoto unavailable"):
+        CompiledKuramotoBridge(art)
+
+    bad_art = CompiledKuramotoArtifact(
+        payload=dict(art.payload, seed=1),
+        program_sha256=art.program_sha256,
+        calibrated=False,
+        illustrative=True,
+    )
+    with pytest.raises(CompiledKuramotoRefusalError, match="program_sha256"):
+        CompiledKuramotoBridge(bad_art)

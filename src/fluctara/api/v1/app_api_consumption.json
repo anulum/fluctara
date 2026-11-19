@@ -1589,6 +1589,13 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/scpn/compile",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/scpn/init",
       "sources": [
         "src/lib/api.ts"

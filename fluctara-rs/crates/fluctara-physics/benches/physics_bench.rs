@@ -6,15 +6,99 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Physics Bench
 
-//! Existing UPDE single-step Criterion workload over a fixed sixteen-phase input.
-//! Each iteration advances the same stepper RNG and discards the returned
-//! snapshot: it does not simulate consecutive trajectory steps. No performance
-//! or physiological claim is assigned to this workload.
+//! Single-step Criterion workloads for UPDE and compiled conduction-delayed
+//! Kuramoto-Sakaguchi-PRC networks (`N = 16` and `N = 64`, sparse and dense).
+//! No physiological or clinical claim is assigned to these execution timings.
 
 #![deny(missing_docs)]
 
+use core::f64::consts::TAU;
 use criterion::{Criterion, criterion_group, criterion_main};
-use fluctara_physics::{UPDEState, UPDEStepper};
+use fluctara_physics::{
+    COMPILED_KURAMOTO_MODEL_NAME, COMPILED_KURAMOTO_MODEL_VERSION, COMPILED_KURAMOTO_SCHEMA_V1,
+    CompiledDirectedEdge, CompiledKuramotoProgramV1, CompiledKuramotoV1, CompiledObjectiveKind,
+    PrcKind, StimulusChannelSpec, StimulusCouplingLink, UPDEState, UPDEStepper,
+};
+
+fn build_bench_program(n: usize, dense: bool) -> CompiledKuramotoProgramV1 {
+    let mut edges = Vec::new();
+    for dst in 0..n {
+        for src in 0..n {
+            if src == dst {
+                continue;
+            }
+            let diff = src.abs_diff(dst);
+            let keep = dense || diff <= 4 || (src + dst) % 9 == 0;
+            if keep {
+                edges.push(CompiledDirectedEdge {
+                    src,
+                    dst,
+                    coupling_rad_s: 0.25 + 0.01 * ((src + dst) % 5) as f64,
+                    delay_s: 0.004 + 0.0005 * (diff % 12) as f64,
+                    phase_offset_rad: 0.05,
+                    plastic: false,
+                });
+            }
+        }
+    }
+    CompiledKuramotoProgramV1 {
+        schema: COMPILED_KURAMOTO_SCHEMA_V1.to_string(),
+        model_name: COMPILED_KURAMOTO_MODEL_NAME.to_string(),
+        model_version: COMPILED_KURAMOTO_MODEL_VERSION.to_string(),
+        program_sha256: "0".repeat(64),
+        calibrated: false,
+        illustrative: true,
+        frequency_recipe: "klimesch-1999-genus-smr-hrv.v1".to_string(),
+        seed: 42,
+        dt_s: 0.001,
+        objective: CompiledObjectiveKind::PhaseSynchronisation,
+        node_names: (0..n).map(|idx| format!("n_{idx}")).collect(),
+        omega_rad_s: (0..n)
+            .map(|idx| TAU * (8.0 + 0.25 * (idx as f64)))
+            .collect(),
+        sigma: vec![0.25; n],
+        prc_kinds: (0..n)
+            .map(|idx| {
+                if idx % 2 == 0 {
+                    PrcKind::TypeI
+                } else {
+                    PrcKind::TypeIi
+                }
+            })
+            .collect(),
+        initial_phases_rad: (0..n).map(|idx| 0.19 * (idx as f64)).collect(),
+        edges,
+        stimulus_channels: vec![StimulusChannelSpec {
+            channel_id: "alpha_carrier".to_string(),
+            initial_phase_rad: 0.0,
+            omega_rad_s: TAU * 10.0,
+            drive: 0.75,
+        }],
+        stimulus_links: vec![
+            StimulusCouplingLink {
+                osc_idx: 0,
+                stim_idx: 0,
+                gain_rad_s: 1.5,
+                phase_offset_rad: 0.0,
+            },
+            StimulusCouplingLink {
+                osc_idx: 1,
+                stim_idx: 0,
+                gain_rad_s: 1.5,
+                phase_offset_rad: 0.0,
+            },
+        ],
+        observation_channel_count: 2,
+        observation_links: vec![],
+        target_indices: (0..(n / 2).max(1)).collect(),
+        cluster_indices: vec![0, 1],
+        metastability_window: 64,
+        plasticity_enabled: false,
+        plasticity_eta: 0.0,
+        plasticity_decay: 0.0,
+        plasticity_beta_rad: 0.0,
+    }
+}
 
 fn bench_physics_step(c: &mut Criterion) {
     let mut stepper = UPDEStepper::default_params();
@@ -22,6 +106,28 @@ fn bench_physics_step(c: &mut Criterion) {
 
     c.bench_function("upde_step_16_layers", |b| {
         b.iter(|| stepper.step(&state).unwrap())
+    });
+
+    let mut ck_16_sparse =
+        CompiledKuramotoV1::from_program(build_bench_program(16, false)).unwrap();
+    c.bench_function("compiled_kuramoto_n16_sparse", |b| {
+        b.iter(|| ck_16_sparse.step_once())
+    });
+
+    let mut ck_16_dense = CompiledKuramotoV1::from_program(build_bench_program(16, true)).unwrap();
+    c.bench_function("compiled_kuramoto_n16_dense", |b| {
+        b.iter(|| ck_16_dense.step_once())
+    });
+
+    let mut ck_64_sparse =
+        CompiledKuramotoV1::from_program(build_bench_program(64, false)).unwrap();
+    c.bench_function("compiled_kuramoto_n64_sparse", |b| {
+        b.iter(|| ck_64_sparse.step_once())
+    });
+
+    let mut ck_64_dense = CompiledKuramotoV1::from_program(build_bench_program(64, true)).unwrap();
+    c.bench_function("compiled_kuramoto_n64_dense", |b| {
+        b.iter(|| ck_64_dense.step_once())
     });
 }
 

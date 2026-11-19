@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-19 — Data-compiled conduction-delayed Kuramoto-Sakaguchi-PRC engine)
+
+- Added `CompiledKuramotoV1` (`fluctara-physics`), PyO3 `RustCompiledKuramoto` (`fluctara-python`), WebAssembly
+  `WasmCompiledKuramoto` (`fluctara-wasm`), and `KuramotoProtocolCompiler` (`fluctara.scpn.kuramoto_compiler`),
+  integrating $N \in [2, 64]$ coupled phase oscillators with per-node circular $(\sin\theta, \cos\theta)$ conduction-delay
+  history rings, compressed-sparse-row $(A_e, B_e)$ Sakaguchi weights, Type-I/Type-II Phase Response Curves,
+  runtime-attachable sensor observation projections $H_{ik}$ with latency forward-projection, bounded STDP plasticity,
+  and pure-Rust `libm` + `Pcg64Mcg` IEEE-754 determinism across native, Python, and WebAssembly targets.
+- Added the SHA-256-verified 16-parcel cortico-thalamo-autonomic prior (`neuro_autonomic_connectome_prior_v1.json`,
+  flagged `illustrative: true`), versioned frequency-anchor recipe (`klimesch-1999-genus-smr-hrv.v1` with explicit
+  `calibrated: false` on defaults), symmetric `wPLI`/`iCOH` versus directed `PSI` shrinkage rules, `POST /api/v1/scpn/compile`,
+  and `/ws/scpn` `compile`/`observe` actions while preserving existing UPDE and `HealingKuramoto` contracts unchanged.
+
 ### Fixed (2026-11-19 — SQLite WAL sidecar cleanup on restore and stat-memoised Studio renderer provenance)
 
 - `create_sqlite_backups`, `restore_sqlite_backups` and `sqlite_integrity_check` (`fluctara.ops.sqlite_backup`) now

@@ -517,6 +517,125 @@ impl PySSGFEngine {
     }
 }
 
+// ─── RustCompiledKuramoto ────────────────────────────────────────
+
+fn compiled_snapshot_to_pydict(
+    py: Python<'_>,
+    snap: &CompiledKuramotoSnapshot,
+) -> PyResult<Py<PyAny>> {
+    let dict = PyDict::new(py);
+    dict.set_item("model_name", &snap.model_name)?;
+    dict.set_item("model_version", &snap.model_version)?;
+    dict.set_item("program_sha256", &snap.program_sha256)?;
+    dict.set_item("calibrated", snap.calibrated)?;
+    dict.set_item("illustrative", snap.illustrative)?;
+    dict.set_item("theta", snap.theta.clone())?;
+    dict.set_item("stimulus_phases", snap.stimulus_phases.clone())?;
+    dict.set_item("t_s", snap.t_s)?;
+    dict.set_item("step_count", snap.step_count)?;
+    dict.set_item("r_global", snap.r_global)?;
+    dict.set_item("psi_global", snap.psi_global)?;
+    dict.set_item("r_target", snap.r_target)?;
+    dict.set_item("r_cluster", snap.r_cluster)?;
+    dict.set_item("metastability", snap.metastability)?;
+    dict.set_item("mean_coupling_k", snap.mean_coupling_k)?;
+    dict.set_item("active_observations", snap.active_observations)?;
+    dict.set_item(
+        "recommended_carrier_omegas",
+        snap.recommended_carrier_omegas.clone(),
+    )?;
+    Ok(dict.into())
+}
+
+/// Precompiled conduction-delayed Kuramoto-Sakaguchi-PRC solver bound to Python.
+#[pyclass(name = "RustCompiledKuramoto")]
+struct PyCompiledKuramoto {
+    inner: CompiledKuramotoV1,
+}
+
+#[pymethods]
+impl PyCompiledKuramoto {
+    /// Construct and validate a solver from a canonical `CompiledKuramotoProgramV1` JSON string.
+    #[new]
+    fn new(program_json: &str) -> PyResult<Self> {
+        let inner = CompiledKuramotoV1::from_json(program_json).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
+    }
+
+    /// Advance the solver by `n_steps` and return a snapshot dictionary.
+    #[pyo3(signature = (n_steps = 1))]
+    fn step(&mut self, py: Python<'_>, n_steps: usize) -> PyResult<Py<PyAny>> {
+        let snap = self.inner.step(n_steps).map_err(PyValueError::new_err)?;
+        compiled_snapshot_to_pydict(py, &snap)
+    }
+
+    /// Return the current snapshot dictionary without advancing simulation time.
+    fn snapshot(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let snap = self.inner.snapshot();
+        compiled_snapshot_to_pydict(py, &snap)
+    }
+
+    /// Return a copy of the current oscillator phases in radians.
+    fn phases(&self) -> Vec<f64> {
+        self.inner.phases().to_vec()
+    }
+
+    /// Return raw IEEE-754 `u64` bit patterns of the current oscillator phases.
+    fn phase_bits(&self) -> Vec<u64> {
+        self.inner.phases().iter().map(|v| v.to_bits()).collect()
+    }
+
+    /// Replace all oscillator phases atomically and re-seed the conduction-delay ring.
+    fn set_phases(&mut self, phases: Vec<f64>) -> PyResult<()> {
+        self.inner
+            .set_phases(&phases)
+            .map_err(PyValueError::new_err)
+    }
+
+    /// Update normalised stimulus drive envelopes `u_m` in `[0, 1]`.
+    fn set_stimulus_drives(&mut self, drives: Vec<f64>) -> PyResult<()> {
+        self.inner
+            .set_stimulus_drives(&drives)
+            .map_err(PyValueError::new_err)
+    }
+
+    /// Attach or update runtime sensor observations `(obs_idx, phase_rad, omega_rad_s, quality, latency_s)`.
+    fn set_observations(&mut self, observations: Vec<(usize, f64, f64, f64, f64)>) -> PyResult<()> {
+        let parsed: Vec<RuntimeSensorObservation> = observations
+            .into_iter()
+            .map(
+                |(obs_idx, phase_rad, omega_rad_s, quality, latency_s)| RuntimeSensorObservation {
+                    obs_idx,
+                    phase_rad,
+                    omega_rad_s,
+                    quality,
+                    latency_s,
+                },
+            )
+            .collect();
+        self.inner
+            .set_observations(&parsed)
+            .map_err(PyValueError::new_err)
+    }
+
+    /// Detach all runtime sensor observations (`quality = 0.0`).
+    fn clear_observations(&mut self) {
+        self.inner.clear_observations();
+    }
+
+    /// Evaluate single-point zero-delay deterministic drift at `theta` for verification.
+    fn zero_delay_drift_at(&mut self, theta: Vec<f64>) -> PyResult<Vec<f64>> {
+        self.inner
+            .zero_delay_drift_at(&theta)
+            .map_err(PyValueError::new_err)
+    }
+
+    /// Reset solver state, delay history, metastability buffer, and RNG to `t = 0`.
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyUPDEStepper>()?;
     m.add_class::<PySECFunctional>()?;
@@ -525,5 +644,6 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyTCBOController>()?;
     m.add_class::<PyPGBOEngine>()?;
     m.add_class::<PySSGFEngine>()?;
+    m.add_class::<PyCompiledKuramoto>()?;
     Ok(())
 }

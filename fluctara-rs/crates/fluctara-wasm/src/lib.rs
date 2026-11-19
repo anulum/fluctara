@@ -27,6 +27,7 @@
 #![deny(missing_docs)]
 
 use fluctara_audio::{BinauralGenerator, IsochronicGenerator};
+use fluctara_physics::{CompiledKuramotoV1, RuntimeSensorObservation};
 use wasm_bindgen::prelude::*;
 
 /// Deterministic audio generators bound to one sample rate, exposed to JavaScript.
@@ -104,5 +105,94 @@ impl WasmAudioSynthesizer {
             num_samples,
         );
         js_sys::Float32Array::from(mono.as_slice())
+    }
+}
+
+/// Browser-facing WebAssembly wrapper for [`CompiledKuramotoV1`].
+///
+/// Executes the identical pure-Rust `libm` + `Pcg64Mcg` conduction-delayed
+/// Kuramoto-Sakaguchi-PRC kernel as native `fluctara-physics` and PyO3
+/// `RustCompiledKuramoto`, preserving IEEE-754 phase bit equality across targets.
+/// Simulation outputs are mathematical model readouts, not physiological measurements.
+#[wasm_bindgen]
+pub struct WasmCompiledKuramoto {
+    inner: CompiledKuramotoV1,
+}
+
+#[wasm_bindgen]
+impl WasmCompiledKuramoto {
+    /// Validate and compile a `fluctara.compiled-kuramoto-program.v1` JSON string.
+    #[wasm_bindgen(constructor)]
+    pub fn new(program_json: &str) -> Result<WasmCompiledKuramoto, JsValue> {
+        console_error_panic_hook::set_once();
+        let inner = CompiledKuramotoV1::from_json(program_json).map_err(JsValue::from_str)?;
+        Ok(Self { inner })
+    }
+
+    /// Advance the network by `n_steps` and return a serialised `CompiledKuramotoSnapshot` object.
+    pub fn step(&mut self, n_steps: usize) -> Result<JsValue, JsValue> {
+        let snap = self.inner.step(n_steps).map_err(JsValue::from_str)?;
+        serde_wasm_bindgen::to_value(&snap)
+            .map_err(|_| JsValue::from_str("snapshot serialisation failed"))
+    }
+
+    /// Return the current `CompiledKuramotoSnapshot` object without advancing time.
+    pub fn snapshot(&self) -> Result<JsValue, JsValue> {
+        let snap = self.inner.snapshot();
+        serde_wasm_bindgen::to_value(&snap)
+            .map_err(|_| JsValue::from_str("snapshot serialisation failed"))
+    }
+
+    /// Return a copy of the current oscillator phases in radians as a `Float64Array`.
+    pub fn phases(&self) -> js_sys::Float64Array {
+        js_sys::Float64Array::from(self.inner.phases())
+    }
+
+    /// Return raw IEEE-754 `u64` bit patterns of the oscillator phases as a `BigUint64Array`.
+    pub fn phase_bits(&self) -> js_sys::BigUint64Array {
+        let bits: Vec<u64> = self.inner.phases().iter().map(|v| v.to_bits()).collect();
+        js_sys::BigUint64Array::from(bits.as_slice())
+    }
+
+    /// Replace all oscillator phases atomically and re-seed the conduction-delay history ring.
+    pub fn set_phases(&mut self, phases: &[f64]) -> Result<(), JsValue> {
+        self.inner.set_phases(phases).map_err(JsValue::from_str)
+    }
+
+    /// Update normalised actuation drive envelopes `u_m` in `[0, 1]`.
+    pub fn set_stimulus_drives(&mut self, drives: &[f64]) -> Result<(), JsValue> {
+        self.inner
+            .set_stimulus_drives(drives)
+            .map_err(JsValue::from_str)
+    }
+
+    /// Attach or update one hot-plugged runtime sensor observation channel.
+    pub fn set_observation(
+        &mut self,
+        obs_idx: usize,
+        phase_rad: f64,
+        omega_rad_s: f64,
+        quality: f64,
+        latency_s: f64,
+    ) -> Result<(), JsValue> {
+        self.inner
+            .set_observations(&[RuntimeSensorObservation {
+                obs_idx,
+                phase_rad,
+                omega_rad_s,
+                quality,
+                latency_s,
+            }])
+            .map_err(JsValue::from_str)
+    }
+
+    /// Clear all runtime sensor observations (`quality = 0.0`).
+    pub fn clear_observations(&mut self) {
+        self.inner.clear_observations();
+    }
+
+    /// Reset solver state, delay history, metastability ring, and RNG to `t = 0`.
+    pub fn reset(&mut self) {
+        self.inner.reset();
     }
 }

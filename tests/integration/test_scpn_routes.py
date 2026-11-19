@@ -5,6 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Scpn Routes
+"""Integration tests for `/api/v1/scpn/*` UPDE, stochastic, and compiled Kuramoto routes."""
 
 from __future__ import annotations
 
@@ -33,6 +34,7 @@ def _fresh_client() -> TestClient:
 
 
 def test_scpn_init() -> None:
+    """Initialise the default 16-layer UPDE bridge over HTTP."""
     client = _fresh_client()
     resp = client.post("/api/v1/scpn/init")
     assert resp.status_code == 200
@@ -40,6 +42,7 @@ def test_scpn_init() -> None:
 
 
 def test_scpn_step() -> None:
+    """Advance the initialised UPDE solver by five steps and return its audio mapping."""
     client = _fresh_client()
     client.post("/api/v1/scpn/init")
     resp = client.post("/api/v1/scpn/step", params={"n_steps": 5})
@@ -50,6 +53,7 @@ def test_scpn_step() -> None:
 
 
 def test_scpn_state() -> None:
+    """Return the 16-element phase vector and updated step count after one step."""
     client = _fresh_client()
     client.post("/api/v1/scpn/init")
     client.post("/api/v1/scpn/step", params={"n_steps": 1})
@@ -61,6 +65,7 @@ def test_scpn_state() -> None:
 
 
 def test_scpn_audio() -> None:
+    """Return entrainment audio mapping fields from the active UPDE bridge."""
     client = _fresh_client()
     client.post("/api/v1/scpn/init")
     resp = client.get("/api/v1/scpn/audio")
@@ -69,6 +74,7 @@ def test_scpn_audio() -> None:
 
 
 def test_scpn_sec() -> None:
+    """Evaluate the SEC Lyapunov functional after one solver step."""
     client = _fresh_client()
     client.post("/api/v1/scpn/init")
     client.post("/api/v1/scpn/step", params={"n_steps": 1})
@@ -80,6 +86,7 @@ def test_scpn_sec() -> None:
 
 
 def test_scpn_reset() -> None:
+    """Reset the initialised UPDE bridge back to t = 0."""
     client = _fresh_client()
     client.post("/api/v1/scpn/init")
     resp = client.post("/api/v1/scpn/reset")
@@ -88,6 +95,7 @@ def test_scpn_reset() -> None:
 
 
 def test_scpn_layer_catalogue_exposes_public_band_classification() -> None:
+    """Classify all sixteen canonical UPDE layers into standard EEG frequency bands."""
     response = _fresh_client().get("/api/v1/scpn/layers/frequency-band")
 
     assert response.status_code == 200
@@ -173,3 +181,93 @@ def test_knowledge_search_and_sync() -> None:
     assert sync.status_code == 200
     assert sync.json()["status"] == "synced"
     assert isinstance(sync.json()["parameters_loaded"], int)
+
+
+def test_scpn_compile_step_state_audio_sec_layers_and_refusals(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Exercise /api/v1/scpn/compile and downstream endpoints with provenance and 422 refusals."""
+    client = _fresh_client()
+    emp_weights = [[0.0 if i == j else 0.25 for j in range(16)] for i in range(16)]
+    compiled = client.post(
+        "/api/v1/scpn/compile",
+        json={
+            "objective": "phase_synchronisation",
+            "dt_s": 0.001,
+            "seed": 108,
+            "iaf_hz": 10.4,
+            "respiratory_resonance_hz": 0.10,
+            "calibrated_from_measurement": True,
+            "empirical_estimator": "wpli",
+            "empirical_weights": emp_weights,
+            "empirical_effective_samples": 120.0,
+        },
+    )
+    assert compiled.status_code == 200
+    body = compiled.json()
+    assert body["status"] == "compiled"
+    assert body["model_name"] == "fluctara.compiled-kuramoto-sakaguchi-prc"
+    assert body["model_version"] == "1.0.0"
+    assert len(body["program_sha256"]) == 64
+    assert body["calibrated"] is True
+    assert body["illustrative"] is True
+    assert len(body["node_names"]) == 16
+
+    layers = client.get("/api/v1/scpn/layers/frequency-band", params={"mode": "compiled"})
+    assert layers.status_code == 200
+    assert layers.json()["layers"][0]["name"] == "auditory_a1_left"
+
+    step = client.post("/api/v1/scpn/step", params={"n_steps": 25})
+    assert step.status_code == 200
+    step_json = step.json()
+    assert step_json["snapshot"]["step_count"] == 25
+    assert step_json["snapshot"]["program_sha256"] == body["program_sha256"]
+    assert "metastability" in step_json["snapshot"]
+    assert "beat_hz" in step_json["audio_mapping"]
+
+    state = client.get("/api/v1/scpn/state")
+    assert state.status_code == 200
+    assert state.json()["step_count"] == 25
+
+    audio = client.get("/api/v1/scpn/audio")
+    assert audio.status_code == 200
+    assert "entrainment_intensity" in audio.json()
+
+    sec = client.get("/api/v1/scpn/sec")
+    assert sec.status_code in (200, 501)
+    if sec.status_code == 200:
+        assert 0.0 <= sec.json()["coherence_score"] <= 1.0
+    assert client.get("/api/v1/scpn/sec", params={"dt": 0.0}).status_code == 422
+
+    # Exercise 501 fallback when SEC evaluator is absent on compiled bridge.
+    assert scpn_module._bridge is not None
+    monkeypatch.setattr(scpn_module._bridge, "_sec", None, raising=False)
+    assert client.get("/api/v1/scpn/sec").status_code == 501
+
+    reset = client.post("/api/v1/scpn/reset")
+    assert reset.status_code == 200
+    assert client.get("/api/v1/scpn/state").json()["step_count"] == 0
+
+    # Caller-safe 422 and 503 refusals.
+    bad_pair = client.post("/api/v1/scpn/compile", json={"empirical_estimator": "wpli"})
+    assert bad_pair.status_code == 422
+    assert "supplied together" in bad_pair.json()["detail"]
+
+    bad_dt = client.post("/api/v1/scpn/compile", json={"dt_s": 9.0})
+    assert bad_dt.status_code == 422
+    assert "dt_s must be within" in bad_dt.json()["detail"]
+
+    bad_step = client.post("/api/v1/scpn/step", params={"n_steps": 0})
+    assert bad_step.status_code == 422
+
+    def _unavailable(*_args: object, **_kwargs: object) -> object:
+        raise RuntimeError("internal detail hidden from caller")
+
+    monkeypatch.setattr(scpn_module, "CompiledKuramotoBridge", _unavailable)
+    unavailable = client.post("/api/v1/scpn/compile", json={})
+    assert unavailable.status_code == 503
+    assert "internal detail" not in unavailable.json()["detail"]
+    monkeypatch.undo()
+
+    # Restore classic UPDE bridge so subsequent tests see standard state.
+    assert client.post("/api/v1/scpn/init").status_code == 200

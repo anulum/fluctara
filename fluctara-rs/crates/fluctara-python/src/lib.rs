@@ -54,8 +54,8 @@ use fluctara_entrainment::{BrainwaveBand, Protocol, ProtocolRunner, RunnerState,
 use fluctara_evs::{EVSConfig, EVSScorer};
 use fluctara_llm::ArcaneSapienceEngine;
 use fluctara_physics::{
-    L16Controller, SECFunctional, UPDEState, UPDEStepper, l16_closure::L16CostInputs,
-    params::N_LAYERS,
+    CompiledKuramotoSnapshot, CompiledKuramotoV1, L16Controller, RuntimeSensorObservation,
+    SECFunctional, UPDEState, UPDEStepper, l16_closure::L16CostInputs, params::N_LAYERS,
 };
 use fluctara_sc::StochasticSCPN;
 use fluctara_ssgf::{SSGFConfig, SSGFEngine};

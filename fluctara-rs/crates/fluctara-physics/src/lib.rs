@@ -21,12 +21,20 @@
 #![deny(missing_docs)]
 
 pub mod cgp;
+/// Heterogeneous conduction-delayed Kuramoto-Sakaguchi-PRC stochastic oscillator kernel.
+pub mod compiled_kuramoto;
 pub mod healing_kuramoto;
 pub mod l16_closure;
 pub mod params;
 pub mod sec_functional;
 pub mod upde;
 
+pub use compiled_kuramoto::{
+    COMPILED_KURAMOTO_MODEL_NAME, COMPILED_KURAMOTO_MODEL_VERSION, COMPILED_KURAMOTO_SCHEMA_V1,
+    CompiledDirectedEdge, CompiledKuramotoProgramV1, CompiledKuramotoSnapshot, CompiledKuramotoV1,
+    CompiledObjectiveKind, ObservationProjectionLink, PrcKind, RuntimeSensorObservation,
+    StimulusChannelSpec, StimulusCouplingLink,
+};
 pub use healing_kuramoto::{HealingKuramoto, HealingStepResult};
 pub use l16_closure::{L16Controller, L16ControllerState, PIState};
 pub use params::{LAYER_NAMES, N_LAYERS, OMEGA_N, build_knm_matrix};

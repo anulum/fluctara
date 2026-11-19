@@ -266,3 +266,166 @@ def test_scpn_websocket_rejects_an_unknown_action(client: TestClient) -> None:
         response = ws.receive_json()
 
     assert response == {"type": "error", "msg": "unknown action: unsupported"}
+
+
+def test_scpn_websocket_compiles_observes_streams_and_refuses_invalid_inputs(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Exercise compiled Kuramoto-Sakaguchi-PRC compilation and sensor observations over WS."""
+    import fluctara.scpn.bridge as bridge_mod
+    import fluctara.ws.scpn as ws_scpn_mod
+    from fluctara.scpn.bridge import CompiledKuramotoBridge
+    from fluctara.scpn.kuramoto_compiler import CompiledKuramotoRefusalError
+
+    overflow_msg: dict[str, object] = {"v": 10**400}
+    with pytest.raises(CompiledKuramotoRefusalError):
+        ws_scpn_mod._optional_float(overflow_msg, "v")
+
+    with client.websocket_connect(_url()) as ws:
+        ws.send_json([1, 2, 3])
+        assert ws.receive_json() == {"type": "error", "msg": "message must be a JSON object"}
+
+        # Observations before compiling are refused cleanly.
+        ws.send_json({"action": "observe", "observations": []})
+        assert ws.receive_json() == {
+            "type": "error",
+            "msg": "compiled solver required for observations",
+        }
+
+        # Invalid compile fields keep socket usable.
+        for bad_compile in (
+            {"action": "compile", "objective": "bad"},
+            {"action": "compile", "calibrated_from_measurement": "yes"},
+            {"action": "compile", "iaf_hz": "ten"},
+            {"action": "compile", "seed": True},
+            {"action": "compile", "dt_s": 5.0},
+        ):
+            ws.send_json(bad_compile)
+            assert ws.receive_json()["type"] == "error"
+
+        ws.send_json(
+            {
+                "action": "compile",
+                "objective": "phase_synchronisation",
+                "dt_s": 0.001,
+                "seed": 77,
+                "iaf_hz": 10.2,
+                "respiratory_resonance_hz": 0.10,
+                "calibrated_from_measurement": True,
+            }
+        )
+        compiled = ws.receive_json()
+        assert compiled["type"] == "compiled"
+        assert compiled["calibrated"] is True
+        assert len(compiled["program_sha256"]) == 64
+
+        # Hot-plug a live sensor observation on slot 0 (posterior EEG alpha).
+        ws.send_json(
+            {
+                "action": "observe",
+                "observations": [
+                    {
+                        "obs_idx": 0,
+                        "phase_rad": 0.5,
+                        "omega_rad_s": 62.831853,
+                        "quality": 0.9,
+                        "latency_s": 0.010,
+                    }
+                ],
+            }
+        )
+        assert ws.receive_json() == {
+            "type": "observations_updated",
+            "active_observations": 1,
+        }
+
+        # Step and run chunks emit compiled_snapshot messages.
+        ws.send_json({"action": "step", "n_steps": 10})
+        snap = ws.receive_json()
+        aud = ws.receive_json()
+        assert snap["type"] == "compiled_snapshot"
+        assert snap["data"]["step_count"] == 10
+        assert snap["data"]["active_observations"] == 1
+        assert aud["type"] == "audio_mapping"
+
+        ws.send_json({"action": "run", "n_steps": 100_001, "emit_every": 10})
+        assert ws.receive_json() == {
+            "type": "error",
+            "msg": "n_steps must be between 1 and 100000",
+        }
+
+        ws.send_json({"action": "run", "n_steps": 20, "emit_every": 10})
+        c1 = ws.receive_json()
+        c2 = ws.receive_json()
+        done = ws.receive_json()
+        assert [c1["data"]["step_count"], c2["data"]["step_count"]] == [20, 30]
+        assert done["type"] == "run_complete"
+
+        # Detach sensor cleanly by setting quality = 0.0.
+        ws.send_json(
+            {
+                "action": "observe",
+                "observations": [
+                    {
+                        "obs_idx": 0,
+                        "phase_rad": 0.5,
+                        "omega_rad_s": 62.831853,
+                        "quality": 0.0,
+                        "latency_s": 0.010,
+                    }
+                ],
+            }
+        )
+        assert ws.receive_json() == {
+            "type": "observations_updated",
+            "active_observations": 0,
+        }
+
+        # Invalid observation entries are refused without closing the socket.
+        for bad_obs in (
+            {"action": "observe", "observations": "not_a_list"},
+            {"action": "observe", "observations": [123]},
+            {"action": "observe", "observations": [{"obs_idx": -1}]},
+            {"action": "observe", "observations": [{"obs_idx": 0}]},
+            {
+                "action": "observe",
+                "observations": [
+                    {
+                        "obs_idx": 99,
+                        "phase_rad": 0.0,
+                        "omega_rad_s": 1.0,
+                        "quality": 0.5,
+                        "latency_s": 0.0,
+                    }
+                ],
+            },
+        ):
+            ws.send_json(bad_obs)
+            assert ws.receive_json()["type"] == "error"
+
+        ws.send_json({"action": "reset"})
+        assert ws.receive_json() == {"type": "reset"}
+
+    # Verify RuntimeError on compile or sec surfaces fixed caller-safe error strings.
+    monkeypatch.setattr(CompiledKuramotoBridge, "evaluate_sec", _raise_runtime)
+    monkeypatch.setattr(bridge_mod, "_HAS_RUST", False)
+    with client.websocket_connect(_url()) as ws:
+        ws.send_json({"action": "compile"})
+        assert ws.receive_json()["type"] == "compiled"
+        ws.send_json({"action": "sec", "dt": 0.01})
+        assert ws.receive_json() == {
+            "type": "error",
+            "msg": "SEC not available for current configuration",
+        }
+
+    monkeypatch.setattr(ws_scpn_mod, "CompiledKuramotoBridge", _raise_runtime)
+    with client.websocket_connect(_url()) as ws:
+        ws.send_json({"action": "compile"})
+        assert ws.receive_json() == {
+            "type": "error",
+            "msg": "Compiled SCPN engine is currently unavailable",
+        }
+
+
+def _raise_runtime(*_args: object, **_kwargs: object) -> object:
+    raise RuntimeError("hidden internal fault")

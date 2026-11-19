@@ -13,19 +13,29 @@ single stateful bridge that drives real-time phase dynamics.
 
 from __future__ import annotations
 
+import importlib
+import importlib.util
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Final, TypedDict
+from typing import Any, Final, TypedDict
 
-try:
-    from fluctara_engine import (
-        RustSECFunctional,
-        RustStochasticSCPN,
-        RustUPDEStepper,
-    )
+from fluctara.scpn.kuramoto_compiler import (
+    CompiledKuramotoArtifact,
+    CompiledKuramotoRefusalError,
+    verify_program_sha256,
+)
+from fluctara.scpn.kuramoto_reference import ReferenceCompiledKuramotoV1
 
+if importlib.util.find_spec("fluctara_engine") is not None:
+    _engine_mod = importlib.import_module("fluctara_engine")
+    RustSECFunctional = _engine_mod.RustSECFunctional
+    RustStochasticSCPN = _engine_mod.RustStochasticSCPN
+    RustUPDEStepper = _engine_mod.RustUPDEStepper
+    _RustCompiledKuramoto: Any = getattr(_engine_mod, "RustCompiledKuramoto", None)
     _HAS_RUST = True
-except ImportError:
+else:
+    _RustCompiledKuramoto = None
     _HAS_RUST = False
 
 
@@ -408,3 +418,160 @@ class StochasticSCPNBridge:
             r_global=self.r_global,
             step_count=self._step_count,
         )
+
+
+class CompiledKuramotoBridge:
+    """Stateful bridge for data-compiled Kuramoto-Sakaguchi-PRC programs.
+
+    Uses ``fluctara_engine.RustCompiledKuramoto`` when the compiled extension is
+    installed (failing closed if an outdated binary lacks the class) and
+    :class:`ReferenceCompiledKuramotoV1` when ``fluctara_engine`` is absent.
+
+    Parameters
+    ----------
+    artifact
+        Validated :class:`CompiledKuramotoArtifact` emitted by
+        :class:`KuramotoProtocolCompiler`.
+    """
+
+    def __init__(self, artifact: CompiledKuramotoArtifact) -> None:
+        if not verify_program_sha256(artifact.payload):
+            raise CompiledKuramotoRefusalError("program_sha256 verification failed")
+        self._artifact = artifact
+        self._prev_theta: list[float] | None = None
+        if _HAS_RUST:
+            if _RustCompiledKuramoto is None:
+                raise RuntimeError(
+                    "fluctara_engine.RustCompiledKuramoto unavailable; rebuild with: "
+                    "maturin develop --release --locked "
+                    "-m fluctara-rs/crates/fluctara-python/Cargo.toml"
+                )
+            self._rust_solver: Any = _RustCompiledKuramoto(artifact.to_json())
+            self._py_solver: ReferenceCompiledKuramotoV1 | None = None
+            self._sec: Any = (
+                RustSECFunctional()
+                if len(artifact.payload["node_names"]) == _SCPN_LAYER_COUNT
+                else None
+            )
+            self._has_rust = True
+        else:
+            self._rust_solver = None
+            self._py_solver = ReferenceCompiledKuramotoV1(artifact.payload)
+            self._sec = None
+            self._has_rust = False
+
+    @property
+    def has_rust(self) -> bool:
+        """Return whether execution runs on the compiled Rust kernel."""
+        return self._has_rust
+
+    @property
+    def backend_name(self) -> str:
+        """Return the descriptive identifier of the active solver backend."""
+        return (
+            "rust-compiled-kuramoto-v1"
+            if self._has_rust
+            else "python-reference-compiled-kuramoto-v1"
+        )
+
+    @property
+    def artifact(self) -> CompiledKuramotoArtifact:
+        """Return the immutable compiled program artefact."""
+        return self._artifact
+
+    @property
+    def theta(self) -> list[float]:
+        """Return a copy of the current oscillator phases, in radians."""
+        snap = self.snapshot()
+        return list(snap["theta"])
+
+    @property
+    def r_global(self) -> float:
+        """Return the current global Kuramoto order parameter."""
+        return float(self.snapshot()["r_global"])
+
+    @property
+    def step_count(self) -> int:
+        """Return the cumulative number of completed integration steps."""
+        return int(self.snapshot()["step_count"])
+
+    def _enrich_snapshot(self, raw: dict[str, Any]) -> dict[str, Any]:
+        enriched = dict(raw)
+        enriched["t"] = float(raw["t_s"])
+        return enriched
+
+    def snapshot(self) -> dict[str, Any]:
+        """Return the current observable snapshot with model and program provenance."""
+        if self._rust_solver is not None:
+            raw: dict[str, Any] = self._rust_solver.snapshot()
+        else:
+            assert self._py_solver is not None
+            raw = self._py_solver.snapshot()
+        return self._enrich_snapshot(raw)
+
+    def step(self, n_steps: int = 1) -> dict[str, Any]:
+        """Advance the compiled Kuramoto-Sakaguchi-PRC solver by ``n_steps``."""
+        _require_positive_integer(n_steps, "n_steps")
+        if n_steps > 100_000:
+            raise ValueError("n_steps must be between 1 and 100000")
+        self._prev_theta = self.theta
+        if self._rust_solver is not None:
+            raw: dict[str, Any] = self._rust_solver.step(n_steps)
+        else:
+            assert self._py_solver is not None
+            raw = self._py_solver.step(n_steps)
+        return self._enrich_snapshot(raw)
+
+    def set_observations(
+        self, observations: Sequence[tuple[int, float, float, float, float]]
+    ) -> None:
+        """Attach or detach live sensor observations on declared projection channels."""
+        if self._rust_solver is not None:
+            try:
+                self._rust_solver.set_observations(list(observations))
+            except ValueError as exc:
+                raise CompiledKuramotoRefusalError(str(exc)) from exc
+        else:
+            assert self._py_solver is not None
+            self._py_solver.set_observations(observations)
+
+    def audio_mapping(self) -> AudioMapping:
+        """Derive entrainment audio parameters from the current compiled oscillator state."""
+        snap = self.snapshot()
+        omegas: list[float] = list(snap["recommended_carrier_omegas"])
+        beat_hz = max(0.5, min(80.0, abs(omegas[0]) / math.tau)) if omegas else 10.0
+        phases: list[float] = list(snap["theta"])
+        spatial_idx = min(6, len(phases) - 1)
+        spatial_deg = math.degrees(phases[spatial_idx]) % 360.0
+        r_glob = float(snap["r_global"])
+        r_targ = float(snap["r_target"])
+        return {
+            "entrainment_intensity": r_targ,
+            "beat_hz": beat_hz,
+            "brainwave_band": classify_brainwave_band(beat_hz),
+            "spatial_angle_deg": spatial_deg,
+            "theurgic_mode": r_glob > 0.95,
+        }
+
+    def evaluate_sec(self, dt: float = 0.01) -> SECSnapshot:
+        """Evaluate the 16-layer SEC Lyapunov functional when available."""
+        sec_dt = _require_positive_finite(dt, "dt")
+        if self._sec is None:
+            raise RuntimeError("SEC functional requires the 16-node Rust engine")
+        result: dict[str, Any] = self._sec.evaluate(self.theta, self._prev_theta, sec_dt)
+        return SECSnapshot(
+            v=float(result["v"]),
+            v_normalised=float(result["v_normalised"]),
+            r_global=float(result["r_global"]),
+            dv_dt=float(result["dv_dt"]),
+            coherence_score=float(result["coherence_score"]),
+        )
+
+    def reset(self) -> None:
+        """Reset solver state, delay rings, metastability history, and RNG to `t = 0`."""
+        self._prev_theta = None
+        if self._rust_solver is not None:
+            self._rust_solver.reset()
+        else:
+            assert self._py_solver is not None
+            self._py_solver.reset()

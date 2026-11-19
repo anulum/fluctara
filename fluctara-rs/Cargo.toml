@@ -48,6 +48,7 @@ fluctara-analytics = { path = "crates/fluctara-analytics" }
 fluctara-onnx = { path = "crates/fluctara-onnx" }
 
 ndarray = "0.17"
+libm = "0.2.16"
 num-complex = "0.4"
 rand = "0.10.1"
 rand_distr = "0.6"

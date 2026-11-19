@@ -148,14 +148,39 @@ The `SCPNBridge` (in `src/fluctara/scpn/`) translates SCPN state into audio synt
 | Spatial angle   | L7 phase             | $(\theta_7 \times 57.2958) \bmod 360°$                                      |
 | Theurgic mode   | Global $R$           | Activated when $R > 0.95$                                                   |
 
+## Compiled Conduction-Delayed Kuramoto-Sakaguchi-PRC (`CompiledKuramotoV1`)
+
+Alongside the unforced 16-layer UPDE, Fluctara provides a data-compiled oscillator solver (`fluctara-rs/crates/fluctara-physics/src/compiled_kuramoto.rs`, `src/fluctara/scpn/kuramoto_compiler.py`) exposed via `POST /api/v1/scpn/compile`, `/ws/scpn` (`"action": "compile"`), PyO3 `RustCompiledKuramoto`, and WebAssembly `WasmCompiledKuramoto`:
+
+$$\mathrm{d}\theta_i = \Biggl[\omega_i + \sum_{e \in \mathcal{E}_i} K_e \sin\bigl(\theta_{j(e)}(t - \tau_e) - \theta_i(t) - \alpha_e^0\bigr) + \sum_{m=1}^{M} u_m(t)\,g_{im}\,\mathcal{Z}_i(\theta_i)\,\sin\bigl(\psi_m(t) - \theta_i(t) - \phi_{im}\bigr) + \sum_{k=1}^{K_{\text{obs}}} H_{ik}\,q_k(t)\,\sin\bigl(\hat{\theta}_k(t) + \omega_k \hat{\tau}_{\text{lat},k} - \theta_i(t)\bigr)\Biggr]\mathrm{d}t + \sigma_i\,\mathrm{d}W_i$$
+
+- **Exact circular delay ring & CSR sweep:** Each oscillator maintains a bounded circular history of $(\sin\theta_j, \cos\theta_j)$ samples, so delayed interactions read $\theta_j(t - \tau_e)$ even when external actuation locks node $j$ away from $\omega_j$. With precomputed $(A_e, B_e) = K_e(\cos\alpha_e^0, \sin\alpha_e^0)$, one stochastic Heun step evaluates drift twice ($2N$ `libm::sincos` evaluations plus $\mathcal{O}(|\mathcal{E}|)$ arithmetic).
+- **Cross-target bit determinism:** Pure-Rust `libm` operations combined with a seeded 128-bit `Pcg64Mcg` generator and Marsaglia polar normal sampler produce identical IEEE-754 `f64` phase vectors across native `x86_64`, PyO3, and `wasm32-unknown-unknown`.
+- **Provenance and scope boundary:** Default compilations load the SHA-256-verified 16-parcel cortico-thalamo-autonomic prior (`src/fluctara/scpn/data/neuro_autonomic_connectome_prior_v1.json`, flagged `illustrative: true`) and versioned frequency recipe (`klimesch-1999-genus-smr-hrv.v1`, flagged `calibrated: false` unless measured calibration anchors are supplied). Undirected connectivity estimators (`wpli`, `icoh`) enforce symmetric empirical shrinkage, whereas Phase Slope Index (`psi`) permits directed coupling. Objectives (`phase_synchronisation`, `cluster_desynchronisation` with bounded STDP) describe mathematical oscillator dynamics only and do not constitute physiological measurements or clinical treatments.
+
+### Non-Isolated Polyglot Smoke & Parity Timings (`physics_bench` & WebAssembly)
+
+Measured on a shared dual-socket Intel Xeon E5-2640 @ 2.50 GHz server (`rustc 1.98.1`, `wasm-pack` release profile, Node.js `v26.13.0` V8, **non-isolated host** — recorded as functional scaling and cross-target parity evidence rather than isolated core-pinned latency claims):
+
+| Graph topology ($N$ oscillators, $|\mathcal{E}|$ delayed edges) | Native `x86_64` (`Criterion`) | WebAssembly (`wasm32-unknown-unknown` V8) |
+|-----------------------------------------------------------------|-------------------------------|-------------------------------------------|
+| $N = 16$, sparse prior ($142$ edges)                            | `10.77 µs / step`             | `14.84 µs / step`                         |
+| $N = 16$, dense ($240$ edges)                                   | `17.10 µs / step`             | `21.20 µs / step`                         |
+| $N = 64$, sparse ($640$ edges)                                  | `62.81 µs / step`             | `43.97 µs / step`                         |
+| $N = 64$, dense ($4,032$ edges)                                 | `219.37 µs / step`            | `255.48 µs / step`                        |
+
 ## Source Files
 
-| Component            | Location                                                    |
-|----------------------|-------------------------------------------------------------|
-| UPDE integrator      | `fluctara-rs/crates/fluctara-physics/src/upde.rs`           |
-| Layer parameters     | `src/fluctara/scpn/parameters.py`                           |
-| Coupling matrix      | `src/fluctara/scpn/parameters.py`                           |
-| SEC functional       | `fluctara-rs/crates/fluctara-physics/src/sec_functional.rs` |
-| L16 closure          | `fluctara-rs/crates/fluctara-physics/src/l16_closure.rs`    |
-| SCPN bridge (Python) | `src/fluctara/scpn/`                                        |
-| SCPN knowledge layer | `src/fluctara/scpn/knowledge.py`                            |
+| Component                   | Location                                                                     |
+|-----------------------------|------------------------------------------------------------------------------|
+| UPDE integrator             | `fluctara-rs/crates/fluctara-physics/src/upde.rs`                            |
+| Compiled Kuramoto-PRC       | `fluctara-rs/crates/fluctara-physics/src/compiled_kuramoto.rs`               |
+| Kuramoto protocol compiler  | `src/fluctara/scpn/kuramoto_compiler.py`                                     |
+| Kuramoto reference solver   | `src/fluctara/scpn/kuramoto_reference.py`                                    |
+| Connectome structural prior | `src/fluctara/scpn/data/neuro_autonomic_connectome_prior_v1.json`            |
+| Layer parameters            | `src/fluctara/scpn/parameters.py`                                            |
+| Coupling matrix             | `src/fluctara/scpn/parameters.py`                                            |
+| SEC functional              | `fluctara-rs/crates/fluctara-physics/src/sec_functional.rs`                  |
+| L16 closure                 | `fluctara-rs/crates/fluctara-physics/src/l16_closure.rs`                     |
+| SCPN bridge (Python)        | `src/fluctara/scpn/`                                                         |
+| SCPN knowledge layer        | `src/fluctara/scpn/knowledge.py`                                             |

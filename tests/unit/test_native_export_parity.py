@@ -30,6 +30,7 @@ EXPECTED_EXPORTS = (
     "RustChaosEngine",
     "RustCoherenceAnalyzer",
     "RustCoherenceScorer",
+    "RustCompiledKuramoto",
     "RustEEGProcessor",
     "RustEVSScorer",
     "RustFederatedAggregator",
@@ -198,6 +199,48 @@ def test_compiled_healing_kuramoto_surface_and_phase_hydration_validation() -> N
     target_phases = [0.1 * idx for idx in range(16)]
     engine.set_phases(target_phases)
     assert engine.phases() == pytest.approx(target_phases)
+
+
+RUST_COMPILED_KURAMOTO_METHODS = (
+    "clear_observations",
+    "phase_bits",
+    "phases",
+    "reset",
+    "set_observations",
+    "set_phases",
+    "set_stimulus_drives",
+    "snapshot",
+    "step",
+    "zero_delay_drift_at",
+)
+
+
+def test_compiled_kuramoto_surface_and_bit_determinism() -> None:
+    """Pin RustCompiledKuramoto's public methods, caller-safe refusals, and bit determinism."""
+    from fluctara.scpn.kuramoto_compiler import KuramotoProtocolCompiler
+
+    cls = fluctara_engine.RustCompiledKuramoto
+    observed_methods = tuple(sorted(name for name in dir(cls) if not name.startswith("_")))
+    assert observed_methods == RUST_COMPILED_KURAMOTO_METHODS
+
+    with pytest.raises(ValueError, match="not valid schema v1 JSON"):
+        cls("{invalid")
+
+    artifact = KuramotoProtocolCompiler.compile(seed=20261119)
+    first = cls(artifact.to_json())
+    second = cls(artifact.to_json())
+    snap_a = first.step(120)
+    snap_b = second.step(120)
+    assert first.phase_bits() == second.phase_bits()
+    assert snap_a["program_sha256"] == artifact.program_sha256
+    assert snap_a["r_global"] == snap_b["r_global"]
+
+    with pytest.raises(ValueError, match="n_steps must be between 1 and 100000"):
+        first.step(0)
+    with pytest.raises(ValueError, match="phases length must match oscillator count"):
+        first.set_phases([0.1, 0.2])
+    first.reset()
+    assert first.step(120)["theta"] == snap_b["theta"]
 
 
 def test_compiled_frequency_refuses_reciprocal_overflow() -> None:

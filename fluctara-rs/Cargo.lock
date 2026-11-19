@@ -430,8 +430,10 @@ version = "0.1.0"
 dependencies = [
  "criterion",
  "fluctara-types",
+ "libm",
  "log",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -514,6 +516,7 @@ version = "0.1.0"
 dependencies = [
  "console_error_panic_hook",
  "fluctara-audio",
+ "fluctara-physics",
  "fluctara-types",
  "js-sys",
  "serde",

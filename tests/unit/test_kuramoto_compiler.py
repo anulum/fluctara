@@ -1,0 +1,430 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Unit tests for KuramotoProtocolCompiler and CompiledKuramotoBridge
+"""Verify compilation provenance, mathematical bounds, symmetry rules, and parity."""
+
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+
+import fluctara.scpn.bridge as bridge_module
+from fluctara.scpn.bridge import CompiledKuramotoBridge
+from fluctara.scpn.kuramoto_compiler import (
+    COMPILED_KURAMOTO_MODEL_NAME,
+    COMPILED_KURAMOTO_MODEL_VERSION,
+    COMPILED_KURAMOTO_SCHEMA_V1,
+    CONNECTOME_PRIOR_V1_SHA256,
+    FREQUENCY_RECIPE_V1,
+    CalibrationInput,
+    CompiledKuramotoArtifact,
+    CompiledKuramotoRefusalError,
+    CustomStructuralPrior,
+    EmpiricalConnectivitySummary,
+    KuramotoProtocolCompiler,
+    compute_program_sha256,
+    load_connectome_prior_v1,
+    verify_program_sha256,
+)
+from fluctara.scpn.kuramoto_reference import ReferenceCompiledKuramotoV1
+
+
+def test_connectome_prior_v1_integrity_and_illustrative_provenance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify the committed 16-parcel connectome prior checksum, citations, and refusal branches."""
+    doc = load_connectome_prior_v1()
+    assert doc["illustrative"] is True
+    assert doc["provenance_kind"] == "literature_anchored_illustrative_prior"
+    assert len(doc["nodes"]) == 16
+    assert len(doc["citations"]) >= 4
+
+    import fluctara.scpn.kuramoto_compiler as compiler_mod
+
+    monkeypatch.setattr(compiler_mod, "CONNECTOME_PRIOR_V1_SHA256", "0" * 64)
+    with pytest.raises(CompiledKuramotoRefusalError, match="checksum verification failed"):
+        load_connectome_prior_v1()
+    monkeypatch.undo()
+
+    # Corrupting or omitting a custom prior path refuses cleanly.
+    with pytest.raises(CompiledKuramotoRefusalError, match="unavailable"):
+        load_connectome_prior_v1(tmp_path / "absent.json")
+
+    bad_json = tmp_path / "bad.json"
+    bad_json.write_text("{broken", encoding="utf-8")
+    with pytest.raises(CompiledKuramotoRefusalError, match="malformed"):
+        load_connectome_prior_v1(bad_json)
+
+    wrong_schema = tmp_path / "wrong_schema.json"
+    wrong_schema.write_text(json.dumps({"schema": "other.v0"}), encoding="utf-8")
+    with pytest.raises(CompiledKuramotoRefusalError, match="schema version"):
+        load_connectome_prior_v1(wrong_schema)
+
+    assert len(CONNECTOME_PRIOR_V1_SHA256) == 64
+
+
+def test_calibration_flags_and_klimesch_frequency_anchors() -> None:
+    """Default parameters emit calibrated=False; measured anchors emit calibrated=True."""
+    default_art = KuramotoProtocolCompiler.compile(seed=11)
+    assert default_art.calibrated is False
+    assert default_art.illustrative is True
+    assert default_art.payload["frequency_recipe"] == FREQUENCY_RECIPE_V1
+    assert default_art.payload["model_name"] == COMPILED_KURAMOTO_MODEL_NAME
+    assert default_art.payload["model_version"] == COMPILED_KURAMOTO_MODEL_VERSION
+    assert default_art.payload["schema"] == COMPILED_KURAMOTO_SCHEMA_V1
+    assert verify_program_sha256(default_art.payload) is True
+
+    # Flagging calibrated_from_measurement=True without measured IAF & respiratory rate stays False.
+    partial_cal = CalibrationInput(iaf_hz=10.4, calibrated_from_measurement=True)
+    assert KuramotoProtocolCompiler.compile(calibration=partial_cal).calibrated is False
+
+    measured_cal = CalibrationInput(
+        iaf_hz=10.6,
+        smr_hz=13.8,
+        gamma_hz=40.0,
+        respiratory_resonance_hz=0.095,
+        resting_heart_rate_hz=1.05,
+        left_ear_sl_gain=1.15,
+        right_ear_sl_gain=0.92,
+        cluster_focus_hz=42.0,
+        calibrated_from_measurement=True,
+    )
+    cal_art = KuramotoProtocolCompiler.compile(calibration=measured_cal, seed=11)
+    assert cal_art.calibrated is True
+    assert cal_art.program_sha256 != default_art.program_sha256
+    links = cal_art.payload["stimulus_links"]
+    assert links[0]["gain_rad_s"] > links[1]["gain_rad_s"]
+
+    # Tampering with payload invalidates program_sha256.
+    tampered = dict(cal_art.payload)
+    tampered["seed"] = 999
+    assert verify_program_sha256(tampered) is False
+    assert verify_program_sha256({"program_sha256": "short"}) is False
+    assert compute_program_sha256(cal_art.payload) == cal_art.program_sha256
+
+
+def test_undirected_wpli_enforces_symmetry_while_psi_allows_directed_coupling() -> None:
+    """Undirected wPLI/iCOH require symmetric matrices; PSI permits asymmetric directed flow."""
+    custom = CustomStructuralPrior(
+        node_names=("a1_left", "a1_right", "v1"),
+        band_anchors=("alpha", "alpha", "gamma"),
+        prc_kinds=("type_ii", "type_ii", "type_i"),
+        weights=(
+            (0.0, 0.4, 0.2),
+            (0.4, 0.0, 0.2),
+            (0.2, 0.2, 0.0),
+        ),
+        delays_s=(
+            (0.0, 0.008, 0.012),
+            (0.008, 0.0, 0.012),
+            (0.012, 0.012, 0.0),
+        ),
+        illustrative=False,
+    )
+    asym_weights = (
+        (0.0, 0.8, 0.1),
+        (0.2, 0.0, 0.1),
+        (0.1, 0.1, 0.0),
+    )
+    for undirected in ("wpli", "icoh"):
+        with pytest.raises(CompiledKuramotoRefusalError, match="symmetric connectivity matrix"):
+            KuramotoProtocolCompiler.compile(
+                custom_prior=custom,
+                empirical_summary=EmpiricalConnectivitySummary(
+                    estimator=cast(Any, undirected),
+                    weights=asym_weights,
+                    effective_samples=120.0,
+                ),
+            )
+
+    sym_weights = (
+        (0.0, 0.75, 0.30),
+        (0.75, 0.0, 0.30),
+        (0.30, 0.30, 0.0),
+    )
+    sym_art = KuramotoProtocolCompiler.compile(
+        custom_prior=custom,
+        empirical_summary=EmpiricalConnectivitySummary(
+            estimator="wpli",
+            weights=sym_weights,
+            effective_samples=120.0,
+        ),
+    )
+    assert sym_art.illustrative is False
+    edge_map = {(e["src"], e["dst"]): e["coupling_rad_s"] for e in sym_art.payload["edges"]}
+    assert edge_map[(0, 1)] == pytest.approx(edge_map[(1, 0)])
+
+    psi_weights = (
+        (0.0, 0.85, -0.40),
+        (-0.85, 0.0, 0.50),
+        (0.40, -0.50, 0.0),
+    )
+    psi_art = KuramotoProtocolCompiler.compile(
+        custom_prior=custom,
+        empirical_summary=EmpiricalConnectivitySummary(
+            estimator="psi",
+            weights=psi_weights,
+            effective_samples=180.0,
+        ),
+    )
+    psi_map = {(e["src"], e["dst"]): e["coupling_rad_s"] for e in psi_art.payload["edges"]}
+    assert psi_map[(1, 0)] > psi_map[(0, 1)]
+
+
+def test_cluster_desynchronisation_and_non_clinical_claims_firewall() -> None:
+    """Staggered cluster_desynchronisation reduces R_cluster without clinical claims."""
+    custom = CustomStructuralPrior(
+        node_names=("c0", "c1", "c2", "c3"),
+        band_anchors=("cluster", "cluster", "cluster", "cluster"),
+        prc_kinds=("type_ii", "type_ii", "type_ii", "type_ii"),
+        weights=(
+            (0.0, 3.0, 3.0, 3.0),
+            (3.0, 0.0, 3.0, 3.0),
+            (3.0, 3.0, 0.0, 3.0),
+            (3.0, 3.0, 3.0, 0.0),
+        ),
+        delays_s=((0.0,) * 4,) * 4,
+    )
+    art = KuramotoProtocolCompiler.compile(
+        objective="cluster_desynchronisation",
+        dt_s=0.002,
+        structural_gain=1.0,
+        stimulus_drive=1.0,
+        stimulus_gain_rad_s=28.0,
+        noise_sigma=0.10,
+        plasticity_eta=2.5,
+        plasticity_decay=0.4,
+        custom_prior=custom,
+        target_indices=[0, 1, 2, 3],
+        cluster_indices=[0, 1, 2, 3],
+        calibration=CalibrationInput(cluster_focus_hz=12.0),
+    )
+    serialised = art.to_json().lower()
+    for banned in ("tinnitus", "cure", "relief", "treatment"):
+        assert banned not in serialised
+
+    default_cluster = KuramotoProtocolCompiler.compile(objective="cluster_desynchronisation")
+    assert default_cluster.payload["plasticity_enabled"] is True
+
+    ref = ReferenceCompiledKuramotoV1(art.payload)
+    before = ref.snapshot()
+    assert before["r_cluster"] > 0.99
+    assert before["mean_coupling_k"] == pytest.approx(3.0)
+    after = ref.step(800)
+    assert after["r_cluster"] < 0.25
+    assert after["mean_coupling_k"] < 0.50
+
+
+def test_compiler_and_reference_refusals_cover_boundary_conditions() -> None:
+    """Malformed, boolean, non-finite, or out-of-range inputs raise CompiledKuramotoRefusalError."""
+    with pytest.raises(CompiledKuramotoRefusalError, match="objective"):
+        KuramotoProtocolCompiler.compile(objective=cast(Any, "unknown"))
+    with pytest.raises(CompiledKuramotoRefusalError, match="dt_s must be within"):
+        KuramotoProtocolCompiler.compile(dt_s=0.5)
+    with pytest.raises(CompiledKuramotoRefusalError, match="dt_s must be a finite number"):
+        KuramotoProtocolCompiler.compile(dt_s=cast(Any, True))
+    with pytest.raises(CompiledKuramotoRefusalError, match="finite number"):
+        KuramotoProtocolCompiler.compile(dt_s=10**400)
+    with pytest.raises(CompiledKuramotoRefusalError, match="finite number"):
+        KuramotoProtocolCompiler.compile(noise_sigma=float("nan"))
+    with pytest.raises(CompiledKuramotoRefusalError, match="seed must be a non-negative integer"):
+        KuramotoProtocolCompiler.compile(seed=-1)
+    with pytest.raises(CompiledKuramotoRefusalError, match="metastability_window"):
+        KuramotoProtocolCompiler.compile(metastability_window=1)
+    with pytest.raises(CompiledKuramotoRefusalError, match="delay ring capacity"):
+        KuramotoProtocolCompiler.compile(dt_s=1.0e-5, axon_velocity_m_s=1.0)
+    with pytest.raises(CompiledKuramotoRefusalError, match="target_indices"):
+        KuramotoProtocolCompiler.compile(target_indices=[])
+    with pytest.raises(CompiledKuramotoRefusalError, match="cluster_indices"):
+        KuramotoProtocolCompiler.compile(cluster_indices=list(range(20)))
+    with pytest.raises(CompiledKuramotoRefusalError, match="cluster_indices length exceeds"):
+        KuramotoProtocolCompiler.compile(cluster_indices=[0] * 20)
+
+    # Custom prior refusals.
+    with pytest.raises(CompiledKuramotoRefusalError, match="between 2 and 64"):
+        KuramotoProtocolCompiler.compile(
+            custom_prior=CustomStructuralPrior(
+                ["only_one"], ["alpha"], ["type_i"], [[0.0]], [[0.0]]
+            )
+        )
+    with pytest.raises(CompiledKuramotoRefusalError, match="non-empty labels"):
+        KuramotoProtocolCompiler.compile(
+            custom_prior=CustomStructuralPrior(
+                ["", "b"],
+                ["alpha", "alpha"],
+                ["type_i", "type_i"],
+                [[0.0, 0.0], [0.0, 0.0]],
+                [[0.0, 0.0], [0.0, 0.0]],
+            )
+        )
+    with pytest.raises(CompiledKuramotoRefusalError, match="match node_names length"):
+        KuramotoProtocolCompiler.compile(
+            custom_prior=CustomStructuralPrior(
+                ["a", "b"],
+                ["alpha"],
+                ["type_i", "type_i"],
+                [[0.0, 0.0], [0.0, 0.0]],
+                [[0.0, 0.0], [0.0, 0.0]],
+            )
+        )
+    with pytest.raises(CompiledKuramotoRefusalError, match="unsupported band_anchor"):
+        KuramotoProtocolCompiler.compile(
+            custom_prior=CustomStructuralPrior(
+                ["a", "b"],
+                ["invalid", "alpha"],
+                ["type_i", "type_i"],
+                [[0.0, 0.0], [0.0, 0.0]],
+                [[0.0, 0.0], [0.0, 0.0]],
+            )
+        )
+    with pytest.raises(CompiledKuramotoRefusalError, match="prc_kinds"):
+        KuramotoProtocolCompiler.compile(
+            custom_prior=CustomStructuralPrior(
+                ["a", "b"],
+                ["alpha", "alpha"],
+                cast(Any, ["bad", "type_i"]),
+                [[0.0, 0.0], [0.0, 0.0]],
+                [[0.0, 0.0], [0.0, 0.0]],
+            )
+        )
+    with pytest.raises(CompiledKuramotoRefusalError, match="shape n x n"):
+        KuramotoProtocolCompiler.compile(
+            custom_prior=CustomStructuralPrior(
+                ["a", "b"],
+                ["alpha", "alpha"],
+                ["type_i", "type_i"],
+                [[0.0]],
+                [[0.0, 0.0], [0.0, 0.0]],
+            )
+        )
+    with pytest.raises(CompiledKuramotoRefusalError, match="shape n x n"):
+        KuramotoProtocolCompiler.compile(
+            custom_prior=CustomStructuralPrior(
+                ["a", "b"],
+                ["alpha", "alpha"],
+                ["type_i", "type_i"],
+                [[0.0], [0.0, 0.0]],
+                [[0.0, 0.0], [0.0, 0.0]],
+            )
+        )
+    with pytest.raises(CompiledKuramotoRefusalError, match="diagonal weights must be zero"):
+        KuramotoProtocolCompiler.compile(
+            custom_prior=CustomStructuralPrior(
+                ["a", "b"],
+                ["alpha", "alpha"],
+                ["type_i", "type_i"],
+                [[1.0, 0.0], [0.0, 0.0]],
+                [[0.0, 0.0], [0.0, 0.0]],
+            )
+        )
+
+    # Empirical summary refusals.
+    with pytest.raises(CompiledKuramotoRefusalError, match="estimator"):
+        KuramotoProtocolCompiler.compile(
+            empirical_summary=EmpiricalConnectivitySummary(
+                cast(Any, "bad"), [[0.0] * 16] * 16, 10.0
+            )
+        )
+    with pytest.raises(CompiledKuramotoRefusalError, match="shape n x n"):
+        KuramotoProtocolCompiler.compile(
+            empirical_summary=EmpiricalConnectivitySummary("wpli", [[0.0]], 10.0)
+        )
+    diag_emp = [[1.0 if i == j else 0.0 for j in range(16)] for i in range(16)]
+    with pytest.raises(CompiledKuramotoRefusalError, match="empirical diagonal"):
+        KuramotoProtocolCompiler.compile(
+            empirical_summary=EmpiricalConnectivitySummary("wpli", diag_emp, 10.0)
+        )
+
+    # Reference solver refusals & wrap_tau negative angle handling.
+    with pytest.raises(CompiledKuramotoRefusalError, match="schema"):
+        ReferenceCompiledKuramotoV1({"schema": "bad"})
+    art = KuramotoProtocolCompiler.compile(phase_frustration_rad=-0.4)
+    tampered = dict(art.payload, seed=777)
+    with pytest.raises(CompiledKuramotoRefusalError, match="program_sha256"):
+        ReferenceCompiledKuramotoV1(tampered)
+
+    ref = ReferenceCompiledKuramotoV1(art.payload)
+    with pytest.raises(CompiledKuramotoRefusalError, match="n_steps"):
+        ref.step(0)
+    ref.set_observations([(0, -1.25, math.tau * 10.0, 0.85, 0.015)])
+    snap = ref.step(5)
+    assert snap["active_observations"] == 1
+    assert snap["metastability"] >= 0.0
+    ref.reset()
+    assert ref.snapshot()["step_count"] == 0
+
+
+def test_compiled_kuramoto_bridge_rust_and_python_reference_parity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify native Rust <-> pure-Python reference trajectory agreement and fallback guards."""
+    art = KuramotoProtocolCompiler.compile(
+        dt_s=0.001,
+        seed=424242,
+        noise_sigma=0.25,
+        axon_velocity_m_s=7.5,
+    )
+    py_ref = ReferenceCompiledKuramotoV1(art.payload)
+    py_ref.set_observations([(0, 0.6, math.tau * 10.0, 0.9, 0.010)])
+    py_snap = py_ref.step(100)
+
+    if bridge_module._HAS_RUST and bridge_module._RustCompiledKuramoto is not None:
+        bridge = CompiledKuramotoBridge(art)
+        assert bridge.has_rust is True
+        assert bridge.backend_name == "rust-compiled-kuramoto-v1"
+        assert bridge.artifact == art
+        bridge.set_observations([(0, 0.6, math.tau * 10.0, 0.9, 0.010)])
+        rust_snap = bridge.step(100)
+        for th_r, th_p in zip(rust_snap["theta"], py_snap["theta"], strict=True):
+            assert abs(th_r - th_p) < 1.0e-12
+        assert abs(rust_snap["r_global"] - py_snap["r_global"]) < 1.0e-12
+        assert abs(rust_snap["metastability"] - py_snap["metastability"]) < 1.0e-12
+        sec = bridge.evaluate_sec(0.01)
+        assert 0.0 <= sec.coherence_score <= 1.0
+        mapping = bridge.audio_mapping()
+        assert 0.5 <= mapping["beat_hz"] <= 80.0
+        with pytest.raises(CompiledKuramotoRefusalError, match="obs_idx"):
+            bridge.set_observations([(99, 0.0, 1.0, 0.5, 0.0)])
+        with pytest.raises(ValueError, match="between 1 and 100000"):
+            bridge.step(100_001)
+        bridge.reset()
+        assert bridge.step_count == 0
+
+    # Test pure-Python fallback path when _HAS_RUST is False.
+    monkeypatch.setattr(bridge_module, "_HAS_RUST", False)
+    py_bridge = CompiledKuramotoBridge(art)
+    assert py_bridge.has_rust is False
+    assert py_bridge.backend_name == "python-reference-compiled-kuramoto-v1"
+    py_bridge.set_observations([(0, 0.6, math.tau * 10.0, 0.9, 0.010)])
+    fallback_snap = py_bridge.step(100)
+    assert fallback_snap["theta"] == pytest.approx(py_snap["theta"], abs=1.0e-15)
+    assert py_bridge.r_global == pytest.approx(py_snap["r_global"], abs=1.0e-15)
+    assert 0.5 <= py_bridge.audio_mapping()["beat_hz"] <= 80.0
+    with pytest.raises(RuntimeError, match="16-node Rust engine"):
+        py_bridge.evaluate_sec(0.01)
+    py_bridge.reset()
+    assert py_bridge.step_count == 0
+
+    # Test fail-closed guard when _HAS_RUST is True but _RustCompiledKuramoto is absent.
+    monkeypatch.setattr(bridge_module, "_HAS_RUST", True)
+    monkeypatch.setattr(bridge_module, "_RustCompiledKuramoto", None)
+    with pytest.raises(RuntimeError, match="RustCompiledKuramoto unavailable"):
+        CompiledKuramotoBridge(art)
+
+    # Tampered artifact refuses before instantiation.
+    bad_art = CompiledKuramotoArtifact(
+        payload=dict(art.payload, seed=1),
+        program_sha256=art.program_sha256,
+        calibrated=False,
+        illustrative=True,
+    )
+    with pytest.raises(CompiledKuramotoRefusalError, match="program_sha256"):
+        CompiledKuramotoBridge(bad_art)

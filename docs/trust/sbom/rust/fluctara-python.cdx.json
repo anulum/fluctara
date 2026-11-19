@@ -3364,8 +3364,10 @@
       "ref": "path+file://fluctara-rs/crates/fluctara-physics#0.1.0",
       "dependsOn": [
         "path+file://fluctara-rs/crates/fluctara-types#0.1.0",
+        "registry+https://github.com/rust-lang/crates.io-index#libm@0.2.16",
         "registry+https://github.com/rust-lang/crates.io-index#log@0.4.35",
-        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.229"
+        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.229",
+        "registry+https://github.com/rust-lang/crates.io-index#serde_json@1.0.154"
       ]
     },
     {
