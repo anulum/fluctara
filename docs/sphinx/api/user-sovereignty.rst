@@ -112,8 +112,10 @@ recording sessions and neurofeedback trainings, the intelligence optimiser's
 Q-table learned from reported states and its monitoring sessions, the
 continuous monitor's sessions with their readings and the resting baseline,
 the wearable bridge's pushed HealthKit samples, watch sessions and retained
-Terra webhook events, and ANS sessions with their autonomic metrics
-(``RET-BIOMETRIC``, owner decision 2026-11-19: delete without undue delay).
+Terra webhook events, ANS sessions with their autonomic metrics, and the
+closed loop's baseline and signature history together with the bridge's
+adaptation results (``RET-BIOMETRIC``, owner decision 2026-11-19: delete
+without undue delay).
 What a withdrawal deletes is declared in one list, ``BIOMETRIC_FORGETTERS`` in
 ``fluctara.privacy.biometric_retention``; a store that keeps biometric data adds
 its forgetter there, and a test fails when a declared forgetter cannot be

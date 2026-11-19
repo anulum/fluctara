@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — The closed loop needs the biometric choice and leaves with it)
+
+- `POST /api/v2/closedloop/start` and `/ingest` calibrated on and adapted to heart-rate, heart-rate-variability,
+  coherence, breathing, EEG band, skin, temperature and glucose readings without checking `PUR-BIOMETRIC`, and kept
+  the baseline and signature history after a withdrawal. They now answer 403 `privacy_choice_required` without the
+  choice. Withdrawing `PUR-BIOMETRIC` drops the caller's loop and stops and drops the caller's
+  `/api/v2/arsis-closedloop` bridge with the adaptation results it recorded (`RET-BIOMETRIC`); other accounts keep
+  theirs.
+
 ### Fixed (2026-11-19 — Autonomic metrics need the biometric choice and leave with it)
 
 - `POST /api/v1/ans/session/start` with initial metrics, `/session/update`, `/recommend` with current metrics and

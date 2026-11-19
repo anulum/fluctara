@@ -804,6 +804,20 @@ declares whether an associated rating reached the durable ARSIS profile.
 An associated profile write failure advances neither the durable rating series
 nor the bridge's reported in-memory rating mean.
 
+**Biometric choice for the loop.** The loop under ``/api/v2/closedloop``
+(``POST /start``, ``POST /stop``, ``POST /ingest``, ``GET /status``,
+``GET /parameters``, ``POST /aggressiveness/{value}``, the adaptation and
+signature histories and ``GET /rules``) calibrates on and adapts to the
+caller's heart-rate, heart-rate-variability, coherence, breathing, EEG band,
+skin, temperature and glucose readings. ``POST /start`` and ``POST /ingest``
+therefore need the explicit ``PUR-BIOMETRIC`` choice and otherwise answer 403
+``privacy_choice_required`` (reason ``missing_grant``). Withdrawing
+``PUR-BIOMETRIC`` drops the caller's loop with its baseline and signature
+history, and stops and drops the caller's ``/api/v2/arsis-closedloop`` bridge
+with the adaptation results it recorded, which carry the triggering values.
+Until 2026-11-19 the loop took readings without checking the choice and kept
+them after a withdrawal.
+
 File-backed outcome trackers add separate ``arsis_synthetic_outcomes``
 annotations for exact ID/owner/protocol/duration links in the existing sibling
 ARSIS profile database. Known fabricated rows are excluded from clinical

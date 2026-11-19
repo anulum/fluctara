@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from threading import Event, RLock, Thread
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fluctara.closedloop.compat import (
     ClosedLoopCompatibilityOrchestrator,
@@ -23,6 +23,9 @@ from fluctara.closedloop.compat import (
     get_closedloop_compat_orchestrator,
 )
 from fluctara.intelligence.arsis import ARSISService, get_arsis_service
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 _logger = logging.getLogger(__name__)
 
@@ -733,3 +736,18 @@ def get_arsis_closedloop_bridge(owner: str | None = None) -> ARSISClosedLoopBrid
         bridge = ARSISClosedLoopBridge(owner=owner)
         _bridges[owner] = bridge
     return bridge
+
+
+def forget_arsis_closed_loop(user_id: str, db: Session) -> int:
+    """Stop and drop ``user_id``'s bridge with the adaptation results it recorded.
+
+    The results carry the biometric values that triggered each adaptation, and the bridge
+    holds the account's closed loop, which would otherwise outlive its forgetting. Returns 1
+    when the account had a bridge and 0 otherwise; ``db`` is not needed.
+    """
+    del db
+    bridge = _bridges.pop(user_id, None)
+    if bridge is None:
+        return 0
+    bridge.stop()
+    return 1

@@ -13,13 +13,16 @@ import time
 from collections import deque
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fluctara.closedloop.state_metrics import (
     arousal_from_heart_rate,
     focus_from_bands,
     stress_from_rmssd,
 )
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 
 class LoopState(StrEnum):
@@ -809,3 +812,17 @@ def create_closedloop_compat_orchestrator(
     )
     _orchestrators[owner] = orchestrator
     return orchestrator
+
+
+def forget_closed_loop(user_id: str, db: Session) -> int:
+    """Drop ``user_id``'s closed loop with its baseline, signatures and adaptations.
+
+    Returns 1 when the account had a loop and 0 otherwise. The loop lives in process memory,
+    so ``db`` is not needed, and no loop is created just to forget it.
+    """
+    del db
+    orchestrator = _orchestrators.pop(user_id, None)
+    if orchestrator is None:
+        return 0
+    orchestrator.stop()
+    return 1

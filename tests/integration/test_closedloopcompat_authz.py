@@ -37,6 +37,14 @@ _ALICE = {"Authorization": f"Bearer {create_token('alice', _AUTH_SECRET)}"}
 _BOB = {"Authorization": f"Bearer {create_token('bob', _AUTH_SECRET)}"}
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the loop itself; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.closedloopcompat._require_biometric_choice", lambda user_id: None
+    )
+
+
 @pytest.fixture
 def api() -> TestClient:
     return TestClient(create_app())

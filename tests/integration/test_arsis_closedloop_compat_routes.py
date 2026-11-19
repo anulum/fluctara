@@ -11,7 +11,16 @@ from __future__ import annotations
 
 import time
 
+import pytest
 from fastapi.testclient import TestClient
+
+
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the loop itself; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.closedloopcompat._require_biometric_choice", lambda user_id: None
+    )
 
 
 def test_arsis_closedloop_manual_apply_and_effectiveness_flow(client: TestClient) -> None:

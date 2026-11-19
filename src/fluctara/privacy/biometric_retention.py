@@ -44,6 +44,9 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.devices.wearables_compat:forget_wearable_readings",
     # ANS: protocol sessions with their initial and latest autonomic metrics.
     "fluctara.api.v1.ans:forget_ans_sessions",
+    # Closed loop: the loop's baseline and signatures, and the bridge's adaptation results.
+    "fluctara.intelligence.arsis_closedloop_compat:forget_arsis_closed_loop",
+    "fluctara.closedloop.compat:forget_closed_loop",
 )
 """Every biometric store's forgetter, as ``"module:function"``."""
 

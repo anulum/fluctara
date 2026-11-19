@@ -5,7 +5,14 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Closed-Loop Compatibility
-"""Standalone-compatible closed-loop routes."""
+"""Standalone-compatible closed-loop routes.
+
+Heart rate, heart-rate variability, coherence, breathing, EEG band, skin, temperature and
+glucose readings are biometric, so starting a loop and ingesting a sample need the explicit
+``PUR-BIOMETRIC`` choice and otherwise answer 403 ``privacy_choice_required``. Withdrawing the
+choice drops the caller's loop with its baseline and signature history
+(:func:`fluctara.closedloop.compat.forget_closed_loop`).
+"""
 
 from __future__ import annotations
 
@@ -16,6 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.closedloop.compat import (
     BiometricSample,
     EntrainmentParameters,
@@ -52,11 +60,22 @@ class BiometricInput(BaseModel):
     quality_score: float = 1.0
 
 
+def _require_biometric_choice(user_id: str) -> None:
+    """Refuse a biometric loop without the explicit biometric choice.
+
+    A loop calibrates on and adapts to the caller's readings (see
+    :func:`require_biometric_choice`).
+    """
+    require_biometric_choice(user_id)
+
+
 @router.post("/start")
 def start_loop(
     request: StartLoopRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Start the caller's loop in calibration; it needs the biometric choice."""
+    _require_biometric_choice(user_id)
     orchestrator = create_closedloop_compat_orchestrator(
         aggressiveness=request.aggressiveness,
         verification_enabled=request.verification_enabled,
@@ -86,6 +105,8 @@ def ingest_biometric(
     data: BiometricInput,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Feed one reading to the caller's loop; it needs the biometric choice."""
+    _require_biometric_choice(user_id)
     orchestrator = get_closedloop_compat_orchestrator(user_id)
     sample = BiometricSample(
         timestamp=time.time(),
