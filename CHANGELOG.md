@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Protocol tuning and scripts need the biometric choice for biometrics)
+
+- `/api/v3/ai` (a session started with biometrics, session update and end, an outcome score of current biometrics,
+  protocol optimisation) and `/api/v5/ai-content` (a script generated from a biometric context, real-time
+  adaptation, dynamic mix) used EEG, heart-rate, HRV, coherence and stress values without checking `PUR-BIOMETRIC`
+  and kept them, or values computed from them, after a withdrawal. They now answer 403 `privacy_choice_required`
+  without the choice; the same requests without biometrics stay open. Withdrawing `PUR-BIOMETRIC` drops the tuning
+  sessions and achievement scores and the scripts labelled from biometrics (`RET-BIOMETRIC`); ratings, counts and
+  unlabelled scripts stay.
+
 ### Fixed (2026-11-19 — Group-session readings need the biometric choice and leave with it)
 
 - `POST /api/v2/multiperson/rooms/{room_id}/biometrics` stored a participant's heart rate, HRV, breathing,

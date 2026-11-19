@@ -97,6 +97,13 @@ def _assert_400(resp: Response, needle: str) -> None:
 class TestAiProtocolNonFinite:
     """AI protocol optimisation and session start refuse non-finite protocol numbers."""
 
+    @pytest.fixture(autouse=True)
+    def _biometric_choice_given(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """These tests exercise value checks; the biometric choice has its own tests."""
+        monkeypatch.setattr(
+            "fluctara.api.v1.aicompat.require_biometric_choice", lambda user_id: None
+        )
+
     OPTIMIZE = "/api/v3/ai/protocol/optimize"
     START = "/api/v3/ai/session/start"
     _BASE = {"goal": "focus", "current_biometrics": {}}

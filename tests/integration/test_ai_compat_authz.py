@@ -31,6 +31,12 @@ _E = "/api/v3/ai"
 _BIO = {"focus_score": 60.0, "eeg_beta": 30.0, "eeg_gamma": 10.0}
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the routes; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.aicompat.require_biometric_choice", lambda user_id: None)
+
+
 @pytest.fixture(scope="module")
 def app_client() -> TestClient:
     return TestClient(create_app())

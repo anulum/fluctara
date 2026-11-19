@@ -70,6 +70,13 @@ class TestAiProtocolOptimise:
     URL = "/api/v3/ai/protocol/optimize"
     _BASE = {"goal": "focus", "current_biometrics": {}}
 
+    @pytest.fixture(autouse=True)
+    def _biometric_choice_given(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """These tests exercise value checks; the biometric choice has its own tests."""
+        monkeypatch.setattr(
+            "fluctara.api.v1.aicompat.require_biometric_choice", lambda user_id: None
+        )
+
     @pytest.mark.parametrize("bad", ["abc", "", [1, 2], None, {"nested": 1}])
     def test_non_numeric_on_real_key_is_400(self, client: TestClient, bad: object) -> None:
         resp = client.post(self.URL, json={**self._BASE, "current_protocol": {"volume": bad}})

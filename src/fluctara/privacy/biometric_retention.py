@@ -49,6 +49,9 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.closedloop.compat:forget_closed_loop",
     # Multi-person rooms: a participant's readings, shown to every member of the room.
     "fluctara.api.v1.multipersoncompat:forget_multiperson_biometrics",
+    # Protocol tuning and scripts: sessions, achievement scores and biometric-labelled scripts.
+    "fluctara.api.v1.aicompat:forget_tuning_biometrics",
+    "fluctara.api.v1.aicontentcompat:forget_script_biometrics",
 )
 """Every biometric store's forgetter, as ``"module:function"``."""
 

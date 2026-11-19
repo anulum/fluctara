@@ -27,6 +27,14 @@ caller owns the record, so one account can neither read another's
 generated script (built from their biometric context) nor adapt or
 complete another's session. A foreign id is indistinguishable from a
 missing one (no existence oracle).
+
+Heart rate, HRV, coherence, EEG band powers and stress are biometric, and a state
+label computed from them is derived from them. A script generated from a biometric
+context, a real-time adaptation and a dynamic mix need the explicit
+``PUR-BIOMETRIC`` choice and otherwise answer 403 ``privacy_choice_required``; a
+script without a biometric context does not. Withdrawing the choice drops the
+caller's scripts that carry such a label and the sessions running them
+(:func:`forget_script_biometrics`).
 """
 
 from __future__ import annotations
@@ -35,12 +43,16 @@ import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
 from threading import RLock
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/v5/ai-content", tags=["ai-content"])
 
@@ -298,6 +310,32 @@ def _visualization_prompts(intent: SessionIntent) -> list[str] | None:
     return [f"Imagine {theme}" for theme in themes]
 
 
+def forget_script_biometrics(user_id: str, db: Session) -> int:
+    """Drop ``user_id``'s scripts labelled from biometrics and their sessions; returns how many.
+
+    A script generated without a biometric context carries the ``unknown`` label and stays,
+    as do sessions running it. Everything lives in process memory, so ``db`` is not needed.
+    """
+    del db
+    unknown = BiometricState.UNKNOWN.value
+    with _LOCK:
+        labelled = [
+            cid
+            for cid, item in _content_store.items()
+            if item["user_id"] == user_id and item["reported_state"] != unknown
+        ]
+        for cid in labelled:
+            del _content_store[cid]
+        running = [
+            sid
+            for sid, item in _active_sessions.items()
+            if item["user_id"] == user_id and item["content_id"] in labelled
+        ]
+        for sid in running:
+            del _active_sessions[sid]
+    return len(labelled) + len(running)
+
+
 def _owned_content(content_id: str, user_id: str) -> dict[str, Any]:
     """Return the caller's own generated content, else 404.
 
@@ -330,6 +368,9 @@ def generate_content(
     request: ContentGenerationRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Assemble a script; a biometric context needs the biometric choice."""
+    if request.biometric_context is not None:
+        require_biometric_choice(user_id)
     content_id = uuid.uuid4().hex[:16]
     state = _detect_state(request.biometric_context)
     script, segments = _generate_script(
@@ -380,6 +421,8 @@ def adapt_in_realtime(
     request: RealTimeAdaptation,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Suggest an adjustment from the reported values; needs the biometric choice."""
+    require_biometric_choice(user_id)
     session = _owned_session(request.session_id, user_id)
     state = _detect_state(request.biometric_context)
     recommendation = "No change suggested for the reported values."
@@ -429,7 +472,12 @@ def adapt_in_realtime(
 
 
 @router.post("/dynamic-mix")
-def dynamic_mix(request: DynamicMixRequest) -> dict[str, Any]:
+def dynamic_mix(
+    request: DynamicMixRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Weight the mix layers from the reported values; needs the biometric choice."""
+    require_biometric_choice(user_id)
     frequencies = _audio_parameters(request.intent)
     state = _detect_state(request.biometric_context)
     layer_weights = {

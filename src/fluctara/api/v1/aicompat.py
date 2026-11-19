@@ -28,6 +28,14 @@ id folds into the same 404 (or inactive status) a missing one returns. The
 `profile/{id}` routes ignore the path id and read the caller's own profile.
 `/analytics/model-stats` deliberately returns fleet-wide aggregate counts
 only (no per-account rows) — an operator-surface metric, not per-user data.
+
+EEG band powers, heart rate, HRV, coherence and stress are biometric, and the
+achievement scores computed from them are derived from them. Every request that
+carries them — a session started with initial biometrics, an update, an end, a
+score of current biometrics and a protocol optimisation — needs the explicit
+``PUR-BIOMETRIC`` choice and otherwise answers 403 ``privacy_choice_required``.
+Withdrawing the choice drops the caller's sessions and the achievement scores in
+their profile (:func:`forget_tuning_biometrics`); ratings and counts stay.
 """
 
 from __future__ import annotations
@@ -37,12 +45,16 @@ import time
 import uuid
 from enum import StrEnum
 from threading import RLock
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id, require_operator
+from fluctara.api.v1.privacy import require_biometric_choice
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/v3/ai", tags=["ai-v3"])
 
@@ -206,6 +218,26 @@ _sessions: dict[str, dict[str, Any]] = {}
 _profiles: dict[str, dict[str, Any]] = {}
 
 
+def forget_tuning_biometrics(user_id: str, db: Session) -> int:
+    """Drop ``user_id``'s sessions and achievement scores; returns how many items went.
+
+    Sessions hold the last biometrics sent and the scores were computed from biometrics.
+    Ratings and session counts are the caller's own statements and stay. Everything lives in
+    process memory, so ``db`` is not needed, and no profile is created just to forget it.
+    """
+    del db
+    with _LOCK:
+        owned = [sid for sid, item in _sessions.items() if item["user_id"] == user_id]
+        for sid in owned:
+            del _sessions[sid]
+        forgotten = len(owned)
+        profile = _profiles.get(user_id)
+        if profile is not None:
+            forgotten += sum(len(scores) for scores in profile["goal_history"].values())
+            profile["goal_history"] = {}
+    return forgotten
+
+
 def _parse_goal(goal_str: str) -> OptimizationGoal:
     try:
         return OptimizationGoal(goal_str.lower())
@@ -335,6 +367,9 @@ def start_session(
     request: SessionStartRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Open a tuning session; initial biometrics need the biometric choice."""
+    if request.initial_biometrics is not None:
+        require_biometric_choice(user_id)
     goal = _parse_goal(request.goal)
     session_id = uuid.uuid4().hex[:16]
     protocol = _default_protocol(goal)
@@ -380,6 +415,8 @@ def update_session(
     request: SessionUpdateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Nudge the caller's protocol from current biometrics; needs the biometric choice."""
+    require_biometric_choice(user_id)
     with _LOCK:
         session = _owned_session(request.session_id, user_id)
         current_protocol = session["protocol_history"][-1]
@@ -406,6 +443,8 @@ def end_session(
     request: SessionEndRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Close the caller's session and record its final score; needs the biometric choice."""
+    require_biometric_choice(user_id)
     with _LOCK:
         session = _owned_session(request.session_id, user_id)
         _sessions.pop(request.session_id, None)
@@ -499,8 +538,10 @@ def outcome_so_far(
     session, called the sum a predicted achievement, offered an "optimal duration" from a
     curve fitted to nothing, and carried a confidence that counted sessions. What is left
     is measured or recorded: the score of what the client sent and the caller's own past
-    scores for this goal.
+    scores for this goal. Scoring supplied biometrics needs the biometric choice.
     """
+    if request.current_biometrics is not None:
+        require_biometric_choice(user_id)
     goal = _parse_goal(request.goal)
     bio = request.current_biometrics or BiometricInput.model_construct()
     achievement = _achievement_score(bio, goal)
@@ -624,7 +665,12 @@ def get_default_protocol(goal: str) -> dict[str, Any]:
 
 
 @router.post("/protocol/optimize")
-def optimise_protocol_route(request: ProtocolOptimizeRequest) -> dict[str, Any]:
+def optimise_protocol_route(
+    request: ProtocolOptimizeRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Blend a protocol towards the goal's default from biometrics; needs the choice."""
+    require_biometric_choice(user_id)
     parsed = _parse_goal(request.goal)
     optimised = _optimise_protocol(parsed, request.current_protocol, request.current_biometrics)
     # Note: the "optimized_protocol" JSON key is intentionally American —

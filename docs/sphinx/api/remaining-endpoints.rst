@@ -656,6 +656,20 @@ Every store here is per-account process state, bounded per account (sessions,
 blueprints, templates, outcomes, scripts, conversations, and the free text and
 context maps they carry) and lost on restart.
 
+**Biometric choice.** EEG band powers, heart rate, HRV, coherence and stress are
+biometric. In ``/api/v3/ai`` a session started with ``initial_biometrics``,
+``POST /session/update``, ``POST /session/end``, ``POST /predict/outcome`` with
+``current_biometrics`` and ``POST /protocol/optimize`` need the explicit
+``PUR-BIOMETRIC`` choice; in ``/api/v5/ai-content`` a script generated with a
+``biometric_context``, ``POST /adapt`` and ``POST /dynamic-mix`` need it.
+Without it they answer 403 ``privacy_choice_required`` (reason
+``missing_grant``); the same requests without biometrics do not need it.
+Withdrawing ``PUR-BIOMETRIC`` drops the caller's tuning sessions and the
+achievement scores computed from biometrics (ratings and session counts stay),
+and the caller's scripts labelled from a biometric context with the sessions
+running them (scripts labelled ``unknown`` stay). Until 2026-11-19 these
+requests used and kept the values without checking the choice.
+
 Health Analytics
 ----------------
 
