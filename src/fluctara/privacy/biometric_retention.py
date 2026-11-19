@@ -74,6 +74,8 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     # Breath pacer: heart-beat windows and coherence of REST and socket sessions and tests.
     "fluctara.protocols.breath_pacer_compat:forget_session_hrv",
     "fluctara.ws.breath_pacer:forget_socket_readings",
+    # Clinical outcomes: EVS values computed from EEG, band powers and HRV metrics.
+    "fluctara.api.v1.clinical:forget_outcome_readings",
 )
 """Every biometric store's forgetter, as ``"module:function"``."""
 

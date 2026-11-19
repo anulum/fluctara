@@ -109,6 +109,7 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/coach/{session_id}/message"),
         ("POST", "/api/v1/analytics/session/{session_id}/log/biofeedback"),
         ("POST", "/api/v2/breath-pacer/session/{session_id}/hrv"),
+        ("POST", "/api/v1/clinical/record"),
     }
 )
 """Operations whose endpoint checks ``PUR-BIOMETRIC`` before using the readings."""
@@ -118,7 +119,6 @@ _RESEARCH = (
     "Research tool whose data may belong to study participants rather than the caller; the "
     "basis is the study consent, which needs the owner's or DPO's decision."
 )
-_NEXT = "Receives readings without checking the choice; scheduled for gating."
 
 PENDING: Mapping[Operation, str] = MappingProxyType(
     {
@@ -129,7 +129,6 @@ PENDING: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v2/breath-pacer/resonance/test/{test_id}/hrv"): _APP,
         ("POST", "/api/v3/clinical-core/validate/eeg"): _RESEARCH,
         ("POST", "/api/v3/clinical-core/validate/hrv"): _RESEARCH,
-        ("POST", "/api/v1/clinical/record"): _NEXT,
     }
 )
 """Operations that receive readings without checking the choice yet, with the reason."""

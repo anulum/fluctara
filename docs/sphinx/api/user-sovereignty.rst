@@ -121,8 +121,9 @@ baselines and scores, the VIBRANA bridge's HRV-scaled visual parameters, and
 readings recorded with advanced AI session outcomes, readings recorded with
 analytics sessions, readings recorded with data-collection outcomes, session
 recording samples, the HRV coherence logs of assessment sessions, and the
-beat windows and coherence of breath-pacer sessions and tests
-(``RET-BIOMETRIC``, owner decision 2026-11-19: delete without undue delay).
+beat windows and coherence of breath-pacer sessions and tests, and the EVS
+values, band powers and HRV metrics of clinical outcomes (``RET-BIOMETRIC``,
+owner decision 2026-11-19: delete without undue delay).
 What a withdrawal deletes is declared in one list, ``BIOMETRIC_FORGETTERS`` in
 ``fluctara.privacy.biometric_retention``; a store that keeps biometric data adds
 its forgetter there, and a test fails when a declared forgetter cannot be

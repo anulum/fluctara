@@ -327,6 +327,25 @@ class OutcomeTracker:
             "grade_distribution": grades,
         }
 
+    def forget_biometrics(self, user_id: str) -> int:
+        """Reset the readings of ``user_id``'s outcomes to the no-data values; returns how many.
+
+        EVS grade, average and peak are computed from EEG, and the band powers and HRV metrics
+        are readings, so they return to what an outcome recorded without them holds (grade
+        ``F``, zeros, no bands, no HRV). The protocol, duration, adaptation count and time
+        stay.
+        """
+        cursor = self._conn.execute(
+            "UPDATE outcomes SET evs_grade = 'F', evs_avg = 0.0, evs_peak = 0.0, "
+            "band_powers_json = '{}', hrv_json = NULL WHERE user_id = ? AND ("
+            "COALESCE(evs_grade, 'F') != 'F' OR COALESCE(evs_avg, 0.0) != 0.0 OR "
+            "COALESCE(evs_peak, 0.0) != 0.0 OR COALESCE(band_powers_json, '{}') != '{}' OR "
+            "hrv_json IS NOT NULL)",
+            (user_id,),
+        )
+        self._conn.commit()
+        return cursor.rowcount
+
     def to_dict(self, outcome: SessionOutcome) -> dict[str, Any]:
         """Serialise supplied outcome fields without qualifying them as measurements.
 

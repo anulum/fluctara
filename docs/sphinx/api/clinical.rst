@@ -43,7 +43,12 @@ Endpoints
      - ``RecordRequest``
      - Record a clinical outcome for a completed session. Stores
        protocol ID, duration, EVS grade/averages, band powers, HRV
-       metrics, and adaptation count.
+       metrics, and adaptation count. EVS values are computed from EEG,
+       so a request that sends EVS, band powers or HRV metrics needs the
+       explicit ``PUR-BIOMETRIC`` choice (403 ``privacy_choice_required``
+       without it, since 2026-11-19); withdrawing the choice resets those
+       fields of the caller's outcomes to the no-data values (grade
+       ``F``, zeros, no bands, no HRV) and keeps the outcomes.
    * - GET
      - ``/outcomes``
      - —

@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Readings recorded with a clinical outcome need the biometric choice)
+
+- `POST /api/v1/clinical/record` stored EVS values computed from EEG, band powers and HRV metrics without checking
+  `PUR-BIOMETRIC`, and kept them after a withdrawal. A request that sends them now answers 403
+  `privacy_choice_required` without the choice (protocol and duration alone stay open). Withdrawing `PUR-BIOMETRIC`
+  resets those fields of the caller's outcomes, wherever they were recorded, to the no-data values and keeps the
+  outcomes (`RET-BIOMETRIC`). No route remains in the inventory's scheduled list; the pending ones wait for the owner's
+  decisions.
+
 ### Fixed (2026-11-19 — Heart beats sent to a pacer session or socket need the biometric choice)
 
 - `POST /api/v2/breath-pacer/session/{session_id}/hrv` and the `hrv` and `resonance_hrv` actions of the native socket

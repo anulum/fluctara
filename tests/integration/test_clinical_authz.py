@@ -32,6 +32,12 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise outcomes; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.clinical.require_biometric_choice", lambda user_id: None)
+
+
 @pytest.fixture
 def app() -> FastAPI:
     """A fresh shared in-memory tracker per test, as the single process holds one."""

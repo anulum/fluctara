@@ -31,6 +31,12 @@ def _fresh_client() -> TestClient:
     return c
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise outcomes; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.clinical.require_biometric_choice", lambda user_id: None)
+
+
 def test_record_outcome() -> None:
     client = _fresh_client()
     r = client.post(

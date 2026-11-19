@@ -21,14 +21,18 @@ oracle).
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.clinical.fhir import session_to_observation
 from fluctara.clinical.outcomes import OutcomeTracker
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/v1/clinical", tags=["clinical"])
 
@@ -61,8 +65,24 @@ class RecordRequest(BaseModel):
     adaptation_count: int = 0
 
 
+#: Request fields that carry a reading or a score computed from EEG.
+_READING_FIELDS = frozenset({"evs_grade", "evs_avg", "evs_peak", "band_powers_avg", "hrv_metrics"})
+
+
+def forget_outcome_readings(user_id: str, db: Session) -> int:
+    """Reset the readings of ``user_id``'s recorded outcomes; returns how many changed.
+
+    The outcome store is a file beside the ORM database, so ``db`` is not needed.
+    """
+    del db
+    return _lazy_tracker().forget_biometrics(user_id)
+
+
 @router.post("/record")
 def record_outcome(req: RecordRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Record the caller's session outcome; readings or EVS values need the biometric choice."""
+    if req.model_fields_set & _READING_FIELDS:
+        require_biometric_choice(user_id)
     tracker = _lazy_tracker()
     outcome = tracker.record(
         protocol_id=req.protocol_id,
