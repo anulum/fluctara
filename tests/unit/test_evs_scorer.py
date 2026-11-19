@@ -70,6 +70,24 @@ def test_baseline_collection() -> None:
     assert bp["alpha"] > bp["delta"]
 
 
+def test_short_baseline_is_on_the_session_window_scale() -> None:
+    """With the default 2 048-sample window, 640 samples read the full window's alpha power."""
+    from fluctara.evs.scorer import EVSScorer
+
+    def alpha_of(n: int) -> float | None:
+        eng = EVSScorer()
+        eng.start_baseline()
+        for v in _alpha_signal(n, amplitude=20.0):
+            eng.add_baseline_sample(v)
+        bp = eng.finalize_baseline()
+        return None if bp is None else float(bp["alpha"])
+
+    full, short = alpha_of(2048), alpha_of(640)
+    assert full is not None and short is not None
+    assert short == pytest.approx(full, rel=0.05)  # formerly 9.5 % of it
+    assert alpha_of(200) is None  # under one second
+
+
 def test_entrained_signal_produces_snapshots() -> None:
     eng = _make()
     eng.start_baseline()

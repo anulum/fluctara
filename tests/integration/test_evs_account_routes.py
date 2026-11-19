@@ -147,7 +147,7 @@ def test_target_and_baseline_routes(
     }
     assert app_client.post("/api/v1/evs/baseline/stop", headers=h).json() == {
         "status": "error",
-        "error": "No baseline samples collected",
+        "error": "Collect at least one second of baseline samples",
     }
     assert app_client.post("/api/v1/evs/baseline/finalize", headers=h).json() == {"baseline": None}
     assert app_client.post("/api/v1/evs/baseline/start", headers=h).json() == {

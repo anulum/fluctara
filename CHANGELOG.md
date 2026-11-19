@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — The EVS baseline is measured on the session windows' scale)
+
+- `EVSScorer::finalize_baseline` zero-padded a baseline shorter than the FFT window and then tapered the whole frame,
+  so a 640-sample tone read 9.5 % of its power and every later `relative_increase` was inflated about tenfold; a
+  baseline longer than the window used only its first window. Short baselines are now Hann-windowed over their own
+  samples and zero-padded (`FFTProcessor::padded_power_spectrum`, normalised so the bins sum to the windowed mean
+  square), long ones average every full window at half-window steps, and under one second of samples gives no
+  baseline. A short or long baseline of a steady tone now reads within 5 % of a full window.
+- `/api/v1/evs/baseline/stop` now says "Collect at least one second of baseline samples" when no baseline results.
+
 ### Fixed (2026-11-19 — The closed-loop rules read the metrics they were written for)
 
 - The compiled adaptation rules read their input as stress, coherence, focus and arousal (indices 0–3), but the

@@ -75,10 +75,11 @@ class EVSScorer:
         self._engine.add_baseline_sample(voltage)
 
     def finalize_baseline(self) -> dict[str, Any] | None:
-        """End baseline collection and return its band powers, or ``None`` if empty.
+        """End baseline collection and return its band powers on a session window's scale.
 
-        A baseline shorter than the FFT window is zero-padded and understates its power,
-        which inflates every relative increase reported afterwards.
+        A baseline longer than the FFT window averages its windows; a shorter one is
+        windowed over its own samples. ``None`` (keeping any earlier baseline) means less
+        than one second of samples was collected.
         """
         result: dict[str, Any] | None = self._engine.finalize_baseline()
         return result

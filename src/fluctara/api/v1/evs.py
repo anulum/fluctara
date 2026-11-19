@@ -118,7 +118,7 @@ def add_baseline_samples(req: SamplesRequest, user_id: str = Depends(get_current
 
 @router.post("/baseline/finalize")
 def finalize_baseline(user_id: str = Depends(get_current_user_id)) -> Any:
-    """Compute the baseline band powers, or ``null`` without baseline samples."""
+    """Compute the baseline band powers, or ``null`` under one second of baseline samples."""
     account = _account(user_id)
     return {"baseline": account.scorer.finalize_baseline()}
 
@@ -129,7 +129,7 @@ def stop_baseline(user_id: str = Depends(get_current_user_id)) -> Any:
     account = _account(user_id)
     baseline = account.scorer.finalize_baseline()
     if baseline is None:
-        return {"status": "error", "error": "No baseline samples collected"}
+        return {"status": "error", "error": "Collect at least one second of baseline samples"}
     return {"status": "ok", "baseline_powers": baseline}
 
 

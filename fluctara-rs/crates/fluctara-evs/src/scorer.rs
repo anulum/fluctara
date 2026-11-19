@@ -135,32 +135,52 @@ impl EVSScorer {
 
     /// End baseline collection and compute the band powers it implies.
     ///
-    /// Returns `None` only when nothing was collected.
+    /// The powers are on the scale of a session window, so `relative_increase`
+    /// compares like with like. A baseline of at least [`EVSConfig::window_size`]
+    /// samples averages every full window it holds, stepping half a window; a
+    /// shorter one is Hann-windowed over its own samples and zero-padded
+    /// ([`fluctara_signal::FFTProcessor::padded_power_spectrum`]). Returns `None`,
+    /// leaving any earlier baseline in place, when less than one second
+    /// (`sample_rate` samples) was collected: too short to resolve the bands.
     ///
-    /// **A baseline shorter than the FFT window is zero-padded, and that
-    /// understates its power severely.** The window taper is applied across the
-    /// whole 2 048-sample frame, so real samples occupying part of it fall under
-    /// part of the taper while the padding contributes nothing. Measured against
-    /// a 10 Hz tone with the default configuration: 1 280 real samples read 80 %
-    /// of the full-window power, 640 read 9.5 %, and 320 read 0.4 %. Since
-    /// `relative_increase` divides by this baseline, a short one inflates every
-    /// increase the session reports — a 2.5-second baseline by roughly tenfold.
-    ///
-    /// Collect at least [`EVSConfig::window_size`] samples before calling this.
-    /// Nothing here enforces that.
+    /// Earlier versions zero-padded a short baseline and then tapered the whole
+    /// frame, which read 9.5 % of a 640-sample tone's power and inflated every
+    /// later increase about tenfold, and used only the first window of a long one.
     pub fn finalize_baseline(&mut self) -> Option<BandPower> {
         self.collecting_baseline = false;
-        if self.baseline_buf.is_empty() {
-            return None;
-        }
-        // Pad to window_size if too short
-        let ws = self.config.window_size();
-        while self.baseline_buf.len() < ws {
-            self.baseline_buf.push(0.0);
-        }
-        let bp = self.eeg.band_powers(&self.baseline_buf);
+        let bp = self.baseline_band_powers()?;
         self.baseline_powers = Some(bp.clone());
         Some(bp)
+    }
+
+    /// Band powers of the collected baseline on a session window's scale.
+    fn baseline_band_powers(&self) -> Option<BandPower> {
+        let samples = &self.baseline_buf;
+        let minimum = (self.config.sample_rate.ceil() as usize).max(2);
+        if samples.len() < minimum {
+            return None;
+        }
+        let ws = self.config.window_size();
+        let fft = self.eeg.fft();
+        if samples.len() < ws {
+            let (freqs, power) = fft.padded_power_spectrum(samples);
+            return Some(self.eeg.band_powers_from_spectrum(&freqs, &power));
+        }
+        let hop = (ws / 2).max(1);
+        let windows: Vec<BandPower> = (0..=samples.len() - ws)
+            .step_by(hop)
+            .map(|start| self.eeg.band_powers(&samples[start..start + ws]))
+            .collect();
+        let count = windows.len() as f64;
+        let mean = |band: fn(&BandPower) -> f64| windows.iter().map(band).sum::<f64>() / count;
+        Some(BandPower {
+            delta: mean(|bp| bp.delta),
+            theta: mean(|bp| bp.theta),
+            alpha: mean(|bp| bp.alpha),
+            beta: mean(|bp| bp.beta),
+            gamma: mean(|bp| bp.gamma),
+            smr: mean(|bp| bp.smr),
+        })
     }
 
     /// Whether a baseline has been finalised.
@@ -516,6 +536,55 @@ mod tests {
         let mut eng = EVSScorer::new(make_config());
         eng.set_target(10.0);
         assert_eq!(eng.target_hz(), Some(10.0));
+    }
+
+    fn tone_baseline(eng: &mut EVSScorer, samples: &[f64]) -> Option<BandPower> {
+        eng.start_baseline();
+        for &s in samples {
+            eng.add_baseline_sample(s);
+        }
+        eng.finalize_baseline()
+    }
+
+    #[test]
+    fn short_baseline_reads_the_same_power_as_a_full_window() {
+        // Default configuration: 2 048-sample windows. 640 samples used to read 9.5 %
+        // and 1 280 about 80 % of the full window's alpha power.
+        let full = tone_baseline(
+            &mut EVSScorer::with_defaults(),
+            &alpha_signal(2048, 256.0, 20.0),
+        )
+        .unwrap();
+        for n in [640, 1280] {
+            let short = tone_baseline(
+                &mut EVSScorer::with_defaults(),
+                &alpha_signal(n, 256.0, 20.0),
+            )
+            .unwrap();
+            assert!((short.alpha / full.alpha - 1.0).abs() < 0.05, "n={n}");
+        }
+    }
+
+    #[test]
+    fn baseline_under_one_second_is_refused() {
+        let mut eng = EVSScorer::with_defaults();
+        assert!(tone_baseline(&mut eng, &alpha_signal(255, 256.0, 20.0)).is_none());
+        assert!(!eng.has_baseline());
+    }
+
+    #[test]
+    fn long_baseline_averages_every_window() {
+        // A quiet first window followed by a steady tone: only the first window was
+        // used before, which read no alpha at all.
+        let mut samples = vec![0.0; 2048];
+        samples.extend(alpha_signal(6144, 256.0, 20.0));
+        let bp = tone_baseline(&mut EVSScorer::with_defaults(), &samples).unwrap();
+        let steady = tone_baseline(
+            &mut EVSScorer::with_defaults(),
+            &alpha_signal(2048, 256.0, 20.0),
+        )
+        .unwrap();
+        assert!(bp.alpha > 0.6 * steady.alpha && bp.alpha < steady.alpha);
     }
 
     #[test]

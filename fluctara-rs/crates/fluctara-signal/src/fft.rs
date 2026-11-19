@@ -175,6 +175,43 @@ impl FFTProcessor {
         (freqs, power)
     }
 
+    /// Return frequencies and bin power of a signal shorter than the window, on the
+    /// full window's scale.
+    ///
+    /// The `n = signal.len()` samples get their own symmetric Hann window and are
+    /// zero-padded to `N = window_size()`; bin power is `|FFT|² / (n·N)`, so the bins
+    /// sum to the windowed signal's mean square as they do in [`Self::power_spectrum`],
+    /// which this equals when `n = N`. Padding first and windowing the padded frame
+    /// would taper the real samples with only part of the window and understate their
+    /// power (a quarter-window tone reads about 10 % of its power that way).
+    ///
+    /// # Panics
+    ///
+    /// Panics if `signal` is empty or longer than the window.
+    pub fn padded_power_spectrum(&self, signal: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        let n_fft = self.window.len();
+        let n = signal.len();
+        assert!(
+            n > 0 && n <= n_fft,
+            "signal must be non-empty and fit the window"
+        );
+
+        let window = hanning_window(n);
+        let mut buf = vec![Complex64::new(0.0, 0.0); n_fft];
+        for ((slot, &sample), &weight) in buf.iter_mut().zip(signal).zip(&window) {
+            *slot = Complex64::new(sample * weight, 0.0);
+        }
+        self.fft_in_place(&mut buf);
+
+        let half = n_fft / 2 + 1;
+        let norm = 1.0 / (n as f64 * n_fft as f64);
+        let freqs: Vec<f64> = (0..half)
+            .map(|k| k as f64 * self.sample_rate / n_fft as f64)
+            .collect();
+        let power: Vec<f64> = buf[..half].iter().map(|c| c.norm_sqr() * norm).collect();
+        (freqs, power)
+    }
+
     /// Sum paired bin values whose frequency is in the inclusive Hz range.
     ///
     /// Pairs stop at the shorter slice; no shape, sign or finite checks occur.
@@ -377,6 +414,45 @@ pub fn fft_in_place(buf: &mut [Complex64]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn tone(n: usize, hz: f64, sample_rate: f64) -> Vec<f64> {
+        (0..n)
+            .map(|i| 20.0 * (2.0 * PI * hz * i as f64 / sample_rate).sin())
+            .collect()
+    }
+
+    #[test]
+    fn test_padded_power_spectrum_equals_power_spectrum_on_a_full_window() {
+        let proc = FFTProcessor::new(256.0, 512);
+        let signal = tone(512, 10.0, 256.0);
+        let (freqs, power) = proc.power_spectrum(&signal);
+        let (padded_freqs, padded_power) = proc.padded_power_spectrum(&signal);
+        assert_eq!(freqs, padded_freqs);
+        for (a, b) in power.iter().zip(&padded_power) {
+            assert!((a - b).abs() <= 1e-12 * a.abs().max(1.0));
+        }
+    }
+
+    #[test]
+    fn test_padded_power_spectrum_keeps_a_short_signal_on_scale() {
+        let proc = FFTProcessor::new(256.0, 2048);
+        let (freqs, full) = proc.power_spectrum(&tone(2048, 10.0, 256.0));
+        let full_alpha = proc.band_power(&freqs, &full, 8.0, 13.0);
+        for n in [512, 640, 1280] {
+            let (freqs, short) = proc.padded_power_spectrum(&tone(n, 10.0, 256.0));
+            let alpha = proc.band_power(&freqs, &short, 8.0, 13.0);
+            assert!(
+                (alpha / full_alpha - 1.0).abs() < 0.05,
+                "n={n}: {alpha} vs {full_alpha}"
+            );
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "fit the window")]
+    fn test_padded_power_spectrum_rejects_a_longer_signal() {
+        FFTProcessor::new(256.0, 64).padded_power_spectrum(&[0.0; 65]);
+    }
 
     #[test]
     fn test_hanning_window_symmetry() {

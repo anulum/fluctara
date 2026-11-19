@@ -37,6 +37,16 @@ Two band models answer different questions.
 
 An SMR target (13–15 Hz) is scored against the SMR sub-band. Until 2026-09-15 the table had no SMR entry and beta started at 15 Hz, so power between 13 and 15 Hz counted in no band and an SMR target could not score above 40.
 
+## Baseline
+
+The baseline is a resting recording collected before the session; its band powers are the reference P₀ for
+`relative_increase`. They are put on the scale of a session window: a baseline at least one FFT window long
+averages every full window it holds, stepping half a window, and a shorter one is Hann-windowed over its own
+samples and zero-padded, so the same signal reads the same power either way. Finalising less than one second of
+samples yields no baseline (`null`; `/baseline/stop` answers with an error) and keeps any earlier one. Until
+2026-11-19 a short baseline was zero-padded before the window was applied, which read 9.5 % of a 640-sample
+tone's power and inflated every later increase about tenfold, and a long one used only its first window.
+
 ## EVS snapshot
 
 A snapshot appears only when the window is full, the update interval has elapsed, a target is set and the window is not rejected as an artifact.
