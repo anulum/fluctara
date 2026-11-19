@@ -111,6 +111,10 @@ rows stored before their source was recorded count as derived), fNIRS
 recording sessions and neurofeedback trainings, and the intelligence
 optimiser's Q-table learned from reported states and its monitoring sessions
 (``RET-BIOMETRIC``, owner decision 2026-11-19: delete without undue delay).
+What a withdrawal deletes is declared in one list, ``BIOMETRIC_FORGETTERS`` in
+``fluctara.privacy.biometric_retention``; a store that keeps biometric data adds
+its forgetter there, and a test fails when a declared forgetter cannot be
+imported or does not take ``(user_id, db)``.
 
 ``DELETE /api/v1/privacy/data?idempotency_key=...`` runs account erasure through
 the cross-store rights coordinator. Its receipt reports every component as

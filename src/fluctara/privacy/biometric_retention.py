@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — What withdrawing the biometric choice deletes, in one declared list
+"""What withdrawing ``PUR-BIOMETRIC`` deletes, declared in one place.
+
+``RET-BIOMETRIC`` (owner decision 2026-11-19) deletes biometric data without undue delay once
+the choice is withdrawn. Every store that keeps biometric data names one forgetter in
+:data:`BIOMETRIC_FORGETTERS` as ``"module:function"``; the withdrawal route calls each through
+:func:`forget_biometric_data`. The list is static on purpose: routers load lazily, so a hook
+registered when a module is imported would be missing in a process that never served that
+router, and the data would outlive the withdrawal.
+
+A forgetter takes ``(user_id, db)`` and returns how many records or learned items it removed.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from importlib import import_module
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+
+BiometricForgetter = Callable[[str, "Session"], int]
+"""Removes one store's biometric data for an account and says how much it removed."""
+
+BIOMETRIC_FORGETTERS: tuple[str, ...] = (
+    # Calibration passport: the EEG alpha frequency and the HRV-sweep breathing rate.
+    "fluctara.personalization.calibration_passport:forget_measured_anchors",
+    # Breath pacer: a resonance rate derived from heart beats (an entered rate stays).
+    "fluctara.protocols.breath_pacer_compat:forget_heart_derived_resonance",
+    # fNIRS: recording sessions and neurofeedback trainings with their hemodynamic values.
+    "fluctara.fnirs.suite:forget_fnirs_readings",
+    # Intelligence: the optimiser's Q-table learned from states and the monitoring samples.
+    "fluctara.api.v1.intelligence:forget_biometric_state",
+)
+"""Every biometric store's forgetter, as ``"module:function"``."""
+
+
+def resolve_forgetter(entry: str) -> BiometricForgetter:
+    """Import the forgetter named ``"module:function"``; a malformed or missing name raises."""
+    module_name, _, function_name = entry.partition(":")
+    if not module_name or not function_name:
+        raise ValueError(f"forgetter must be 'module:function', got {entry!r}")
+    function = getattr(import_module(module_name), function_name)
+    if not callable(function):
+        raise TypeError(f"{entry} is not callable")
+    return cast(BiometricForgetter, function)
+
+
+def forget_biometric_data(user_id: str, db: Session) -> dict[str, int]:
+    """Run every declared forgetter for ``user_id`` and report what each removed."""
+    return {entry: resolve_forgetter(entry)(user_id, db) for entry in BIOMETRIC_FORGETTERS}

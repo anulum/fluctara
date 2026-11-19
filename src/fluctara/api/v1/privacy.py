@@ -185,6 +185,18 @@ def require_processing_allowed(
         )
 
 
+def require_biometric_choice(user_id: str) -> None:
+    """Refuse to receive biometric values unless ``PUR-BIOMETRIC`` allows collection.
+
+    ``PUR-BIOMETRIC`` is an explicit grant in the purpose registry, so every route that takes
+    heart, brain or other body readings calls this first; the refusal is the shared 403
+    ``privacy_choice_required`` answer with reason ``missing_grant``.
+    """
+    require_processing_allowed(
+        user_id, "PUR-BIOMETRIC", ProcessingAction.COLLECT, get_rights_store()
+    )
+
+
 def _consent_expiry(duration_days: int) -> str:
     return (datetime.now(UTC) + timedelta(days=duration_days)).isoformat()
 
@@ -276,11 +288,10 @@ async def withdraw_consent(
 ) -> Any:
     """Withdraw one authenticated consent record.
 
-    Withdrawing ``PUR-BIOMETRIC`` also removes the biometric (measured) anchors from
-    the calibration passport, a breath-pacer resonance rate derived from heart beats
-    (a rate the user entered stays), fNIRS recording sessions and neurofeedback
-    trainings, and the optimiser's biometric Q-table and monitoring sessions, as
-    ``RET-BIOMETRIC`` requires.
+    Withdrawing ``PUR-BIOMETRIC`` also runs every forgetter declared in
+    :mod:`fluctara.privacy.biometric_retention` (passport measured anchors, a heart-derived
+    resonance rate, fNIRS sessions and trainings, the optimiser's Q-table and monitoring
+    samples), as ``RET-BIOMETRIC`` requires.
     """
     purpose = _require_purpose(purpose)
     current = {choice["purpose_id"]: choice for choice in store.latest_grants(user_id)}
@@ -302,22 +313,9 @@ async def withdraw_consent(
 
             disconnect_physical_devices(user_id)
         if purpose == "PUR-BIOMETRIC":
-            from fluctara.api.v1.intelligence import forget_biometric_state
-            from fluctara.fnirs.suite import FNIRSSuite
-            from fluctara.personalization.calibration_passport import (
-                CalibrationPassportService,
-            )
-            from fluctara.protocols.breath_pacer_compat import (
-                get_breath_pacer_compat_service,
-            )
-            from fluctara.protocols.breath_persistence import BreathResonanceStore
+            from fluctara.privacy.biometric_retention import forget_biometric_data
 
-            CalibrationPassportService(db).forget_measured(user_id)
-            get_breath_pacer_compat_service().forget_measured_resonance(
-                user_id, BreathResonanceStore(db)
-            )
-            FNIRSSuite(db).forget_biometric(user_id)
-            forget_biometric_state(user_id)
+            forget_biometric_data(user_id, db)
     return {"withdrawn": withdrawn}
 
 

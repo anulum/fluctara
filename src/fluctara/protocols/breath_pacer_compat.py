@@ -25,6 +25,8 @@ from fluctara.protocols.breath_pacer import (
 )
 
 if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+
     from fluctara.protocols.breath_persistence import BreathResonanceStore, ResonanceSource
 
 try:
@@ -843,3 +845,14 @@ def get_breath_pacer_compat_service() -> BreathPacerCompatibilityService:
     if _service is None:
         _service = BreathPacerCompatibilityService()
     return _service
+
+
+def forget_heart_derived_resonance(user_id: str, db: Session) -> int:
+    """Drop a resonance rate the sweep derived from heart beats for ``user_id``; 1 when one went."""
+    from fluctara.protocols.breath_persistence import BreathResonanceStore
+
+    return int(
+        get_breath_pacer_compat_service().forget_measured_resonance(
+            user_id, BreathResonanceStore(db)
+        )
+    )

@@ -708,3 +708,8 @@ class FNIRSSuite(PersistentEngineMixin):
     @property
     def mapper(self) -> BrainMapper:
         return self._mapper
+
+
+def forget_fnirs_readings(user_id: str, db: Session) -> int:
+    """Delete ``user_id``'s fNIRS recording sessions and trainings; returns how many."""
+    return FNIRSSuite(db).forget_biometric(user_id)

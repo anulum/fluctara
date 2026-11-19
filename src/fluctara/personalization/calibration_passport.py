@@ -302,10 +302,16 @@ class CalibrationPassportService(PersistentEngineMixin):
                 )
 
 
+def forget_measured_anchors(user_id: str, db: Session) -> int:
+    """Drop the passport's server-measured anchors; 1 when a new revision was written."""
+    return int(CalibrationPassportService(db).forget_measured(user_id) is not None)
+
+
 __all__ = [
     "IDEMPOTENCY_KEYS_KEPT",
     "MEASUREMENT_CLOCK_SKEW",
     "CalibrationPassportConflictError",
     "CalibrationPassportService",
     "CalibrationReferenceNotFoundError",
+    "forget_measured_anchors",
 ]

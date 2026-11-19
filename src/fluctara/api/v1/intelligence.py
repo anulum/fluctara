@@ -27,7 +27,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.api.v1.privacy import get_rights_store, require_processing_allowed
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
@@ -116,28 +116,25 @@ def _require_biometric_choice(user_id: str) -> None:
     """Refuse processing of reported biometric states without the explicit biometric choice.
 
     Heart rate, heart-rate variability, stress and coherence samples and the states the
-    optimiser learns from are biometric, so ``PUR-BIOMETRIC`` (an explicit grant in the
-    purpose registry) must allow collection; the refusal is the shared 403
-    ``privacy_choice_required`` answer.
+    optimiser learns from are biometric (see :func:`require_biometric_choice`).
     """
-    from fluctara.privacy.registry import ProcessingAction
-
-    require_processing_allowed(
-        user_id, "PUR-BIOMETRIC", ProcessingAction.COLLECT, get_rights_store()
-    )
+    require_biometric_choice(user_id)
 
 
-def forget_biometric_state(user_id: str) -> None:
+def forget_biometric_state(user_id: str, db: Session) -> int:
     """Drop what this process learned or holds from ``user_id``'s biometric states.
 
     Clears the optimiser's Q-table and the monitoring sessions with their samples, without
-    creating either service when it was never used. Called when ``PUR-BIOMETRIC`` is
-    withdrawn.
+    creating either service when it was never used, and returns how many items went. Both
+    live in process memory, so ``db`` is not needed.
     """
+    del db
+    forgotten = 0
     if _optimizer is not None:
-        _optimizer.forget_biometric(user_id)
+        forgotten += int(_optimizer.forget_biometric(user_id))
     if _monitor is not None:
-        _monitor.forget(user_id)
+        forgotten += _monitor.forget(user_id)
+    return forgotten
 
 
 # --- Recommendations ---

@@ -17,6 +17,7 @@ from __future__ import annotations
 import random
 from collections.abc import Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -28,6 +29,9 @@ from fluctara.intelligence.optimizer import ProtocolOptimizer
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 _BASE = "/api/v1/intelligence"
 _STATES = {"biometric_state": [0.5, 0.5, 0.5, 0.5], "next_biometric_state": [0.6, 0.6, 0.6, 0.6]}
@@ -115,7 +119,7 @@ def test_withdrawal_drops_the_learned_policy_and_the_monitoring_sessions() -> No
 
 def test_forgetting_touches_only_the_owner_and_never_creates_services() -> None:
     """A withdrawal before any use creates nothing; forgetting spares other accounts."""
-    intel.forget_biometric_state("intel-nobody")
+    assert intel.forget_biometric_state("intel-nobody", cast("Session", None)) == 0
     assert intel._optimizer is None and intel._monitor is None
     monitor = ContinuousMonitor()
     mine = monitor.start_session("intel-mine").session_id

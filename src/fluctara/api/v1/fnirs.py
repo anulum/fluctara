@@ -39,7 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.api.v1.privacy import get_rights_store, require_processing_allowed
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import get_db
 from fluctara.fnirs.suite import (
     _DEVICE_CONFIGS,
@@ -130,15 +130,9 @@ class HeatmapRequest(BaseModel):
 def _require_biometric_choice(user_id: str) -> None:
     """Refuse a recording, a training or fed-back values without the explicit biometric choice.
 
-    fNIRS sessions and trainings are brain readings, so ``PUR-BIOMETRIC`` (an explicit
-    grant in the purpose registry) must allow collection; the refusal is the shared
-    403 ``privacy_choice_required`` answer.
+    fNIRS sessions and trainings are brain readings (see :func:`require_biometric_choice`).
     """
-    from fluctara.privacy.registry import ProcessingAction
-
-    require_processing_allowed(
-        user_id, "PUR-BIOMETRIC", ProcessingAction.COLLECT, get_rights_store()
-    )
+    require_biometric_choice(user_id)
 
 
 # --- Device ---
