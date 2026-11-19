@@ -544,13 +544,25 @@ class TestPythonHelpers:
         assert left[0] == pytest.approx(0.5, abs=1e-6)
 
     def test_python_spatialize_centred_has_no_delay(self) -> None:
-        """A centred source reaches both ears at once."""
+        """A centred source reaches both ears at once, and rear azimuths mirror front/back."""
         # Zero azimuth → zero interaural delay; neither channel is padded.
         left, right = _python_spatialize(
             np.ones(400, dtype=np.float32), SpatialParams(azimuth=0.0), 8000
         )
         assert left[0] != pytest.approx(0.0)
         assert right[0] != pytest.approx(0.0)
+        front_30 = _python_spatialize(
+            np.ones(400, dtype=np.float32),
+            SpatialParams(azimuth=30.0, distance=1.0, frequency_hz=2000.0),
+            48_000,
+        )
+        rear_150 = _python_spatialize(
+            np.ones(400, dtype=np.float32),
+            SpatialParams(azimuth=150.0, distance=1.0, frequency_hz=2000.0),
+            48_000,
+        )
+        assert np.allclose(front_30[0], rear_150[0], atol=1e-7)
+        assert np.allclose(front_30[1], rear_150[1], atol=1e-7)
 
 
 class TestAudioSynthesizerRustPath:

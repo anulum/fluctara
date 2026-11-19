@@ -205,7 +205,7 @@ def noise_stream(
 
     def blocks() -> Iterator[Signal]:
         """Yield one fresh stream from its seed, block after block."""
-        stream = NoiseStream(params)
+        stream = NoiseStream(params, sample_rate=sample_rate)
         for start, stop in block_ranges(frames):
             mono = stream.generate(stop - start)
             yield _stereo(mono, mono)

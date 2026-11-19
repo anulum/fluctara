@@ -374,6 +374,11 @@ def _python_spatialize(
     params: SpatialParams,
     sample_rate: int,
 ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
+    """Mirror ``SpatialProcessor::process`` over spherical azimuths in ``[-180, 180]`` degrees.
+
+    ``sin(azimuth)`` exhibits Woodworth front/back cone-of-confusion symmetry beyond
+    ``+-90`` degrees, matching the compiled Rust kernel bit-for-bit in ``float32``.
+    """
     az_rad = float(np.deg2rad(float(params.azimuth)))
     sin_az = float(np.sin(az_rad))
     itd = (_HEAD_RADIUS_M / _SPEED_OF_SOUND_M_S) * sin_az

@@ -22,9 +22,15 @@ from fluctara.audio.conformance import (
 )
 
 
-def _stereo_tone(level_dbfs: float, seconds: float, sample_rate: int = 48_000) -> np.ndarray:
+def _stereo_tone(
+    level_dbfs: float,
+    seconds: float,
+    sample_rate: int = 48_000,
+    frequency_hz: float = 1_000.0,
+) -> np.ndarray:
+    """Synthesise a stereo sine wave at ``frequency_hz`` and ``level_dbfs``."""
     time = np.arange(round(seconds * sample_rate), dtype=np.float64) / sample_rate
-    tone = 10.0 ** (level_dbfs / 20.0) * np.sin(2.0 * np.pi * 1_000.0 * time)
+    tone = 10.0 ** (level_dbfs / 20.0) * np.sin(2.0 * np.pi * frequency_hz * time)
     return np.column_stack((tone, tone))
 
 
@@ -89,6 +95,16 @@ def test_true_peak_support_remains_bounded_to_validated_rate() -> None:
     ebu_44k1 = measure_ebu_mode(samples_44k1, 44_100)
     assert ebu_44k1.integrated_lufs == pytest.approx(-20.0, abs=0.15)
     assert ebu_44k1.maximum_true_peak_dbtp is not None
+
+    # At 10 kHz the BS.1770-4 K-weighting high-shelf boosts by +4.04 dB over the
+    # unweighted -20.691 LUFS stereo sine (-16.65 LUFS); bilinear tan(pi * f / fs)
+    # adaptation keeps 44.1 kHz and 48 kHz within 0.12 LU.
+    shelf_48k = measure_ebu_mode(_stereo_tone(-20.0, 4.0, 48_000, 10_000.0), 48_000)
+    shelf_44k1 = measure_ebu_mode(_stereo_tone(-20.0, 4.0, 44_100, 10_000.0), 44_100)
+    assert shelf_48k.integrated_lufs is not None
+    assert shelf_44k1.integrated_lufs is not None
+    assert shelf_48k.integrated_lufs == pytest.approx(-16.65, abs=0.2)
+    assert shelf_44k1.integrated_lufs == pytest.approx(shelf_48k.integrated_lufs, abs=0.12)
     with pytest.raises(ValueError, match="44100 or 48000 Hz"):
         true_peak_linear(samples, 96_000)
     with pytest.raises(ValueError, match="frame-by-channel"):
