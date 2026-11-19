@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Readings recorded with an analytics session need the biometric choice)
+
+- `POST /api/v1/analytics/sessions/record` and `/api/v3/analytics/sessions/record` stored a `biometrics` dict with the
+  session without checking `PUR-BIOMETRIC`, and kept it after a withdrawal. A session with readings now answers 403
+  `privacy_choice_required` without the choice (a session without readings stays open), and withdrawing
+  `PUR-BIOMETRIC` empties the readings of the caller's recorded sessions in the database and the compatibility store
+  while keeping the sessions (`RET-BIOMETRIC`).
+
 ### Fixed (2026-11-19 — Recommenders and analyses that take readings need the biometric choice)
 
 - `POST /api/v2/coach/recommend` and `/api/v2/predictor/recommend` with `biometrics`, and `/api/v3/therapy/analyze/text`

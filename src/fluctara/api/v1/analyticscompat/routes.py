@@ -17,6 +17,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from fluctara.api.v1.deps import get_current_user_id, require_same_account
+from fluctara.api.v1.privacy import require_biometric_choice
 
 from .models import (
     ChartDataRequest,
@@ -89,8 +90,10 @@ def analytics_status() -> dict[str, Any]:
 def record_session(
     request: RecordSessionRequest, caller: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
-    """Record a session for the caller."""
+    """Record a session for the caller; readings in ``biometrics`` need the biometric choice."""
     user_id = require_same_account(request.user_id, caller)
+    if request.biometrics:
+        require_biometric_choice(user_id)
     session_id = f"sess_{uuid.uuid4().hex[:12]}"
     entry = {
         "session_id": session_id,

@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
 from fluctara.analytics.session_analytics import SessionRecord
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v1/analytics", tags=["analytics"])
@@ -54,7 +55,12 @@ def record_session(
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:
-    """Persist a completed session's metrics into the caller's analytics store."""
+    """Persist a completed session's metrics into the caller's analytics store.
+
+    Readings in ``biometrics`` need the biometric choice.
+    """
+    if req.biometrics:
+        require_biometric_choice(user_id)
     protocol_type = req.protocol_id or req.protocol_type
     duration_seconds = req.duration_s or req.duration_seconds
     rec = SessionRecord(

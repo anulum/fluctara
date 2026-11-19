@@ -16,7 +16,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 from threading import RLock
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .models import (
     InsightPriority,
@@ -26,6 +26,9 @@ from .models import (
 )
 
 # ── In-memory stores ────────────────────────────────────────────────
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 _LOCK = RLock()
 _sessions: dict[str, list[dict[str, Any]]] = {}
@@ -254,3 +257,18 @@ def _generate_insights(user_id: str) -> list[dict[str, Any]]:
             }
         )
     return new_insights
+
+
+def forget_session_biometrics(user_id: str, db: Session) -> int:
+    """Empty the readings of ``user_id``'s recorded sessions; returns how many changed.
+
+    The sessions stay. They live in process memory, so ``db`` is not needed.
+    """
+    del db
+    changed = 0
+    with _LOCK:
+        for entry in _sessions.get(user_id, []):
+            if entry.get("biometrics"):
+                entry["biometrics"] = {}
+                changed += 1
+    return changed

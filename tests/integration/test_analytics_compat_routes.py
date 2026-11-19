@@ -25,6 +25,14 @@ from fluctara.server import _AUTH_SECRET, create_app
 USER = "test_user"
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the routes; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.analyticscompat.routes.require_biometric_choice", lambda user_id: None
+    )
+
+
 @pytest.fixture(scope="module")
 def app_client() -> TestClient:
     """Return a client for the full application without credentials."""

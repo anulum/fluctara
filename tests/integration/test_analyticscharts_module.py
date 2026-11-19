@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token
@@ -33,6 +34,15 @@ def _session_payload(user_id: str = "dash_user") -> dict[str, Any]:
         "protocol_id": "dash_proto",
         "started_at": now,
     }
+
+
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the routes; the biometric choice has its own tests."""
+    for module in ("analytics", "analyticscompat.routes"):
+        monkeypatch.setattr(
+            f"fluctara.api.v1.{module}.require_biometric_choice", lambda user_id: None
+        )
 
 
 def test_generate_chart_data(client: Any) -> None:

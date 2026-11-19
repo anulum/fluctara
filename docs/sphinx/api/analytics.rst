@@ -31,7 +31,11 @@ REST Endpoints
      - Record a completed session. Accepts ``user_id``, ``protocol_type``,
        ``duration_seconds``, ``completed`` flag, optional ``pre_rating``
        and ``post_rating`` (1--10), ``biometrics`` dict, and ``tags``
-       list. A unique ``session_id`` is generated automatically.
+       list. A unique ``session_id`` is generated automatically. A non-empty
+       ``biometrics`` needs the explicit ``PUR-BIOMETRIC`` choice (403
+       ``privacy_choice_required`` without it, since 2026-11-19, also on the
+       ``/api/v3/analytics`` path); withdrawing the choice empties the
+       readings of the caller's recorded sessions and keeps the sessions.
    * - GET
      - ``/metrics/{user_id}``
      - Query params

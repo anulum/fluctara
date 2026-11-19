@@ -62,6 +62,9 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.api.v1.vibranaentrainmentcompat:forget_entrainment_biometrics",
     # Advanced AI compatibility: readings recorded with a session outcome.
     "fluctara.api.v1.advancedaicompat.state:forget_outcome_biometrics",
+    # Session analytics: readings recorded with a session, in the database and the compat store.
+    "fluctara.analytics.orm_session_analytics:forget_session_biometrics",
+    "fluctara.api.v1.analyticscompat.state:forget_session_biometrics",
 )
 """Every biometric store's forgetter, as ``"module:function"``."""
 
