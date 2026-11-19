@@ -55,7 +55,7 @@ docs/site/                Static landing page (GitHub Pages → fluctara.com)
 tests/                    Unit, integration, e2e, benchmarks
 ```
 
-Counts at this revision: <!-- metric:rust_crates -->17<!-- /metric --> Rust crates with <!-- metric:rust_tests -->830+<!-- /metric --> Rust test functions; <!-- metric:python_modules -->1,000+<!-- /metric --> Python modules with <!-- metric:python_tests -->14,000+<!-- /metric --> Python test functions; <!-- metric:rest_operations -->2,300+<!-- /metric --> REST operations across <!-- metric:rest_routers -->200+<!-- /metric --> routers; <!-- metric:ws_endpoints -->25<!-- /metric --> WebSocket endpoints across <!-- metric:ws_routers -->15<!-- /metric --> routers (bound to `tools/repo_metrics.py`).
+Counts at this revision: <!-- metric:rust_crates -->17<!-- /metric --> Rust crates with <!-- metric:rust_tests -->840+<!-- /metric --> Rust test functions; <!-- metric:python_modules -->1,000+<!-- /metric --> Python modules with <!-- metric:python_tests -->14,000+<!-- /metric --> Python test functions; <!-- metric:rest_operations -->2,300+<!-- /metric --> REST operations across <!-- metric:rest_routers -->200+<!-- /metric --> routers; <!-- metric:ws_endpoints -->25<!-- /metric --> WebSocket endpoints across <!-- metric:ws_routers -->15<!-- /metric --> routers (bound to `tools/repo_metrics.py`).
 
 ## Data Flow
 

@@ -28,6 +28,9 @@ use fluctara_types::{FluctaraConfig, StreamSession};
 /// Coherence callback: given a token, returns the current coherence score.
 pub type CoherenceCallback<'a> = &'a dyn Fn(&str) -> f64;
 
+/// What [`SafetyKernel::stream_output`] returns while the kernel is halted.
+pub const KERNEL_INACTIVE_INTERRUPT: &str = "[KERNEL INTERRUPT: KERNEL INACTIVE]";
+
 /// Basic safety kernel — per-token hard limit enforcement.
 ///
 /// Mirrors `SafetyKernel` from `kernel.py:12-69`.
@@ -61,6 +64,11 @@ impl SafetyKernel {
     ///
     /// Returns assembled output string, or interrupt message if halted.
     /// Mirrors `stream_output()` from `kernel.py:27-59`.
+    ///
+    /// A halted kernel emits nothing: the active flag is read before every
+    /// token, so a halt from an earlier stream or from another thread (or from
+    /// inside the callback) stops this stream before its next token, until
+    /// [`Self::reactivate`] is called.
     pub fn stream_output(
         &self,
         tokens: &[&str],
@@ -68,7 +76,13 @@ impl SafetyKernel {
     ) -> String {
         let mut output_buffer = Vec::with_capacity(tokens.len());
 
+        if !self.is_active() {
+            return KERNEL_INACTIVE_INTERRUPT.to_string();
+        }
         for token in tokens {
+            if !self.is_active() {
+                return KERNEL_INACTIVE_INTERRUPT.to_string();
+            }
             let current_score = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 coherence_callback(token)
             })) {
@@ -309,6 +323,35 @@ mod tests {
         assert!(!kernel.is_active());
         kernel.reactivate();
         assert!(kernel.is_active());
+    }
+
+    #[test]
+    fn test_a_halted_safety_kernel_emits_nothing_until_reactivated() {
+        let kernel = SafetyKernel::new(0.5);
+        assert!(kernel.stream_output(&["Bad"], &|_| 0.1).contains("COHERENCE LIMIT"));
+        assert_eq!(
+            kernel.stream_output(&["Good ", "text"], &|_| 0.9),
+            KERNEL_INACTIVE_INTERRUPT
+        );
+        kernel.reactivate();
+        assert_eq!(kernel.stream_output(&["Good ", "text"], &|_| 0.9), "Good text");
+    }
+
+    #[test]
+    fn test_a_stop_during_a_stream_ends_it_before_the_next_token() {
+        let kernel = SafetyKernel::new(0.5);
+        let seen = Cell::new(0);
+        let callback = |_: &str| {
+            seen.set(seen.get() + 1);
+            if seen.get() == 2 {
+                // Another holder of the kernel (another thread in production) halts it.
+                kernel.emergency_stop();
+            }
+            0.9
+        };
+        let output = kernel.stream_output(&["one ", "two ", "three"], &callback);
+        assert_eq!(output, KERNEL_INACTIVE_INTERRUPT);
+        assert_eq!(seen.get(), 2, "no token after the stop is scored or emitted");
     }
 
     #[test]

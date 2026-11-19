@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — A halted safety kernel emits nothing until it is reactivated)
+
+- `SafetyKernel::stream_output` (and `RustSafetyKernel.stream_output`) never read the kernel's active flag: after a
+  halt the next stream emitted again without `reactivate`, and an `emergency_stop` from another thread did not stop
+  a stream in progress. The flag is now read before every token; a halted kernel returns
+  `[KERNEL INTERRUPT: KERNEL INACTIVE]`. `StreamingKernel` already read it.
+
 ### Security (2026-11-19 — Account routes under /auth/ check CSRF and read the Bearer header first)
 
 - Routes under `/api/v1/auth/` resolve their own session because the API middleware exempts that prefix. They read
