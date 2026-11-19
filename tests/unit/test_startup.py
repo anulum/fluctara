@@ -237,7 +237,11 @@ def test_dev_mode_raises_auth_rate_limit_default(monkeypatch: MonkeyPatch) -> No
 
 
 def test_auth_rate_limit_has_production_aggregate_default(monkeypatch: MonkeyPatch) -> None:
-    """Authentication routes get the production aggregate rate limit by default."""
+    """Authentication routes get the production aggregate rate limit by default.
+
+    600 per window is sized from measured sign-in cost (about a sixth of the production
+    host's PBKDF2 capacity); the previous 100 let ten client networks refuse sign-in to all.
+    """
     from fluctara.middleware.rate_limiter import RateLimiterMiddleware
     from fluctara.server import _AUTH_RATE_LIMIT_PATHS, create_app
 
@@ -251,7 +255,7 @@ def test_auth_rate_limit_has_production_aggregate_default(monkeypatch: MonkeyPat
         if middleware.cls is cast(Any, RateLimiterMiddleware)
         and middleware.kwargs.get("path_prefix") == _AUTH_RATE_LIMIT_PATHS
     )
-    assert auth_limiter.kwargs["global_requests_per_window"] == 100
+    assert auth_limiter.kwargs["global_requests_per_window"] == 600
 
 
 def test_purchase_rate_limits_cover_initiation_and_delivery(monkeypatch: MonkeyPatch) -> None:

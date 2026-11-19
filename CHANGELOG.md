@@ -26,6 +26,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   LRU eviction, eliminating redundant multi-file hashing and subprocess spawns across `/capabilities` and export workers
   while invalidating immediately whenever an artefact or its inode metadata changes on disk.
 
+### Changed (2026-11-18 — The shared sign-in budget is sized from measured capacity)
+
+- The aggregate budget of the sign-in routes was 100 requests per 300 s, which ten client networks could fill to
+  refuse sign-in to everyone for five minutes at a time. It protects the process, so it is now sized from the
+  measured cost of a password check (PBKDF2-SHA256, 600,000 iterations, about 0.35 s per core on the 4-core
+  production host): 600 per 300 s, about a sixth of the host's capacity. `FLUCTARA_AUTH_GLOBAL_RATE_LIMIT_REQUESTS`
+  still overrides it.
+
 ### Fixed (2026-11-18 — Rate limits count a client once, however it presents itself)
 
 - The rate limiter counted each IPv6 address separately, so one subscriber could rotate through its /64 to get a

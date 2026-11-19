@@ -274,7 +274,12 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.state.stream_token_ttl = cfg.stream_token_ttl_seconds
     dev_mode = os.environ.get("FLUCTARA_DEV_MODE", "") == "1"
     auth_rate_limit_default = 1000 if dev_mode else 10
-    auth_global_rate_limit_default = 10000 if dev_mode else 100
+    # The aggregate budget protects the process, not individual accounts (per-client budgets and
+    # the per-account login guard do that). One PBKDF2-SHA256 600k verification takes about
+    # 0.35 s per core on the 4-core production host (measured 2026-11-18), about 3,400 per
+    # 300 s at full saturation; 600 keeps sign-in CPU near a sixth of that. The former 100 was
+    # filled by ten client networks and then refused sign-in to everyone.
+    auth_global_rate_limit_default = 10000 if dev_mode else 600
     auth_rate_window_default = 300
     # Review helpful-vote throttle: generous enough for any legitimate reader
     # (30 votes/min/IP), tight enough to make bulk vote-stuffing impractical.
