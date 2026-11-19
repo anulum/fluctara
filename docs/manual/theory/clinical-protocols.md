@@ -109,6 +109,8 @@ Guided resonance breathing with real-time coherence feedback.
 
 The default coherence breathing rate (HeartMath standard) is 0.1 Hz (6 bpm). The resonance-frequency discovery mode sweeps the 0.04–0.15 Hz range over a calibration session to find each user's individual resonance frequency.
 
+**How coherence is measured.** Coherence is the share of the RR-interval power between 0.0033 and 0.4 Hz that lies within ±0.015 Hz of the strongest peak between 0.04 and 0.26 Hz. The power comes from a Lomb-Scargle periodogram of the RR tachogram sampled at the beats, on a 0.001 Hz grid. Breathing slowly and regularly at resonance concentrates the variability in one slow peak and scores high; beat-to-beat irregularity spreads it and scores low. It is scored over the last 64 s of beats received, and only once those beats span 25 s, the time the slowest searched rhythm (0.04 Hz) needs for one cycle. A score describes one RR series; it is not a physiological state and not evidence that a breathing protocol worked.
+
 **API endpoint:** `POST /api/v1/protocols/breath/start`
 
 ## Chronotype Optimiser

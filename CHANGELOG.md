@@ -14,6 +14,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — HRV coherence measures the resonance peak, over a rolling window)
+
+- The breath pacer scored coherence as RMSSD / SDNN, which rewards beat-to-beat irregularity: a series alternating
+  800/900 ms scored 1.0, and a clean 0.1 Hz resonance-breathing rhythm about 0.6. Coherence is now the share of the
+  0.0033–0.4 Hz RR power within ±0.015 Hz of the strongest peak between 0.04 and 0.26 Hz (Lomb-Scargle periodogram
+  of the beat-sampled tachogram), in Rust (`fluctara-protocols::breath`) and in the identical pure-Python fallback:
+  the rhythm now scores 0.95 and the alternation 0.07. It is 0 under 25 s of beats, for series without variation, for
+  a non-finite interval and when the power overflows; RMSSD and SDNN are unchanged.
+- Coherence was computed from each submitted chunk alone, so a client streaming a few beats at a time could never be
+  measured. Sessions and resonance tests (`/api/v2/breath-pacer` and `/ws/breath-pacer`) now keep a rolling window of
+  the last 64 s of beats (at most 256); a window under 25 s reports 0 and records no score, so session averages count
+  measured windows only. A resonance test restarts the window at the end of the baseline and at every frequency.
+- A resonance test that measured no coherence used to report its first frequency as optimal and store it over the
+  user's learned frequency. It now reports `optimal_frequency: null` and leaves the stored frequency unchanged.
+- RR intervals that are not finite positive milliseconds are refused: HTTP 400 on the REST routes, coherence 0 or an
+  error message on the native socket, which previously closed on a non-numeric value. Sessions keep a count of HRV
+  updates instead of every submitted interval.
+
 ### Added (2026-11-19 — Data-compiled conduction-delayed Kuramoto-Sakaguchi-PRC engine)
 
 - Added `CompiledKuramotoV1` (`fluctara-physics`), PyO3 `RustCompiledKuramoto` (`fluctara-python`), WebAssembly

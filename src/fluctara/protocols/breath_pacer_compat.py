@@ -11,11 +11,18 @@ from __future__ import annotations
 
 import time
 import uuid
+from collections import deque
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
-from fluctara.protocols.breath_pacer import RESONANCE_TEST_FREQS, _compute_coherence
+from fluctara.protocols.breath_pacer import (
+    INVALID_RR_ERROR,
+    RESONANCE_TEST_FREQS,
+    extend_rr_window,
+    valid_rr_chunk,
+    window_coherence,
+)
 
 if TYPE_CHECKING:
     from fluctara.protocols.breath_persistence import BreathResonanceStore
@@ -160,7 +167,8 @@ class BreathSession:
     started_at_epoch: float
     duration_seconds: float
     cycle_count: int = 0
-    hrv_samples: list[list[float]] = field(default_factory=list)
+    hrv_sample_count: int = 0
+    rr_window: deque[float] = field(default_factory=deque)
     coherence_scores: list[float] = field(default_factory=list)
     is_active: bool = True
     is_paused: bool = False
@@ -183,16 +191,19 @@ class ResonanceTest:
     duration_per_freq_seconds: float = 120.0
     baseline_duration_seconds: float = 60.0
     user_id: str | None = None
+    rr_window: deque[float] = field(default_factory=deque)
 
 
 def _mean(values: list[float]) -> float:
     return sum(values) / len(values) if values else 0.0
 
 
-def _coherence(rr_intervals: list[float]) -> float:
-    if len(rr_intervals) < 10:
-        return 0.0
-    return round(float(_compute_coherence(rr_intervals)), 3)
+def _scored(window: deque[float]) -> float | None:
+    """Rounded coherence of a window of at least ten beats spanning 25 s, else ``None``."""
+    if len(window) < 10:
+        return None
+    coherence = window_coherence(window)
+    return None if coherence is None else round(coherence, 3)
 
 
 class BreathPacerCompatibilityService:
@@ -340,15 +351,23 @@ class BreathPacerCompatibilityService:
             or not session.is_active
         ):
             return {"error": "Session not found or inactive"}
-        session.hrv_samples.append(rr_intervals)
-        coherence = _coherence(rr_intervals)
-        session.coherence_scores.append(coherence)
+        chunk = valid_rr_chunk(rr_intervals)
+        if chunk is None:
+            return {"error": INVALID_RR_ERROR}
+        # Coherence is scored over the session's rolling window of recent beats; a
+        # window still under 25 s reports 0 and records no score.
+        session.hrv_sample_count += 1
+        extend_rr_window(session.rr_window, chunk)
+        scored = _scored(session.rr_window)
+        if scored is not None:
+            session.coherence_scores.append(scored)
+        coherence = scored or 0.0
         avg = round(_mean(session.coherence_scores[-10:]), 3)
         return {
             "coherence": coherence,
             "coherence_avg": avg,
             "coherence_level": self._get_coherence_level(coherence),
-            "sample_count": len(session.hrv_samples),
+            "sample_count": session.hrv_sample_count,
         }
 
     def pause_session(self, session_id: str, caller: str) -> bool:
@@ -480,7 +499,13 @@ class BreathPacerCompatibilityService:
         ):
             return {"error": "Test not found or complete"}
 
-        coherence = _coherence(rr_intervals)
+        chunk = valid_rr_chunk(rr_intervals)
+        if chunk is None:
+            return {"error": INVALID_RR_ERROR}
+        # Each phase and each tested frequency is scored only from the beats received
+        # while it is current: the window restarts whenever the test moves on.
+        extend_rr_window(test.rr_window, chunk)
+        coherence = _scored(test.rr_window)
         now = time.monotonic()
         assert test.frequency_start_monotonic is not None
 
@@ -492,19 +517,23 @@ class BreathPacerCompatibilityService:
                 test.phase = ResonanceTestPhase.TESTING
                 test.frequency_start_monotonic = now
                 test.current_frequency_idx = 0
+                test.rr_window.clear()
         elif test.phase is ResonanceTestPhase.TESTING:
             current_freq = test.test_frequencies[test.current_frequency_idx]
-            test.coherence_by_frequency[current_freq].append(coherence)
+            if coherence is not None:
+                test.coherence_by_frequency[current_freq].append(coherence)
             if self._resonance_interval_complete(
                 now - test.frequency_start_monotonic,
                 test.duration_per_freq_seconds,
             ):
                 test.current_frequency_idx += 1
                 test.frequency_start_monotonic = now
+                test.rr_window.clear()
                 if test.current_frequency_idx >= len(test.test_frequencies):
                     test.phase = ResonanceTestPhase.ANALYSIS
                     test.optimal_frequency = self._analyse_resonance_results(test)
-                    if test.user_id:
+                    # A sweep that measured nothing leaves the stored frequency alone.
+                    if test.user_id and test.optimal_frequency is not None:
                         self.set_user_resonance_frequency(
                             test.user_id, test.optimal_frequency, store
                         )
@@ -512,7 +541,7 @@ class BreathPacerCompatibilityService:
 
         return {
             "phase": test.phase.value,
-            "current_coherence": coherence,
+            "current_coherence": coherence or 0.0,
             "current_frequency_idx": test.current_frequency_idx,
             "optimal_frequency": test.optimal_frequency,
         }
@@ -705,7 +734,7 @@ class BreathPacerCompatibilityService:
             "coherence_average": avg_coherence,
             "coherence_max": max_coherence,
             "coherence_level": self._get_coherence_level(avg_coherence),
-            "hrv_samples_collected": len(session.hrv_samples),
+            "hrv_samples_collected": session.hrv_sample_count,
             "breaths_per_min_target": session.pattern["breaths_per_min"],
         }
 
@@ -721,15 +750,18 @@ class BreathPacerCompatibilityService:
             "hold_out": 0.0,
         }
 
-    def _analyse_resonance_results(self, test: ResonanceTest) -> float:
+    def _analyse_resonance_results(self, test: ResonanceTest) -> float | None:
+        """The tested frequency with the highest mean coherence, or ``None`` when no
+        frequency measured any: an unmeasured sweep has no optimum to report or store."""
         averages = {
             frequency: _mean(scores)
             for frequency, scores in test.coherence_by_frequency.items()
             if scores
         }
-        if not averages:
-            return RESONANCE_FREQ_DEFAULT
-        return float(max(averages, key=lambda freq: averages[freq]))
+        measured = {frequency: mean for frequency, mean in averages.items() if mean > 0.0}
+        if not measured:
+            return None
+        return float(max(measured, key=lambda freq: measured[freq]))
 
     def _iso(self, epoch_seconds: float) -> str:
         return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch_seconds))

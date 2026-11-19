@@ -34,6 +34,7 @@ from fluctara.platform.auth import create_token
 from fluctara.protocols.breath_pacer_compat import get_breath_pacer_compat_service
 from fluctara.protocols.breath_persistence import BreathResonanceStore
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.unit._rr_series import rhythm
 
 _BASE = "/api/v2/breath-pacer"
 
@@ -130,7 +131,8 @@ class TestRestartSurvival:
     def test_resonance_test_result_survives_a_restart(self) -> None:
         client = _as("res_test")
         # A test with negligible per-interval durations completes in a handful of
-        # HRV updates, settling on and persisting an optimal frequency.
+        # HRV updates; each sends a minute of beats, so every tested frequency is
+        # measured and the sweep settles on and persists an optimal frequency.
         start = client.post(
             f"{_BASE}/resonance/test/start?user_id=res_test",
             json={
@@ -141,7 +143,7 @@ class TestRestartSurvival:
         assert start.status_code == 200
         test_id = start.json()["test_id"]
 
-        rr = [800.0, 810.0, 790.0, 805.0, 795.0]
+        rr = rhythm(60)
         optimal: float | None = None
         for _ in range(12):
             body = client.post(
@@ -157,6 +159,34 @@ class TestRestartSurvival:
         got = _as("res_test").get(f"{_BASE}/resonance/user/res_test").json()
         assert got["resonance_frequency_hz"] == pytest.approx(optimal)
         assert got["is_default"] is False
+
+    def test_unmeasured_test_keeps_the_stored_frequency(self) -> None:
+        """A sweep whose windows never reach 25 s has no optimum and overwrites nothing."""
+        client = _as("res_keep")
+        client.post(f"{_BASE}/resonance/user/res_keep?frequency_hz=0.075")
+        test_id = client.post(
+            f"{_BASE}/resonance/test/start?user_id=res_keep",
+            json={
+                "test_duration_per_frequency_seconds": 0.01,
+                "baseline_duration_seconds": 0.01,
+            },
+        ).json()["test_id"]
+
+        body: dict[str, Any] = {}
+        for _ in range(12):
+            body = client.post(
+                f"{_BASE}/resonance/test/{test_id}/hrv",
+                json={"rr_intervals": [800.0, 810.0, 790.0, 805.0, 795.0]},
+            ).json()
+            if body.get("phase") == "complete":
+                break
+        assert body["phase"] == "complete"
+        assert body["optimal_frequency"] is None
+
+        _restart()
+
+        got = _as("res_keep").get(f"{_BASE}/resonance/user/res_keep").json()
+        assert got["resonance_frequency_hz"] == pytest.approx(0.075)
 
     def test_stored_frequency_retunes_a_recommendation_after_restart(self) -> None:
         client = _as("res_rec")

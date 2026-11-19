@@ -17,8 +17,10 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from fluctara.platform.auth import create_token
+from fluctara.protocols.breath_pacer import INVALID_RR_ERROR
 from fluctara.protocols.breath_pacer_compat import get_breath_pacer_compat_service
 from fluctara.server import _AUTH_SECRET
+from tests.unit._rr_series import rhythm
 
 
 @pytest.fixture(autouse=True)
@@ -322,3 +324,129 @@ def test_breath_pacer_ws_streams_session_complete_for_stopped_session(
     ):
         message = ws.receive_json()
         assert message["type"] == "session_complete"
+
+
+def test_breath_pacer_hrv_streams_into_a_rolling_window(client: TestClient) -> None:
+    """Ten-beat chunks accumulate: scoring starts once the window spans 25 s."""
+    start = client.post(
+        "/api/v2/breath-pacer/session/start",
+        json={"pattern_id": "coherence", "duration_minutes": 5.0},
+    )
+    session_id = start.json()["session_id"]
+    stream = rhythm(120)
+    bodies = [
+        client.post(
+            f"/api/v2/breath-pacer/session/{session_id}/hrv",
+            json={"rr_intervals": stream[i : i + 10]},
+        ).json()
+        for i in range(0, 120, 10)
+    ]
+    assert [body["sample_count"] for body in bodies] == list(range(1, 13))
+    assert [body["coherence"] for body in bodies[:2]] == [0.0, 0.0]
+    assert all(body["coherence"] > 0.0 for body in bodies[2:])
+    assert bodies[-1]["coherence"] > 0.6
+
+    summary = client.post(f"/api/v2/breath-pacer/session/{session_id}/stop").json()
+    assert summary["hrv_samples_collected"] == 12
+    # Only the ten measured windows count; the two early zeros are not scores.
+    measured = [body["coherence"] for body in bodies[2:]]
+    assert summary["coherence_average"] == pytest.approx(sum(measured) / 10, abs=1e-3)
+
+
+def test_breath_pacer_hrv_refuses_non_positive_intervals(client: TestClient) -> None:
+    start = client.post(
+        "/api/v2/breath-pacer/session/start",
+        json={"pattern_id": "coherence", "duration_minutes": 5.0},
+    )
+    session_id = start.json()["session_id"]
+    refused = client.post(
+        f"/api/v2/breath-pacer/session/{session_id}/hrv", json={"rr_intervals": [800, -5]}
+    )
+    assert refused.status_code == 400
+    assert refused.json()["detail"] == INVALID_RR_ERROR
+    accepted = client.post(
+        f"/api/v2/breath-pacer/session/{session_id}/hrv", json={"rr_intervals": [800, 810]}
+    )
+    assert accepted.json()["sample_count"] == 1
+
+
+def test_breath_pacer_resonance_refuses_non_positive_intervals(client: TestClient) -> None:
+    started = client.post("/api/v2/breath-pacer/resonance/test/start", json={})
+    test_id = started.json()["test_id"]
+    refused = client.post(
+        f"/api/v2/breath-pacer/resonance/test/{test_id}/hrv", json={"rr_intervals": [800, 0]}
+    )
+    assert refused.status_code == 400
+    assert refused.json()["detail"] == INVALID_RR_ERROR
+
+
+def test_breath_pacer_resonance_scores_each_step_from_its_own_beats(client: TestClient) -> None:
+    """Baseline beats never score the first tested frequency: the window restarts."""
+    started = client.post(
+        "/api/v2/breath-pacer/resonance/test/start",
+        json={
+            "test_duration_per_frequency_seconds": 60.0,
+            "baseline_duration_seconds": 0.001,
+            "frequencies_to_test": [0.08, 0.1],
+        },
+    )
+    test_id = started.json()["test_id"]
+    stream = rhythm(60)
+    url = f"/api/v2/breath-pacer/resonance/test/{test_id}/hrv"
+    baseline = client.post(url, json={"rr_intervals": stream[:20]}).json()
+    assert baseline["phase"] == "testing"
+    # 20 s since the restart: too short, although 40 s of beats have arrived.
+    early = client.post(url, json={"rr_intervals": stream[20:40]}).json()
+    assert early["current_coherence"] == 0.0
+    later = client.post(url, json={"rr_intervals": stream[40:60]}).json()
+    assert later["current_coherence"] > 0.0
+    state = client.get(f"/api/v2/breath-pacer/resonance/test/{test_id}").json()
+    assert state["results_so_far"]["0.08"] == later["current_coherence"]
+
+
+def test_breath_pacer_resonance_restarts_the_window_at_each_frequency(
+    client: TestClient,
+) -> None:
+    """Beats breathed at one tested frequency never score the next one."""
+    started = client.post(
+        "/api/v2/breath-pacer/resonance/test/start",
+        json={
+            "test_duration_per_frequency_seconds": 0.01,
+            "baseline_duration_seconds": 0.01,
+            "frequencies_to_test": [0.08, 0.1],
+        },
+    )
+    test_id = started.json()["test_id"]
+    stream = rhythm(100)
+    url = f"/api/v2/breath-pacer/resonance/test/{test_id}/hrv"
+    time.sleep(0.02)
+    assert client.post(url, json={"rr_intervals": stream[:40]}).json()["phase"] == "testing"
+    time.sleep(0.02)
+    first = client.post(url, json={"rr_intervals": stream[40:80]}).json()
+    assert first["current_coherence"] > 0.0
+    assert first["current_frequency_idx"] == 1
+    # 20 s at the second frequency: too short, although 60 s of beats have arrived.
+    second = client.post(url, json={"rr_intervals": stream[80:100]}).json()
+    assert second["current_coherence"] == 0.0
+
+
+def test_breath_pacer_resonance_flat_sweep_has_no_optimum(client: TestClient) -> None:
+    """Windows without variation measure 0 everywhere: no frequency is optimal."""
+    started = client.post(
+        "/api/v2/breath-pacer/resonance/test/start",
+        json={
+            "test_duration_per_frequency_seconds": 0.01,
+            "baseline_duration_seconds": 0.01,
+            "frequencies_to_test": [0.08, 0.1],
+        },
+    )
+    test_id = started.json()["test_id"]
+    url = f"/api/v2/breath-pacer/resonance/test/{test_id}/hrv"
+    body: dict[str, object] = {}
+    for _ in range(3):
+        time.sleep(0.02)
+        body = client.post(url, json={"rr_intervals": [1000.0] * 40}).json()
+    assert body["phase"] == "complete"
+    assert body["optimal_frequency"] is None
+    state = client.get(f"/api/v2/breath-pacer/resonance/test/{test_id}").json()
+    assert state["results_so_far"] == {"0.08": 0.0, "0.1": 0.0}

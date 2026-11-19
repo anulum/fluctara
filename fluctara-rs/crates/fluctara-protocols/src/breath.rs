@@ -8,8 +8,25 @@
 
 //! Breath-pacer HRV coherence analysis.
 //!
-//! Computes RMSSD, SDNN, and coherence ratio from RR-interval series.
+//! Computes RMSSD, SDNN and the spectral coherence ratio from RR-interval series.
 //! Used by the breath pacer and resonance frequency test.
+
+use std::f64::consts::PI;
+
+/// Lower edge of the total-power band in hertz (the conventional very-low-frequency floor).
+const TOTAL_LO_HZ: f64 = 0.0033;
+/// Upper edge of the total-power band in hertz.
+const TOTAL_HI_HZ: f64 = 0.4;
+/// Band searched for the resonance peak, in hertz.
+const PEAK_LO_HZ: f64 = 0.04;
+/// Upper edge of the resonance-peak search band, in hertz.
+const PEAK_HI_HZ: f64 = 0.26;
+/// Half width of the window summed around the peak, in hertz.
+const PEAK_HALF_WIDTH_HZ: f64 = 0.015;
+/// Spacing of the evaluated frequency grid, in hertz.
+const GRID_STEP_HZ: f64 = 0.001;
+/// Shortest recording in seconds in which the slowest searched rhythm (0.04 Hz) completes one cycle.
+const MIN_DURATION_S: f64 = 25.0;
 
 /// HRV coherence result from a set of RR intervals.
 #[derive(Debug, Clone, Copy)]
@@ -22,14 +39,19 @@ pub struct HRVCoherence {
     /// Unlike `rmssd` this counts slow drift, so it grows with recording length
     /// and the two are only comparable within one window.
     pub sdnn: f64,
-    /// `rmssd / sdnn` clamped to `[0, 1]`.
+    /// Spectral coherence ratio in `[0, 1]`: the share of the RR power between
+    /// 0.0033 and 0.4 Hz that lies within ±0.015 Hz of the strongest peak between
+    /// 0.04 and 0.26 Hz (Lomb-Scargle periodogram of the RR tachogram, which is
+    /// sampled at the beats). A slow regular oscillation such as resonance
+    /// breathing scores high; beat-to-beat irregularity scores low. It is `0`
+    /// for recordings shorter than 25 s, in which the slowest searched rhythm
+    /// does not complete a cycle, for series without variation, for series
+    /// with a non-finite interval and when the power overflows. A number
+    /// here describes one RR series, not a physiological state and not
+    /// evidence a breathing protocol worked.
     ///
-    /// This is a ratio of two time-domain dispersion measures — how much of the
-    /// total variability is beat-to-beat — and it is **not** the spectral
-    /// coherence ratio of the resonance-breathing literature, which is computed
-    /// from power around 0.1 Hz. The two do not agree and are not
-    /// interchangeable. A number here is a summary of one RR series, not a
-    /// physiological state and not evidence a breathing protocol worked.
+    /// Earlier versions reported `rmssd / sdnn`, which rewards exactly the
+    /// beat-to-beat irregularity this measure ranks lowest.
     pub coherence: f64,
 }
 
@@ -39,7 +61,7 @@ pub struct HRVCoherence {
 ///
 /// RMSSD = √(mean(Δrr²)), where `Δrr = rr[i + 1] - rr[i]`
 /// SDNN  = √(var(rr))
-/// coherence = clamp(rmssd / (sdnn + ε), 0, 1)
+/// coherence = peak power / total power (see [`HRVCoherence::coherence`])
 ///
 /// ```
 /// use fluctara_protocols::breath::compute_hrv_coherence;
@@ -73,14 +95,82 @@ pub fn compute_hrv_coherence(rr_intervals_ms: &[f64]) -> Option<HRVCoherence> {
         / n as f64;
     let sdnn = variance.sqrt();
 
-    // Coherence ratio (clamped 0–1)
-    let coherence = (rmssd / (sdnn + 1e-6)).clamp(0.0, 1.0);
-
     Some(HRVCoherence {
         rmssd,
         sdnn,
-        coherence,
+        coherence: spectral_coherence(rr_intervals_ms),
     })
+}
+
+/// Share of the 0.0033–0.4 Hz power within ±0.015 Hz of the 0.04–0.26 Hz peak.
+fn spectral_coherence(rr_intervals_ms: &[f64]) -> f64 {
+    if !rr_intervals_ms.iter().all(|rr| rr.is_finite()) {
+        return 0.0;
+    }
+    let n = rr_intervals_ms.len();
+    let mut times = Vec::with_capacity(n);
+    let mut elapsed = 0.0;
+    for &rr in rr_intervals_ms {
+        elapsed += rr / 1000.0;
+        times.push(elapsed);
+    }
+    if times[n - 1] - times[0] < MIN_DURATION_S {
+        return 0.0;
+    }
+    let mean = rr_intervals_ms.iter().sum::<f64>() / n as f64;
+    let centred: Vec<f64> = rr_intervals_ms.iter().map(|&rr| rr - mean).collect();
+
+    let steps = ((TOTAL_HI_HZ - TOTAL_LO_HZ) / GRID_STEP_HZ).round() as usize;
+    let grid: Vec<(f64, f64)> = (0..=steps)
+        .map(|k| {
+            let hz = TOTAL_LO_HZ + k as f64 * GRID_STEP_HZ;
+            (hz, lomb_scargle_power(&times, &centred, hz))
+        })
+        .collect();
+    let total: f64 = grid.iter().map(|&(_, power)| power).sum();
+    if total <= 0.0 || !total.is_finite() {
+        return 0.0;
+    }
+    let mut peak_hz = PEAK_LO_HZ;
+    let mut peak_power = f64::NEG_INFINITY;
+    for &(hz, power) in &grid {
+        if (PEAK_LO_HZ..=PEAK_HI_HZ).contains(&hz) && power > peak_power {
+            peak_hz = hz;
+            peak_power = power;
+        }
+    }
+    let around_peak: f64 = grid
+        .iter()
+        .filter(|&&(hz, _)| (hz - peak_hz).abs() <= PEAK_HALF_WIDTH_HZ + 1e-12)
+        .map(|&(_, power)| power)
+        .sum();
+    (around_peak / total).clamp(0.0, 1.0)
+}
+
+/// Lomb-Scargle power of the centred series `values` sampled at `times` (seconds) at `hz`.
+fn lomb_scargle_power(times: &[f64], values: &[f64], hz: f64) -> f64 {
+    let omega = 2.0 * PI * hz;
+    let (sin_sum, cos_sum) = times.iter().fold((0.0, 0.0), |(s, c), &t| {
+        let (sin, cos) = (2.0 * omega * t).sin_cos();
+        (s + sin, c + cos)
+    });
+    let tau = sin_sum.atan2(cos_sum) / (2.0 * omega);
+    let (mut y_cos, mut y_sin, mut cos_sq, mut sin_sq) = (0.0, 0.0, 0.0, 0.0);
+    for (&t, &y) in times.iter().zip(values) {
+        let (sin, cos) = (omega * (t - tau)).sin_cos();
+        y_cos += y * cos;
+        y_sin += y * sin;
+        cos_sq += cos * cos;
+        sin_sq += sin * sin;
+    }
+    let mut power = 0.0;
+    if cos_sq > 0.0 {
+        power += y_cos * y_cos / cos_sq;
+    }
+    if sin_sq > 0.0 {
+        power += y_sin * y_sin / sin_sq;
+    }
+    0.5 * power
 }
 
 #[cfg(test)]
@@ -107,8 +197,38 @@ mod tests {
         let result = compute_hrv_coherence(&rr).unwrap();
         assert!(result.rmssd < 1e-10); // no variation in diffs
         assert!(result.sdnn < 1e-10); // no variation overall
-        // coherence = 0/ε ≈ 0
-        assert!(result.coherence < 0.01);
+        assert_eq!(result.coherence, 0.0);
+    }
+
+    #[test]
+    fn flat_long_recording_has_no_coherence() {
+        // A minute without variation: long enough, but there is no power to share.
+        let result = compute_hrv_coherence(&[1000.0; 60]).unwrap();
+        assert_eq!(result.coherence, 0.0);
+    }
+
+    #[test]
+    fn non_finite_intervals_have_no_coherence() {
+        let mut rr = rr_with_rhythm(60, 0.1, 50.0);
+        rr[30] = f64::NAN;
+        assert_eq!(compute_hrv_coherence(&rr).unwrap().coherence, 0.0);
+        rr[30] = f64::INFINITY;
+        assert_eq!(compute_hrv_coherence(&rr).unwrap().coherence, 0.0);
+    }
+
+    #[test]
+    fn degenerate_samples_have_no_power() {
+        // No samples, or one at the origin, leave a zero denominator that is skipped.
+        assert_eq!(lomb_scargle_power(&[], &[], 0.1), 0.0);
+        assert!((lomb_scargle_power(&[0.0], &[3.0], 0.1) - 4.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn overflowing_power_has_no_coherence() {
+        // Finite intervals whose squared deviations overflow: the total power is infinite.
+        let mut rr = rr_with_rhythm(60, 0.1, 50.0);
+        rr[30] = 1e200;
+        assert_eq!(compute_hrv_coherence(&rr).unwrap().coherence, 0.0);
     }
 
     #[test]
@@ -119,20 +239,69 @@ mod tests {
         let result = compute_hrv_coherence(&rr).unwrap();
         assert!(result.rmssd > 10.0);
         assert!(result.sdnn > 5.0);
-        assert!(result.coherence > 0.0);
+        // About 8 s of beats: too short for a 0.04 Hz rhythm, so no spectral coherence.
+        assert_eq!(result.coherence, 0.0);
     }
 
     #[test]
     fn high_variability() {
         let rr = vec![600.0, 1200.0, 600.0, 1200.0, 600.0];
         let result = compute_hrv_coherence(&rr).unwrap();
-        // High RMSSD and SDNN, coherence clamped to 1.0
-        assert!(result.coherence <= 1.0);
+        // High RMSSD and SDNN; 2.4 s of beats is too short for any spectral coherence.
+        assert_eq!(result.coherence, 0.0);
+    }
+
+    /// RR series of `beats` beats around 1000 ms with a sinusoid of `hz` and `amp` ms
+    /// sampled at each beat.
+    fn rr_with_rhythm(beats: usize, hz: f64, amp: f64) -> Vec<f64> {
+        let mut rr = Vec::with_capacity(beats);
+        let mut t = 0.0;
+        for _ in 0..beats {
+            let value = 1000.0 + amp * (2.0 * PI * hz * t).sin();
+            rr.push(value);
+            t += value / 1000.0;
+        }
+        rr
+    }
+
+    #[test]
+    fn resonance_rhythm_scores_high() {
+        // A 0.1 Hz oscillation for two minutes: the resonance-breathing pattern.
+        let result = compute_hrv_coherence(&rr_with_rhythm(120, 0.1, 50.0)).unwrap();
+        assert!(result.coherence > 0.6, "coherence {}", result.coherence);
+    }
+
+    #[test]
+    fn beat_to_beat_alternation_scores_low() {
+        // The pattern the former RMSSD/SDNN ratio scored 1.0.
+        let rr: Vec<f64> = (0..120)
+            .map(|i| if i % 2 == 0 { 800.0 } else { 900.0 })
+            .collect();
+        let result = compute_hrv_coherence(&rr).unwrap();
+        assert!(result.coherence < 0.2, "coherence {}", result.coherence);
+        assert!(result.rmssd > result.sdnn);
+    }
+
+    #[test]
+    fn resonance_outranks_alternation() {
+        let resonance = compute_hrv_coherence(&rr_with_rhythm(120, 0.1, 50.0)).unwrap();
+        let rr: Vec<f64> = (0..120)
+            .map(|i| if i % 2 == 0 { 950.0 } else { 1050.0 })
+            .collect();
+        let alternation = compute_hrv_coherence(&rr).unwrap();
+        assert!(resonance.coherence > alternation.coherence);
+    }
+
+    #[test]
+    fn short_recordings_have_no_coherence() {
+        // Twenty one-second beats span 19 s, under the 25 s a 0.04 Hz cycle needs.
+        let result = compute_hrv_coherence(&rr_with_rhythm(20, 0.1, 50.0)).unwrap();
+        assert_eq!(result.coherence, 0.0);
     }
 
     #[test]
     fn coherence_clamped_to_unit() {
-        // When RMSSD > SDNN, coherence should be clamped to 1.0
+        // RMSSD > SDNN once made the former ratio exceed 1; coherence stays in [0, 1].
         let rr = vec![800.0, 810.0, 800.0, 810.0, 800.0, 810.0];
         let result = compute_hrv_coherence(&rr).unwrap();
         assert!(result.coherence <= 1.0);

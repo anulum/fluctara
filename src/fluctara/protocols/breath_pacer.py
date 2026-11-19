@@ -14,8 +14,10 @@ Resonance frequency testing: sweep 0.04–0.15 Hz, find peak HRV coherence
 
 from __future__ import annotations
 
+import math
 import time
 import uuid
+from collections import deque
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -28,19 +30,139 @@ except ImportError:
     _HAS_RUST = False
 
 
+#: Total-power band, resonance-peak search band and peak half width, in hertz; the grid
+#: spacing; and the shortest recording (seconds) in which a 0.04 Hz rhythm completes a
+#: cycle. Identical to ``fluctara-protocols/src/breath.rs``.
+_TOTAL_LO_HZ = 0.0033
+_TOTAL_HI_HZ = 0.4
+_PEAK_LO_HZ = 0.04
+_PEAK_HI_HZ = 0.26
+_PEAK_HALF_WIDTH_HZ = 0.015
+_GRID_STEP_HZ = 0.001
+_MIN_DURATION_S = 25.0
+
+
+def _lomb_scargle_power(times: list[float], values: list[float], hz: float) -> float:
+    """Lomb-Scargle power of a centred series sampled at ``times`` (seconds) at ``hz``."""
+    omega = 2.0 * math.pi * hz
+    sin_sum = sum(math.sin(2.0 * omega * t) for t in times)
+    cos_sum = sum(math.cos(2.0 * omega * t) for t in times)
+    tau = math.atan2(sin_sum, cos_sum) / (2.0 * omega)
+    y_cos = y_sin = cos_sq = sin_sq = 0.0
+    for t, y in zip(times, values, strict=True):
+        angle = omega * (t - tau)
+        sin, cos = math.sin(angle), math.cos(angle)
+        y_cos += y * cos
+        y_sin += y * sin
+        cos_sq += cos * cos
+        sin_sq += sin * sin
+    power = 0.0
+    if cos_sq > 0.0:
+        power += y_cos * y_cos / cos_sq
+    if sin_sq > 0.0:
+        power += y_sin * y_sin / sin_sq
+    return 0.5 * power
+
+
+def _spectral_coherence(rr_intervals_ms: list[float]) -> float:
+    """Share of the 0.0033–0.4 Hz RR power within ±0.015 Hz of the 0.04–0.26 Hz peak.
+
+    The pure-Python counterpart of ``compute_hrv_coherence`` in the compiled engine: a
+    slow regular oscillation (resonance breathing) scores high, beat-to-beat
+    irregularity low; recordings shorter than 25 s, series without variation and
+    series with a non-finite interval give 0.
+    """
+    if not all(math.isfinite(rr) for rr in rr_intervals_ms):
+        return 0.0
+    times: list[float] = []
+    elapsed = 0.0
+    for rr in rr_intervals_ms:
+        elapsed += rr / 1000.0
+        times.append(elapsed)
+    if times[-1] - times[0] < _MIN_DURATION_S:
+        return 0.0
+    mean = sum(rr_intervals_ms) / len(rr_intervals_ms)
+    centred = [rr - mean for rr in rr_intervals_ms]
+    steps = round((_TOTAL_HI_HZ - _TOTAL_LO_HZ) / _GRID_STEP_HZ)
+    grid = [
+        (hz, _lomb_scargle_power(times, centred, hz))
+        for hz in (_TOTAL_LO_HZ + k * _GRID_STEP_HZ for k in range(steps + 1))
+    ]
+    total = sum(power for _, power in grid)
+    if total <= 0.0 or not math.isfinite(total):
+        return 0.0
+    peak_hz, peak_power = _PEAK_LO_HZ, -math.inf
+    for hz, power in grid:
+        if _PEAK_LO_HZ <= hz <= _PEAK_HI_HZ and power > peak_power:
+            peak_hz, peak_power = hz, power
+    around_peak = sum(
+        power for hz, power in grid if abs(hz - peak_hz) <= _PEAK_HALF_WIDTH_HZ + 1e-12
+    )
+    return min(1.0, max(0.0, around_peak / total))
+
+
 def _compute_coherence(rr_intervals_ms: list[float]) -> float:
-    """Compute coherence from RR intervals. Delegates to Rust when available."""
+    """Spectral HRV coherence of RR intervals (0–1); delegates to Rust when available."""
     if _HAS_RUST:
         result: Any = _rust_hrv_coherence(rr_intervals_ms)
         return float(result[2]) if result is not None else 0.0
-    n = len(rr_intervals_ms)
-    if n < 2:
+    if len(rr_intervals_ms) < 2:
         return 0.0
-    diffs = [abs(rr_intervals_ms[i + 1] - rr_intervals_ms[i]) for i in range(n - 1)]
-    rmssd = (sum(d**2 for d in diffs) / len(diffs)) ** 0.5
-    mean_rr = sum(rr_intervals_ms) / n
-    sdnn = (sum((r - mean_rr) ** 2 for r in rr_intervals_ms) / n) ** 0.5
-    return float(min(1.0, rmssd / (sdnn + 1e-6)))
+    return _spectral_coherence(rr_intervals_ms)
+
+
+#: Seconds of the most recent beats over which live coherence is scored. A 64 s window
+#: resolves 1/64 ≈ 0.016 Hz, about the width of the ±0.015 Hz peak window.
+RR_WINDOW_SECONDS = 64.0
+#: Most beats a window keeps (64 s at 240 bpm): bounds memory and the cost of each
+#: update whatever intervals a client sends.
+RR_WINDOW_MAX_BEATS = 256
+#: Refusal for a chunk holding anything but finite positive milliseconds.
+INVALID_RR_ERROR = "RR intervals must be finite positive milliseconds"
+
+
+def valid_rr_chunk(values: object) -> list[float] | None:
+    """The RR intervals (milliseconds) a client sent, or ``None`` unless every entry is a
+    finite positive number.
+
+    A refused chunk never enters a window, so one malformed value cannot void the next
+    minute of scores or break the window's time axis.
+    """
+    if not isinstance(values, list):
+        return None
+    chunk: list[float] = []
+    for value in values:
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return None
+        try:
+            rr = float(value)
+        except OverflowError:
+            return None
+        if not (math.isfinite(rr) and rr > 0.0):
+            return None
+        chunk.append(rr)
+    return chunk
+
+
+def extend_rr_window(window: deque[float], chunk: list[float]) -> None:
+    """Append ``chunk`` and drop the oldest beats the last ``RR_WINDOW_SECONDS`` do not need."""
+    window.extend(chunk)
+    span_ms = sum(window)
+    while len(window) > RR_WINDOW_MAX_BEATS or (
+        len(window) > 1 and span_ms - window[0] >= RR_WINDOW_SECONDS * 1000.0
+    ):
+        span_ms -= window.popleft()
+
+
+def window_coherence(window: deque[float]) -> float | None:
+    """Spectral coherence of a window, or ``None`` while its beats span under 25 s.
+
+    ``None`` means "not yet measurable", which callers keep apart from a measured 0, so
+    the first half-minute of a stream does not drag a session's average down.
+    """
+    if len(window) < 2 or sum(window) - window[0] < _MIN_DURATION_S * 1000.0:
+        return None
+    return _compute_coherence(list(window))
 
 
 class BreathPhase(StrEnum):
@@ -124,6 +246,9 @@ class BreathPacer:
         self._user_resonance: dict[str, float] = {}
         self._session_owner: dict[str, str] = {}
         self._test_owner: dict[str, str] = {}
+        # Rolling RR windows: one per session, one per resonance-test frequency step.
+        self._session_rr: dict[str, deque[float]] = {}
+        self._test_rr: dict[str, deque[float]] = {}
 
     def _session_visible_to(self, session_id: str, owner: str | None) -> bool:
         """An owner-scoped call sees a session only if it recorded the same
@@ -198,14 +323,22 @@ class BreathPacer:
     def add_hrv(
         self, session_id: str, rr_intervals_ms: list[float], owner: str | None = None
     ) -> float:
-        """Add RR intervals, return coherence score (0–1).
+        """Add RR intervals to the session's rolling window; return its coherence (0–1).
 
-        Delegates RMSSD/SDNN computation to Rust when available.
+        Coherence is scored over the last ``RR_WINDOW_SECONDS`` of beats received, so a
+        client may stream chunks of any size. While the window spans under 25 s, or when
+        the chunk holds anything but finite positive milliseconds, the result is 0 and no
+        score is recorded.
         """
         s = self._sessions.get(session_id)
-        if not s or len(rr_intervals_ms) < 2 or not self._session_visible_to(session_id, owner):
+        chunk = valid_rr_chunk(rr_intervals_ms)
+        if not s or not chunk or not self._session_visible_to(session_id, owner):
             return 0.0
-        coherence = _compute_coherence(rr_intervals_ms)
+        window = self._session_rr.setdefault(session_id, deque())
+        extend_rr_window(window, chunk)
+        coherence = window_coherence(window)
+        if coherence is None:
+            return 0.0
         s.coherence_scores.append(round(coherence, 3))
         return round(coherence, 3)
 
@@ -214,6 +347,7 @@ class BreathPacer:
         if not s or not self._session_visible_to(session_id, owner):
             return {"error": "not found"}
         s.is_active = False
+        self._session_rr.pop(session_id, None)
         elapsed = time.monotonic() - s.start_time
         avg_c = sum(s.coherence_scores) / len(s.coherence_scores) if s.coherence_scores else 0
         peak_c = max(s.coherence_scores) if s.coherence_scores else 0
@@ -253,19 +387,26 @@ class BreathPacer:
     def add_resonance_hrv(
         self, test_id: str, rr_intervals_ms: list[float], owner: str | None = None
     ) -> dict[str, Any]:
-        """Add HRV data during resonance frequency test.
+        """Add RR intervals to the current frequency's window during a resonance test.
 
-        Delegates coherence computation to Rust when available.
+        Each tested frequency is scored only from beats received while it is current;
+        a window spanning under 25 s reports coherence 0 and records no sample.
         """
         test = self._tests.get(test_id)
         if not test or test.is_complete or not self._test_visible_to(test_id, owner):
             return {"error": "no active test"}
+        chunk = valid_rr_chunk(rr_intervals_ms)
+        if chunk is None:
+            return {"error": INVALID_RR_ERROR}
         freq = test.frequencies[test.current_idx]
-        coherence = _compute_coherence(rr_intervals_ms)
-        test.coherence_by_freq[freq].append(round(coherence, 3))
+        window = self._test_rr.setdefault(test_id, deque())
+        extend_rr_window(window, chunk)
+        coherence = window_coherence(window)
+        if coherence is not None:
+            test.coherence_by_freq[freq].append(round(coherence, 3))
         return {
             "frequency": freq,
-            "coherence": round(coherence, 3),
+            "coherence": round(coherence or 0.0, 3),
             "samples": len(test.coherence_by_freq[freq]),
         }
 
@@ -274,10 +415,14 @@ class BreathPacer:
         if not test or test.is_complete or not self._test_visible_to(test_id, owner):
             return {"error": "no active test"}
         test.current_idx += 1
+        self._test_rr.pop(test_id, None)
         if test.current_idx >= len(test.frequencies):
             test.is_complete = True
             averages = {f: sum(c) / max(len(c), 1) for f, c in test.coherence_by_freq.items()}
-            test.optimal_frequency = max(averages, key=lambda f: averages[f]) if averages else 0.1
+            # Only a frequency that measured some coherence can be optimal; a sweep that
+            # measured none reports no optimum rather than the first frequency tried.
+            measured = {f: v for f, v in averages.items() if v > 0.0}
+            test.optimal_frequency = max(measured, key=lambda f: measured[f]) if measured else None
             return {
                 "complete": True,
                 "optimal_frequency": test.optimal_frequency,

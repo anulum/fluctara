@@ -8,30 +8,37 @@
 """Tests for the HRV resonance breath pacer.
 
 Covers the six built-in breathing patterns, phase timing within a cycle,
-HRV coherence scoring (RMSSD/SDNN ratio, Lehrer et al. 2000), the resonance
-frequency sweep, per-user resonance clamping, the full session lifecycle,
-the Rust/Python coherence parity, and the hot-path timing budget for
-``get_phase`` (polled at UI tick rate).
+spectral HRV coherence scoring over a rolling RR window, the resonance
+frequency sweep (Lehrer et al. 2000), per-user resonance clamping, the full
+session lifecycle, the Rust/Python coherence parity, and the hot-path timing
+budget for ``get_phase`` (polled at UI tick rate).
 """
 
 from __future__ import annotations
 
 import math
 import time
+from collections import deque
 from typing import Any
 
 import pytest
 
 from fluctara.protocols import breath_pacer
 from fluctara.protocols.breath_pacer import (
+    INVALID_RR_ERROR,
     RESONANCE_TEST_FREQS,
+    RR_WINDOW_MAX_BEATS,
     BreathPacer,
     BreathPhase,
     BreathSession,
     ResonanceTest,
     _compute_coherence,
+    extend_rr_window,
+    valid_rr_chunk,
+    window_coherence,
 )
 from tests.unit._perf_budget import perf_budget
+from tests.unit._rr_series import rhythm as _rhythm
 
 
 class TestBreathPacer:
@@ -123,12 +130,41 @@ class TestBreathPacer:
         session = self.engine.create_session("coherence")
         assert self.engine.add_hrv(session.session_id, [800]) == 0.0
 
+    def test_add_hrv_short_window_scores_nothing_yet(self) -> None:
+        """Under 25 s of beats there is nothing to measure: 0 back, no score recorded."""
+        session = self.engine.create_session("coherence")
+        assert self.engine.add_hrv(session.session_id, [800.0, 810.0, 805.0, 815.0]) == 0.0
+        assert session.coherence_scores == []
+
     def test_add_hrv_valid(self) -> None:
         session = self.engine.create_session("coherence")
-        rr = [800.0, 810.0, 805.0, 815.0, 800.0]
-        score = self.engine.add_hrv(session.session_id, rr)
-        assert 0 <= score <= 1
-        assert len(session.coherence_scores) == 1
+        score = self.engine.add_hrv(session.session_id, _rhythm(60, 0.1, 50.0))
+        assert 0.6 < score <= 1
+        assert session.coherence_scores == [score]
+
+    def test_add_hrv_streams_beat_by_beat(self) -> None:
+        """One beat per call accumulates into the window; scoring starts at 25 s."""
+        session = self.engine.create_session("coherence")
+        scores = [self.engine.add_hrv(session.session_id, [rr]) for rr in _rhythm(90, 0.1, 50.0)]
+        first = next(i for i, score in enumerate(scores) if score > 0.0)
+        assert 24 <= first <= 27
+        assert len(session.coherence_scores) == len(scores) - first
+        assert scores[-1] > 0.6
+
+    @pytest.mark.parametrize("bad", [[800.0, math.nan], [800.0, -1.0], ["800", 810.0], "800"])
+    def test_add_hrv_refuses_a_malformed_chunk(self, bad: Any) -> None:
+        session = self.engine.create_session("coherence")
+        self.engine.add_hrv(session.session_id, _rhythm(20, 0.1, 50.0))
+        window = list(self.engine._session_rr[session.session_id])
+        assert self.engine.add_hrv(session.session_id, bad) == 0.0
+        assert list(self.engine._session_rr[session.session_id]) == window
+        assert session.coherence_scores == []
+
+    def test_stop_session_drops_the_window(self) -> None:
+        session = self.engine.create_session("coherence")
+        self.engine.add_hrv(session.session_id, _rhythm(60, 0.1, 50.0))
+        self.engine.stop_session(session.session_id)
+        assert session.session_id not in self.engine._session_rr
 
     def test_stop_session_nonexistent(self) -> None:
         result = self.engine.stop_session("no-id")
@@ -195,6 +231,28 @@ class TestBreathPacer:
         assert "coherence" in result
         assert "samples" in result
         assert result["frequency"] == test.frequencies[0]
+        assert result["coherence"] == 0.0
+        assert result["samples"] == 0
+
+    def test_add_resonance_hrv_measures_a_long_window(self) -> None:
+        test = self.engine.start_resonance_test()
+        result = self.engine.add_resonance_hrv(test.test_id, _rhythm(60, 0.1, 50.0))
+        assert result["coherence"] > 0.6
+        assert result["samples"] == 1
+
+    def test_add_resonance_hrv_refuses_a_malformed_chunk(self) -> None:
+        test = self.engine.start_resonance_test()
+        result = self.engine.add_resonance_hrv(test.test_id, [800.0, math.inf])
+        assert result == {"error": INVALID_RR_ERROR}
+
+    def test_advance_restarts_the_window(self) -> None:
+        """Beats paced at one frequency never score the next one."""
+        test = self.engine.start_resonance_test()
+        self.engine.add_resonance_hrv(test.test_id, _rhythm(20, 0.1, 50.0))
+        self.engine.advance_resonance_test(test.test_id)
+        result = self.engine.add_resonance_hrv(test.test_id, _rhythm(20, 0.1, 50.0))
+        assert result["coherence"] == 0.0
+        assert result["samples"] == 0
 
     def test_advance_resonance_test_no_test(self) -> None:
         result = self.engine.advance_resonance_test("no-id")
@@ -215,6 +273,17 @@ class TestBreathPacer:
         assert "optimal_frequency" in result
         assert "averages" in result
         assert test.is_complete is True
+
+    def test_unmeasured_sweep_reports_no_optimum(self) -> None:
+        """Short windows measure nothing, so no frequency can be called optimal."""
+        test = self.engine.start_resonance_test()
+        result: dict[str, Any] = {}
+        for _ in range(len(test.frequencies)):
+            self.engine.add_resonance_hrv(test.test_id, [800, 810, 820])
+            result = self.engine.advance_resonance_test(test.test_id)
+        assert result["complete"] is True
+        assert result["optimal_frequency"] is None
+        assert test.optimal_frequency is None
 
     def test_advance_resonance_test_already_complete(self) -> None:
         test = self.engine.start_resonance_test()
@@ -278,7 +347,7 @@ class TestBreathPacerOwnerScoping:
 
     def test_add_hrv_owner_scoped(self) -> None:
         s = self.engine.create_session("coherence", owner="alice")
-        rr = [800.0, 810.0, 805.0, 815.0, 800.0]
+        rr = _rhythm(120, 0.1, 50.0)
         assert self.engine.add_hrv(s.session_id, rr, owner="alice") > 0.0
         assert self.engine.add_hrv(s.session_id, rr, owner="mallory") == 0.0
 
@@ -320,14 +389,13 @@ class TestBreathSessionLifecycle:
         assert observed <= {"inhale", "exhale"}
         assert {"inhale", "exhale"} & observed
 
-        # Feed several HRV windows; each appends one coherence score.
-        for rr in (
-            [700.0, 750.0, 800.0, 850.0, 900.0],
-            [800.0, 805.0, 810.0, 815.0],
-            [810.0, 808.0, 812.0],
-        ):
-            engine.add_hrv(session.session_id, rr)
+        # Stream a two-minute 0.1 Hz rhythm in three chunks; each chunk extends the
+        # rolling window, and every window from the first (40 s) on is scored.
+        stream = _rhythm(120, 0.1, 50.0)
+        for chunk in (stream[:40], stream[40:80], stream[80:]):
+            engine.add_hrv(session.session_id, chunk)
         assert len(session.coherence_scores) == 3
+        assert min(session.coherence_scores) > 0.6
 
         summary = engine.stop_session(session.session_id)
         assert summary["pattern"] == "coherence"
@@ -353,8 +421,57 @@ class TestBreathSessionLifecycle:
         assert result["optimal_frequency"] == target
 
 
+_ALTERNATION = [800.0 if i % 2 == 0 else 900.0 for i in range(120)]
+
+
+class TestRRWindow:
+    """Validation and trimming of the rolling RR window that live coherence is scored on."""
+
+    def test_valid_chunk_accepts_positive_numbers(self) -> None:
+        assert valid_rr_chunk([800, 812.5]) == [800.0, 812.5]
+        assert valid_rr_chunk([]) == []
+
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            "800",
+            None,
+            {"rr": 800},
+            [800, True],
+            [800, "810"],
+            [800, None],
+            [800, 0],
+            [800, -5.0],
+            [800, math.nan],
+            [800, math.inf],
+            [800, 10**400],
+        ],
+    )
+    def test_valid_chunk_refuses_anything_else(self, bad: object) -> None:
+        assert valid_rr_chunk(bad) is None
+
+    def test_window_keeps_the_last_sixty_four_seconds(self) -> None:
+        window: deque[float] = deque()
+        extend_rr_window(window, [1000.0] * 100)
+        # The shortest suffix whose intervals still add up to 64 s.
+        assert len(window) == 64
+        extend_rr_window(window, [500.0] * 10)
+        assert sum(window) - window[0] < 64_000.0 <= sum(window)
+
+    def test_window_caps_the_beat_count(self) -> None:
+        window: deque[float] = deque()
+        extend_rr_window(window, [1.0] * 10_000)
+        assert len(window) == RR_WINDOW_MAX_BEATS
+
+    def test_window_coherence_waits_for_twenty_five_seconds(self) -> None:
+        assert window_coherence(deque([1000.0])) is None
+        assert window_coherence(deque(_rhythm(20, 0.1, 50.0))) is None
+        scored = window_coherence(deque(_rhythm(60, 0.1, 50.0)))
+        assert scored is not None and scored > 0.6
+
+
 class TestCoherenceComputation:
-    """Rust delegation and the pure-Python RMSSD/SDNN fallback must agree in range."""
+    """Spectral coherence: Rust delegation and the pure-Python fallback agree."""
 
     @pytest.mark.skipif(not breath_pacer._HAS_RUST, reason="requires the Rust extension")
     def test_rust_path_active_and_bounded(self) -> None:
@@ -362,24 +479,49 @@ class TestCoherenceComputation:
         score = _compute_coherence([700.0, 750.0, 800.0, 850.0, 900.0])
         assert 0.0 <= score <= 1.0
 
-    def test_python_fallback_exact_rmssd_sdnn(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_python_fallback_ranks_resonance_over_irregularity(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A 0.1 Hz rhythm scores high; beat-to-beat alternation (formerly 1.0) scores low."""
         monkeypatch.setattr(breath_pacer, "_HAS_RUST", False)
-        rr = [700.0, 750.0, 800.0, 850.0, 900.0]
-        diffs = [50.0, 50.0, 50.0, 50.0]
-        rmssd = (sum(d**2 for d in diffs) / len(diffs)) ** 0.5
-        mean_rr = sum(rr) / len(rr)
-        sdnn = (sum((r - mean_rr) ** 2 for r in rr) / len(rr)) ** 0.5
-        expected = min(1.0, rmssd / (sdnn + 1e-6))
-        assert _compute_coherence(rr) == pytest.approx(expected, abs=1e-9)
+        assert _compute_coherence(_rhythm(120, 0.1, 50.0)) > 0.6
+        assert _compute_coherence(_ALTERNATION) < 0.2
 
     def test_python_fallback_too_few_intervals(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(breath_pacer, "_HAS_RUST", False)
         assert _compute_coherence([800.0]) == 0.0
 
-    def test_python_fallback_clamps_to_one(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_python_fallback_needs_a_long_enough_recording(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Under 25 s a 0.04 Hz rhythm cannot complete a cycle, so there is no coherence."""
         monkeypatch.setattr(breath_pacer, "_HAS_RUST", False)
-        # Large successive jumps with small overall spread push the ratio > 1.
-        assert _compute_coherence([800.0, 810.0, 805.0, 815.0, 800.0]) == 1.0
+        assert _compute_coherence(_rhythm(20, 0.1, 50.0)) == 0.0
+        assert _compute_coherence([1000.0] * 60) == 0.0
+        assert _compute_coherence([800.0]) == 0.0
+
+    @pytest.mark.parametrize("bad", [math.nan, math.inf, 1e200])
+    def test_python_fallback_non_finite_or_overflowing_intervals_have_no_coherence(
+        self, monkeypatch: pytest.MonkeyPatch, bad: float
+    ) -> None:
+        monkeypatch.setattr(breath_pacer, "_HAS_RUST", False)
+        rr = _rhythm(60, 0.1, 50.0)
+        rr[30] = bad
+        assert _compute_coherence(rr) == 0.0
+
+    def test_lomb_scargle_degenerate_samples_have_no_power(self) -> None:
+        """No samples, or one at the origin, leave a zero denominator that is skipped."""
+        assert breath_pacer._lomb_scargle_power([], [], 0.1) == 0.0
+        assert breath_pacer._lomb_scargle_power([0.0], [3.0], 0.1) == pytest.approx(4.5)
+
+    @pytest.mark.skipif(not breath_pacer._HAS_RUST, reason="requires the Rust extension")
+    def test_rust_and_python_agree(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The compiled and pure-Python implementations give the same ratio."""
+        series = [_rhythm(120, 0.1, 50.0), _ALTERNATION, _rhythm(180, 0.06, 30.0)]
+        compiled = [_compute_coherence(rr) for rr in series]
+        monkeypatch.setattr(breath_pacer, "_HAS_RUST", False)
+        python = [_compute_coherence(rr) for rr in series]
+        assert python == pytest.approx(compiled, abs=1e-12)
 
     def test_both_paths_finite_on_flat_signal(self, monkeypatch: pytest.MonkeyPatch) -> None:
         rust = _compute_coherence([800.0, 800.0, 800.0])

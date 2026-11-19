@@ -431,7 +431,7 @@ impl PyFrequencyTracker {
     }
 }
 
-/// Compute HRV coherence (RMSSD, SDNN, coherence ratio) from RR intervals.
+/// Compute RMSSD, SDNN and the spectral HRV coherence ratio from RR intervals.
 #[pyfunction]
 fn py_compute_hrv_coherence(rr_intervals_ms: Vec<f64>) -> Option<(f64, f64, f64)> {
     breath::compute_hrv_coherence(&rr_intervals_ms).map(|r| (r.rmssd, r.sdnn, r.coherence))

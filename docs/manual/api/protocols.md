@@ -168,3 +168,16 @@ These routes produce sound; they make no clinical-outcome claim. Their signals f
   "config": {"carrier_frequency": 300.0}
 }
 ```
+
+## Breath pacer: HRV coherence
+
+The breath-pacer sessions and resonance tests under `/api/v2/breath-pacer` (and the native socket `/ws/breath-pacer/{session_id}`) accept RR intervals while the user breathes, and answer with coherence from 0 to 1. The measure is described under [Clinical Protocols → Breath Pacer](../theory/clinical-protocols.md#breath-pacer).
+
+| Method | Path | Body | Description |
+|--------|------|------|-------------|
+| POST | `/api/v2/breath-pacer/session/{session_id}/hrv` | `{"rr_intervals": [ms, …]}` | Adds beats to the session's window; returns `coherence`, `coherence_avg` (last ten scores), `coherence_level` and `sample_count` (HRV updates so far). |
+| POST | `/api/v2/breath-pacer/resonance/test/{test_id}/hrv` | `{"rr_intervals": [ms, …]}` | Adds beats to the current phase's window; returns `phase`, `current_coherence`, `current_frequency_idx` and `optimal_frequency`. |
+
+- **Input.** At least two finite values (422 otherwise), each a positive number of milliseconds; anything else is refused with 400 `RR intervals must be finite positive milliseconds` and does not enter the window. On the native socket the `hrv` action answers coherence 0 and `resonance_hrv` answers that message as `error`.
+- **Window.** Each session keeps the last 64 s of beats received (at most 256), so beats may arrive in chunks of any size. Until the window spans 25 s and holds ten beats, coherence is 0 and no score is recorded; session averages and summaries count recorded scores only.
+- **Resonance tests.** The window restarts when the baseline ends and whenever the test moves to the next frequency, so each frequency is scored only from beats breathed at it. The optimal frequency is the one with the highest mean coherence. If no frequency measured any coherence, `optimal_frequency` is `null` and a stored resonance frequency is left unchanged.

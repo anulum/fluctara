@@ -28,12 +28,15 @@ from starlette.websockets import WebSocketDisconnect
 
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.unit._rr_series import rhythm
 
 _APP = create_app()
 _CLIENT = TestClient(_APP)
 _ALICE = create_token("alice", _AUTH_SECRET)
 _MALLORY = create_token("mallory", _AUTH_SECRET)
 _RR = [810, 790, 820, 800, 805, 795, 815, 785, 825, 805]
+#: A minute of a 0.1 Hz rhythm: long enough to be scored, so a 0 means "refused".
+_RHYTHM = rhythm(60)
 
 
 def _op(token: str, session_id: str, action: str, **extra: object) -> dict[str, Any]:
@@ -63,9 +66,18 @@ class TestNativeSessionOwnership:
 
     def test_owner_adds_own_hrv(self) -> None:
         sid = _start_session(_ALICE)
-        coherence = _op(_ALICE, sid, "hrv", rr_intervals_ms=_RR)
+        coherence = _op(_ALICE, sid, "hrv", rr_intervals_ms=_RHYTHM)
         assert coherence["type"] == "coherence"
         assert coherence["value"] > 0.0
+
+    def test_malformed_hrv_scores_zero_and_keeps_the_socket(self) -> None:
+        """Anything but finite positive milliseconds is refused, not raised."""
+        sid = _start_session(_ALICE)
+        for bad in (["800", 810], [800, -1], "800", None):
+            assert _op(_ALICE, sid, "hrv", rr_intervals_ms=bad) == {
+                "type": "coherence",
+                "value": 0.0,
+            }
 
     def test_owner_stops_own_session(self) -> None:
         sid = _start_session(_ALICE)
@@ -80,7 +92,7 @@ class TestNativeSessionOwnership:
 
     def test_foreign_hrv_is_rejected(self) -> None:
         sid = _start_session(_ALICE)
-        coherence = _op(_MALLORY, sid, "hrv", rr_intervals_ms=_RR)
+        coherence = _op(_MALLORY, sid, "hrv", rr_intervals_ms=_RHYTHM)
         assert coherence == {"type": "coherence", "value": 0.0}
 
     def test_foreign_stop_is_not_found(self) -> None:
