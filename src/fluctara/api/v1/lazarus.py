@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
+from fluctara.coherencehealing.simulator import CoherenceHealingSimulator, shared_engine
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
@@ -29,14 +29,10 @@ if TYPE_CHECKING:
 
 router = APIRouter(prefix="/api/v1/lazarus", tags=["lazarus"])
 
-_engine: CoherenceHealingSimulator | None = None
-
 
 def _get_engine() -> CoherenceHealingSimulator:
-    global _engine
-    if _engine is None:
-        _engine = CoherenceHealingSimulator()
-    return _engine
+    """Return the healing engine shared with the other transport (see ``shared_engine``)."""
+    return shared_engine()
 
 
 def _persisted(db: Session = Depends(get_db)) -> PersistedHealingSessions:

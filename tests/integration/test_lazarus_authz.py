@@ -27,8 +27,7 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-import fluctara.api.v1.lazarus as lazarus_rest
-import fluctara.ws.lazarus as lazarus_ws
+from fluctara.coherencehealing.simulator import reset_shared_engine
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -41,11 +40,9 @@ _MALLORY = create_token("mallory", _AUTH_SECRET)
 def _reset_engines() -> Iterator[None]:
     """Both surfaces hold a module-global engine; drop them so each test starts
     with an empty session store and coverage is order-independent."""
-    lazarus_rest._engine = None
-    lazarus_ws._engine = None
+    reset_shared_engine()
     yield
-    lazarus_rest._engine = None
-    lazarus_ws._engine = None
+    reset_shared_engine()
 
 
 def _hdr(token: str) -> dict[str, str]:

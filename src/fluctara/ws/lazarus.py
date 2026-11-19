@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
+from fluctara.coherencehealing.simulator import CoherenceHealingSimulator, shared_engine
 from fluctara.ws.auth import authenticate_ws
 
 if TYPE_CHECKING:
@@ -29,14 +29,10 @@ if TYPE_CHECKING:
 
 router = APIRouter()
 
-_engine: CoherenceHealingSimulator | None = None
-
 
 def _get_engine() -> CoherenceHealingSimulator:
-    global _engine
-    if _engine is None:
-        _engine = CoherenceHealingSimulator()
-    return _engine
+    """Return the healing engine shared with the other transport (see ``shared_engine``)."""
+    return shared_engine()
 
 
 def _default_session_factory() -> Session:

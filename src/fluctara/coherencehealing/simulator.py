@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import importlib.util
 import math
+import threading
 import time
 import uuid
 import zlib
@@ -431,3 +432,34 @@ class CoherenceHealingSimulator:
         )
         markers["bdnf_expression"] = min(1.0, markers.get("bdnf_expression", 0) + 0.0008 * phi)
         markers["sirt1_activation"] = min(1.0, markers.get("sirt1_activation", 0) + 0.0005 * phi)
+
+
+_shared_engine: CoherenceHealingSimulator | None = None
+_shared_engine_lock = threading.Lock()
+
+
+def shared_engine() -> CoherenceHealingSimulator:
+    """Return the one simulator the REST and WebSocket healing routes share in this process.
+
+    Each transport used to hold its own engine. Both hydrate from the same durable row only
+    when they hold no live session, so once both held one, each continued from its own copy
+    and every save overwrote the other's progress. One engine per process keeps one live
+    session per owner.
+
+    Returns
+    -------
+    CoherenceHealingSimulator
+        The process-wide engine, created on first use.
+    """
+    global _shared_engine
+    with _shared_engine_lock:
+        if _shared_engine is None:
+            _shared_engine = CoherenceHealingSimulator()
+        return _shared_engine
+
+
+def reset_shared_engine() -> None:
+    """Drop the in-process working set, as a restart does; durable sessions remain."""
+    global _shared_engine
+    with _shared_engine_lock:
+        _shared_engine = None

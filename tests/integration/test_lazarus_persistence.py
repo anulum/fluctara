@@ -43,7 +43,11 @@ import fluctara.api.v1.lazarus as rest_lazarus
 import fluctara.coherencehealing.simulator as simulator_mod
 import fluctara.ws.lazarus as ws_lazarus
 from fluctara.coherencehealing.persistence import LazarusSessionStore, PersistedHealingSessions
-from fluctara.coherencehealing.simulator import CoherenceHealingSimulator, HealingTarget
+from fluctara.coherencehealing.simulator import (
+    CoherenceHealingSimulator,
+    HealingTarget,
+    reset_shared_engine,
+)
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base, GenericStore
 from fluctara.platform.auth import create_token
@@ -78,12 +82,10 @@ def _fresh_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     tests (or masks a hydration path)."""
     Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
-    rest_lazarus._engine = None
-    ws_lazarus._engine = None
+    reset_shared_engine()
     monkeypatch.setattr(ws_lazarus, "_session_factory", _TestSession)
     yield
-    rest_lazarus._engine = None
-    ws_lazarus._engine = None
+    reset_shared_engine()
 
 
 def _as(uid: str) -> TestClient:
@@ -99,8 +101,7 @@ def _ws_url(uid: str) -> str:
 def _restart() -> None:
     """Drop the in-memory working set of both transports; the database is the
     only surviving state — exactly a redeploy."""
-    rest_lazarus._engine = None
-    ws_lazarus._engine = None
+    reset_shared_engine()
 
 
 def _rows() -> dict[tuple[str, str], str | None]:
@@ -268,8 +269,8 @@ class TestCrossTransport:
         assert started["type"] == "started"
         sid = started["session_id"]
 
-        # The REST engine is a SEPARATE module global; it only knows the session
-        # because both transports write the same durable row.
+        # The session row is durable, so REST finds it even after a restart; in one
+        # process both transports also share the same engine.
         got = _as("xt_ws").get(f"{_BASE}/session").json()
         assert got["active"] is True
         assert got["session_id"] == sid
@@ -286,6 +287,32 @@ class TestCrossTransport:
         loaded = _store_load("xt_rest")
         assert loaded is not None
         assert loaded[0].session_id == sid
+
+    def test_alternating_transports_never_overwrite_each_others_progress(self) -> None:
+        """REST and WebSocket updates of one session accumulate instead of overwriting.
+
+        With one engine per transport, REST kept its own live copy after the WebSocket
+        hydrated and advanced the session; the next REST update continued from the stale
+        copy and its save erased the WebSocket progress.
+        """
+        _run_session(_as("xt_alt"), "longevity", updates=1)
+        client = TestClient(_app)
+        with client.websocket_connect(_ws_url("xt_alt")) as ws:
+            for _ in range(30):
+                ws.send_json({"action": "update", "dt": 0.05, "biometric_coherence": 0.9})
+                assert ws.receive_json()["type"] == "state"
+        after_ws = _store_load("xt_alt")
+        assert after_ws is not None
+        ws_total = sum(after_ws[0].epigenetic_markers.values())
+        assert ws_total > 0
+
+        rest = _as("xt_alt").post(
+            f"{_BASE}/sessions/update", json={"dt": 0.05, "biometric_coherence": 0.9}
+        )
+        assert rest.status_code == 200, rest.text
+        final = _store_load("xt_alt")
+        assert final is not None
+        assert sum(final[0].epigenetic_markers.values()) > ws_total
 
 
 class TestConcurrency:

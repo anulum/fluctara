@@ -26,6 +26,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   LRU eviction, eliminating redundant multi-file hashing and subprocess spawns across `/capabilities` and export workers
   while invalidating immediately whenever an artefact or its inode metadata changes on disk.
 
+### Fixed (2026-11-18 — Healing sessions no longer lose progress between REST and WebSocket)
+
+- The REST and WebSocket healing routes each held their own simulator and read the durable session only when they
+  held no live copy. Once both held one, each continued from its own copy and every save overwrote the other's
+  progress (in the regression test, one REST update erased about 97 % of the epigenetic progress thirty WebSocket
+  updates had made). Both routes now share one simulator per process.
+
 ### Changed (2026-11-18 — The shared sign-in budget is sized from measured capacity)
 
 - The aggregate budget of the sign-in routes was 100 requests per 300 s, which ten client networks could fill to
