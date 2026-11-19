@@ -386,6 +386,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
             "Content-Type",
             "Idempotency-Key",
             "X-Fluctara-Account-ID",
+            "X-Fluctara-Listening-Admission",
             "Range",
             "X-CSRF-Token",
             "X-Fluctara-Delivery-Token",
@@ -400,6 +401,10 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
             "X-Fluctara-Operation-ID",
             "X-Fluctara-Operation-State",
             "X-Fluctara-Failure-Recorded",
+            "X-Fluctara-Integrated-LUFS",
+            "X-Fluctara-True-Peak-dBTP",
+            "X-Fluctara-LAeq-dBA",
+            "X-Fluctara-Claim-Stage",
         ],
     )
     app.add_middleware(AccessLogMiddleware)

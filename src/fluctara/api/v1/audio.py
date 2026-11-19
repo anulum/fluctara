@@ -735,6 +735,7 @@ def generate_environmental_mix(req: EnvironmentalMixRequest) -> Response:
 def list_soundscape_library(
     user_id: UserId,
     include_withdrawn: bool = False,
+    include_extended: bool = False,
 ) -> dict[str, Any]:
     """Return truthful procedural metadata; no field-recording claims are inferred."""
     del user_id
@@ -747,7 +748,10 @@ def list_soundscape_library(
     return {
         "schema_version": SOUNDSCAPE_LIBRARY_SCHEMA,
         "library_version": SOUNDSCAPE_LIBRARY_VERSION,
-        "sources": list_soundscape_sources(include_withdrawn=include_withdrawn),
+        "sources": list_soundscape_sources(
+            include_withdrawn=include_withdrawn,
+            include_extended=include_extended,
+        ),
     }
 
 

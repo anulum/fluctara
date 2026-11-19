@@ -162,6 +162,26 @@ def test_calibration_page_runs_the_breath_pacer_resonance_sweep(surface: _Surfac
     assert sweep <= surface.app_reached
 
 
+def test_ambient_and_functional_carrier_routes_are_reached_by_app(surface: _Surface) -> None:
+    """Bind the ambient controls and functional carrier workbench to their mounted routes."""
+    ambient_record = _records()[("fluctara.api.v1.ambient", "router")]
+    audio_record = _records()[("fluctara.api.v1.audio", "router")]
+    functional = frozenset(
+        (
+            RouteOperation("POST", "/api/v1/audio/ambient/chunks"),
+            RouteOperation("GET", "/api/v1/audio/functional-carriers/catalogue"),
+            RouteOperation("POST", "/api/v1/audio/functional-carriers/dose"),
+            RouteOperation("POST", "/api/v1/audio/functional-carriers/render"),
+        )
+    )
+    library = RouteOperation("GET", "/api/v1/audio/soundscape-library")
+    assert ambient_record.disposition == audio_record.disposition == SurfaceDisposition.IN_APP
+    assert functional == frozenset(surface.registered[ambient_record.selector])
+    assert library in frozenset(surface.registered[audio_record.selector])
+    assert functional <= surface.app_reached
+    assert library in surface.app_reached
+
+
 def test_browser_sensor_bus_reaches_the_device_socket(surface: _Surface) -> None:
     """Bind the app's sensor bus to /ws/devices, the device registration's only socket."""
     record = _records()[("fluctara.ws.devices", "router")]

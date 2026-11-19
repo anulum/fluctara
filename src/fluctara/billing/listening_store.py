@@ -19,6 +19,9 @@ from pathlib import Path
 
 from fluctara.platform.membership import Tier, get_limits
 
+#: Bounded prefetch and seek-reanchor allowance beyond ``duration_s`` (32 two-second chunks).
+AMBIENT_ADMISSION_PREFETCH_SLACK_S = 64.0
+
 
 class ListeningDenied(ValueError):
     """An admission conflicts with a prior intent or exceeds its allowance."""
@@ -83,12 +86,23 @@ class ListeningStore:
                 status TEXT NOT NULL CHECK(status IN ('reserved', 'started', 'cancelled')),
                 created_at TEXT NOT NULL,
                 week_start TEXT NOT NULL,
+                ambient_seconds_used REAL NOT NULL DEFAULT 0.0,
                 UNIQUE(user_id, intent_id)
             );
             CREATE INDEX IF NOT EXISTS listening_admissions_week
                 ON listening_admissions(user_id, week_start, tier, status);
             """
         )
+        columns = {
+            str(row["name"])
+            for row in self._connection.execute("PRAGMA table_info(listening_admissions)")
+        }
+        if "ambient_seconds_used" not in columns:
+            self._connection.execute(
+                "ALTER TABLE listening_admissions "
+                "ADD COLUMN ambient_seconds_used REAL NOT NULL DEFAULT 0.0"
+            )
+            self._connection.commit()
 
     def close(self) -> None:
         """Release this store's SQLite connection."""
@@ -185,7 +199,10 @@ class ListeningStore:
                         now.astimezone(UTC).isoformat(),
                     )
                     self._connection.execute(
-                        "INSERT INTO listening_admissions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "INSERT INTO listening_admissions ("
+                        "admission_id, user_id, intent_id, source_key, duration_s, "
+                        "tier, status, created_at, week_start, ambient_seconds_used"
+                        ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0.0)",
                         (
                             result.admission_id,
                             user_id,
@@ -232,6 +249,66 @@ class ListeningStore:
                 (admission_id, user_id),
             )
             return cursor.rowcount == 1
+
+    def meter_ambient_chunk(
+        self,
+        admission_id: str,
+        user_id: str,
+        chunk_seconds: float = 2.0,
+    ) -> bool:
+        """Account one ambient chunk against an active owning listening admission.
+
+        Parameters
+        ----------
+        admission_id : str
+            Admission identifier supplied by the authenticated listener.
+        user_id : str
+            Authenticated caller identifier verified by ``AuthMiddleware``.
+        chunk_seconds : float, default 2.0
+            Positive duration of the requested ambient interval in seconds.
+
+        Returns
+        -------
+        bool
+            ``True`` when the admission belongs to ``user_id``, is ``reserved`` or
+            ``started``, and remains within ``duration_s + 64.0`` seconds; ``False``
+            otherwise so callers fall back to standard request-quota metering.
+        """
+        if (
+            not isinstance(admission_id, str)
+            or not 0 < len(admission_id) <= 128
+            or not isinstance(user_id, str)
+            or not 0 < len(user_id) <= 512
+            or not math.isfinite(chunk_seconds)
+            or not 0.0 < chunk_seconds <= 8.0
+        ):
+            return False
+        with self._lock, self._connection:
+            cursor = self._connection.execute(
+                "UPDATE listening_admissions "
+                "SET ambient_seconds_used = ambient_seconds_used + ? "
+                "WHERE admission_id=? AND user_id=? "
+                "AND status IN ('reserved','started') "
+                "AND ambient_seconds_used + ? <= duration_s + ?",
+                (
+                    chunk_seconds,
+                    admission_id,
+                    user_id,
+                    chunk_seconds,
+                    AMBIENT_ADMISSION_PREFETCH_SLACK_S,
+                ),
+            )
+            return cursor.rowcount == 1
+
+    def ambient_seconds_used(self, admission_id: str, user_id: str) -> float | None:
+        """Return metered ambient playback seconds for an owning admission."""
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT ambient_seconds_used FROM listening_admissions "
+                "WHERE admission_id=? AND user_id=?",
+                (admission_id, user_id),
+            ).fetchone()
+            return float(row["ambient_seconds_used"]) if row is not None else None
 
     @staticmethod
     def _admission(row: sqlite3.Row) -> ListeningAdmission:

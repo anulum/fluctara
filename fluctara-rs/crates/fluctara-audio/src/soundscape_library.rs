@@ -31,6 +31,10 @@ pub const SOUNDSCAPE_BUILD_MANIFEST_SCHEMA: &str = "fluctara.soundscape-build-ma
 pub const SOUNDSCAPE_LIBRARY_VERSION: &str = "2026.07.30";
 /// Active source release.
 pub const ACTIVE_SOURCE_VERSION: &str = "1.0.0";
+/// Extended 8-hour procedural source release for continuous long-horizon sessions.
+pub const EXTENDED_SOURCE_VERSION: &str = "1.1.0";
+/// Approved 8-hour continuous timeline window in seconds for extended releases.
+pub const EXTENDED_USE_WINDOW_SECONDS: u32 = 28_800;
 
 const MAX_BUILD_SAMPLES: usize = 2_000_000;
 const MAX_IDENTIFIER_BYTES: usize = 128;
@@ -249,6 +253,65 @@ pub struct SoundscapeBuildOutcome {
     pub manifest: SoundscapeBuildManifest,
 }
 
+const ACTIVE_SOURCE_SPECS: [(EnvironmentalKind, &str, &str, u64, &str, &str); 7] = [
+    (
+        EnvironmentalKind::Rain,
+        "procedural-gentle-rain",
+        "Gentle procedural rain",
+        0xA11C_E001,
+        "soft broadband droplets",
+        "steady masking",
+    ),
+    (
+        EnvironmentalKind::Forest,
+        "procedural-gentle-forest",
+        "Gentle procedural forest texture",
+        0xA11C_E002,
+        "soft airy texture",
+        "low-distraction ambience",
+    ),
+    (
+        EnvironmentalKind::Stream,
+        "procedural-gentle-stream",
+        "Gentle procedural stream",
+        0xA11C_E003,
+        "smooth water-like texture",
+        "steady masking",
+    ),
+    (
+        EnvironmentalKind::Ocean,
+        "procedural-gentle-ocean",
+        "Gentle procedural ocean swell",
+        0xA11C_E004,
+        "slow broadband swell",
+        "low-distraction ambience",
+    ),
+    (
+        EnvironmentalKind::Wind,
+        "procedural-gentle-wind",
+        "Gentle procedural wind",
+        0xA11C_E005,
+        "slow airy movement",
+        "steady masking",
+    ),
+    (
+        EnvironmentalKind::Fire,
+        "procedural-gentle-fire",
+        "Gentle procedural hearth texture",
+        0xA11C_E006,
+        "bounded micro-transients",
+        "optional ambience",
+    ),
+    (
+        EnvironmentalKind::Night,
+        "procedural-gentle-night",
+        "Gentle procedural night texture",
+        0xA11C_E007,
+        "soft high-frequency texture",
+        "optional ambience",
+    ),
+];
+
 /// Return every source version, including withdrawn history.
 /// The initial catalogue has seven active texture records and one withdrawn
 /// rain record. Metadata describes construction and rights, not runtime playback
@@ -268,71 +331,37 @@ pub fn soundscape_catalogue() -> Result<Vec<SoundscapeSourceVersion>, String> {
         Some(ACTIVE_SOURCE_VERSION),
     )?];
     records.extend(
-        [
-            (
-                EnvironmentalKind::Rain,
-                "procedural-gentle-rain",
-                "Gentle procedural rain",
-                0xA11C_E001,
-                "soft broadband droplets",
-                "steady masking",
-            ),
-            (
-                EnvironmentalKind::Forest,
-                "procedural-gentle-forest",
-                "Gentle procedural forest texture",
-                0xA11C_E002,
-                "soft airy texture",
-                "low-distraction ambience",
-            ),
-            (
-                EnvironmentalKind::Stream,
-                "procedural-gentle-stream",
-                "Gentle procedural stream",
-                0xA11C_E003,
-                "smooth water-like texture",
-                "steady masking",
-            ),
-            (
-                EnvironmentalKind::Ocean,
-                "procedural-gentle-ocean",
-                "Gentle procedural ocean swell",
-                0xA11C_E004,
-                "slow broadband swell",
-                "low-distraction ambience",
-            ),
-            (
-                EnvironmentalKind::Wind,
-                "procedural-gentle-wind",
-                "Gentle procedural wind",
-                0xA11C_E005,
-                "slow airy movement",
-                "steady masking",
-            ),
-            (
-                EnvironmentalKind::Fire,
-                "procedural-gentle-fire",
-                "Gentle procedural hearth texture",
-                0xA11C_E006,
-                "bounded micro-transients",
-                "optional ambience",
-            ),
-            (
-                EnvironmentalKind::Night,
-                "procedural-gentle-night",
-                "Gentle procedural night texture",
-                0xA11C_E007,
-                "soft high-frequency texture",
-                "optional ambience",
-            ),
-        ]
-        .into_iter()
-        .map(|(kind, id, title, seed, texture, use_label)| {
-            active_source_record(kind, id, title, seed, texture, use_label)
-        })
-        .collect::<Result<Vec<_>, _>>()?,
+        ACTIVE_SOURCE_SPECS
+            .into_iter()
+            .map(|(kind, id, title, seed, texture, use_label)| {
+                active_source_record(kind, id, title, seed, texture, use_label)
+            })
+            .collect::<Result<Vec<_>, _>>()?,
     );
     Ok(records)
+}
+
+/// Return the seven 8-hour (`28,800 s`) procedural source records (`1.1.0`).
+///
+/// Extended releases retain the same deterministic procedural generators and
+/// seeds as `1.0.0` while admitting continuous absolute-frame rendering across
+/// up to eight hours without looping or reseeding.
+///
+/// # Errors
+/// Propagates canonical source-record serialization failures.
+pub fn extended_soundscape_catalogue() -> Result<Vec<SoundscapeSourceVersion>, String> {
+    ACTIVE_SOURCE_SPECS
+        .into_iter()
+        .map(|(kind, id, title, seed, texture, use_label)| {
+            let mut record = active_source_record(kind, id, title, seed, texture, use_label)?;
+            record.version = EXTENDED_SOURCE_VERSION.into();
+            record.supersedes = Some(ACTIVE_SOURCE_VERSION.into());
+            record.approved_use_window_seconds = EXTENDED_USE_WINDOW_SECONDS;
+            record.source_record_sha256.clear();
+            record.source_record_sha256 = source_record_digest(&record)?;
+            Ok(record)
+        })
+        .collect()
 }
 
 /// Return one exact source version without silently following supersession.
@@ -348,6 +377,12 @@ pub fn get_soundscape_source(
 ) -> Result<SoundscapeSourceVersion, String> {
     validate_identifier("source_id", source_id)?;
     validate_identifier("source_version", version)?;
+    if version == EXTENDED_SOURCE_VERSION {
+        return extended_soundscape_catalogue()?
+            .into_iter()
+            .find(|record| record.source_id == source_id && record.version == version)
+            .ok_or_else(|| "soundscape_source_version_not_found".to_string());
+    }
     soundscape_catalogue()?
         .into_iter()
         .find(|record| record.source_id == source_id && record.version == version)
@@ -802,6 +837,40 @@ mod tests {
         assert_eq!(
             outcome.manifest.manifest_sha256,
             example["manifest_sha256"].as_str().unwrap()
+        );
+    }
+
+    #[test]
+    fn extended_release_admits_eight_hour_horizon_and_rejects_overflow() {
+        let extended = extended_soundscape_catalogue().unwrap();
+        assert_eq!(extended.len(), 7);
+        assert!(extended.iter().all(|record| {
+            record.version == EXTENDED_SOURCE_VERSION
+                && record.approved_use_window_seconds == EXTENDED_USE_WINDOW_SECONDS
+                && record.supersedes.as_deref() == Some(ACTIVE_SOURCE_VERSION)
+        }));
+
+        let sample_rate_hz = 48_000_u32;
+        let tail_start = u64::from(EXTENDED_USE_WINDOW_SECONDS - 2) * u64::from(sample_rate_hz);
+        let tail_request = SoundscapeBuildRequest {
+            schema_version: SOUNDSCAPE_BUILD_SCHEMA.into(),
+            source_id: "procedural-gentle-ocean".into(),
+            source_version: EXTENDED_SOURCE_VERSION.into(),
+            sample_rate_hz,
+            start_frame: tail_start,
+            frame_count: 2 * sample_rate_hz as usize,
+        };
+        let tail = build_procedural_soundscape_asset(&tail_request).unwrap();
+        assert!(tail.manifest.passed);
+        assert!(verify_soundscape_build_manifest(&tail.manifest));
+
+        let past_end = SoundscapeBuildRequest {
+            start_frame: tail_start + 1,
+            ..tail_request
+        };
+        assert_eq!(
+            build_procedural_soundscape_asset(&past_end).unwrap_err(),
+            "soundscape_render_exceeds_approved_use_window"
         );
     }
 }

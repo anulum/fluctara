@@ -59,6 +59,26 @@ QUOTA_EXEMPT_PATHS: frozenset[str] = frozenset(
 #: member who upgrades after reaching the cap is served without waiting for the daily reset.
 DEFAULT_TIER_RECHECK_SECONDS = 300.0
 
+#: Header binding two-second ambient chunks to an active owning listening admission
+#: so multi-hour continuous sessions meter against their admitted duration rather
+#: than exhausting the daily HTTP request budget.
+LISTENING_ADMISSION_HEADER = "X-Fluctara-Listening-Admission"
+
+
+def _meter_admitted_ambient_chunk(
+    request: Request,
+    user_id: str,
+    admission_id: str,
+) -> bool:
+    """Meter one ambient chunk against the application's listening ledger."""
+    try:
+        from fluctara.api.v1.listening import get_listening_store
+
+        return get_listening_store(request).meter_ambient_chunk(admission_id, user_id)
+    except Exception:
+        logger.warning("ambient listening-admission metering failed", exc_info=True)
+        return False
+
 
 def _resource_limit(tier: str, resource: str) -> int:
     """Return a tier's daily limit for one resource (unknown tiers count as free)."""
@@ -174,6 +194,15 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
             self._evict_oldest()
 
         authenticated = bool(getattr(request.state, "user_id", None))
+        if authenticated and request.url.path == AMBIENT_CHUNK_PATH:
+            admission_id = request.headers.get(LISTENING_ADMISSION_HEADER, "").strip()
+            if admission_id:
+                metered = await run_in_threadpool(
+                    _meter_admitted_ambient_chunk, request, str(user_id), admission_id
+                )
+                if metered:
+                    admitted_response: Response = await call_next(request)
+                    return admitted_response
 
         # Global request quota
         self._counters[user_id]["_total"] += 1

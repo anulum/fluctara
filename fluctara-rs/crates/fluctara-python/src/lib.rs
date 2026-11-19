@@ -61,6 +61,7 @@ use fluctara_sc::StochasticSCPN;
 use fluctara_ssgf::{SSGFConfig, SSGFEngine};
 
 mod bindings;
+mod functional;
 mod sonification;
 
 // ─── Module Registration ────────────────────────────────────────────
@@ -69,6 +70,7 @@ mod sonification;
 #[pymodule]
 fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     bindings::register(m)?;
+    functional::register(m)?;
     sonification::register(m)?;
     Ok(())
 }

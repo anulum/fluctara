@@ -51,6 +51,8 @@ pub mod cymatics;
 pub mod ebu;
 /// Bounded decoded-PCM fingerprints for similarity triage.
 pub mod fingerprint;
+/// Narrowband velvet-pink carriers, chord-voiced triads, and A-weighted dose metering.
+pub mod functional;
 #[cfg(feature = "native")]
 pub mod generative;
 /// Pinned recorded material a granular ambient source reads.
@@ -92,6 +94,13 @@ pub use fingerprint::{
     AUDIO_FINGERPRINT_ALGORITHM, FINGERPRINT_BANDS, FINGERPRINT_SAMPLE_RATE_HZ,
     FINGERPRINT_SEGMENTS, FINGERPRINT_WINDOW_FRAMES, audio_fingerprint, fingerprint_similarity,
 };
+pub use functional::{
+    AcousticDoseSnapshot, AcousticDoseTracker, ChordVoicing, DAILY_DOSE_REFERENCE_DBA,
+    DEFAULT_CEILING_DBTP, DEFAULT_REFERENCE_SPL_DBA, DEFAULT_TARGET_LUFS, DoseStatus,
+    EIGHT_HOUR_SECONDS, HarmonicTriadConfig, LoudnessMasterResult, MAX_FUNCTIONAL_SAMPLES,
+    TuningProfile, VelvetPinkConfig, generate_harmonic_triad, generate_velvet_pink_carrier,
+    normalise_lufs_dbtp,
+};
 #[cfg(feature = "native")]
 pub use generative::{GenerativeConfig, GenerativeEngine};
 pub use granular::{
@@ -124,12 +133,13 @@ pub use soundscape::{
     verify_environmental_mix_receipt,
 };
 pub use soundscape_library::{
-    ACTIVE_SOURCE_VERSION, RepetitionObservation, SOUNDSCAPE_BUILD_MANIFEST_SCHEMA,
-    SOUNDSCAPE_BUILD_SCHEMA, SOUNDSCAPE_LIBRARY_SCHEMA, SOUNDSCAPE_LIBRARY_VERSION,
-    SoundscapeAccessibility, SoundscapeBuildManifest, SoundscapeBuildOutcome,
-    SoundscapeBuildRequest, SoundscapeLifecycle, SoundscapeProvenance, SoundscapeSafetyLabels,
-    SoundscapeSourceClass, SoundscapeSourceVersion, build_procedural_soundscape_asset,
-    get_soundscape_source, soundscape_catalogue, verify_soundscape_build_manifest,
+    ACTIVE_SOURCE_VERSION, EXTENDED_SOURCE_VERSION, EXTENDED_USE_WINDOW_SECONDS,
+    RepetitionObservation, SOUNDSCAPE_BUILD_MANIFEST_SCHEMA, SOUNDSCAPE_BUILD_SCHEMA,
+    SOUNDSCAPE_LIBRARY_SCHEMA, SOUNDSCAPE_LIBRARY_VERSION, SoundscapeAccessibility,
+    SoundscapeBuildManifest, SoundscapeBuildOutcome, SoundscapeBuildRequest, SoundscapeLifecycle,
+    SoundscapeProvenance, SoundscapeSafetyLabels, SoundscapeSourceClass, SoundscapeSourceVersion,
+    build_procedural_soundscape_asset, extended_soundscape_catalogue, get_soundscape_source,
+    soundscape_catalogue, verify_soundscape_build_manifest,
 };
 pub use spatial::{Position3D, SpatialProcessor};
 pub use studio_stream::{

@@ -116,6 +116,27 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/audio/functional-carriers/catalogue",
+      "sources": [
+        "src/lib/functional-carriers.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/audio/functional-carriers/dose",
+      "sources": [
+        "src/lib/functional-carriers.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/audio/functional-carriers/render",
+      "sources": [
+        "src/lib/functional-carriers.ts"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/audio/generators",
       "sources": [
         "src/lib/studio-request.ts"
@@ -133,6 +154,13 @@
       "path": "/api/v1/audio/operations/{}/result",
       "sources": [
         "src/lib/audio-resources.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/audio/soundscape-library",
+      "sources": [
+        "src/lib/ambient/catalogue.ts"
       ]
     },
     {

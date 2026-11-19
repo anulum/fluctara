@@ -31,3 +31,7 @@ harness = false
 [[bench]]
 name = "studio_stream"
 harness = false
+
+[[bench]]
+name = "functional_carriers"
+harness = false

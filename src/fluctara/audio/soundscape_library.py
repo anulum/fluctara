@@ -46,10 +46,12 @@ SOUNDSCAPE_LIBRARY_SCHEMA = "fluctara.soundscape-library.v1"
 SOUNDSCAPE_LIBRARY_VERSION = "2026.07.30"
 SOUNDSCAPE_PASSPORT_SCHEMA = "fluctara.soundscape-passport.v1"
 ACTIVE_SOURCE_VERSION = "1.0.0"
+EXTENDED_SOURCE_VERSION = "1.1.0"
 GENERATOR_VERSION = "fluctara-procedural-environment-v1"
 MAX_PACKAGE_SAMPLES = 2_000_000
 MAX_RECEIPT_BYTES = 65_536
 APPROVED_USE_WINDOW_SECONDS = 1_800
+EXTENDED_USE_WINDOW_SECONDS = 28_800
 _CODEC_VARIANTS: tuple[tuple[Literal[16, 24, 32], str], ...] = (
     (16, "wav_pcm_s16le"),
     (24, "wav_pcm_s24le"),
@@ -82,6 +84,7 @@ class CatalogueRecord:
     seed: int
     supersedes: str | None = None
     superseded_by: str | None = None
+    approved_use_window_seconds: int = APPROVED_USE_WINDOW_SECONDS
 
     def public_dict(self) -> dict[str, Any]:
         """Return truthful catalogue metadata without inventing capture claims."""
@@ -102,7 +105,7 @@ class CatalogueRecord:
             "field_recording": False,
             "capture_location": None,
             "microphone": None,
-            "approved_use_window_seconds": APPROVED_USE_WINDOW_SECONDS,
+            "approved_use_window_seconds": self.approved_use_window_seconds,
             "loop_points": None,
             "loop_strategy": "absolute_frame_continuation_without_loop",
             "default_exclusions": [
@@ -200,6 +203,19 @@ _ACTIVE_SOURCES = (
         0xA11CE007,
     ),
 )
+_EXTENDED_SOURCES = tuple(
+    CatalogueRecord(
+        record.source_id,
+        EXTENDED_SOURCE_VERSION,
+        "active",
+        record.kind,
+        record.title,
+        record.seed,
+        supersedes=ACTIVE_SOURCE_VERSION,
+        approved_use_window_seconds=EXTENDED_USE_WINDOW_SECONDS,
+    )
+    for record in _ACTIVE_SOURCES
+)
 _CATALOGUE = (
     CatalogueRecord(
         "procedural-gentle-rain",
@@ -214,11 +230,16 @@ _CATALOGUE = (
 )
 
 
-def list_soundscape_sources(*, include_withdrawn: bool = False) -> list[dict[str, Any]]:
-    """List active source versions and optionally historical withdrawn records."""
+def list_soundscape_sources(
+    *,
+    include_withdrawn: bool = False,
+    include_extended: bool = False,
+) -> list[dict[str, Any]]:
+    """List active source versions and optionally withdrawn or 8-hour extended records."""
+    records = (*_CATALOGUE, *_EXTENDED_SOURCES) if include_extended else _CATALOGUE
     return [
         record.public_dict()
-        for record in _CATALOGUE
+        for record in records
         if include_withdrawn or record.lifecycle == "active"
     ]
 
@@ -400,7 +421,7 @@ def _find_record(source_id: str, version: str) -> CatalogueRecord:
         )
     ):
         raise ValueError("invalid source_version")
-    for record in _CATALOGUE:
+    for record in (*_CATALOGUE, *_EXTENDED_SOURCES):
         if record.source_id == source_id and record.version == version:
             return record
     raise SoundscapeSourceNotFoundError("soundscape source version not found")
@@ -416,7 +437,7 @@ def _validate_request(request: SoundscapePackageRequest, source: CatalogueRecord
     if not 1 <= request.frame_count <= MAX_PACKAGE_SAMPLES:
         raise ValueError("frame_count must be in 1..=2,000,000")
     end_frame = request.start_frame + request.frame_count
-    if end_frame > APPROVED_USE_WINDOW_SECONDS * request.sample_rate_hz:
+    if end_frame > source.approved_use_window_seconds * request.sample_rate_hz:
         raise ValueError("render exceeds the approved use window")
 
 

@@ -15,11 +15,13 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.functional_audio import router as functional_router
 from fluctara.audio.ambient_admission import AmbientAdmission
 from fluctara.audio.ambient_chunks import AmbientChunkError
 from fluctara.contracts.ambient_playback import AMBIENT_CHUNK_PATH, AmbientChunkRequestVersion
 
 router = APIRouter(tags=["audio"])
+router.include_router(functional_router)
 _admission = AmbientAdmission()
 
 

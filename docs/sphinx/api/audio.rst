@@ -131,7 +131,9 @@ Endpoints
      - ``/soundscape-library``
      - authenticated
      - List seven active repository-owned procedural/synthetic source versions.
-       ``include_withdrawn=true`` also exposes immutable withdrawal history.
+       ``include_withdrawn=true`` exposes immutable withdrawal history;
+       ``include_extended=true`` includes the ``1.1.0`` eight-hour (``28,800 s``)
+       releases.
    * - GET
      - ``/soundscape-library/{source_id}/versions/{source_version}``
      - authenticated
@@ -142,6 +144,24 @@ Endpoints
      - Export deterministic mono PCM16, PCM24, and float32 WAV files plus a
        hash-bound source passport. Structural, provenance, quality, lifecycle,
        allocation, or carrier-receipt failure returns no package.
+   * - GET
+     - ``/functional-carriers/catalogue``
+     - authenticated
+     - List claim-governed tuning anchors (``440 Hz``, ``432 Hz``,
+       ``136.10 Hz``, ``7.83 Hz``, golden-ratio ``phi``), three-voice chord
+       voicings, velvet-pink bounds, and ``-16 LUFS`` / ``-1 dBTP`` mastering
+       defaults.
+   * - POST
+     - ``/functional-carriers/render``
+     - ``FunctionalCarrierRenderRequest``; authenticated
+     - Render a stereo harmonic triad or narrowband ``1/f^alpha`` velvet-pink
+       WAV normalised linearly to ``target_lufs`` / ``ceiling_dbtp`` with
+       loudness, true-peak, nominal ``LAeq``, and claim-stage headers.
+   * - POST
+     - ``/functional-carriers/dose``
+     - ``AcousticDoseProjectionRequest``; authenticated
+     - Project uncalibrated nominal ``LEX,8h`` and daily ``80 dBA`` eight-hour
+       exposure percentage from ``estimated_laeq_dba`` and ``elapsed_seconds``.
 
 Rendering in bounded memory
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -530,8 +550,12 @@ HTTP callers retain their slot until native work finishes. Multiple API workers
 multiply process-local limits. Aggregate observations contain no user identifiers.
 
 Chunks do not consume the full-file ``audio_generations`` quota or the legacy
-30/min audio throttle; the general daily HTTP quota still applies. Existing
-export quotas and other audio routes are unchanged. Responses use 404 for an
+30/min audio throttle. When ``X-Fluctara-Listening-Admission`` names an active
+(``reserved`` or ``started``) listening admission owned by the authenticated
+account, two-second chunks meter against that admission's ``duration_s`` (plus
+64 s prefetch slack) so eight-hour (``14,400``-chunk) sessions do not exhaust
+the daily HTTP request quota; unadmitted or exhausted requests fall back to the
+general daily HTTP quota. Existing export quotas and other audio routes are unchanged. Responses use 404 for an
 unknown source/version, 410 for inactive sources, 422 for invalid intervals,
 429 with ``Retry-After`` for admission limits and 503 for unavailable/invalid
 native output. Detected pre-render disconnects return 499 without admission.

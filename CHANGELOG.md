@@ -14,6 +14,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-19 — Functional harmonic carriers, acoustic dose metering and 8-hour ambient soundscapes)
+
+- `fluctara-audio::functional` (`RustVelvetPinkCarrier`, `RustHarmonicTriadGenerator`, `py_master_lufs_dbtp` and
+  `py_compute_laeq_dba`) and `fluctara.audio.functional_carriers` provide deterministic `1/f^alpha` velvet-pink
+  narrowband carriers, 3-voice harmonic binaural triads across standard (`standard_440`, `scientific_c256`), `cultural`
+  (`verdi_432`, `solfeggio_528`) and `exploratory` (`schumann_harmonic_7_83`, `earth_synodic_136_10`) tuning
+  anchors, `-16 LUFS` / `-1 dBTP` loudness mastering, and IEC 61672-1 Class-1 A-weighted `LAeq` dose projection.
+- `GET /api/v1/audio/functional-carriers/catalogue`, `POST /api/v1/audio/functional-carriers/dose` and
+  `POST /api/v1/audio/functional-carriers/render` expose tuning metadata, `LEX,8h` dose projections and 24-bit WAV
+  exports with non-clinical claim-stage disclosures enforced through `claims/policy.py`, and the app consumption copy
+  is refreshed from `fluctara-app` `d4b628c3` (307 requests) with a surface-ledger binding test.
+- Seven qualified `1.1.0` (`28,800 s` / 8-hour) continuous ambient soundscape variants join the active `1.0.0`
+  (`1,800 s`) entries in `soundscape_library`, and active `X-Fluctara-Listening-Admission` leases meter
+  `POST /api/v1/audio/ambient/chunks` against a dedicated 16,200-chunk per-lease allowance instead of the general daily
+  HTTP request budget.
+
 ### Added (2026-11-19 — The resonance sweep and display link are used by the app)
 
 - `fluctara-app` now runs the breath pacer's resonance sweep from `/calibration` (start, state and interval routes

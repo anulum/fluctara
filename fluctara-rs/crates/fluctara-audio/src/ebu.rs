@@ -298,6 +298,15 @@ pub(crate) fn integrated_loudness(channels: &[Vec<f32>], sample_rate_hz: u32) ->
     integrated_loudness_with_roles(channels, sample_rate_hz, &roles).ok()?
 }
 
+pub(crate) fn ungated_loudness(channels: &[Vec<f32>], sample_rate_hz: u32) -> Option<f64> {
+    let roles = default_channel_roles(channels.len()).ok()?;
+    let power = weighted_power(channels, sample_rate_hz, &roles).ok()?;
+    if power.is_empty() {
+        return None;
+    }
+    loudness(power.iter().sum::<f64>() / power.len() as f64)
+}
+
 fn integrated_loudness_with_roles(
     channels: &[Vec<f32>],
     sample_rate_hz: u32,
@@ -352,7 +361,7 @@ fn loudness_range(power: &[f64], sample_rate_hz: u32) -> Option<f64> {
     Some(absolute[index(95.0)] - absolute[index(10.0)])
 }
 
-const TRUE_PEAK_FIR: [[f64; 12]; 4] = [
+pub(crate) const TRUE_PEAK_FIR: [[f64; 12]; 4] = [
     [
         0.001708984375,
         0.010986328125,
