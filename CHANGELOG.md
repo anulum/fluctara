@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-19 — The calibration passport has its app page)
+
+- `fluctara-app` now reads, saves and deletes the passport on its `/calibration` page (headphone check, per-ear
+  hearing thresholds, tinnitus match). The consumption copy is refreshed from that app commit, the
+  `calibration_passport` registration is recorded as `in_app`, and a test binds the three custody operations to the
+  app while the EEG upload route stays unreached by it.
+
 ### Fixed (2026-11-19 — The device socket is recorded as used by the app)
 
 - The browser sensor bus in `fluctara-app` connects to `/ws/devices`, and the server's copy of the app consumption

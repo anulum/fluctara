@@ -45,6 +45,14 @@ download delivery to the maintained client. The cross-repository parity guard
 uses this snapshot and the active ``fluctara-app`` source; it does not read the
 archived Svelte endpoint catalogue.
 
+The snapshot also includes the calibration passport page (``/calibration``). Its
+``calibration_passport`` registration is ``in_app``, and the mounted-route test
+binds reading, saving and deleting the passport to the page;
+``POST /api/v1/calibration/passport/iaf-from-eeg`` is reached by no app request
+yet. The browser sensor bus reaches ``/ws/devices``, so ``fluctara.ws.devices``
+is ``in_app`` as well; a socket connection is not physical acquisition or output
+qualification.
+
 When a request reaches a route
 ------------------------------
 
@@ -173,7 +181,7 @@ and recommendation routes answer 501.
 Practice registrations
 ----------------------
 
-Practice records cover 62 REST and WebSocket registrations. The app reaches 25;
+Practice records cover 65 REST and WebSocket registrations. The app reaches 28;
 the other 37 are retained as ``finish_then_port`` with their required app workflow
 and qualification recorded. This classification does not establish an effect,
 hardware eligibility or production availability. It does not retire any route.
@@ -183,8 +191,8 @@ every operation of that registration has a finished interface. Route order stays
 owned by the router registry; grouping the ledger records does not reorder routes.
 The pending-registration ceiling is zero across every product area. All current
 registrations have a decision, and an added unrecorded registration still fails
-the real-registry check. The consumption copy records the current 289-request
-app snapshot, including the single-neuron, Cymatics, ARSIS, SSGF and reported sleep/dream journal workflows.
+the real-registry check. The consumption copy records the current 300-request
+app snapshot, including the single-neuron, Cymatics, ARSIS, SSGF, reported sleep/dream journal and calibration passport workflows.
 
 Complete classified catalogue on 2026-10-03
 -------------------------------------------

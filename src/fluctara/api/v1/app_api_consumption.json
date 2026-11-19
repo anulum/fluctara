@@ -480,6 +480,27 @@
       ]
     },
     {
+      "method": "DELETE",
+      "path": "/api/v1/calibration/passport",
+      "sources": [
+        "src/lib/calibration-passport-api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/calibration/passport",
+      "sources": [
+        "src/lib/calibration-passport-api.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/calibration/passport",
+      "sources": [
+        "src/lib/calibration-passport-api.ts"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/capabilities/consumer-output/feedback",
       "sources": [

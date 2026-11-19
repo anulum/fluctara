@@ -126,3 +126,16 @@ reached by privacy export and erasure through the generic store component. The
 record keeps the 50 most recent idempotency keys. Hearing thresholds are
 relative to the measured output device (dB re full scale), not audiometric
 dB HL, and no component is a diagnosis.
+
+In the app
+----------
+
+The ``fluctara-app`` page ``/calibration`` (Account) reads, saves and deletes
+the passport. It runs a headphone check (left-only, right-only and
+opposite-phase tones; hearing both channels but not the opposite-phase tone
+records a mono downmix), an adaptive per-ear threshold staircase at 1000, 2000,
+4000 and 500 Hz, and an optional tinnitus match, with every probe tone capped
+at −20 dB re full scale. A tone not heard at that ceiling is not stored. Each
+save is a new revision against the revision the page read and carries the
+server-measured components forward unchanged; a missing ``PUR-PERSONALISE``
+choice is shown with a link to Privacy and data. The page does not upload EEG.

@@ -130,6 +130,23 @@ def test_single_neuron_workspace_consumes_all_real_model_operations(surface: _Su
     assert expected <= surface.app_reached
 
 
+def test_calibration_page_consumes_the_passport_custody_operations(surface: _Surface) -> None:
+    """Bind the /calibration page to read, save and delete; EEG upload stays a server path."""
+    record = _records()[("fluctara.api.v1.calibration_passport", "router")]
+    custody = frozenset(
+        (
+            RouteOperation("GET", "/api/v1/calibration/passport"),
+            RouteOperation("POST", "/api/v1/calibration/passport"),
+            RouteOperation("DELETE", "/api/v1/calibration/passport"),
+        )
+    )
+    eeg = RouteOperation("POST", "/api/v1/calibration/passport/iaf-from-eeg")
+    assert record.disposition == SurfaceDisposition.IN_APP
+    assert frozenset(surface.registered[record.selector]) == custody | {eeg}
+    assert custody <= surface.app_reached
+    assert eeg not in surface.app_reached
+
+
 def test_browser_sensor_bus_reaches_the_device_socket(surface: _Surface) -> None:
     """Bind the app's sensor bus to /ws/devices, the device registration's only socket."""
     record = _records()[("fluctara.ws.devices", "router")]
