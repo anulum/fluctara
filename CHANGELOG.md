@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — The device socket is recorded as used by the app)
+
+- The browser sensor bus in `fluctara-app` connects to `/ws/devices`, and the server's copy of the app consumption
+  snapshot has contained that socket since its last refresh, but the surface ledger still recorded the registration
+  as `finish_then_port`, so the real-registry ledger check failed. The record is now `in_app`, the copy names the app
+  commit it was taken from, and a test binds the socket to the app. A socket connection is still not physical
+  acquisition or output qualification.
+
 ### Changed (2026-11-19 — Biometric choices can be granted; withdrawing one removes the passport's measured anchors)
 
 - The owner set the biometric retention profile (`RET-BIOMETRIC`): delete without undue delay after withdrawal,

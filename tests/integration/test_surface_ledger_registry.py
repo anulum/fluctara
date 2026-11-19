@@ -130,6 +130,15 @@ def test_single_neuron_workspace_consumes_all_real_model_operations(surface: _Su
     assert expected <= surface.app_reached
 
 
+def test_browser_sensor_bus_reaches_the_device_socket(surface: _Surface) -> None:
+    """Bind the app's sensor bus to /ws/devices, the device registration's only socket."""
+    record = _records()[("fluctara.ws.devices", "router")]
+    socket = RouteOperation("WS", "/ws/devices")
+    assert record.disposition == SurfaceDisposition.IN_APP
+    assert surface.registered[record.selector] == (socket,)
+    assert socket in surface.app_reached
+
+
 def test_geometry_workbench_consumes_complete_independent_native_operations(
     surface: _Surface,
 ) -> None:

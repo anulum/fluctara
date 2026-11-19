@@ -308,18 +308,6 @@ DEVICES_REGISTRATION_RECORDS: tuple[_R, ...] = (
             "integration or a qualified targeting method."
         ),
     ),
-    _R(
-        "fluctara.ws.devices",
-        "router",
-        _A.DEVICES,
-        _D.FINISH_THEN_PORT,
-        frozenset(),
-        (
-            "Bring authenticated device-control/data streaming into Devices "
-            "using the same caller device authority. Preserve explicit "
-            "synthetic sources and real adapter requirements; a websocket "
-            "connection is not physical acquisition or output qualification."
-        ),
-    ),
+    _R("fluctara.ws.devices", "router", _A.DEVICES, _D.IN_APP),
 )
 """Complete devices registration classification."""
