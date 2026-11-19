@@ -26,6 +26,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   LRU eviction, eliminating redundant multi-file hashing and subprocess spawns across `/capabilities` and export workers
   while invalidating immediately whenever an artefact or its inode metadata changes on disk.
 
+### Fixed (2026-11-18 — A one-time code is accepted only once)
+
+- `/api/v1/auth/mfa/verify`, `/mfa/enable` and `/mfa/disable` accepted the same TOTP code for its whole 90-second
+  window, so an observed code could complete a second login. The step of every accepted code is now recorded per
+  account and that step or an earlier one is refused (RFC 6238, section 5.2); the window itself is unchanged.
+
 ### Fixed (2026-11-18 — A chunked request body can no longer be buffered without limit)
 
 - The input validator read a JSON or form body whole before checking its size, and a chunked body declares no

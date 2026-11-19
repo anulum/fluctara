@@ -17,8 +17,10 @@ the access token is also returned in the response body for them.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import secrets
 import uuid
+from datetime import UTC, datetime
 from typing import Any, TypedDict
 
 import pyotp
@@ -697,7 +699,7 @@ def mfa_enable(req: MFACodeRequest, request: Request) -> Any:
         )
         raise HTTPException(400, "No enrollment in progress") from None
     attempt_guard = _check_mfa_attempt_gate(request, user_id, "enable")
-    if not pyotp.TOTP(pending).verify(req.code, valid_window=1):
+    if not _accept_totp(user_id, pending, req.code):
         _record_bad_mfa_code(request, attempt_guard, user_id, "enable")
     recovery = _new_recovery_codes()
     _audit_event(request, "mfa_enabled", "success", user_id=user_id)
@@ -708,6 +710,26 @@ def mfa_enable(req: MFACodeRequest, request: Request) -> Any:
     _mfa().confirm_enrollment(user_id, recovery)
     attempt_guard.record_success(user_id, "enable")
     return {"enabled": True, "recovery_codes": recovery}
+
+
+def _totp_clock() -> datetime:
+    """Return the time TOTP codes are checked against (the current UTC time)."""
+    return datetime.now(UTC)
+
+
+def _accept_totp(user_id: str, secret: str, code: str) -> bool:
+    """Accept a TOTP code for one time step, never twice.
+
+    The code may match the current step or one step either side (the window the
+    endpoints always allowed); the matched step must be later than every step already
+    accepted for the account, so a seen code cannot be replayed inside the window.
+    """
+    totp = pyotp.TOTP(secret)
+    current = totp.timecode(_totp_clock())
+    for step in (current - 1, current, current + 1):
+        if hmac.compare_digest(totp.generate_otp(step), code):
+            return _mfa().accept_totp_step(user_id, step)
+    return False
 
 
 @router.post("/mfa/verify")
@@ -726,7 +748,7 @@ def mfa_verify(req: MFACodeRequest, request: Request, response: Response) -> Any
     user_id, security_epoch = challenge
     attempt_guard = _check_mfa_attempt_gate(request, user_id, "verify")
     secret = _mfa().active_secret(user_id)
-    ok = secret is not None and pyotp.TOTP(secret).verify(req.code, valid_window=1)
+    ok = secret is not None and _accept_totp(user_id, secret, req.code)
     if not ok:
         ok = _mfa().consume_recovery(user_id, req.code)
     if not ok:
@@ -766,7 +788,7 @@ def mfa_disable(req: MFACodeRequest, request: Request) -> Any:
         )
         raise HTTPException(400, "MFA is not enabled") from None
     attempt_guard = _check_mfa_attempt_gate(request, user_id, "disable")
-    if not pyotp.TOTP(secret).verify(req.code, valid_window=1):
+    if not _accept_totp(user_id, secret, req.code):
         _record_bad_mfa_code(request, attempt_guard, user_id, "disable")
     _audit_event(request, "mfa_disabled", "success", user_id=user_id)
     _security_notification_flow().queue_mfa_disabled(

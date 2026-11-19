@@ -9,6 +9,11 @@
 
 from __future__ import annotations
 
+import sqlite3
+from contextlib import closing
+from datetime import UTC, datetime
+from pathlib import Path
+
 from fluctara.platform.mfa_store import MFAStore, _seal, _unseal
 
 
@@ -69,3 +74,45 @@ def test_disable_wipes_everything() -> None:
     assert not s.is_enabled("u1")
     assert s.active_secret("u1") is None
     assert s.consume_recovery("u1", "aaaa-bbbb") is False
+
+
+def test_a_totp_step_is_accepted_once_and_only_forward() -> None:
+    """Each step passes once; repeats and older steps are refused; later steps pass."""
+    store = _store()
+    store.start_enrollment("u", "JBSWY3DPEHPK3PXP")
+    assert store.accept_totp_step("u", 100) is True
+    assert store.accept_totp_step("u", 100) is False
+    assert store.accept_totp_step("u", 99) is False
+    assert store.accept_totp_step("u", 101) is True
+    assert store.accept_totp_step("nobody", 5) is False
+
+
+def test_schema_upgrade_adds_the_step_column(tmp_path: Path) -> None:
+    """A database created before the replay guard gains the column on open."""
+    path = tmp_path / "auth.db"
+    with closing(sqlite3.connect(path)) as conn:
+        conn.execute(
+            "CREATE TABLE mfa (user_id TEXT PRIMARY KEY, secret_sealed TEXT, "
+            "pending_sealed TEXT, enabled INTEGER NOT NULL DEFAULT 0, "
+            "recovery_json TEXT NOT NULL DEFAULT '[]')"
+        )
+        conn.execute("INSERT INTO mfa (user_id, enabled) VALUES ('old', 1)")
+        conn.commit()
+
+    store = MFAStore(db_path=path)
+
+    with closing(sqlite3.connect(path)) as conn:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(mfa)")}
+    assert "last_totp_step" in columns
+    assert store.accept_totp_step("old", 7) is True
+
+
+def test_the_totp_clock_is_the_current_utc_time() -> None:
+    """Codes are checked against aware UTC wall-clock time in production."""
+    from fluctara.api.v1.auth import _totp_clock
+
+    before = datetime.now(UTC)
+    observed = _totp_clock()
+    after = datetime.now(UTC)
+    assert observed.tzinfo is UTC
+    assert before <= observed <= after

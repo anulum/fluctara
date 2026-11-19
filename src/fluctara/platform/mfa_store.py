@@ -152,6 +152,8 @@ class MFAStore:
             conn.execute("ALTER TABLE mfa ADD COLUMN secret_version INTEGER NOT NULL DEFAULT 1")
         if "pending_version" not in columns:
             conn.execute("ALTER TABLE mfa ADD COLUMN pending_version INTEGER NOT NULL DEFAULT 1")
+        if "last_totp_step" not in columns:
+            conn.execute("ALTER TABLE mfa ADD COLUMN last_totp_step INTEGER")
         conn.commit()
 
     def is_enabled(self, user_id: str) -> bool:
@@ -223,6 +225,35 @@ class MFAStore:
         if secret is not None and row["secret_version"] != MFA_SECRET_VERSION:
             self._migrate_secret_column(user_id, "secret", secret)
         return secret
+
+    def accept_totp_step(self, user_id: str, step: int) -> bool:
+        """Accept a TOTP time step once: only a step later than every accepted one passes.
+
+        RFC 6238 section 5.2 requires that a code is not accepted a second time after it
+        validated; recording the step makes the replay of a seen code (or of an earlier
+        one still inside the verification window) fail. The check and the update are one
+        statement, so two concurrent uses of one code cannot both pass.
+
+        Parameters
+        ----------
+        user_id : str
+            Account whose MFA row records the accepted steps.
+        step : int
+            Time step of the code that just matched.
+
+        Returns
+        -------
+        bool
+            ``True`` when the step was newer than the last accepted one and is now recorded.
+        """
+        conn = self._conn()
+        cursor = conn.execute(
+            "UPDATE mfa SET last_totp_step = ? WHERE user_id = ? "
+            "AND (last_totp_step IS NULL OR last_totp_step < ?)",
+            (step, user_id, step),
+        )
+        conn.commit()
+        return cursor.rowcount == 1
 
     def consume_recovery(self, user_id: str, code: str) -> bool:
         """Spend a one-time recovery code (removes it); True if it matched."""

@@ -31,6 +31,13 @@
 | DELETE | `/passkeys/{credential_id}`        | —                                     | Delete one credential owned by the authenticated account.                                                                                                                                                                                                                              |
 | GET    | `/audit/events`                    | Query parameters                      | Query the newest verified authentication security events. The caller must hold the operator role configured by `FLUCTARA_OPERATOR_USERS`. Supports `user_id`, `event_type`, `before_sequence`, and bounded `limit` filters.                                                            |
 
+## One-Time Codes
+
+A TOTP code is accepted for the current 30-second step or one step either side, and only once: `/mfa/enable`,
+`/mfa/verify` and `/mfa/disable` record the step of each accepted code and refuse that step or any earlier one for
+the account (RFC 6238, section 5.2). A code that already enabled MFA or completed a login cannot complete another
+login; the next code can. Recovery codes stay single-use.
+
 ## Verified Account Email Change
 
 The account holder starts the change from the app's Security page, proves the current password, and confirms the link sent to the new inbox while signed in to the same account. The old inbox receives a token-free security notice. The proof is stored only as a hash, expires after 30 minutes, and is consumed once. The old address remains reserved after confirmation so another registration cannot inherit rights from stale external configuration.

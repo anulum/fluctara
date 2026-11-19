@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
 
@@ -19,12 +20,33 @@ import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
 
+from fluctara.api.v1 import auth as auth_routes
 from fluctara.api.v1.auth import MFA_COOKIE
 from fluctara.mail.provider import reset_mail_provider
 from fluctara.platform.auth import ACCESS_COOKIE, CSRF_COOKIE, REFRESH_COOKIE
 from fluctara.platform.mfa_store import MFAStore
 from fluctara.platform.user_store_provider import get_user_store, reset_user_store
 from fluctara.server import create_app
+
+#: Fixed instant the server checks TOTP codes against in these tests (see ``_fixed_totp_clock``),
+#: so codes computed for steps -1, 0 and +1 never fall out of the window at a step boundary.
+_TOTP_INSTANT = datetime(2026, 11, 18, 12, 0, 15, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def _fixed_totp_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Check every TOTP code against ``_TOTP_INSTANT`` instead of the wall clock."""
+    monkeypatch.setattr(auth_routes, "_totp_clock", lambda: _TOTP_INSTANT)
+
+
+def _totp(secret: str, steps_from_now: int = 0) -> str:
+    """Return the TOTP code for a time step relative to ``_TOTP_INSTANT``.
+
+    Each accepted code must belong to a later step than the previous one for the account
+    (a code is never accepted twice), so successive MFA actions in one test use steps
+    -1, 0 and +1, all inside the verification window.
+    """
+    return pyotp.TOTP(secret).at(_TOTP_INSTANT + timedelta(seconds=30 * steps_from_now))
 
 
 @pytest.fixture
@@ -241,8 +263,7 @@ def _enable_mfa(client: TestClient) -> tuple[str, list[str]]:
     """Register, enroll + enable TOTP; returns (secret, recovery_codes)."""
     _login_verified(client, email="mfa@test.io")
     secret = client.post("/api/v1/auth/mfa/enroll").json()["secret"]
-    code = pyotp.TOTP(secret).now()
-    body = client.post("/api/v1/auth/mfa/enable", json={"code": code}).json()
+    body = client.post("/api/v1/auth/mfa/enable", json={"code": _totp(secret, -1)}).json()
     assert body["enabled"]
     return secret, body["recovery_codes"]
 
@@ -276,7 +297,7 @@ def test_enable_mfa_then_login_needs_the_second_factor(
     )
 
     # The TOTP code completes the login and issues the session.
-    v = client.post("/api/v1/auth/mfa/verify", json={"code": pyotp.TOTP(secret).now()})
+    v = client.post("/api/v1/auth/mfa/verify", json={"code": _totp(secret, 0)})
     assert v.status_code == 200
     assert client.get("/api/v1/auth/me").status_code == 200
     assert [row[0] for row in _outbox_security_notices(mail_db, "mfa@test.io")] == [
@@ -311,6 +332,35 @@ def test_mfa_challenge_token_cannot_be_replayed_as_a_session(client: TestClient)
     client.cookies.set(ACCESS_COOKIE, mfa_token)
     assert client.get("/api/v1/auth/me").status_code == 401
     client.cookies.delete(ACCESS_COOKIE)
+
+
+def test_a_totp_code_is_accepted_only_once(client: TestClient) -> None:
+    """A code that completed a login cannot complete another, nor can an older one.
+
+    RFC 6238 section 5.2: the verifier must not accept the same code twice. Before the
+    replay guard, both codes below were accepted for the whole verification window.
+    """
+    secret, _ = _enable_mfa(client)
+
+    def challenge() -> None:
+        client.post("/api/v1/auth/logout")
+        r = client.post(
+            "/api/v1/auth/login",
+            json={"email": "mfa@test.io", "password": "supersecret1"},
+        )
+        assert r.json() == {"mfa_required": True}
+
+    challenge()
+    code = _totp(secret, 0)
+    assert client.post("/api/v1/auth/mfa/verify", json={"code": code}).status_code == 200
+
+    challenge()
+    assert client.post("/api/v1/auth/mfa/verify", json={"code": code}).status_code == 401
+    enabling_code = _totp(secret, -1)
+    assert client.post("/api/v1/auth/mfa/verify", json={"code": enabling_code}).status_code == 401
+    assert (
+        client.post("/api/v1/auth/mfa/verify", json={"code": _totp(secret, 1)}).status_code == 200
+    )
 
 
 def test_a_recovery_code_completes_login_and_is_single_use(client: TestClient) -> None:
@@ -390,14 +440,14 @@ def test_bad_mfa_enable_and_disable_attempts_are_throttled(client: TestClient) -
     c = TestClient(create_app(), base_url="https://testserver")
     _login_verified(c, email="mfa-disable@test.io")
     secret = c.post("/api/v1/auth/mfa/enroll").json()["secret"]
-    code = pyotp.TOTP(secret).now()
+    code = _totp(secret, -1)
     assert c.post("/api/v1/auth/mfa/enable", json={"code": code}).status_code == 200
     for _ in range(4):
         assert c.post("/api/v1/auth/mfa/disable", json={"code": "000000"}).status_code == 401
     assert c.post("/api/v1/auth/mfa/disable", json={"code": "000000"}).status_code == 429
     locked_good_code = c.post(
         "/api/v1/auth/mfa/disable",
-        json={"code": pyotp.TOTP(secret).now()},
+        json={"code": _totp(secret, 1)},
     )
     assert locked_good_code.status_code == 429
 
@@ -415,9 +465,9 @@ def test_disable_mfa_restores_single_factor_login_and_queues_security_notices(
     ]
     assert enabled_notices[1][1:3] == ("security", "queued")
 
-    assert client.post(
-        "/api/v1/auth/mfa/disable", json={"code": pyotp.TOTP(secret).now()}
-    ).json() == {"enabled": False}
+    assert client.post("/api/v1/auth/mfa/disable", json={"code": _totp(secret, 1)}).json() == {
+        "enabled": False
+    }
     disabled_notices = _outbox_security_notices(mail_db, "mfa@test.io")
     assert [row[0] for row in disabled_notices] == [
         "security.login_alert",

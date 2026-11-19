@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -18,6 +19,7 @@ import pyotp
 import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.api.v1 import auth as auth_routes
 from fluctara.mail.provider import reset_mail_provider
 from fluctara.platform.account_recovery_service import PASSWORD_RESET_PURPOSE
 from fluctara.platform.auth import REFRESH_COOKIE
@@ -28,6 +30,26 @@ from fluctara.platform.user_store_provider import (
     reset_user_store,
 )
 from fluctara.server import create_app
+
+#: Fixed instant the server checks TOTP codes against in these tests (see ``_fixed_totp_clock``),
+#: so codes computed for steps -1, 0 and +1 never fall out of the window at a step boundary.
+_TOTP_INSTANT = datetime(2026, 11, 18, 12, 0, 15, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def _fixed_totp_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Check every TOTP code against ``_TOTP_INSTANT`` instead of the wall clock."""
+    monkeypatch.setattr(auth_routes, "_totp_clock", lambda: _TOTP_INSTANT)
+
+
+def _totp(secret: str, steps_from_now: int = 0) -> str:
+    """Return the TOTP code for a time step relative to ``_TOTP_INSTANT``.
+
+    Each accepted code must belong to a later step than the previous one for the account
+    (a code is never accepted twice), so successive MFA actions in one test use steps
+    -1, 0 and +1, all inside the verification window.
+    """
+    return pyotp.TOTP(secret).at(_TOTP_INSTANT + timedelta(seconds=30 * steps_from_now))
 
 
 @pytest.fixture
@@ -239,7 +261,7 @@ def test_mfa_lifecycle_and_completed_login_are_audited_through_real_routes(
     secret = enrolled.json()["secret"]
     enabled = client.post(
         "/api/v1/auth/mfa/enable",
-        json={"code": pyotp.TOTP(secret).now()},
+        json={"code": _totp(secret, -1)},
         headers={"Authorization": f"Bearer {login['token']}"},
     )
     assert enabled.status_code == 200
@@ -251,12 +273,12 @@ def test_mfa_lifecycle_and_completed_login_are_audited_through_real_routes(
     assert challenged.json() == {"mfa_required": True}
     verified = client.post(
         "/api/v1/auth/mfa/verify",
-        json={"code": pyotp.TOTP(secret).now()},
+        json={"code": _totp(secret, 0)},
     )
     assert verified.status_code == 200
     disabled = client.post(
         "/api/v1/auth/mfa/disable",
-        json={"code": pyotp.TOTP(secret).now()},
+        json={"code": _totp(secret, 1)},
         headers={"Authorization": f"Bearer {verified.json()['token']}"},
     )
     assert disabled.status_code == 200
@@ -409,7 +431,7 @@ def test_mfa_enable_audit_outage_preserves_pending_disabled_state(
 
     failed = client.post(
         "/api/v1/auth/mfa/enable",
-        json={"code": pyotp.TOTP(secret).now()},
+        json={"code": _totp(secret, -1)},
         headers={"Authorization": f"Bearer {login['token']}"},
     )
 
@@ -431,7 +453,7 @@ def test_mfa_disable_audit_outage_preserves_enabled_state(
     secret = enrolled.json()["secret"]
     enabled = client.post(
         "/api/v1/auth/mfa/enable",
-        json={"code": pyotp.TOTP(secret).now()},
+        json={"code": _totp(secret, -1)},
         headers={"Authorization": f"Bearer {login['token']}"},
     )
     assert enabled.status_code == 200
@@ -439,7 +461,7 @@ def test_mfa_disable_audit_outage_preserves_enabled_state(
 
     failed = client.post(
         "/api/v1/auth/mfa/disable",
-        json={"code": pyotp.TOTP(secret).now()},
+        json={"code": _totp(secret, 1)},
         headers={"Authorization": f"Bearer {login['token']}"},
     )
 
