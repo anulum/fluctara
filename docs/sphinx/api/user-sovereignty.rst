@@ -104,7 +104,9 @@ Optional consent is withdrawn through
 ``POST /api/v1/privacy/consent/withdraw/{purpose}``. The processing gate blocks
 later collection or use; connected-device withdrawal also disconnects active
 devices. Withdrawal does not silently substitute for deleting already retained
-data.
+data; the one deletion it performs is that withdrawing ``PUR-BIOMETRIC``
+removes the calibration passport's measured anchors (``RET-BIOMETRIC``, owner
+decision 2026-11-19: delete without undue delay).
 
 ``DELETE /api/v1/privacy/data?idempotency_key=...`` runs account erasure through
 the cross-store rights coordinator. Its receipt reports every component as

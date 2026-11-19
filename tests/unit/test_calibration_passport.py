@@ -211,3 +211,18 @@ def test_a_malformed_stored_passport_is_refused_not_trusted() -> None:
     )
     with pytest.raises(CalibrationPassportConflictError, match="malformed"):
         service.current("alice")
+
+
+def test_forget_measured_drops_only_the_measured_anchors() -> None:
+    """After PUR-BIOMETRIC is withdrawn the measured anchors go; typed components stay."""
+    service = CalibrationPassportService()
+    assert service.forget_measured("alice", now=NOW) is None  # no passport
+    _record(service, _input(breath_resonance=_breath()))
+    assert service.forget_measured("alice", now=NOW) is None  # nothing measured
+    service.record_measured("alice", iaf=_iaf(IafProvenance.MEASURED_EEG), now=NOW)
+    forgotten = service.forget_measured("alice", now=NOW)
+    assert forgotten is not None
+    assert forgotten.revision == 3
+    assert forgotten.components.iaf is None
+    assert forgotten.components.breath_resonance == _breath()
+    assert service.current("alice") == forgotten

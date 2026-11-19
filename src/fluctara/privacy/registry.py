@@ -263,11 +263,14 @@ RETENTION_PROFILES: dict[str, RetentionDefinition] = {
             "without_undue_delay_after_validated_request",
             approved=True,
         ),
+        # Owner decision 2026-11-19: delete without undue delay; the calibration passport
+        # drops its measured anchors when PUR-BIOMETRIC is withdrawn.
         _retention(
             "RET-BIOMETRIC",
             "withdrawal_session_end_or_account_closure",
-            "owner_decision_required",
-            "owner_decision_required",
+            "delete",
+            "without_undue_delay_after_validated_request",
+            approved=True,
         ),
         _retention(
             "RET-RESEARCH",

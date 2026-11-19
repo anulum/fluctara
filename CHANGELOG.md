@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-19 — Biometric choices can be granted; withdrawing one removes the passport's measured anchors)
+
+- The owner set the biometric retention profile (`RET-BIOMETRIC`): delete without undue delay after withdrawal,
+  session end or account closure. `PUR-BIOMETRIC` can therefore be granted (it answered 409 before), and
+  withdrawing it writes a calibration passport revision without the measured alpha frequency and breathing rate,
+  keeping every other component. Other stores that may hold biometric-derived data do not yet delete on withdrawal;
+  account erasure still removes them.
+
 ### Added (2026-11-19 — Measured calibration anchors come only from the server's own measurements)
 
 - `POST /api/v1/calibration/passport/iaf-from-eeg` measures the alpha frequency from a resting EEG channel (Welch +

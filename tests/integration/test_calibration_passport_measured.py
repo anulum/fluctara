@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import dataclasses
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -26,7 +25,6 @@ from fluctara.api.v1.privacy import reset_rights_store
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
-from fluctara.privacy.registry import RETENTION_PROFILES
 from fluctara.protocols.breath_pacer_compat import get_breath_pacer_compat_service
 from fluctara.server import _AUTH_SECRET, create_app
 from tests.unit._rr_series import rhythm
@@ -51,10 +49,6 @@ _app.dependency_overrides[get_db] = _override_db
 
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    # The biometric retention profile awaits the owner's decision, so PUR-BIOMETRIC
-    # cannot be granted in the shipped registry; these tests stand in for an approval.
-    approved = dataclasses.replace(RETENTION_PROFILES["RET-BIOMETRIC"], approved=True)
-    monkeypatch.setitem(RETENTION_PROFILES, "RET-BIOMETRIC", approved)
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "passport-measured-key")
     reset_rights_store()
@@ -196,13 +190,37 @@ def test_the_measured_optimum_is_only_reported_to_the_test_owner() -> None:
     assert service.fully_measured_optimum(str(unfinished), "alice-owner") is None
 
 
-def test_the_shipped_registry_keeps_biometric_choices_closed(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Until the owner approves RET-BIOMETRIC nobody can grant it: no measured anchor can exist."""
-    shipped = dataclasses.replace(RETENTION_PROFILES["RET-BIOMETRIC"], approved=False)
-    monkeypatch.setitem(RETENTION_PROFILES, "RET-BIOMETRIC", shipped)
-    refused = _as("erin-unapproved").post(
-        "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
+def test_withdrawing_the_biometric_choice_removes_the_measured_anchors() -> None:
+    """RET-BIOMETRIC deletes on withdrawal: the passport keeps everything except the anchors."""
+    alice = _as("alice-withdraw", "PUR-BIOMETRIC", "PUR-PERSONALISE")
+    assert (
+        alice.post(
+            f"{PASSPORT}/iaf-from-eeg", json={"signal": _alpha_eeg(), "sample_rate": 256.0}
+        ).status_code
+        == 200
     )
-    assert refused.status_code == 409
+    _sweep(alice, [0.08, 0.1])
+    before = alice.get(PASSPORT).json()["passport"]
+    assert before["calibrated_anchors"] is True
+    hearing = {
+        "output_device_label": "earbuds",
+        "thresholds": [{"ear": "right", "frequency_hz": 2000.0, "threshold_dbfs": -55.0}],
+        "measured_at": before["components"]["iaf"]["measured_at"],
+    }
+    body = {
+        "idempotency_key": "keep-hearing",
+        "expected_revision": before["revision"],
+        "components": {**before["components"], "hearing": hearing},
+    }
+    assert alice.post(PASSPORT, json=body).status_code == 200
+    withdrawn = alice.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC")
+    assert withdrawn.json() == {"withdrawn": True}
+    after = alice.get(PASSPORT).json()["passport"]
+    assert after["components"]["iaf"] is None
+    assert after["components"]["breath_resonance"] is None
+    assert after["components"]["hearing"]["output_device_label"] == "earbuds"
+    assert after["calibrated_anchors"] is False
+    refused = alice.post(
+        f"{PASSPORT}/iaf-from-eeg", json={"signal": _alpha_eeg(), "sample_rate": 256.0}
+    )
+    assert refused.status_code == 403

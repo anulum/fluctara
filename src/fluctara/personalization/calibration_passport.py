@@ -243,6 +243,43 @@ class CalibrationPassportService(PersistentEngineMixin):
         assert record is not None  # create_default always yields a record
         return self._passport(record["passport"])
 
+    def forget_measured(
+        self, owner_id: str, now: datetime | None = None
+    ) -> CalibrationPassport | None:
+        """Drop the server-measured components after ``PUR-BIOMETRIC`` is withdrawn.
+
+        Writes a new revision without the measured alpha frequency and breathing rate,
+        keeping every other component. Returns that revision, or ``None`` when the
+        account had no passport or no measured component.
+        """
+
+        recorded_at = datetime.now(UTC) if now is None else now
+        changed: list[CalibrationPassport] = []
+
+        def revise(record: dict[str, Any]) -> dict[str, Any] | None:
+            stored = record.get("passport")
+            if stored is None:
+                return None
+            current = self._passport(stored)
+            measured = current.components.server_only()
+            if not measured:
+                return None
+            components = current.components.model_copy(update=dict.fromkeys(measured))
+            revision = current.revision + 1
+            passport = CalibrationPassport(
+                revision=revision,
+                passport_sha256=_digest(components, revision),
+                recorded_at=recorded_at,
+                components=components,
+                calibrated_anchors=measured_anchors(components),
+            )
+            record["passport"] = passport.model_dump(mode="json", by_alias=True)
+            changed.append(passport)
+            return record
+
+        self._mutate("passport", self._owner_key(owner_id), revise, user_id=owner_id)
+        return changed[0] if changed else None
+
     @staticmethod
     def _check_measurement_times(components: CalibrationComponents, now: datetime) -> None:
         for name in CalibrationComponents.model_fields:

@@ -48,6 +48,8 @@ surfaces.
      - ``/consent/withdraw/{purpose}``
      - ---
      - Append a withdrawal without deleting the earlier evidence record.
+       Withdrawing ``PUR-BIOMETRIC`` also removes the calibration passport's
+       measured anchors.
    * - POST
      - ``/restrictions``
      - ``RestrictionRequest``

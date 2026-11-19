@@ -39,8 +39,10 @@ may carry such a component forward unchanged from the current revision; introduc
   when the caller holds `PUR-BIOMETRIC` and `PUR-PERSONALISE`. A partly measured sweep still stores its optimum in
   the breath pacer as before but is not a measured anchor.
 
-Both sources are biometric. `PUR-BIOMETRIC` can be granted only once its retention profile (`RET-BIOMETRIC`) is
-approved by the owner; until then no account holds a measured anchor and `calibrated_anchors` stays `false`.
+Both sources are biometric. `PUR-BIOMETRIC` follows the retention profile `RET-BIOMETRIC` (owner decision
+2026-11-19: delete without undue delay after withdrawal, session end or account closure): withdrawing it writes a new
+revision without the measured alpha frequency and breathing rate and keeps every other component, and later
+measurements are refused until the choice is granted again.
 
 ## Custody
 

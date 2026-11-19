@@ -272,8 +272,13 @@ async def withdraw_consent(
     purpose: str,
     user_id: str = Depends(get_current_user_id),
     store: RightsJobStore = Depends(get_rights_store),
+    db: Session = Depends(get_db),
 ) -> Any:
-    """Withdraw one authenticated consent record."""
+    """Withdraw one authenticated consent record.
+
+    Withdrawing ``PUR-BIOMETRIC`` also removes the biometric (measured) anchors from
+    the calibration passport, as ``RET-BIOMETRIC`` requires.
+    """
     purpose = _require_purpose(purpose)
     current = {choice["purpose_id"]: choice for choice in store.latest_grants(user_id)}
     withdrawn = bool(current.get(purpose, {}).get("granted"))
@@ -293,6 +298,12 @@ async def withdraw_consent(
             from fluctara.api.v1.devices import disconnect_physical_devices
 
             disconnect_physical_devices(user_id)
+        if purpose == "PUR-BIOMETRIC":
+            from fluctara.personalization.calibration_passport import (
+                CalibrationPassportService,
+            )
+
+            CalibrationPassportService(db).forget_measured(user_id)
     return {"withdrawn": withdrawn}
 
 
