@@ -23,6 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
@@ -107,6 +108,12 @@ async def coach_message(
     user_id: str = Depends(get_current_user_id),
     coach: PersistedCoach = Depends(_persisted_coach),
 ) -> Any:
+    """Answer a coaching message; a sent biometric context needs the biometric choice.
+
+    The context only shapes the reply and is not kept.
+    """
+    if "biometric_context" in req.model_fields_set:
+        require_biometric_choice(user_id)
     msg = coach.message(session_id, req.text, req.biometric_context, owner=user_id)
     return {"response": msg.text} if msg else {"error": "Session not found"}
 

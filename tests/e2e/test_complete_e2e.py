@@ -1239,8 +1239,12 @@ class TestLazarus:
         assert "stress_reduction" in targets
         assert len(targets) >= 5
 
-    def test_session_lifecycle(self, client: TestClient) -> None:
+    def test_session_lifecycle(self, client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
         """A session can be started and followed through its lifecycle."""
+        # A sent coherence reading needs the biometric choice; its refusal has its own tests.
+        monkeypatch.setattr(
+            "fluctara.api.v1.lazarus.require_biometric_choice", lambda user_id: None
+        )
         # Start
         r = client.post("/api/v1/lazarus/sessions/start", json={"target": "stress_reduction"})
         assert r.status_code == 200

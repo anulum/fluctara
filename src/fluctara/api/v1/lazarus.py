@@ -21,6 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.coherencehealing.simulator import (
     CoherenceHealingSimulator,
     UnknownHealingTargetError,
@@ -82,6 +83,12 @@ def update_session(
     user_id: str = Depends(get_current_user_id),
     svc: PersistedHealingSessions = Depends(_persisted),
 ) -> Any:
+    """Advance the caller's simulation; a sent coherence reading needs the biometric choice.
+
+    The reading modulates the simulated state and is not kept itself.
+    """
+    if "biometric_coherence" in req.model_fields_set:
+        require_biometric_choice(user_id)
     return svc.update(req.dt, req.biometric_coherence, user_id)
 
 

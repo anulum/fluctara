@@ -21,11 +21,15 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/v1/analytics/session", tags=["analytics", "chakra"])
 
@@ -72,6 +76,23 @@ def _get_owned_session(session_id: str, user_id: str) -> ChakraAssessmentSession
         # missing one, so a foreign caller cannot probe for its existence.
         raise HTTPException(status_code=404, detail="session not found")
     return session
+
+
+def forget_biofeedback_logs(user_id: str, db: Session) -> int:
+    """Drop the biofeedback logs of ``user_id``'s sessions; returns how many went.
+
+    They carry the HRV coherence reading. Other logs and the sessions stay; everything lives
+    in process memory, so ``db`` is not needed.
+    """
+    del db
+    dropped = 0
+    for session in _SESSIONS.values():
+        if session.user_id != user_id:
+            continue
+        kept = [log for log in session.logs if log.get("kind") != "biofeedback"]
+        dropped += len(session.logs) - len(kept)
+        session.logs[:] = kept
+    return dropped
 
 
 def _create_log(
@@ -176,6 +197,8 @@ def log_biofeedback(
     arousal: float = 0.5,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Log the caller's HRV coherence and state; the reading needs the biometric choice."""
+    require_biometric_choice(user_id)
     return _create_log(
         session_id,
         user_id,

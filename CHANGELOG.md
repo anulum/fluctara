@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Readings sent with session updates and coaching need the biometric choice)
+
+- `POST /api/v1/lazarus/sessions/update` with `biometric_coherence`, `POST /api/v1/coach/{session_id}/message` with
+  `biometric_context` and `POST /api/v1/analytics/session/{session_id}/log/biofeedback` used readings without checking
+  `PUR-BIOMETRIC`. They now answer 403 `privacy_choice_required` without the choice; a simulation step or a coaching
+  message without readings stays open. The coherence reading only modulates the simulation and the context only shapes
+  the reply, so neither is kept; withdrawing `PUR-BIOMETRIC` drops the assessment sessions' biofeedback logs and keeps
+  their other logs (`RET-BIOMETRIC`).
+
 ### Fixed (2026-11-19 — Session recordings of readings need the biometric choice and leave with it)
 
 - `POST /api/v1/sessions/{session_id}/recording` stored timeline samples with EVS, HRV, heart-rate and EEG band values
