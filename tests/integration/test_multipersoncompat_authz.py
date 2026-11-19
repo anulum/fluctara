@@ -60,6 +60,14 @@ def leader(db_url: str) -> Iterator[TestClient]:
 
 
 @pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise rooms; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.multipersoncompat.require_biometric_choice", lambda user_id: None
+    )
+
+
+@pytest.fixture(autouse=True)
 def reset_state() -> None:
     db = get_session()
     try:

@@ -33,6 +33,11 @@ metrics.
 - Tests verify contract shape and restart persistence — they do NOT
   verify real-time delivery semantics or coherence math fidelity.
 - WebSocket /ws/multiperson/{room_id} is NOT included — REST only.
+- Biometric choice. A participant's heart rate, HRV, breathing, coherence, EEG band
+  and skin readings are biometric and are shown to every member of the room, so a
+  biometric update needs the explicit ``PUR-BIOMETRIC`` choice and otherwise answers
+  403 ``privacy_choice_required``. Withdrawing the choice clears the account's readings
+  in every room (:func:`forget_multiperson_biometrics`).
 """
 
 from __future__ import annotations
@@ -48,6 +53,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id, require_operator
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
 from fluctara.db.persistent import PersistentEngineMixin
 
@@ -113,7 +119,8 @@ class _MultipersonStore(PersistentEngineMixin):
             self._delete("join_code", room_code.upper())
         return True
 
-    def list_rooms(self, limit: int = 1000) -> list[dict[str, Any]]:
+    def list_rooms(self, limit: int | None = 1000) -> list[dict[str, Any]]:
+        """List stored rooms, newest first; ``limit=None`` lists every room."""
         return self._list_entities("room", limit=limit)
 
     def get_room_by_code(self, join_code: str) -> dict[str, Any] | None:
@@ -143,6 +150,25 @@ _FALLBACK_STORE = _MultipersonStore()
 
 def _get_store(db: Session | None) -> _MultipersonStore:
     return _MultipersonStore(db) if db is not None else _FALLBACK_STORE
+
+
+def forget_multiperson_biometrics(user_id: str, db: Session) -> int:
+    """Clear ``user_id``'s readings in every room they take part in; returns how many.
+
+    Other members could read those readings, so every room is scanned, not only the rooms the
+    account leads. Membership, names and roles stay: they are not readings.
+    """
+    store = _get_store(db)
+    cleared = 0
+    with _LOCK:
+        for room in store.list_rooms(limit=None):
+            participant = room.get("participants", {}).get(user_id)
+            if participant is None or participant.get("biometrics") is None:
+                continue
+            participant["biometrics"] = None
+            store.save_room(room)
+            cleared += 1
+    return cleared
 
 
 def _now_iso() -> str:
@@ -474,6 +500,8 @@ def update_participant_biometrics(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    """Store the caller's readings in their own slot; they need the biometric choice."""
+    require_biometric_choice(user_id)
     store = _get_store(db)
     with _LOCK:
         room = _require_room(store, room_id)

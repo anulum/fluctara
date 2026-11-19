@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Group-session readings need the biometric choice and leave with it)
+
+- `POST /api/v2/multiperson/rooms/{room_id}/biometrics` stored a participant's heart rate, HRV, breathing,
+  coherence, EEG and skin readings, which every member of the room can read, without checking `PUR-BIOMETRIC`, and
+  kept them after a withdrawal. It now answers 403 `privacy_choice_required` without the choice, and withdrawing
+  `PUR-BIOMETRIC` clears the account's readings in every room it takes part in (`RET-BIOMETRIC`). The multi-person
+  rooms are now documented with the community API.
+
 ### Fixed (2026-11-19 — The closed loop needs the biometric choice and leaves with it)
 
 - `POST /api/v2/closedloop/start` and `/ingest` calibrated on and adapted to heart-rate, heart-rate-variability,

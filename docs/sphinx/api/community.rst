@@ -266,6 +266,28 @@ Request Models
      "content": "Ready to begin!"
    }
 
+Multi-person rooms (``/api/v2/multiperson``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Module:** ``src/fluctara/api/v1/multipersoncompat.py``
+
+Rooms with a join code, a leader who starts, pauses and ends the session and
+sets the sync mode, and participants who submit their own readings to
+``POST /rooms/{room_id}/biometrics`` (heart rate, HRV, breathing rate,
+coherence, EEG alpha and theta, skin conductance). Every member of the room
+reads every participant's readings and the group coherence computed from them;
+a non-member is refused like a missing room. Rooms are stored in the
+application database.
+
+**Biometric choice.** Because the readings are biometric and shown to the other
+members, ``POST /rooms/{room_id}/biometrics`` needs the explicit
+``PUR-BIOMETRIC`` choice and otherwise answers 403 ``privacy_choice_required``
+(reason ``missing_grant``). Withdrawing ``PUR-BIOMETRIC`` clears the account's
+readings in every room it takes part in, including rooms led by someone else;
+membership, names and the other participants' readings stay. Until 2026-11-19
+readings were stored without checking the choice and stayed after a
+withdrawal.
+
 Challenges
 ----------
 
