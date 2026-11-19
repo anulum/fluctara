@@ -38,6 +38,8 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.fnirs.suite:forget_fnirs_readings",
     # Intelligence: the optimiser's Q-table learned from states and the monitoring samples.
     "fluctara.api.v1.intelligence:forget_biometric_state",
+    # Continuous monitor: sessions with their readings and alerts, and the resting baseline.
+    "fluctara.intelligence.continuous_monitor_compat:forget_monitor_readings",
 )
 """Every biometric store's forgetter, as ``"module:function"``."""
 

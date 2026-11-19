@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Continuous monitoring needs the biometric choice and leaves with it)
+
+- `POST /api/v2/monitor/session/start`, `/session/{id}/sample`, `/baseline` and `/baseline/calculate` stored heart
+  rate, heart-rate variability, stress, coherence and breathing readings without checking `PUR-BIOMETRIC`, and kept
+  them after a withdrawal. They now answer 403 `privacy_choice_required` without the choice, and withdrawing
+  `PUR-BIOMETRIC` drops the caller's monitoring sessions with their samples and alerts, and the caller's baseline
+  (`RET-BIOMETRIC`); other accounts keep theirs.
+
 ### Fixed (2026-11-19 — Reported biometric states need the biometric choice)
 
 - `POST /api/v1/intelligence/optimize/adapt`, `/optimize/outcome` with biometric states, `/monitor/start` and

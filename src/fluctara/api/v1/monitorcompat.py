@@ -12,6 +12,12 @@ RMSSD 0–1000 ms, stress and coherence 0–100, breathing 0–80 per minute); a
 refused with 422, so a baseline or sample cannot carry an undefined value into alert
 thresholds. A request beyond a session or sample limit, or a sample for a completed session,
 is refused with 409.
+
+Heart rate, heart-rate variability, stress, coherence and breathing readings are biometric, so
+starting a session, adding a sample and setting or calculating a baseline need the explicit
+``PUR-BIOMETRIC`` choice and otherwise answer 403 ``privacy_choice_required``. Withdrawing the
+choice drops the caller's sessions, samples and baseline
+(:func:`fluctara.intelligence.continuous_monitor_compat.forget_monitor_readings`).
 """
 
 from __future__ import annotations
@@ -22,6 +28,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.intelligence.continuous_monitor_compat import (
     MonitorLimitError,
     SessionNotFoundError,
@@ -93,6 +100,15 @@ def _raise_monitor_error(exc: MonitorLimitError | SessionNotFoundError) -> NoRet
     raise HTTPException(status_code=status, detail=str(exc)) from None
 
 
+def _require_biometric_choice(user_id: str) -> None:
+    """Refuse monitoring readings without the explicit biometric choice.
+
+    Monitoring sessions, samples and baselines hold heart-rate, heart-rate-variability,
+    stress, coherence and breathing values (see :func:`require_biometric_choice`).
+    """
+    require_biometric_choice(user_id)
+
+
 @router.get("/status")
 def get_monitor_status() -> dict[str, Any]:
     """Return service counts and features."""
@@ -105,6 +121,7 @@ def start_monitor_session(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Start a monitoring session for the caller."""
+    _require_biometric_choice(user_id)
     try:
         return get_continuous_monitor_compat_service().start_session(
             user_id,
@@ -122,6 +139,7 @@ def add_biometric_sample(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Add a reading to the caller's active session and return the alerts it raised."""
+    _require_biometric_choice(user_id)
     try:
         return get_continuous_monitor_compat_service().add_sample(
             session_id,
@@ -170,6 +188,7 @@ def set_baseline(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Store the caller's baseline and apply it to their sessions."""
+    _require_biometric_choice(user_id)
     return get_continuous_monitor_compat_service().set_baseline(
         user_id,
         {
@@ -200,6 +219,7 @@ def calculate_baseline(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Calculate and store the caller's baseline from historical readings."""
+    _require_biometric_choice(user_id)
     return get_continuous_monitor_compat_service().calculate_baseline_from_history(
         user_id,
         [sample.model_dump() for sample in request.samples],

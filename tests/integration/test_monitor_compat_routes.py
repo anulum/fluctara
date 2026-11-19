@@ -15,6 +15,14 @@ from fastapi.testclient import TestClient
 from fluctara.intelligence import continuous_monitor_compat
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise monitoring itself; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.monitorcompat._require_biometric_choice", lambda user_id: None
+    )
+
+
 def test_monitor_routes_support_baselines_session_alerts_and_summary(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

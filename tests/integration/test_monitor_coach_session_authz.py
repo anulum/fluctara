@@ -45,6 +45,14 @@ def api() -> TestClient:
 
 
 @pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise session ownership; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.monitorcompat._require_biometric_choice", lambda user_id: None
+    )
+
+
+@pytest.fixture(autouse=True)
 def _reset_services() -> Iterator[None]:
     """Force fresh process-global singletons for every test."""
     continuous_monitor_compat._service = None

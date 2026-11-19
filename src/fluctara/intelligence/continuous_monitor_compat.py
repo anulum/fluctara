@@ -28,7 +28,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 #: Most active sessions one user may run at once.
 MAX_ACTIVE_SESSIONS_PER_USER = 3
@@ -896,6 +899,19 @@ class ContinuousMonitorCompatibilityService:
             return {"valid": False, "message": "No baseline set"}
         return baseline.to_dict()
 
+    def forget(self, user_id: str) -> int:
+        """Drop ``user_id``'s sessions with their samples and alerts, and their baseline.
+
+        Returns how many sessions and baselines went. Other accounts' sessions and baselines
+        stay untouched.
+        """
+        owned = [sid for sid, session in self.sessions.items() if session.user_id == user_id]
+        for sid in owned:
+            del self.sessions[sid]
+            self._alert_managers.pop(sid, None)
+        had_baseline = self.baselines.pop(user_id, None) is not None
+        return len(owned) + int(had_baseline)
+
     def calculate_baseline_from_history(
         self,
         user_id: str,
@@ -1032,3 +1048,15 @@ def get_continuous_monitor_compat_service() -> ContinuousMonitorCompatibilitySer
     if _service is None:
         _service = ContinuousMonitorCompatibilityService()
     return _service
+
+
+def forget_monitor_readings(user_id: str, db: Session) -> int:
+    """Drop what the monitoring service holds from ``user_id``; returns how many items went.
+
+    The sessions, samples and baselines live in process memory, so ``db`` is not needed, and
+    the service is not created when it was never used.
+    """
+    del db
+    if _service is None:
+        return 0
+    return _service.forget(user_id)

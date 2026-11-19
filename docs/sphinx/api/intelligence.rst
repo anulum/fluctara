@@ -706,6 +706,16 @@ Means and standard deviations use the compiled engine when it is installed and
 exact Python forms of its arithmetic otherwise, so thresholds and trends are
 identical on both backends.
 
+**Biometric choice.** Heart rate, heart-rate variability, stress, coherence
+and breathing readings are biometric, so ``POST /session/start``, ``POST
+/session/{id}/sample``, ``POST /baseline`` and ``POST /baseline/calculate``
+need the explicit ``PUR-BIOMETRIC`` choice and otherwise answer 403
+``privacy_choice_required`` (reason ``missing_grant``) without storing
+anything. Withdrawing ``PUR-BIOMETRIC`` drops the caller's sessions with their
+samples and alerts, and the caller's baseline; other accounts keep theirs.
+Until 2026-11-19 these routes stored the readings without checking the choice
+and kept them after a withdrawal.
+
 Source Files
 ------------
 
