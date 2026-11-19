@@ -13,8 +13,9 @@ history (``/recommend``, ``/insights/{id}``) is read for the caller only, and a
 monitoring session (``/monitor/sample|trends|state|stop``) is reachable only by
 the user who started it. A foreign or missing id is refused identically, so no
 cross-user read or write and no existence oracle. The optimiser routes were
-already keyed to ``Depends(get_current_user_id)``; the stateless calculators
-(``/optimize/adapt``, ``/effectiveness``) carry no per-user state.
+already keyed to ``Depends(get_current_user_id)``, and ``/optimize/adapt`` answers
+from the caller's own Q-table only (trained by the caller's reported transitions on
+``/optimize/outcome``); ``/effectiveness`` is a stateless calculator.
 """
 
 from __future__ import annotations
@@ -146,6 +147,8 @@ class OutcomeRequest(BaseModel):
     params: dict[str, Any]
     reward: float = Field(ge=0)
     biometric_state: list[float] | None = None
+    #: State after the session; with ``biometric_state`` it trains the caller's Q-table.
+    next_biometric_state: list[float] | None = None
 
 
 class AdaptRequest(BaseModel):
@@ -171,12 +174,17 @@ def optimize(
 
 
 @router.post("/optimize/adapt")
-def adapt_realtime(req: AdaptRequest) -> Any:
-    """Real-time parameter nudge from a biometric state vector (Q-learning policy)."""
+def adapt_realtime(req: AdaptRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Real-time parameter nudge from the caller's own Q-table.
+
+    ``basis`` says what the action rests on: ``learned``, ``exploration`` (a random
+    proposal), or ``no_learned_policy`` with a null action when the caller has
+    reported no transition for this state.
+    """
     import numpy as np
 
-    action = _lazy_optimizer().adapt_realtime(np.array(req.biometric_state))
-    return {"action": action}
+    decision = _lazy_optimizer().adapt_realtime(user_id, np.array(req.biometric_state))
+    return {"action": decision.action, "basis": decision.basis}
 
 
 @router.post("/optimize/outcome")
@@ -198,7 +206,8 @@ def record_outcome(
     # it both in memory and to durable storage for the next process.
     _ensure_hydrated(optimizer, goal, user_id, db)
     state = np.array(req.biometric_state) if req.biometric_state else None
-    optimizer.record_outcome(user_id, goal, req.params, req.reward, state)
+    next_state = np.array(req.next_biometric_state) if req.next_biometric_state else None
+    optimizer.record_outcome(user_id, goal, req.params, req.reward, state, next_state)
     OptimizerOutcomeStore(db).append(user_id, goal.value, req.params, req.reward)
     return {"status": "ok"}
 

@@ -7,8 +7,14 @@
 # Fluctara — Optimizer
 """Protocol optimiser — UCB acquisition + Q-table hybrid for parameter tuning.
 
-Bayesian-like optimisation via Upper Confidence Bound (UCB1) on discretised
-parameter space. Q-learning (α=0.1, γ=0.95) for real-time session adaptation.
+UCB1 over a fixed set of arms spread through the whole 8-parameter box (a Halton
+sequence, so every parameter varies independently). Q-learning (α=0.1, γ=0.95)
+for real-time session adaptation, one table per account: an action is the binned
+parameter set an account reported using, the table learns only from that
+account's reported transitions (state, parameters, reward, next state), and an
+adaptation answers ``no_learned_policy`` instead of a disguised random value
+when the account has nothing learned for the state. No calibrated confidence
+exists, so none is reported.
 
 Rust path: suggest → py_ucb1_select, Q-update → py_q_update.
 """
@@ -81,8 +87,22 @@ class UserProfile:
 @dataclass
 class OptimizationResult:
     params: dict[str, float]
-    confidence: float
+    confidence: float | None
     rationale: str
+    observed_sessions: int = 0
+
+
+@dataclass
+class AdaptDecision:
+    """One real-time adaptation and what it rests on.
+
+    ``basis`` is ``learned`` (the account's best learned action for this state),
+    ``exploration`` (a random proposal, the ε-greedy share) or
+    ``no_learned_policy`` (nothing learned for this state; ``action`` is None).
+    """
+
+    action: dict[str, float] | None
+    basis: str
 
 
 class UCBOptimizer:
@@ -104,7 +124,7 @@ class UCBOptimizer:
         if self._total <= self._n:
             self.last_phase = "exploration"
             params = _random_params()
-            self._pending.append(_params_to_index(params, self._n))
+            self._pending.append(_nearest_arm(params, self._n))
             return params
 
         # Check for unvisited arms first
@@ -112,7 +132,7 @@ class UCBOptimizer:
             if self._counts[i] == 0:
                 self.last_phase = "exploration"
                 self._pending.append(i)
-                return _indexed_params(i, self._n)
+                return _arm_params(i)
 
         self.last_phase = "ucb"
         if _HAS_RUST:
@@ -126,7 +146,7 @@ class UCBOptimizer:
                 if ucb > best_ucb:
                     best_ucb, best_idx = ucb, i
         self._pending.append(best_idx)
-        return _indexed_params(best_idx, self._n)
+        return _arm_params(best_idx)
 
     def update(self, params: dict[str, float], reward: float) -> None:
         """Attribute ``reward`` to the oldest outstanding suggestion."""
@@ -135,26 +155,33 @@ class UCBOptimizer:
         # arm is selected (ProtocolOptimizer applies user intensity). Attribute
         # outcomes to the actual suggested arm, in request order, rather than
         # hashing the transformed response into a different arm.
-        idx = self._pending.popleft() if self._pending else _params_to_index(params, self._n)
+        idx = self._pending.popleft() if self._pending else _nearest_arm(params, self._n)
         self._counts[idx] += 1
         self._rewards[idx] += reward
 
 
 class QTable:
-    """Discretized Q-table for real-time session adaptation."""
+    """Discretized Q-table for one account's real-time session adaptation.
+
+    An action is the binned parameter set the account reported using; the table
+    keeps the last reported parameters of each binned action to answer with.
+    """
 
     def __init__(self) -> None:
-        self._q: dict[tuple[int, ...], dict[int, float]] = defaultdict(lambda: defaultdict(float))
+        self._q: dict[tuple[int, ...], dict[tuple[int, ...], float]] = defaultdict(
+            lambda: defaultdict(float)
+        )
+        self._actions: dict[tuple[int, ...], dict[str, float]] = {}
 
-    def get_action(self, state: npt.NDArray[np.floating[Any]]) -> dict[str, float]:
-        s = _discretize(state)
-        if random.random() < EXPLORATION:
-            return _random_params()
-        actions = self._q[s]
+    def decide(self, state: npt.NDArray[np.floating[Any]]) -> AdaptDecision:
+        """ε-greedy over learned actions; nothing learned for the state is said plainly."""
+        actions = self._q.get(_discretize(state))
         if not actions:
-            return _random_params()
-        best_a = max(actions, key=lambda k: actions[k])
-        return _indexed_params(best_a, STATE_BINS**2)
+            return AdaptDecision(None, "no_learned_policy")
+        if random.random() < EXPLORATION:
+            return AdaptDecision(_random_params(), "exploration")
+        best = max(actions, key=lambda key: actions[key])
+        return AdaptDecision(dict(self._actions[best]), "learned")
 
     def update(
         self,
@@ -164,9 +191,11 @@ class QTable:
         next_state: npt.NDArray[np.floating[Any]],
     ) -> None:
         s = _discretize(state)
-        a = _params_to_index(action, STATE_BINS**2)
+        a = _action_key(action)
         ns = _discretize(next_state)
-        max_q_next = max(self._q[ns].values()) if self._q[ns] else 0.0
+        self._actions[a] = {k: float(v) for k, v in action.items() if k in PARAM_RANGES}
+        next_row = self._q.get(ns)
+        max_q_next = max(next_row.values()) if next_row else 0.0
         if _HAS_RUST:
             self._q[s][a] = float(
                 _rust_q(self._q[s][a], reward, max_q_next, LEARNING_RATE, DISCOUNT)
@@ -179,7 +208,7 @@ class ProtocolOptimizer:
     def __init__(self) -> None:
         self._profiles: dict[str, UserProfile] = {}
         self._ucb: dict[str, UCBOptimizer] = {}
-        self._qtable = QTable()
+        self._qtables: dict[str, QTable] = {}
 
     def get_profile(self, user_id: str) -> UserProfile:
         if user_id not in self._profiles:
@@ -195,7 +224,6 @@ class ProtocolOptimizer:
         optimizer = self._ucb[key]
         params = optimizer.suggest()
         params["modulation_depth"] *= profile.preferred_intensity
-        confidence = min(0.95, 0.3 + 0.05 * profile.session_count)
         if optimizer.last_phase == "ucb":
             rationale = (
                 f"UCB1-optimised for {goal.value} over {profile.session_count} prior sessions"
@@ -207,13 +235,27 @@ class ProtocolOptimizer:
             )
         return OptimizationResult(
             params={k: round(v, 3) for k, v in params.items()},
-            confidence=round(confidence, 3),
+            confidence=None,
             rationale=rationale,
+            observed_sessions=profile.session_count,
         )
 
-    def adapt_realtime(self, biometric_state: npt.NDArray[np.floating[Any]]) -> dict[str, float]:
-        """Q-table action for mid-session adaptation."""
-        return self._qtable.get_action(biometric_state)
+    def adapt_realtime(
+        self, user_id: str, biometric_state: npt.NDArray[np.floating[Any]]
+    ) -> AdaptDecision:
+        """The account's own Q-table decision for mid-session adaptation."""
+        table = self._qtables.get(user_id)
+        if table is None:
+            _discretize(biometric_state)  # refuse a non-finite state the same way
+            return AdaptDecision(None, "no_learned_policy")
+        return table.decide(biometric_state)
+
+    def forget(self, user_id: str) -> None:
+        """Drop every in-memory trace of ``user_id`` (profile, bandits, Q-table)."""
+        self._profiles.pop(user_id, None)
+        self._qtables.pop(user_id, None)
+        for key in [k for k in self._ucb if k.split(":", 1)[0] == user_id]:
+            del self._ucb[key]
 
     def record_outcome(
         self,
@@ -229,7 +271,9 @@ class ProtocolOptimizer:
         if key in self._ucb:
             self._ucb[key].update(params, reward)
         if biometric_state is not None and next_state is not None:
-            self._qtable.update(biometric_state, params, reward, next_state)
+            self._qtables.setdefault(user_id, QTable()).update(
+                biometric_state, params, reward, next_state
+            )
         profile.session_count += 1
         if reward > profile.best_score:
             profile.best_score = reward
@@ -243,19 +287,52 @@ def _random_params() -> dict[str, float]:
     return {k: random.uniform(lo, hi) for k, (lo, hi) in PARAM_RANGES.items()}
 
 
-def _indexed_params(idx: int, n: int) -> dict[str, float]:
-    t = idx / max(n - 1, 1)
-    return {k: lo + t * (hi - lo) for k, (lo, hi) in PARAM_RANGES.items()}
+#: One prime base per parameter for the Halton arm set (PARAM_RANGES order).
+_HALTON_BASES = (2, 3, 5, 7, 11, 13, 17, 19)
 
 
-def _params_to_index(params: dict[str, float], n: int) -> int:
-    keys = sorted(PARAM_RANGES.keys())
-    total = 0.0
-    for k in keys:
-        lo, hi = PARAM_RANGES[k]
-        total += (params.get(k, lo) - lo) / max(hi - lo, 1e-6)
-    return int(total / len(keys) * (n - 1)) % n
+def _radical_inverse(index: int, base: int) -> float:
+    result, scale = 0.0, 1.0 / base
+    while index > 0:
+        index, digit = divmod(index, base)
+        result += digit * scale
+        scale /= base
+    return result
+
+
+def _arm_params(idx: int) -> dict[str, float]:
+    """Arm ``idx`` as one point of a Halton set filling the whole parameter box."""
+    return {
+        k: lo + _radical_inverse(idx + 1, base) * (hi - lo)
+        for (k, (lo, hi)), base in zip(PARAM_RANGES.items(), _HALTON_BASES, strict=True)
+    }
+
+
+def _normalised(params: dict[str, float]) -> list[float]:
+    return [
+        (float(params.get(k, lo)) - lo) / max(hi - lo, 1e-6) for k, (lo, hi) in PARAM_RANGES.items()
+    ]
+
+
+def _nearest_arm(params: dict[str, float], n: int) -> int:
+    """The arm closest to ``params`` in the normalised parameter box."""
+    point = _normalised(params)
+    return min(
+        range(n),
+        key=lambda i: sum(
+            (a - b) ** 2 for a, b in zip(_normalised(_arm_params(i)), point, strict=True)
+        ),
+    )
+
+
+def _action_key(params: dict[str, float]) -> tuple[int, ...]:
+    """Bin every parameter into STATE_BINS bins: one Q-table action per binned set."""
+    return tuple(int(min(STATE_BINS - 1, max(0.0, v * STATE_BINS))) for v in _normalised(params))
 
 
 def _discretize(state: npt.NDArray[np.floating[Any]]) -> tuple[int, ...]:
-    return tuple(int(min(STATE_BINS - 1, max(0, v * STATE_BINS))) for v in state[:8])
+    """Bin the first eight state values (expected in [0, 1]); a non-finite value is refused."""
+    values = [float(v) for v in state[:8]]
+    if not all(math.isfinite(v) for v in values):
+        raise ValueError("biometric state values must be finite")
+    return tuple(int(min(STATE_BINS - 1, max(0.0, v * STATE_BINS))) for v in values)

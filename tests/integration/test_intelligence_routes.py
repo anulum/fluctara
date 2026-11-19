@@ -22,6 +22,7 @@ singletons are reset per test.
 
 from __future__ import annotations
 
+import random
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -79,17 +80,38 @@ class TestEffectiveness:
 
 
 class TestOptimizeAdapt:
-    def test_realtime_adapt_returns_an_action(self) -> None:
+    def test_without_a_reported_transition_there_is_no_learned_policy(self) -> None:
+        """Without a reported transition there is no learned policy."""
         body = (
-            _as()
-            .post(
-                f"{_BASE}/optimize/adapt",
-                json={"biometric_state": [0.5, 0.5, 0.5, 0.5]},
-            )
+            _as("adapt-fresh")
+            .post(f"{_BASE}/optimize/adapt", json={"biometric_state": [0.5, 0.5, 0.5, 0.5]})
             .json()
         )
-        assert "action" in body
-        assert isinstance(body["action"], dict)
+        assert body == {"action": None, "basis": "no_learned_policy"}
+
+    def test_the_callers_reported_transition_trains_only_the_caller(self) -> None:
+        """The caller's reported transition trains only the caller."""
+        random.seed(2)  # above the exploration share: the greedy action answers
+        owner, other = _as("adapt-owner"), _as("adapt-other")
+        reported = owner.post(
+            f"{_BASE}/optimize/outcome",
+            json={
+                "goal": "deep_state",
+                "params": {"beat_frequency": 4.0, "volume": 0.6},
+                "reward": 0.9,
+                "biometric_state": [0.5, 0.5, 0.5, 0.5],
+                "next_biometric_state": [0.6, 0.6, 0.6, 0.6],
+            },
+        )
+        assert reported.status_code == 200
+        state = {"biometric_state": [0.5, 0.5, 0.5, 0.5]}
+        assert owner.post(f"{_BASE}/optimize/adapt", json=state).json() == {
+            "action": {"beat_frequency": 4.0, "volume": 0.6},
+            "basis": "learned",
+        }
+        assert other.post(f"{_BASE}/optimize/adapt", json=state).json()["basis"] == (
+            "no_learned_policy"
+        )
 
 
 class TestAuthContract:

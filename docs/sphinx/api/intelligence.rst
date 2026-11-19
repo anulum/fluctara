@@ -52,24 +52,30 @@ REST Endpoints
    * - POST
      - ``/optimize``
      - ``OptimizeRequest``
-     - Run Bayesian optimisation to find optimal protocol parameters for
-       a user and goal. ``goal`` values include
-       ``"maximize_entrainment"``, ``"minimize_stress"``,
-       ``"optimize_sleep"``. Returns optimized parameter set with
-       expected improvement.
+     - UCB1 bandit over 100 arms spread through the whole 8-parameter
+       box, hydrated from the caller's stored outcomes. ``goal`` is one of
+       ``maximize_entrainment``, ``maximize_coherence``, ``minimize_time``,
+       ``deep_state``, ``quick_recovery``. Returns ``params``, a
+       ``rationale`` that says whether it is still exploring,
+       ``observed_sessions``, and ``confidence: null`` (nothing is
+       calibrated).
    * - POST
      - ``/optimize/adapt``
      - ``AdaptRequest``
-     - Real-time parameter adaptation based on current biometric state.
-       Send a ``biometric_state`` vector (e.g. ``[hr, hrv, alpha_power,
-       theta_power]``); receive an ``action`` dict with parameter
-       adjustments.
+     - Real-time adaptation from the caller's own Q-table. Send a
+       ``biometric_state`` vector (values in [0, 1]; the first eight are
+       used). Returns ``action`` and ``basis``: ``learned`` (the caller's
+       best reported parameters for this state), ``exploration`` (a random
+       proposal, about one answer in five once the state is learned) or
+       ``no_learned_policy`` with ``action: null``. Other accounts'
+       outcomes never reach it.
    * - POST
      - ``/optimize/outcome``
      - ``OutcomeRequest``
-     - Record an optimisation outcome for reinforcement learning. Provide
-       the ``params`` used, the ``reward`` achieved (>= 0), and optional
-       ``biometric_state``. Trains the optimizer's surrogate model.
+     - Record an outcome: the ``params`` used, the ``reward`` (>= 0), and
+       optionally ``biometric_state`` with ``next_biometric_state``; the
+       pair trains the caller's Q-table, the reward updates the caller's
+       bandit and is stored per account.
    * - POST
      - ``/effectiveness``
      - ``EffectivenessRequest``

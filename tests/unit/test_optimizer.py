@@ -25,12 +25,15 @@ from __future__ import annotations
 import random
 
 import numpy as np
+import pytest
 
 from fluctara.intelligence.optimizer import (
+    PARAM_RANGES,
     OptimizationGoal,
     ProtocolOptimizer,
     QTable,
     UCBOptimizer,
+    _arm_params,
 )
 
 
@@ -62,36 +65,70 @@ class TestUCBOptimizer:
 
 
 class TestQTable:
-    def test_update_does_not_raise(self) -> None:
+    def test_an_unseen_state_has_no_learned_policy(self) -> None:
+        """An unseen state has no learned policy."""
+        decision = QTable().decide(np.array([0.5] * 8))
+        assert decision.action is None
+        assert decision.basis == "no_learned_policy"
+
+    def test_a_learned_state_answers_with_the_reported_parameters(self) -> None:
+        # Seed 2 starts above EXPLORATION, so the greedy branch answers.
+        """A learned state answers with the reported parameters."""
+        random.seed(2)
+        qt = QTable()
+        s, ns = np.array([0.5] * 8), np.array([0.6] * 8)
+        used = {"beat_frequency": 6.0, "carrier_frequency": 400.0, "volume": 0.9}
+        qt.update(s, used, reward=1.0, next_state=ns)
+        decision = qt.decide(s)
+        assert decision.basis == "learned"
+        assert decision.action == used  # not a point on one diagonal of all parameters
+
+    def test_the_best_of_two_learned_actions_wins(self) -> None:
+        """The best of two learned actions wins."""
+        random.seed(2)
+        qt = QTable()
+        s, ns = np.array([0.5] * 8), np.array([0.6] * 8)
+        qt.update(s, {"beat_frequency": 6.0}, reward=0.1, next_state=ns)
+        qt.update(s, {"beat_frequency": 30.0}, reward=1.0, next_state=ns)
+        assert qt.decide(s).action == {"beat_frequency": 30.0}
+
+    def test_exploration_is_labelled(self) -> None:
+        # Seed 1 starts below EXPLORATION, exercising the random proposal.
+        """Exploration is labelled."""
         qt = QTable()
         s = np.array([0.5] * 8)
-        ns = np.array([0.6] * 8)
-        action = qt.get_action(s)
-        qt.update(s, action, reward=0.8, next_state=ns)
-
-    def test_get_action_explores_below_epsilon(self) -> None:
-        # Seed 1 starts below EXPLORATION, exercising the real RNG path.
+        qt.update(s, {"beat_frequency": 6.0}, reward=1.0, next_state=s)
         random.seed(1)
-        action = QTable().get_action(np.array([0.5] * 8))
-        assert "beat_frequency" in action
+        decision = qt.decide(s)
+        assert decision.basis == "exploration"
+        assert decision.action is not None and "beat_frequency" in decision.action
 
-    def test_get_action_empty_state_falls_back_to_random(self) -> None:
-        # Seed 2 starts above EXPLORATION; an unseen state then uses a real
-        # random proposal through the empty-actions branch.
-        random.seed(2)
-        action = QTable().get_action(np.array([0.1] * 8))
-        assert "beat_frequency" in action
+    def test_a_non_finite_state_is_refused(self) -> None:
+        """A non-finite state is refused."""
+        with pytest.raises(ValueError, match="finite"):
+            QTable().decide(np.array([float("nan")] + [0.5] * 7))
 
-    def test_get_action_uses_learned_best(self) -> None:
-        # Seed 2 starts above EXPLORATION and a learned Q-row drives the greedy
-        # action branch.
-        random.seed(2)
-        qt = QTable()
-        s = np.array([0.5] * 8)
-        ns = np.array([0.6] * 8)
-        qt.update(s, {"beat_frequency": 20.0}, reward=1.0, next_state=ns)
-        action = qt.get_action(s)
-        assert "beat_frequency" in action
+
+class TestArms:
+    """The bandit's arms spread through the whole parameter box."""
+
+    def test_arms_vary_every_parameter_independently(self) -> None:
+        """Arms vary every parameter independently."""
+        arms = [_arm_params(i) for i in range(100)]
+        beats = [a["beat_frequency"] for a in arms]
+        volumes = [a["volume"] for a in arms]
+        # On the former diagonal every parameter rose together (correlation 1).
+        assert abs(float(np.corrcoef(beats, volumes)[0, 1])) < 0.5
+        for key, (lo, hi) in PARAM_RANGES.items():
+            values = [a[key] for a in arms]
+            assert lo <= min(values) and max(values) <= hi
+            assert max(values) - min(values) > 0.8 * (hi - lo)
+
+    def test_a_reward_without_a_pending_suggestion_goes_to_the_nearest_arm(self) -> None:
+        """A reward without a pending suggestion goes to the nearest arm."""
+        opt = UCBOptimizer(n_candidates=10)
+        opt.update(_arm_params(3), reward=0.7)
+        assert dict(opt._counts) == {3: 1}
 
 
 class TestProtocolOptimizer:
@@ -105,7 +142,8 @@ class TestProtocolOptimizer:
         opt = ProtocolOptimizer()
         result = opt.optimize("u1", OptimizationGoal.MAXIMIZE_ENTRAINMENT)
         assert result.params
-        assert 0 < result.confidence < 1.0
+        assert result.confidence is None  # nothing is calibrated
+        assert result.observed_sessions == 0
         # A fresh optimiser is in the cold-start exploration phase — the
         # rationale must say so honestly, not claim "UCB1-optimised".
         assert "Exploring" in result.rationale
@@ -130,10 +168,43 @@ class TestProtocolOptimizer:
 
         assert "UCB1-optimised" in result.rationale
 
-    def test_adapt_realtime_returns_params(self) -> None:
+    def test_adapt_realtime_answers_from_the_accounts_own_table(self) -> None:
+        """adapt_realtime answers from the account's own Q-table only."""
+        random.seed(2)
         opt = ProtocolOptimizer()
-        params = opt.adapt_realtime(np.array([0.4] * 8))
-        assert "beat_frequency" in params
+        state, after = np.array([0.4] * 8), np.array([0.6] * 8)
+        assert opt.adapt_realtime("u1", state).basis == "no_learned_policy"
+        opt.record_outcome(
+            "u1",
+            OptimizationGoal.DEEP_STATE,
+            {"beat_frequency": 4.0},
+            reward=0.9,
+            biometric_state=state,
+            next_state=after,
+        )
+        assert opt.adapt_realtime("u1", state).action == {"beat_frequency": 4.0}
+        # Another account's outcomes never steer this one.
+        assert opt.adapt_realtime("u2", state).basis == "no_learned_policy"
+        with pytest.raises(ValueError, match="finite"):
+            opt.adapt_realtime("u2", np.array([float("inf")] * 8))
+
+    def test_forget_drops_every_trace_of_an_account(self) -> None:
+        """forget drops every in-memory trace of an account."""
+        opt = ProtocolOptimizer()
+        opt.optimize("u1", OptimizationGoal.DEEP_STATE)
+        opt.optimize("u10", OptimizationGoal.DEEP_STATE)
+        opt.record_outcome(
+            "u1",
+            OptimizationGoal.DEEP_STATE,
+            {"beat_frequency": 4.0},
+            reward=0.9,
+            biometric_state=np.array([0.4] * 8),
+            next_state=np.array([0.6] * 8),
+        )
+        opt.forget("u1")
+        assert opt.adapt_realtime("u1", np.array([0.4] * 8)).basis == "no_learned_policy"
+        assert opt.get_profile("u1").session_count == 0
+        assert list(opt._ucb) == [f"u10:{OptimizationGoal.DEEP_STATE.value}"]
 
     def test_record_outcome_updates_profile_and_qtable(self) -> None:
         opt = ProtocolOptimizer()

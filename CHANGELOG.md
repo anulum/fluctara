@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — The protocol optimiser learns per account and says what it rests on)
+
+- `/api/v1/intelligence/optimize/adapt` used one Q-table for every account, and nothing ever trained it (no caller
+  sent a next state), so it always answered with random parameters presented as a learned policy; Q-table actions and
+  the bandit's 100 arms also lay on one diagonal on which all eight parameters rose together. Each account now has its
+  own Q-table, trained by its own `/optimize/outcome` reports with `next_biometric_state`; an action is the binned
+  parameter set the account reported; `/optimize/adapt` returns `basis` (`learned`, `exploration`,
+  `no_learned_policy` with a null action); the bandit's arms are a Halton set over the whole parameter box; a
+  non-finite state is refused; `/optimize` reports `confidence: null` and `observed_sessions` instead of a confidence
+  that only counted sessions; `ProtocolOptimizer.forget` drops an account's in-memory state.
+
 ### Fixed (2026-11-19 — Federated rounds honour revocation, membership and quorum)
 
 - The operator federation registry let a revoked participant join and submit, counted repeated joins and repeated
