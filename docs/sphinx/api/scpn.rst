@@ -5,9 +5,10 @@ SCPN — Live Physics Bridge
 **Prefix:** ``/api/v1/scpn``
 
 The SCPN API exposes real-time access to the 16-layer Self-Consistent
-Phenomenological Network. Clients can initialise a bridge instance,
-advance the UPDE integrator, read phase state and audio-mapping
-parameters, and evaluate the SEC Lyapunov functional.
+Phenomenological Network and data-compiled conduction-delayed
+Kuramoto-Sakaguchi-PRC programs. Every REST solver instance is isolated
+per authenticated account (``MAX_ACCOUNT_BRIDGES = 256``, 1-hour idle
+expiry, wiped on account erasure).
 
 For the underlying physics, coupling matrix construction, and layer
 definitions, see :doc:`../theory/scpn`.
@@ -26,11 +27,19 @@ REST Endpoints
    * - POST
      - ``/init``
      - Query params
-     - Initialise (or re-initialise) the SCPN bridge. Accepts optional
-       ``dt`` (timestep, default 0.01 s), ``field_pressure`` (external
-       field :math:`F`, default 0.1), and ``noise_amplitude`` (stochastic
-       perturbation :math:`\eta`, default 0.05). Returns
-       ``{"status": "initialized", "has_rust": bool}``.
+     - Initialise (or re-initialise) the caller's SCPN UPDE bridge. Accepts
+       optional ``dt`` (timestep, default 0.01 s), ``field_pressure``
+       (external field :math:`F`, default 0.1), and ``noise_amplitude``
+       (stochastic perturbation :math:`\eta`, default 0.05). Returns
+       ``{"status": "initialized", "has_rust": bool, "backend": str}``.
+   * - POST
+     - ``/compile``
+     - ``CompileKuramotoRequest``
+     - Compile and activate an account-scoped SHA-256-attested
+       ``fluctara.compiled-kuramoto-program.v1`` program. Accepts optional
+       ``seed_decimal`` (lossless uint64 string) and user-entered frequency
+       anchors; ``calibrated`` is derived exclusively on the server from
+       account-owned ``CalibrationPassport`` records.
    * - POST
      - ``/step``
      - Query params
@@ -106,6 +115,14 @@ Actions
    * - ``init``
      - ``dt``, ``field_pressure``, ``noise_amplitude`` (all optional)
      - ``{"type": "initialized"}``
+   * - ``compile``
+     - ``objective``, ``dt_s``, ``seed_decimal`` / ``seed``, optional
+       user-entered frequency anchors
+     - ``{"type": "compiled", "program_sha256": "...", "seed_decimal": "...", "calibrated": bool, ...}``
+       (client-supplied ``calibrated_from_measurement`` is refused).
+   * - ``observe``
+     - ``observations``: list of ``{obs_idx, phase_rad, omega_rad_s, quality, latency_s}``
+     - ``{"type": "observations_updated", "active_observations": K}``
    * - ``step``
      - ``n_steps`` (default 1)
      - Two frames: ``{"type": "upde_snapshot", "data": {...}}`` followed by

@@ -130,3 +130,84 @@ def test_reference_solver_cluster_desynchronisation_and_refusal_guards() -> None
         ReferenceCompiledKuramotoV1({"schema": "bad"})
     with pytest.raises(CompiledKuramotoRefusalError, match="program_sha256"):
         ReferenceCompiledKuramotoV1(dict(art.payload, seed=777))
+
+
+def test_reference_type_i_monophasic_vs_type_ii_biphasic_prc_and_passport_invariants() -> None:
+    """Verify Ermentrout Type-I (1 - cos theta) vs Hansel-Mato-Meunier Type-II (-sin theta) PRCs."""
+    custom = CustomStructuralPrior(
+        node_names=("type1_node", "type2_node"),
+        band_anchors=("alpha", "alpha"),
+        prc_kinds=("type_i", "type_ii"),
+        weights=((0.0, 0.0), (0.0, 0.0)),
+        delays_s=((0.0, 0.0), (0.0, 0.0)),
+    )
+    base = KuramotoProtocolCompiler.compile(
+        dt_s=0.0001,
+        noise_sigma=0.0,
+        structural_gain=0.0,
+        stimulus_drive=1.0,
+        stimulus_gain_rad_s=5.0,
+        custom_prior=custom,
+        target_indices=[0, 1],
+    ).payload
+
+    def _single_step_delta(initial_phases: list[float]) -> tuple[float, float]:
+        prog = dict(base)
+        prog["initial_phases_rad"] = initial_phases
+        prog["stimulus_channels"] = [{"omega_rad_s": 0.0, "initial_phase_rad": 0.0, "drive": 1.0}]
+        prog["stimulus_links"] = [
+            {"osc_idx": 0, "stim_idx": 0, "gain_rad_s": 5.0, "phase_offset_rad": 0.0},
+            {"osc_idx": 1, "stim_idx": 0, "gain_rad_s": 5.0, "phase_offset_rad": 0.0},
+        ]
+        prog["program_sha256"] = compute_program_sha256(prog)
+        solver = ReferenceCompiledKuramotoV1(prog)
+        snap = solver.step(1)
+        dt = float(prog["dt_s"])
+        om0, om1 = float(prog["omega_rad_s"][0]), float(prog["omega_rad_s"][1])
+        d0 = (snap["theta"][0] - initial_phases[0]) / dt - om0
+        d1 = (snap["theta"][1] - initial_phases[1]) / dt - om1
+        return d0, d1
+
+    # Type-I Z(theta) = 1 - cos(theta) >= 0: zero at theta = 0, maximal positive at theta = pi.
+    d1_zero, _ = _single_step_delta([0.0, 0.0])
+    d1_pi, _ = _single_step_delta([math.pi, 0.0])
+    assert abs(d1_zero) < 0.05
+    assert d1_pi > 19.5
+
+    # Type-II Z(theta) = -sin(theta) is genuinely biphasic: negative at pi/2, positive at 3*pi/2.
+    _, d2_half_pi = _single_step_delta([0.0, 0.5 * math.pi])
+    _, d2_three_half_pi = _single_step_delta([0.0, 1.5 * math.pi])
+    assert d2_half_pi < -9.5
+    assert d2_three_half_pi > 9.5
+
+    # Unbacked calibrated=True or stray passport metadata when calibrated=False are refused.
+    forged_cal = dict(base, calibrated=True, passport_sha256=None)
+    forged_cal["program_sha256"] = compute_program_sha256(forged_cal)
+    with pytest.raises(CompiledKuramotoRefusalError, match="passport_sha256"):
+        ReferenceCompiledKuramotoV1(forged_cal)
+
+    forged_rec = dict(
+        base,
+        calibrated=True,
+        passport_sha256="a" * 64,
+        iaf_source_record_id="iaf.1",
+        breath_resonance_source_record_id="",
+    )
+    forged_rec["program_sha256"] = compute_program_sha256(forged_rec)
+    with pytest.raises(CompiledKuramotoRefusalError, match="source_record_id"):
+        ReferenceCompiledKuramotoV1(forged_rec)
+
+    valid_cal = dict(
+        base,
+        calibrated=True,
+        passport_sha256="a" * 64,
+        iaf_source_record_id="iaf.1",
+        breath_resonance_source_record_id="hrv.1",
+    )
+    valid_cal["program_sha256"] = compute_program_sha256(valid_cal)
+    assert ReferenceCompiledKuramotoV1(valid_cal).snapshot()["calibrated"] is True
+
+    stray_uncal = dict(base, calibrated=False, passport_sha256="a" * 64)
+    stray_uncal["program_sha256"] = compute_program_sha256(stray_uncal)
+    with pytest.raises(CompiledKuramotoRefusalError, match="uncalibrated"):
+        ReferenceCompiledKuramotoV1(stray_uncal)

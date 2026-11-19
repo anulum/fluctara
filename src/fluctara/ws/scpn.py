@@ -9,21 +9,63 @@
 
 from __future__ import annotations
 
+import inspect
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict
-from typing import Any
+from typing import Any, cast
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from starlette.concurrency import run_in_threadpool
 
+from fluctara.db.deps import Session, get_db
 from fluctara.scpn.bridge import CompiledKuramotoBridge, SCPNBridge
 from fluctara.scpn.kuramoto_compiler import (
-    CalibrationInput,
     CompiledKuramotoRefusalError,
     KuramotoProtocolCompiler,
     ObjectiveLiteral,
+    resolve_account_calibration,
+    resolve_seed_value,
 )
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
+
+
+def _default_session_factory() -> Session:
+    """Open a database session lazily so importing ``fluctara.ws.scpn`` stays light."""
+    from fluctara.db.engine import get_session
+
+    return get_session()
+
+
+_session_factory: Callable[[], Session] = _default_session_factory
+
+
+@contextmanager
+def _ws_db_session(ws: WebSocket) -> Iterator[Session]:
+    """Open a short-lived DB session honouring FastAPI ``dependency_overrides[get_db]``."""
+    overrides = getattr(ws.app, "dependency_overrides", None)
+    override = overrides.get(get_db) if isinstance(overrides, dict) else None
+    if override is not None:
+        produced = override()
+        if inspect.isgenerator(produced):
+            try:
+                yield cast(Session, next(produced))
+            finally:
+                produced.close()
+            return
+        direct_session = cast(Session, produced)
+        try:
+            yield direct_session
+        finally:
+            direct_session.close()
+        return
+    session = _session_factory()
+    try:
+        yield session
+    finally:
+        session.close()
 
 
 def _positive_integer(message: dict[str, object], name: str, default: int) -> int:
@@ -45,38 +87,46 @@ def _optional_float(message: dict[str, object], name: str) -> float | None:
         raise CompiledKuramotoRefusalError(f"{name} must be a finite number") from exc
 
 
-def _compile_from_ws_message(msg: dict[str, object]) -> CompiledKuramotoBridge:
+def _compile_from_ws_message(
+    ws: WebSocket, user_id: str, msg: dict[str, object]
+) -> CompiledKuramotoBridge:
+    if "calibrated_from_measurement" in msg:
+        raise CompiledKuramotoRefusalError(
+            "calibrated_from_measurement is server-derived and not accepted from clients"
+        )
     raw_obj = msg.get("objective", "phase_synchronisation")
     if raw_obj not in ("phase_synchronisation", "cluster_desynchronisation"):
         raise CompiledKuramotoRefusalError(
             "objective must be phase_synchronisation or cluster_desynchronisation"
         )
     objective: ObjectiveLiteral = raw_obj
-    raw_cal_flag = msg.get("calibrated_from_measurement", False)
-    if not isinstance(raw_cal_flag, bool):
-        raise CompiledKuramotoRefusalError("calibrated_from_measurement must be a boolean")
-    calibration = CalibrationInput(
-        iaf_hz=_optional_float(msg, "iaf_hz"),
-        smr_hz=_optional_float(msg, "smr_hz"),
-        gamma_hz=_optional_float(msg, "gamma_hz"),
-        respiratory_resonance_hz=_optional_float(msg, "respiratory_resonance_hz"),
-        resting_heart_rate_hz=_optional_float(msg, "resting_heart_rate_hz"),
-        left_ear_sl_gain=_optional_float(msg, "left_ear_sl_gain") or 1.0,
-        right_ear_sl_gain=_optional_float(msg, "right_ear_sl_gain") or 1.0,
-        cluster_focus_hz=_optional_float(msg, "cluster_focus_hz"),
-        calibrated_from_measurement=raw_cal_flag,
+    seed_explicit = "seed" in msg
+    resolved_seed = resolve_seed_value(
+        msg.get("seed", 42),
+        msg.get("seed_decimal"),
+        seed_explicit=seed_explicit,
     )
+    with _ws_db_session(ws) as db:
+        calibration = resolve_account_calibration(
+            user_id,
+            db=db,
+            iaf_hz=_optional_float(msg, "iaf_hz"),
+            smr_hz=_optional_float(msg, "smr_hz"),
+            gamma_hz=_optional_float(msg, "gamma_hz"),
+            respiratory_resonance_hz=_optional_float(msg, "respiratory_resonance_hz"),
+            resting_heart_rate_hz=_optional_float(msg, "resting_heart_rate_hz"),
+            left_ear_sl_gain=_optional_float(msg, "left_ear_sl_gain"),
+            right_ear_sl_gain=_optional_float(msg, "right_ear_sl_gain"),
+            cluster_focus_hz=_optional_float(msg, "cluster_focus_hz"),
+        )
     dt_val = _optional_float(msg, "dt_s")
     struct_gain = _optional_float(msg, "structural_gain")
     noise_val = _optional_float(msg, "noise_sigma")
     drive_val = _optional_float(msg, "stimulus_drive")
-    seed_raw = msg.get("seed", 42)
-    if isinstance(seed_raw, bool) or not isinstance(seed_raw, int):
-        raise CompiledKuramotoRefusalError("seed must be a non-negative integer")
     artifact = KuramotoProtocolCompiler.compile(
         objective=objective,
         dt_s=0.001 if dt_val is None else dt_val,
-        seed=seed_raw,
+        seed=resolved_seed,
         structural_gain=1.2 if struct_gain is None else struct_gain,
         noise_sigma=0.20 if noise_val is None else noise_val,
         stimulus_drive=0.65 if drive_val is None else drive_val,
@@ -134,7 +184,8 @@ async def scpn_stream(ws: WebSocket) -> None:
 
             if action == "init":
                 try:
-                    bridge = SCPNBridge(
+                    bridge = await run_in_threadpool(
+                        SCPNBridge,
                         dt=msg.get("dt", 0.01),
                         field_pressure=msg.get("field_pressure", 0.1),
                         noise_amplitude=msg.get("noise_amplitude", 0.05),
@@ -146,10 +197,28 @@ async def scpn_stream(ws: WebSocket) -> None:
                 await ws.send_json({"type": "initialized"})
 
             elif action == "compile":
+                from fluctara.db.field_seal import EncryptionKeyUnavailable, PHISealError
+                from fluctara.personalization.calibration_passport import (
+                    CalibrationPassportConflictError,
+                )
+
                 try:
-                    bridge = _compile_from_ws_message(msg)
+                    bridge = await run_in_threadpool(_compile_from_ws_message, ws, user_id, msg)
                 except CompiledKuramotoRefusalError as exc:
                     await ws.send_json({"type": "error", "msg": str(exc)})
+                    continue
+                except CalibrationPassportConflictError:
+                    await ws.send_json(
+                        {"type": "error", "msg": "Stored calibration passport cannot be verified"}
+                    )
+                    continue
+                except (EncryptionKeyUnavailable, PHISealError):
+                    await ws.send_json(
+                        {
+                            "type": "error",
+                            "msg": "Personal calibration passport custody is unavailable",
+                        }
+                    )
                     continue
                 except RuntimeError:
                     await ws.send_json(
@@ -157,13 +226,20 @@ async def scpn_stream(ws: WebSocket) -> None:
                     )
                     continue
                 snap = bridge.snapshot()
+                prog = bridge.artifact.payload
                 await ws.send_json(
                     {
                         "type": "compiled",
                         "model_name": snap["model_name"],
                         "model_version": snap["model_version"],
                         "program_sha256": snap["program_sha256"],
+                        "seed_decimal": str(prog["seed"]),
                         "calibrated": snap["calibrated"],
+                        "passport_sha256": prog["passport_sha256"],
+                        "iaf_source_record_id": prog["iaf_source_record_id"],
+                        "breath_resonance_source_record_id": prog[
+                            "breath_resonance_source_record_id"
+                        ],
                         "illustrative": snap["illustrative"],
                         "data": snap,
                     }
@@ -193,7 +269,8 @@ async def scpn_stream(ws: WebSocket) -> None:
                     await ws.send_json({"type": "error", "msg": "not initialized"})
                     continue
                 try:
-                    snap_data = _snapshot_payload(bridge, _positive_integer(msg, "n_steps", 1))
+                    steps_req = _positive_integer(msg, "n_steps", 1)
+                    snap_data = await run_in_threadpool(_snapshot_payload, bridge, steps_req)
                 except ValueError as exc:
                     await ws.send_json({"type": "error", "msg": str(exc)})
                     continue
@@ -225,7 +302,7 @@ async def scpn_stream(ws: WebSocket) -> None:
                 done = 0
                 while done < total:
                     chunk = min(emit_every, total - done)
-                    snap_data = _snapshot_payload(bridge, chunk)
+                    snap_data = await run_in_threadpool(_snapshot_payload, bridge, chunk)
                     done += chunk
                     await ws.send_json({"type": snap_type, "data": snap_data})
                 await ws.send_json(
@@ -241,7 +318,7 @@ async def scpn_stream(ws: WebSocket) -> None:
                     await ws.send_json({"type": "error", "msg": "not initialized"})
                     continue
                 try:
-                    sec = bridge.evaluate_sec(msg.get("dt", 0.01))
+                    sec = await run_in_threadpool(bridge.evaluate_sec, msg.get("dt", 0.01))
                 except ValueError as exc:
                     await ws.send_json({"type": "error", "msg": str(exc)})
                     continue
@@ -260,7 +337,7 @@ async def scpn_stream(ws: WebSocket) -> None:
 
             elif action == "reset":
                 if bridge is not None:
-                    bridge.reset()
+                    await run_in_threadpool(bridge.reset)
                 await ws.send_json({"type": "reset"})
 
             else:

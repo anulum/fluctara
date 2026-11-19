@@ -292,12 +292,19 @@ def test_scpn_websocket_compiles_observes_streams_and_refuses_invalid_inputs(
             "msg": "compiled solver required for observations",
         }
 
+        # Client-sent calibrated_from_measurement is explicitly refused.
+        ws.send_json({"action": "compile", "calibrated_from_measurement": True})
+        assert ws.receive_json() == {
+            "type": "error",
+            "msg": "calibrated_from_measurement is server-derived and not accepted from clients",
+        }
+
         # Invalid compile fields keep socket usable.
         for bad_compile in (
             {"action": "compile", "objective": "bad"},
-            {"action": "compile", "calibrated_from_measurement": "yes"},
             {"action": "compile", "iaf_hz": "ten"},
             {"action": "compile", "seed": True},
+            {"action": "compile", "seed_decimal": "not_digits"},
             {"action": "compile", "dt_s": 5.0},
         ):
             ws.send_json(bad_compile)
@@ -308,15 +315,16 @@ def test_scpn_websocket_compiles_observes_streams_and_refuses_invalid_inputs(
                 "action": "compile",
                 "objective": "phase_synchronisation",
                 "dt_s": 0.001,
-                "seed": 77,
+                "seed_decimal": "18446744073709551615",
                 "iaf_hz": 10.2,
                 "respiratory_resonance_hz": 0.10,
-                "calibrated_from_measurement": True,
             }
         )
         compiled = ws.receive_json()
         assert compiled["type"] == "compiled"
-        assert compiled["calibrated"] is True
+        assert compiled["seed_decimal"] == "18446744073709551615"
+        assert compiled["calibrated"] is False
+        assert compiled["passport_sha256"] is None
         assert len(compiled["program_sha256"]) == 64
 
         # Hot-plug a live sensor observation on slot 0 (posterior EEG alpha).
@@ -429,3 +437,119 @@ def test_scpn_websocket_compiles_observes_streams_and_refuses_invalid_inputs(
 
 def _raise_runtime(*_args: object, **_kwargs: object) -> object:
     raise RuntimeError("hidden internal fault")
+
+
+def test_scpn_websocket_passport_calibration_consent_and_custody_errors(
+    tmp_path: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify server-stored CalibrationPassport + PUR-PERSONALISE USE gate over /ws/scpn."""
+    from datetime import UTC, datetime
+    from pathlib import Path
+    from typing import Any
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+
+    from fluctara.api.v1.privacy import reset_rights_store
+    from fluctara.contracts.calibration_passport import (
+        BreathResonanceComponent,
+        BreathResonanceProvenance,
+        IafComponent,
+        IafProvenance,
+    )
+    from fluctara.db.deps import get_db
+    from fluctara.db.models import Base
+    from fluctara.personalization.calibration_passport import CalibrationPassportService
+
+    root = Path(str(tmp_path))
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(root / "rights.db"))
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "ws-scpn-passport-key")
+    reset_rights_store()
+
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+    def _gen_db() -> Iterator[Any]:
+        with session_factory() as db:
+            yield db
+
+    app = create_app()
+    app.dependency_overrides[get_db] = _gen_db
+    uid = "ws-passport-user"
+    tok = create_token(uid, _AUTH_SECRET)
+    now = datetime(2026, 11, 19, 9, 15, tzinfo=UTC)
+
+    try:
+        with session_factory() as db:
+            passport = CalibrationPassportService(db).record_measured(
+                uid,
+                iaf=IafComponent(
+                    iaf_hz=10.1,
+                    provenance=IafProvenance.MEASURED_EEG,
+                    measured_at=now,
+                    source_record_id="eeg.iaf.ws.1",
+                ),
+                breath_resonance=BreathResonanceComponent(
+                    frequency_hz=0.10,
+                    provenance=BreathResonanceProvenance.MEASURED_HRV_SWEEP,
+                    measured_at=now,
+                    source_record_id="hrv.sweep.ws.1",
+                ),
+                now=now,
+            )
+
+        with TestClient(app) as local_client:
+            local_client.headers["Authorization"] = f"Bearer {tok}"
+
+            # Without PUR-PERSONALISE grant -> calibrated is False.
+            with local_client.websocket_connect(f"/ws/scpn?token={tok}") as ws:
+                ws.send_json({"action": "compile"})
+                unconsented = ws.receive_json()
+                assert unconsented["type"] == "compiled"
+                assert unconsented["calibrated"] is False
+                assert unconsented["passport_sha256"] is None
+
+            # Grant PUR-PERSONALISE -> calibrated is True with attested IDs.
+            assert (
+                local_client.post(
+                    "/api/v1/privacy/consent",
+                    json={"purpose": "PUR-PERSONALISE", "granted": True},
+                ).status_code
+                == 200
+            )
+            with local_client.websocket_connect(f"/ws/scpn?token={tok}") as ws:
+                ws.send_json({"action": "compile"})
+                consented = ws.receive_json()
+                assert consented["type"] == "compiled"
+                assert consented["calibrated"] is True
+                assert consented["passport_sha256"] == passport.passport_sha256
+                assert consented["iaf_source_record_id"] == "eeg.iaf.ws.1"
+                assert consented["breath_resonance_source_record_id"] == "hrv.sweep.ws.1"
+
+                # Missing PHI key emits caller-safe error and keeps socket open.
+                monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY", raising=False)
+                ws.send_json({"action": "compile"})
+                assert ws.receive_json() == {
+                    "type": "error",
+                    "msg": "Personal calibration passport custody is unavailable",
+                }
+                monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "ws-scpn-passport-key")
+
+                # Direct non-generator dependency override succeeds, then refuses corruption.
+                app.dependency_overrides[get_db] = session_factory
+                ws.send_json({"action": "compile"})
+                assert ws.receive_json()["calibrated"] is True
+                with session_factory() as db:
+                    svc = CalibrationPassportService(db)
+                    svc._store("passport", svc._owner_key(uid), {"passport": "bad"}, user_id=uid)
+                ws.send_json({"action": "compile"})
+                assert ws.receive_json() == {
+                    "type": "error",
+                    "msg": "Stored calibration passport cannot be verified",
+                }
+    finally:
+        reset_rights_store()

@@ -326,6 +326,9 @@ class SQLAlchemyRightsAdapter:
         except Exception:
             self._db.rollback()
             raise
+        from fluctara.api.v1.scpn import erase_user_bridge
+
+        erase_user_bridge(subject_id)
         return deleted, retained
 
 

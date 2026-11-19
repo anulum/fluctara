@@ -11,12 +11,29 @@ from __future__ import annotations
 
 import json
 import math
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
 import fluctara.scpn.bridge as bridge_module
+from fluctara.contracts.calibration_passport import (
+    BreathResonanceComponent,
+    BreathResonanceProvenance,
+    CalibrationComponents,
+    CalibrationPassportInput,
+    HearingComponent,
+    HearingThreshold,
+    IafComponent,
+    IafProvenance,
+)
+from fluctara.db.models import Base
+from fluctara.personalization.calibration_passport import CalibrationPassportService
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.rights import RightsJobStore
 from fluctara.scpn.bridge import CompiledKuramotoBridge
 from fluctara.scpn.kuramoto_compiler import (
     COMPILED_KURAMOTO_MODEL_NAME,
@@ -24,14 +41,20 @@ from fluctara.scpn.kuramoto_compiler import (
     COMPILED_KURAMOTO_SCHEMA_V1,
     CONNECTOME_PRIOR_V1_SHA256,
     FREQUENCY_RECIPE_V1,
+    AccountCalibrationSnapshot,
     CalibrationInput,
     CompiledKuramotoArtifact,
     CompiledKuramotoRefusalError,
     CustomStructuralPrior,
     EmpiricalConnectivitySummary,
     KuramotoProtocolCompiler,
+    ServerCalibrationAttestation,
     compute_program_sha256,
     load_connectome_prior_v1,
+    parse_seed_decimal,
+    register_calibration_passport_loader,
+    resolve_account_calibration,
+    resolve_seed_value,
     verify_program_sha256,
 )
 from fluctara.scpn.kuramoto_reference import ReferenceCompiledKuramotoV1
@@ -71,10 +94,13 @@ def test_connectome_prior_v1_integrity_and_illustrative_provenance(
     assert len(CONNECTOME_PRIOR_V1_SHA256) == 64
 
 
-def test_calibration_flags_and_klimesch_frequency_anchors() -> None:
-    """Default parameters emit calibrated=False; measured anchors emit calibrated=True."""
+def test_calibration_flags_and_klimesch_frequency_anchors(tmp_path: Path) -> None:
+    """Typed anchors emit calibrated=False; server-attested anchors emit calibrated=True."""
     default_art = KuramotoProtocolCompiler.compile(seed=11)
     assert default_art.calibrated is False
+    assert default_art.payload["passport_sha256"] is None
+    assert default_art.payload["iaf_source_record_id"] is None
+    assert default_art.payload["breath_resonance_source_record_id"] is None
     assert default_art.illustrative is True
     assert default_art.payload["frequency_recipe"] == FREQUENCY_RECIPE_V1
     assert default_art.payload["model_name"] == COMPILED_KURAMOTO_MODEL_NAME
@@ -82,26 +108,232 @@ def test_calibration_flags_and_klimesch_frequency_anchors() -> None:
     assert default_art.payload["schema"] == COMPILED_KURAMOTO_SCHEMA_V1
     assert verify_program_sha256(default_art.payload) is True
 
-    # Flagging calibrated_from_measurement=True without measured IAF & respiratory rate stays False.
-    partial_cal = CalibrationInput(iaf_hz=10.4, calibrated_from_measurement=True)
+    # Typed numbers without server attestation never set calibrated=True.
+    typed_cal = CalibrationInput(iaf_hz=10.4, respiratory_resonance_hz=0.10)
+    assert KuramotoProtocolCompiler.compile(calibration=typed_cal).calibrated is False
+
+    # Attestation with population_estimate provenance or missing respiratory anchor stays False.
+    non_measured_att = ServerCalibrationAttestation(
+        passport_sha256="a" * 64,
+        iaf_provenance="population_estimate",
+        iaf_source_record_id="iaf.est.1",
+        breath_resonance_provenance="measured_hrv_sweep",
+        breath_resonance_source_record_id="hrv.sweep.1",
+    )
+    partial_cal = CalibrationInput(
+        iaf_hz=10.4,
+        respiratory_resonance_hz=0.10,
+        attestation=non_measured_att,
+    )
     assert KuramotoProtocolCompiler.compile(calibration=partial_cal).calibrated is False
 
+    valid_att = ServerCalibrationAttestation(
+        passport_sha256="b" * 64,
+        iaf_provenance="measured_eeg",
+        iaf_source_record_id="eeg.iaf.42",
+        breath_resonance_provenance="measured_hrv_sweep",
+        breath_resonance_source_record_id="hrv.sweep.7",
+    )
     measured_cal = CalibrationInput(
         iaf_hz=10.6,
         smr_hz=13.8,
         gamma_hz=40.0,
-        respiratory_resonance_hz=0.095,
+        respiratory_resonance_hz=0.045,
         resting_heart_rate_hz=1.05,
         left_ear_sl_gain=1.15,
         right_ear_sl_gain=0.92,
         cluster_focus_hz=42.0,
-        calibrated_from_measurement=True,
+        attestation=valid_att,
     )
     cal_art = KuramotoProtocolCompiler.compile(calibration=measured_cal, seed=11)
     assert cal_art.calibrated is True
+    assert cal_art.payload["passport_sha256"] == "b" * 64
+    assert cal_art.payload["iaf_source_record_id"] == "eeg.iaf.42"
+    assert cal_art.payload["breath_resonance_source_record_id"] == "hrv.sweep.7"
     assert cal_art.program_sha256 != default_art.program_sha256
     links = cal_art.payload["stimulus_links"]
     assert links[0]["gain_rad_s"] > links[1]["gain_rad_s"]
+
+    # Invalid attestation digests or empty record IDs fail closed.
+    with pytest.raises(CompiledKuramotoRefusalError, match="passport_sha256"):
+        KuramotoProtocolCompiler.compile(
+            calibration=CalibrationInput(
+                iaf_hz=10.0,
+                respiratory_resonance_hz=0.10,
+                attestation=ServerCalibrationAttestation(
+                    passport_sha256="bad",
+                    iaf_provenance="measured_eeg",
+                    iaf_source_record_id="r1",
+                    breath_resonance_provenance="measured_hrv_sweep",
+                    breath_resonance_source_record_id="r2",
+                ),
+            )
+        )
+    with pytest.raises(CompiledKuramotoRefusalError, match="iaf_source_record_id"):
+        KuramotoProtocolCompiler.compile(
+            calibration=CalibrationInput(
+                iaf_hz=10.0,
+                respiratory_resonance_hz=0.10,
+                attestation=ServerCalibrationAttestation(
+                    passport_sha256="c" * 64,
+                    iaf_provenance="measured_eeg",
+                    iaf_source_record_id="   ",
+                    breath_resonance_provenance="measured_hrv_sweep",
+                    breath_resonance_source_record_id="r2",
+                ),
+            )
+        )
+
+    # Real CalibrationPassportService + PUR-PERSONALISE USE gate binding.
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    rights = RightsJobStore(str(tmp_path / "rights.db"))
+    now = datetime(2026, 11, 19, 8, 30, tzinfo=UTC)
+    try:
+        with sessionmaker(bind=engine)() as db:
+            service = CalibrationPassportService(db)
+            # Bilateral hearing thresholds: left -54 dBFS vs right -60 dBFS -> left > 1 > right.
+            service.record(
+                "alice",
+                CalibrationPassportInput(
+                    idempotency_key="hear.1",
+                    expected_revision=0,
+                    components=CalibrationComponents(
+                        hearing=HearingComponent(
+                            output_device_label="studio headphones",
+                            thresholds=[
+                                HearingThreshold(
+                                    ear="left", frequency_hz=1000.0, threshold_dbfs=-54.0
+                                ),
+                                HearingThreshold(
+                                    ear="right", frequency_hz=1000.0, threshold_dbfs=-60.0
+                                ),
+                            ],
+                            measured_at=now,
+                        )
+                    ),
+                ),
+                display_profile_exists=lambda _pid: False,
+                now=now,
+            )
+            passport = service.record_measured(
+                "alice",
+                iaf=IafComponent(
+                    iaf_hz=10.6,
+                    provenance=IafProvenance.MEASURED_EEG,
+                    measured_at=now,
+                    source_record_id="eeg.iaf.101",
+                ),
+                breath_resonance=BreathResonanceComponent(
+                    frequency_hz=0.095,
+                    provenance=BreathResonanceProvenance.MEASURED_HRV_SWEEP,
+                    measured_at=now,
+                    source_record_id="hrv.sweep.202",
+                ),
+                now=now,
+            )
+
+            # Without PUR-PERSONALISE grant, stored passport is NOT read or attested.
+            unconsented = resolve_account_calibration("alice", db=db, rights_store=rights)
+            assert unconsented.attestation is None
+            assert unconsented.iaf_hz is None
+
+            # Grant PUR-PERSONALISE -> passport is read, attested, and bilateral ear gains derived.
+            rights.record_grant(
+                "alice",
+                "PUR-PERSONALISE",
+                PURPOSE_REGISTRY_VERSION,
+                granted=True,
+                decision_code="user.choice",
+                policy_region="ch",
+                decision_source="user.explicit_choice",
+                expires_at="2027-11-19T00:00:00+00:00",
+            )
+            consented = resolve_account_calibration("alice", db=db, rights_store=rights)
+            assert consented.attestation is not None
+            assert consented.attestation.passport_sha256 == passport.passport_sha256
+            assert consented.iaf_hz == pytest.approx(10.6)
+            assert consented.respiratory_resonance_hz == pytest.approx(0.095)
+            assert consented.left_ear_sl_gain > 1.0 > consented.right_ear_sl_gain
+
+            # Matching typed anchor preserves attestation; differing typed anchor detaches it.
+            same_iaf = resolve_account_calibration("alice", db=db, rights_store=rights, iaf_hz=10.6)
+            assert same_iaf.attestation is not None
+            overridden_iaf = resolve_account_calibration(
+                "alice", db=db, rights_store=rights, iaf_hz=9.2
+            )
+            assert overridden_iaf.iaf_hz == pytest.approx(9.2)
+            assert overridden_iaf.attestation is None
+
+            # Account with no passport revision returns clean defaults.
+            rights.record_grant(
+                "bob",
+                "PUR-PERSONALISE",
+                PURPOSE_REGISTRY_VERSION,
+                granted=True,
+                decision_code="user.choice",
+                policy_region="ch",
+                decision_source="user.explicit_choice",
+                expires_at="2027-11-19T00:00:00+00:00",
+            )
+            bob_cal = resolve_account_calibration("bob", db=db, rights_store=rights)
+            assert bob_cal.attestation is None
+
+            # Unilateral hearing threshold leaves ear gains at 1.0.
+            service.record(
+                "bob",
+                CalibrationPassportInput(
+                    idempotency_key="bob.hear.1",
+                    expected_revision=0,
+                    components=CalibrationComponents(
+                        hearing=HearingComponent(
+                            output_device_label="mono",
+                            thresholds=[
+                                HearingThreshold(
+                                    ear="left", frequency_hz=1000.0, threshold_dbfs=-50.0
+                                )
+                            ],
+                            measured_at=now,
+                        )
+                    ),
+                ),
+                display_profile_exists=lambda _pid: False,
+                now=now,
+            )
+            bob_uni = resolve_account_calibration("bob", db=db, rights_store=rights)
+            assert (bob_uni.left_ear_sl_gain, bob_uni.right_ear_sl_gain) == (1.0, 1.0)
+    finally:
+        rights.close()
+
+    # Custom loader registration and reset.
+    register_calibration_passport_loader(
+        lambda uid: AccountCalibrationSnapshot(
+            passport_sha256="d" * 64,
+            iaf_hz=9.8,
+            iaf_provenance="measured_eeg",
+            iaf_source_record_id=f"{uid}.iaf",
+            breath_resonance_hz=0.10,
+            breath_resonance_provenance="measured_hrv_sweep",
+            breath_resonance_source_record_id=f"{uid}.hrv",
+        )
+    )
+    try:
+        hook_cal = resolve_account_calibration("hook-user")
+        assert hook_cal.attestation is not None
+        assert hook_cal.attestation.iaf_source_record_id == "hook-user.iaf"
+    finally:
+        register_calibration_passport_loader(None)
+
+    # Lossless uint64 seed_decimal parsing and agreement checks.
+    assert parse_seed_decimal("18446744073709551615") == (1 << 64) - 1
+    assert resolve_seed_value(42, "18446744073709551615", seed_explicit=False) == (1 << 64) - 1
+    assert resolve_seed_value(99, "99", seed_explicit=True) == 99
+    with pytest.raises(CompiledKuramotoRefusalError, match="seed_decimal"):
+        parse_seed_decimal("18446744073709551616")
+    with pytest.raises(CompiledKuramotoRefusalError, match="seed_decimal"):
+        parse_seed_decimal("-5")
+    with pytest.raises(CompiledKuramotoRefusalError, match="must agree"):
+        resolve_seed_value(7, "8", seed_explicit=True)
 
     # Tampering with payload invalidates program_sha256.
     tampered = dict(cal_art.payload)

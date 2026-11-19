@@ -24,10 +24,17 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from collections.abc import Mapping, Sequence
+import re
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+
+    from fluctara.contracts.calibration_passport import CalibrationPassport
+    from fluctara.privacy.rights import RightsJobStore
 
 COMPILED_KURAMOTO_MODEL_NAME: Final = "fluctara.compiled-kuramoto-sakaguchi-prc"
 COMPILED_KURAMOTO_MODEL_VERSION: Final = "1.0.0"
@@ -58,10 +65,88 @@ EstimatorLiteral = Literal["wpli", "icoh", "psi"]
 _PRIOR_PATH: Final = (
     Path(__file__).resolve().parent / "data/neuro_autonomic_connectome_prior_v1.json"
 )
+_SHA256_RE: Final = re.compile(r"^[0-9a-f]{64}$")
+_SEED_DECIMAL_RE: Final = re.compile(r"^[0-9]{1,20}$")
+_MAX_UINT64: Final = (1 << 64) - 1
 
 
 class CompiledKuramotoRefusalError(ValueError):
     """Caller-safe validation refusal raised when a compiler input violates bounds."""
+
+
+def _validate_sha256_hex(value: object, name: str) -> str:
+    if not isinstance(value, str) or not _SHA256_RE.fullmatch(value):
+        raise CompiledKuramotoRefusalError(
+            f"{name} must be a 64-character lowercase hexadecimal digest"
+        )
+    return value
+
+
+def _validate_record_id(value: object, name: str) -> str:
+    if not isinstance(value, str) or not value.strip() or len(value) > 128:
+        raise CompiledKuramotoRefusalError(f"{name} must be a non-empty identifier")
+    return value.strip()
+
+
+def parse_seed_decimal(value: object) -> int:
+    """Parse and validate a canonical unsigned 64-bit decimal seed string.
+
+    Parameters
+    ----------
+    value
+        Decimal digit string in ``[0, 18446744073709551615]``.
+
+    Returns
+    -------
+    int
+        Parsed non-negative 64-bit integer seed.
+
+    Raises
+    ------
+    CompiledKuramotoRefusalError
+        If ``value`` is not a digit string or exceeds ``2**64 - 1``.
+    """
+    if not isinstance(value, str) or not _SEED_DECIMAL_RE.fullmatch(value):
+        raise CompiledKuramotoRefusalError(
+            "seed_decimal must be an unsigned 64-bit decimal integer string"
+        )
+    parsed = int(value, 10)
+    if parsed > _MAX_UINT64:
+        raise CompiledKuramotoRefusalError(
+            "seed_decimal must be an unsigned 64-bit decimal integer string"
+        )
+    return parsed
+
+
+def resolve_seed_value(
+    seed: object,
+    seed_decimal: object | None,
+    *,
+    seed_explicit: bool = False,
+) -> int:
+    """Resolve ``seed`` and optional ``seed_decimal`` without silent precedence ambiguity.
+
+    Parameters
+    ----------
+    seed
+        Integer seed field (defaults to ``42`` when ``seed_explicit`` is ``False``).
+    seed_decimal
+        Optional lossless decimal string representation of a 64-bit unsigned seed.
+    seed_explicit
+        Whether the caller explicitly supplied ``seed`` alongside ``seed_decimal``.
+
+    Returns
+    -------
+    int
+        Validated unsigned 64-bit integer seed.
+    """
+    checked_int = _non_negative_int(seed, "seed", _MAX_UINT64)
+    if seed_decimal is None:
+        return checked_int
+    parsed_dec = parse_seed_decimal(seed_decimal)
+    if seed_explicit and parsed_dec != checked_int:
+        raise CompiledKuramotoRefusalError("seed and seed_decimal must agree when both are set")
+    return parsed_dec
 
 
 def _finite_number(value: object, name: str) -> float:
@@ -100,8 +185,51 @@ def _wrap_tau(angle: float) -> float:
 
 
 @dataclass(frozen=True)
+class ServerCalibrationAttestation:
+    """Server-verified measurement provenance from an account's CalibrationPassport.
+
+    Parameters
+    ----------
+    passport_sha256
+        Canonical 64-character lowercase SHA-256 digest of the account's current
+        server-owned ``CalibrationPassport`` revision.
+    iaf_provenance
+        Server-stored IAF provenance tag (only ``"measured_eeg"`` qualifies).
+    iaf_source_record_id
+        Server-owned EEG IAF measurement record identifier.
+    breath_resonance_provenance
+        Server-stored breathing resonance provenance tag (only
+        ``"measured_hrv_sweep"`` qualifies).
+    breath_resonance_source_record_id
+        Server-owned completed HRV resonance sweep record identifier.
+    """
+
+    passport_sha256: str
+    iaf_provenance: str
+    iaf_source_record_id: str
+    breath_resonance_provenance: str
+    breath_resonance_source_record_id: str
+
+
+@dataclass(frozen=True)
+class AccountCalibrationSnapshot:
+    """Server-owned per-account calibration snapshot resolved at compile time."""
+
+    passport_sha256: str
+    iaf_hz: float | None = None
+    iaf_provenance: str | None = None
+    iaf_source_record_id: str | None = None
+    breath_resonance_hz: float | None = None
+    breath_resonance_provenance: str | None = None
+    breath_resonance_source_record_id: str | None = None
+    left_ear_sl_gain: float | None = None
+    right_ear_sl_gain: float | None = None
+    cluster_focus_hz: float | None = None
+
+
+@dataclass(frozen=True)
 class CalibrationInput:
-    """Personal calibration anchors for :class:`KuramotoProtocolCompiler`.
+    """Personal frequency and gain anchors for :class:`KuramotoProtocolCompiler`.
 
     Parameters
     ----------
@@ -122,9 +250,9 @@ class CalibrationInput:
     cluster_focus_hz
         Optional narrowband cluster natural rate in `[1.0, 250.0]` Hz used when
         compiling a `cluster_desynchronisation` objective.
-    calibrated_from_measurement
-        Set `True` only when `iaf_hz` and `respiratory_resonance_hz` come from a
-        recorded calibration session rather than unverified defaults.
+    attestation
+        Optional server-owned :class:`ServerCalibrationAttestation`. Client-typed
+        numbers carry ``attestation=None`` and never set ``calibrated=True``.
     """
 
     iaf_hz: float | None = None
@@ -135,7 +263,200 @@ class CalibrationInput:
     left_ear_sl_gain: float = 1.0
     right_ear_sl_gain: float = 1.0
     cluster_focus_hz: float | None = None
-    calibrated_from_measurement: bool = False
+    attestation: ServerCalibrationAttestation | None = None
+
+
+_PassportLoader = Callable[[str], AccountCalibrationSnapshot | None]
+_passport_loader: _PassportLoader | None = None
+
+
+def register_calibration_passport_loader(loader: _PassportLoader | None) -> None:
+    """Register or clear an isolated test override for passport snapshot lookup."""
+    global _passport_loader
+    _passport_loader = loader
+
+
+def snapshot_from_calibration_passport(
+    passport: CalibrationPassport,
+) -> AccountCalibrationSnapshot:
+    """Project a stored :class:`CalibrationPassport` into compiler anchor fields.
+
+    Parameters
+    ----------
+    passport
+        Server-stored owner-scoped calibration passport revision.
+
+    Returns
+    -------
+    AccountCalibrationSnapshot
+        Compiler-ready snapshot preserving exact measurement provenance and
+        symmetric relative per-ear linear gains when bilateral hearing thresholds
+        are present.
+    """
+    comp = passport.components
+    left_gain: float | None = None
+    right_gain: float | None = None
+    if comp.hearing is not None:
+        left_vals = [t.threshold_dbfs for t in comp.hearing.thresholds if t.ear == "left"]
+        right_vals = [t.threshold_dbfs for t in comp.hearing.thresholds if t.ear == "right"]
+        if left_vals and right_vals:
+            mean_left = sum(left_vals) / len(left_vals)
+            mean_right = sum(right_vals) / len(right_vals)
+            half_diff_db = 0.5 * (mean_left - mean_right)
+            left_gain = min(2.0, max(0.1, 10.0 ** (half_diff_db / 20.0)))
+            right_gain = min(2.0, max(0.1, 10.0 ** (-half_diff_db / 20.0)))
+
+    return AccountCalibrationSnapshot(
+        passport_sha256=passport.passport_sha256,
+        iaf_hz=comp.iaf.iaf_hz if comp.iaf is not None else None,
+        iaf_provenance=comp.iaf.provenance.value if comp.iaf is not None else None,
+        iaf_source_record_id=comp.iaf.source_record_id if comp.iaf is not None else None,
+        breath_resonance_hz=(
+            comp.breath_resonance.frequency_hz if comp.breath_resonance is not None else None
+        ),
+        breath_resonance_provenance=(
+            comp.breath_resonance.provenance.value if comp.breath_resonance is not None else None
+        ),
+        breath_resonance_source_record_id=(
+            comp.breath_resonance.source_record_id if comp.breath_resonance is not None else None
+        ),
+        left_ear_sl_gain=left_gain,
+        right_ear_sl_gain=right_gain,
+    )
+
+
+def load_authorized_calibration_snapshot(
+    user_id: str,
+    *,
+    db: Session | None = None,
+    rights_store: RightsJobStore | None = None,
+) -> AccountCalibrationSnapshot | None:
+    """Load ``user_id``'s passport snapshot only when ``PUR-PERSONALISE`` ``USE`` is allowed.
+
+    Parameters
+    ----------
+    user_id
+        Authenticated account identifier.
+    db
+        Optional SQLAlchemy session passed to :class:`CalibrationPassportService`.
+    rights_store
+        Optional privacy-rights store (`get_rights_store()` when omitted).
+
+    Returns
+    -------
+    AccountCalibrationSnapshot | None
+        Snapshot when ``PUR-PERSONALISE`` ``USE`` is permitted and a passport
+        revision exists; ``None`` otherwise.
+    """
+    if _passport_loader is not None:
+        return _passport_loader(user_id)
+
+    from fluctara.api.v1.privacy import get_rights_store
+    from fluctara.personalization.calibration_passport import CalibrationPassportService
+    from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, ProcessingAction
+    from fluctara.privacy.rights import ProcessingGate
+
+    store = get_rights_store() if rights_store is None else rights_store
+    decision = ProcessingGate(store).check(
+        user_id,
+        "PUR-PERSONALISE",
+        PURPOSE_REGISTRY_VERSION,
+        ProcessingAction.USE,
+        requested_subject_id=user_id,
+    )
+    if not decision.allowed:
+        return None
+    passport = CalibrationPassportService(db).current(user_id)
+    if passport is None:
+        return None
+    return snapshot_from_calibration_passport(passport)
+
+
+def resolve_account_calibration(
+    user_id: str,
+    *,
+    db: Session | None = None,
+    rights_store: RightsJobStore | None = None,
+    iaf_hz: float | None = None,
+    smr_hz: float | None = None,
+    gamma_hz: float | None = None,
+    respiratory_resonance_hz: float | None = None,
+    resting_heart_rate_hz: float | None = None,
+    left_ear_sl_gain: float | None = None,
+    right_ear_sl_gain: float | None = None,
+    cluster_focus_hz: float | None = None,
+) -> CalibrationInput:
+    """Merge caller-entered anchors with ``PUR-PERSONALISE``-gated passport records.
+
+    Typed ``iaf_hz`` or ``respiratory_resonance_hz`` values act strictly as
+    user-entered anchors. ``attestation`` is attached only when ``PUR-PERSONALISE``
+    ``USE`` is permitted, the server holds both ``measured_eeg`` IAF and
+    ``measured_hrv_sweep`` breathing resonance with non-empty ``source_record_id``s
+    for ``user_id``, and neither value was overridden with a differing typed number.
+    """
+    snap = load_authorized_calibration_snapshot(user_id, db=db, rights_store=rights_store)
+    eff_iaf = iaf_hz if iaf_hz is not None else (snap.iaf_hz if snap is not None else None)
+    eff_resp = (
+        respiratory_resonance_hz
+        if respiratory_resonance_hz is not None
+        else (snap.breath_resonance_hz if snap is not None else None)
+    )
+    eff_left = (
+        left_ear_sl_gain
+        if left_ear_sl_gain is not None
+        else (
+            snap.left_ear_sl_gain if snap is not None and snap.left_ear_sl_gain is not None else 1.0
+        )
+    )
+    eff_right = (
+        right_ear_sl_gain
+        if right_ear_sl_gain is not None
+        else (
+            snap.right_ear_sl_gain
+            if snap is not None and snap.right_ear_sl_gain is not None
+            else 1.0
+        )
+    )
+    eff_cluster = (
+        cluster_focus_hz
+        if cluster_focus_hz is not None
+        else (snap.cluster_focus_hz if snap is not None else None)
+    )
+
+    attestation: ServerCalibrationAttestation | None = None
+    if (
+        snap is not None
+        and snap.iaf_hz is not None
+        and snap.iaf_provenance == "measured_eeg"
+        and snap.iaf_source_record_id
+        and snap.breath_resonance_hz is not None
+        and snap.breath_resonance_provenance == "measured_hrv_sweep"
+        and snap.breath_resonance_source_record_id
+        and (iaf_hz is None or abs(iaf_hz - snap.iaf_hz) <= 1.0e-9)
+        and (
+            respiratory_resonance_hz is None
+            or abs(respiratory_resonance_hz - snap.breath_resonance_hz) <= 1.0e-9
+        )
+    ):
+        attestation = ServerCalibrationAttestation(
+            passport_sha256=snap.passport_sha256,
+            iaf_provenance=snap.iaf_provenance,
+            iaf_source_record_id=snap.iaf_source_record_id,
+            breath_resonance_provenance=snap.breath_resonance_provenance,
+            breath_resonance_source_record_id=snap.breath_resonance_source_record_id,
+        )
+
+    return CalibrationInput(
+        iaf_hz=eff_iaf,
+        smr_hz=smr_hz,
+        gamma_hz=gamma_hz,
+        respiratory_resonance_hz=eff_resp,
+        resting_heart_rate_hz=resting_heart_rate_hz,
+        left_ear_sl_gain=eff_left,
+        right_ear_sl_gain=eff_right,
+        cluster_focus_hz=eff_cluster,
+        attestation=attestation,
+    )
 
 
 @dataclass(frozen=True)
@@ -286,7 +607,13 @@ class KuramotoProtocolCompiler:
     @staticmethod
     def _resolve_band_frequencies(
         calibration: CalibrationInput | None,
-    ) -> tuple[dict[str, float], bool, float, float]:
+    ) -> tuple[
+        dict[str, float],
+        bool,
+        float,
+        float,
+        tuple[str | None, str | None, str | None],
+    ]:
         cal = calibration or CalibrationInput()
         iaf = 10.0 if cal.iaf_hz is None else _bounded_float(cal.iaf_hz, "iaf_hz", 6.0, 14.0)
         smr = 13.5 if cal.smr_hz is None else _bounded_float(cal.smr_hz, "smr_hz", 12.0, 15.0)
@@ -297,7 +624,7 @@ class KuramotoProtocolCompiler:
             0.10
             if cal.respiratory_resonance_hz is None
             else _bounded_float(
-                cal.respiratory_resonance_hz, "respiratory_resonance_hz", 0.05, 0.25
+                cal.respiratory_resonance_hz, "respiratory_resonance_hz", 0.04, 0.26
             )
         )
         cardiac = (
@@ -313,11 +640,25 @@ class KuramotoProtocolCompiler:
             else _bounded_float(cal.cluster_focus_hz, "cluster_focus_hz", 1.0, 250.0)
         )
         theta = max(3.5, iaf - 5.0)
-        is_calibrated = bool(
-            cal.calibrated_from_measurement
-            and cal.iaf_hz is not None
-            and cal.respiratory_resonance_hz is not None
-        )
+        passport_meta: tuple[str | None, str | None, str | None] = (None, None, None)
+        is_calibrated = False
+        if cal.attestation is not None:
+            p_sha = _validate_sha256_hex(cal.attestation.passport_sha256, "passport_sha256")
+            iaf_rec = _validate_record_id(
+                cal.attestation.iaf_source_record_id, "iaf_source_record_id"
+            )
+            breath_rec = _validate_record_id(
+                cal.attestation.breath_resonance_source_record_id,
+                "breath_resonance_source_record_id",
+            )
+            if (
+                cal.iaf_hz is not None
+                and cal.respiratory_resonance_hz is not None
+                and cal.attestation.iaf_provenance == "measured_eeg"
+                and cal.attestation.breath_resonance_provenance == "measured_hrv_sweep"
+            ):
+                is_calibrated = True
+                passport_meta = (p_sha, iaf_rec, breath_rec)
         bands = {
             "theta": theta,
             "alpha": iaf,
@@ -327,7 +668,7 @@ class KuramotoProtocolCompiler:
             "cardiac": cardiac,
             "cluster": cluster_hz,
         }
-        return bands, is_calibrated, left_gain, right_gain
+        return bands, is_calibrated, left_gain, right_gain, passport_meta
 
     @staticmethod
     def _extract_prior_matrices(
@@ -568,7 +909,13 @@ class KuramotoProtocolCompiler:
         if meta_win < 2:
             raise CompiledKuramotoRefusalError("metastability_window must be between 2 and 512")
 
-        bands, is_calibrated, left_sl, right_sl = cls._resolve_band_frequencies(calibration)
+        (
+            bands,
+            is_calibrated,
+            left_sl,
+            right_sl,
+            (passport_sha, iaf_rec_id, breath_rec_id),
+        ) = cls._resolve_band_frequencies(calibration)
         names, anchors, prcs, c_mat, d_mat, is_illustrative = cls._extract_prior_matrices(
             custom_prior, axon_velocity_m_s
         )
@@ -764,6 +1111,9 @@ class KuramotoProtocolCompiler:
             "model_version": COMPILED_KURAMOTO_MODEL_VERSION,
             "program_sha256": "",
             "calibrated": is_calibrated,
+            "passport_sha256": passport_sha,
+            "iaf_source_record_id": iaf_rec_id,
+            "breath_resonance_source_record_id": breath_rec_id,
             "illustrative": is_illustrative,
             "frequency_recipe": FREQUENCY_RECIPE_V1,
             "seed": checked_seed,

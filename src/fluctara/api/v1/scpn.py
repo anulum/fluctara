@@ -5,20 +5,26 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Scpn
-"""REST routes for the SCPN live bridge, compiled Kuramoto-Sakaguchi-PRC programs,
-frequency catalogues, and layer-band lookups (UPDE + CompiledKuramotoV1 + SEC)."""
+"""Account-isolated REST routes for the SCPN UPDE solver, compiled Kuramoto-Sakaguchi-PRC
+programs, parameter knowledge search, and frequency-band catalogues."""
 
 from __future__ import annotations
 
 import logging
 import math
 import os
-from dataclasses import asdict
-from typing import Any, Literal, TypeGuard
+import threading
+import time
+from collections import OrderedDict
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
+from typing import Any, Final, Literal, TypeGuard
 
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 
+from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import Session, get_db
 from fluctara.protocols.schumann import SCHUMANN_FUNDAMENTAL_HZ, SCHUMANN_HARMONICS_HZ
 from fluctara.scpn.bridge import (
     _HAS_RUST,
@@ -29,12 +35,13 @@ from fluctara.scpn.bridge import (
 )
 from fluctara.scpn.knowledge import KnowledgeStore
 from fluctara.scpn.kuramoto_compiler import (
-    CalibrationInput,
     CompiledKuramotoRefusalError,
     EmpiricalConnectivitySummary,
     EstimatorLiteral,
     KuramotoProtocolCompiler,
     ObjectiveLiteral,
+    resolve_account_calibration,
+    resolve_seed_value,
 )
 from fluctara.scpn.solver_adapter import (
     SCPN_ENGINE_UNAVAILABLE,
@@ -46,8 +53,9 @@ router = APIRouter(prefix="/api/v1/scpn", tags=["scpn"])
 logger = logging.getLogger(__name__)
 
 _AnyBridge = SCPNBridge | StochasticSCPNBridge | CompiledKuramotoBridge | SCPNSolverAdapter
-_bridge: _AnyBridge | None = None
-_bridge_source: str | None = None
+
+MAX_ACCOUNT_BRIDGES: Final = 256
+BRIDGE_IDLE_TTL_S: Final = 3600.0
 
 _SOLFEGGIO_FREQUENCIES: tuple[float, ...] = (
     174.0,
@@ -65,14 +73,172 @@ _SCHUMANN_HARMONICS: tuple[float, ...] = SCHUMANN_HARMONICS_HZ
 _SCHUMANN_FUNDAMENTAL_HZ = SCHUMANN_FUNDAMENTAL_HZ
 
 
+@dataclass
+class _AccountBridgeSlot:
+    """Per-account SCPN or compiled Kuramoto solver slot."""
+
+    bridge: _AnyBridge
+    source: str
+    last_used_s: float
+    lock: threading.RLock = field(default_factory=threading.RLock)
+
+
+def _construct_default_bridge() -> tuple[_AnyBridge, str]:
+    if _HAS_RUST:
+        return SCPNBridge(), "rust"
+
+    codebase_path = os.environ.get("SCPN_CODEBASE_PATH")
+    if not codebase_path:
+        logger.warning("SCPN engine unavailable: build fluctara_engine or set SCPN_CODEBASE_PATH")
+        raise HTTPException(status_code=503, detail=SCPN_ENGINE_UNAVAILABLE)
+    try:
+        adapter = load_scpn_solver_adapter(codebase_path)
+    except RuntimeError as exc:
+        logger.warning("SCPN engine unavailable: %s", exc)
+        raise HTTPException(status_code=503, detail=SCPN_ENGINE_UNAVAILABLE) from exc
+    return adapter, f"python:{codebase_path}"
+
+
+class _ScpnBridgeRegistry:
+    """Bounded, idle-expiring, thread-safe per-account solver registry."""
+
+    def __init__(
+        self,
+        *,
+        max_accounts: int = MAX_ACCOUNT_BRIDGES,
+        idle_ttl_s: float = BRIDGE_IDLE_TTL_S,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._max_accounts = max_accounts
+        self._idle_ttl_s = idle_ttl_s
+        self._clock = clock
+        self._lock = threading.RLock()
+        self._slots: OrderedDict[str, _AccountBridgeSlot] = OrderedDict()
+
+    def _prune_locked(self, now: float) -> None:
+        expired = [
+            uid for uid, slot in self._slots.items() if now - slot.last_used_s > self._idle_ttl_s
+        ]
+        for uid in expired:
+            del self._slots[uid]
+        while len(self._slots) > self._max_accounts:
+            self._slots.popitem(last=False)
+
+    def get_or_create(self, user_id: str) -> _AccountBridgeSlot:
+        """Return ``user_id``'s active bridge slot, creating a default UPDE bridge if absent."""
+        with self._lock:
+            now = self._clock()
+            self._prune_locked(now)
+            existing = self._slots.get(user_id)
+            if existing is not None:
+                existing.last_used_s = now
+                self._slots.move_to_end(user_id)
+                return existing
+
+        bridge, source = _construct_default_bridge()
+        with self._lock:
+            now = self._clock()
+            self._prune_locked(now)
+            existing = self._slots.get(user_id)
+            if existing is not None:
+                existing.last_used_s = now
+                self._slots.move_to_end(user_id)
+                return existing
+            slot = _AccountBridgeSlot(bridge=bridge, source=source, last_used_s=now)
+            self._slots[user_id] = slot
+            self._prune_locked(now)
+            return slot
+
+    def set(self, user_id: str, bridge: _AnyBridge, source: str) -> _AccountBridgeSlot:
+        """Install or replace ``user_id``'s solver instance atomically."""
+        with self._lock:
+            now = self._clock()
+            self._prune_locked(now)
+            slot = _AccountBridgeSlot(bridge=bridge, source=source, last_used_s=now)
+            self._slots[user_id] = slot
+            self._slots.move_to_end(user_id)
+            self._prune_locked(now)
+            return slot
+
+    def peek(self, user_id: str) -> _AccountBridgeSlot | None:
+        """Return ``user_id``'s slot without constructing a new bridge if absent."""
+        with self._lock:
+            now = self._clock()
+            self._prune_locked(now)
+            slot = self._slots.get(user_id)
+            if slot is not None:
+                slot.last_used_s = now
+                self._slots.move_to_end(user_id)
+            return slot
+
+    def erase_user(self, user_id: str) -> bool:
+        """Delete ``user_id``'s in-memory solver state; return ``True`` when present."""
+        with self._lock:
+            return self._slots.pop(user_id, None) is not None
+
+    def clear(self) -> None:
+        """Remove all per-account solver instances."""
+        with self._lock:
+            self._slots.clear()
+
+    def size(self) -> int:
+        """Return the number of currently retained account slots after idle pruning."""
+        with self._lock:
+            self._prune_locked(self._clock())
+            return len(self._slots)
+
+
+_registry = _ScpnBridgeRegistry()
+
+
+def erase_user_bridge(user_id: str) -> bool:
+    """Forget any retained in-memory SCPN or compiled Kuramoto state for ``user_id``."""
+    return _registry.erase_user(user_id)
+
+
+def clear_scpn_bridges() -> None:
+    """Clear all retained per-account SCPN solver instances."""
+    _registry.clear()
+
+
+def get_account_bridge(user_id: str) -> _AnyBridge | None:
+    """Inspect ``user_id``'s currently retained bridge without constructing one."""
+    slot = _registry.peek(user_id)
+    return None if slot is None else slot.bridge
+
+
+def get_account_bridge_source(user_id: str) -> str | None:
+    """Inspect ``user_id``'s currently retained bridge source tag."""
+    slot = _registry.peek(user_id)
+    return None if slot is None else slot.source
+
+
+def set_account_bridge(
+    user_id: str,
+    bridge: _AnyBridge | None,
+    source: str = "custom",
+) -> None:
+    """Set or clear ``user_id``'s retained bridge (intended for isolated test harnesses)."""
+    if bridge is None:
+        _registry.erase_user(user_id)
+    else:
+        _registry.set(user_id, bridge, source)
+
+
 class CompileKuramotoRequest(BaseModel):
-    """Request payload for ``POST /api/v1/scpn/compile``."""
+    """Request payload for ``POST /api/v1/scpn/compile``.
+
+    Typed ``iaf_hz`` and ``respiratory_resonance_hz`` values act strictly as
+    user-entered model anchors; ``calibrated`` is derived exclusively from
+    server-owned measurement records.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     objective: ObjectiveLiteral = "phase_synchronisation"
     dt_s: float = 0.001
     seed: int = 42
+    seed_decimal: str | None = None
     structural_gain: float = 1.2
     empirical_gain: float = 2.0
     noise_sigma: float = 0.20
@@ -85,10 +251,9 @@ class CompileKuramotoRequest(BaseModel):
     gamma_hz: float | None = None
     respiratory_resonance_hz: float | None = None
     resting_heart_rate_hz: float | None = None
-    left_ear_sl_gain: float = 1.0
-    right_ear_sl_gain: float = 1.0
+    left_ear_sl_gain: float | None = None
+    right_ear_sl_gain: float | None = None
     cluster_focus_hz: float | None = None
-    calibrated_from_measurement: bool = False
     empirical_estimator: EstimatorLiteral | None = None
     empirical_weights: list[list[float]] | None = None
     empirical_effective_samples: float = 0.0
@@ -99,30 +264,6 @@ class CompileKuramotoRequest(BaseModel):
     plasticity_eta: float = 0.5
     plasticity_decay: float = 0.35
     metastability_window: int = 64
-
-
-def _get_bridge() -> _AnyBridge:
-    global _bridge, _bridge_source
-    if _bridge is None:
-        if _HAS_RUST:
-            _bridge = SCPNBridge()
-            _bridge_source = "rust"
-            return _bridge
-
-        codebase_path = os.environ.get("SCPN_CODEBASE_PATH")
-        if not codebase_path:
-            # Build steps and settings are operator facts: log them, answer a fixed sentence.
-            logger.warning(
-                "SCPN engine unavailable: build fluctara_engine or set SCPN_CODEBASE_PATH"
-            )
-            raise HTTPException(status_code=503, detail=SCPN_ENGINE_UNAVAILABLE)
-        try:
-            _bridge = load_scpn_solver_adapter(codebase_path)
-        except RuntimeError as exc:
-            logger.warning("SCPN engine unavailable: %s", exc)
-            raise HTTPException(status_code=503, detail=SCPN_ENGINE_UNAVAILABLE) from exc
-        _bridge_source = f"python:{codebase_path}"
-    return _bridge
 
 
 def _python_snapshot(state: dict[str, Any], step_count: int) -> dict[str, Any]:
@@ -145,39 +286,40 @@ def _is_python_live_engine(bridge: object) -> TypeGuard[SCPNSolverAdapter]:
 
 
 @router.post("/init")
-async def scpn_init(
+def scpn_init(
     dt: float = 0.01,
     field_pressure: float = 0.1,
     noise_amplitude: float = 0.05,
+    user_id: str = Depends(get_current_user_id),
 ) -> Any:
-    """Initialise the classic 16-layer UPDE solver."""
-    global _bridge, _bridge_source
+    """Initialise the caller's classic 16-layer UPDE solver."""
     if _HAS_RUST:
         try:
-            _bridge = SCPNBridge(
+            rust_bridge = SCPNBridge(
                 dt=dt,
                 field_pressure=field_pressure,
                 noise_amplitude=noise_amplitude,
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        _bridge_source = "rust"
+        _registry.set(user_id, rust_bridge, "rust")
         return {"status": "initialized", "has_rust": True, "backend": "rust"}
 
-    _bridge = None
-    _bridge_source = None
-    b = _get_bridge()
-    if not _is_python_live_engine(b):
-        raise HTTPException(status_code=500, detail="Unexpected SCPN bridge backend")
-    try:
-        b.initialise(
-            dt=dt,
-            field_pressure=field_pressure,
-            noise_amplitude=noise_amplitude,
-            initial_phases=None,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    _registry.erase_user(user_id)
+    slot = _registry.get_or_create(user_id)
+    with slot.lock:
+        b = slot.bridge
+        if not _is_python_live_engine(b):
+            raise HTTPException(status_code=500, detail="Unexpected SCPN bridge backend")
+        try:
+            b.initialise(
+                dt=dt,
+                field_pressure=field_pressure,
+                noise_amplitude=noise_amplitude,
+                initial_phases=None,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {
         "status": "initialized",
         "has_rust": False,
@@ -186,11 +328,15 @@ async def scpn_init(
 
 
 @router.post("/compile")
-async def scpn_compile(
+def scpn_compile(
     payload: CompileKuramotoRequest = Body(default_factory=CompileKuramotoRequest),
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Compile and activate a SHA-256-attested Kuramoto-Sakaguchi-PRC program."""
-    global _bridge, _bridge_source
+    """Compile and activate an account-scoped SHA-256-attested Kuramoto-Sakaguchi-PRC program."""
+    from fluctara.db.field_seal import EncryptionKeyUnavailable, PHISealError
+    from fluctara.personalization.calibration_passport import CalibrationPassportConflictError
+
     empirical: EmpiricalConnectivitySummary | None = None
     if payload.empirical_estimator is not None or payload.empirical_weights is not None:
         if payload.empirical_estimator is None or payload.empirical_weights is None:
@@ -204,22 +350,28 @@ async def scpn_compile(
             effective_samples=payload.empirical_effective_samples,
             prior_pseudocount=payload.empirical_prior_pseudocount,
         )
-    calibration = CalibrationInput(
-        iaf_hz=payload.iaf_hz,
-        smr_hz=payload.smr_hz,
-        gamma_hz=payload.gamma_hz,
-        respiratory_resonance_hz=payload.respiratory_resonance_hz,
-        resting_heart_rate_hz=payload.resting_heart_rate_hz,
-        left_ear_sl_gain=payload.left_ear_sl_gain,
-        right_ear_sl_gain=payload.right_ear_sl_gain,
-        cluster_focus_hz=payload.cluster_focus_hz,
-        calibrated_from_measurement=payload.calibrated_from_measurement,
-    )
     try:
+        resolved_seed = resolve_seed_value(
+            payload.seed,
+            payload.seed_decimal,
+            seed_explicit="seed" in payload.model_fields_set,
+        )
+        calibration = resolve_account_calibration(
+            user_id,
+            db=db,
+            iaf_hz=payload.iaf_hz,
+            smr_hz=payload.smr_hz,
+            gamma_hz=payload.gamma_hz,
+            respiratory_resonance_hz=payload.respiratory_resonance_hz,
+            resting_heart_rate_hz=payload.resting_heart_rate_hz,
+            left_ear_sl_gain=payload.left_ear_sl_gain,
+            right_ear_sl_gain=payload.right_ear_sl_gain,
+            cluster_focus_hz=payload.cluster_focus_hz,
+        )
         artifact = KuramotoProtocolCompiler.compile(
             objective=payload.objective,
             dt_s=payload.dt_s,
-            seed=payload.seed,
+            seed=resolved_seed,
             structural_gain=payload.structural_gain,
             empirical_gain=payload.empirical_gain,
             noise_sigma=payload.noise_sigma,
@@ -239,12 +391,21 @@ async def scpn_compile(
         compiled_bridge = CompiledKuramotoBridge(artifact)
     except CompiledKuramotoRefusalError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except CalibrationPassportConflictError as exc:
+        logger.warning("Stored calibration passport rejected during compile: %s", exc)
+        raise HTTPException(
+            status_code=409, detail="Stored calibration passport cannot be verified"
+        ) from None
+    except (EncryptionKeyUnavailable, PHISealError) as exc:
+        logger.warning("Calibration passport custody unavailable during compile: %s", exc)
+        raise HTTPException(
+            status_code=503, detail="Personal calibration passport custody is unavailable"
+        ) from None
     except RuntimeError as exc:
         logger.warning("Compiled Kuramoto engine unavailable: %s", exc)
         raise HTTPException(status_code=503, detail=SCPN_ENGINE_UNAVAILABLE) from exc
 
-    _bridge = compiled_bridge
-    _bridge_source = compiled_bridge.backend_name
+    _registry.set(user_id, compiled_bridge, compiled_bridge.backend_name)
     prog = artifact.payload
     return {
         "status": "compiled",
@@ -253,7 +414,11 @@ async def scpn_compile(
         "model_name": prog["model_name"],
         "model_version": prog["model_version"],
         "program_sha256": artifact.program_sha256,
+        "seed_decimal": str(prog["seed"]),
         "calibrated": artifact.calibrated,
+        "passport_sha256": prog["passport_sha256"],
+        "iaf_source_record_id": prog["iaf_source_record_id"],
+        "breath_resonance_source_record_id": prog["breath_resonance_source_record_id"],
         "illustrative": artifact.illustrative,
         "frequency_recipe": prog["frequency_recipe"],
         "objective": prog["objective"],
@@ -265,114 +430,131 @@ async def scpn_compile(
 
 
 @router.post("/step")
-async def scpn_step(n_steps: int = 1) -> Any:
-    """Advance the active SCPN or compiled Kuramoto bridge by ``n_steps``."""
-    b = _get_bridge()
-    if _is_python_live_engine(b):
-        try:
-            state = b.evolve(n_steps=n_steps, method="rk4")
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        return {
-            "snapshot": _python_snapshot(state, b.step_count),
-            "audio_mapping": state["audio_params"],
-        }
-    if isinstance(b, CompiledKuramotoBridge):
-        try:
-            snap_dict = b.step(n_steps)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        return {
-            "snapshot": snap_dict,
-            "audio_mapping": b.audio_mapping(),
-        }
-    if isinstance(b, SCPNBridge | StochasticSCPNBridge):
-        try:
-            snap = b.step(n_steps)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        result: dict[str, Any] = {"snapshot": asdict(snap)}
-        if isinstance(b, SCPNBridge):
-            result["audio_mapping"] = b.audio_mapping()
-        return result
+def scpn_step(
+    n_steps: int = 1,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    """Advance the caller's active SCPN or compiled Kuramoto bridge by ``n_steps``."""
+    slot = _registry.get_or_create(user_id)
+    with slot.lock:
+        b = slot.bridge
+        if _is_python_live_engine(b):
+            try:
+                state = b.evolve(n_steps=n_steps, method="rk4")
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            return {
+                "snapshot": _python_snapshot(state, b.step_count),
+                "audio_mapping": state["audio_params"],
+            }
+        if isinstance(b, CompiledKuramotoBridge):
+            try:
+                snap_dict = b.step(n_steps)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            return {
+                "snapshot": snap_dict,
+                "audio_mapping": b.audio_mapping(),
+            }
+        if isinstance(b, SCPNBridge | StochasticSCPNBridge):
+            try:
+                snap = b.step(n_steps)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            result: dict[str, Any] = {"snapshot": asdict(snap)}
+            if isinstance(b, SCPNBridge):
+                result["audio_mapping"] = b.audio_mapping()
+            return result
     raise HTTPException(status_code=500, detail="Unexpected SCPN bridge backend")
 
 
 @router.get("/state")
-async def scpn_state() -> Any:
-    """Return the current phase vector and order parameter(s) without stepping."""
-    b = _get_bridge()
-    if _is_python_live_engine(b):
-        state = b.get_state()
-        return {
-            "theta": state["phases"],
-            "r_global": state["R_global"],
-            "step_count": b.step_count,
-        }
-    if isinstance(b, CompiledKuramotoBridge):
-        return b.snapshot()
-    if isinstance(b, SCPNBridge | StochasticSCPNBridge):
-        return {
-            "theta": b.theta,
-            "r_global": b.r_global,
-            "step_count": b.step_count,
-        }
+def scpn_state(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the caller's current phase vector and order parameter(s) without stepping."""
+    slot = _registry.get_or_create(user_id)
+    with slot.lock:
+        b = slot.bridge
+        if _is_python_live_engine(b):
+            state = b.get_state()
+            return {
+                "theta": state["phases"],
+                "r_global": state["R_global"],
+                "step_count": b.step_count,
+            }
+        if isinstance(b, CompiledKuramotoBridge):
+            return b.snapshot()
+        if isinstance(b, SCPNBridge | StochasticSCPNBridge):
+            return {
+                "theta": b.theta,
+                "r_global": b.r_global,
+                "step_count": b.step_count,
+            }
     raise HTTPException(status_code=500, detail="Unexpected SCPN bridge backend")
 
 
 @router.get("/audio")
-async def scpn_audio() -> Any:
-    """Return entrainment audio parameters derived from the active bridge state."""
-    b = _get_bridge()
-    if _is_python_live_engine(b):
-        return b.get_state()["audio_params"]
-    if isinstance(b, SCPNBridge | CompiledKuramotoBridge):
-        return b.audio_mapping()
-    return {"error": "audio_mapping not available for stochastic bridge"}
+def scpn_audio(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return entrainment audio parameters derived from the caller's active bridge state."""
+    slot = _registry.get_or_create(user_id)
+    with slot.lock:
+        b = slot.bridge
+        if _is_python_live_engine(b):
+            return b.get_state()["audio_params"]
+        if isinstance(b, SCPNBridge | CompiledKuramotoBridge):
+            return b.audio_mapping()
+        return {"error": "audio_mapping not available for stochastic bridge"}
 
 
 @router.get("/sec")
-async def scpn_sec(dt: float = 0.01) -> Any:
-    """Evaluate the SEC Lyapunov functional on the active 16-layer state."""
-    b = _get_bridge()
-    if _is_python_live_engine(b):
-        raise HTTPException(
-            status_code=501,
-            detail="SEC not available for Python SCPN live engine",
-        )
-    if isinstance(b, CompiledKuramotoBridge):
+def scpn_sec(
+    dt: float = 0.01,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    """Evaluate the SEC Lyapunov functional on the caller's active 16-layer state."""
+    slot = _registry.get_or_create(user_id)
+    with slot.lock:
+        b = slot.bridge
+        if _is_python_live_engine(b):
+            raise HTTPException(
+                status_code=501,
+                detail="SEC not available for Python SCPN live engine",
+            )
+        if isinstance(b, CompiledKuramotoBridge):
+            try:
+                sec = b.evaluate_sec(dt)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            except RuntimeError as exc:
+                raise HTTPException(
+                    status_code=501,
+                    detail="SEC not available for current compiled SCPN configuration",
+                ) from exc
+            return asdict(sec)
+        if not isinstance(b, SCPNBridge):
+            return {"error": "SEC not available for stochastic bridge"}
         try:
             sec = b.evaluate_sec(dt)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        except RuntimeError as exc:
-            raise HTTPException(
-                status_code=501,
-                detail="SEC not available for current compiled SCPN configuration",
-            ) from exc
         return asdict(sec)
-    if not isinstance(b, SCPNBridge):
-        return {"error": "SEC not available for stochastic bridge"}
-    try:
-        sec = b.evaluate_sec(dt)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return asdict(sec)
 
 
 @router.post("/reset")
-async def scpn_reset() -> Any:
-    """Reset the active SCPN or compiled Kuramoto bridge to `t = 0`."""
-    global _bridge
-    if _bridge is not None and _is_python_live_engine(_bridge):
-        _bridge.initialise(
-            dt=_bridge.dt,
-            field_pressure=_bridge.field_pressure,
-            noise_amplitude=_bridge.noise_amplitude,
-            initial_phases=None,
-        )
-    elif _bridge is not None and hasattr(_bridge, "reset"):
-        _bridge.reset()
+def scpn_reset(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Reset the caller's active SCPN or compiled Kuramoto bridge to `t = 0`."""
+    slot = _registry.peek(user_id)
+    if slot is not None:
+        with slot.lock:
+            b = slot.bridge
+            if _is_python_live_engine(b):
+                b.initialise(
+                    dt=b.dt,
+                    field_pressure=b.field_pressure,
+                    noise_amplitude=b.noise_amplitude,
+                    initial_phases=None,
+                )
+            elif hasattr(b, "reset"):
+                b.reset()
     return {"status": "reset"}
 
 
@@ -387,14 +569,14 @@ def _get_store() -> KnowledgeStore:
 
 
 @router.get("/knowledge/search")
-async def search_knowledge(query: str) -> Any:
+def search_knowledge(query: str) -> Any:
     """Search the SCPN parameter knowledge catalogue."""
     s = _get_store()
     return {"query": query, "result": s.retrieve(query)}
 
 
 @router.post("/knowledge/sync")
-async def sync_knowledge() -> Any:
+def sync_knowledge() -> Any:
     """Synchronise the in-memory knowledge store from the parameter catalogue."""
     s = _get_store()
     count = s.load_from_catalogue()
@@ -402,7 +584,7 @@ async def sync_knowledge() -> Any:
 
 
 @router.get("/solfeggio-frequencies")
-async def scpn_solfeggio_frequencies() -> Any:
+def scpn_solfeggio_frequencies() -> Any:
     """Return the Solfeggio tone frequency catalogue."""
     return {
         "frequencies": list(_SOLFEGGIO_FREQUENCIES),
@@ -411,7 +593,7 @@ async def scpn_solfeggio_frequencies() -> Any:
 
 
 @router.get("/schumann-resonance")
-async def scpn_schumann_resonance() -> Any:
+def scpn_schumann_resonance() -> Any:
     """Return Earth-ionosphere Schumann resonance harmonic frequencies."""
     return {
         "fundamental_hz": _SCHUMANN_FUNDAMENTAL_HZ,
@@ -421,27 +603,30 @@ async def scpn_schumann_resonance() -> Any:
 
 
 @router.get("/layers/frequency-band")
-async def scpn_layers_frequency_band(
+def scpn_layers_frequency_band(
     mode: Literal["upde", "compiled"] = "upde",
+    user_id: str = Depends(get_current_user_id),
 ) -> Any:
-    """Return the 16-node frequency-band table for either classic UPDE or compiled prior."""
-    if mode == "compiled" and isinstance(_bridge, CompiledKuramotoBridge):
-        prog = _bridge.artifact.payload
-        layers_compiled: list[dict[str, Any]] = []
-        for index, (name, omega) in enumerate(
-            zip(prog["node_names"], prog["omega_rad_s"], strict=True), start=1
-        ):
-            hz = float(omega) / math.tau
-            layers_compiled.append(
-                {
-                    "layer": index,
-                    "name": str(name),
-                    "omega_rad_s": round(float(omega), 3),
-                    "frequency_hz": round(hz, 3),
-                    "band": classify_brainwave_band(abs(hz)),
-                }
-            )
-        return {"layers": layers_compiled, "count": len(layers_compiled)}
+    """Return the 16-node frequency-band table for UPDE or the caller's compiled program."""
+    if mode == "compiled":
+        slot = _registry.peek(user_id)
+        if slot is not None and isinstance(slot.bridge, CompiledKuramotoBridge):
+            prog = slot.bridge.artifact.payload
+            layers_compiled: list[dict[str, Any]] = []
+            for index, (name, omega) in enumerate(
+                zip(prog["node_names"], prog["omega_rad_s"], strict=True), start=1
+            ):
+                hz = float(omega) / math.tau
+                layers_compiled.append(
+                    {
+                        "layer": index,
+                        "name": str(name),
+                        "omega_rad_s": round(float(omega), 3),
+                        "frequency_hz": round(hz, 3),
+                        "band": classify_brainwave_band(abs(hz)),
+                    }
+                )
+            return {"layers": layers_compiled, "count": len(layers_compiled)}
 
     from fluctara.scpn.parameters import LAYER_NAMES, OMEGA_N
 

@@ -76,8 +76,7 @@ class FakePythonLiveEngine:
 
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
-    scpn_module._bridge = None
-    scpn_module._bridge_source = None
+    scpn_module.clear_scpn_bridges()
     fake_engine = FakePythonLiveEngine()
     monkeypatch.setattr(scpn_module, "_HAS_RUST", False)
     monkeypatch.setenv("SCPN_CODEBASE_PATH", "/tmp/scpn-codebase")
@@ -147,8 +146,7 @@ def test_v1_scpn_without_rust_or_python_codebase_returns_503(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    scpn_module._bridge = None
-    scpn_module._bridge_source = None
+    scpn_module.clear_scpn_bridges()
     monkeypatch.setattr(scpn_module, "_HAS_RUST", False)
     monkeypatch.delenv("SCPN_CODEBASE_PATH", raising=False)
     c = TestClient(create_app())
@@ -183,8 +181,7 @@ def test_v1_scpn_python_engine_load_failure_returns_503(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    scpn_module._bridge = None
-    scpn_module._bridge_source = None
+    scpn_module.clear_scpn_bridges()
     monkeypatch.setattr(scpn_module, "_HAS_RUST", False)
     monkeypatch.setenv("SCPN_CODEBASE_PATH", "/tmp/scpn-codebase")
 
@@ -205,8 +202,7 @@ def test_v1_scpn_python_engine_load_failure_returns_503(
 def test_v1_scpn_init_with_non_engine_backend_returns_500(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    scpn_module._bridge = None
-    scpn_module._bridge_source = None
+    scpn_module.clear_scpn_bridges()
     monkeypatch.setattr(scpn_module, "_HAS_RUST", False)
     monkeypatch.setenv("SCPN_CODEBASE_PATH", "/tmp/scpn-codebase")
     monkeypatch.setattr(scpn_module, "load_scpn_solver_adapter", lambda _path: object())
@@ -218,5 +214,4 @@ def test_v1_scpn_init_with_non_engine_backend_returns_500(
         assert response.status_code == 500
         assert response.json()["detail"] == "Unexpected SCPN bridge backend"
     finally:
-        scpn_module._bridge = None
-        scpn_module._bridge_source = None
+        scpn_module.clear_scpn_bridges()

@@ -32,6 +32,8 @@ from fluctara.scpn.kuramoto_compiler import (
     _bounded_float,
     _finite_number,
     _non_negative_int,
+    _validate_record_id,
+    _validate_sha256_hex,
     _wrap_tau,
     verify_program_sha256,
 )
@@ -102,6 +104,24 @@ class ReferenceCompiledKuramotoV1:
             )
         if not verify_program_sha256(program):
             raise CompiledKuramotoRefusalError("program_sha256 verification failed")
+        p_sha = program.get("passport_sha256")
+        if p_sha is not None:
+            _validate_sha256_hex(p_sha, "passport_sha256")
+        iaf_rec = program.get("iaf_source_record_id")
+        if iaf_rec is not None:
+            _validate_record_id(iaf_rec, "iaf_source_record_id")
+        breath_rec = program.get("breath_resonance_source_record_id")
+        if breath_rec is not None:
+            _validate_record_id(breath_rec, "breath_resonance_source_record_id")
+        if bool(program.get("calibrated")):
+            if p_sha is None or iaf_rec is None or breath_rec is None:
+                raise CompiledKuramotoRefusalError(
+                    "calibrated programs require passport_sha256 and source record identifiers"
+                )
+        elif p_sha is not None or iaf_rec is not None or breath_rec is not None:
+            raise CompiledKuramotoRefusalError(
+                "uncalibrated programs must not carry passport attestation fields"
+            )
         self._program: dict[str, Any] = json.loads(json.dumps(program))
         self._init_runtime_state()
 
@@ -297,16 +317,10 @@ class ReferenceCompiledKuramotoV1:
             drive = self._stim_drives[m]
             if drive > 0.0:
                 si, ci = node_s[i], node_c[i]
-                prc = 0.5 * (1.0 - ci) if self._prc_kinds[i] == "type_i" else 1.0
+                prc = (1.0 - ci) if self._prc_kinds[i] == "type_i" else -si
                 off = float(link.get("phase_offset_rad", 0.0))
-                sin_d = stim_s[m] * ci - stim_c[m] * si
-                cos_d = stim_c[m] * ci + stim_s[m] * si
-                out[i] += (
-                    drive
-                    * float(link["gain_rad_s"])
-                    * prc
-                    * (math.cos(off) * sin_d - math.sin(off) * cos_d)
-                )
+                cos_stim = stim_c[m] * math.cos(off) + stim_s[m] * math.sin(off)
+                out[i] += 2.0 * drive * float(link["gain_rad_s"]) * prc * cos_stim
 
         for link in self._obs_links:
             i = int(link["osc_idx"])

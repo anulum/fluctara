@@ -307,6 +307,38 @@ into audio synthesis parameters:
      - Global :math:`R`
      - Activated when :math:`R > 0.95`
 
+Compiled Conduction-Delayed Kuramoto-Sakaguchi-PRC (``CompiledKuramotoV1``)
+---------------------------------------------------------------------------
+
+Alongside the unforced 16-layer UPDE, Fluctara provides a data-compiled
+oscillator solver (``fluctara-rs/crates/fluctara-physics/src/compiled_kuramoto.rs``,
+``src/fluctara/scpn/kuramoto_compiler.py``) exposed via account-isolated
+``POST /api/v1/scpn/compile``, ``/ws/scpn`` (``"action": "compile"``), PyO3
+``RustCompiledKuramoto``, and WebAssembly ``WasmCompiledKuramoto``:
+
+.. math::
+
+   \mathrm{d}\theta_i = \Biggl[\omega_i
+     + \sum_{e \in \mathcal{E}_i} K_e \sin\bigl(\theta_{j(e)}(t - \tau_e) - \theta_i(t) - \alpha_e^0\bigr)
+     + \sum_{m=1}^{M} 2\,u_m(t)\,g_{im}\,\mathcal{Z}_i(\theta_i)\,\cos\bigl(\psi_m(t) - \phi_{im}\bigr)
+     + \sum_{k=1}^{K_{\text{obs}}} H_{ik}\,q_k(t)\,\sin\bigl(\hat{\theta}_k(t) + \omega_k \hat{\tau}_{\text{lat},k} - \theta_i(t)\bigr)\Biggr]\mathrm{d}t
+     + \sigma_i\,\mathrm{d}W_i
+
+- **Winfree infinitesimal PRCs:** Supports monophasic Type-I SNIC sensitivity
+  :math:`\mathcal{Z}_{\text{I}}(\theta_i) = 1 - \cos\theta_i \ge 0` (Ermentrout,
+  *Neural Comput.* 8:979–1001, 1996) and biphasic Type-II resonator sensitivity
+  :math:`\mathcal{Z}_{\text{II}}(\theta_i) = -\sin\theta_i \in [-1, 1]`
+  (Hansel, Mato & Meunier, *Neural Comput.* 7:307–337, 1995).
+- **Circular delay ring & linear interpolation bound:** Fractional-step delays
+  linearly interpolate adjacent unit-circle :math:`(\sin\theta_j, \cos\theta_j)`
+  samples without per-edge ``hypot`` renormalisation, introducing a bounded chord
+  shrinkage of at most :math:`1 - \cos(\omega_j \Delta t / 2)` (about ``0.79 %``
+  at ``40 Hz`` and :math:`\Delta t = 1\text{ ms}`).
+- **Calibration honesty:** Typed request numbers act strictly as user-entered
+  anchors (``calibrated: false``); ``calibrated: true`` requires a server-owned
+  ``CalibrationPassport`` (``passport_sha256``) carrying both ``measured_eeg``
+  IAF and ``measured_hrv_sweep`` breathing resonance record identifiers.
+
 Source Files
 ------------
 
@@ -317,6 +349,14 @@ Source Files
      - Location
    * - UPDE integrator
      - ``fluctara-rs/crates/fluctara-physics/src/upde.rs``
+   * - Compiled Kuramoto-PRC
+     - ``fluctara-rs/crates/fluctara-physics/src/compiled_kuramoto.rs``
+   * - Kuramoto protocol compiler
+     - ``src/fluctara/scpn/kuramoto_compiler.py``
+   * - Kuramoto reference solver
+     - ``src/fluctara/scpn/kuramoto_reference.py``
+   * - Connectome structural prior
+     - ``src/fluctara/scpn/data/neuro_autonomic_connectome_prior_v1.json``
    * - Layer parameters
      - ``src/fluctara/scpn/parameters.py``
    * - Coupling matrix

@@ -2071,6 +2071,13 @@
       ]
     },
     {
+      "method": "WS",
+      "path": "/ws/devices",
+      "sources": [
+        "src/lib/sensor-bus.ts"
+      ]
+    },
+    {
       "method": "ANY",
       "path": "/ws/ssgf{}",
       "sources": [

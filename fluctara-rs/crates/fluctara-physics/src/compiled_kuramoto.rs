@@ -19,7 +19,10 @@
 //! - **Conduction-delay history ring:** Each node stores a bounded circular history of
 //!   past $(\sin\theta_j, \cos\theta_j)$ samples, so delayed coupling reads
 //!   $\theta_j(t - \tau_{ij})$ without assuming node $j$ oscillates at its uncoupled
-//!   natural rate $\omega_j$.
+//!   natural rate $\omega_j$. Fractional-step delays linearly interpolate adjacent
+//!   $(\sin\theta_j, \cos\theta_j)$ samples without per-edge `hypot` renormalisation,
+//!   introducing a bounded chord shrinkage of at most $1 - \cos(\omega_j \Delta t / 2)$
+//!   (about $0.79\,\%$ at $40\,\text{Hz}$ and $\Delta t = 1\,\text{ms}$).
 //! - **Compressed-sparse-row (CSR) edge sweep:** Directed edges $e = (j \to i)$ are
 //!   grouped by target row $i$ with precomputed $(A_e, B_e) = K_e(\cos\alpha_e^0, \sin\alpha_e^0)$.
 //!   One stochastic Heun step evaluates drift twice (predictor and corrector), requiring
@@ -101,23 +104,26 @@ fn wrap_tau(angle: f64) -> f64 {
     }
 }
 
-/// Phase Response Curve (PRC) family governing oscillator sensitivity $\mathcal{Z}_i(\theta_i)$.
+/// Infinitesimal Phase Response Curve (iPRC) family governing oscillator sensitivity $\mathcal{Z}_i(\theta_i)$.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PrcKind {
-    /// Non-negative Type-I excitability $\mathcal{Z}(\theta) = \frac{1}{2}(1 - \cos\theta)$,
-    /// vanishing at $\theta = 0$ and peaking at $\theta = \pi$.
+    /// Non-negative monophasic Type-I SNIC excitability $\mathcal{Z}_{\text{I}}(\theta) = 1 - \cos\theta \ge 0$,
+    /// vanishing at $\theta = 0$ and peaking at $\theta = \pi$
+    /// (Ermentrout, *Neural Comput.* 8(5):979–1001, 1996).
     TypeI,
-    /// Biphasic Type-II canonical sensitivity $\mathcal{Z}(\theta) = 1$.
+    /// Biphasic Type-II resonator sensitivity $\mathcal{Z}_{\text{II}}(\theta) = -\sin\theta \in [-1, 1]$,
+    /// delaying phase on $\theta \in (0, \pi)$ and advancing phase on $\theta \in (\pi, 2\pi)$
+    /// (Hansel, Mato & Meunier, *Neural Comput.* 7(2):307–337, 1995).
     TypeIi,
 }
 
 impl PrcKind {
     #[inline]
-    fn evaluate(self, cos_theta: f64) -> f64 {
+    fn evaluate(self, sin_theta: f64, cos_theta: f64) -> f64 {
         match self {
-            Self::TypeI => 0.5 * (1.0 - cos_theta),
-            Self::TypeIi => 1.0,
+            Self::TypeI => 1.0 - cos_theta,
+            Self::TypeIi => -sin_theta,
         }
     }
 }
@@ -215,8 +221,17 @@ pub struct CompiledKuramotoProgramV1 {
     pub model_version: String,
     /// Hexadecimal SHA-256 digest of the canonicalised program specification (64 lowercase hex chars).
     pub program_sha256: String,
-    /// Whether personal physiological calibration measurements anchored this program (`false` on defaults).
+    /// Whether server-verified personal calibration records anchored this program (`false` on defaults or typed values).
     pub calibrated: bool,
+    /// Canonical 64-char SHA-256 digest of the server-owned `CalibrationPassport` when `calibrated` is `true`.
+    #[serde(default)]
+    pub passport_sha256: Option<String>,
+    /// Server-owned EEG IAF measurement record identifier when `calibrated` is `true`.
+    #[serde(default)]
+    pub iaf_source_record_id: Option<String>,
+    /// Server-owned HRV resonance sweep record identifier when `calibrated` is `true`.
+    #[serde(default)]
+    pub breath_resonance_source_record_id: Option<String>,
     /// Whether underlying structural prior weights/lengths are illustrative rather than individual tractography.
     pub illustrative: bool,
     /// Identifier of the frequency-anchor recipe that produced `omega_rad_s`.
@@ -673,6 +688,33 @@ impl CompiledKuramotoV1 {
         {
             return Err("program_sha256 must be a 64-character lowercase hexadecimal digest");
         }
+        if let Some(ref passport_digest) = p.passport_sha256
+            && (passport_digest.len() != 64
+                || !passport_digest
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+        {
+            return Err("passport_sha256 must be a 64-character lowercase hexadecimal digest");
+        }
+        if let Some(ref rec_id) = p.iaf_source_record_id
+            && (rec_id.trim().is_empty() || rec_id.len() > 128)
+        {
+            return Err("iaf_source_record_id must be a non-empty identifier");
+        }
+        if let Some(ref rec_id) = p.breath_resonance_source_record_id
+            && (rec_id.trim().is_empty() || rec_id.len() > 128)
+        {
+            return Err("breath_resonance_source_record_id must be a non-empty identifier");
+        }
+        if p.calibrated
+            && (p.passport_sha256.is_none()
+                || p.iaf_source_record_id.is_none()
+                || p.breath_resonance_source_record_id.is_none())
+        {
+            return Err(
+                "calibrated programs require passport_sha256 and measurement source record identifiers",
+            );
+        }
         if p.frequency_recipe.trim().is_empty() {
             return Err("frequency_recipe must be non-empty");
         }
@@ -1048,22 +1090,21 @@ impl CompiledKuramotoV1 {
                 acc += edge.a_weight * sin_diff - edge.b_weight * cos_diff;
             }
 
-            // 2. Phase Response Curve (PRC) actuation links.
+            // 2. Winfree infinitesimal Phase Response Curve (iPRC) actuation links:
+            //    2 * u_m * g_im * Z_i(theta_i) * cos(psi_m - phi_im).
             let s_start = self.stim_row_ptr[i];
             let s_end = self.stim_row_ptr[i + 1];
             if s_start < s_end {
-                let prc = self.prc_kinds[i].evaluate(ci);
+                let prc = self.prc_kinds[i].evaluate(si, ci);
                 for s_idx in s_start..s_end {
                     let link = &self.stim_links[s_idx];
                     let drive = self.stim_drives[link.stim_idx];
                     if drive > 0.0 {
                         let s_psi = self.stim_sin[link.stim_idx];
                         let c_psi = self.stim_cos[link.stim_idx];
-                        // sin((psi - theta_i) - offset) = cos(offset)*sin(psi - theta_i) - sin(offset)*cos(psi - theta_i)
-                        let sin_d = s_psi * ci - c_psi * si;
-                        let cos_d = c_psi * ci + s_psi * si;
-                        let shifted_sin = link.cos_offset * sin_d - link.sin_offset * cos_d;
-                        acc += drive * link.gain * prc * shifted_sin;
+                        // cos(psi_m - offset) = cos(psi_m)*cos(offset) + sin(psi_m)*sin(offset)
+                        let cos_stim = c_psi * link.cos_offset + s_psi * link.sin_offset;
+                        acc += 2.0 * drive * link.gain * prc * cos_stim;
                     }
                 }
             }
@@ -1368,6 +1409,9 @@ mod tests {
             model_version: COMPILED_KURAMOTO_MODEL_VERSION.to_string(),
             program_sha256: "a".repeat(64),
             calibrated: false,
+            passport_sha256: None,
+            iaf_source_record_id: None,
+            breath_resonance_source_record_id: None,
             illustrative: true,
             frequency_recipe: "klimesch-1999-genus-smr-hrv.v1".to_string(),
             seed: 20261119,
@@ -1456,16 +1500,17 @@ mod tests {
                 scale += edge.coupling_rad_s.abs();
             }
             let prc = match prog.prc_kinds[i] {
-                PrcKind::TypeI => 0.5 * (1.0 - libm::cos(theta[i])),
-                PrcKind::TypeIi => 1.0,
+                PrcKind::TypeI => 1.0 - libm::cos(theta[i]),
+                PrcKind::TypeIi => -libm::sin(theta[i]),
             };
             for link in prog.stimulus_links.iter().filter(|l| l.osc_idx == i) {
                 let ch = &prog.stimulus_channels[link.stim_idx];
-                naive += ch.drive
+                naive += 2.0
+                    * ch.drive
                     * link.gain_rad_s
                     * prc
-                    * libm::sin(ch.initial_phase_rad - theta[i] - link.phase_offset_rad);
-                scale += link.gain_rad_s.abs();
+                    * libm::cos(ch.initial_phase_rad - link.phase_offset_rad);
+                scale += 2.0 * link.gain_rad_s.abs();
             }
             for link in prog.observation_links.iter().filter(|l| l.osc_idx == i) {
                 if link.obs_idx == 0 {
@@ -1501,6 +1546,9 @@ mod tests {
             model_version: COMPILED_KURAMOTO_MODEL_VERSION.to_string(),
             program_sha256: "b".repeat(64),
             calibrated: true,
+            passport_sha256: Some("e".repeat(64)),
+            iaf_source_record_id: Some("iaf-eeg-rec-1".to_string()),
+            breath_resonance_source_record_id: Some("hrv-sweep-rec-1".to_string()),
             illustrative: true,
             frequency_recipe: "klimesch-1999-genus-smr-hrv.v1".to_string(),
             seed: 7,
@@ -1590,6 +1638,9 @@ mod tests {
                     model_version: COMPILED_KURAMOTO_MODEL_VERSION.to_string(),
                     program_sha256: "c".repeat(64),
                     calibrated: false,
+                    passport_sha256: None,
+                    iaf_source_record_id: None,
+                    breath_resonance_source_record_id: None,
                     illustrative: true,
                     frequency_recipe: "zero-drift-wiener-check.v1".to_string(),
                     seed: 10_000 + (trial as u64),
@@ -1672,6 +1723,9 @@ mod tests {
             model_version: COMPILED_KURAMOTO_MODEL_VERSION.to_string(),
             program_sha256: "d".repeat(64),
             calibrated: false,
+            passport_sha256: None,
+            iaf_source_record_id: None,
+            breath_resonance_source_record_id: None,
             illustrative: true,
             frequency_recipe: "cluster-desync-test.v1".to_string(),
             seed: 99,
@@ -1797,6 +1851,84 @@ mod tests {
             }])
             .err(),
             Some("observation obs_idx exceeds declared observation_channel_count")
+        );
+    }
+
+    #[test]
+    fn type_i_monophasic_and_type_ii_biphasic_prc_and_passport_refusals() {
+        // Verify Ermentrout (1996) monophasic Type-I Z_I(theta) = 1 - cos(theta) >= 0
+        // and Hansel, Mato & Meunier (1995) biphasic Type-II Z_II(theta) = -sin(theta).
+        let mut prog = sample_program(2, 0.0, 0.0);
+        prog.edges.clear();
+        prog.observation_links.clear();
+        prog.omega_rad_s = vec![0.0, 0.0];
+        prog.prc_kinds = vec![PrcKind::TypeI, PrcKind::TypeIi];
+        prog.stimulus_channels = vec![StimulusChannelSpec {
+            channel_id: "unit_pulse".to_string(),
+            initial_phase_rad: 0.0, // cos(0) = +1.0 peak excitatory perturbation
+            omega_rad_s: 0.0,
+            drive: 1.0,
+        }];
+        prog.stimulus_links = vec![
+            StimulusCouplingLink {
+                osc_idx: 0,
+                stim_idx: 0,
+                gain_rad_s: 1.0,
+                phase_offset_rad: 0.0,
+            },
+            StimulusCouplingLink {
+                osc_idx: 1,
+                stim_idx: 0,
+                gain_rad_s: 1.0,
+                phase_offset_rad: 0.0,
+            },
+        ];
+
+        let mut eng = CompiledKuramotoV1::from_program(prog.clone()).unwrap();
+        // At theta = 0: both Type-I (1 - cos 0 = 0) and Type-II (-sin 0 = 0) vanish.
+        let d0 = eng.zero_delay_drift_at(&[0.0, 0.0]).unwrap();
+        assert!(d0[0].abs() < 1.0e-15 && d0[1].abs() < 1.0e-15);
+
+        // At theta = pi/2: Type-I advances (+2.0), Type-II delays (-2.0).
+        let d_half_pi = eng.zero_delay_drift_at(&[FRAC_PI_2, FRAC_PI_2]).unwrap();
+        assert!((d_half_pi[0] - 2.0).abs() < 1.0e-14);
+        assert!((d_half_pi[1] + 2.0).abs() < 1.0e-14);
+
+        // At theta = pi: Type-I peaks (+4.0), Type-II crosses zero (0.0).
+        let d_pi = eng.zero_delay_drift_at(&[PI, PI]).unwrap();
+        assert!((d_pi[0] - 4.0).abs() < 1.0e-14);
+        assert!(d_pi[1].abs() < 1.0e-14);
+
+        // At theta = 3*pi/2: Type-I stays non-negative (+2.0), Type-II advances (+2.0).
+        let d_three_half_pi = eng
+            .zero_delay_drift_at(&[3.0 * FRAC_PI_2, 3.0 * FRAC_PI_2])
+            .unwrap();
+        assert!((d_three_half_pi[0] - 2.0).abs() < 1.0e-14);
+        assert!((d_three_half_pi[1] - 2.0).abs() < 1.0e-14);
+
+        // Calibrated=true without passport attestation is refused at the kernel boundary.
+        let mut unverified_cal = prog.clone();
+        unverified_cal.calibrated = true;
+        assert_eq!(
+            CompiledKuramotoV1::from_program(unverified_cal).err(),
+            Some(
+                "calibrated programs require passport_sha256 and measurement source record identifiers"
+            )
+        );
+
+        let mut bad_passport = prog.clone();
+        bad_passport.passport_sha256 = Some("NOT_HEX".to_string());
+        assert_eq!(
+            CompiledKuramotoV1::from_program(bad_passport).err(),
+            Some("passport_sha256 must be a 64-character lowercase hexadecimal digest")
+        );
+
+        let mut empty_iaf_rec = prog;
+        empty_iaf_rec.passport_sha256 = Some("a".repeat(64));
+        empty_iaf_rec.iaf_source_record_id = Some("   ".to_string());
+        assert_eq!(
+            CompiledKuramotoV1::from_program(empty_iaf_rec).err(),
+            Some("iaf_source_record_id must be a non-empty identifier")
         );
     }
 }
