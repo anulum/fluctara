@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — The stochastic SCPN sums every neighbour's coupling with equal weight)
+
+- `StochasticSCPN::step` (`fluctara-sc`) summed the coupling products with a chain of two-input MUXes,
+  `sum = MUX(sum, x_j)`, which weights the first neighbour 2⁻¹⁵ and the last ½ in a 16-oscillator population; the
+  decoded "sum" followed whichever oscillators came last (seven neighbours pulling with sin 0.9 read 0.12 instead of
+  3.15 when they came first). The products now go through a balanced MUX tree padded with zero streams to a power of
+  two `P`, so each carries weight `1/P`, and the decoded mean times `P` estimates the sum in any order. A lone
+  oscillator gets no coupling term.
+
 ### Fixed (2026-11-19 — Phase derivatives take the short way round the 0/2π wrap)
 
 - `SECFunctional::frequency_penalty` differentiated wrapped phases directly, so a layer stepping from just below 2π to

@@ -59,47 +59,47 @@ impl StochasticSCPN {
         }
     }
 
-    /// Performs one integration step using Stochastic Computing logic
+    /// Perform one explicit Euler step with the coupling sum computed in stochastic logic.
+    ///
+    /// Each coupling product `K_ij · sin(θ_j − θ_i)` is an XNOR of two bipolar
+    /// streams. The products are summed by a balanced tree of two-input MUXes,
+    /// padded with zero streams to a power of two `P`, so every product carries
+    /// the same weight `1/P` and the decoded value times `P` estimates the sum.
+    /// (A chain of MUXes, which this replaced, weights the first product
+    /// `2^-(N-1)` and the last `1/2`, so the coupling followed whichever
+    /// oscillators came last.) The phase then advances by `dt·(ω_i + Σ/N)`.
     #[allow(clippy::needless_range_loop)]
     pub fn step(&mut self) {
         let mut new_phases = self.phases.clone();
 
         for i in 0..self.num_oscillators {
-            // We encode the coupling sums. In SC, it's highly efficient to do this
-            // via probability, but for demonstration of the bridge, we map the continuous
-            // sin(j - i) into a bitstream, multiply it by the weight bitstream (XNOR),
-            // and accumulate.
+            // 1–2. Encode each coupling product as a bipolar stream (XNOR multiply).
+            let mut layer: Vec<Bitstream> = (0..self.num_oscillators)
+                .filter(|&j| j != i)
+                .map(|j| {
+                    let sin_diff = (self.phases[j] - self.phases[i]).sin();
+                    let sin_stream = Bitstream::from_f64(sin_diff, self.bit_len);
+                    let weight_stream =
+                        Bitstream::from_f64(self.coupling_matrix[i][j], self.bit_len);
+                    weight_stream.mul(&sin_stream)
+                })
+                .collect();
 
-            let mut sum_stream = Bitstream::from_f64(0.0, self.bit_len);
-
-            for j in 0..self.num_oscillators {
-                if i == j {
-                    continue;
+            // 3. Balanced MUX tree: pad to a power of two, then halve pairwise. A lone
+            //    oscillator has no neighbours and no coupling (no zero stream's noise).
+            let decoded_sum = if layer.is_empty() {
+                0.0
+            } else {
+                let leaves = layer.len().next_power_of_two();
+                layer.resize_with(leaves, || Bitstream::from_f64(0.0, self.bit_len));
+                while layer.len() > 1 {
+                    layer = layer
+                        .chunks(2)
+                        .map(|pair| pair[0].add_scaled(&pair[1]))
+                        .collect();
                 }
-
-                // Continuous phase difference mapped to [-1, 1] for bipolar SC
-                let phase_diff = self.phases[j] - self.phases[i];
-                let sin_diff = phase_diff.sin();
-
-                // 1. Encode signals
-                let sin_stream = Bitstream::from_f64(sin_diff, self.bit_len);
-                let weight_stream = Bitstream::from_f64(self.coupling_matrix[i][j], self.bit_len);
-
-                // 2. SC Multiplication (1 cycle per 64-bits via XNOR)
-                let interaction = weight_stream.mul(&sin_stream);
-
-                // 3. SC Addition (MUX)
-                // Note: True SC addition scales down by 2, so we account for that in the decode step
-                sum_stream = sum_stream.add_scaled(&interaction);
-            }
-
-            // Decode the stochastic stream back to continuous for integration
-            // Since add_scaled divides by 2 on each iteration, we scale back up.
-            let mut decoded_sum = sum_stream.to_f64();
-            let n = (self.num_oscillators - 1) as f64;
-            // Reverse the MUX scaling: if we added N items, the value is roughly sum / (N)
-            // (Assuming a balanced tree MUX, but simple linear accumulation divides by N here)
-            decoded_sum *= n;
+                layer[0].to_f64() * leaves as f64
+            };
 
             new_phases[i] = self.phases[i]
                 + self.dt * (self.omegas[i] + decoded_sum / self.num_oscillators as f64);
@@ -107,5 +107,50 @@ impl StochasticSCPN {
         }
 
         self.phases = new_phases;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Oscillator 0's phase change over one step with ω = 0, dt = 1: Σ/N.
+    fn coupling_step(phases: &[f64]) -> f64 {
+        let mut scpn = StochasticSCPN::new(phases.len(), 1 << 16, 1.0);
+        scpn.omegas = vec![0.0; phases.len()];
+        scpn.phases = phases.to_vec();
+        scpn.step();
+        scpn.phases[0] - phases[0]
+    }
+
+    #[test]
+    fn every_neighbour_counts_equally_in_the_coupling_sum() {
+        // Neighbours 1–7 pull with sin = 0.9, neighbours 8–15 not at all:
+        // Σ K·sin = 0.5·0.9·7 = 3.15. The MUX chain weighted neighbour 1 by 2^-15
+        // and 15 by 1/2, so it read the zeros at the end and left about 0.
+        let mut phases = vec![0.0; 16];
+        for phase in &mut phases[1..8] {
+            *phase = 0.9f64.asin();
+        }
+        let estimate = coupling_step(&phases) * 16.0;
+        assert!((estimate - 3.15).abs() < 0.35, "estimate {estimate}");
+
+        // The same pulls placed last give the same sum (order independence).
+        let mut reversed = vec![0.0; 16];
+        for phase in &mut reversed[9..16] {
+            *phase = 0.9f64.asin();
+        }
+        let reversed_estimate = coupling_step(&reversed) * 16.0;
+        assert!(
+            (reversed_estimate - estimate).abs() < 0.5,
+            "{reversed_estimate} vs {estimate}"
+        );
+    }
+
+    #[test]
+    fn a_single_oscillator_has_no_coupling() {
+        let mut scpn = StochasticSCPN::new(1, 1 << 10, 0.1);
+        scpn.step();
+        assert!((scpn.phases[0] - 1.0).abs() < 1e-12);
     }
 }
