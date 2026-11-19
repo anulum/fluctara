@@ -47,6 +47,12 @@ CRUD endpoints for session records. Each session stores its protocol binding, du
 
 The orchestrator is a state machine for one entrainment session: `idle` → `baseline` → `adapting` → `entraining` → `cooldown` → `complete`, advanced by data ticks. **Each account has its own orchestrator** (`fluctara.sessions.registry`), created on first use and bounded like the other live signal state; the REST router and the WebSocket resolve the same instance for one account, so a session started on either surface is the session the other describes, and no account can see or abort another's. Both surfaces accept ticks.
 
+Without a requested `protocol_id`, the protocol comes from the account's digital twin, then the recommender, then the
+goal: `relax` and `custom` → `instant_calm`, `focus` → `deep_focus`, `sleep` → `deep_sleep`, `meditate` →
+`zen_meditation`. The session starts at the protocol's first-phase frequency; the EVS scorer is pointed at the
+frequency being played and follows each closed-loop adjustment, so the session leaves `adapting` once a full EVS
+window is scored. Each sample is counted once.
+
 Every session names where its signal comes from in `signal_source`, and it is always `client_supplied`: each sample the orchestrator scores arrives in a tick from the caller. Connecting a device registers it and refuses one this server cannot reach, but nothing here reads samples from it; the catalogue integration status of the connected device is reported separately as `device_integration` (`simulated_unqualified` for `synthetic_eeg`, `adapter_implemented_unqualified` for a device with an unqualified local adapter, `null` when no device manager is configured). No device type falls back to a synthetic signal.
 
 ### REST Endpoints

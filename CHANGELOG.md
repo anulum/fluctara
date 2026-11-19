@@ -26,6 +26,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   LRU eviction, eliminating redundant multi-file hashing and subprocess spawns across `/capabilities` and export workers
   while invalidating immediately whenever an artefact or its inode metadata changes on disk.
 
+### Fixed (2026-11-18 — Closed-loop sessions score entrainment and leave the adapting state)
+
+- The EVS scorer returns no score until it has a target frequency, and the session orchestrator never gave it one,
+  so every closed-loop session with the compiled scorer stayed in `adapting`. The coordinator now points the scorer
+  at the frequency being played when the session starts and after every closed-loop adjustment, starting from the
+  selected protocol's first-phase frequency. During entrainment each sample reached the scorer and the RR-interval
+  buffer twice (once from the orchestrator, once from the coordinator); it is now counted once. The `sleep` and
+  `meditate` goals named protocols that do not exist (`gentle_relax`, `hrv_coherence`) and now use `deep_sleep` and
+  `zen_meditation`.
+
 ### Fixed (2026-11-18 — Recorded clinical outcomes survive a restart)
 
 - `/api/v1/clinical/*` kept outcomes in a process-local in-memory database, so every restart lost them and the

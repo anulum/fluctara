@@ -97,6 +97,7 @@ class ClosedLoopCoordinator:
             self._start_time = time.monotonic()
             # Each session adapts outward from the configured base frequency.
             self._frequency_controller.reset()
+            self._sync_evs_target()
             # A new session re-establishes trust; a latched refusal must not
             # survive into a session the operator has deliberately started.
             self._trust.reset()
@@ -134,20 +135,52 @@ class ClosedLoopCoordinator:
                 return None
             evs = self._evs
             bio = self._bio
-            loop = self._loop
-            elapsed = time.monotonic() - self._start_time if self._start_time else 0.0
 
-        evs_score = None
         snapshot = None
         eeg = device_data.get("eeg_channels")
-
         if eeg and evs is not None:
             for voltage in eeg[0]:
                 result = evs.add_sample(voltage)
                 if result is not None:
                     snapshot = result
-            if snapshot is not None:
-                evs_score = snapshot.get("evs_score", snapshot.get("score"))
+        hr_rr = device_data.get("hr_rr_ms")
+        if hr_rr is not None and bio is not None:
+            bio.add_rr_interval(hr_rr)
+        return self.evaluate_ingested(device_data, snapshot)
+
+    def evaluate_ingested(
+        self, device_data: dict[str, Any], snapshot: dict[str, Any] | None
+    ) -> dict[str, Any] | None:
+        """Evaluate the adaptation rules for a packet already fed to the attached engines.
+
+        A caller that feeds the same EVS scorer and biometrics analyzer itself (the session
+        orchestrator does, because it needs the EVS snapshot to drive its own state) must
+        not hand the packet to :meth:`on_data` as well: every sample would be counted twice,
+        which corrupts the EVS windows and the RR-interval statistics.
+
+        Parameters
+        ----------
+        device_data:
+            The packet the caller already fed; read here for EEG band powers only.
+        snapshot:
+            The EVS snapshot that feeding produced, or ``None`` when no window completed.
+
+        Returns
+        -------
+        dict or None
+            The adaptation event when a rule fired, otherwise ``None``.
+        """
+        with self._lock:
+            if not self._running:
+                return None
+            bio = self._bio
+            loop = self._loop
+            elapsed = time.monotonic() - self._start_time if self._start_time else 0.0
+
+        evs_score = None
+        if snapshot is not None:
+            evs_score = snapshot.get("evs_score", snapshot.get("score"))
+        eeg = device_data.get("eeg_channels")
 
         bands = {}
         hrv = None
@@ -157,9 +190,6 @@ class ClosedLoopCoordinator:
                     if len(ch_data) >= 256:
                         bands = bio.eeg_band_powers(ch_data[:256])
                         break
-            hr_rr = device_data.get("hr_rr_ms")
-            if hr_rr is not None:
-                bio.add_rr_interval(hr_rr)
             hrv = bio.analyze_hrv()
 
         metrics = self._build_metrics(evs_score, bands, hrv)
@@ -271,10 +301,27 @@ class ClosedLoopCoordinator:
         return m
 
     def _apply_frequency_delta(self, delta: float) -> float:
-        """Apply an adjustment delta to the running target, clamped to the band."""
+        """Apply an adjustment delta to the running target, clamped to the band.
+
+        The EVS scorer follows the new target, so entrainment is scored against the
+        frequency the listener now hears.
+        """
         with self._lock:
+            previous = self._frequency_controller.current_beat_hz
             adjustment = self._frequency_controller.apply_delta(delta)
+            if adjustment.new_beat_hz != previous:
+                self._sync_evs_target()
             return round(adjustment.new_beat_hz, 3)
+
+    def _sync_evs_target(self) -> None:
+        """Point the attached EVS scorer at the frequency currently played.
+
+        The scorer returns no snapshot until it has a target, so without this a session
+        never scores entrainment. Changing the target clears its windows but keeps the
+        baseline. Callers hold ``self._lock``.
+        """
+        if self._evs is not None:
+            self._evs.set_target(self._frequency_controller.current_beat_hz)
 
     def _interpret_outcomes(self, outcomes: list[dict[str, Any]]) -> str:
         # Explicit outcome schema (e.g. orchestration rules that name an action).

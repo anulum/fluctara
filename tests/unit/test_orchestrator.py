@@ -67,6 +67,7 @@ def _mock_coordinator() -> Any:
     coord.start = MagicMock()
     coord.stop = MagicMock()
     coord.on_data = MagicMock(return_value=None)
+    coord.evaluate_ingested = MagicMock(return_value=None)
     return coord
 
 
@@ -238,10 +239,14 @@ def test_entraining_records_evs_scores() -> None:
 
 
 def test_entraining_counts_adaptations() -> None:
-    """Coordinator frequency adjustments are counted."""
+    """Coordinator frequency adjustments are counted; the packet is fed once.
+
+    The orchestrator feeds the shared engines itself and hands the coordinator the packet
+    and its snapshot for rule evaluation only; ``on_data`` would feed it again.
+    """
     orch = SessionOrchestrator()
     coord = _mock_coordinator()
-    coord.on_data = MagicMock(return_value={"action": "adjust_frequency:12"})
+    coord.evaluate_ingested = MagicMock(return_value={"action": "adjust_frequency:12"})
     evs = _mock_evs()
     evs.add_sample = MagicMock(return_value={"evs_score": 50.0})
     orch.configure(evs=evs, coordinator=coord)
@@ -249,8 +254,11 @@ def test_entraining_counts_adaptations() -> None:
     time.sleep(0.02)
     orch.tick(_eeg_data())  # baseline -> adapting
     orch.tick(_eeg_data())  # adapting -> entraining
-    orch.tick(_eeg_data())  # entraining + adaptation
-    assert orch._adaptation_count >= 1
+    packet = _eeg_data()
+    orch.tick(packet)  # entraining + adaptation
+    assert orch._adaptation_count == 1
+    coord.evaluate_ingested.assert_called_once_with(packet, {"evs_score": 50.0})
+    coord.on_data.assert_not_called()
 
 
 def test_entraining_to_cooldown_after_duration() -> None:
@@ -991,7 +999,7 @@ def test_protocol_recommender_empty_falls_back_to_goal() -> None:
     orch.start(_default_config(goal=SessionGoal.SLEEP, baseline_duration_s=0.01))
     time.sleep(0.02)
     orch.tick(_eeg_data())
-    assert orch._protocol_id == "gentle_relax"
+    assert orch._protocol_id == "deep_sleep"
 
 
 # -- Entraining: branches without coordinator / score / via exceptions --

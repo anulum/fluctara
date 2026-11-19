@@ -33,10 +33,14 @@ CLIENT_SUPPLIED = "client_supplied"
 GOAL_PROTOCOL_MAP = {
     SessionGoal.FOCUS: "deep_focus",
     SessionGoal.RELAX: "instant_calm",
-    SessionGoal.SLEEP: "gentle_relax",
-    SessionGoal.MEDITATE: "hrv_coherence",
+    SessionGoal.SLEEP: "deep_sleep",
+    SessionGoal.MEDITATE: "zen_meditation",
     SessionGoal.CUSTOM: "instant_calm",
 }
+
+#: Beat frequency a session starts from when its protocol names none (the closed-loop
+#: coordinator's own default base frequency).
+DEFAULT_START_HZ = 10.0
 
 
 SESSION_START_UNAVAILABLE = "The session could not start right now. Please try again later."
@@ -261,23 +265,27 @@ class SessionOrchestrator:
         if self._config and elapsed >= self._config.baseline_duration_s:
             if self._evs is not None:
                 self._baseline_powers = self._evs.finalize_baseline()
-            self._select_protocol()
-            self._begin_adapting()
+            self._begin_adapting(self._select_protocol())
             return self._make_telemetry(SessionState.ADAPTING)
         return self._make_telemetry(SessionState.BASELINE)
 
-    def _select_protocol(self) -> None:
+    def _select_protocol(self) -> str:
+        """Choose the session's protocol, record it, and return its id.
+
+        Order: the requested protocol, this account's digital twin, the recommender, then
+        the goal map.
+        """
         if self._config and self._config.protocol_id:
             self._protocol_id = self._config.protocol_id
-            return
+            return self._protocol_id
 
         # VoiceAI: this account's own digital twin may name a protocol it recorded for them.
         if self._voiceai is not None and self._account_id is not None:
             try:
                 twin = self._voiceai.get_twin(self._account_id)
                 if twin and twin.get("recommended_protocol"):
-                    self._protocol_id = twin["recommended_protocol"]
-                    return
+                    self._protocol_id = str(twin["recommended_protocol"])
+                    return self._protocol_id
             except Exception:
                 pass
 
@@ -285,15 +293,48 @@ class SessionOrchestrator:
             outcomes = self._outcome_tracker.list_recent(5)
             recs = self._recommender.recommend(outcomes)
             if recs:
-                self._protocol_id = recs[0]["protocol_id"]
-                return
+                self._protocol_id = str(recs[0]["protocol_id"])
+                return self._protocol_id
         goal = self._config.goal if self._config else SessionGoal.RELAX
         self._protocol_id = GOAL_PROTOCOL_MAP.get(goal, "instant_calm")
+        return self._protocol_id
 
-    def _begin_adapting(self) -> None:
+    @staticmethod
+    def _protocol_start_hz(protocol_id: str) -> float | None:
+        """Return the beat frequency of a protocol's first phase.
+
+        Parameters
+        ----------
+        protocol_id : str
+            The selected protocol.
+
+        Returns
+        -------
+        float or None
+            The first phase's exact frequency, or ``None`` when the protocol is unknown (a
+            recommender or digital twin may name one that no longer exists) or names no
+            target.
+        """
+        from fluctara.entrainment.runner import ProtocolRunner, UnknownProtocolError
+
+        try:
+            runner = ProtocolRunner(protocol_id)
+        except UnknownProtocolError:
+            return None
+        runner.start()
+        target = runner.current_target()
+        return None if target is None else float(target["exact_hz"])
+
+    def _begin_adapting(self, protocol_id: str) -> None:
+        start_hz = self._protocol_start_hz(protocol_id)
         if self._coordinator is not None:
-            self._coordinator.configure(evs=self._evs, bio=self._bio)
+            # The coordinator owns the played frequency and keeps the EVS target on it.
+            self._coordinator.configure(evs=self._evs, bio=self._bio, base_frequency=start_hz)
             self._coordinator.start()
+        elif self._evs is not None:
+            # The scorer returns no snapshot without a target, so a session would never
+            # leave ADAPTING.
+            self._evs.set_target(DEFAULT_START_HZ if start_hz is None else start_hz)
         with self._lock:
             self._state = SessionState.ADAPTING
             self._entraining_start = time.monotonic()
@@ -311,7 +352,9 @@ class SessionOrchestrator:
         snap = self._feed_data(device_data)
         adaptation = None
         if self._coordinator is not None:
-            adaptation = self._coordinator.on_data(device_data)
+            # The packet is already in the shared EVS and biometrics engines; on_data
+            # would feed it a second time.
+            adaptation = self._coordinator.evaluate_ingested(device_data, snap)
             if adaptation is not None:
                 with self._lock:
                     self._adaptation_count += 1

@@ -395,3 +395,91 @@ def test_trust_receipts_are_capped_like_the_command_history() -> None:
 
     assert coordinator.status()["trust_receipt_count"] == ClosedLoopCoordinator.MAX_HISTORY
     assert len(coordinator.trust_receipts(n=over_cap)) == ClosedLoopCoordinator.MAX_HISTORY
+
+
+class _RecordingEvs:
+    """EVS stand-in that records targets and samples and never scores."""
+
+    def __init__(self) -> None:
+        self.targets: list[float] = []
+        self.samples: list[float] = []
+
+    def set_target(self, hz: float) -> None:
+        self.targets.append(hz)
+
+    def add_sample(self, voltage: float) -> None:
+        self.samples.append(voltage)
+
+
+class _RecordingBio:
+    """Biometrics stand-in that records RR intervals."""
+
+    def __init__(self) -> None:
+        self.rr: list[float] = []
+
+    def add_rr_interval(self, rr_ms: float) -> None:
+        self.rr.append(rr_ms)
+
+    def analyze_hrv(self) -> None:
+        return None
+
+    def eeg_band_powers(self, signal: list[float]) -> dict[str, float]:
+        return {}
+
+
+def test_start_points_the_scorer_at_the_base_frequency() -> None:
+    """The scorer scores nothing without a target, so start gives it the played frequency."""
+    coordinator = ClosedLoopCoordinator()
+    evs = _RecordingEvs()
+    coordinator.configure(evs=evs, base_frequency=6.0)
+    coordinator.start()
+    assert evs.targets == [6.0]
+
+
+def test_frequency_changes_move_the_scorer_target_only_when_the_beat_changes() -> None:
+    """Each applied change re-targets the scorer; a no-op or clamped change does not."""
+    coordinator = ClosedLoopCoordinator()
+    evs = _RecordingEvs()
+    coordinator.configure(evs=evs, base_frequency=10.0)
+    coordinator.start()
+    assert coordinator._apply_frequency_delta(1.5) == 11.5
+    assert coordinator._apply_frequency_delta(0.0) == 11.5
+    assert evs.targets == [10.0, 11.5]
+
+    top = ClosedLoopCoordinator()
+    top_evs = _RecordingEvs()
+    top.configure(evs=top_evs, base_frequency=ClosedLoopCoordinator.MAX_HZ)
+    top.start()
+    assert top._apply_frequency_delta(5.0) == ClosedLoopCoordinator.MAX_HZ
+    assert top_evs.targets == [ClosedLoopCoordinator.MAX_HZ]
+
+
+def test_evaluate_ingested_never_feeds_the_engines() -> None:
+    """A packet the caller already fed is evaluated, not fed a second time."""
+    coordinator = ClosedLoopCoordinator()
+    evs = _RecordingEvs()
+    bio = _RecordingBio()
+    coordinator.configure(evs=evs, bio=bio)
+    coordinator.start()
+    packet = {"eeg_channels": [[0.1] * 300], "hr_rr_ms": 800.0}
+    assert coordinator.evaluate_ingested(packet, {"evs_score": 50.0}) is None
+    assert evs.samples == []
+    assert bio.rr == []
+
+
+def test_on_data_feeds_each_sample_once() -> None:
+    """The ungated path feeds every EEG sample and the RR interval exactly once."""
+    coordinator = ClosedLoopCoordinator()
+    evs = _RecordingEvs()
+    bio = _RecordingBio()
+    coordinator.configure(evs=evs, bio=bio)
+    coordinator.start()
+    coordinator.on_data({"eeg_channels": [[0.1, 0.2]], "hr_rr_ms": 800.0})
+    assert evs.samples == [0.1, 0.2]
+    assert bio.rr == [800.0]
+
+
+def test_evaluate_ingested_is_inert_until_started() -> None:
+    """Before start (or after stop) nothing is evaluated."""
+    coordinator = ClosedLoopCoordinator()
+    assert coordinator.evaluate_ingested({"eeg_channels": [[0.1]]}, None) is None
