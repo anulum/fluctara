@@ -26,6 +26,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   LRU eviction, eliminating redundant multi-file hashing and subprocess spawns across `/capabilities` and export workers
   while invalidating immediately whenever an artefact or its inode metadata changes on disk.
 
+### Fixed (2026-11-18 — Recorded clinical outcomes survive a restart)
+
+- `/api/v1/clinical/*` kept outcomes in a process-local in-memory database, so every restart lost them and the
+  intelligence routes (which read `outcomes.db` beside the ORM database) never saw them. The clinical routes now use
+  that same durable store.
+
 ### Fixed (2026-11-18 — An unknown healing target is refused with the allowed values)
 
 - `POST /api/v1/lazarus/sessions/start` answered an unknown `target` with 500, and the healing WebSocket's `start`

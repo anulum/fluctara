@@ -36,9 +36,16 @@ _tracker: OutcomeTracker | None = None
 
 
 def _lazy_tracker() -> OutcomeTracker:
+    """Return the outcome store, kept beside the ORM database like the intelligence routes'.
+
+    It used to open a process-local in-memory database, so recorded outcomes vanished on
+    every restart and the intelligence routes, which read ``outcomes.db``, never saw them.
+    """
     global _tracker
     if _tracker is None:
-        _tracker = OutcomeTracker()
+        from fluctara.config import sibling_db_path
+
+        _tracker = OutcomeTracker(sibling_db_path("outcomes.db"))
     return _tracker
 
 

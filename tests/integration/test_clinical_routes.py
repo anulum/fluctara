@@ -8,6 +8,9 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.clinical as clinical_mod
@@ -78,3 +81,31 @@ def test_insights_not_found() -> None:
     client = _fresh_client()
     r = client.get("/api/v1/intelligence/insights/nonexistent")
     assert r.status_code == 404
+
+
+def test_recorded_outcomes_survive_a_restart_and_reach_intelligence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Outcomes live beside the ORM database: a restart keeps them, intelligence reads them."""
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
+    monkeypatch.setattr(clinical_mod, "_tracker", None)
+    monkeypatch.setattr(intelligence_mod, "_tracker", None)
+    client = TestClient(create_app())
+    client.headers["Authorization"] = f"Bearer {create_token('durable', _AUTH_SECRET)}"
+    recorded = client.post(
+        "/api/v1/clinical/record", json={"protocol_id": "alpha_relax", "duration_s": 600}
+    )
+    assert recorded.status_code == 200, recorded.text
+    session_id = recorded.json()["session_id"]
+
+    assert clinical_mod._tracker is not None
+    clinical_mod._tracker.close()
+    monkeypatch.setattr(clinical_mod, "_tracker", None)
+    listed = client.get("/api/v1/clinical/outcomes").json()["outcomes"]
+    assert [outcome["session_id"] for outcome in listed] == [session_id]
+
+    intelligence = intelligence_mod._lazy_tracker()
+    assert intelligence.get(session_id, user_id="durable") is not None
+    assert clinical_mod._tracker is not None
+    clinical_mod._tracker.close()
+    intelligence.close()
