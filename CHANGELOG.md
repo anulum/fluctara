@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Wearable readings need the biometric choice and leave with it)
+
+- `POST /api/v2/apple-watch/healthkit/push` and `/session/start` stored heart rates and RR intervals without checking
+  `PUR-BIOMETRIC`; they now answer 403 `privacy_choice_required` without the choice. A signed Terra webhook was kept
+  for every connection; it is now retained only when the owning account has made the biometric choice, and the
+  answer reports `retained`. A `deauth` or `access_revoked` event removed the Terra user but left its retained events
+  where no export or erasure could reach them; they now go with the user. Withdrawing `PUR-BIOMETRIC` drops the
+  account's pushed samples, watch sessions and retained Terra events (`RET-BIOMETRIC`); registered watches and
+  provider connections stay.
+
 ### Fixed (2026-11-19 — Continuous monitoring needs the biometric choice and leaves with it)
 
 - `POST /api/v2/monitor/session/start`, `/session/{id}/sample`, `/baseline` and `/baseline/calculate` stored heart

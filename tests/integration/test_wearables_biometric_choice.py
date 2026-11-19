@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Wearable readings need the biometric choice and leave with it
+"""Heart rates and RR intervals from a watch or a provider webhook are biometric.
+
+Pushing HealthKit samples and starting a watch session need ``PUR-BIOMETRIC``. A signed
+Terra webhook is retained only when the owning account has made that choice, and a deauth
+removes what was retained for the connection. Withdrawing the choice drops the account's
+pushed samples, watch sessions and retained Terra events; registered watches, provider
+connections and other accounts' readings stay.
+"""
+
+from __future__ import annotations
+
+import hmac
+import json
+from collections.abc import Iterator
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, cast
+
+import pytest
+from fastapi.testclient import TestClient
+
+from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
+from fluctara.devices import wearables_compat
+from fluctara.devices.wearables_compat import (
+    WearablesCompatibilityService,
+    forget_wearable_readings,
+)
+from fluctara.platform.auth import create_token
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.server import _AUTH_SECRET, create_app
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+
+_WATCH = "/api/v2/apple-watch"
+_WEBHOOK = "/api/v2/terra/webhook"
+_SECRET = "terra-biometric-test-secret"
+
+
+@pytest.fixture(autouse=True)
+def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A fresh wearables service, a fresh rights store and a private database per test."""
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", _SECRET)
+    reset_rights_store()
+    monkeypatch.setattr(wearables_compat, "_service", None)
+    yield
+    reset_rights_store()
+
+
+def _as(user_id: str) -> TestClient:
+    client = TestClient(create_app())
+    client.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return client
+
+
+def _grant(user_id: str) -> None:
+    get_rights_store().record_grant(
+        user_id,
+        "PUR-BIOMETRIC",
+        PURPOSE_REGISTRY_VERSION,
+        granted=True,
+        decision_code="test.granted",
+    )
+
+
+def _webhook(client: TestClient, event: dict[str, Any]) -> dict[str, Any]:
+    payload = json.dumps(event)
+    signature = hmac.new(_SECRET.encode(), payload.encode(), "sha256").hexdigest()
+    response = client.post(_WEBHOOK, json={"payload": payload, "signature": signature})
+    assert response.status_code == 200
+    return cast("dict[str, Any]", response.json())
+
+
+def _retained(terra_user_id: str) -> int:
+    service = wearables_compat._service
+    assert service is not None
+    return len(service._terra_webhooks.get(terra_user_id, []))
+
+
+def test_watch_readings_are_refused_without_the_choice() -> None:
+    """Pushing samples and starting a session answer 403; registering a watch stays open."""
+    alice = _as("wear-consent")
+    assert alice.post(f"{_WATCH}/register", json={"device_id": "aw1"}).status_code == 200
+    refused = [
+        alice.post(
+            f"{_WATCH}/healthkit/push",
+            json={"data_type": "heart_rate", "samples": [{"heart_rate": 64.0}]},
+        ),
+        alice.post(f"{_WATCH}/session/start", json={"device_id": "aw1"}),
+    ]
+    for response in refused:
+        assert response.status_code == 403
+        detail = response.json()["detail"]
+        assert (detail["purpose"], detail["reason"]) == ("PUR-BIOMETRIC", "missing_grant")
+    assert alice.get(f"{_WATCH}/daily-summary").json() == {
+        "valid": False,
+        "message": "No data available",
+    }
+
+
+def test_a_webhook_is_retained_only_with_the_owners_choice() -> None:
+    """Without the owner's choice nothing is kept; with it the events are; deauth drops them."""
+    client = _as("wear-webhook-caller")
+    user = {"user_id": "terra-1", "provider": "GARMIN", "reference_id": "wear-hook-owner"}
+    first = _webhook(client, {"type": "auth", "user": user})
+    assert (first["event_type"], first["retained"]) == ("auth", False)
+    assert _retained("terra-1") == 0
+    stranger = {"user_id": "terra-orphan", "provider": "GARMIN"}
+    assert _webhook(client, {"type": "daily", "user": stranger})["retained"] is False
+    assert _retained("terra-orphan") == 0
+
+    _grant("wear-hook-owner")
+    daily = {"type": "daily", "user": user, "data": [{"heart_rate_data": {"avg_hr_bpm": 61}}]}
+    assert _webhook(client, daily)["retained"] is True
+    assert _retained("terra-1") == 1
+
+    deauth = _webhook(client, {"type": "deauth", "user": user})
+    assert deauth["retained"] is False
+    assert _retained("terra-1") == 0
+
+
+def test_withdrawal_drops_samples_sessions_and_webhook_events() -> None:
+    """After a withdrawal the account's readings are gone; devices and other accounts stay."""
+    for user_id in ("wear-withdraw", "wear-other"):
+        _grant(user_id)
+    alice = _as("wear-withdraw")
+    bob = _as("wear-other")
+    alice.post(f"{_WATCH}/register", json={"device_id": "aw1"})
+    session_id = alice.post(f"{_WATCH}/session/start", json={"device_id": "aw1"}).json()[
+        "session_id"
+    ]
+    pushed = alice.post(
+        f"{_WATCH}/healthkit/push",
+        json={"data_type": "heart_rate", "samples": [{"heart_rate": 64.0}, {"hr_bpm": 66.0}]},
+    )
+    assert pushed.json() == {"status": "received", "count": 2}
+    owned = {"user_id": "terra-alice", "provider": "OURA", "reference_id": "wear-withdraw"}
+    _webhook(alice, {"type": "auth", "user": owned})
+    bob.post(f"{_WATCH}/register", json={"device_id": "aw2"})
+    bob.post(
+        f"{_WATCH}/healthkit/push",
+        json={"data_type": "heart_rate", "samples": [{"heart_rate": 58.0}]},
+    )
+
+    assert alice.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC").json() == {
+        "withdrawn": True
+    }
+
+    assert alice.get(f"{_WATCH}/daily-summary").json()["valid"] is False
+    assert alice.get(f"{_WATCH}/session/{session_id}/state").status_code == 404
+    assert _retained("terra-alice") == 0
+    assert [item["device_id"] for item in alice.get(f"{_WATCH}/devices").json()] == ["aw1"]
+    assert alice.get("/api/v2/terra/users").json()["count"] == 1
+    assert bob.get(f"{_WATCH}/daily-summary").json()["heart_rate_samples"] == 1
+
+
+def test_forgetting_counts_what_went_and_never_creates_the_service() -> None:
+    """A withdrawal before any use creates nothing; the count names samples, sessions, events."""
+    assert forget_wearable_readings("wear-nobody", cast("Session", None)) == 0
+    assert wearables_compat._service is None
+    service = WearablesCompatibilityService()
+    service.apple_register_device("wear-mine", {"device_id": "aw1"})
+    service.apple_start_session("wear-mine", "aw1", "meditation")
+    service.apple_push_data("wear-mine", "hrv", [{"rr_ms": 820.0}, {"rr_ms": 840.0}])
+    simulated = service.terra_connect_simulated("wear-mine", "GARMIN")["user"]["user_id"]
+    service._terra_webhooks[simulated] = [{"event_type": "daily"}]
+    service.terra_connect_simulated("wear-else", "GARMIN")
+    assert service.forget_biometric("wear-mine") == 4
+    assert service.forget_biometric("wear-mine") == 0
+    assert service.apple_get_devices("wear-mine")[0]["device_id"] == "aw1"
+    # Called without a retention decision, the service keeps nothing even for a known owner.
+    payload = json.dumps({"type": "daily", "user": {"user_id": simulated}})
+    signature = hmac.new(_SECRET.encode(), payload.encode(), "sha256").hexdigest()
+    assert service.terra_process_webhook(payload, signature)["retained"] is False
+    assert service._terra_webhooks.get(simulated, []) == []

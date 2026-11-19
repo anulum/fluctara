@@ -109,9 +109,11 @@ removes the calibration passport's measured anchors and a breath-pacer
 resonance frequency derived from heart beats (a frequency the user set stays;
 rows stored before their source was recorded count as derived), fNIRS
 recording sessions and neurofeedback trainings, the intelligence optimiser's
-Q-table learned from reported states and its monitoring sessions, and the
-continuous monitor's sessions with their readings and the resting baseline
-(``RET-BIOMETRIC``, owner decision 2026-11-19: delete without undue delay).
+Q-table learned from reported states and its monitoring sessions, the
+continuous monitor's sessions with their readings and the resting baseline,
+and the wearable bridge's pushed HealthKit samples, watch sessions and
+retained Terra webhook events (``RET-BIOMETRIC``, owner decision 2026-11-19:
+delete without undue delay).
 What a withdrawal deletes is declared in one list, ``BIOMETRIC_FORGETTERS`` in
 ``fluctara.privacy.biometric_retention``; a store that keeps biometric data adds
 its forgetter there, and a test fails when a declared forgetter cannot be

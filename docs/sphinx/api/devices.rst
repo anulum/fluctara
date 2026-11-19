@@ -301,9 +301,13 @@ partner agreement for Garmin, WHOOP, Huawei, Terra or Dexcom.
    * - ``/api/v2/terra``
      - ``POST /connect/simulated`` creates a simulated Terra user owned by the
        caller; its data routes return generated values marked
-       ``simulated: true``. Signed webhooks are verified and retained;
-       an ``auth`` event adds or replaces the Terra user, ``deauth`` and
-       ``access_revoked`` remove it, and other events only record their time. ``GET /status`` reports ``simulated_only``.
+       ``simulated: true``. Signed webhooks are verified; an event is
+       retained only when the owning account (the connection's
+       ``reference_id``) has made the biometric choice, and the answer says
+       so in ``retained``. An ``auth`` event adds or replaces the Terra user,
+       ``deauth`` and ``access_revoked`` remove it together with the events
+       retained for it, and other events only record their time.
+       ``GET /status`` reports ``simulated_only``.
      - ``POST /connect/widget`` answers 501 and returns no widget URL. Data
        routes for a user added by a real webhook answer 501, because nothing
        can read that user's data.
@@ -334,6 +338,19 @@ Without a connection, Garmin stress and WHOOP strain, the Huawei data routes
 and the EmotiBit views answer 400, while recovery, sleep and activity return
 an empty list. Sessions, Terra users and EmotiBit devices of another account
 answer exactly like missing ones.
+
+**Biometric choice.** Heart rates and RR intervals are biometric, so
+``POST /api/v2/apple-watch/healthkit/push`` and
+``POST /api/v2/apple-watch/session/start`` need the explicit ``PUR-BIOMETRIC``
+choice and otherwise answer 403 ``privacy_choice_required`` (reason
+``missing_grant``); registering a watch does not. Withdrawing
+``PUR-BIOMETRIC`` drops the account's pushed samples, its watch sessions with
+their readings and the Terra events retained for its connections; registered
+watches and provider connections stay. Until 2026-11-19 pushed samples and
+every verified Terra webhook were kept without the choice, and a ``deauth``
+left the connection's retained events in memory where no export or erasure
+could reach them. The simulated providers generate their values from a seed
+and hold no person's readings.
 
 ``/api/v2/eeg`` — Simulated EEG sessions
 -----------------------------------------

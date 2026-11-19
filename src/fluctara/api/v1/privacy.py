@@ -197,6 +197,23 @@ def require_biometric_choice(user_id: str) -> None:
     )
 
 
+def biometric_choice_given(user_id: str) -> bool:
+    """Say whether ``PUR-BIOMETRIC`` allows collecting ``user_id``'s biometric values.
+
+    The same decision as :func:`require_biometric_choice`, as a yes or no for callers that
+    have no request to refuse, such as a signed provider webhook deciding whether it may keep
+    the readings it delivered for an account.
+    """
+    decision = ProcessingGate(get_rights_store()).check(
+        user_id,
+        "PUR-BIOMETRIC",
+        PURPOSE_REGISTRY_VERSION,
+        ProcessingAction.COLLECT,
+        requested_subject_id=user_id,
+    )
+    return decision.allowed
+
+
 def _consent_expiry(duration_days: int) -> str:
     return (datetime.now(UTC) + timedelta(days=duration_days)).isoformat()
 

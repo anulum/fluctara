@@ -45,6 +45,14 @@ def _as(user_id: str) -> TestClient:
 
 
 @pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise ownership; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.wearablescompat._require_biometric_choice", lambda user_id: None
+    )
+
+
+@pytest.fixture(autouse=True)
 def reset_service() -> None:
     """Give each test a fresh compatibility service."""
     # The compat service is a process-global singleton; start each test clean.

@@ -23,6 +23,13 @@ disconnecting it. ``/api/v2/terra/users`` lists only the caller's own
 connections. The Terra webhook is a signature-verified machine-to-machine
 callback from Terra, so it carries no bearer subject; the ``reference_id`` it
 records is the connection's owner for these checks.
+
+Heart rates and RR intervals are biometric: pushing HealthKit samples and starting a
+watch session need the explicit ``PUR-BIOMETRIC`` choice and otherwise answer 403
+``privacy_choice_required``. A Terra webhook is retained only when the owning account
+has made that choice. Withdrawing it drops the account's pushed samples, watch sessions
+and retained Terra events
+(:func:`fluctara.devices.wearables_compat.forget_wearable_readings`).
 """
 
 from __future__ import annotations
@@ -34,12 +41,22 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import biometric_choice_given, require_biometric_choice
 from fluctara.devices.wearables_compat import (
     WebhookConfigurationError,
     get_wearables_compat_service,
 )
 
 router = APIRouter()
+
+
+def _require_biometric_choice(user_id: str) -> None:
+    """Refuse heart-rate and RR readings without the explicit biometric choice.
+
+    HealthKit samples and the watch sessions they feed are biometric (see
+    :func:`require_biometric_choice`).
+    """
+    require_biometric_choice(user_id)
 
 
 def _iso_date(value: str, field: str) -> date:
@@ -201,6 +218,7 @@ def start_watch_session(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Start a watch session; an unknown device is 404."""
+    _require_biometric_choice(user_id)
     try:
         return get_wearables_compat_service().apple_start_session(
             user_id,
@@ -250,6 +268,7 @@ def push_healthkit_data(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Accept HealthKit samples from a companion app; non-numeric values are 400."""
+    _require_biometric_choice(user_id)
     try:
         return get_wearables_compat_service().apple_push_data(
             user_id,
@@ -566,11 +585,12 @@ def get_terra_comprehensive_data(
 
 @terra_router.post("/webhook")
 def handle_terra_webhook(request: TerraWebhookRequest) -> dict[str, Any]:
-    """Verify and retain a Terra webhook; an unconfigured secret is 503."""
+    """Verify a Terra webhook and retain it with its owner's biometric choice; no secret is 503."""
     try:
         return get_wearables_compat_service().terra_process_webhook(
             request.payload,
             request.signature,
+            may_retain=biometric_choice_given,
         )
     except WebhookConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None

@@ -15,11 +15,12 @@ import math
 import os
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as dt_time
 from hashlib import sha256
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
@@ -29,6 +30,9 @@ from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
 from fluctara.devices.wearables.garmin import GarminClient
 from fluctara.devices.wearables.huawei import HuaweiHealthClient
 from fluctara.devices.wearables.whoop import WhoopCloudClient
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 
 class WebhookConfigurationError(RuntimeError):
@@ -44,6 +48,12 @@ class WebhookConfigurationError(RuntimeError):
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+def _retain_nothing(owner: str) -> bool:
+    """Keep no webhook readings: the default when no caller decides for the account."""
+    del owner
+    return False
 
 
 def _iso(value: datetime) -> str:
@@ -1438,8 +1448,21 @@ class WearablesCompatibilityService:
             "body": {"count": body["count"], "data": body["data"]},
         }
 
-    def terra_process_webhook(self, payload: str, signature: str) -> dict[str, Any]:
-        """Verify a Terra webhook's signature, retain it and track auth and deauth events."""
+    def terra_process_webhook(
+        self,
+        payload: str,
+        signature: str,
+        *,
+        may_retain: Callable[[str], bool] = _retain_nothing,
+    ) -> dict[str, Any]:
+        """Verify a Terra webhook's signature, track auth and deauth events, and retain it.
+
+        The event is retained only for a connection owned by an account (its ``reference_id``,
+        from the known Terra user or else from the event) for which ``may_retain`` says yes;
+        the route passes the account's biometric choice. The default keeps nothing. A
+        ``deauth`` or ``access_revoked`` event removes the Terra user together with the events
+        retained for it, which no account could reach once the user is gone.
+        """
         if not payload.strip():
             raise ValueError("Invalid Terra webhook payload")
         signing_secret = os.getenv("FLUCTARA_TERRA_SIGNING_SECRET")
@@ -1461,7 +1484,10 @@ class WearablesCompatibilityService:
         provider = str(user.get("provider") or "UNKNOWN").upper()
         timestamp = _now()
 
-        if user_id:
+        known = self._terra_users.get(user_id)
+        owner = known.reference_id if known is not None else user.get("reference_id")
+        retained = bool(user_id and isinstance(owner, str) and owner and may_retain(owner))
+        if retained:
             self._terra_webhooks.setdefault(user_id, []).append(
                 {
                     "event_type": event_type,
@@ -1485,6 +1511,8 @@ class WearablesCompatibilityService:
             )
         elif event_type in {"deauth", "access_revoked"} and user_id:
             self._terra_users.pop(user_id, None)
+            self._terra_webhooks.pop(user_id, None)
+            retained = False
         elif user_id and user_id in self._terra_users:
             self._terra_users[user_id].last_webhook_update = timestamp
 
@@ -1497,7 +1525,27 @@ class WearablesCompatibilityService:
             # Reaching here means both the secret and the signature checks passed
             # (either raises otherwise), so the payload is always verified.
             "signature_verified": True,
+            "retained": retained,
         }
+
+    def forget_biometric(self, user_id: str) -> int:
+        """Drop ``user_id``'s readings; returns how many samples, sessions and events went.
+
+        Removes the HealthKit samples the companion app pushed, the watch sessions with the
+        heart rates and RR intervals fed into them, and the Terra webhook events retained for
+        the account's Terra connections. Registered watches and provider connections stay:
+        they are connected-device records, not readings. Simulated providers generate their
+        values from a seed and hold none of a person's.
+        """
+        forgotten = sum(len(group) for group in self._apple_samples.pop(user_id, {}).values())
+        sessions = [sid for sid, item in self._apple_sessions.items() if item.user_id == user_id]
+        for sid in sessions:
+            del self._apple_sessions[sid]
+        forgotten += len(sessions)
+        for terra_id, record in self._terra_users.items():
+            if record.reference_id == user_id:
+                forgotten += len(self._terra_webhooks.pop(terra_id, []))
+        return forgotten
 
     def _ensure_apple_adapter(self, user_id: str) -> AppleWatchAdapter:
         if user_id not in self._apple_adapters:
@@ -2226,3 +2274,15 @@ def get_wearables_compat_service() -> WearablesCompatibilityService:
     if _service is None:
         _service = WearablesCompatibilityService()
     return _service
+
+
+def forget_wearable_readings(user_id: str, db: Session) -> int:
+    """Drop the wearable readings this process holds for ``user_id``; returns how many went.
+
+    They live in process memory, so ``db`` is not needed, and the service is not created when
+    it was never used.
+    """
+    del db
+    if _service is None:
+        return 0
+    return _service.forget_biometric(user_id)

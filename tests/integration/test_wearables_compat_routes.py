@@ -32,6 +32,14 @@ def _terra_signature(payload: str, secret: str = TERRA_WEBHOOK_SECRET) -> str:
     return hmac.new(secret.encode("utf-8"), payload.encode("utf-8"), "sha256").hexdigest()
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the bridge itself; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.wearablescompat._require_biometric_choice", lambda user_id: None
+    )
+
+
 @pytest.fixture(scope="module")
 def healthkit_client() -> TestClient:
     """A client with its own token subject so the singleton wearables service's

@@ -40,6 +40,8 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.api.v1.intelligence:forget_biometric_state",
     # Continuous monitor: sessions with their readings and alerts, and the resting baseline.
     "fluctara.intelligence.continuous_monitor_compat:forget_monitor_readings",
+    # Wearables: pushed HealthKit samples, watch sessions and retained Terra webhook events.
+    "fluctara.devices.wearables_compat:forget_wearable_readings",
 )
 """Every biometric store's forgetter, as ``"module:function"``."""
 
