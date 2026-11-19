@@ -44,7 +44,7 @@ The personal-constraint compiler binds its input to exact profile and context re
 
 ## Consent withdrawal and account erasure
 
-Optional consent is withdrawn through `POST /api/v1/privacy/consent/withdraw/{purpose}`. The processing gate blocks later collection or use; connected-device withdrawal also disconnects active devices. Withdrawal does not silently substitute for deleting already retained data; the deletions it performs are that withdrawing `PUR-BIOMETRIC` removes the calibration passport's measured anchors and a breath-pacer resonance frequency derived from heart beats (a frequency the user set stays; rows stored before their source was recorded count as derived) (`RET-BIOMETRIC`, owner decision 2026-11-19: delete without undue delay).
+Optional consent is withdrawn through `POST /api/v1/privacy/consent/withdraw/{purpose}`. The processing gate blocks later collection or use; connected-device withdrawal also disconnects active devices. Withdrawal does not silently substitute for deleting already retained data; the deletions it performs are that withdrawing `PUR-BIOMETRIC` removes the calibration passport's measured anchors and a breath-pacer resonance frequency derived from heart beats (a frequency the user set stays; rows stored before their source was recorded count as derived), and fNIRS recording sessions and neurofeedback trainings (`RET-BIOMETRIC`, owner decision 2026-11-19: delete without undue delay).
 
 `DELETE /api/v1/privacy/data?idempotency_key=...` runs account erasure through the cross-store rights coordinator. Its receipt reports every component as `completed`, `retained`, `delayed`, `failed`, or `not_applicable`. Clients must display those states and must not collapse them into a claim that data was “deleted everywhere.”
 

@@ -33,6 +33,12 @@ _test_engine = create_engine(
 _TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_granted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests cover ownership and persistence; the consent gate has its own file."""
+    monkeypatch.setattr("fluctara.api.v1.fnirs._require_biometric_choice", lambda user_id: None)
+
+
 def _override_get_db() -> Iterator[Any]:
     db = _TestSession()
     try:

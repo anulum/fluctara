@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — fNIRS recordings need the biometric choice and leave with it)
+
+- `POST /api/v1/fnirs/session/start`, `/training/start` and `/training/{id}/feedback` stored brain readings
+  (sessions, and trainings that keep the fed-back hemodynamic values) without checking `PUR-BIOMETRIC`, which the
+  purpose registry defines as an explicit grant, and kept them after a withdrawal. They now answer 403
+  `privacy_choice_required` without the choice, and withdrawing `PUR-BIOMETRIC` deletes the account's fNIRS sessions
+  and trainings (`RET-BIOMETRIC`); connected-device records stay.
+
 ### Changed (2026-11-19 — A heart-beat-derived resonance rate is kept only with the biometric choices)
 
 - The breath pacer's resonance sweep derives its optimum from heart-beat intervals. It is now stored as the account's

@@ -634,6 +634,19 @@ class FNIRSSuite(PersistentEngineMixin):
     def list_sessions(self, user_id: str | None = None) -> list[dict[str, Any]]:
         return self._list_entities("session", user_id=user_id)
 
+    def forget_biometric(self, user_id: str) -> int:
+        """Delete the account's recording sessions and neurofeedback trainings.
+
+        Both are biometric: sessions describe recordings and trainings keep the
+        hemodynamic values fed back to them. Connected-device records are equipment,
+        not readings, and stay. Returns how many records were deleted.
+        """
+        deleted = 0
+        for entity_type, owner in (("session", self), ("training", self._neurofeedback)):
+            for record in owner._list_entities(entity_type, user_id=user_id, limit=None):
+                deleted += int(owner._delete_owned(entity_type, str(record["id"]), user_id))
+        return deleted
+
     def list_protocols(self) -> list[dict[str, Any]]:
         return [
             {"id": k, **{kk: vv for kk, vv in v.items() if kk != "threshold_sd"}}

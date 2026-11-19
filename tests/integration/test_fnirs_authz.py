@@ -64,6 +64,12 @@ def alice(app: FastAPI) -> TestClient:
     return c
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_granted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests cover ownership and persistence; the consent gate has its own file."""
+    monkeypatch.setattr("fluctara.api.v1.fnirs._require_biometric_choice", lambda user_id: None)
+
+
 def _as(app: FastAPI, uid: str) -> TestClient:
     c = TestClient(app)
     c.headers["Authorization"] = f"Bearer {create_token(uid, _AUTH_SECRET)}"

@@ -39,6 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import get_rights_store, require_processing_allowed
 from fluctara.db.deps import get_db
 from fluctara.fnirs.suite import (
     _DEVICE_CONFIGS,
@@ -124,6 +125,20 @@ class ActivationMapRequest(BaseModel):
 class HeatmapRequest(BaseModel):
     activation_map: dict[str, Any]
     resolution: int = Field(50, ge=10, le=200)
+
+
+def _require_biometric_choice(user_id: str) -> None:
+    """Refuse a recording, a training or fed-back values without the explicit biometric choice.
+
+    fNIRS sessions and trainings are brain readings, so ``PUR-BIOMETRIC`` (an explicit
+    grant in the purpose registry) must allow collection; the refusal is the shared
+    403 ``privacy_choice_required`` answer.
+    """
+    from fluctara.privacy.registry import ProcessingAction
+
+    require_processing_allowed(
+        user_id, "PUR-BIOMETRIC", ProcessingAction.COLLECT, get_rights_store()
+    )
 
 
 # --- Device ---
@@ -245,6 +260,7 @@ def start_session(
     user_id: str = Depends(get_current_user_id),
     suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
+    _require_biometric_choice(user_id)
     return suite.start_session(user_id, req.device, req.protocol)
 
 
@@ -352,6 +368,7 @@ def start_training(
     user_id: str = Depends(get_current_user_id),
     suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
+    _require_biometric_choice(user_id)
     return suite.neurofeedback.start_training(req.session_id, req.protocol, user_id, req.difficulty)
 
 
@@ -362,6 +379,7 @@ def process_feedback(
     user_id: str = Depends(get_current_user_id),
     suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
+    _require_biometric_choice(user_id)
     try:
         return suite.neurofeedback.process_feedback(training_id, req.values, user_id=user_id)
     except KeyError:

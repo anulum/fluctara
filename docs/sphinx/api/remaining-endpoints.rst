@@ -180,6 +180,14 @@ fNIRS (Functional Near-Infrared Spectroscopy)
      - ``/info``
      - fNIRS system information
 
+**Biometric choice.** ``/session/start``, ``/training/start`` and
+``/training/{id}/feedback`` record brain readings, so they need the explicit
+``PUR-BIOMETRIC`` choice and otherwise answer 403 ``privacy_choice_required``
+(reason ``missing_grant``). Withdrawing ``PUR-BIOMETRIC`` deletes the account's
+recording sessions and neurofeedback trainings (``RET-BIOMETRIC``);
+connected-device records are equipment and stay. Until 2026-11-19 these routes
+stored readings without checking the choice and kept them after a withdrawal.
+
 Wellness Values
 ---------------
 
