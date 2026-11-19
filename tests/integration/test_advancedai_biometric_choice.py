@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Advanced AI requests with readings need the biometric choice
+"""Readings sent to the advanced AI routes need ``PUR-BIOMETRIC``; requests without them do not.
+
+A recommendation or protocol from current readings, a real-time adjustment and a session
+outcome recorded with readings are refused without the choice. Withdrawing the choice removes
+the readings from the caller's recorded outcomes and keeps the outcomes.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
+
+import pytest
+from fastapi.testclient import TestClient
+
+from fluctara.api.v1.advancedaicompat import state
+from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
+from fluctara.platform.auth import create_token
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.server import _AUTH_SECRET, create_app
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+
+_V3 = "/api/v3/advanced-ai"
+_READINGS = {"heart_rate": 64.0, "hrv_rmssd": 45.0, "stress_index": 30.0}
+
+
+@pytest.fixture(autouse=True)
+def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Empty outcome store, a fresh rights store and a private database per test."""
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    reset_rights_store()
+    state._session_outcomes.clear()
+    yield
+    state._session_outcomes.clear()
+    reset_rights_store()
+
+
+def _as(user_id: str) -> TestClient:
+    client = TestClient(create_app())
+    client.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return client
+
+
+def _outcome(user_id: str, biometrics: dict[str, float] | None) -> dict[str, object]:
+    return {
+        "user_id": user_id,
+        "goal": "focus",
+        "protocol": "deep_focus",
+        "effectiveness": 70.0,
+        "duration": 600,
+        "biometrics": biometrics,
+    }
+
+
+def test_readings_are_refused_and_plain_requests_stay_open() -> None:
+    """Every request with readings answers 403; the same requests without them work."""
+    user = "advai-consent"
+    alice = _as(user)
+    for response in (
+        alice.post("/api/v1/advancedai/recommend", json={"biometrics": {"hrv_rmssd": 40.0}}),
+        alice.post(f"{_V3}/recommend", json={"user_id": user, "current_biometrics": _READINGS}),
+        alice.post(
+            f"{_V3}/protocol/generate",
+            json={"goal": "focus", "user_id": user, "current_state": _READINGS},
+        ),
+        alice.post(
+            f"{_V3}/protocol/real-time-adjust",
+            json={
+                "session_id": "s1",
+                "current_protocol": {"session_duration": 900},
+                "current_biometrics": _READINGS,
+                "elapsed_seconds": 60,
+            },
+        ),
+        alice.post(f"{_V3}/learn/session", json=_outcome(user, _READINGS)),
+    ):
+        assert response.status_code == 403, response.request.url
+        detail = response.json()["detail"]
+        assert (detail["purpose"], detail["reason"]) == ("PUR-BIOMETRIC", "missing_grant")
+    assert alice.post("/api/v1/advancedai/recommend", json={}).status_code == 200
+    assert alice.post(f"{_V3}/recommend", json={"user_id": user}).status_code == 200
+    generate = alice.post(f"{_V3}/protocol/generate", json={"goal": "focus", "user_id": user})
+    assert generate.status_code == 200
+    assert alice.post(f"{_V3}/learn/session", json=_outcome(user, None)).status_code == 200
+
+
+def test_withdrawal_removes_readings_from_recorded_outcomes() -> None:
+    """The outcome stays; the readings recorded with it go."""
+    user = "advai-withdraw"
+    get_rights_store().record_grant(
+        user, "PUR-BIOMETRIC", PURPOSE_REGISTRY_VERSION, granted=True, decision_code="test.granted"
+    )
+    alice = _as(user)
+    assert alice.post(f"{_V3}/learn/session", json=_outcome(user, _READINGS)).status_code == 200
+    assert alice.post(f"{_V3}/learn/session", json=_outcome(user, None)).status_code == 200
+
+    assert alice.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC").json() == {
+        "withdrawn": True
+    }
+
+    outcomes = state._session_outcomes[user]
+    assert [entry["biometrics"] for entry in outcomes] == [None, None]
+    assert [entry["effectiveness"] for entry in outcomes] == [70.0, 70.0]
+
+
+def test_forgetting_counts_only_outcomes_with_readings() -> None:
+    """An account without outcomes, or without readings in them, reports nothing."""
+    nobody = cast("Session", None)
+    assert state.forget_outcome_biometrics("advai-nobody", nobody) == 0
+    state._session_outcomes["advai-plain"] = [{"biometrics": None}, {"biometrics": {}}]
+    assert state.forget_outcome_biometrics("advai-plain", nobody) == 0

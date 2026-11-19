@@ -109,6 +109,13 @@ the account's recorded outcomes, or `null`.
 Account-specific operations take identity from the authenticated token; request
 bodies and paths do not select another account. The style list is public.
 
+**Biometric choice.** Readings sent to these routes need the explicit `PUR-BIOMETRIC` choice and otherwise answer
+403 `privacy_choice_required` (reason `missing_grant`): `POST /api/v1/advancedai/recommend` with `biometrics`, and in
+`/api/v3/advanced-ai` a recommendation with `current_biometrics`, a protocol with `current_state`,
+`/protocol/real-time-adjust`, and a session outcome recorded with `biometrics`. The same requests without readings need
+no choice. Withdrawing `PUR-BIOMETRIC` removes the readings from the caller's recorded outcomes and keeps the outcomes.
+Until 2026-11-19 these requests used the readings without checking the choice.
+
 ### REST Endpoints
 
 | Method | Path | Request | Result |

@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Advanced AI requests with readings need the biometric choice)
+
+- `POST /api/v1/advancedai/recommend` with `biometrics` and, under `/api/v3/advanced-ai`, a recommendation with current
+  biometrics, a protocol with a current state, the real-time adjustment and a session outcome recorded with readings
+  used the readings without checking `PUR-BIOMETRIC`. They now answer 403 `privacy_choice_required` without the
+  choice; the same requests without readings stay open. Withdrawing `PUR-BIOMETRIC` removes the readings from the
+  caller's recorded outcomes and keeps the outcomes (`RET-BIOMETRIC`). The route inventory lists the five as gated.
+
 ### Fixed (2026-11-19 — Calculators that read HRV, EEG or fNIRS need the biometric choice)
 
 - `POST /api/v1/discovery/polyvagal`, `/api/v1/discovery/readiness` with `pre_hrv_rmssd`, `/api/v1/fnirs/fusion/analyze`

@@ -92,6 +92,11 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/hrv/adjust"),
         ("POST", "/api/v1/hrv/scan"),
         ("GET", "/api/v1/apollo/recommend"),
+        ("POST", "/api/v1/advancedai/recommend"),
+        ("POST", "/api/v3/advanced-ai/learn/session"),
+        ("POST", "/api/v3/advanced-ai/protocol/generate"),
+        ("POST", "/api/v3/advanced-ai/protocol/real-time-adjust"),
+        ("POST", "/api/v3/advanced-ai/recommend"),
     }
 )
 """Operations whose endpoint checks ``PUR-BIOMETRIC`` before using the readings."""
@@ -114,11 +119,6 @@ PENDING: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v3/clinical-core/validate/hrv"): _RESEARCH,
         ("POST", "/api/v1/clinical/record"): _NEXT,
         ("POST", "/api/v1/data/outcomes"): _NEXT,
-        ("POST", "/api/v1/advancedai/recommend"): _NEXT,
-        ("POST", "/api/v3/advanced-ai/learn/session"): _NEXT,
-        ("POST", "/api/v3/advanced-ai/protocol/generate"): _NEXT,
-        ("POST", "/api/v3/advanced-ai/protocol/real-time-adjust"): _NEXT,
-        ("POST", "/api/v3/advanced-ai/recommend"): _NEXT,
         ("POST", "/api/v1/analytics/sessions/record"): _NEXT,
         ("POST", "/api/v3/analytics/sessions/record"): _NEXT,
         ("POST", "/api/v1/coach/{session_id}/message"): _NEXT,

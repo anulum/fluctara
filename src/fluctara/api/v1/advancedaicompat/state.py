@@ -16,9 +16,12 @@ from __future__ import annotations
 import math
 from datetime import date
 from threading import RLock
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .models import AIModelProvider
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 # ── In-memory stores ─────────────────────────────────────────────────────────
 
@@ -28,6 +31,23 @@ _session_outcomes: dict[str, list[dict[str, Any]]] = {}
 _user_patterns: dict[str, dict[str, Any]] = {}
 _chat_history: dict[str, list[dict[str, Any]]] = {}
 _config: dict[str, Any] = {"provider": AIModelProvider.OPENAI.value, "api_key_set": False}
+
+
+def forget_outcome_biometrics(user_id: str, db: Session) -> int:
+    """Remove the readings from ``user_id``'s recorded session outcomes; returns how many.
+
+    The outcome itself (goal, protocol, rating, duration) is the caller's report and stays.
+    The outcomes live in process memory, so ``db`` is not needed.
+    """
+    del db
+    cleared = 0
+    with _LOCK:
+        for entry in _session_outcomes.get(user_id, []):
+            if entry.get("biometrics"):
+                entry["biometrics"] = None
+                cleared += 1
+    return cleared
+
 
 # ── Biorhythm cycle periods (days) ────────────────────────────────────────────
 

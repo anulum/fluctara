@@ -42,6 +42,15 @@ def _client(subject: str) -> TestClient:
     return c
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the routes; the biometric choice has its own tests."""
+    for module in ("advancedai", "advancedaicompat.routes"):
+        monkeypatch.setattr(
+            f"fluctara.api.v1.{module}.require_biometric_choice", lambda user_id: None
+        )
+
+
 class TestBiorhythmRoutes:
     def test_set_birthdate_then_read(self) -> None:
         c = _client("adv_bio_set")

@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
@@ -118,10 +119,13 @@ def recommend(
     req: RecommendRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Rank goals for the caller; readings in ``biometrics`` need the biometric choice."""
     from dataclasses import asdict
 
     from fluctara.advancedai.suite import NumericHintRefusal
 
+    if req.biometrics:
+        require_biometric_choice(user_id)
     try:
         result = _get_inmem().get_recommendation(user_id, req.biometrics, req.goals)
     except NumericHintRefusal as exc:

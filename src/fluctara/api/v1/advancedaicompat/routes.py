@@ -15,6 +15,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from fluctara.api.v1.deps import get_current_user_id, require_operator, require_same_account
+from fluctara.api.v1.privacy import require_biometric_choice
 
 from . import state as _state
 from .models import (
@@ -192,8 +193,10 @@ def _recommendation(
 def get_recommendation(
     request: RecommendationRequest, caller: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
-    """Recommend a goal and protocol for the caller."""
+    """Recommend a goal and protocol for the caller; readings need the biometric choice."""
     user_id = require_same_account(request.user_id, caller)
+    if request.current_biometrics is not None:
+        require_biometric_choice(user_id)
     rec = _recommendation(user_id, request.current_biometrics, request.preferred_goals)
     return {
         "user_id": user_id,
@@ -267,8 +270,13 @@ def get_schedule(
 def generate_protocol(
     request: ProtocolGenerationRequest, caller: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
-    """Build a template protocol for a goal, adjusted for high stress or low HRV."""
+    """Build a template protocol for a goal, adjusted for high stress or low HRV.
+
+    A supplied current state carries readings and needs the biometric choice.
+    """
     require_same_account(request.user_id, caller)
+    if request.current_state is not None:
+        require_biometric_choice(caller)
     goal = request.goal.lower()
     base_freq_map = {
         "focus": 150.0,
@@ -311,8 +319,14 @@ def generate_protocol(
 
 
 @router.post("/protocol/real-time-adjust")
-def real_time_adjust(request: RealTimeAdjustRequest) -> dict[str, Any]:
-    """Adjust a running protocol for stress, low HRV and the final ramp-down."""
+def real_time_adjust(
+    request: RealTimeAdjustRequest, caller: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    """Adjust a running protocol for stress, low HRV and the final ramp-down.
+
+    The current biometrics are the caller's readings and need the biometric choice.
+    """
+    require_biometric_choice(caller)
     new_protocol = dict(request.current_protocol)
     bio = request.current_biometrics
     total_duration = request.current_protocol.get("session_duration", 900)
@@ -343,8 +357,13 @@ def real_time_adjust(request: RealTimeAdjustRequest) -> dict[str, Any]:
 def record_session_outcome(
     request: SessionOutcomeRequest, caller: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
-    """Record a session outcome for the caller's learned patterns."""
+    """Record a session outcome for the caller's learned patterns.
+
+    Readings recorded with the outcome need the biometric choice.
+    """
     user_id = require_same_account(request.user_id, caller)
+    if request.biometrics:
+        require_biometric_choice(user_id)
     entry = {
         "goal": request.goal,
         "protocol": request.protocol,
