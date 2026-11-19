@@ -115,7 +115,7 @@ def test_constant_drive_euler_and_partial_interval() -> None:
     assert result["mean_membrane_potential"] == pytest.approx((0.2 + 0.38 + 0.461) / 3)
     assert result["duration_s"] == 0.0025
     assert result["spike_count"] == 0
-    assert result["plv_status"] == "insufficient_spikes"
+    assert result["plv_status"] == "insufficient_cycles"
 
 
 def test_fractional_grid_does_not_invent_zero_length_step() -> None:
@@ -159,15 +159,35 @@ def test_noisy_step_scales_with_active_time_and_resets() -> None:
     assert short.v_mem == first
 
 
-def test_spike_clock_and_constant_phase_locking() -> None:
-    """A known constant-drive train has exact crossing count and unit PLV."""
+def test_spike_clock_and_constant_drive_has_no_phase() -> None:
+    """A known constant-drive train has an exact crossing count but no drive phase to lock to.
+
+    At 0 Hz every spike used to read phase 0, so a constant drive scored PLV 1.0, "strong".
+    """
     neuron = LIFNeuronEntrainment(LIFNeuronConfig(refractory_ms=0.0))
     result = neuron.simulate_entrainment(0.0, duration_s=0.01, amplitude=1.0, dt_ms=1.0)
     assert result["spike_count"] == 3
     assert result["firing_rate_hz"] == 300.0
-    assert result["phase_locking_value"] == 1.0
-    assert result["entrainment_quality"] == "strong"
-    assert result["plv_status"] == "available"
+    assert result["phase_locking_value"] == 0.0
+    assert result["entrainment_quality"] == "weak"
+    assert result["plv_status"] == "insufficient_cycles"
+
+
+@pytest.mark.parametrize(("frequency", "duration"), [(0.1, 0.1), (0.1, 1.0), (0.5, 1.0)])
+def test_less_than_one_drive_cycle_has_no_phase_locking(frequency: float, duration: float) -> None:
+    """Within part of a cycle every spike shares nearly one phase: 0.1 Hz over 1 s read 0.98."""
+    result = LIFNeuronEntrainment().simulate_entrainment(frequency, duration, 1.0, 0.1)
+    assert result["spike_count"] > 1
+    assert (result["phase_locking_value"], result["plv_status"]) == (0.0, "insufficient_cycles")
+
+
+def test_phase_locking_uses_only_whole_cycles() -> None:
+    """Spikes after the last whole cycle do not enter the phase-locking value."""
+    neuron = LIFNeuronEntrainment(LIFNeuronConfig(refractory_ms=0.0))
+    whole = neuron.simulate_entrainment(100.0, 0.01, 1.0, 1.0)
+    longer = neuron.simulate_entrainment(100.0, 0.015, 1.0, 1.0)
+    assert longer["spike_count"] > whole["spike_count"]
+    assert longer["phase_locking_value"] == whole["phase_locking_value"]
 
 
 @pytest.mark.parametrize(
@@ -209,13 +229,22 @@ def test_maximum_budget_is_admitted() -> None:
 
 
 def test_sinusoidal_drive_uses_interval_start_and_end_spike_clock() -> None:
-    """A six-step sinusoid crosses at 2, 4 and 6 ms with independently known PLV."""
+    """A six-step sinusoid crosses at 2, 4 and 6 ms; 0.6 of a cycle has no PLV."""
     neuron = LIFNeuronEntrainment(LIFNeuronConfig(refractory_ms=0.0))
     result = neuron.simulate_entrainment(100.0, 0.006, 1.0, 1.0)
     assert result["spike_count"] == 3
     assert result["firing_rate_hz"] == 500.0
-    assert result["phase_locking_value"] == pytest.approx((1 + 2 * math.cos(0.4 * math.pi)) / 3)
+    assert result["plv_status"] == "insufficient_cycles"
     assert result["mean_membrane_potential"] == pytest.approx(
         (0.5 + (1 + math.sin(0.4 * math.pi)) / 2 + (1 + math.sin(0.8 * math.pi)) / 2) / 6
     )
+
+
+def test_one_whole_cycle_has_independently_known_plv() -> None:
+    """Over one 10 ms cycle the spikes at 2, 4 and 6 ms have phases 0.4π, 0.8π and 1.2π."""
+    neuron = LIFNeuronEntrainment(LIFNeuronConfig(refractory_ms=0.0))
+    result = neuron.simulate_entrainment(100.0, 0.01, 1.0, 1.0)
+    assert result["spike_count"] == 3
+    assert result["phase_locking_value"] == pytest.approx((1 + 2 * math.cos(0.4 * math.pi)) / 3)
     assert result["entrainment_quality"] == "moderate"
+    assert result["plv_status"] == "available"

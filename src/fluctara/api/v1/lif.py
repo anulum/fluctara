@@ -16,7 +16,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from fluctara.api.v1.lif_contracts import LIFEntrainmentRequest as LIFEntrainmentRequest
 from fluctara.api.v1.lif_workspace import router as workspace_router
-from fluctara.lif import MODEL_VERSION, LIFSimulationRefused
+from fluctara.lif import MODEL_VERSION, LIFSimulationRefused, PLVStatus
 from fluctara.lif import LIFNeuronConfig as LIFNeuronConfig
 from fluctara.lif import LIFNeuronEntrainment as LIFNeuronEntrainment
 
@@ -36,6 +36,7 @@ class LIFFrequencyPoint(TypedDict):
     phase_locking_value: float
     firing_rate_hz: float
     entrainment_quality: str
+    plv_status: PLVStatus
 
 
 @router.post("/simulate-entrainment")
@@ -144,6 +145,7 @@ def get_lif_frequency_response(
                 "phase_locking_value": result["phase_locking_value"],
                 "firing_rate_hz": result["firing_rate_hz"],
                 "entrainment_quality": result["entrainment_quality"],
+                "plv_status": result["plv_status"],
             }
         )
     best = max(response_curve, key=lambda row: row["phase_locking_value"])
@@ -195,6 +197,7 @@ def analyze_brainwave_entrainment() -> dict[str, object]:
             "phase_locking_value": result["phase_locking_value"],
             "firing_rate_hz": result["firing_rate_hz"],
             "entrainment_quality": result["entrainment_quality"],
+            "plv_status": result["plv_status"],
             "ccw_applications": f"Illustrative {band} input to the synthetic model.",
         }
         scores.append((band, result["phase_locking_value"]))

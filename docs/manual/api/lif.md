@@ -47,9 +47,15 @@ Admission precedes the simulation loop. No result is fabricated for bad input.
 quality, mean membrane potential and drive frequency. It also reports `seed`,
 the exact `seed_decimal` string,
 `duration_s`, `dt_ms`, actual `steps`, model version, implementation and
-`plv_status`. Fewer than two spikes yield PLV 0 and
-`plv_status: insufficient_spikes`; this is absence of enough simulated events,
-not evidence about a person's response. The request timestamp is not part of
+`plv_status`. Phase locking is computed only over the whole drive cycles the
+run spans, from the spikes within them: a run shorter than one cycle (a 0.1 Hz
+drive over one second is a tenth of a cycle) yields PLV 0 and
+`plv_status: insufficient_cycles`, because within part of a cycle every spike
+shares nearly the same phase and any firing would read as locked. Fewer than two
+spikes within the whole cycles yield PLV 0 and `plv_status: insufficient_spikes`;
+this is absence of enough simulated events, not evidence about a person's
+response. Frequency-grid points and the five band comparisons carry the same
+`plv_status`. The request timestamp is not part of
 the numerical replay guarantee.
 
 ## Compatibility and recovery

@@ -84,10 +84,12 @@ def test_simulate_with_noise_exercises_the_stochastic_path(client: TestClient) -
 
 
 def test_simulate_strong_entrainment(client: TestClient) -> None:
-    # 0.1 Hz drives near-perfect phase-locking in the deterministic model.
+    # Near threshold the neuron fires once per cycle at the drive's peak: genuine 1:1
+    # locking over ten whole cycles. (0.1 Hz over 1 s used to stand in for this; it is
+    # a tenth of a cycle, in which any firing reads as locked.)
     response = client.post(
         "/api/v1/lif/simulate-entrainment",
-        json={"entrainment_freq_hz": 0.1, "amplitude": 0.5, "duration_s": 1.0, "noise_std": 0.0},
+        json={"entrainment_freq_hz": 10.0, "amplitude": 0.08, "duration_s": 1.0, "noise_std": 0.0},
     )
     assert response.status_code == 200
     payload = response.json()
@@ -114,17 +116,39 @@ def test_simulate_weak_entrainment(client: TestClient) -> None:
 
 
 def test_simulate_low_spike_count_skips_plv(client: TestClient) -> None:
-    # A tiny low-amplitude window fires at most once, so the PLV branch that
-    # needs >1 spike time is skipped and the value stays 0.0.
+    # One whole 10 Hz cycle at low amplitude fires at most once, so the PLV branch
+    # that needs >1 spike time is skipped and the value stays 0.0.
     response = client.post(
         "/api/v1/lif/simulate-entrainment",
-        json={"entrainment_freq_hz": 0.1, "amplitude": 0.1, "duration_s": 0.1, "noise_std": 0.0},
+        json={"entrainment_freq_hz": 10.0, "amplitude": 0.05, "duration_s": 0.1, "noise_std": 0.0},
     )
     assert response.status_code == 200
     sim = response.json()["simulation"]
     assert sim["spike_count"] <= 1
     assert sim["phase_locking_value"] == 0.0
     assert sim["entrainment_quality"] == "weak"
+    assert sim["plv_status"] == "insufficient_spikes"
+
+
+def test_simulate_under_one_cycle_reports_no_phase_locking(client: TestClient) -> None:
+    """0.1 Hz over 1 s covers a tenth of a cycle: PLV read 0.98 ("strong") before."""
+    response = client.post(
+        "/api/v1/lif/simulate-entrainment",
+        json={"entrainment_freq_hz": 0.1, "amplitude": 1.0, "duration_s": 1.0, "noise_std": 0.0},
+    )
+    sim = response.json()["simulation"]
+    assert sim["spike_count"] > 1
+    assert (sim["phase_locking_value"], sim["plv_status"]) == (0.0, "insufficient_cycles")
+
+
+def test_frequency_response_points_carry_their_plv_status(client: TestClient) -> None:
+    """One-second sweep points below 1 Hz span less than a cycle and are marked so."""
+    body = client.get("/api/v1/lif/frequency-response?min_freq=0.1&max_freq=10&steps=5").json()
+    statuses = [point["plv_status"] for point in body["frequency_response"]]
+    assert statuses[0] == "insufficient_cycles"
+    assert body["frequency_response"][0]["phase_locking_value"] == 0.0
+    assert statuses[-1] == "available"
+    assert body["optimal_frequency_hz"] > 1.0
 
 
 def test_module_import_defers_numpy_stack() -> None:

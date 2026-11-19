@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — The synthetic neuron's phase locking needs a whole drive cycle)
+
+- `LIFNeuronEntrainment.simulate_entrainment` computed the phase-locking value over every spike, so a constant 0 Hz
+  drive scored PLV 1.0 ("strong") and, through the API, a 0.1 Hz drive over one second — a tenth of a cycle, in which
+  every spike shares nearly one phase — scored 0.98 ("strong"); the frequency-response grid's sub-1 Hz points looked
+  best-locked for the same reason. PLV is now computed over the spikes within the whole drive cycles the run spans; a
+  run shorter than one cycle reports PLV 0 with the new `plv_status: insufficient_cycles`. Frequency-grid points and
+  band comparisons now carry `plv_status` too.
+
 ### Fixed (2026-11-19 — IAF detection finds alpha above the 1/f background, not the band edge)
 
 - `detect_iaf` (`fluctara-protocols`) and its numpy fallback took the highest 7–13 Hz bin of a single periodogram as the

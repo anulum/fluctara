@@ -82,6 +82,12 @@ class LIFNeuronConfig:
             raise LIFSimulationRefused("The simulation seed must be an unsigned 64-bit integer")
 
 
+#: Whether a phase-locking value was computed: ``insufficient_cycles`` when the run spans
+#: less than one full drive cycle (phase is then undefined, so locking cannot be judged),
+#: ``insufficient_spikes`` when fewer than two spikes fall within the whole cycles.
+PLVStatus = Literal["available", "insufficient_spikes", "insufficient_cycles"]
+
+
 class LIFSimulationResult(TypedDict):
     """Numerical model summary with clock, seed and synthetic PLV provenance."""
 
@@ -98,7 +104,7 @@ class LIFSimulationResult(TypedDict):
     duration_s: float
     dt_ms: float
     steps: int
-    plv_status: Literal["available", "insufficient_spikes"]
+    plv_status: PLVStatus
 
 
 class LIFNeuronEntrainment:
@@ -244,8 +250,11 @@ class LIFNeuronEntrainment:
         -------
         LIFSimulationResult
             Post-reset potential mean, end-of-interval spike statistics and
-            declared seed/clock. PLV with fewer than two spikes is unavailable
-            and represented by zero. Quality tiers are illustrative heuristics.
+            declared seed/clock. PLV is computed over the spikes within the whole
+            drive cycles the run spans; under one full cycle (including a 0 Hz
+            constant drive), or with fewer than two spikes in them, it is
+            unavailable and represented by zero. Quality tiers are illustrative
+            heuristics.
 
         Raises
         ------
@@ -275,11 +284,15 @@ class LIFNeuronEntrainment:
             if self._advance(current, stop - start):
                 spikes.append(stop / 1000.0)
             potentials.append(self.v_mem)
+        # Phase locking is judged over whole drive cycles only: within part of a cycle
+        # every spike shares nearly the same phase, so any firing would read as locked.
+        cycles = math.floor(frequency * duration)
+        locked = [t for t in spikes if t * frequency <= cycles] if cycles >= 1 else []
         plv = 0.0
-        plv_status: Literal["available", "insufficient_spikes"] = "insufficient_spikes"
-        if len(spikes) > 1:
+        plv_status: PLVStatus = "insufficient_cycles" if cycles < 1 else "insufficient_spikes"
+        if len(locked) > 1:
             plv = min(
-                1.0, abs(sum(cmath.exp(2j * math.pi * frequency * t) for t in spikes)) / len(spikes)
+                1.0, abs(sum(cmath.exp(2j * math.pi * frequency * t) for t in locked)) / len(locked)
             )
             plv_status = "available"
         quality: Literal["weak", "moderate", "strong"]
