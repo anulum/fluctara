@@ -23,7 +23,10 @@ try:
     _HAS_RUST = True
 except ImportError:
     _HAS_RUST = False
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 
 class AdaptiveSessionRefusal(ValueError):
@@ -393,6 +396,18 @@ class AdaptiveSessionCompatibilityService:
         self.sessions[key] = session
         self.eeg_sources[key] = SimulatedEEGSource(session_id)
         return session
+
+    def forget_owner(self, owner: str) -> int:
+        """Drop every session of ``owner`` with its EEG history, baseline and responses.
+
+        A session can mix generated and supplied EEG snapshots, so the whole session goes.
+        Returns how many sessions were dropped.
+        """
+        keys = [key for key, session in self.sessions.items() if session.owner == owner]
+        for key in keys:
+            del self.sessions[key]
+            self.eeg_sources.pop(key, None)
+        return len(keys)
 
     def start_session(self, session_id: str, owner: str | None = None) -> dict[str, Any]:
         session = self._require_session(session_id, owner)
@@ -768,3 +783,15 @@ def get_adaptive_session_service() -> AdaptiveSessionCompatibilityService:
     if _service is None:
         _service = AdaptiveSessionCompatibilityService()
     return _service
+
+
+def forget_adaptive_sessions(user_id: str, db: Session) -> int:
+    """Drop ``user_id``'s adaptive sessions; returns how many went.
+
+    The sessions live in process memory, so ``db`` is not needed, and the service is not
+    created when it was never used.
+    """
+    del db
+    if _service is None:
+        return 0
+    return _service.forget_owner(user_id)

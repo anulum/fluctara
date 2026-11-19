@@ -5,7 +5,14 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Adaptive Compatibility
-"""Standalone-compatible adaptive entrainment routes."""
+"""Standalone-compatible adaptive entrainment routes.
+
+The default EEG source is a deterministic simulation. EEG supplied by the client is a
+person's reading, so a baseline with ``eeg_samples`` and a sample with ``eeg_data`` need
+the explicit ``PUR-BIOMETRIC`` choice and otherwise answer 403 ``privacy_choice_required``;
+the simulated path does not. Withdrawing the choice drops the caller's sessions
+(:func:`fluctara.intelligence.adaptive_session_compat.forget_adaptive_sessions`).
+"""
 
 from __future__ import annotations
 
@@ -15,6 +22,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.intelligence.adaptive_session_compat import (
     AdaptationMode,
     AdaptiveSessionCompatibilityService,
@@ -108,6 +116,9 @@ def collect_baseline(
     request: BaselineRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Set the baseline from supplied EEG (needs the biometric choice) or the simulation."""
+    if request.eeg_samples:
+        require_biometric_choice(user_id)
     try:
         return _service().collect_baseline(
             session_id=session_id,
@@ -125,6 +136,9 @@ def process_sample(
     request: SampleRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Process supplied EEG (needs the biometric choice) or a simulated snapshot."""
+    if request.eeg_data:
+        require_biometric_choice(user_id)
     try:
         return _service().process_eeg_sample(
             session_id=session_id,

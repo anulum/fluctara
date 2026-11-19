@@ -35,6 +35,14 @@ _BASE = "/api/v2/adaptive"
 _CREATE_BODY = {"session_id": "x", "target_frequency": 10.0, "target_band": "alpha"}
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the routes; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.adaptivecompat.require_biometric_choice", lambda user_id: None
+    )
+
+
 @pytest.fixture(scope="module")
 def client() -> TestClient:
     return TestClient(create_app())

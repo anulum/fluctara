@@ -716,6 +716,40 @@ samples and alerts, and the caller's baseline; other accounts keep theirs.
 Until 2026-11-19 these routes stored the readings without checking the choice
 and kept them after a withdrawal.
 
+``/api/v2/adaptive`` — Adaptive session compatibility
+-----------------------------------------------------
+
+Sessions belong to the authenticated caller and live only in the serving
+process. ``POST /session/create`` creates a session; ``/session/{id}/start``,
+``/baseline``, ``/sample`` and ``/stop`` advance it.
+``GET /session/{id}/state`` reads its state and
+``PUT /session/{id}/responsiveness`` changes simulator responsiveness.
+``GET /status`` and ``/frequency-bands`` describe the compatibility service.
+The default source is deterministic simulated EEG; external samples do not
+establish clinical efficacy or authorise a physical output.
+
+Malformed interpreted band powers, dominant frequency or signal quality return
+400 with exactly ``EEG sample values must be finite numbers.`` Numeric strings
+remain accepted when finite. Nonfinite values and overflowing positive
+band-power totals are refused before state changes. A baseline batch is
+validated in full before replacing the old baseline. Empty samples keep the
+existing simulator behaviour; all-zero powers keep the equal-power fallback.
+Unsupported bands retain the authored 400 message
+``Unsupported target band: <band>``. Missing and foreign sessions both return
+404 with ``Adaptive session not found.`` Outer request-shape, range and
+adaptation-mode validation deliberately retain framework 422 responses.
+Unexpected internal faults remain generic server errors. No hardware or
+production authorisation is added by accepting a sample.
+
+**Biometric choice.** EEG supplied by the client is a person's reading, so
+``/baseline`` with ``eeg_samples`` and ``/sample`` with ``eeg_data`` need the
+explicit ``PUR-BIOMETRIC`` choice and otherwise answer 403
+``privacy_choice_required`` (reason ``missing_grant``); the simulated path
+needs no choice. Withdrawing ``PUR-BIOMETRIC`` drops the caller's adaptive
+sessions: a session can mix simulated and supplied snapshots, so the whole
+session goes. Until 2026-11-19 supplied EEG was taken without checking the
+choice.
+
 Source Files
 ------------
 

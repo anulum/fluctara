@@ -24,6 +24,14 @@ from fluctara.intelligence.adaptive_session_compat import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the routes; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.adaptivecompat.require_biometric_choice", lambda user_id: None
+    )
+
+
 def test_service_owner_none_uses_the_plain_key() -> None:
     """The R61 opt-in: a direct caller with owner=None keeps the legacy plain
     session key, so existing non-route callers are byte-unchanged."""

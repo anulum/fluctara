@@ -362,6 +362,12 @@ range and adaptation-mode validation deliberately retain framework 422 responses
 Unexpected internal faults remain generic server errors. No hardware or production
 authorisation is added by accepting a sample.
 
+**Biometric choice.** EEG supplied by the client is a person's reading, so `/baseline` with `eeg_samples` and
+`/sample` with `eeg_data` need the explicit `PUR-BIOMETRIC` choice and otherwise answer 403
+`privacy_choice_required` (reason `missing_grant`); the simulated path needs no choice. Withdrawing `PUR-BIOMETRIC`
+drops the caller's adaptive sessions: a session can mix simulated and supplied snapshots, so the whole session goes.
+Until 2026-11-19 supplied EEG was taken without checking the choice.
+
 ## Source Files
 
 | Component                   | Location                                          |

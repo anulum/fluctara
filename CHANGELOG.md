@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Supplied EEG in adaptive sessions needs the biometric choice)
+
+- `POST /api/v2/adaptive/session/{id}/baseline` with `eeg_samples` and `/sample` with `eeg_data` took EEG supplied by
+  the client without checking `PUR-BIOMETRIC`. They now answer 403 `privacy_choice_required` without the choice; the
+  simulated path stays open. Withdrawing `PUR-BIOMETRIC` drops the caller's adaptive sessions (`RET-BIOMETRIC`). The
+  adaptive routes, documented only in the manual, are now in the Sphinx reference too.
+
 ### Fixed (2026-11-19 — XR gaze and heart readings need the biometric choice)
 
 - `POST /api/v3/xr/eye-tracking/record` kept gaze fixations, and `POST /api/v3/webxr/session/{id}/eye` and

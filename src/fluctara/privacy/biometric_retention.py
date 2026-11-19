@@ -54,6 +54,8 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.api.v1.aicontentcompat:forget_script_biometrics",
     # XR: gaze fixations recorded for a session (WebXR only counts samples and keeps none).
     "fluctara.api.v1.xrcompat:forget_eye_tracking",
+    # Adaptive entrainment: sessions that may hold supplied EEG snapshots and baselines.
+    "fluctara.intelligence.adaptive_session_compat:forget_adaptive_sessions",
 )
 """Every biometric store's forgetter, as ``"module:function"``."""
 
