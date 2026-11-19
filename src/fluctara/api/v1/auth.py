@@ -612,20 +612,33 @@ def logout_all(request: Request, response: Response) -> Any:
     return {"status": "logged_out_all"}
 
 
+_MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
 def _extract_user_id(request: Request) -> str:
+    """Resolve the caller's full session on routes the auth middleware exempts.
+
+    Uses the middleware's order and CSRF rule: the Bearer header first, then the
+    httpOnly access cookie; a cookie-authenticated mutating request must echo the
+    readable CSRF cookie in ``X-CSRF-Token`` (refresh and logout do not call this).
+    """
     uid: str | None = getattr(request.state, "user_id", None)
     if uid is not None:
         return uid
-    # Fallbacks for direct calls (no middleware): cookie, then Bearer header.
-    cookie_tok = request.cookies.get(ACCESS_COOKIE)
-    auth = request.headers.get("Authorization", "")
-    token = cookie_tok or (auth[7:] if auth.startswith("Bearer ") else "")
+    authorization = request.headers.get("Authorization", "")
+    bearer = authorization[7:] if authorization.startswith("Bearer ") else ""
+    token = bearer or request.cookies.get(ACCESS_COOKIE, "")
     if not token:
         raise HTTPException(401, "Not authenticated") from None
     # A full ``access`` session only — never an ``mfa`` password-step challenge.
     result = verify_token(token, _secret(), expected_type="access")
     if result is None or result["epoch"] != _lazy_store().session_epoch(result["user_id"]):
         raise HTTPException(401, "Invalid or expired token") from None
+    if not bearer and request.method in _MUTATING_METHODS:
+        header_csrf = request.headers.get("X-CSRF-Token", "")
+        cookie_csrf = request.cookies.get(CSRF_COOKIE, "")
+        if not cookie_csrf or not hmac.compare_digest(header_csrf, cookie_csrf):
+            raise HTTPException(403, "CSRF check failed") from None
     uid_val: str = result["user_id"]
     return uid_val
 

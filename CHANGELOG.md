@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security (2026-11-19 — Account routes under /auth/ check CSRF and read the Bearer header first)
+
+- Routes under `/api/v1/auth/` resolve their own session because the API middleware exempts that prefix. They read
+  the access cookie before the Bearer header and never checked CSRF, so a cookie-authenticated `POST` to `/mfa/*`,
+  `/logout-all`, `/preferences` or passkey registration needed no `X-CSRF-Token`, and a stale cookie hid a valid
+  Bearer token. They now use the middleware's rule: Bearer first, cookie only without one, and a cookie-authenticated
+  write must echo the `fl_csrf` cookie or is refused with 403. `/refresh` and `/logout` read only the refresh cookie
+  and are unchanged, so a browser session can always end itself.
+
 ### Security (2026-11-19 — Browser socket handshakes come from an admitted origin)
 
 - Authenticated WebSocket endpoints accepted a handshake from any page origin, so a foreign page in a signed-in

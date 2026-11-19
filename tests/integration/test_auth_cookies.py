@@ -18,7 +18,7 @@ from typing import cast
 import pyotp
 import pytest
 from fastapi.testclient import TestClient
-from httpx import Response
+from httpx import Request, Response
 
 from fluctara.api.v1 import auth as auth_routes
 from fluctara.api.v1.auth import MFA_COOKIE
@@ -109,6 +109,18 @@ def _login(c: TestClient, email: str = "cookie@test.io") -> dict[str, object]:
 def _login_verified(c: TestClient, email: str = "cookie@test.io") -> dict[str, object]:
     _create_verified_user(email)
     return _login(c, email)
+
+
+def _echo_csrf_like_the_app(c: TestClient) -> None:
+    """Echo the current CSRF cookie on every mutating request, as the browser app does."""
+
+    def echo(request: Request) -> None:
+        """Copy the CSRF cookie into X-CSRF-Token on mutating requests, as the web app does."""
+        csrf = c.cookies.get(CSRF_COOKIE)
+        if csrf and request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            request.headers.setdefault("X-CSRF-Token", csrf)
+
+    c.event_hooks["request"].append(echo)
 
 
 def _outbox_security_notices(mail_db: Path, email: str) -> list[tuple[str, str, str, str]]:
@@ -221,6 +233,34 @@ def test_cookie_mutation_with_matching_csrf_passes(client: TestClient) -> None:
     assert r.status_code == 200
 
 
+def test_cookie_write_to_an_auth_route_without_csrf_is_blocked(client: TestClient) -> None:
+    """Routes under /api/v1/auth/ resolve their own session and apply the same CSRF rule."""
+    body = _login_verified(client)
+    assert client.get("/api/v1/auth/mfa/status").status_code == 200
+    assert client.post("/api/v1/auth/mfa/enroll").status_code == 403
+    assert client.post("/api/v1/auth/logout-all").status_code == 403
+    enrolled = client.post("/api/v1/auth/mfa/enroll", headers={"X-CSRF-Token": str(body["csrf"])})
+    assert enrolled.status_code == 200
+
+
+def test_a_bearer_session_wins_over_a_stale_access_cookie(client: TestClient) -> None:
+    """The Bearer header is read before the cookie, as the middleware does."""
+    token = _login_verified(client)["token"]
+    api = TestClient(create_app(), base_url="https://testserver")
+    api.cookies.clear()
+    api.cookies.set(ACCESS_COOKIE, "stale-cookie-token")
+    headers = {"Authorization": f"Bearer {token}"}
+    me = api.get("/api/v1/auth/me", headers=headers)
+    assert me.status_code == 200
+    assert api.post("/api/v1/auth/mfa/enroll", headers=headers).status_code == 200
+
+
+def test_logout_needs_no_csrf_header(client: TestClient) -> None:
+    """A cookie session can always end itself; logout reads only the refresh cookie."""
+    _login_verified(client)
+    assert client.post("/api/v1/auth/logout").status_code == 200
+
+
 def test_bearer_mutation_needs_no_csrf(client: TestClient) -> None:
     token = _login_verified(client)["token"]
     # A fresh client with only the Bearer header (no cookies) is an API client and
@@ -261,6 +301,7 @@ def test_logout_revokes_refresh(client: TestClient) -> None:
 
 def _enable_mfa(client: TestClient) -> tuple[str, list[str]]:
     """Register, enroll + enable TOTP; returns (secret, recovery_codes)."""
+    _echo_csrf_like_the_app(client)
     _login_verified(client, email="mfa@test.io")
     secret = client.post("/api/v1/auth/mfa/enroll").json()["secret"]
     body = client.post("/api/v1/auth/mfa/enable", json={"code": _totp(secret, -1)}).json()
@@ -427,6 +468,7 @@ def test_repeated_bad_mfa_codes_are_throttled(
 
 def test_bad_mfa_enable_and_disable_attempts_are_throttled(client: TestClient) -> None:
     """MFA enrollment and disable endpoints use the same DB-backed throttle."""
+    _echo_csrf_like_the_app(client)
     _login_verified(client, email="mfa@test.io")
     secret = client.post("/api/v1/auth/mfa/enroll").json()["secret"]
     assert secret
@@ -438,6 +480,7 @@ def test_bad_mfa_enable_and_disable_attempts_are_throttled(client: TestClient) -
     reset_user_store()
     reset_mail_provider(close_store=True)
     c = TestClient(create_app(), base_url="https://testserver")
+    _echo_csrf_like_the_app(c)
     _login_verified(c, email="mfa-disable@test.io")
     secret = c.post("/api/v1/auth/mfa/enroll").json()["secret"]
     code = _totp(secret, -1)

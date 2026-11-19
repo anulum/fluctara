@@ -79,8 +79,8 @@ Endpoints
    * - GET
      - ``/me``
      - —
-     - Retrieve the authenticated user's profile. Requires
-       ``Authorization: Bearer <token>`` header.
+     - Retrieve the authenticated user's profile. Requires a current
+       session (Bearer header or access cookie).
    * - PATCH
      - ``/preferences``
      - ``PreferencesRequest``
@@ -223,6 +223,19 @@ may repeat ``DELETE /api/v1/privacy/data``. With the same idempotency key this
 replays the receipt, and it finishes a job that a failing later component left
 partial (the auth store is erased early in the job). Tombstones are pruned after
 30 days, the lifetime of the longest session credential.
+
+Session Credentials on Account Routes
+-------------------------------------
+
+Routes under ``/api/v1/auth/`` that act for the signed-in account (``/me``,
+``/preferences``, ``/logout-all``, ``/mfa/*``, passkey listing and
+registration, ``/audit/events``) read the ``Authorization: Bearer`` header
+first and the ``fl_access`` cookie only when no Bearer header is sent, the same
+order the API middleware uses. A cookie-authenticated ``POST``, ``PUT``,
+``PATCH`` or ``DELETE`` must also send ``X-CSRF-Token`` equal to the
+``fl_csrf`` cookie, or it is refused with ``403``. ``/refresh`` and
+``/logout`` read only the refresh cookie and need no CSRF header, so a browser
+session can always end itself.
 
 WebAuthn Passkeys
 -----------------
