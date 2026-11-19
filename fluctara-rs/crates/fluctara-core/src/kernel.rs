@@ -328,13 +328,20 @@ mod tests {
     #[test]
     fn test_a_halted_safety_kernel_emits_nothing_until_reactivated() {
         let kernel = SafetyKernel::new(0.5);
-        assert!(kernel.stream_output(&["Bad"], &|_| 0.1).contains("COHERENCE LIMIT"));
+        assert!(
+            kernel
+                .stream_output(&["Bad"], &|_| 0.1)
+                .contains("COHERENCE LIMIT")
+        );
         assert_eq!(
             kernel.stream_output(&["Good ", "text"], &|_| 0.9),
             KERNEL_INACTIVE_INTERRUPT
         );
         kernel.reactivate();
-        assert_eq!(kernel.stream_output(&["Good ", "text"], &|_| 0.9), "Good text");
+        assert_eq!(
+            kernel.stream_output(&["Good ", "text"], &|_| 0.9),
+            "Good text"
+        );
     }
 
     #[test]
@@ -351,7 +358,11 @@ mod tests {
         };
         let output = kernel.stream_output(&["one ", "two ", "three"], &callback);
         assert_eq!(output, KERNEL_INACTIVE_INTERRUPT);
-        assert_eq!(seen.get(), 2, "no token after the stop is scored or emitted");
+        assert_eq!(
+            seen.get(),
+            2,
+            "no token after the stop is scored or emitted"
+        );
     }
 
     #[test]
