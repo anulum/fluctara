@@ -278,8 +278,9 @@ async def withdraw_consent(
 
     Withdrawing ``PUR-BIOMETRIC`` also removes the biometric (measured) anchors from
     the calibration passport, a breath-pacer resonance rate derived from heart beats
-    (a rate the user entered stays), and fNIRS recording sessions and neurofeedback
-    trainings, as ``RET-BIOMETRIC`` requires.
+    (a rate the user entered stays), fNIRS recording sessions and neurofeedback
+    trainings, and the optimiser's biometric Q-table and monitoring sessions, as
+    ``RET-BIOMETRIC`` requires.
     """
     purpose = _require_purpose(purpose)
     current = {choice["purpose_id"]: choice for choice in store.latest_grants(user_id)}
@@ -301,6 +302,7 @@ async def withdraw_consent(
 
             disconnect_physical_devices(user_id)
         if purpose == "PUR-BIOMETRIC":
+            from fluctara.api.v1.intelligence import forget_biometric_state
             from fluctara.fnirs.suite import FNIRSSuite
             from fluctara.personalization.calibration_passport import (
                 CalibrationPassportService,
@@ -315,6 +317,7 @@ async def withdraw_consent(
                 user_id, BreathResonanceStore(db)
             )
             FNIRSSuite(db).forget_biometric(user_id)
+            forget_biometric_state(user_id)
     return {"withdrawn": withdrawn}
 
 

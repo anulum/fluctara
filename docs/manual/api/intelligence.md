@@ -33,6 +33,9 @@ Protocol recommendations, session insights, Bayesian optimisation, effectiveness
 | GET    | `/monitor/state/{session_id}`  | ---                    | Get the current aggregated state of a monitoring session: running averages, alert status, sample count.                                                                                                                                |
 | POST   | `/monitor/stop/{session_id}`   | ---                    | Stop a monitoring session and return the final summary with aggregate statistics.                                                                                                                                                      |
 
+
+**Biometric choice.** `/optimize/adapt`, `/optimize/outcome` with a `biometric_state` or `next_biometric_state`, `/monitor/start` and `/monitor/sample` process reported biometric states (heart rate, heart-rate variability, stress, coherence), so they need the explicit `PUR-BIOMETRIC` choice and otherwise answer 403 `privacy_choice_required` (reason `missing_grant`); an outcome with only a reward needs no choice. Withdrawing `PUR-BIOMETRIC` drops the Q-table learned from the caller's states and the caller's monitoring sessions with their samples; bandits learned from rewards stay. Until 2026-11-19 these routes processed the states without checking the choice.
+
 ### Request Models
 
 **OptimizeRequest:**

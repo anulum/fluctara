@@ -31,6 +31,14 @@ _ALICE = {"Authorization": f"Bearer {create_token('alice', _AUTH_SECRET)}"}
 _BOB = {"Authorization": f"Bearer {create_token('bob', _AUTH_SECRET)}"}
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_granted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests cover the optimiser and monitor; the consent gate has its own file."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.intelligence._require_biometric_choice", lambda user_id: None
+    )
+
+
 @pytest.fixture()
 def client() -> TestClient:
     # Fresh in-memory singletons so the monitor and the outcome tracker start cold

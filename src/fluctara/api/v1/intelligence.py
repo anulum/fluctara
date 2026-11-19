@@ -27,6 +27,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import get_rights_store, require_processing_allowed
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
@@ -111,6 +112,34 @@ def _lazy_monitor() -> ContinuousMonitor:
     return _monitor
 
 
+def _require_biometric_choice(user_id: str) -> None:
+    """Refuse processing of reported biometric states without the explicit biometric choice.
+
+    Heart rate, heart-rate variability, stress and coherence samples and the states the
+    optimiser learns from are biometric, so ``PUR-BIOMETRIC`` (an explicit grant in the
+    purpose registry) must allow collection; the refusal is the shared 403
+    ``privacy_choice_required`` answer.
+    """
+    from fluctara.privacy.registry import ProcessingAction
+
+    require_processing_allowed(
+        user_id, "PUR-BIOMETRIC", ProcessingAction.COLLECT, get_rights_store()
+    )
+
+
+def forget_biometric_state(user_id: str) -> None:
+    """Drop what this process learned or holds from ``user_id``'s biometric states.
+
+    Clears the optimiser's Q-table and the monitoring sessions with their samples, without
+    creating either service when it was never used. Called when ``PUR-BIOMETRIC`` is
+    withdrawn.
+    """
+    if _optimizer is not None:
+        _optimizer.forget_biometric(user_id)
+    if _monitor is not None:
+        _monitor.forget(user_id)
+
+
 # --- Recommendations ---
 
 
@@ -183,6 +212,7 @@ def adapt_realtime(req: AdaptRequest, user_id: str = Depends(get_current_user_id
     """
     import numpy as np
 
+    _require_biometric_choice(user_id)
     decision = _lazy_optimizer().adapt_realtime(user_id, np.array(req.biometric_state))
     return {"action": decision.action, "basis": decision.basis}
 
@@ -200,6 +230,8 @@ def record_outcome(
     from fluctara.intelligence.optimizer import OptimizationGoal
     from fluctara.intelligence.persistence import OptimizerOutcomeStore
 
+    if req.biometric_state is not None or req.next_biometric_state is not None:
+        _require_biometric_choice(user_id)
     goal = OptimizationGoal(req.goal)
     optimizer = _lazy_optimizer()
     # Replay history first so this live outcome is added exactly once, then record
@@ -257,6 +289,7 @@ class MonitorSampleRequest(BaseModel):
 @router.post("/monitor/start")
 def monitor_start(user_id: str = Depends(get_current_user_id)) -> Any:
     """Begin a continuous-monitoring session for live biometric sampling."""
+    _require_biometric_choice(user_id)
     session = _lazy_monitor().start_session(user_id)
     return {"status": "started", "session_id": session.session_id}
 
@@ -265,6 +298,8 @@ def monitor_start(user_id: str = Depends(get_current_user_id)) -> Any:
 def monitor_sample(req: MonitorSampleRequest, user_id: str = Depends(get_current_user_id)) -> Any:
     """Ingest one biometric sample into the caller's active monitoring session."""
     import time
+
+    _require_biometric_choice(user_id)
 
     from fluctara.intelligence.monitor import BiometricSample
 

@@ -28,6 +28,14 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_granted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests cover the optimiser and monitor; the consent gate has its own file."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.intelligence._require_biometric_choice", lambda user_id: None
+    )
+
+
 @pytest.fixture()
 def client(tmp_path: Path) -> Iterator[TestClient]:
     init_db(f"sqlite:///{tmp_path / 'durability.sqlite'}")

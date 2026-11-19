@@ -107,9 +107,10 @@ devices. Withdrawal does not silently substitute for deleting already retained
 data; the deletions it performs are that withdrawing ``PUR-BIOMETRIC``
 removes the calibration passport's measured anchors and a breath-pacer
 resonance frequency derived from heart beats (a frequency the user set stays;
-rows stored before their source was recorded count as derived), and fNIRS
-recording sessions and neurofeedback trainings (``RET-BIOMETRIC``, owner
-decision 2026-11-19: delete without undue delay).
+rows stored before their source was recorded count as derived), fNIRS
+recording sessions and neurofeedback trainings, and the intelligence
+optimiser's Q-table learned from reported states and its monitoring sessions
+(``RET-BIOMETRIC``, owner decision 2026-11-19: delete without undue delay).
 
 ``DELETE /api/v1/privacy/data?idempotency_key=...`` runs account erasure through
 the cross-store rights coordinator. Its receipt reports every component as

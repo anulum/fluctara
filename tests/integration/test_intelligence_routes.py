@@ -50,6 +50,14 @@ def _reset(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     intel._hydrated.clear()
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_granted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests cover the optimiser and monitor; the consent gate has its own file."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.intelligence._require_biometric_choice", lambda user_id: None
+    )
+
+
 def _as(user_id: str = "intel-user") -> TestClient:
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"

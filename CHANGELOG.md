@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-19 — Reported biometric states need the biometric choice)
+
+- `POST /api/v1/intelligence/optimize/adapt`, `/optimize/outcome` with biometric states, `/monitor/start` and
+  `/monitor/sample` processed heart rate, heart-rate variability, stress and coherence without checking
+  `PUR-BIOMETRIC`. They now answer 403 `privacy_choice_required` without the choice (an outcome with only a reward
+  stays open), and withdrawing `PUR-BIOMETRIC` drops the Q-table learned from the caller's states and the caller's
+  monitoring sessions (`RET-BIOMETRIC`).
+
 ### Fixed (2026-11-19 — fNIRS recordings need the biometric choice and leave with it)
 
 - `POST /api/v1/fnirs/session/start`, `/training/start` and `/training/{id}/feedback` stored brain readings

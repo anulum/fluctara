@@ -250,6 +250,14 @@ class ProtocolOptimizer:
             return AdaptDecision(None, "no_learned_policy")
         return table.decide(biometric_state)
 
+    def forget_biometric(self, user_id: str) -> bool:
+        """Drop the Q-table of ``user_id``: it was learned from reported biometric states.
+
+        Bandits and profiles learned from rewards and parameters are not biometric and
+        stay. Returns whether a Q-table was held.
+        """
+        return self._qtables.pop(user_id, None) is not None
+
     def forget(self, user_id: str) -> None:
         """Drop every in-memory trace of ``user_id`` (profile, bandits, Q-table)."""
         self._profiles.pop(user_id, None)

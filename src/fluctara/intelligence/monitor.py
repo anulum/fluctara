@@ -231,6 +231,13 @@ class ContinuousMonitor:
             ],
         }
 
+    def forget(self, user_id: str) -> int:
+        """Drop every monitoring session of ``user_id`` with its samples; returns how many."""
+        owned = [sid for sid, session in self._sessions.items() if session.user_id == user_id]
+        for sid in owned:
+            del self._sessions[sid]
+        return len(owned)
+
     def acknowledge_alert(self, session_id: str, alert_id: str, user_id: str | None = None) -> bool:
         session = self._owned(session_id, user_id)
         if not session:
