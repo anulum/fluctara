@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Devices and hardware integration manual
+-->
+
 # Devices & Hardware Integration
 
 This page documents the core device-management API (`/api/v1/devices`), the Hardware Integration v2 API (`/api/v1/hardwarev2` and its `/api/v3/hardware-v2` compatibility surface) and the wearable compatibility routes under `/api/v2`. The last two keep their request shapes but have no provider integration behind them; they say so and answer 501 where a provider would be needed.
@@ -29,7 +39,7 @@ Smartwatch acquisition and recovery constraints differ by platform and mode. The
 
 The authenticated `/api/v1/capabilities/visual-calibrations` collection retains immutable current revisions for display optical metrology. A submission binds its display fingerprint, exact capability revision, active qualification version, channel calibration identity, meter and meter-calibration reference, expiry, full-range luminance/CIE x-y transfer curve, refresh/VRR envelope, viewing geometry, ambient illuminance, and measurement uncertainty. The server accepts it only when the exact display exposes a current instrument-measured visual actuator and the active qualification names that actuator. A `measured_at` or `expires_at` without a UTC offset, or outside the representable UTC range, is refused with `422` naming the field.
 
-These profiles make calibrated browser execution possible; they do not qualify a display or make a photosensitivity or exposure-safety claim. A missing, expired, stale, non-instrumented, or tuple-mismatched profile must result in no flicker output. `POST` appends or exactly replays a revision, `GET` lists the authenticated owner's current profiles, and `GET /visual-calibrations/{profile_id}` remains owner scoped.
+These profiles make calibrated browser execution possible; they do not qualify a display or make a photosensitivity or exposure-safety claim. A missing, expired, stale, non-instrumented, or tuple-mismatched profile must result in no flicker output. Repetitive flash programmes above 3 Hz (ITU-R BT.1702-3 Guideline 1) additionally require a fixed integer-multiple refresh rate and integer-frame pulse widths (for 40 Hz: 80, 160, or 240 Hz at 50 % duty, or 120 Hz at 1/3 duty; non-harmonic 60/144 Hz and variable refresh envelopes are refused to prevent 15–25 Hz subharmonic beat aliasing). `POST` appends or exactly replays a revision, `GET` lists the authenticated owner's current profiles, and `GET /visual-calibrations/{profile_id}` remains owner scoped.
 
 ### REST Endpoints
 

@@ -80,47 +80,69 @@ class TestStatusConfinement:
 
 
 class TestSyncComputationConfinement:
+    """Verify per-account configuration isolation across Vibrana sync routes."""
+
     def test_foreign_configure_does_not_drive_another_users_sync(
         self, app_client: TestClient
     ) -> None:
-        # Alice picks direct/divisor-1/phase-0.9; bob keeps his defaults.
+        """Alice's direct/divisor-1 configuration does not alter Bob's harmonic defaults."""
         _configure(app_client, "alice")
         body = app_client.post(
+            f"{_E}/sync/audio",
+            json={"audio_freq": 2.4, "coherence": 0.5, "amplitude": 0.5},
+            headers=_auth("bob"),
+        ).json()
+        # Bob's own defaults (harmonic, divisor 2) -> 2.4/2 = 1.2, phase 0.0.
+        assert body["visual_freq_hz"] == 1.2
+        assert body["sync_mode"] == "harmonic"
+        assert body["phase_offset"] == 0.0
+
+        above_3hz = app_client.post(
             f"{_E}/sync/audio",
             json={"audio_freq": 12.0, "coherence": 0.5, "amplitude": 0.5},
             headers=_auth("bob"),
         ).json()
-        # Bob's own defaults (harmonic, divisor 2) → 12/2 = 6.0, phase 0.0.
-        assert body["visual_freq_hz"] == 6.0
-        assert body["sync_mode"] == "harmonic"
-        assert body["phase_offset"] == 0.0
+        # 12/2 = 6.0 -> folded by 1:2 (octave_divisor=2) to <= 3.0 Hz.
+        assert above_3hz["visual_freq_hz"] == 3.0
+        assert above_3hz["octave_divisor"] == 2
 
     def test_owner_sync_uses_own_configuration(self, app_client: TestClient) -> None:
+        """Alice's sync request applies her own direct mode and phase offset."""
         _configure(app_client, "alice")
         body = app_client.post(
+            f"{_E}/sync/audio",
+            json={"audio_freq": 2.4, "coherence": 0.5, "amplitude": 0.5},
+            headers=_auth("alice"),
+        ).json()
+        # Alice's direct/divisor-1 -> 2.4, and her phase_offset comes through.
+        assert body["visual_freq_hz"] == 2.4
+        assert body["sync_mode"] == "direct"
+        assert body["phase_offset"] == 0.9
+
+        above_3hz = app_client.post(
             f"{_E}/sync/audio",
             json={"audio_freq": 12.0, "coherence": 0.5, "amplitude": 0.5},
             headers=_auth("alice"),
         ).json()
-        # Alice's direct/divisor-1 → 12.0, and her phase_offset comes through.
-        assert body["visual_freq_hz"] == 12.0
-        assert body["sync_mode"] == "direct"
-        assert body["phase_offset"] == 0.9
+        # Direct 12.0 -> folded by 1:4 (octave_divisor=4) to 3.0 Hz.
+        assert above_3hz["visual_freq_hz"] == 3.0
+        assert above_3hz["octave_divisor"] == 4
 
     def test_biometric_sync_is_owner_scoped(self, app_client: TestClient) -> None:
+        """Alice's biometric_adaptive mode does not apply HRV scaling to Bob's sync."""
         _configure(app_client, "alice", sync_mode="biometric_adaptive", harmonic_divisor=2)
         # Bob, unconfigured, runs the biometric endpoint under his own harmonic
-        # default → 8/2 = 4.0, no biometric modifier applied.
+        # default -> 2.0/2 = 1.0, no biometric modifier applied.
         body = app_client.post(
             f"{_E}/sync/audio-biometric",
             json={
-                "audio": {"audio_freq": 8.0, "coherence": 0.5, "amplitude": 0.5},
+                "audio": {"audio_freq": 2.0, "coherence": 0.5, "amplitude": 0.5},
                 "biometrics": {"hrv_rmssd": 20.0},
             },
             headers=_auth("bob"),
         ).json()
         assert body["sync_mode"] == "harmonic"
-        assert body["visual_freq_hz"] == 4.0
+        assert body["visual_freq_hz"] == 1.0
 
 
 class TestConfigureIsolation:

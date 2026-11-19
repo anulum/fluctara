@@ -7,8 +7,9 @@
 # Fluctara — Sacred Geometry Visualizer
 """Sacred geometry visualizer — patterns, modes, entrainment bridge.
 
-Maps entrainment frequency + biometrics → visual geometry parameters
-with photosensitivity safety (15 Hz hard cap on visual frequency).
+Maps entrainment frequency + biometrics -> visual geometry parameters
+with ITU-R BT.1702-3 sub-3 Hz octave-subharmonic gating when no
+instrument-calibrated harmonic display is bound.
 
 This subsystem is marketed as **VIBRANA**: the public HTTP surface
 (`/api/v1/vibrana`, `/api/v2/vibrana-entrainment`), the `/ws/vibrana`
@@ -26,6 +27,11 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from fluctara.visualization.photosensitivity import (
+    MAXIMUM_GENERAL_FLASH_HZ,
+    safe_subharmonic_hz,
+)
+
 try:
     from fluctara_engine import py_flower_of_life as _rust_flower_of_life
     from fluctara_engine import py_metatron_cube as _rust_metatron_cube
@@ -39,7 +45,7 @@ except ImportError:
 
 PHI = 1.6180339887498949
 THIRTEEN_FOLD_ANGLE = 2 * math.pi / 13
-MAX_VISUAL_FREQ = 15.0  # Hz — photosensitivity safety ceiling
+MAX_VISUAL_FREQ = MAXIMUM_GENERAL_FLASH_HZ  # 3.0 Hz ITU-R BT.1702-3 Guideline 1 ceiling
 
 
 class SacredGeometryMode(StrEnum):
@@ -141,7 +147,22 @@ class SacredGeometryVisualizer:
         return summary
 
     def sync_with_entrainment(self, audio_freq: float, coherence: float = 0.0) -> dict[str, Any]:
-        """Map audio entrainment → visual parameters with safety clamping."""
+        """Map audio entrainment frequency to sub-3 Hz visual parameters.
+
+        Parameters
+        ----------
+        audio_freq
+            Requested entrainment or carrier frequency in hertz.
+        coherence
+            Biometric or phase coherence scalar in ``[0, 1]``.
+
+        Returns
+        -------
+        dict[str, Any]
+            Visual sync dictionary containing ``visual_frequency``, ``clamped``,
+            ``field_strength``, ``rotation_speed``, ``pulse_rate``, and
+            ``particle_density``.
+        """
         if _HAS_RUST:
             result = _rust_visual_sync(audio_freq, coherence)
             self._state.sync_frequency = result["visual_frequency"]
@@ -151,7 +172,7 @@ class SacredGeometryVisualizer:
             self._state.pulse_rate = result["pulse_rate"]
             self._state.particle_density = result["particle_density"]
             return dict(result)
-        visual_freq = min(audio_freq, MAX_VISUAL_FREQ)
+        visual_freq, _divisor, clamped = safe_subharmonic_hz(audio_freq, MAX_VISUAL_FREQ)
         self._state.sync_frequency = visual_freq
         self._state.coherence = coherence
         self._state.field_strength = 0.3 + 0.7 * coherence
@@ -160,9 +181,11 @@ class SacredGeometryVisualizer:
         self._state.particle_density = 0.2 + 0.8 * coherence
         return {
             "visual_frequency": visual_freq,
-            "clamped": audio_freq > MAX_VISUAL_FREQ,
+            "clamped": clamped,
             "field_strength": self._state.field_strength,
             "rotation_speed": self._state.rotation_speed,
+            "pulse_rate": self._state.pulse_rate,
+            "particle_density": self._state.particle_density,
         }
 
     def activate_petals(self, indices: list[int]) -> list[int]:

@@ -39,7 +39,7 @@ class TestVibranaEntrainmentCompat:
         assert r.status_code == 200
         body = r.json()
         assert "visual_freq_hz" in body
-        assert body["visual_freq_hz"] <= 15.0
+        assert body["visual_freq_hz"] <= 3.0
 
     def test_sync_audio_biometric(self, client: TestClient) -> None:
         r = client.post(
@@ -100,7 +100,7 @@ class TestVibranaEntrainmentCompat:
         assert r.status_code == 200
         body = r.json()
         assert len(body["bands"]) == 5
-        assert body["safety_limit_hz"] == 15.0
+        assert body["safety_limit_hz"] == 3.0
 
     def test_recommended_settings(self, client: TestClient) -> None:
         r = client.get(
@@ -130,8 +130,10 @@ class TestVibranaEntrainmentSyncModes:
             json={"audio_freq": 12.0, "coherence": 0.5, "amplitude": 0.5},
         )
         assert r.status_code == 200
-        # direct → uses audio_freq directly, capped at 15
-        assert r.json()["visual_freq_hz"] == 12.0
+        # direct 12 Hz -> folded by 1:4 into sub-3 Hz breathing (3.0 Hz)
+        assert r.json()["visual_freq_hz"] == 3.0
+        assert r.json()["clamped"] is True
+        assert r.json()["octave_divisor"] == 4
 
     def test_phase_locked_mode(self, client: TestClient) -> None:
         client.post(
@@ -148,7 +150,8 @@ class TestVibranaEntrainmentSyncModes:
             json={"audio_freq": 8.0, "coherence": 0.6, "amplitude": 0.5},
         )
         assert r.status_code == 200
-        assert r.json()["visual_freq_hz"] == 8.0
+        # 8.0 Hz -> folded by 1:4 into 2.0 Hz
+        assert r.json()["visual_freq_hz"] == 2.0
 
     def test_biometric_adaptive_with_low_hrv(self, client: TestClient) -> None:
         client.post(
@@ -189,8 +192,8 @@ class TestVibranaEntrainmentSyncModes:
             },
         )
         assert r.status_code == 200
-        # 10 / 2 * 1.5 (clamped) = 7.5
-        assert r.json()["visual_freq_hz"] == pytest.approx(7.5, rel=0.01)
+        # 10 / 2 * 1.5 (clamped) = 7.5 -> folded by 1:4 to 1.875 Hz
+        assert r.json()["visual_freq_hz"] == pytest.approx(1.875, rel=0.01)
 
     def test_biometric_adaptive_no_biometrics(self, client: TestClient) -> None:
         client.post(
@@ -207,8 +210,8 @@ class TestVibranaEntrainmentSyncModes:
             json={"audio": {"audio_freq": 10.0, "coherence": 0.5, "amplitude": 0.5}},
         )
         assert r.status_code == 200
-        # 10 / 2 = 5.0 (no biometric adjustment)
-        assert r.json()["visual_freq_hz"] == 5.0
+        # 10 / 2 = 5.0 -> folded by 1:2 to 2.5 Hz
+        assert r.json()["visual_freq_hz"] == 2.5
 
     def test_visual_freq_capped_at_safety_limit(self, client: TestClient) -> None:
         client.post(
@@ -225,7 +228,7 @@ class TestVibranaEntrainmentSyncModes:
             json={"audio_freq": 50.0, "coherence": 0.5, "amplitude": 0.5},
         )
         assert r.status_code == 200
-        assert r.json()["visual_freq_hz"] <= 15.0
+        assert r.json()["visual_freq_hz"] <= 3.0
 
     def test_recommended_settings_default_goal_fallback(self, client: TestClient) -> None:
         r = client.get(

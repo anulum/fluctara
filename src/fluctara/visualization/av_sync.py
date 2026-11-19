@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Av Sync
-"""Audiovisual generator: synchronized audio + visual parameter streams."""
+"""Audiovisual parameter generator gated by ITU-R BT.1702-3 flash rules."""
 
 from __future__ import annotations
 
@@ -13,9 +13,17 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
+from fluctara.visualization.photosensitivity import (
+    MAXIMUM_GENERAL_FLASH_HZ,
+    assess_refresh_harmonicity,
+    safe_subharmonic_hz,
+)
+
 
 @dataclass
 class AVFrame:
+    """Single audiovisual frame with phase-locked audio envelope and gated visual state."""
+
     timestamp_s: float
     audio_amplitude: float
     visual_brightness: float
@@ -34,7 +42,7 @@ _BAND_COLORS: dict[str, tuple[str, str]] = {
 
 
 class AudioVisualGenerator:
-    """Generate synchronized audio+visual parameter frames."""
+    """Generate synchronised audio and photosensitivity-gated visual frames."""
 
     def generate_frames(
         self,
@@ -44,20 +52,60 @@ class AudioVisualGenerator:
         band: str = "alpha",
         audio_visual_offset_ms: float = 0.0,
         duty_cycle: float = 0.5,
+        qualified_refresh_hz: float | None = None,
     ) -> list[AVFrame]:
-        frames = []
-        dt = 1.0 / fps
+        """Generate ``AVFrame`` samples with ITU-R BT.1702-3 temporal flash gating.
+
+        When ``qualified_refresh_hz`` is omitted, any ``beat_hz > 3.0 Hz`` is
+        folded into a phase-locked sub-3 Hz octave subharmonic on the visual
+        channel while the audio envelope tracks ``beat_hz`` directly. When
+        ``qualified_refresh_hz`` is supplied, integer display-refresh
+        divisibility and matching ``fps`` are enforced so high-rate flicker
+        never aliases into the 15-25 Hz photoparoxysmal band.
+        """
+        if fps <= 0.0 or not math.isfinite(fps):
+            raise ValueError("fps must be finite and positive")
+        frames_per_cycle: int | None = None
+        on_frames: int | None = None
+        if qualified_refresh_hz is not None:
+            if abs(fps - qualified_refresh_hz) > 0.5:
+                raise ValueError("fps must match qualified_refresh_hz within 0.5 Hz")
+            screening = assess_refresh_harmonicity(beat_hz, qualified_refresh_hz)
+            if not screening.harmonic:
+                raise ValueError(screening.concerns[0])
+            visual_hz = screening.effective_visual_hz
+            frames_per_cycle = screening.frames_per_cycle
+            on_frames = screening.on_frames
+            effective_duty = (
+                screening.duty_cycle if screening.duty_cycle is not None else duty_cycle
+            )
+        else:
+            visual_hz, _, _ = safe_subharmonic_hz(beat_hz, MAXIMUM_GENERAL_FLASH_HZ)
+            effective_duty = duty_cycle
+
+        frames: list[AVFrame] = []
         colors = _BAND_COLORS.get(band, _BAND_COLORS["alpha"])
         offset_s = audio_visual_offset_ms / 1000.0
+        total_frames = math.ceil(duration_s * fps - 1e-12) if duration_s > 0.0 else 0
 
-        t = 0.0
-        while t < duration_s:
-            phase = (t * beat_hz) % 1.0
-            audio_amp = 0.5 + 0.5 * math.sin(2 * math.pi * phase)
+        for idx in range(total_frames):
+            t = idx / fps
+            phase = (t * beat_hz) % 1.0 if beat_hz > 0.0 else 0.0
+            audio_amp = 0.5 + 0.5 * math.sin(2.0 * math.pi * phase)
 
             visual_t = t - offset_s
-            visual_phase = (visual_t * beat_hz) % 1.0 if visual_t >= 0 else 0.0
-            is_flash = visual_phase < duty_cycle
+            if frames_per_cycle is not None and on_frames is not None:
+                slot = (
+                    int(math.floor(visual_t * fps + 1e-9)) % frames_per_cycle
+                    if visual_t >= 0.0
+                    else 0
+                )
+                is_flash = slot < on_frames
+            else:
+                visual_phase = (
+                    (visual_t * visual_hz) % 1.0 if (visual_t >= 0.0 and visual_hz > 0.0) else 0.0
+                )
+                is_flash = visual_phase < effective_duty
             brightness = 0.8 if is_flash else 0.1
 
             color_idx = 0 if is_flash else 1
@@ -73,19 +121,35 @@ class AudioVisualGenerator:
                     is_flash=is_flash,
                 )
             )
-            t += dt
 
         return frames
 
     def sync_config(
-        self, beat_hz: float, band: str = "alpha", offset_ms: float = 0.0
+        self,
+        beat_hz: float,
+        band: str = "alpha",
+        offset_ms: float = 0.0,
+        qualified_refresh_hz: float | None = None,
     ) -> dict[str, Any]:
+        """Return synchronised audiovisual configuration screened for flash aliasing."""
         colors = _BAND_COLORS.get(band, _BAND_COLORS["alpha"])
+        if qualified_refresh_hz is not None:
+            screening = assess_refresh_harmonicity(beat_hz, qualified_refresh_hz)
+            visual_hz = screening.effective_visual_hz
+            divisor = screening.harmonic_divisor
+            gated = screening.gated_to_subharmonic
+            recommended_fps = qualified_refresh_hz if screening.harmonic else 120.0
+        else:
+            visual_hz, divisor, gated = safe_subharmonic_hz(beat_hz, MAXIMUM_GENERAL_FLASH_HZ)
+            recommended_fps = 30.0 if beat_hz <= MAXIMUM_GENERAL_FLASH_HZ else 120.0
         return {
             "beat_hz": beat_hz,
+            "visual_hz": round(visual_hz, 4),
+            "harmonic_divisor": divisor,
+            "photosensitivity_gated": gated,
             "band": band,
             "audio_visual_offset_ms": offset_ms,
             "primary_color": colors[0],
             "secondary_color": colors[1],
-            "recommended_fps": 30.0 if beat_hz <= 15 else 60.0,
+            "recommended_fps": recommended_fps,
         }

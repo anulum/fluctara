@@ -16,7 +16,8 @@ use std::f64::consts::PI;
 
 const PHI: f64 = 1.618_033_988_749_895;
 const THIRTEEN_FOLD_ANGLE: f64 = 2.0 * PI / 13.0;
-const MAX_VISUAL_FREQ: f64 = 15.0;
+/// ITU-R BT.1702-3 Guideline 1 upper flash-rate boundary (hertz) when no calibrated harmonic display is bound.
+pub const MAX_VISUAL_FREQ: f64 = 3.0;
 
 /// 2D point.
 #[derive(Debug, Clone, Copy)]
@@ -52,9 +53,9 @@ pub struct Circle {
 /// Audio→visual sync parameters (VIBRANA surface).
 #[derive(Debug, Clone)]
 pub struct VisualSyncResult {
-    /// Input frequency capped above at 15 Hz, with no lower bound enforced.
+    /// Phase-locked visual breathing frequency in hertz, gated to `<= 3.0 Hz` via octave division.
     pub visual_frequency: f64,
-    /// Whether the supplied audio frequency exceeded 15 Hz.
+    /// Whether the supplied audio frequency exceeded 3.0 Hz (or was non-positive/non-finite) and was gated.
     pub clamped: bool,
     /// Dimensionless visual strength mapping `0.3 + 0.7 * coherence`.
     pub field_strength: f64,
@@ -66,17 +67,30 @@ pub struct VisualSyncResult {
     pub particle_density: f64,
 }
 
+/// Map an audio frequency in hertz into an ITU-R BT.1702-3 sub-3 Hz octave subharmonic.
+pub fn safe_subharmonic_hz(audio_freq: f64) -> (f64, bool) {
+    if !audio_freq.is_finite() || audio_freq <= 0.0 {
+        return (0.0, true);
+    }
+    if audio_freq <= MAX_VISUAL_FREQ {
+        return (audio_freq, false);
+    }
+    let octaves = (audio_freq / MAX_VISUAL_FREQ).log2().ceil();
+    let divisor = 2.0_f64.powf(octaves);
+    (audio_freq / divisor, true)
+}
+
 /// Map an audio frequency in hertz and a coherence scalar to visual parameters.
 ///
-/// Only the upper frequency limit of 15 Hz is applied; coherence and lower
-/// frequency bounds are unchecked. Supply finite values and coherence in `[0, 1]`
-/// for the conventional parameter ranges. The clamp does not establish flashing
-/// safety, display calibration, or efficacy and does not itself render a visual.
+/// Frequencies above 3.0 Hz (ITU-R BT.1702-3 Guideline 1) are folded by power-of-two
+/// octave division into `(1.5, 3.0] Hz` rather than clamped onto the 15 Hz boundary of
+/// the 15–25 Hz photoparoxysmal band. This mapping does not establish individual safety,
+/// display calibration, or clinical efficacy and does not itself render a visual.
 pub fn sync_with_entrainment(audio_freq: f64, coherence: f64) -> VisualSyncResult {
-    let visual_freq = audio_freq.min(MAX_VISUAL_FREQ);
+    let (visual_freq, clamped) = safe_subharmonic_hz(audio_freq);
     VisualSyncResult {
         visual_frequency: visual_freq,
-        clamped: audio_freq > MAX_VISUAL_FREQ,
+        clamped,
         field_strength: 0.3 + 0.7 * coherence,
         rotation_speed: 0.5 + visual_freq / 30.0,
         pulse_rate: visual_freq,
@@ -239,15 +253,21 @@ mod tests {
 
     #[test]
     fn test_sync_clamping() {
-        let r = sync_with_entrainment(40.0, 0.8);
-        assert!(r.clamped);
-        assert!((r.visual_frequency - 15.0).abs() < 0.01);
+        let r40 = sync_with_entrainment(40.0, 0.8);
+        assert!(r40.clamped);
+        assert!((r40.visual_frequency - 2.5).abs() < 1e-12);
+        let r10 = sync_with_entrainment(10.0, 0.5);
+        assert!(r10.clamped);
+        assert!((r10.visual_frequency - 2.5).abs() < 1e-12);
+        let r_nan = sync_with_entrainment(f64::NAN, 0.5);
+        assert!(r_nan.clamped);
+        assert_eq!(r_nan.visual_frequency, 0.0);
     }
 
     #[test]
     fn test_sync_no_clamp() {
-        let r = sync_with_entrainment(10.0, 0.5);
+        let r = sync_with_entrainment(2.5, 0.5);
         assert!(!r.clamped);
-        assert!((r.visual_frequency - 10.0).abs() < 0.01);
+        assert!((r.visual_frequency - 2.5).abs() < 1e-12);
     }
 }

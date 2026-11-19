@@ -232,3 +232,50 @@ def test_a_figure_with_no_stripes_reports_zero_rather_than_failing() -> None:
     result = screen(blank, 0.0)
     assert result.peak_cycles_per_degree == 0.0
     assert result.stripe_pairs <= 1
+
+
+def test_temporal_flash_subharmonic_and_refresh_harmonicity() -> None:
+    """ITU-R BT.1702-3 temporal flash rules match the frontend visual-dose contract."""
+    from fluctara.visualization.photosensitivity import (
+        MAXIMUM_GENERAL_FLASH_HZ,
+        assess_refresh_harmonicity,
+        safe_subharmonic_hz,
+    )
+
+    assert MAXIMUM_GENERAL_FLASH_HZ == 3.0
+    assert safe_subharmonic_hz(2.5) == (2.5, 1, False)
+    assert safe_subharmonic_hz(40.0) == (2.5, 16, True)
+    assert safe_subharmonic_hz(15.0) == (1.875, 8, True)
+    assert safe_subharmonic_hz(0.0) == (0.0, 1, True)
+    assert safe_subharmonic_hz(float("nan")) == (0.0, 1, True)
+    with pytest.raises(ValueError, match="ceiling_hz"):
+        safe_subharmonic_hz(10.0, 0.0)
+
+    s_sub3 = assess_refresh_harmonicity(2.0, 60.0)
+    assert s_sub3.passes is True
+    assert s_sub3.frames_per_cycle is None
+
+    s_120 = assess_refresh_harmonicity(40.0, 120.0)
+    assert s_120.passes is True
+    assert s_120.frames_per_cycle == 3
+    assert (s_120.on_frames, s_120.off_frames) == (1, 2)
+    assert s_120.duty_cycle == pytest.approx(1.0 / 3.0)
+
+    for hz, frames in ((80.0, 2), (160.0, 4), (240.0, 6)):
+        res = assess_refresh_harmonicity(40.0, hz)
+        assert res.passes is True
+        assert res.frames_per_cycle == frames
+        assert res.duty_cycle == 0.5
+
+    s_144 = assess_refresh_harmonicity(40.0, 144.0)
+    assert s_144.passes is False
+    assert s_144.gated_to_subharmonic is True
+    assert s_144.effective_visual_hz == 2.5
+
+    s_vrr = assess_refresh_harmonicity(40.0, 120.0, variable_refresh=True, maximum_refresh_hz=144.0)
+    assert s_vrr.passes is False
+    assert "variable refresh" in s_vrr.concerns[0]
+
+    s_bad = assess_refresh_harmonicity(-1.0, 120.0)
+    assert s_bad.passes is False
+    assert s_bad.effective_visual_hz == 0.0

@@ -102,6 +102,17 @@ SCREENED_ANGLES = 24
 #: area rules come to be applied to the wrong viewing distance.
 PHONE_AT_ARMS_LENGTH_DEGREES = 40.6
 
+#: ITU-R BT.1702-3 Guideline 1 upper flash-rate threshold in hertz. Modulation
+#: above three flashes per second requires either octave-subharmonic folding
+#: below 3 Hz or an instrument-calibrated harmonic refresh display.
+MAXIMUM_GENERAL_FLASH_HZ = 3.0
+
+#: Peak photoparoxysmal provocation band in hertz reported in clinical consensus.
+PHOTOPAROXYSMAL_BAND_HZ = (15.0, 25.0)
+
+#: Relative tolerance when checking integer display-refresh divisibility.
+HARMONIC_REFRESH_TOLERANCE = 0.02
+
 
 class MotionKind(StrEnum):
     """How the pattern changes, because the thresholds differ by that."""
@@ -276,4 +287,191 @@ def screen_cycle(
         motion=motion,
         area_swing=swing,
         concerns=tuple(concerns),
+    )
+
+
+@dataclass(frozen=True)
+class TemporalFlashScreening:
+    """Temporal flash-rate and display-refresh harmonicity decision.
+
+    Attributes
+    ----------
+    harmonic
+        Whether the display refresh rate reproduces ``flash_hz`` without
+        subharmonic beat aliasing.
+    flash_hz
+        Requested stimulus modulation frequency in hertz.
+    effective_visual_hz
+        Delivered visual frequency in hertz (equal to ``flash_hz`` when
+        harmonic or ``<= 3 Hz``, otherwise folded into ``(1.5, 3.0] Hz``).
+    harmonic_divisor
+        Power-of-two octave divisor applied to obtain ``effective_visual_hz``.
+    frames_per_cycle
+        Integer display frames per flash cycle when ``flash_hz > 3 Hz`` and
+        ``harmonic`` is ``True``, else ``None``.
+    on_frames
+        Integer bright frames per cycle when ``frames_per_cycle`` is defined.
+    off_frames
+        Integer dark frames per cycle when ``frames_per_cycle`` is defined.
+    duty_cycle
+        Exact anti-aliased duty ratio ``on_frames / frames_per_cycle`` (``1/3``
+        for 40 Hz on 120 Hz; ``0.5`` on 80/160/240 Hz), else ``None``.
+    gated_to_subharmonic
+        Whether ``effective_visual_hz`` was folded below 3 Hz.
+    concerns
+        Reasons a direct flash presentation was refused.
+    """
+
+    harmonic: bool
+    flash_hz: float
+    effective_visual_hz: float
+    harmonic_divisor: int
+    frames_per_cycle: int | None = None
+    on_frames: int | None = None
+    off_frames: int | None = None
+    duty_cycle: float | None = None
+    gated_to_subharmonic: bool = False
+    concerns: tuple[str, ...] = field(default_factory=tuple)
+
+    @property
+    def passes(self) -> bool:
+        """Whether direct presentation cleared the temporal harmonicity checks."""
+        return not self.concerns
+
+
+def safe_subharmonic_hz(
+    frequency_hz: float,
+    ceiling_hz: float = MAXIMUM_GENERAL_FLASH_HZ,
+) -> tuple[float, int, bool]:
+    """Fold ``frequency_hz`` by powers of two until at or below ``ceiling_hz``.
+
+    Parameters
+    ----------
+    frequency_hz
+        Requested entrainment or carrier frequency in hertz.
+    ceiling_hz
+        Maximum unqualified breathing rate in hertz (defaults to 3.0 Hz per
+        ITU-R BT.1702-3 Guideline 1).
+
+    Returns
+    -------
+    tuple[float, int, bool]
+        ``(effective_hz, octave_divisor, was_gated)``. Non-positive or
+        non-finite frequencies return ``(0.0, 1, True)``.
+
+    Raises
+    ------
+    ValueError
+        If ``ceiling_hz`` is not finite and positive.
+    """
+    if not np.isfinite(ceiling_hz) or ceiling_hz <= 0.0:
+        raise ValueError("ceiling_hz must be finite and positive")
+    if not np.isfinite(frequency_hz) or frequency_hz <= 0.0:
+        return 0.0, 1, True
+    if frequency_hz <= ceiling_hz:
+        return float(frequency_hz), 1, False
+    octaves = int(np.ceil(np.log2(frequency_hz / ceiling_hz)))
+    divisor = 1 << octaves
+    return float(frequency_hz / float(divisor)), divisor, True
+
+
+def assess_refresh_harmonicity(
+    flash_hz: float,
+    refresh_hz: float,
+    *,
+    variable_refresh: bool = False,
+    maximum_refresh_hz: float | None = None,
+) -> TemporalFlashScreening:
+    """Assess whether ``refresh_hz`` can present ``flash_hz`` without beat aliasing.
+
+    Matches ``assessRefreshHarmonicity`` in ``fluctara-app/src/lib/visual-dose.ts``:
+    for ``flash_hz > 3.0 Hz``, requires a fixed display refresh rate that is an
+    integer multiple ``M >= 2`` of ``flash_hz`` (for 40 Hz: 80, 120, 160, or 240 Hz,
+    with ``1/3`` duty on 120 Hz and ``50 %`` duty on even multiples), refusing
+    60 Hz (20 Hz subharmonic), 144 Hz (24 Hz beat), and variable refresh rates.
+
+    Parameters
+    ----------
+    flash_hz
+        Requested visual flash rate in hertz.
+    refresh_hz
+        Minimum or fixed display refresh rate in hertz.
+    variable_refresh
+        Whether variable refresh rate (VRR / Adaptive-Sync) is active.
+    maximum_refresh_hz
+        Upper VRR bound in hertz when ``variable_refresh`` is ``True``.
+
+    Returns
+    -------
+    TemporalFlashScreening
+        Harmonicity decision, integer frame partition, and sub-3 Hz fallback.
+    """
+    sub_hz, sub_div, _ = safe_subharmonic_hz(flash_hz)
+    if (
+        not np.isfinite(flash_hz)
+        or flash_hz <= 0.0
+        or not np.isfinite(refresh_hz)
+        or refresh_hz <= 0.0
+    ):
+        return TemporalFlashScreening(
+            harmonic=False,
+            flash_hz=flash_hz,
+            effective_visual_hz=0.0,
+            harmonic_divisor=1,
+            gated_to_subharmonic=True,
+            concerns=("positive finite flash and display refresh frequencies are required",),
+        )
+    if flash_hz <= MAXIMUM_GENERAL_FLASH_HZ:
+        return TemporalFlashScreening(
+            harmonic=True,
+            flash_hz=float(flash_hz),
+            effective_visual_hz=float(flash_hz),
+            harmonic_divisor=1,
+            gated_to_subharmonic=False,
+        )
+    if variable_refresh and (
+        maximum_refresh_hz is None
+        or not np.isfinite(maximum_refresh_hz)
+        or abs(maximum_refresh_hz - refresh_hz) > 0.5
+    ):
+        return TemporalFlashScreening(
+            harmonic=False,
+            flash_hz=float(flash_hz),
+            effective_visual_hz=sub_hz,
+            harmonic_divisor=sub_div,
+            gated_to_subharmonic=True,
+            concerns=(
+                "variable refresh rates drift across non-harmonic frame intervals and can "
+                "alias flicker into the 15-25 Hz photoparoxysmal band",
+            ),
+        )
+    ratio = refresh_hz / flash_hz
+    frames_per_cycle = round(ratio)
+    if (
+        frames_per_cycle < 2
+        or abs(ratio - frames_per_cycle) / frames_per_cycle > HARMONIC_REFRESH_TOLERANCE
+    ):
+        return TemporalFlashScreening(
+            harmonic=False,
+            flash_hz=float(flash_hz),
+            effective_visual_hz=sub_hz,
+            harmonic_divisor=sub_div,
+            gated_to_subharmonic=True,
+            concerns=(
+                f"{refresh_hz:.0f} Hz display refresh is not an integer multiple of "
+                f"{flash_hz:.1f} Hz and would alias into subharmonic beats",
+            ),
+        )
+    on_frames = frames_per_cycle // 2
+    off_frames = frames_per_cycle - on_frames
+    return TemporalFlashScreening(
+        harmonic=True,
+        flash_hz=float(flash_hz),
+        effective_visual_hz=float(flash_hz),
+        harmonic_divisor=1,
+        frames_per_cycle=frames_per_cycle,
+        on_frames=on_frames,
+        off_frames=off_frames,
+        duty_cycle=on_frames / frames_per_cycle,
+        gated_to_subharmonic=False,
     )

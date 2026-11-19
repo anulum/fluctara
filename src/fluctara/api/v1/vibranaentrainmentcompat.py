@@ -23,10 +23,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.sacredgeometry.accounts import visualizer_for
+from fluctara.visualization.photosensitivity import (
+    MAXIMUM_GENERAL_FLASH_HZ,
+    safe_subharmonic_hz,
+)
 
 router = APIRouter(prefix="/api/v2/vibrana-entrainment", tags=["vibrana-entrainment"])
 
-_MAX_VISUAL_FREQ = 15.0
+_MAX_VISUAL_FREQ = MAXIMUM_GENERAL_FLASH_HZ
 _SYNC_MODES = ("direct", "harmonic", "sub_harmonic", "phase_locked", "biometric_adaptive")
 
 _LOCK = RLock()
@@ -105,9 +109,11 @@ def _calculate_visual_params(
         if biometrics and biometrics.hrv_rmssd is not None:
             modifier = max(0.5, min(1.5, biometrics.hrv_rmssd / 50.0))
             target_freq *= modifier
-    target_freq = min(target_freq, _MAX_VISUAL_FREQ)
+    target_freq, harmonic_applied, clamped = safe_subharmonic_hz(target_freq, _MAX_VISUAL_FREQ)
     params = {
         "visual_freq_hz": round(target_freq, 3),
+        "clamped": clamped,
+        "octave_divisor": harmonic_applied,
         "intensity": round(audio.amplitude * audio.coherence, 3),
         "phase_offset": phase_offset,
         "sync_mode": sync_mode,
@@ -208,8 +214,9 @@ def get_frequency_bands() -> dict[str, Any]:
         ],
         "safety_limit_hz": _MAX_VISUAL_FREQ,
         "photosensitivity_note": (
-            "Visual frequencies above 15 Hz may trigger photosensitive reactions. "
-            "The system automatically uses sub-harmonics for safety."
+            "Visual frequencies above 3 Hz (ITU-R BT.1702-3 Guideline 1) are folded by "
+            "power-of-two octave sub-harmonics unless an instrument-calibrated harmonic "
+            "display is bound."
         ),
     }
 
