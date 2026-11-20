@@ -6,7 +6,8 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — WebAssembly AudioWorklet Closed-Loop Engine Bindings
 
-//! Dual-surface WebAssembly bindings for [`ClosedLoopAudioEngine`]:
+//! Dual-surface WebAssembly bindings for
+//! [`ClosedLoopAudioEngine`](fluctara_closedloop::ClosedLoopAudioEngine):
 //!
 //! 1. **Zero-allocation numeric handle exports (`closedloop_worklet_*`)** designed for direct
 //!    `WebAssembly.Instance` execution inside `AudioWorkletGlobalScope`, where `TextDecoder`,

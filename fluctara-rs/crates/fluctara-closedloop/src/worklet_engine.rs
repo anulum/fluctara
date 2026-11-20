@@ -10,11 +10,14 @@
 //!
 //! [`ClosedLoopAudioEngine`] unifies:
 //!
-//! 1. [`SensorProjector`] zero-allocation real-time slots (`0..8`) for causal Costas PLL and
-//!    inter-beat-interval (`IBI`/`RR`) phase, amplitude, quality, and $\Delta\phi_k$ extraction,
-//! 2. [`CompiledKuramotoV1`] conduction-delayed Kuramoto-Sakaguchi-PRC co-evolution with
-//!    forward-latency sensor observations ($H_{ik}$),
-//! 3. [`StudioTonalStream`] and [`StudioNoiseStream`] zero-allocation stereo PCM synthesis,
+//! 1. [`SensorProjector`](fluctara_signal::SensorProjector) zero-allocation real-time slots
+//!    (`0..8`) for causal Costas PLL and inter-beat-interval (`IBI`/`RR`) phase, amplitude,
+//!    quality, and $\Delta\phi_k$ extraction,
+//! 2. [`CompiledKuramotoV1`](fluctara_physics::CompiledKuramotoV1) conduction-delayed
+//!    Kuramoto-Sakaguchi-PRC co-evolution with forward-latency sensor observations ($H_{ik}$),
+//! 3. [`StudioTonalStream`](fluctara_audio::StudioTonalStream) and
+//!    [`StudioNoiseStream`](fluctara_audio::StudioNoiseStream) zero-allocation stereo PCM
+//!    synthesis,
 //! 4. [`ClosedLoopTrustGate`] (`Admit`, `Hold`, latched `Off`) mirroring backend
 //!    `ControlTrustGate` semantics, and
 //! 5. [`AudioRouteLatencyProfile`] automatic refusal of high-latency (`> 40 ms`) or uncalibrated
