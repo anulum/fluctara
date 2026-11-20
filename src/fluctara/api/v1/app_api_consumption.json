@@ -1310,6 +1310,20 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/membership/listening/offline-keys",
+      "sources": [
+        "src/lib/listening-client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/membership/listening/offline-lease",
+      "sources": [
+        "src/lib/listening-client.ts"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/membership/tiers",
       "sources": [
         "src/lib/api.ts"

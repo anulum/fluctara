@@ -21,7 +21,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   period; `GET /api/v1/membership/listening/offline-keys` lists the public keys a client pins to verify it. The lease
   names the account only by a domain-separated SHA-256 digest. Keys are configured apart from the session token keys
   (`FLUCTARA_OFFLINE_LEASE_SIGNING_KEY`, `FLUCTARA_OFFLINE_LEASE_KEY_ID`, `FLUCTARA_OFFLINE_LEASE_VERIFY_KEYS`); without
-  a valid key the route refuses with a fixed sentence. The app's offline vault comes next.
+  a valid key the route refuses with a fixed sentence.
+- The app now keeps that lease and checks it before an offline start, so the API surface ledger's copy of the app
+  consumption snapshot lists both lease operations (309 requests). The public privacy policy names the new browser
+  entry `fluctara_offline_listening_lease_v1`, says that an offline reload keeps the cached account copy until the
+  connection returns, and lists the lease among the stores the in-app controls clear.
 
 ### Fixed (2026-11-19 — Readings recorded with a clinical outcome need the biometric choice)
 
