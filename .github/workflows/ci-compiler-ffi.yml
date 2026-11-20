@@ -99,6 +99,7 @@ jobs:
             tests/integration/test_entrainment_authz.py \
             tests/integration/test_ws_entrainment.py \
             tests/integration/test_breath_pacer_native_ws_authz.py \
+            tests/integration/test_breath_pacer_biometric_choice.py \
             tests/integration/test_breath_pacer_compat_authz.py \
             tests/integration/test_ws_cymatics.py \
             tests/integration/test_ws_orchestrator.py \

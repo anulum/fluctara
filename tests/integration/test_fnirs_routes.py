@@ -28,6 +28,7 @@ routes here serve a single database-less suite, so no per-test reset is needed.
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token
@@ -36,6 +37,12 @@ from fluctara.server import _AUTH_SECRET, create_app
 _BASE = "/api/v1/fnirs"
 
 _app = create_app()
+
+
+@pytest.fixture(autouse=True)
+def _biometric_choice_granted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests cover the analysis; the consent gate has its own file."""
+    monkeypatch.setattr("fluctara.api.v1.fnirs._require_biometric_choice", lambda user_id: None)
 
 
 def _as(user_id: str = "fn-user") -> TestClient:

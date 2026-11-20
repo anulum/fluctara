@@ -31,6 +31,7 @@ pub mod fft;
 pub mod filters;
 pub mod hrv;
 pub mod integrated_information;
+/// Causal phase, amplitude, quality and timing-uncertainty projection of canonical sensor frames.
 pub mod sensor_projector;
 pub mod voice_analysis;
 

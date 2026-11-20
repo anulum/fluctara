@@ -26,6 +26,7 @@ from fluctara.db.persistent import PersistentEngineMixin
 HEALTH_ENGINES = frozenset(
     {
         "audio_schedule",
+        "calibration_passports",
         "clinicalcore_compat",
         "consumer_output_compatibility",
         "cymatics_workspace",
