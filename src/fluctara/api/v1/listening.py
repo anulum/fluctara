@@ -5,7 +5,12 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Listening admission API
-"""Account-scoped listening policy, weekly usage and local-plan admission."""
+"""Account-scoped listening policy, weekly usage, local-plan admission and offline leases.
+
+``POST /offline-lease`` signs a lease that lets a paid account start a local plan while the
+device is offline (see :mod:`fluctara.billing.offline_lease`); ``GET /offline-keys`` lists the
+public keys a client pins to verify it. Refusals are fixed sentences.
+"""
 
 from __future__ import annotations
 
@@ -24,12 +29,27 @@ from fluctara.billing.listening_store import (
     ListeningStore,
     ListeningUsage,
 )
+from fluctara.billing.offline_lease import (
+    OfflineLeasePeriodEnded,
+    OfflineLeaseUnavailable,
+    issue_offline_lease,
+    load_offline_lease_keyring,
+    public_lease_keys,
+)
 from fluctara.billing.subscriptions import BillingProviderError
 from fluctara.config import billing_db_path
+from fluctara.contracts.offline_lease import OfflineLeaseKeys, SignedOfflineListeningLease
 from fluctara.platform.membership import Tier
 
 router = APIRouter(prefix="/listening", tags=["listening"])
 _store_lock = Lock()
+
+OFFLINE_LEASE_NOT_INCLUDED = "Current membership plan does not include offline session leases."
+"""Refusal for a membership without offline listening."""
+OFFLINE_LEASE_PERIOD_ENDED = "The membership period ends before an offline lease could start."
+"""Refusal when the paid period is already over."""
+OFFLINE_LEASE_UNAVAILABLE = "Offline lease signing is currently unavailable."
+"""Refusal when no valid signing key is configured."""
 
 
 class ListeningStatus(BaseModel):
@@ -123,3 +143,29 @@ def cancel_preparation(
 ) -> dict[str, bool]:
     """Refund only an unstarted preparation; started audio cannot release its slot."""
     return {"cancelled": get_listening_store(request).cancel(admission_id, user_id)}
+
+
+@router.get("/offline-keys", response_model=OfflineLeaseKeys)
+def offline_lease_keys() -> OfflineLeaseKeys:
+    """List the public keys a client pins to verify offline leases."""
+    try:
+        return public_lease_keys(load_offline_lease_keyring())
+    except OfflineLeaseUnavailable:
+        raise HTTPException(503, OFFLINE_LEASE_UNAVAILABLE) from None
+
+
+@router.post("/offline-lease", response_model=SignedOfflineListeningLease)
+def offline_lease(
+    request: Request,
+    user_id: str = Depends(get_current_user_id),
+) -> SignedOfflineListeningLease:
+    """Sign an offline listening lease for the caller's paid membership."""
+    policy = resolve_listening_policy(request, user_id)
+    if not policy.offline_allowed:
+        raise HTTPException(403, OFFLINE_LEASE_NOT_INCLUDED)
+    try:
+        return issue_offline_lease(policy, user_id, load_offline_lease_keyring())
+    except OfflineLeasePeriodEnded:
+        raise HTTPException(409, OFFLINE_LEASE_PERIOD_ENDED) from None
+    except OfflineLeaseUnavailable:
+        raise HTTPException(503, OFFLINE_LEASE_UNAVAILABLE) from None

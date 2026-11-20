@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-20 — Signed offline listening leases)
+
+- `POST /api/v1/membership/listening/offline-lease` signs an Ed25519 lease that lets a paid membership (the tiers whose
+  listening policy allows offline listening) start a local plan offline for at most 24 hours and never beyond the paid
+  period; `GET /api/v1/membership/listening/offline-keys` lists the public keys a client pins to verify it. The lease
+  names the account only by a domain-separated SHA-256 digest. Keys are configured apart from the session token keys
+  (`FLUCTARA_OFFLINE_LEASE_SIGNING_KEY`, `FLUCTARA_OFFLINE_LEASE_KEY_ID`, `FLUCTARA_OFFLINE_LEASE_VERIFY_KEYS`); without
+  a valid key the route refuses with a fixed sentence. The app's offline vault comes next.
+
 ### Fixed (2026-11-19 — Readings recorded with a clinical outcome need the biometric choice)
 
 - `POST /api/v1/clinical/record` stored EVS values computed from EEG, band powers and HRV metrics without checking

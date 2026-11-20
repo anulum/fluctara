@@ -148,6 +148,22 @@ Never charged: a data subject's own personal-data exports (`GET /api/v1/data/exp
 |--------|---------|---------------|------------------------------------------------------------------------------------------------------------------------------------------------|
 | GET    | `/mode` | ---           | Returns live/demo status, provider name, and whether granted access is enabled. Live mode is true when Polar or Stripe credentials are active. |
 
+## Offline listening leases
+
+A paid membership (Premium, Pro or Enterprise, the tiers whose listening policy allows offline listening) can ask
+`POST /api/v1/membership/listening/offline-lease` for a lease that lets the app start a local plan while the device is
+offline. The answer carries `payload_base64url` (the signed UTF-8 JSON: `schema_version`
+`fluctara.offline-listening-lease.v1`, `lease_id`, `account_sha256`, `tier`, `max_duration_s`, `issued_at`,
+`expires_at`, `key_id`), `signature_base64url` (Ed25519 over exactly those bytes) and `key_id`. A client verifies the
+signature with a key from `GET /api/v1/membership/listening/offline-keys`, then reads the fields from the signed bytes.
+The account appears only as `sha256("fluctara.offline-account.v1:" + account id)`. A lease lasts at most 24 hours and
+never beyond the membership's paid period.
+
+Refusals are fixed sentences: 403 `Current membership plan does not include offline session leases.` for Free, 409
+`The membership period ends before an offline lease could start.`, and 503 `Offline lease signing is currently
+unavailable.` when no valid signing key is configured (`offline-keys` answers 503 for a malformed configuration and an
+empty list when no key is set).
+
 ## Environment Variables
 
 | Variable                                                         | Description                                                                                                                          |
@@ -163,6 +179,8 @@ Never charged: a data subject's own personal-data exports (`GET /api/v1/data/exp
 | `FLUCTARA_MAIL_DB_PATH`                                          | Dedicated SQLite path for billing notice outbox rows, sender identities, templates, delivery events, consent, and suppression state. |
 | `FLUCTARA_MAIL_BILLING`                                          | Billing sender and reply-to mailbox for mandatory billing notices. Defaults to `billing@fluctara.com`.                               |
 | `FLUCTARA_MAIL_BILLING_REPLY_TO`                                 | Optional reply-to override for billing notices.                                                                                      |
+| `FLUCTARA_OFFLINE_LEASE_SIGNING_KEY` / `FLUCTARA_OFFLINE_LEASE_KEY_ID` | Active Ed25519 private seed (32 bytes, unpadded URL-safe base64) and its key id for offline listening leases. Without them no lease is issued. |
+| `FLUCTARA_OFFLINE_LEASE_VERIFY_KEYS`                             | Optional JSON object of key id to 32-byte public key, for lease keys retired during a rotation.                                       |
 
 Grant eligibility reads the persisted row for the verified account address on
 each request. An operator revocation is therefore visible to a running billing
