@@ -45,7 +45,12 @@ def main() -> None:
                 "FLUCTARA_DB_PATH": str(temp / "runtime.db"),
                 "FLUCTARA_DB_URL": f"sqlite:///{temp / 'runtime.db'}",
                 "FLUCTARA_PHI_ENCRYPTION_KEY": secrets.token_urlsafe(48),
-                "FLUCTARA_CORS_ORIGINS": "http://127.0.0.1:3117",
+                # Browser suites open sockets through the Vitest browser server (port 63315),
+                # which forwards the page origin as the production reverse proxy does; the
+                # socket origin check must admit that page like any served app origin.
+                "FLUCTARA_CORS_ORIGINS": (
+                    "http://127.0.0.1:3117,http://localhost:63315,http://127.0.0.1:63315"
+                ),
             }
         )
         if metadata := os.environ.get("FLUCTARA_EXPERIENCE_TEST_DATABASE_STATE"):
