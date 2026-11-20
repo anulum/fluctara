@@ -499,8 +499,9 @@ def test_intelligence_route_import_defers_heavy_modules() -> None:
         "]; "
         "import fluctara.api.v1.intelligence as mod; "
         "before = {name: name in sys.modules for name in targets}; "
+        "mod._require_biometric_choice = lambda user_id: None; "
         "mod._lazy_tracker(); mod._lazy_recommender(); mod._lazy_optimizer(); mod._lazy_monitor(); "
-        "mod.effectiveness(mod.EffectivenessRequest()); "
+        "mod.effectiveness(mod.EffectivenessRequest(), user_id='u1'); "
         "after = {name: name in sys.modules for name in targets}; "
         "print(json.dumps({'before': before, 'after': after}, sort_keys=True))"
     )

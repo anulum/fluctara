@@ -26,7 +26,6 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, Depends, HTTPException
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.api.v1.privacy import require_biometric_choice
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -189,6 +188,16 @@ def log_scpn(
     return _create_log(session_id, user_id, "scpn", {"layers": parsed_layers})
 
 
+def _require_biometric_choice(user_id: str) -> None:
+    """Refuse a biofeedback reading without the explicit biometric choice.
+
+    The privacy stack loads on the first gated request, so importing this module stays light.
+    """
+    from fluctara.api.v1.privacy import require_biometric_choice
+
+    require_biometric_choice(user_id)
+
+
 @router.post("/{session_id}/log/biofeedback")
 def log_biofeedback(
     session_id: str,
@@ -198,7 +207,7 @@ def log_biofeedback(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Log the caller's HRV coherence and state; the reading needs the biometric choice."""
-    require_biometric_choice(user_id)
+    _require_biometric_choice(user_id)
     return _create_log(
         session_id,
         user_id,

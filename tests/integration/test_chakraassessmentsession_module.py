@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
     """These tests exercise the routes; the biometric choice has its own tests."""
     monkeypatch.setattr(
-        "fluctara.api.v1.chakraassessmentsession.require_biometric_choice", lambda user_id: None
+        "fluctara.api.v1.chakraassessmentsession._require_biometric_choice", lambda user_id: None
     )
 
 

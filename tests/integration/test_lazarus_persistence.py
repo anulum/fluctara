@@ -77,6 +77,12 @@ _app.dependency_overrides[get_db] = _override_get_db
 
 
 @pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise persistence; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.lazarus.require_biometric_choice", lambda user_id: None)
+
+
+@pytest.fixture(autouse=True)
 def _fresh_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Empty database per test, served to REST and the WS factory alike, with
     both module-global engines cleared so no in-memory session leaks between

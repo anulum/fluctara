@@ -38,7 +38,8 @@ def test_visual_sync_route(client: Any) -> None:
     )
     assert resp.status_code == 200
     body = resp.json()
-    assert body["frequency_hz"] == 7.5
+    # Unqualified flicker stays below 3 Hz: a 7.5 Hz beat is followed at its fourth subharmonic.
+    assert body["frequency_hz"] == 1.875
     assert body["color_hex"]
 
 
