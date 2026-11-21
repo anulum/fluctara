@@ -20,6 +20,8 @@ kernels (the module runs the NumPy path because ``fluctara_engine`` ships no
 
 from __future__ import annotations
 
+import importlib
+import sys
 import time
 from typing import Any
 
@@ -34,6 +36,19 @@ from fluctara.intelligence.effectiveness import (
     score_session,
 )
 from tests.unit._perf_budget import perf_budget
+
+#: The implementations this process can run: the Python floor always, and the
+#: compiled kernels when the engine is installed, as on CI's coverage shards.
+IMPLEMENTATIONS = ["python", *(["native"] if eff._HAS_RUST else [])]
+
+
+@pytest.fixture(autouse=True, params=IMPLEMENTATIONS)
+def implementation(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
+    """Run every test against each implementation of the scoring kernels."""
+    if request.param == "python":
+        monkeypatch.setattr(eff, "_HAS_RUST", False)
+    return str(request.param)
+
 
 _LEVELS = {"exceptional", "excellent", "good", "moderate", "minimal", "none"}
 _METRIC_KEYS = {
@@ -332,3 +347,64 @@ class TestPerformance:
             score_session(baseline, measurements, goal="focus")
         elapsed = time.perf_counter() - start
         assert elapsed < perf_budget(3.0), f"2000 scorings took {elapsed:.3f}s"
+
+
+def test_without_the_engine_scoring_selects_the_python_floor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An absent engine is detected at import and every kernel falls back to Python."""
+    with monkeypatch.context() as isolated:
+        isolated.setitem(sys.modules, "fluctara_engine", None)
+        assert importlib.reload(eff)._HAS_RUST is False
+    assert importlib.reload(eff)._HAS_RUST is ("native" in IMPLEMENTATIONS)
+
+
+if "native" in IMPLEMENTATIONS:
+
+    def test_the_python_floor_and_the_engine_agree(monkeypatch: pytest.MonkeyPatch) -> None:
+        """Both implementations score the same sessions and efficiencies identically."""
+        pairs = [_strong(), _weak()]
+        pairs.append(
+            (
+                eff.BiometricBaseline(hrv_rmssd=0.0, stress_index=0.0, alpha_power=0.0),
+                eff.SessionMeasurements(hrv_rmssd_avg=30.0, stress_index_avg=0.4),
+            )
+        )
+        pairs.append(
+            (
+                eff.BiometricBaseline(hrv_rmssd=42.0, stress_index=0.7, alpha_power=8.0),
+                eff.SessionMeasurements(
+                    hrv_rmssd_avg=47.5,
+                    stress_index_avg=0.55,
+                    coherence_ratio_avg=0.6,
+                    entrainment_ratio_avg=1.1,
+                    entrained_pct=62.0,
+                    alpha_power_avg=9.5,
+                    completion_pct=0.9,
+                    pause_count=1,
+                    duration_s=1500,
+                    target_duration_s=1800,
+                ),
+            )
+        )
+        goals = [None, *sorted(eff.GOAL_WEIGHTS)]
+        efficiencies = [
+            (80.0, 0.5, 600.0),
+            (10.0, 0.0, 600.0),
+            (95.0, 1e-9, 1.0),
+            (40.0, 0.2, 1200.0),
+        ]
+
+        def run() -> list[object]:
+            results: list[object] = []
+            for baseline, measurements in pairs:
+                for goal in goals:
+                    score = eff.score_session(baseline, measurements, goal)
+                    results.append((score.total, score.level, score.metrics, score.recommendations))
+            results.extend(neural_efficiency(*case) for case in efficiencies)
+            return results
+
+        monkeypatch.setattr(eff, "_HAS_RUST", True)
+        native = run()
+        monkeypatch.setattr(eff, "_HAS_RUST", False)
+        assert run() == native

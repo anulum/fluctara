@@ -8,7 +8,43 @@
 
 from __future__ import annotations
 
+import importlib
+import re
+import sys
+
+import pytest
+
+from fluctara.voice import commands as commands_module
 from fluctara.voice.commands import MAX_HISTORY_COMMANDS, VoiceCommandParser
+
+#: The implementations this process can run: the Python matcher always, and the
+#: compiled one when the engine is installed, as on CI's coverage shards.
+IMPLEMENTATIONS = ["python", *(["native"] if commands_module._HAS_RUST else [])]
+
+#: Phrases covering every pattern family, a parameterised one per kind, and a refusal.
+PHRASES = [
+    "start a session",
+    "start a focus session",
+    "stop the session",
+    "pause",
+    "volume up",
+    "set volume to 40",
+    "set frequency to 10 hz",
+    "set duration to 20 minutes",
+    "show dashboard",
+    "status",
+    "make me a sandwich",
+    "",
+]
+
+
+@pytest.fixture(autouse=True, params=IMPLEMENTATIONS)
+def implementation(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
+    """Run every test against each implementation of the command matcher."""
+    if request.param == "python":
+        monkeypatch.setattr(commands_module, "_HAS_RUST", False)
+    return str(request.param)
+
 
 OWNER = "voice-owner"
 
@@ -155,3 +191,51 @@ def test_suggest() -> None:
     eng = VoiceCommandParser()
     suggestions = eng.suggest()
     assert len(suggestions) >= 8
+
+
+def test_an_optional_parameter_missing_from_a_phrase_stays_out_of_the_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An optional capture that took no part is neither a parameter nor a reply value."""
+    tune = commands_module.CommandPattern(
+        "tune",
+        "playback",
+        r"tune(?:\s+to\s+(\d+))?(?:\s+(slowly))?",
+        "Tuning {0} {1}.",
+        ["level", "speed"],
+    )
+    monkeypatch.setattr(commands_module, "COMMAND_PATTERNS", [tune])
+    monkeypatch.setattr(
+        commands_module, "_COMPILED", [(tune, re.compile(tune.pattern, re.IGNORECASE))]
+    )
+    parser = commands_module.VoiceCommandParser()
+    assert parser._match("tune slowly") == (
+        "tune",
+        "playback",
+        {"speed": "slowly"},
+        "Tuning {0} slowly.",
+        1.0,
+    )
+    assert parser._match("tune to 5") == ("tune", "playback", {"level": "5"}, "Tuning 5 {1}.", 1.0)
+
+
+def test_without_the_engine_the_parser_selects_the_python_matcher(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An absent engine is detected at import and the Python matcher serves."""
+    with monkeypatch.context() as isolated:
+        isolated.setitem(sys.modules, "fluctara_engine", None)
+        assert importlib.reload(commands_module)._HAS_RUST is False
+    assert importlib.reload(commands_module)._HAS_RUST is ("native" in IMPLEMENTATIONS)
+
+
+if "native" in IMPLEMENTATIONS:
+
+    def test_the_python_matcher_and_the_engine_agree(monkeypatch: pytest.MonkeyPatch) -> None:
+        """Both matchers give every phrase the same intent, parameters, reply and confidence."""
+        parser = commands_module.VoiceCommandParser()
+        monkeypatch.setattr(commands_module, "_HAS_RUST", True)
+        native = [parser._match(phrase) for phrase in PHRASES]
+        monkeypatch.setattr(commands_module, "_HAS_RUST", False)
+        floor = [parser._match(phrase) for phrase in PHRASES]
+        assert floor == native
