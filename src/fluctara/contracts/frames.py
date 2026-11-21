@@ -20,7 +20,7 @@ from collections.abc import Mapping
 from enum import StrEnum
 from typing import Annotated, Any, Literal, Protocol, TypeAlias
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator, model_validator
 
 FRAME_SCHEMA_V1 = "fluctara.frame.v1"
 SCIENTIFIC_TIME_SCHEMA_V1 = "fluctara.scientific-time.v1"
@@ -211,12 +211,22 @@ class SamplePayload(StrictModel):
     encoding: Literal["float32", "float64", "int16", "int32"]
     values: list[int | float] = Field(max_length=MAX_VALUES)
 
+    @field_validator("values", mode="before")
+    @classmethod
+    def refuse_booleans(cls, values: object) -> object:
+        """Refuse booleans before numeric coercion turns them into 0 and 1.
+
+        The Rust contract's numeric vectors refuse a JSON ``true``; coercing it here
+        would let the two runtimes accept different frames.
+        """
+        if isinstance(values, list) and any(isinstance(value, bool) for value in values):
+            raise ValueError("boolean is not a numeric sample")
+        return values
+
     @model_validator(mode="after")
     def validate_values(self) -> SamplePayload:
-        """Reject booleans, non-finite floats, and out-of-range integers."""
+        """Reject non-finite floats and out-of-range integers."""
         for value in self.values:
-            if isinstance(value, bool):
-                raise ValueError("boolean is not a numeric sample")
             if self.encoding.startswith("float"):
                 if not math.isfinite(float(value)):
                     raise ValueError("floating samples must be finite")
@@ -234,6 +244,14 @@ class TypedValue(StrictModel):
 
     kind: Literal["boolean", "integer", "number", "text", "number_vector"]
     value: bool | int | float | str | list[float]
+
+    @field_validator("value", mode="before")
+    @classmethod
+    def refuse_boolean_vector_items(cls, value: object) -> object:
+        """Refuse booleans inside a vector before coercion turns them into 0.0 and 1.0."""
+        if isinstance(value, list) and any(isinstance(item, bool) for item in value):
+            raise ValueError("typed value does not match kind or bounds")
+        return value
 
     @model_validator(mode="after")
     def validate_kind(self) -> TypedValue:

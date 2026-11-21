@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — Frames refuse boolean samples, as the Rust contract does)
+
+- The frame contract's sample payload and numeric vectors meant to refuse booleans, but numeric coercion turned a
+  JSON `true` into the sample 1 (and `1.0` in a vector) before the check ran, so Python accepted frames the Rust
+  contract refuses. Booleans are now refused before coercion, with the same messages ("boolean is not a numeric
+  sample", "typed value does not match kind or bounds"); a test sends the wire form. Every other frame refusal,
+  and the extension bounds, now have a test.
+
 ### Fixed (2026-11-21 — The effectiveness scorer refuses values it cannot score)
 
 - `POST /api/v1/intelligence/effectiveness` took `baseline` and `measurements` as untyped mappings: a `NaN`
