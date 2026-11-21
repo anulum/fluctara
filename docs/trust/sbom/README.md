@@ -20,7 +20,10 @@ committed inputs.
 CI-environment inventories (runtime + dev/test toolchain) are the
 hash-locked `requirements-ci-py3.{11,12,13}.txt` files at the repository
 root — those ARE the exact CI installs (`--require-hashes`), so they double
-as the CI SBOMs' source of truth.
+as the CI SBOMs' source of truth. The security job's installer and auditor
+(`pip`, `pip-audit` and its dependencies) come from
+`requirements-ci-audit-py3.12.txt`, so the auditor is hash-pinned like the
+locks it audits.
 
 ## Regeneration
 
@@ -90,9 +93,10 @@ printf 'h5py==3.16.0\n' > "$scratch/hdf5.in"
 ```
 
 Keep its three-line description at the top of the file after regenerating. The
-local audit is the CI loop:
+local audit is the CI loop, with the auditor installed from its lock:
 
 ```bash
+.venv/bin/python -m pip install --require-hashes -r requirements-ci-audit-py3.12.txt
 git ls-files -z -- '*requirements*.txt' |
   while IFS= read -r -d '' lock; do
     .venv/bin/pip-audit --disable-pip --no-deps --require-hashes -r "$lock"

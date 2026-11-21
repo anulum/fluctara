@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Dependency-audit gate tools
+# The security job installs the installer and the auditor from this lock, so
+# the auditor's own dependency tree is hash-pinned like every other lock.
+# Constrain overlapping packages to the base CI lock.
+-c requirements-ci-py3.12.txt
+pip==26.2.1
+pip-audit==2.10.1

@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security (2026-11-21 — The dependency auditor is installed from a hash-pinned lock)
+
+- The security job installed `pip==26.2.1` and `pip-audit==2.10.1` by version alone, so the auditor's own
+  dependency tree (29 packages) was resolved from PyPI at run time while every lock it audited was hash-pinned. Both
+  now come from `requirements-ci-audit-py3.12.txt` (`uv pip compile … --generate-hashes`, constrained to the base CI
+  lock), installed with `--require-hashes`; the audit loop covers the new lock like every other. The local audit in
+  `docs/trust/sbom/README.md` installs the auditor from the same lock.
+
 ### Fixed (2026-11-21 — Wellness AI predictions are the same with and without the engine)
 
 - `/api/v3/wellness-ai/predict` added its 5.0 baseline after the engine's linear predictor, which clamps its result

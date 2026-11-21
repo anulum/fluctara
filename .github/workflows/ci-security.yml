@@ -21,10 +21,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.14"
-      - run: python -m pip install pip==26.2.1
+      # The installer and the auditor come from their own hash-pinned lock, so the
+      # auditor's dependency tree is pinned like every lock it audits.
+      - run: python -m pip install --require-hashes -r requirements-ci-audit-py3.12.txt
       - run: pip install --require-hashes -r requirements-ci-py3.12.txt
       - run: pip install -e . --no-deps
-      - run: pip install pip-audit==2.10.1
       - name: Audit every committed Python dependency lock
         run: |
           git ls-files -z -- '*requirements*.txt' |
