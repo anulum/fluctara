@@ -13,7 +13,7 @@ or loop commands sent by one account never change another account's analysis or 
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -23,12 +23,28 @@ from fluctara.biometrics.observation_replay import ObservationReplay, replay_obs
 from fluctara.biometrics.processing import BiometricsAnalyzer, ClosedLoopController
 from fluctara.platform.account_state import AccountState
 
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+
 router = APIRouter(prefix="/api/v1/biometrics", tags=["biometrics"])
 
 MAX_SIGNAL_SAMPLES = 65536
 
 analyzers: AccountState[BiometricsAnalyzer] = AccountState(BiometricsAnalyzer)
 loops: AccountState[ClosedLoopController] = AccountState(ClosedLoopController)
+
+
+def forget_biometric_buffers(user_id: str, db: Session) -> int:
+    """Drop ``user_id``'s buffered R-R intervals and closed-loop controller.
+
+    The ``PUR-BIOMETRIC`` withdrawal calls this through
+    :data:`fluctara.privacy.biometric_retention.BIOMETRIC_FORGETTERS`. Both live in process
+    memory, so ``db`` is not needed, and nothing is created just to forget it. Returns how
+    many of the two the account held.
+    """
+    del db
+    held = (analyzers.pop(user_id), loops.pop(user_id))
+    return sum(instance is not None for instance in held)
 
 
 @router.get("/observation/replay", response_model=ObservationReplay)

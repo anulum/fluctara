@@ -12,6 +12,13 @@ loop lifecycle: start, monitor, and stop. Adaptation events — parameter
 changes triggered by incoming biometrics — are recorded in an event
 history for post-session analysis.
 
+Each account has its own coordinator; the REST routes, the WebSocket and that
+account's session orchestrator drive the same loop. Withdrawing
+``PUR-BIOMETRIC`` stops and drops the account's coordinator with its ingested
+frames and adaptation history; the REST routes and the WebSocket look the
+coordinator up for every request and message, so a socket opened before the
+withdrawal continues from a new, stopped loop.
+
 REST Endpoints
 --------------
 

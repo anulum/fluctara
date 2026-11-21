@@ -37,16 +37,17 @@ async def orchestrator_stream(ws: WebSocket) -> None:
 
     The session belongs to the account that opened the socket; no other account can see or
     abort it. An invalid start field or an unknown goal answers an error frame and keeps the
-    socket open.
+    socket open. The orchestrator is resolved for every message, so a withdrawn biometric
+    choice, which drops it, also ends the session an open socket drives.
     """
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return
-    orch = orchestrator_for(user_id)
 
     try:
         while True:
             msg = await ws.receive_json()
+            orch = orchestrator_for(user_id)
             action = msg.get("action")
 
             if action == "start":

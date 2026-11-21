@@ -97,6 +97,17 @@ class AccountState(Generic[T]):
         with self._lock:
             self._entries.pop(account_id, None)
 
+    def pop(self, account_id: str) -> T | None:
+        """Forget the account's instance and return it, or ``None`` when it held none.
+
+        Nothing is created: an account without an instance stays without one. An instance
+        idle beyond the limit counts as gone, as it would for :meth:`get`.
+        """
+        with self._lock:
+            self._expire(self._clock())
+            entry = self._entries.pop(account_id, None)
+        return None if entry is None else entry[0]
+
     def clear(self) -> None:
         """Forget every account's instance."""
         with self._lock:

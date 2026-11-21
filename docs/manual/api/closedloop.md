@@ -2,7 +2,7 @@
 
 **Module:** `src/fluctara/api/v1/closedloop.py` **WebSocket:** `src/fluctara/ws/closedloop.py` **Prefix:** `/api/v1/closedloop`
 
-Each account has its own closed-loop coordinator, created on first use and bounded like the other live signal state: the REST routes, the WebSocket and that account's session orchestrator all drive the same loop, and no other account's. The coordinator orchestrates real-time feedback between biometric signal processing and entrainment parameter adaptation. It wraps the Rust-backed `ClosedLoopController` and manages the control loop lifecycle: start, monitor, and stop. Adaptation events — parameter changes triggered by incoming biometrics — are recorded in an event history for post-session analysis.
+Each account has its own closed-loop coordinator, created on first use and bounded like the other live signal state: the REST routes, the WebSocket and that account's session orchestrator all drive the same loop, and no other account's. Withdrawing `PUR-BIOMETRIC` stops and drops the account's coordinator with its ingested frames and adaptation history; the REST routes and the WebSocket look the coordinator up for every request and message, so a socket opened before the withdrawal continues from a new, stopped loop. The coordinator orchestrates real-time feedback between biometric signal processing and entrainment parameter adaptation. It wraps the Rust-backed `ClosedLoopController` and manages the control loop lifecycle: start, monitor, and stop. Adaptation events — parameter changes triggered by incoming biometrics — are recorded in an event history for post-session analysis.
 
 ## REST Endpoints
 

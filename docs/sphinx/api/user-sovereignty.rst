@@ -123,9 +123,15 @@ analytics sessions, readings recorded with data-collection outcomes, session
 recording samples, the HRV coherence logs of assessment sessions, and the
 beat windows and coherence of breath-pacer sessions and tests, the heart rate,
 HRV, coherence and biofeedback sent to the legacy compatibility sockets
-(``/ws/biometrics``, ``/ws/adaptation``, ``/ws/audio``), and the EVS
-values, band powers and HRV metrics of clinical outcomes (``RET-BIOMETRIC``,
-owner decision 2026-11-19: delete without undue delay).
+(``/ws/biometrics``, ``/ws/adaptation``, ``/ws/audio``), the EVS values,
+band powers and HRV metrics of clinical outcomes, and the readings the
+streaming engines hold in memory: the R-R intervals buffered by
+``/api/v1/biometrics`` with its closed-loop controller, the EVS scorer's
+baseline and scored windows, the closed-loop coordinator's ingested frames and
+history, and the session orchestrator's samples and telemetry — a running
+orchestrated session ends without being recorded, and a socket opened before
+the withdrawal continues from a new, stopped loop or idle orchestrator
+(``RET-BIOMETRIC``, owner decision 2026-11-19: delete without undue delay).
 What a withdrawal deletes is declared in one list, ``BIOMETRIC_FORGETTERS`` in
 ``fluctara.privacy.biometric_retention``; a store that keeps biometric data adds
 its forgetter there, and a test fails when a declared forgetter cannot be

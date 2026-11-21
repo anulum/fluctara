@@ -21,8 +21,13 @@ the session the REST status describes.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.platform.account_state import AccountState
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 _coordinators: AccountState[ClosedLoopCoordinator] = AccountState(ClosedLoopCoordinator)
 
@@ -35,6 +40,24 @@ def get_coordinator(account_id: str) -> ClosedLoopCoordinator:
 def discard_coordinator(account_id: str) -> None:
     """Forget the account's coordinator, if it holds one."""
     _coordinators.discard(account_id)
+
+
+def forget_coordinator(user_id: str, db: Session) -> int:
+    """Stop and drop ``user_id``'s coordinator with its ingested frames and adaptation history.
+
+    The ``PUR-BIOMETRIC`` withdrawal calls this through
+    :data:`fluctara.privacy.biometric_retention.BIOMETRIC_FORGETTERS`. The coordinator lives
+    in process memory, so ``db`` is not needed, and none is created just to forget it. The
+    REST routes and the socket resolve the coordinator for every request and message, so the
+    next one starts from a new, stopped coordinator. Returns 1 when the account held one and
+    0 otherwise.
+    """
+    del db
+    coordinator = _coordinators.pop(user_id)
+    if coordinator is None:
+        return 0
+    coordinator.stop()
+    return 1
 
 
 def set_coordinator(account_id: str, coordinator: ClosedLoopCoordinator | None) -> None:

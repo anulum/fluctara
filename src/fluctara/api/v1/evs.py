@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from time import monotonic
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
@@ -23,6 +23,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.evs.scorer import EVSScorer
 from fluctara.platform.account_state import AccountState
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/v1/evs", tags=["evs"])
 
@@ -50,6 +53,18 @@ def _new_account() -> EvsAccount:
 
 
 accounts: AccountState[EvsAccount] = AccountState(_new_account)
+
+
+def forget_evs_readings(user_id: str, db: Session) -> int:
+    """Drop ``user_id``'s EVS scorer with its baseline, scored windows and session clock.
+
+    The ``PUR-BIOMETRIC`` withdrawal calls this through
+    :data:`fluctara.privacy.biometric_retention.BIOMETRIC_FORGETTERS`. The scorer lives in
+    process memory, so ``db`` is not needed, and none is created just to forget it. Returns
+    1 when the account held one and 0 otherwise.
+    """
+    del db
+    return 0 if accounts.pop(user_id) is None else 1
 
 
 def _account(user_id: str) -> EvsAccount:

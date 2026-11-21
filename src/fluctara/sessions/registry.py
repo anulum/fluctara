@@ -20,10 +20,13 @@ started over the socket is the session the REST status describes.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fluctara.platform.account_state import AccountState
 from fluctara.sessions.orchestrator import SessionOrchestrator
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 
 def _subsystems(account_id: str) -> dict[str, Any]:
@@ -137,6 +140,25 @@ def orchestrator_for(account_id: str) -> SessionOrchestrator:
 def discard(account_id: str) -> None:
     """Forget the account's orchestrator, if it holds one."""
     _orchestrators.discard(account_id)
+
+
+def forget_orchestrator(user_id: str, db: Session) -> int:
+    """End ``user_id``'s session without recording it and drop the orchestrator.
+
+    The orchestrator holds the session's device samples, telemetry, EVS scores and baseline
+    powers, and its own EVS and HRV engines. The ``PUR-BIOMETRIC`` withdrawal calls this
+    through :data:`fluctara.privacy.biometric_retention.BIOMETRIC_FORGETTERS`. It lives in
+    process memory, so ``db`` is not needed, and none is created just to forget it. The REST
+    routes and the socket resolve the orchestrator for every request and message, so the next
+    one starts from a new, idle orchestrator. Returns 1 when the account held one and 0
+    otherwise.
+    """
+    del db
+    orchestrator = _orchestrators.pop(user_id)
+    if orchestrator is None:
+        return 0
+    orchestrator.end_without_record()
+    return 1
 
 
 def reset() -> None:

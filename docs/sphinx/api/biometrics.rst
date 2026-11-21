@@ -14,7 +14,9 @@ return HTTP 503 when the Rust backend is unavailable.
 Every signed-in account has its own HRV buffer and closed-loop controller,
 held in server memory under the same bounds as the EVS scorer (1024 accounts,
 30 minutes idle); one account's R-R intervals or loop commands never change
-another account's analysis or loop state.
+another account's analysis or loop state. Withdrawing ``PUR-BIOMETRIC``
+(``POST /api/v1/privacy/consent/withdraw/PUR-BIOMETRIC``) drops both, so the
+next request starts from an empty buffer and a loop in its first state.
 
 Endpoints
 ---------

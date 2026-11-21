@@ -136,11 +136,14 @@ def _attach_kuramoto_from_msg(
 
 @router.websocket("/ws/closedloop")
 async def closedloop_stream(ws: WebSocket) -> None:
-    """Drive the caller's own closed loop; the account that opened the socket owns it."""
+    """Drive the caller's own closed loop; the account that opened the socket owns it.
+
+    The coordinator is resolved for every message, so a withdrawn biometric choice, which
+    drops it, also stops the loop an open socket drives.
+    """
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return
-    coord = get_coordinator(user_id)
 
     try:
         while True:
@@ -148,6 +151,7 @@ async def closedloop_stream(ws: WebSocket) -> None:
             if not isinstance(msg, dict):
                 await ws.send_json({"type": "error", "msg": "message must be an object"})
                 continue
+            coord = get_coordinator(user_id)
             action = msg.get("action")
 
             if action == "start":

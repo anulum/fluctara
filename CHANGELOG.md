@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — Withdrawing the biometric choice clears the streaming engines)
+
+- Withdrawing `PUR-BIOMETRIC` left the readings that four streaming engines hold in process memory until their
+  30-minute idle expiry: the R-R intervals buffered by `/api/v1/biometrics` with its closed-loop controller, the EVS
+  scorer's EEG baseline and scored windows, the closed-loop coordinator's ingested frames and history, and the
+  session orchestrator's samples and telemetry. Each now has a forgetter in `BIOMETRIC_FORGETTERS`; a running
+  orchestrated session ends without being summarised or recorded.
+- `/ws/closedloop` and `/ws/orchestrator` now look the account's coordinator and orchestrator up for every message,
+  so a socket opened before the withdrawal continues from a new, stopped loop or idle orchestrator.
+- `AccountState.pop` returns and forgets one account's instance without creating one.
+
 ### Fixed (2026-11-21 — The package declares the operating system it is tested on)
 
 - Every CI job runs on Linux, but the package metadata named no operating system. `pyproject.toml` now carries the

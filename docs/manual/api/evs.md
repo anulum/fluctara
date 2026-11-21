@@ -8,7 +8,7 @@ For the mathematical formulation of the EVS metric (spectral SNR, grade threshol
 
 ## Account state
 
-Every signed-in account has its own scorer and session clock, created on the account's first request and held in server memory. Samples, targets and baselines sent by one account never change another account's snapshots or summary. Up to 1024 accounts are held; beyond that the account used longest ago is dropped, and an account idle for 30 minutes starts again from an empty scorer. The state is lost when the server restarts.
+Every signed-in account has its own scorer and session clock, created on the account's first request and held in server memory. Samples, targets and baselines sent by one account never change another account's snapshots or summary. Up to 1024 accounts are held; beyond that the account used longest ago is dropped, and an account idle for 30 minutes starts again from an empty scorer. The state is lost when the server restarts. Withdrawing `PUR-BIOMETRIC` (`POST /api/v1/privacy/consent/withdraw/PUR-BIOMETRIC`) drops the account's scorer with its baseline, scored windows and session clock.
 
 ## REST Endpoints
 

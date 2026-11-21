@@ -164,6 +164,22 @@ def test_discard_forgets_one_account() -> None:
     assert state.get("alice") is not alice
 
 
+def test_pop_returns_and_forgets_one_account_without_creating_any() -> None:
+    """Popping hands back the account's instance once; unknown and idle accounts give None."""
+    clock = _Clock()
+    state, built = _counter_state(clock, idle_seconds=10.0)
+    alice = state.get("alice")
+    bob = state.get("bob")
+    assert state.pop("alice") is alice
+    assert state.pop("alice") is None
+    assert state.pop("nobody") is None
+    assert len(built) == 2
+    clock.now = 20.5
+    assert state.pop("bob") is None
+    assert state.get("bob") is not bob
+    assert len(built) == 3
+
+
 @pytest.mark.parametrize(
     ("max_accounts", "idle_seconds", "message"),
     [

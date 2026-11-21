@@ -99,7 +99,11 @@ advanced by data ticks. **Each account has its own orchestrator**
 other live signal state; the REST router and the WebSocket resolve the same
 instance for one account, so a session started on either surface is the session
 the other describes, and no account can see or abort another's. Both surfaces
-accept ticks.
+accept ticks. Withdrawing ``PUR-BIOMETRIC`` ends a running session without
+summarising or recording it and drops the orchestrator with its samples,
+telemetry and EVS scores; both surfaces look the orchestrator up for every
+request and message, so a socket opened before the withdrawal sees an idle
+orchestrator.
 
 Every session names where its signal comes from in ``signal_source``, and it is
 always ``client_supplied``: each sample the orchestrator scores arrives in a

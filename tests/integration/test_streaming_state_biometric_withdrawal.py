@@ -1,0 +1,162 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Withdrawing the biometric choice clears the streaming engines' readings
+"""Withdrawing ``PUR-BIOMETRIC`` drops the readings the streaming engines hold in memory.
+
+The buffered R-R intervals and closed-loop controller of ``/api/v1/biometrics``, the EVS
+scorer of ``/api/v1/evs``, the closed-loop coordinator and the session orchestrator keep one
+account's readings between requests. Each test fills one through its own routes, withdraws
+the choice through ``POST /api/v1/privacy/consent/withdraw/PUR-BIOMETRIC`` and reads the
+same routes again. The engines that need the compiled extension are tested only where it is
+installed; the orchestrator runs on the Python floor too.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterator
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
+
+import pytest
+from fastapi.testclient import TestClient
+
+import fluctara.biometrics.processing as processing
+from fluctara.api.v1.biometrics import forget_biometric_buffers
+from fluctara.api.v1.evs import forget_evs_readings
+from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
+from fluctara.closedloop.provider import forget_coordinator
+from fluctara.platform.auth import create_token
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.sessions.registry import forget_orchestrator
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+
+_WITHDRAW = "/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC"
+
+
+@pytest.fixture(autouse=True)
+def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A fresh rights store and a private database per test."""
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    reset_rights_store()
+    yield
+    reset_rights_store()
+
+
+def _granted(user_id: str) -> TestClient:
+    """Return a client signed in as ``user_id`` after recording the biometric choice."""
+    get_rights_store().record_grant(
+        user_id,
+        "PUR-BIOMETRIC",
+        PURPOSE_REGISTRY_VERSION,
+        granted=True,
+        decision_code="test.granted",
+    )
+    client = TestClient(create_app())
+    client.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return client
+
+
+def _withdraw(client: TestClient) -> None:
+    """Withdraw the biometric choice through the privacy route."""
+    assert client.post(_WITHDRAW).json() == {"withdrawn": True}
+
+
+def _socket_url(path: str, user_id: str) -> str:
+    """Return a socket path carrying ``user_id``'s token."""
+    return f"{path}?token={create_token(user_id, _AUTH_SECRET)}"
+
+
+def test_forgetting_an_account_without_state_creates_none() -> None:
+    """Each forgetter reports nothing removed and builds nothing for an unknown account."""
+    nobody = cast("Session", None)
+    assert forget_biometric_buffers("stream-nobody", nobody) == 0
+    assert forget_evs_readings("stream-nobody", nobody) == 0
+    assert forget_coordinator("stream-nobody", nobody) == 0
+    assert forget_orchestrator("stream-nobody", nobody) == 0
+
+
+def test_withdrawal_ends_an_orchestrated_session_and_its_telemetry() -> None:
+    """A running session and its telemetry are gone; the account starts from idle."""
+    alice = _granted("stream-orchestrator")
+    started = alice.post("/api/v1/orchestrator/start", json={"goal": "relax"})
+    assert started.json()["state"] == "baseline"
+    alice.post("/api/v1/orchestrator/tick", json={"data": {"hr_rr": 820.0}})
+    assert alice.get("/api/v1/orchestrator/telemetry").json()["events"]
+
+    _withdraw(alice)
+
+    assert alice.get("/api/v1/orchestrator/status").json()["state"] == "idle"
+    assert alice.get("/api/v1/orchestrator/telemetry").json() == {"events": []}
+
+
+def test_an_open_orchestrator_socket_follows_the_withdrawal() -> None:
+    """A socket opened before the withdrawal sees the idle orchestrator afterwards."""
+    alice = _granted("stream-orchestrator-socket")
+    url = _socket_url("/ws/orchestrator", "stream-orchestrator-socket")
+    with alice.websocket_connect(url) as ws:
+        ws.send_json({"action": "start", "goal": "relax"})
+        assert ws.receive_json()["type"] == "session_started"
+        _withdraw(alice)
+        ws.send_json({"action": "status"})
+        assert ws.receive_json()["state"] == "idle"
+
+
+if processing._HAS_RUST:
+
+    def _alpha_voltages(count: int) -> list[float]:
+        """Return a 10 Hz sine sampled at 256 Hz, enough for the scorer to score windows."""
+        return [50.0 * math.sin(2 * math.pi * 10.0 * k / 256.0) for k in range(count)]
+
+    def test_withdrawal_empties_the_hrv_buffer_and_the_closed_loop() -> None:
+        """Buffered intervals are gone and the loop is back in its first state."""
+        alice = _granted("stream-hrv")
+        first_state = alice.get("/api/v1/biometrics/loop/state").json()["state"]
+        for interval in (810.0, 790.0, 830.0, 805.0, 795.0):
+            alice.post("/api/v1/biometrics/hrv/add", json={"rr_ms": interval})
+        assert alice.get("/api/v1/biometrics/hrv/analyze").json() != {
+            "status": "insufficient_data",
+            "buffer_len": 0,
+        }
+        assert alice.post("/api/v1/biometrics/loop/start").json()["state"] != first_state
+
+        _withdraw(alice)
+
+        assert alice.get("/api/v1/biometrics/hrv/analyze").json() == {
+            "status": "insufficient_data",
+            "buffer_len": 0,
+        }
+        assert alice.get("/api/v1/biometrics/loop/state").json() == {"state": first_state}
+
+    def test_withdrawal_empties_the_evs_scorer() -> None:
+        """Scored windows, the snapshot and the session clock are gone."""
+        alice = _granted("stream-evs")
+        alice.post("/api/v1/evs/session/start", json={"hz": 10.0})
+        alice.post("/api/v1/evs/samples", json={"voltages": _alpha_voltages(2560)})
+        assert alice.get("/api/v1/evs/history").json()["count"] > 0
+
+        _withdraw(alice)
+
+        assert alice.get("/api/v1/evs/history").json() == {"history": [], "count": 0}
+        assert alice.get("/api/v1/evs/snapshot").json() == {"snapshot": None}
+
+    def test_withdrawal_stops_the_closed_loop_an_open_socket_drives() -> None:
+        """The REST status and a socket opened before the withdrawal see a stopped loop."""
+        alice = _granted("stream-closedloop")
+        assert alice.post("/api/v1/closedloop/start").json() == {"status": "started"}
+        url = _socket_url("/ws/closedloop", "stream-closedloop")
+        with alice.websocket_connect(url) as ws:
+            ws.send_json({"action": "status"})
+            assert ws.receive_json()["running"] is True
+            _withdraw(alice)
+            ws.send_json({"action": "status"})
+            assert ws.receive_json()["running"] is False
+        assert alice.get("/api/v1/closedloop/status").json()["running"] is False
