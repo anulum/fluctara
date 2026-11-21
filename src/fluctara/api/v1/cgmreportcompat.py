@@ -38,6 +38,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.export_accounting import charges_export_unit
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.devices.catalog import DeviceType
 from fluctara.devices.provider_integration import (
     ProviderIntegrationUnavailable,
@@ -224,9 +225,13 @@ def generate_report_from_data(
     user_id: str = Depends(get_current_user_id),
     format: str = Query("html"),
 ) -> Response:
-    """Render a CGM report from caller-supplied readings; charges one export unit on success."""
+    """Render a CGM report from caller-supplied readings; charges one export unit on success.
+
+    Glucose readings need the biometric choice; a refusal charges nothing.
+    """
     if not readings:
         raise HTTPException(400, "No readings provided")
+    require_biometric_choice(user_id)
     payload = _build_report_payload(readings, user_id)
     return _build_response(payload, format)
 

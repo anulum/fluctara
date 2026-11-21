@@ -226,7 +226,7 @@ class TestCGMAPI:
 
     def test_adaptation_returns_glucose_data(self, client: Any) -> None:
         """A supplied reading gets the adaptation rule's full answer."""
-        r = client.get("/api/v1/cgm/adaptation", params={"glucose_mg_dl": 120, "trend": "stable"})
+        r = client.post("/api/v1/cgm/adaptation", json={"glucose_mg_dl": 120, "trend": "stable"})
         assert r.status_code == 200
         d = r.json()
         assert "current_glucose_mg_dl" in d

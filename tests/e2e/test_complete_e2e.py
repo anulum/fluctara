@@ -801,7 +801,7 @@ class TestCGM:
 
     def test_adaptation_endpoint(self, client: TestClient) -> None:
         """A supplied reading gets the adaptation rule's answer."""
-        r = client.get("/api/v1/cgm/adaptation", params={"glucose_mg_dl": 140, "trend": "rising"})
+        r = client.post("/api/v1/cgm/adaptation", json={"glucose_mg_dl": 140, "trend": "rising"})
         assert r.status_code == 200
         d = r.json()
         assert "current_glucose_mg_dl" in d

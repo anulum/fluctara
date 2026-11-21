@@ -410,7 +410,7 @@ def test_coach_roundtrip_start_message_debrief() -> None:
 
 def test_cgm_adaptation_shape_is_complete() -> None:
     """A supplied reading gets every adaptation field."""
-    r = _client().get("/api/v1/cgm/adaptation", params={"glucose_mg_dl": 95, "trend": "falling"})
+    r = _client().post("/api/v1/cgm/adaptation", json={"glucose_mg_dl": 95, "trend": "falling"})
     assert r.status_code == 200
     payload = r.json()
     for key in (
@@ -473,7 +473,7 @@ def test_split_endpoints_respect_wall_clock_budget() -> None:
         ("GET", "/api/v1/spaceweather/alerts/evaluate", None),
         ("GET", "/api/v1/education/lessons", None),
         ("GET", "/api/v1/knowledge/categories", None),
-        ("GET", "/api/v1/cgm/adaptation?glucose_mg_dl=95&trend=stable", None),
+        ("POST", "/api/v1/cgm/adaptation", {"glucose_mg_dl": 95, "trend": "stable"}),
     ]
     # Warm lazily-loaded resources (skyfield ephemeris, catalogue caches) once so
     # the budget measures steady-state latency on a warm cache — as the docstring

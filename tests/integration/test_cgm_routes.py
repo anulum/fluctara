@@ -47,7 +47,7 @@ class TestAdaptation:
 
     def test_without_a_reading_is_refused(self, client: TestClient) -> None:
         """No reading answers 501 naming the missing sensor integrations."""
-        r = client.get(f"{_BASE}/adaptation")
+        r = client.post(f"{_BASE}/adaptation", json={})
         assert r.status_code == 501
         body = r.json()
         assert body["provider"] == "cgm"
@@ -108,7 +108,7 @@ class TestAdaptation:
         params: dict[str, object] = {"glucose_mg_dl": glucose}
         if trend is not None:
             params["trend"] = trend
-        body = client.get(f"{_BASE}/adaptation", params=params).json()
+        body = client.post(f"{_BASE}/adaptation", json=params).json()
         assert body["current_glucose_mg_dl"] == glucose
         assert body["trend"] == trend
         assert body["source"] == "caller_supplied"
@@ -126,7 +126,7 @@ class TestAdaptation:
     )
     def test_invalid_inputs_are_422(self, client: TestClient, params: dict[str, object]) -> None:
         """A non-positive or non-finite glucose value or an unknown trend is 422."""
-        assert client.get(f"{_BASE}/adaptation", params=params).status_code == 422
+        assert client.post(f"{_BASE}/adaptation", json=params).status_code == 422
 
 
 class TestDemoReadings:

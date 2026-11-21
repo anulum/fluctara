@@ -30,8 +30,8 @@ import math
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any, Literal
 
-from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.export_accounting import charges_export_unit
@@ -90,17 +90,29 @@ def _glucose_readings(request: CGMReadingsRequest) -> list[GlucoseReading]:
     return [GlucoseReading(r.value_mg_dl, r.timestamp, r.device) for r in request.readings]
 
 
-@cgm_router.get("/adaptation")
+class CGMAdaptationRequest(BaseModel):
+    """The current glucose reading and its trend; both are optional."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    glucose_mg_dl: float | None = Field(None, gt=0, le=1000, description="Current reading")
+    trend: Literal["rising", "falling", "stable"] | None = None
+
+
+@cgm_router.post("/adaptation")
 async def cgm_adaptation(
-    glucose_mg_dl: float | None = Query(None, gt=0, le=1000, description="Current reading"),
-    trend: Literal["rising", "falling", "stable"] | None = Query(None),
+    req: CGMAdaptationRequest, user_id: str = Depends(get_current_user_id)
 ) -> Any:
     """Apply the glucose-based protocol rule to a supplied reading; 501 without one.
 
-    The answer states the reading's position against the consensus target range and the
-    protocol action this application's rule takes for it, with ``basis`` naming both.
+    The reading travels in the request body, not the query string, so proxies and access logs
+    do not keep it, and it needs the biometric choice. The answer states the reading's
+    position against the consensus target range and the protocol action this application's
+    rule takes for it, with ``basis`` naming both.
     """
     from fluctara.devices.metabolic.cgm_reports import TARGET_HIGH, TARGET_LOW
+
+    glucose_mg_dl, trend = req.glucose_mg_dl, req.trend
 
     if glucose_mg_dl is None:
         raise ProviderIntegrationUnavailable(
@@ -110,6 +122,7 @@ async def cgm_adaptation(
             f"{catalogue_requirement(DeviceType.DEXCOM)} "
             f"{catalogue_requirement(DeviceType.FREESTYLE_LIBRE)}",
         )
+    require_biometric_choice(user_id)
     adaptation: dict[str, Any] = {
         "current_glucose_mg_dl": glucose_mg_dl,
         "trend": trend,

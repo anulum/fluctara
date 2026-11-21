@@ -18,6 +18,14 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the report itself; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.cgmreportcompat.require_biometric_choice", lambda user_id: None
+    )
+
+
 @pytest.fixture(scope="module")
 def client() -> TestClient:
     """Return a client authenticated as ``test_user``."""

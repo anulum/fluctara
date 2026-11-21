@@ -399,9 +399,12 @@ by the caller or explicitly simulated.
    * - Prefix
      - Behaviour
    * - ``/api/v1/cgm``
-     - ``GET /adaptation`` applies the protocol rule (pause below 70 mg/dL,
+     - ``POST /adaptation`` applies the protocol rule (pause below 70 mg/dL,
        shift to alpha above 180 mg/dL, otherwise continue) to
-       ``glucose_mg_dl`` and optional ``trend`` from the caller, answering
+       ``glucose_mg_dl`` and optional ``trend`` in the request body (since
+       2026-11-21 the reading no longer travels in the query string, where
+       proxies and access logs keep it; ``GET`` answers 405) — a reading
+       needs the explicit ``PUR-BIOMETRIC`` choice —, answering
        ``source: caller_supplied``, the reading's ``glucose_range``
        (``below_range``, ``in_range``, ``above_range``), the rule's
        ``protocol_action`` and ``recommendation``, and ``basis`` (the 70 and
@@ -436,7 +439,9 @@ by the caller or explicitly simulated.
    * - ``/api/v2/cgm-report``
      - ``GET /generate`` answers 501, because the account has no readings.
        ``POST /generate-from-data`` builds the HTML or JSON report from the
-       readings sent, escaping every value in HTML; ``GET /status`` reports
+       readings sent, escaping every value in HTML; the readings need the
+       explicit ``PUR-BIOMETRIC`` choice (since 2026-11-21; a refused report
+       charges no export unit); ``GET /status`` reports
        ``account_readings_available: false``.
 
 Earlier versions generated a glucose trace on the first read of ``/api/v2/cgm``

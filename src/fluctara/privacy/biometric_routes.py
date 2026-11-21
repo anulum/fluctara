@@ -36,7 +36,8 @@ Operation = tuple[str, str]
 BIOMETRIC_FIELD = re.compile(
     r"^(heart_rate.*|hr_bpm|hr_rr_ms|hrv.*|.*rmssd.*|.*sdnn.*|eeg.*|spo2|rr_intervals?|rr_ms|"
     r".*biometric.*|gaze_.*|fixations|band_powers|lf_hf_ratio|lf_power|hf_power|eda|gsr|"
-    r"blood_glucose|hemodynamic.*|hbo.*|hbr.*|ppg|respiratory_rate|breath_rate|stress_index)$"
+    r"blood_glucose|glucose.*|hemodynamic.*|hbo.*|hbr.*|ppg|respiratory_rate|breath_rate|"
+    r"stress_index)$"
 )
 """Request field names that mark a body reading, matched on every nested model field."""
 
@@ -132,6 +133,8 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/spaceweather/alerts/hrv-correlation"),
         ("POST", "/api/v1/voiceai/voice/analyze"),
         ("POST", "/api/v1/orchestrator/tick"),
+        ("POST", "/api/v1/cgm/adaptation"),
+        ("POST", "/api/v2/cgm-report/generate-from-data"),
     }
 )
 """Operations whose endpoint checks ``PUR-BIOMETRIC`` before using the readings."""

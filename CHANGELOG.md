@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — A glucose reading no longer travels in the URL)
+
+- `GET /api/v1/cgm/adaptation?glucose_mg_dl=…` put the reading in the query string, where proxies and access logs
+  keep it. The operation is now `POST /api/v1/cgm/adaptation` with the reading in the body (`GET` answers 405), and a
+  reading needs `PUR-BIOMETRIC`; without one it still answers 501.
+- `POST /api/v2/cgm-report/generate-from-data` rendered a report from glucose readings without checking the choice;
+  it now answers 403 without it, and a refused report charges no export unit.
+- The biometric route inventory now treats `glucose…` field names as readings.
+
 ### Fixed (2026-11-21 — Withdrawal drops the compiled Kuramoto program and an ended session's telemetry)
 
 - A compiled Kuramoto program of `/api/v1/scpn` can carry the calibration passport's measured anchors and
