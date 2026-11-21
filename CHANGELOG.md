@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — Clinical statistics refuse input they cannot answer)
+
+- The statistics calculators of `/api/v1/clinicalvalidation` and `/api/v3/clinical` (and the in-process validation
+  suite) no longer invent results. Groups or paired differences that do not vary answered Cohen's d or t as 0
+  ("negligible", "not significant") or divided by a 1e-9 standard error; they are now refused with 422 and a fixed
+  sentence (`fluctara.clinicalvalidation.statistics_inputs`). On `/api/v1` a one-value group, paired or responder
+  scores of different lengths (formerly truncated silently), a responder rate without pairs or with a threshold below
+  one, and a sample size without a positive effect or with an alpha or power outside (0, 1) are refused the same way;
+  an effect size below 0.01 is no longer floored to 0.01. On `/api/v3` a responder rate without pairs or with a
+  threshold at or below zero is refused. A study analysis whose arms do not vary records the comparison as undefined.
+
 ### Fixed (2026-11-20 — Clinical questionnaires are scored by the catalogue on every clinical surface)
 
 - `/api/v1/clinicalvalidation` (instrument scoring and recorded assessments), the compatibility study routes

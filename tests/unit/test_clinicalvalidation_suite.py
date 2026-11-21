@@ -9,8 +9,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 
+from fluctara.clinicalvalidation import statistics_inputs as checks
+from fluctara.clinicalvalidation.statistics_inputs import StatisticsInputError
 from fluctara.clinicalvalidation.suite import (
     BlindingType,
     ClinicalValidationSuite,
@@ -379,3 +383,54 @@ def test_engine_unknown_participant_raises() -> None:
         engine.record_assessment("nope", "PHQ-9", [0] * 9)
     with pytest.raises(KeyError):
         engine.report_ae("nope", "x", "mild", "non-serious", "unrelated")
+
+
+def test_stats_refuse_input_they_cannot_answer_honestly() -> None:
+    stats = StatisticalAnalyzer()
+    cases: list[tuple[Callable[[], object], str]] = [
+        (lambda: stats.effect_size([1.0], [2.0, 3.0]), checks.NEEDS_TWO_VALUES),
+        (lambda: stats.effect_size([5.0, 5.0], [7.0, 7.0]), checks.NO_GROUP_SPREAD_D),
+        (lambda: stats.independent_t_test([5.0, 5.0], [7.0, 7.0]), checks.NO_GROUP_SPREAD_T),
+        (lambda: stats.independent_t_test([5.0], [7.0, 8.0]), checks.NEEDS_TWO_VALUES),
+        (lambda: stats.paired_t_test([1.0, 2.0], [1.0]), checks.NEEDS_SAME_LENGTH),
+        (lambda: stats.paired_t_test([1.0], [2.0]), checks.NEEDS_TWO_VALUES),
+        (lambda: stats.paired_t_test([3.0, 4.0], [1.0, 2.0]), checks.NO_DIFFERENCE_SPREAD),
+        (lambda: stats.responder_rate([10.0], [5.0, 6.0], mcid=5), checks.NEEDS_SAME_LENGTH),
+        (lambda: stats.responder_rate([], [], mcid=5), checks.NEEDS_A_PAIR),
+        (lambda: stats.responder_rate([10.0], [5.0], mcid=0), checks.THRESHOLD_ABOVE_ZERO),
+        (lambda: stats.sample_size(effect_size=0.0), checks.EFFECT_ABOVE_ZERO),
+        (lambda: stats.sample_size(effect_size=0.5, alpha=1.0), checks.ALPHA_BETWEEN),
+        (lambda: stats.sample_size(effect_size=0.5, power=0.0), checks.POWER_BETWEEN),
+    ]
+    for calculate, message in cases:
+        with pytest.raises(StatisticsInputError) as refused:
+            calculate()
+        assert str(refused.value) == message
+
+
+def test_stats_sample_size_uses_a_small_effect_as_given() -> None:
+    stats = StatisticalAnalyzer()
+    floor = stats.sample_size(effect_size=0.01)["n_per_arm"]
+    smaller = stats.sample_size(effect_size=0.005)["n_per_arm"]
+    assert smaller > floor
+    assert smaller == pytest.approx(4 * floor, rel=1e-3)
+
+
+def test_engine_analysis_marks_a_comparison_of_arms_that_do_not_vary() -> None:
+    engine = ClinicalValidationSuite()
+    study = engine.create_study(
+        title="Flat",
+        arms=[{"name": "Active", "arm_id": "act"}, {"name": "Sham", "arm_id": "sham"}],
+        primary_endpoints=["GAD-7"],
+        blinding=BlindingType.DOUBLE_BLIND,
+        randomization=RandomizationType.BLOCK,
+        target_n=20,
+    )
+    sid = study["study_id"]
+    for _ in range(4):
+        p = engine.enroll_participant(sid, {"age": 30}, consent_version="1.0")
+        engine.record_assessment(p["participant_id"], "GAD-7", [1] * 7)
+    result = engine.analyze_study(sid)
+    assert result["comparisons"] == [
+        {"arm1": "Active", "arm2": "Sham", "undefined": checks.NO_GROUP_SPREAD_D}
+    ]

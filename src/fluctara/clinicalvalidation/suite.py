@@ -23,6 +23,17 @@ from fluctara.clinicalvalidation.instrument_scoring import (
     VALIDATION_CATALOGUE_IDS,
     score_catalogued,
 )
+from fluctara.clinicalvalidation.statistics_inputs import (
+    NO_GROUP_SPREAD_D,
+    NO_GROUP_SPREAD_T,
+    StatisticsInputError,
+    require_difference_spread,
+    require_group_spread,
+    require_pairs,
+    require_positive_threshold,
+    require_sample_size_inputs,
+    require_two_groups,
+)
 
 
 class StudyPhase(StrEnum):
@@ -258,43 +269,59 @@ class Randomizer:
 
 
 def _cohens_d(g1: list[float], g2: list[float]) -> dict[str, Any]:
+    """Cohen's d with its 95 % interval, for groups of two or more values that vary."""
     m1, m2 = statistics.mean(g1), statistics.mean(g2)
     n1, n2 = len(g1), len(g2)
-    s1, s2 = statistics.stdev(g1) if n1 > 1 else 0.0, statistics.stdev(g2) if n2 > 1 else 0.0
-    pooled = math.sqrt(((n1 - 1) * s1**2 + (n2 - 1) * s2**2) / max(n1 + n2 - 2, 1))
-    d = (m1 - m2) / pooled if pooled else 0.0
+    s1, s2 = statistics.stdev(g1), statistics.stdev(g2)
+    pooled = math.sqrt(((n1 - 1) * s1**2 + (n2 - 1) * s2**2) / (n1 + n2 - 2))
+    d = (m1 - m2) / pooled
     se = math.sqrt((n1 + n2) / (n1 * n2) + d**2 / (2 * (n1 + n2)))
     return {"cohens_d": round(d, 4), "ci_95": [round(d - 1.96 * se, 4), round(d + 1.96 * se, 4)]}
 
 
 class StatisticalAnalyzer:
+    """Closed-form calculators that refuse input they cannot answer honestly.
+
+    Each method raises :class:`StatisticsInputError` with a fixed sentence for a group
+    of fewer than two values, values that do not vary, pairs that do not line up, a
+    responder threshold at or below zero, or sample-size inputs outside their ranges.
+    """
+
     def effect_size(self, group1: list[float], group2: list[float]) -> dict[str, Any]:
+        """Return Cohen's d and its 95 % interval for two groups."""
+        require_two_groups(group1, group2)
+        require_group_spread(group1, group2, NO_GROUP_SPREAD_D)
         return _cohens_d(group1, group2)
 
     def independent_t_test(self, g1: list[float], g2: list[float]) -> dict[str, Any]:
+        """Return the t statistic, with unpooled standard error, for two independent groups."""
+        require_two_groups(g1, g2)
+        require_group_spread(g1, g2, NO_GROUP_SPREAD_T)
         m1, m2 = statistics.mean(g1), statistics.mean(g2)
         n1, n2 = len(g1), len(g2)
-        s1 = statistics.variance(g1) if n1 > 1 else 0.0
-        s2 = statistics.variance(g2) if n2 > 1 else 0.0
-        se = math.sqrt(s1 / n1 + s2 / n2) if (s1 / n1 + s2 / n2) > 0 else 1e-9
+        se = math.sqrt(statistics.variance(g1) / n1 + statistics.variance(g2) / n2)
         t = (m1 - m2) / se
         df = n1 + n2 - 2
         return {"t_statistic": round(t, 4), "df": df, "mean_diff": round(m1 - m2, 4)}
 
     def paired_t_test(self, pre: list[float], post: list[float]) -> dict[str, Any]:
-        diffs = [a - b for a, b in zip(pre, post, strict=False)]
+        """Return the paired t statistic for aligned before and after scores."""
+        require_pairs(pre, post, 2)
+        require_difference_spread(pre, post)
+        diffs = [a - b for a, b in zip(pre, post, strict=True)]
         mean_d = statistics.mean(diffs)
-        sd = statistics.stdev(diffs) if len(diffs) > 1 else 0.0
-        se = sd / math.sqrt(len(diffs)) if len(diffs) else 1e-9
-        t = mean_d / se if se else 0.0
+        t = mean_d / (statistics.stdev(diffs) / math.sqrt(len(diffs)))
         return {"t_statistic": round(t, 4), "mean_diff": round(mean_d, 4), "df": len(diffs) - 1}
 
     def responder_rate(
         self, pre_scores: list[float], post_scores: list[float], mcid: int
     ) -> dict[str, Any]:
-        pairs = list(zip(pre_scores, post_scores, strict=False))
+        """Return the share of aligned pairs that improved by at least ``mcid``."""
+        require_pairs(pre_scores, post_scores, 1)
+        require_positive_threshold(mcid)
+        pairs = list(zip(pre_scores, post_scores, strict=True))
         responders = sum(1 for pre, post in pairs if (pre - post) >= mcid)
-        rate = responders / len(pairs) if pairs else 0.0
+        rate = responders / len(pairs)
         return {
             "responder_rate": round(rate, 4),
             "responders": responders,
@@ -305,13 +332,17 @@ class StatisticalAnalyzer:
     def sample_size(
         self, effect_size: float, alpha: float = 0.05, power: float = 0.80
     ) -> dict[str, Any]:
+        """Return the per-arm and total sample size for a two-group comparison."""
         # Normal approximation for two-group comparison. The critical values are
         # the exact inverse normal for the requested two-sided alpha and power;
         # the former {0.05→1.96, else→2.576} lookup picked the wrong branch for
         # any other alpha/power (e.g. alpha=0.10 got 2.576 rather than 1.645).
+        # The effect size is used as given: the former floor at 0.01 answered
+        # every smaller effect with the sample size of 0.01.
+        require_sample_size_inputs(effect_size, alpha, power)
         z_alpha = stats.normal_ppf(1.0 - alpha / 2.0)
         z_beta = stats.normal_ppf(power)
-        n = max(1, math.ceil(2 * ((z_alpha + z_beta) / max(effect_size, 0.01)) ** 2))
+        n = max(1, math.ceil(2 * ((z_alpha + z_beta) / effect_size) ** 2))
         return {
             "n_per_arm": n,
             "total_n": n * 2,
@@ -554,12 +585,13 @@ class ClinicalValidationSuite:
             for j in range(i + 1, len(arms_with_data)):
                 a1, a2 = arms_with_data[i], arms_with_data[j]
                 g1, g2 = arm_scores[a1.arm_id], arm_scores[a2.arm_id]
-                comparison = {
-                    "arm1": a1.name,
-                    "arm2": a2.name,
-                    **self.stats.effect_size(g1, g2),
-                    **self.stats.independent_t_test(g1, g2),
-                }
+                comparison: dict[str, Any] = {"arm1": a1.name, "arm2": a2.name}
+                try:
+                    comparison.update(self.stats.effect_size(g1, g2))
+                    comparison.update(self.stats.independent_t_test(g1, g2))
+                except StatisticsInputError as refused:
+                    # Arms whose scores do not vary have no effect size to report.
+                    comparison["undefined"] = str(refused)
                 results["comparisons"].append(comparison)
         results["ae_count"] = len(study.adverse_events)
         results["enrolled"] = len(study.participants)

@@ -384,6 +384,13 @@ a licence (PSS-10, ISI) with 403 ("Selected questionnaire requires an external
 publisher licence that is not active."); a refused assessment is not stored. A
 PHQ-9 with item 9 above zero carries ``safety_flags`` and ``crisis_support``
 whatever the total. The listing names each instrument's licence and availability.
+The statistics calculators refuse with 422 and a fixed sentence the input they
+cannot answer honestly (``src/fluctara/clinicalvalidation/statistics_inputs.py``):
+a group of fewer than two values, groups or paired differences that do not vary
+(Cohen's d and t are undefined there, not 0), pairs that do not line up, a
+responder rate without pairs or with a threshold below one, and a sample size
+without a positive effect or with an alpha or power outside (0, 1); a small effect
+size is used as given.
 
 Request Models
 ~~~~~~~~~~~~~~

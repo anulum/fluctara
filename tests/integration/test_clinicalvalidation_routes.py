@@ -210,6 +210,67 @@ class TestSampleSize:
         assert body["n_per_arm"] == 50
 
 
+class TestStatisticsRefusals:
+    """Input a calculator cannot answer honestly is refused with 422 and a fixed sentence."""
+
+    CASES = [
+        (
+            "effect-size",
+            {"group1": [1.0], "group2": [2.0, 3.0]},
+            "Each group needs at least two values.",
+        ),
+        (
+            "effect-size",
+            {"group1": [5.0, 5.0], "group2": [7.0, 7.0]},
+            "Cohen's d is undefined when neither group varies.",
+        ),
+        (
+            "t-test",
+            {"group1": [5.0, 5.0], "group2": [7.0, 7.0]},
+            "The t-test is undefined when neither group varies.",
+        ),
+        (
+            "t-test",
+            {"group1": [1.0, 2.0, 3.0], "group2": [1.0, 2.0], "paired": True},
+            "Paired scores need the same number of values.",
+        ),
+        (
+            "t-test",
+            {"group1": [3.0, 4.0], "group2": [1.0, 2.0], "paired": True},
+            "The paired t-test is undefined when the differences do not vary.",
+        ),
+        (
+            "responder-rate",
+            {"pre_scores": [], "post_scores": [], "mcid": 5},
+            "A responder rate needs at least one pair of scores.",
+        ),
+        (
+            "responder-rate",
+            {"pre_scores": [10.0], "post_scores": [5.0], "mcid": 0},
+            "The responder threshold must be above zero.",
+        ),
+        ("sample-size", {"effect_size": 0.0}, "The effect size must be above zero."),
+        (
+            "sample-size",
+            {"effect_size": 0.5, "alpha": 0.0},
+            "Alpha must lie strictly between 0 and 1.",
+        ),
+        (
+            "sample-size",
+            {"effect_size": 0.5, "power": 1.0},
+            "Power must lie strictly between 0 and 1.",
+        ),
+    ]
+
+    @pytest.mark.parametrize(("route", "payload", "message"), CASES)
+    def test_refused_with_a_fixed_sentence(
+        self, app: FastAPI, route: str, payload: dict[str, Any], message: str
+    ) -> None:
+        r = _as().post(f"{_BASE}/statistics/{route}", json=payload)
+        assert r.status_code == 422
+        assert r.json() == {"detail": message}
+
+
 class TestInstrumentScore:
     def test_score_follows_the_questionnaire_catalogue(self, app: FastAPI) -> None:
         # Scored by the catalogue: band, item scores, and PHQ-9 item 9 above zero flagged

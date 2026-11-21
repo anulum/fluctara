@@ -481,8 +481,8 @@ class TestStatistics:
         assert body["cohens_d"] > 0
         assert body["interpretation"] in ("large", "medium", "small")
 
-    def test_effect_size_zero_pooled_sd(self, client: TestClient) -> None:
-        """Zero pooled SD → d=0."""
+    def test_effect_size_zero_pooled_sd_is_refused(self, client: TestClient) -> None:
+        """Zero pooled SD leaves d undefined: refused, never reported as a negligible 0."""
         r = client.post(
             "/api/v3/clinical/statistics/effect-size",
             json={
@@ -490,8 +490,8 @@ class TestStatistics:
                 "control_scores": [5.0, 5.0],
             },
         )
-        assert r.json()["cohens_d"] == 0.0
-        assert r.json()["interpretation"] == "negligible"
+        assert r.status_code == 422
+        assert r.json() == {"detail": "Cohen's d is undefined when neither group varies."}
 
     def test_effect_size_medium(self, client: TestClient) -> None:
         r = client.post(
@@ -531,11 +531,11 @@ class TestStatistics:
             "/api/v3/clinical/statistics/t-test",
             json={
                 "group1": [10.0, 11.0, 12.0, 13.0],
-                "group2": [8.0, 9.0, 10.0, 11.0],
+                "group2": [8.0, 9.5, 10.0, 10.5],
                 "paired": True,
             },
         )
-        assert r.json()["mean_difference"] > 0
+        assert r.json()["mean_difference"] == 2.0
 
     def test_paired_t_test_unequal(self, client: TestClient) -> None:
         r = client.post(
@@ -548,7 +548,7 @@ class TestStatistics:
         )
         assert r.status_code == 400
 
-    def test_t_test_zero_standard_error(self, client: TestClient) -> None:
+    def test_t_test_zero_standard_error_is_refused(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/clinical/statistics/t-test",
             json={
@@ -557,9 +557,10 @@ class TestStatistics:
                 "paired": False,
             },
         )
-        assert r.json()["t_statistic"] == 0.0
+        assert r.status_code == 422
+        assert r.json() == {"detail": "The t-test is undefined when neither group varies."}
 
-    def test_paired_t_test_zero_variance(self, client: TestClient) -> None:
+    def test_paired_t_test_zero_variance_is_refused(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/clinical/statistics/t-test",
             json={
@@ -568,7 +569,29 @@ class TestStatistics:
                 "paired": True,
             },
         )
-        assert r.json()["t_statistic"] == 0.0
+        assert r.status_code == 422
+        assert r.json() == {
+            "detail": "The paired t-test is undefined when the differences do not vary."
+        }
+
+    def test_responder_rate_without_pairs_or_threshold_is_refused(self, client: TestClient) -> None:
+        empty = client.post(
+            "/api/v3/clinical/statistics/responder-rate",
+            json={"baseline_scores": [], "endpoint_scores": [], "mcid": 5.0},
+        )
+        assert empty.status_code == 422
+        assert empty.json() == {"detail": "A responder rate needs at least one pair of scores."}
+        zero = client.post(
+            "/api/v3/clinical/statistics/responder-rate",
+            json={
+                "baseline_scores": [10.0],
+                "endpoint_scores": [5.0],
+                "mcid": 5.0,
+                "response_threshold": 0.0,
+            },
+        )
+        assert zero.status_code == 422
+        assert zero.json() == {"detail": "The responder threshold must be above zero."}
 
     def test_t_test_p_value_is_exact_student_t(self, client: TestClient) -> None:
         """The p-value is the exact Student-t tail, not the former sigmoid.

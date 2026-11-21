@@ -16,7 +16,11 @@ and dashboard.
 **Caveats (lead first):**
 - Closed-form Cohen's d, independent/paired t-test, responder-rate,
   and normal-approx sample-size calculator. Accurate for basic cases;
-  NOT a substitute for peer-reviewed statistical software.
+  NOT a substitute for peer-reviewed statistical software. Input they
+  cannot answer honestly (groups or differences that do not vary, no
+  pairs, a responder threshold at or below zero) is refused with 422 and
+  a fixed sentence (:mod:`fluctara.clinicalvalidation.statistics_inputs`)
+  instead of a d or t of 0.
 - The instruments (PHQ-9, GAD-7, PSQI) are read from the shared
   questionnaire catalogue (:mod:`fluctara.wellness.questionnaires.catalogue`),
   so their bands, sources, licence and availability match the
@@ -39,6 +43,7 @@ from __future__ import annotations
 
 import math
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from enum import StrEnum
 from threading import RLock
@@ -50,6 +55,15 @@ from pydantic import BaseModel, ConfigDict, Field
 from fluctara import stats
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.clinicalvalidation.instrument_scoring import score_catalogued
+from fluctara.clinicalvalidation.statistics_inputs import (
+    NEEDS_A_PAIR,
+    NO_GROUP_SPREAD_D,
+    NO_GROUP_SPREAD_T,
+    StatisticsInputError,
+    require_difference_spread,
+    require_group_spread,
+    require_positive_threshold,
+)
 from fluctara.wellness.questionnaires.catalogue import questionnaire
 from fluctara.wellness.questionnaires.scoring import ResponseError
 
@@ -250,6 +264,14 @@ def _owned_study_ids(user_id: str) -> set[str]:
     return {sid for sid, owner in _study_owners.items() if owner == user_id}
 
 
+def _honest(check: Callable[[], None]) -> None:
+    """Run ``check``, answering input the calculators cannot answer honestly with 422."""
+    try:
+        check()
+    except StatisticsInputError as refused:
+        raise HTTPException(422, str(refused)) from None
+
+
 def _mean(values: list[float]) -> float:
     return sum(values) / len(values) if values else 0.0
 
@@ -260,6 +282,7 @@ def _variance(values: list[float], mean: float) -> float:
 
 
 def _cohens_d(treatment: list[float], control: list[float]) -> dict[str, Any]:
+    _honest(lambda: require_group_spread(treatment, control, NO_GROUP_SPREAD_D))
     m_t = _mean(treatment)
     m_c = _mean(control)
     var_t = _variance(treatment, m_t)
@@ -267,7 +290,7 @@ def _cohens_d(treatment: list[float], control: list[float]) -> dict[str, Any]:
     n_t = len(treatment)
     n_c = len(control)
     pooled_sd = math.sqrt(((n_t - 1) * var_t + (n_c - 1) * var_c) / max(n_t + n_c - 2, 1))
-    d = (m_t - m_c) / pooled_sd if pooled_sd > 0 else 0.0
+    d = (m_t - m_c) / pooled_sd
     return {
         "cohens_d": round(d, 4),
         "mean_treatment": round(m_t, 4),
@@ -286,11 +309,12 @@ def _cohens_d(treatment: list[float], control: list[float]) -> dict[str, Any]:
 
 
 def _independent_t_test(g1: list[float], g2: list[float]) -> dict[str, Any]:
+    _honest(lambda: require_group_spread(g1, g2, NO_GROUP_SPREAD_T))
     m1, m2 = _mean(g1), _mean(g2)
     v1, v2 = _variance(g1, m1), _variance(g2, m2)
     n1, n2 = len(g1), len(g2)
-    se = math.sqrt(v1 / n1 + v2 / n2) if (v1 / n1 + v2 / n2) > 0 else 0.0
-    t_stat = (m1 - m2) / se if se > 0 else 0.0
+    se = math.sqrt(v1 / n1 + v2 / n2)
+    t_stat = (m1 - m2) / se
     df = n1 + n2 - 2
     p_value = stats.student_t_two_tailed_p(t_stat, df)
     return {
@@ -304,11 +328,12 @@ def _independent_t_test(g1: list[float], g2: list[float]) -> dict[str, Any]:
 def _paired_t_test(g1: list[float], g2: list[float]) -> dict[str, Any]:
     if len(g1) != len(g2):
         raise HTTPException(400, "Paired t-test requires equal-length groups")
+    _honest(lambda: require_difference_spread(g1, g2))
     diffs = [g1[i] - g2[i] for i in range(len(g1))]
     mean_diff = _mean(diffs)
     var_diff = _variance(diffs, mean_diff)
     n = len(diffs)
-    t_stat = mean_diff / math.sqrt(var_diff / n) if var_diff > 0 else 0.0
+    t_stat = mean_diff / math.sqrt(var_diff / n)
     df = n - 1
     p_value = stats.student_t_two_tailed_p(t_stat, df)
     return {
@@ -755,6 +780,9 @@ def calculate_responder_rate(
 ) -> dict[str, Any]:
     if len(baseline_scores) != len(endpoint_scores):
         raise HTTPException(400, "baseline and endpoint scores must match length")
+    if not baseline_scores:
+        raise HTTPException(422, NEEDS_A_PAIR)
+    _honest(lambda: require_positive_threshold(mcid * response_threshold))
     responders = 0
     for i in range(len(baseline_scores)):
         change = baseline_scores[i] - endpoint_scores[i]
@@ -764,7 +792,7 @@ def calculate_responder_rate(
     return {
         "total": total,
         "responders": responders,
-        "responder_rate": round(responders / total, 4) if total > 0 else 0.0,
+        "responder_rate": round(responders / total, 4),
         "mcid": mcid,
         "threshold": response_threshold,
     }

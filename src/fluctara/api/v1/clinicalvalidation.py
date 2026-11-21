@@ -28,6 +28,12 @@ catalogue: an unknown instrument is 404, one Fluctara may not use is 403, answer
 not fit it are 422 with the catalogue's own sentence, and a PHQ-9 with item 9 above zero
 carries ``safety_flags`` and ``crisis_support`` whatever the total. Refusals never echo
 the caller's identifiers.
+
+Statistics. The calculators refuse with 422 and a fixed sentence the input they cannot
+answer honestly (:mod:`fluctara.clinicalvalidation.statistics_inputs`): a group of fewer
+than two values, groups or differences that do not vary, pairs that do not line up, a
+responder threshold below one, and a sample size without a positive effect or with an
+alpha or power outside (0, 1).
 """
 
 from __future__ import annotations
@@ -40,6 +46,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.clinicalvalidation.orm_studies import ORMValidationStudyStore
+from fluctara.clinicalvalidation.statistics_inputs import StatisticsInputError
+from fluctara.clinicalvalidation.suite import StatisticalAnalyzer
 from fluctara.db.deps import Session, get_db
 from fluctara.wellness.questionnaires.scoring import QuestionnaireUnavailableError, ResponseError
 
@@ -355,38 +363,36 @@ def audit_trail(
     return {"audit_trail": eng.get_audit_trail(study_id)}
 
 
+def _calculated(calculate: Callable[[StatisticalAnalyzer], dict[str, Any]]) -> dict[str, Any]:
+    """Run one calculator, answering input it cannot answer honestly with 422."""
+    try:
+        return calculate(StatisticalAnalyzer())
+    except StatisticsInputError as refused:
+        raise HTTPException(422, str(refused)) from None
+
+
 @router.post("/statistics/effect-size")
 def effect_size(req: EffectSizeRequest) -> Any:
-    from fluctara.clinicalvalidation.suite import ClinicalValidationSuite
-
-    e = ClinicalValidationSuite()
-    return e.stats.effect_size(req.group1, req.group2)
+    return _calculated(lambda stats: stats.effect_size(req.group1, req.group2))
 
 
 @router.post("/statistics/t-test")
 def t_test(req: TTestRequest) -> Any:
-    from fluctara.clinicalvalidation.suite import ClinicalValidationSuite
-
-    e = ClinicalValidationSuite()
     if req.paired:
-        return e.stats.paired_t_test(req.group1, req.group2)
-    return e.stats.independent_t_test(req.group1, req.group2)
+        return _calculated(lambda stats: stats.paired_t_test(req.group1, req.group2))
+    return _calculated(lambda stats: stats.independent_t_test(req.group1, req.group2))
 
 
 @router.post("/statistics/responder-rate")
 def responder_rate(req: ResponderRateRequest) -> Any:
-    from fluctara.clinicalvalidation.suite import ClinicalValidationSuite
-
-    e = ClinicalValidationSuite()
-    return e.stats.responder_rate(req.pre_scores, req.post_scores, req.mcid)
+    return _calculated(
+        lambda stats: stats.responder_rate(req.pre_scores, req.post_scores, req.mcid)
+    )
 
 
 @router.post("/statistics/sample-size")
 def sample_size(req: SampleSizeRequest) -> Any:
-    from fluctara.clinicalvalidation.suite import ClinicalValidationSuite
-
-    e = ClinicalValidationSuite()
-    return e.stats.sample_size(req.effect_size, req.alpha, req.power)
+    return _calculated(lambda stats: stats.sample_size(req.effect_size, req.alpha, req.power))
 
 
 @router.get("/randomization/methods")
