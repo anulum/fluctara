@@ -8,13 +8,11 @@
 
 from __future__ import annotations
 
-import importlib
-import sys
-
 import pytest
 
 from fluctara.voice import commands as commands_module
 from fluctara.voice.commands import MAX_HISTORY_COMMANDS, VoiceCommandParser
+from tests.unit._module_copy import fresh_copy
 
 #: The implementations this process can run: the Python matcher always, and the
 #: compiled one when the engine is installed, as on CI's coverage shards.
@@ -196,10 +194,9 @@ def test_without_the_engine_the_parser_selects_the_python_matcher(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """An absent engine is detected at import and the Python matcher serves."""
-    with monkeypatch.context() as isolated:
-        isolated.setitem(sys.modules, "fluctara_engine", None)
-        assert importlib.reload(commands_module)._HAS_RUST is False
-    assert importlib.reload(commands_module)._HAS_RUST is ("native" in IMPLEMENTATIONS)
+    without = fresh_copy(commands_module, monkeypatch, modules={"fluctara_engine": None})
+    assert without._HAS_RUST is False
+    assert fresh_copy(commands_module, monkeypatch)._HAS_RUST is ("native" in IMPLEMENTATIONS)
 
 
 if "native" in IMPLEMENTATIONS:

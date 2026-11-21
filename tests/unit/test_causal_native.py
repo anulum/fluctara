@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import importlib
 import math
 from typing import cast
 
@@ -23,6 +22,7 @@ from fluctara.causal.native import (
     kernel_backend,
     wcls_constant_effect,
 )
+from tests.unit._module_copy import fresh_copy
 
 
 def test_probability_and_draw_are_bounded_and_replayable() -> None:
@@ -172,13 +172,13 @@ def test_process_configuration_can_force_the_python_kernels(
     The opt-out exists so a deployment can pin the reference implementation
     without rebuilding, and so a numerical disagreement can be reproduced
     against Python alone. It is decided once at import, which is why proving it
-    works means reloading the module rather than calling a function.
+    works means loading a fresh copy of the module rather than calling a function.
     """
 
     rust_available = module._HAS_RUST
-    with monkeypatch.context() as isolated:
-        isolated.setenv("FLUCTARA_CAUSAL_KERNEL_BACKEND", "python")
-        reloaded = importlib.reload(module)
-        assert reloaded._HAS_RUST is False
-        assert reloaded.kernel_backend() == "python_reference"
-    assert importlib.reload(module)._HAS_RUST is rust_available
+    pinned = fresh_copy(
+        module, monkeypatch, environment={"FLUCTARA_CAUSAL_KERNEL_BACKEND": "python"}
+    )
+    assert pinned._HAS_RUST is False
+    assert pinned.kernel_backend() == "python_reference"
+    assert fresh_copy(module, monkeypatch)._HAS_RUST is rust_available

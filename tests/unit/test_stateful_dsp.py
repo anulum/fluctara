@@ -13,9 +13,7 @@ Reference samples were produced by ``fluctara_engine`` built from ``fluctara-rs`
 
 from __future__ import annotations
 
-import importlib
 import math
-import sys
 import types
 from collections.abc import Iterator
 
@@ -29,6 +27,7 @@ from fluctara.audio.stateful_dsp import (
     BrownNoiseStream,
     PinkNoiseStream,
 )
+from tests.unit._module_copy import fresh_copy
 
 _SEED_42_HEAD = [
     -0.1796359121799469,
@@ -167,16 +166,15 @@ def test_stream_rejects_a_negative_block() -> None:
 
 
 def test_module_detects_the_compiled_extension(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The flag follows whether ``fluctara_engine`` imports, and reloading restores it."""
+    """The flag follows whether ``fluctara_engine`` imports, checked on fresh module copies."""
     installed = stateful_dsp._HAS_RUST
     fake = types.ModuleType("fluctara_engine")
     fake.__dict__["RustNoiseGenerator"] = object
-    with monkeypatch.context() as isolated:
-        isolated.setitem(sys.modules, "fluctara_engine", None)
-        assert importlib.reload(stateful_dsp)._HAS_RUST is False
-        isolated.setitem(sys.modules, "fluctara_engine", fake)
-        assert importlib.reload(stateful_dsp)._HAS_RUST is True
-    assert importlib.reload(stateful_dsp)._HAS_RUST is installed
+    absent = {"fluctara_engine": None}
+    assert fresh_copy(stateful_dsp, monkeypatch, modules=absent)._HAS_RUST is False
+    present = {"fluctara_engine": fake}
+    assert fresh_copy(stateful_dsp, monkeypatch, modules=present)._HAS_RUST is True
+    assert fresh_copy(stateful_dsp, monkeypatch)._HAS_RUST is installed
 
 
 def test_lowpass_impulse_response_matches_the_compiled_filter() -> None:

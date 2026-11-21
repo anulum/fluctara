@@ -8,8 +8,6 @@
 
 from __future__ import annotations
 
-import importlib
-import sys
 import time
 from datetime import UTC, datetime
 
@@ -17,6 +15,7 @@ import pytest
 
 from fluctara.analytics import session_analytics as analytics_module
 from fluctara.analytics.session_analytics import SessionAnalytics, SessionRecord
+from tests.unit._module_copy import fresh_copy
 from tests.unit._perf_budget import perf_budget
 
 #: The implementations this process can run: the Python floor always, and the
@@ -324,10 +323,9 @@ def test_without_the_engine_the_module_selects_the_python_floor(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """An absent engine is detected at import and every kernel falls back to Python."""
-    with monkeypatch.context() as isolated:
-        isolated.setitem(sys.modules, "fluctara_engine", None)
-        assert importlib.reload(analytics_module)._HAS_RUST is False
-    assert importlib.reload(analytics_module)._HAS_RUST is ("native" in IMPLEMENTATIONS)
+    without = fresh_copy(analytics_module, monkeypatch, modules={"fluctara_engine": None})
+    assert without._HAS_RUST is False
+    assert fresh_copy(analytics_module, monkeypatch)._HAS_RUST is ("native" in IMPLEMENTATIONS)
 
 
 if "native" in IMPLEMENTATIONS:

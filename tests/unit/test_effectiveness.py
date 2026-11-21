@@ -20,9 +20,7 @@ kernels (the module runs the NumPy path because ``fluctara_engine`` ships no
 
 from __future__ import annotations
 
-import importlib
 import math
-import sys
 import time
 from typing import Any
 
@@ -36,6 +34,7 @@ from fluctara.intelligence.effectiveness import (
     neural_efficiency,
     score_session,
 )
+from tests.unit._module_copy import fresh_copy
 from tests.unit._perf_budget import perf_budget
 
 #: The implementations this process can run: the Python floor always, and the
@@ -354,10 +353,9 @@ def test_without_the_engine_scoring_selects_the_python_floor(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """An absent engine is detected at import and every kernel falls back to Python."""
-    with monkeypatch.context() as isolated:
-        isolated.setitem(sys.modules, "fluctara_engine", None)
-        assert importlib.reload(eff)._HAS_RUST is False
-    assert importlib.reload(eff)._HAS_RUST is ("native" in IMPLEMENTATIONS)
+    without = fresh_copy(eff, monkeypatch, modules={"fluctara_engine": None})
+    assert without._HAS_RUST is False
+    assert fresh_copy(eff, monkeypatch)._HAS_RUST is ("native" in IMPLEMENTATIONS)
 
 
 if "native" in IMPLEMENTATIONS:

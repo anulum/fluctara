@@ -9,15 +9,14 @@
 
 from __future__ import annotations
 
-import importlib
 import math
-import sys
 from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
 
 from fluctara.intelligence import discovery as discovery_module
+from tests.unit._module_copy import fresh_copy
 
 #: The implementations this process can run: the Python floor always, and the
 #: compiled correlation and slope kernels when the engine is installed.
@@ -244,10 +243,9 @@ def test_without_the_engine_the_miner_selects_the_python_floor(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """An absent engine is detected at import and both kernels fall back to Python."""
-    with monkeypatch.context() as isolated:
-        isolated.setitem(sys.modules, "fluctara_engine", None)
-        assert importlib.reload(discovery_module)._HAS_RUST is False
-    assert importlib.reload(discovery_module)._HAS_RUST is ("native" in IMPLEMENTATIONS)
+    without = fresh_copy(discovery_module, monkeypatch, modules={"fluctara_engine": None})
+    assert without._HAS_RUST is False
+    assert fresh_copy(discovery_module, monkeypatch)._HAS_RUST is ("native" in IMPLEMENTATIONS)
 
 
 if "native" in IMPLEMENTATIONS:

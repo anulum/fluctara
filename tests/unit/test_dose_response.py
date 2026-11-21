@@ -9,10 +9,8 @@
 
 from __future__ import annotations
 
-import importlib
 import json
 import math
-import sys
 from collections.abc import Callable
 from copy import deepcopy
 from typing import TypedDict
@@ -27,6 +25,7 @@ from fluctara.intelligence.dose_response import (
     PriorBasis,
     PriorUncertainty,
 )
+from tests.unit._module_copy import fresh_copy
 
 
 class ScalarPriorChanges(TypedDict, total=False):
@@ -166,10 +165,9 @@ def test_module_import_has_a_deterministic_python_fallback(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     rust_available = module._HAS_RUST
-    with monkeypatch.context() as isolated:
-        isolated.setitem(sys.modules, "fluctara_engine", None)
-        assert importlib.reload(module)._HAS_RUST is False
-    assert importlib.reload(module)._HAS_RUST is rust_available
+    without = fresh_copy(module, monkeypatch, modules={"fluctara_engine": None})
+    assert without._HAS_RUST is False
+    assert fresh_copy(module, monkeypatch)._HAS_RUST is rust_available
 
 
 def test_zero_decay_has_no_invented_half_life_or_timing() -> None:

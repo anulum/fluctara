@@ -16,8 +16,6 @@ installed, on the compiled mean as well.
 
 from __future__ import annotations
 
-import importlib.util
-import sys
 from typing import Any
 
 import pytest
@@ -28,6 +26,7 @@ from fluctara.intelligence.adaptive_session_compat import (
     AdaptationMode,
     AdaptiveSessionCompatibilityService,
 )
+from tests.unit._module_copy import fresh_copy
 
 IMPLEMENTATIONS = ["python", *(["native"] if adaptive._HAS_RUST else [])]
 
@@ -177,19 +176,9 @@ def test_a_long_session_keeps_the_newest_thousand_snapshots() -> None:
 def test_without_the_engine_the_service_selects_the_python_mean(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """With the engine absent the module source selects the Python mean.
-
-    The check loads a separate copy of the module, so the classes other tests imported
-    from the real module stay the same objects.
-    """
-    spec = importlib.util.spec_from_file_location("adaptive_without_engine", adaptive.__file__)
-    assert spec is not None and spec.loader is not None
-    probe = importlib.util.module_from_spec(spec)
-    with monkeypatch.context() as isolated:
-        isolated.setitem(sys.modules, "fluctara_engine", None)
-        isolated.setitem(sys.modules, spec.name, probe)
-        spec.loader.exec_module(probe)
-    assert probe._HAS_RUST is False
+    """With the engine absent the module source selects the Python mean."""
+    without = fresh_copy(adaptive, monkeypatch, modules={"fluctara_engine": None})
+    assert without._HAS_RUST is False
 
 
 if "native" in IMPLEMENTATIONS:
