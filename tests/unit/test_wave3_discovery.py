@@ -9,8 +9,27 @@
 
 from __future__ import annotations
 
+import importlib
+import math
+import sys
 from datetime import datetime, timedelta
 from typing import Any
+
+import pytest
+
+from fluctara.intelligence import discovery as discovery_module
+
+#: The implementations this process can run: the Python floor always, and the
+#: compiled correlation and slope kernels when the engine is installed.
+IMPLEMENTATIONS = ["python", *(["native"] if discovery_module._HAS_RUST else [])]
+
+
+@pytest.fixture(autouse=True, params=IMPLEMENTATIONS)
+def implementation(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
+    """Run every test against each implementation of the correlation and slope kernels."""
+    if request.param == "python":
+        monkeypatch.setattr(discovery_module, "_HAS_RUST", False)
+    return str(request.param)
 
 
 class TestInsightMiner:
@@ -219,3 +238,130 @@ class TestDiscoveryEdgeCases:
         assert de.session_count == 0
         de.add_sessions(self._make_sessions(10))
         assert de.session_count == 10
+
+
+def test_without_the_engine_the_miner_selects_the_python_floor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An absent engine is detected at import and both kernels fall back to Python."""
+    with monkeypatch.context() as isolated:
+        isolated.setitem(sys.modules, "fluctara_engine", None)
+        assert importlib.reload(discovery_module)._HAS_RUST is False
+    assert importlib.reload(discovery_module)._HAS_RUST is ("native" in IMPLEMENTATIONS)
+
+
+if "native" in IMPLEMENTATIONS:
+
+    def test_the_python_floor_and_the_engine_agree(monkeypatch: pytest.MonkeyPatch) -> None:
+        """Both kernels give the same correlations and slopes, degenerate inputs included."""
+        rising = [float(i) for i in range(12)]
+        noisy = [math.sin(i) * 3.0 + i * 0.25 for i in range(12)]
+        flat = [5.0] * 12
+        pairs = [
+            (rising, noisy),
+            (noisy, rising),
+            (rising, flat),
+            (flat, flat),
+            (rising[:3], noisy[:3]),
+        ]
+        slopes = [rising, noisy, flat, [1.0, 4.0], [2.0, 2.0, 2.0, 9.0]]
+
+        def run() -> tuple[list[float], list[float]]:
+            return (
+                [discovery_module._pearson(x, y) for x, y in pairs],
+                [discovery_module._linear_slope(values) for values in slopes],
+            )
+
+        monkeypatch.setattr(discovery_module, "_HAS_RUST", True)
+        native = run()
+        monkeypatch.setattr(discovery_module, "_HAS_RUST", False)
+        floor = run()
+        assert floor[0] == pytest.approx(native[0], rel=1e-12, abs=1e-12)
+        assert floor[1] == pytest.approx(native[1], rel=1e-12, abs=1e-12)
+
+
+def _session(index: int, start: datetime, **overrides: Any) -> discovery_module.SessionRecord:
+    """Return one session record; ``overrides`` replace any field."""
+    fields: dict[str, Any] = {
+        "session_id": f"s{index}",
+        "user_id": "u1",
+        "timestamp": start,
+        "protocol_id": "alpha_relax",
+        "duration_s": 1800.0,
+        "evs_avg": 60.0,
+        "evs_grade": "B",
+    }
+    fields.update(overrides)
+    return discovery_module.SessionRecord(**fields)
+
+
+class TestNoInsightPaths:
+    """Each analysis stays silent when its data cannot support a finding."""
+
+    def test_sessions_a_week_apart_support_no_finding(self) -> None:
+        """Gaps over a week are not spacing data, never form a streak, and carry no HRV or beat."""
+        start = datetime(2026, 1, 1, 9, 0)
+        miner = discovery_module.InsightMiner()
+        miner.add_sessions(
+            [_session(i, start + timedelta(days=10 * i), evs_avg=40.0 + 3 * i) for i in range(12)]
+        )
+        assert miner.discover_all() == []
+
+    def test_flat_responses_support_no_finding(self) -> None:
+        """Daily sessions whose score never moves give no correlation, spread or decline."""
+        start = datetime(2026, 1, 1, 6, 0)
+        bands = [2.0, 6.0, 10.0, 20.0, 40.0]
+        sessions = [
+            _session(
+                i,
+                start + timedelta(days=i),
+                hour_of_day=6 + (i % 5) * 3,
+                pre_hrv_rmssd=20.0 + i,
+                beat_hz=bands[i % 5],
+            )
+            for i in range(15)
+        ]
+        miner = discovery_module.InsightMiner()
+        miner.add_sessions(sessions)
+        assert miner.discover_all(user_id="u1") == []
+
+    def test_hours_and_bands_need_repeated_sessions_to_compare(self) -> None:
+        """Hours seen once and a single beat band are not compared."""
+        start = datetime(2026, 1, 1, 6, 0)
+        sessions = [
+            _session(
+                i, start + timedelta(days=3 * i), hour_of_day=i, beat_hz=10.0, evs_avg=40.0 + 5 * i
+            )
+            for i in range(12)
+        ]
+        miner = discovery_module.InsightMiner()
+        miner.add_sessions(sessions)
+        dimensions = {insight.dimension for insight in miner.discover_all()}
+        assert dimensions.isdisjoint({"circadian_response", "frequency_response"})
+
+    def test_kernels_and_spacing_refuse_too_few_points(self) -> None:
+        """Too few points give zero correlation and slope; too few sessions, no spacing finding."""
+        assert discovery_module._pearson([1.0, 2.0], [2.0, 4.0]) == 0.0
+        assert discovery_module._linear_slope([3.0]) == 0.0
+        start = datetime(2026, 1, 1, 9, 0)
+        few = [_session(i, start + timedelta(days=i)) for i in range(4)]
+        assert discovery_module.InsightMiner()._spacing_effect(few) == []
+
+
+def test_streaks_broken_by_rest_days_are_each_analysed() -> None:
+    """Three blocks of daily sessions, each declining, count as three habituation streaks."""
+    start = datetime(2026, 1, 1, 9, 0)
+    sessions = [
+        _session(
+            4 * block + day,
+            start + timedelta(days=9 * block + day),
+            evs_avg=70.0 - 2.0 * day,
+        )
+        for block in range(3)
+        for day in range(4)
+    ]
+    miner = discovery_module.InsightMiner()
+    miner.add_sessions(sessions)
+    habituation = [i for i in miner.discover_all() if i.dimension == "habituation"]
+    assert len(habituation) == 1
+    assert habituation[0].data == {"streak_count": 3, "avg_slope": pytest.approx(-2.0)}
