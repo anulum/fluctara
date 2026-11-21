@@ -26,6 +26,14 @@ from fluctara.config import load_config
 from fluctara.platform.auth import ACCESS_COOKIE, get_auth_secret, verify_token
 from fluctara.platform.user_store_provider import get_user_store
 
+BIOMETRIC_CHOICE_REQUIRED = {
+    "type": "error",
+    "code": "privacy_choice_required",
+    "purpose": "PUR-BIOMETRIC",
+    "reason": "missing_grant",
+}
+"""Socket answer to an action carrying biometric values without the ``PUR-BIOMETRIC`` choice."""
+
 
 def _ws_secret() -> str:
     return get_auth_secret()

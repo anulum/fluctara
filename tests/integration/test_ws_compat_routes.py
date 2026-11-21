@@ -5,15 +5,46 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test WebSocket Compatibility Routes
+"""The legacy CCW sockets: scoping, biometric choice, withdrawal and malformed messages."""
 
 from __future__ import annotations
 
-from fastapi.testclient import TestClient
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
 
+import pytest
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.platform.auth import create_token
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED
 
 _TOKEN = None
+
+
+@pytest.fixture(autouse=True)
+def _isolated_rights(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A private rights store per test, with the biometric choice given for the shared users."""
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    reset_rights_store()
+    for subject in ("compat", "alice", "bob"):
+        _grant(subject)
+    yield
+    reset_rights_store()
+
+
+def _grant(subject: str) -> None:
+    get_rights_store().record_grant(
+        subject,
+        "PUR-BIOMETRIC",
+        PURPOSE_REGISTRY_VERSION,
+        granted=True,
+        decision_code="test.granted",
+    )
 
 
 def _token() -> str:
@@ -169,3 +200,134 @@ def test_ws_simulate_biometrics_alias() -> None:
         resp = ws.receive_json()
         assert resp["type"] == "status"
         assert "biometrics" in resp
+
+
+def _socket_url(path: str, subject: str) -> str:
+    return f"{path}?token={create_token(subject, _AUTH_SECRET)}"
+
+
+@pytest.mark.parametrize(
+    "path", ["/ws/biometrics", "/ws/adaptation/x", "/ws/audio", "/ws/connections"]
+)
+def test_a_socket_without_a_token_is_refused(path: str) -> None:
+    """Every compatibility socket closes an unauthenticated handshake as a policy violation."""
+    client = TestClient(create_app())
+    with pytest.raises(WebSocketDisconnect) as refused, client.websocket_connect(path) as ws:
+        ws.receive_json()
+    assert refused.value.code == 1008
+
+
+@pytest.mark.parametrize(
+    ("path", "unknown", "status"),
+    [
+        ("/ws/biometrics", "Unknown action: dance", "status"),
+        ("/ws/adaptation", "unknown action: dance", "status"),
+        ("/ws/audio", "Unknown action: dance", "state"),
+        ("/ws/audio/sessions", "Unknown action: dance", "status"),
+        ("/ws/connections", "Unknown action: dance", "status"),
+        ("/ws/simulate-biometrics", "Unknown action: dance", "status"),
+    ],
+)
+def test_pings_unknown_actions_and_malformed_messages_are_answered(
+    path: str, unknown: str, status: str
+) -> None:
+    """A ping, an unknown action, a non-object and invalid JSON are answered; the socket stays."""
+    client = TestClient(create_app())
+    with client.websocket_connect(_socket_url(path, "ws-messages")) as ws:
+        ws.receive_json()
+        ws.send_json({"action": "ping"})
+        assert ws.receive_json()["type"] == "pong"
+        ws.send_json({"action": "dance"})
+        assert ws.receive_json() == {"type": "error", "msg": unknown}
+        for raw in ("[1, 2]", "not json"):
+            ws.send_text(raw)
+            assert ws.receive_json() == {"type": "error", "msg": "message must be a JSON object"}
+        ws.send_json({"action": "status"})
+        assert ws.receive_json()["type"] == status
+
+
+def _exchange(path: str, subject: str, message: dict[str, Any]) -> dict[str, Any]:
+    """Open ``path`` as ``subject``, send ``message`` and return the answer."""
+    with TestClient(create_app()).websocket_connect(_socket_url(path, subject)) as ws:
+        ws.receive_json()
+        ws.send_json(message)
+        answer: dict[str, Any] = ws.receive_json()
+        return answer
+
+
+def test_biometric_actions_need_the_choice_and_withdrawal_drops_them() -> None:
+    """Readings need PUR-BIOMETRIC; withdrawing it drops them, and the sessions stay."""
+    user = "ws-withdraw"
+    sends = (
+        ("/ws/biometrics", {"action": "update", "data": {"heart_rate": 99}}),
+        ("/ws/adaptation", {"action": "sample", "data": {"stress_index": 0.9}}),
+        ("/ws/audio", {"action": "biofeedback_update", "biofeedback": {"hrv_rmssd": 41}}),
+    )
+    for path, message in sends:
+        assert _exchange(path, user, message) == BIOMETRIC_CHOICE_REQUIRED
+
+    _grant(user)
+    assert _exchange(sends[0][0], user, sends[0][1])["biometrics"]["heart_rate"] == 99
+    assert _exchange(sends[1][0], user, sends[1][1])["biometrics"]["stress_index"] == 0.9
+    assert _exchange(sends[2][0], user, sends[2][1])["biofeedback"] == {"hrv_rmssd": 41}
+
+    client = TestClient(create_app())
+    client.headers["Authorization"] = f"Bearer {create_token(user, _AUTH_SECRET)}"
+    withdrawn = client.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC")
+    assert withdrawn.json() == {"withdrawn": True}
+
+    assert _exchange("/ws/biometrics", user, {"action": "status"})["biometrics"]["heart_rate"] == 70
+    adaptation = _exchange("/ws/adaptation", user, {"action": "status"})
+    assert adaptation["biometrics"]["stress_index"] == 0.3
+    audio = _exchange("/ws/audio", user, {"action": "status"})
+    assert "last_biofeedback" not in audio["session"]
+
+
+def test_connections_count_only_the_callers_own_sessions() -> None:
+    """The connection status reports the caller's sessions, never other accounts' numbers."""
+    for path, subject in (
+        ("/ws/biometrics/one", "ws-count-a"),
+        ("/ws/audio/one", "ws-count-a"),
+        ("/ws/biometrics/one", "ws-count-b"),
+        ("/ws/biometrics/two", "ws-count-b"),
+    ):
+        _exchange(path, subject, {"action": "ping"})
+    with TestClient(create_app()).websocket_connect(
+        _socket_url("/ws/connections", "ws-count-a")
+    ) as ws:
+        assert ws.receive_json()["connections"] == {"biometrics": 1, "adaptation": 0, "audio": 1}
+        ws.send_json({"action": "list"})
+        assert ws.receive_json()["connections"] == {"biometrics": 1, "adaptation": 0, "audio": 1}
+
+
+def test_odd_payloads_are_ignored_and_a_chakra_must_be_a_number() -> None:
+    """Non-object readings and parameters change nothing; a chakra id must parse as a number."""
+    user = "ws-odd"
+    _grant(user)
+    reading = _exchange("/ws/biometrics", user, {"action": "update", "data": [1, 2]})
+    assert reading["biometrics"]["heart_rate"] == 70
+    sample = _exchange("/ws/adaptation", user, {"action": "sample", "data": "high"})
+    assert sample["biometrics"]["stress_index"] == 0.3
+    params = _exchange("/ws/audio", user, {"action": "set_params", "params": ["loud"]})
+    assert params["session"]["params"]["carrier"] == 432
+    assert _exchange("/ws/audio", user, {"action": "play_chakra", "chakra_id": "crown"}) == {
+        "type": "error",
+        "msg": "chakra_id must be an integer",
+    }
+    assert (
+        _exchange("/ws/audio", user, {"action": "play_chakra", "chakra_id": "5"})["session"][
+            "scpn_target"
+        ]
+        == "chakra_5"
+    )
+
+
+def test_the_audio_sessions_path_lists_connections_rather_than_opening_a_session() -> None:
+    """``/ws/audio/sessions`` is the connection listing, not an audio session named "sessions"."""
+    with TestClient(create_app()).websocket_connect(
+        _socket_url("/ws/audio/sessions", "ws-sessions")
+    ) as ws:
+        first = ws.receive_json()
+    assert first["type"] == "status"
+    assert first["user_id"] == "ws-sessions"
+    assert set(first["connections"]) == {"biometrics", "adaptation", "audio"}

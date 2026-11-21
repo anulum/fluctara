@@ -14,6 +14,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — The legacy compatibility sockets respect the biometric choice and each account)
+
+- `/ws/biometrics`, `/ws/adaptation` and `/ws/audio` took heart rate, HRV, coherence and biofeedback without the
+  `PUR-BIOMETRIC` choice and kept them after a withdrawal: their in-memory store was missing from
+  `BIOMETRIC_FORGETTERS`. Those actions now need the choice (the breath-pacer socket's answer, now shared from
+  `fluctara.ws.auth`), and a withdrawal drops the readings, the adaptation derived from them and the last
+  biofeedback; sessions and audio parameters stay.
+- `/ws/connections` (and `/ws/audio/sessions`) reported how many sessions every account held; they now count the
+  caller's own.
+- `/ws/audio/sessions` was registered after `/ws/audio/{client_id}`, so it opened an audio session named
+  "sessions" instead of listing connections; it is now matched first.
+- A message that was not a JSON object, or a `chakra_id` that was not a number, ended the socket with a server
+  error; both are now answered with an error and the socket stays open.
+
 ### Fixed (2026-11-21 — An external closed-loop update no longer ends calibration)
 
 - The compatibility closed loop returned to `running` after every adaptation, whatever state it interrupted. An

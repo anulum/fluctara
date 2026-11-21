@@ -18,18 +18,11 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.protocols.breath_pacer import BreathPacer
 from fluctara.protocols.breath_pacer_compat import get_breath_pacer_compat_service
+from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED as BIOMETRIC_CHOICE_REQUIRED
 from fluctara.ws.auth import authenticate_ws
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
-
-#: Answer to a heart-beat action without the explicit biometric choice.
-BIOMETRIC_CHOICE_REQUIRED = {
-    "type": "error",
-    "code": "privacy_choice_required",
-    "purpose": "PUR-BIOMETRIC",
-    "reason": "missing_grant",
-}
 
 router = APIRouter()
 

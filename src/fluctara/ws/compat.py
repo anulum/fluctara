@@ -5,16 +5,25 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — WebSocket Compatibility
-"""Legacy CCW websocket aliases on top of the current WS stack."""
+"""Legacy CCW websocket aliases on top of the current WS stack.
+
+Actions that carry biometric values (heart rate, HRV, coherence, biofeedback) need the
+explicit ``PUR-BIOMETRIC`` choice, as the breath-pacer socket does, and withdrawing it
+drops them through :func:`forget_compat_readings`.
+"""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from fluctara.ws.auth import authenticate_ws
+from fluctara.api.v1.privacy import biometric_choice_given
+from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 router = APIRouter()
 
@@ -42,6 +51,56 @@ def _client_key(user_id: str, client_id: str | None) -> str:
     if not client_id:
         return user_id
     return f"{len(user_id)}:{user_id}\x1f{client_id}"
+
+
+def _owned_key(key: str, user_id: str) -> bool:
+    """Say whether partition ``key`` belongs to ``user_id`` (see :func:`_client_key`)."""
+    return key == user_id or key.startswith(f"{len(user_id)}:{user_id}\x1f")
+
+
+def _owned_partitions(store: dict[str, dict[str, Any]], user_id: str) -> int:
+    """Count the caller's own partitions; other accounts' sessions are not disclosed."""
+    return sum(1 for key in store if _owned_key(key, user_id))
+
+
+def _connections(user_id: str) -> dict[str, int]:
+    """Return how many biometric, adaptation and audio sessions the caller holds."""
+    return {
+        "biometrics": _owned_partitions(_BIOMETRICS, user_id),
+        "adaptation": _owned_partitions(_ADAPTATION, user_id),
+        "audio": _owned_partitions(_AUDIO, user_id),
+    }
+
+
+async def _receive_object(ws: WebSocket) -> dict[str, Any] | None:
+    """Return the next message, answering one that is not a JSON object instead."""
+    try:
+        message = await ws.receive_json()
+    except (KeyError, ValueError):
+        message = None
+    if isinstance(message, dict):
+        return message
+    await ws.send_json({"type": "error", "msg": "message must be a JSON object"})
+    return None
+
+
+def forget_compat_readings(user_id: str, db: Session) -> int:
+    """Drop the biometric values the compatibility sockets hold for ``user_id``.
+
+    Heart rate, HRV, coherence and the adaptation derived from them, and the last
+    biofeedback sent to the audio socket, live in process memory, so ``db`` is not
+    needed. Audio parameters and adaptation timing stay. Returns how many were dropped.
+    """
+    del db
+    removed = 0
+    for key in [key for key in _BIOMETRICS if _owned_key(key, user_id)]:
+        del _BIOMETRICS[key]
+        removed += 1
+    for store, field in ((_ADAPTATION, "adaptation"), (_AUDIO, "last_biofeedback")):
+        for key, session in store.items():
+            if _owned_key(key, user_id) and session.pop(field, None) is not None:
+                removed += 1
+    return removed
 
 
 def _biometrics_payload(key: str, display_id: str) -> dict[str, Any]:
@@ -116,11 +175,16 @@ async def _ws_biometrics(ws: WebSocket, client_id: str | None = None) -> None:
     await ws.send_json({"type": "connected", **_biometrics_payload(key, display)})
     try:
         while True:
-            msg = await ws.receive_json()
+            msg = await _receive_object(ws)
+            if msg is None:
+                continue
             action = msg.get("action") or msg.get("type")
             if action in {"status", "get_state"}:
                 await ws.send_json({"type": "status", **_biometrics_payload(key, display)})
             elif action in {"update", "biometric_update"}:
+                if not biometric_choice_given(user_id):
+                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                    continue
                 payload = msg.get("data") or msg.get("biometrics") or {}
                 if isinstance(payload, dict):
                     _BIOMETRICS.setdefault(key, {}).update(payload)
@@ -144,7 +208,9 @@ async def _ws_adaptation(ws: WebSocket, client_id: str | None = None) -> None:
     await ws.send_json({"type": "connected", **_adaptation_payload(key, display)})
     try:
         while True:
-            msg = await ws.receive_json()
+            msg = await _receive_object(ws)
+            if msg is None:
+                continue
             action = msg.get("action") or msg.get("type")
             if action in {"start", "start_session"}:
                 session = _ADAPTATION.setdefault(key, {})
@@ -165,6 +231,9 @@ async def _ws_adaptation(ws: WebSocket, client_id: str | None = None) -> None:
             elif action in {"status", "get_state"}:
                 await ws.send_json({"type": "status", **_adaptation_payload(key, display)})
             elif action in {"biometric_update", "sample"}:
+                if not biometric_choice_given(user_id):
+                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                    continue
                 biometrics = msg.get("data") or msg.get("biometrics") or {}
                 if isinstance(biometrics, dict):
                     _BIOMETRICS.setdefault(key, {}).update(biometrics)
@@ -192,7 +261,9 @@ async def _ws_audio(ws: WebSocket, client_id: str | None = None) -> None:
     await ws.send_json({"type": "connected", **_audio_payload(key, display)})
     try:
         while True:
-            msg = await ws.receive_json()
+            msg = await _receive_object(ws)
+            if msg is None:
+                continue
             action = msg.get("action") or msg.get("type")
             session = _AUDIO.setdefault(key, {})
             if action in {"set_params", "update_params"}:
@@ -213,7 +284,11 @@ async def _ws_audio(ws: WebSocket, client_id: str | None = None) -> None:
                     {"type": "multi_carrier_updated", **_audio_payload(key, display)}
                 )
             elif action == "play_chakra":
-                chakra_id = int(msg.get("chakra_id", 4))
+                try:
+                    chakra_id = int(msg.get("chakra_id", 4))
+                except (TypeError, ValueError):
+                    await ws.send_json({"type": "error", "msg": "chakra_id must be an integer"})
+                    continue
                 chakra_map = {
                     1: (256.0, 7.83),
                     2: (432.0, 8.0),
@@ -240,6 +315,9 @@ async def _ws_audio(ws: WebSocket, client_id: str | None = None) -> None:
             elif action in {"status", "get_state"}:
                 await ws.send_json({"type": "state", **_audio_payload(key, display)})
             elif action == "biofeedback_update":
+                if not biometric_choice_given(user_id):
+                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                    continue
                 biofeedback = msg.get("biofeedback", {})
                 session["last_biofeedback"] = biofeedback
                 await ws.send_json(
@@ -261,32 +339,15 @@ async def _ws_connections(ws: WebSocket) -> None:
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return
-    await ws.send_json(
-        {
-            "type": "status",
-            "user_id": user_id,
-            "connections": {
-                "biometrics": len(_BIOMETRICS),
-                "adaptation": len(_ADAPTATION),
-                "audio": len(_AUDIO),
-            },
-        }
-    )
+    await ws.send_json({"type": "status", "user_id": user_id, "connections": _connections(user_id)})
     try:
         while True:
-            msg = await ws.receive_json()
+            msg = await _receive_object(ws)
+            if msg is None:
+                continue
             action = msg.get("action") or msg.get("type")
             if action in {"status", "list"}:
-                await ws.send_json(
-                    {
-                        "type": "status",
-                        "connections": {
-                            "biometrics": len(_BIOMETRICS),
-                            "adaptation": len(_ADAPTATION),
-                            "audio": len(_AUDIO),
-                        },
-                    }
-                )
+                await ws.send_json({"type": "status", "connections": _connections(user_id)})
             elif action == "ping":
                 await ws.send_json({"type": "pong", "timestamp": _now()})
             else:
@@ -320,14 +381,18 @@ async def websocket_audio(ws: WebSocket) -> None:
     await _ws_audio(ws)
 
 
-@router.websocket("/ws/audio/{client_id}")
-async def websocket_audio_compat(ws: WebSocket, client_id: str) -> None:
-    await _ws_audio(ws, client_id)
-
-
+# The literal path is registered before ``/ws/audio/{client_id}``: routes match in
+# order, so after it "sessions" would be taken for a client id and open an audio session.
 @router.websocket("/ws/audio/sessions")
 async def websocket_audio_sessions(ws: WebSocket) -> None:
+    """List the caller's compatibility sessions, as ``/ws/connections`` does."""
     await _ws_connections(ws)
+
+
+@router.websocket("/ws/audio/{client_id}")
+async def websocket_audio_compat(ws: WebSocket, client_id: str) -> None:
+    """Serve the audio socket for the caller's session named ``client_id``."""
+    await _ws_audio(ws, client_id)
 
 
 @router.websocket("/ws/simulate-biometrics")
