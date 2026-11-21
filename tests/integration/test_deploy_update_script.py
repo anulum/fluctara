@@ -202,7 +202,11 @@ def test_docs_change_syncs_tree_and_skips_rust_and_migrations(tmp_path: Path) ->
         assert f"--database {name}=" in calls
     assert "--database claim-lifecycle=" in calls
     assert "--database app=" in calls
-    assert "pip install -e .[all]" in calls
+    lock = "pip install --require-hashes -r docs/trust/sbom/requirements-runtime-py3.12.txt --quiet"
+    assert lock in calls
+    assert "pip install --no-deps -e . --quiet" in calls
+    assert calls.index(lock) < calls.index("pip install --no-deps -e .")
+    assert ".[all]" not in calls
     assert "maturin" not in calls
     assert "sqlite-safety-gate" not in calls
     assert "alembic" not in calls

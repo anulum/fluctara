@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — Production installs the locked dependency set)
+
+- `deploy/setup.sh` and `deploy/update.sh` installed the Python dependencies with `pip install -e ".[all]"`, so each
+  deploy resolved whatever the version ranges allowed; a rehearsal on 2026-11-21 resolved, among others, fastapi
+  0.165.0, pydantic 2.14.4 and numpy 2.5.5, none of which CI tests. Both now install
+  `docs/trust/sbom/requirements-runtime-py3.12.txt` with `--require-hashes`, the 80 packages the runtime SBOM
+  describes and the same pins CI tests, then the project with `--no-deps -e .`; setup pins maturin 1.15.0. On a
+  venv resolved the old way the new step installed all 80 at their locked versions, `pip check` found nothing
+  broken and the app imported. The first locked deploy moves production to these versions, also where an earlier
+  deploy installed newer ones. The deploy script tests pin the order, and the SBOM and deploy READMEs say so.
+
 ### Changed (2026-11-21 — One storage durability rule for Studio exports and their test harnesses)
 
 - The rule that decides whether Studio export storage is durable (a persistent local filesystem other than the

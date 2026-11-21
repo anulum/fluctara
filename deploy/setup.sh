@@ -87,7 +87,12 @@ main() {
   echo "==> Python environment and native extension"
   run_as_app python3.12 -m venv "${app_dir}/.venv"
   run_as_app "${app_dir}/.venv/bin/pip" install --upgrade pip
-  run_as_app bash -c "cd '${app_dir}' && '${app_dir}/.venv/bin/pip' install -e '.[all]' maturin"
+  # The hash-pinned runtime set the runtime SBOM describes, the project without
+  # resolving anything anew, and the pinned extension builder.
+  run_as_app bash -c "cd '${app_dir}' \
+    && '${app_dir}/.venv/bin/pip' install --require-hashes -r docs/trust/sbom/requirements-runtime-py3.12.txt \
+    && '${app_dir}/.venv/bin/pip' install --no-deps -e . \
+    && '${app_dir}/.venv/bin/pip' install maturin==1.15.0"
   run_as_app bash -c "${rust_path} cd '${app_dir}/fluctara-rs' \
     && source '${app_dir}/.venv/bin/activate' \
     && CARGO_BUILD_JOBS='${build_jobs}' nice -n 15 maturin develop --release -m crates/fluctara-python/Cargo.toml"

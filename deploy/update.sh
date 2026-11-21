@@ -15,6 +15,9 @@
 # listed in RUNTIME_EXCLUDES, which the sync never touches.
 set -euo pipefail
 
+# The runtime dependency lock, relative to the application tree.
+RUNTIME_LOCK=docs/trust/sbom/requirements-runtime-py3.12.txt
+
 RUNTIME_EXCLUDES=(
   --exclude=/.venv/
   --exclude=/fluctara-rs/target/
@@ -116,9 +119,11 @@ main() {
   # Make the application tree equal to the staged tree; runtime-only paths stay.
   run_as_app rsync -a --checksum --delete "${RUNTIME_EXCLUDES[@]}" "${STAGED_TREE}/" "${APP_DIR}/"
 
-  # Update Python deps + refresh the editable install.
+  # Install the hash-pinned runtime dependency set the runtime SBOM describes, then
+  # refresh the editable install without resolving any version range anew.
   cd "${APP_DIR}"
-  run_as_app "${VENV}/bin/pip" install -e ".[all]" --quiet
+  run_as_app "${VENV}/bin/pip" install --require-hashes -r "${RUNTIME_LOCK}" --quiet
+  run_as_app "${VENV}/bin/pip" install --no-deps -e . --quiet
 
   # Rebuild the Rust extension only when its source moved.
   if [ "${FLUCTARA_FORCE_RUST:-0}" != "1" ] && ! grep -q '^fluctara-rs/' <<< "${CHANGED}"; then

@@ -73,7 +73,9 @@ Keep the client in the foreground anyway: staging (about 36 MB) does depend on i
 3. syncs the tree into `/opt/fluctara/app` as the service user; the runtime-only
    paths `.venv/`, `fluctara-rs/target/`, `DEPLOYED_SHA`, `__pycache__/` and
    `*.egg-info/` are never touched;
-4. refreshes the editable install (`pip install -e ".[all]"`);
+4. installs the hash-pinned runtime dependency set
+   (`pip install --require-hashes -r docs/trust/sbom/requirements-runtime-py3.12.txt`) and refreshes the editable
+   install without resolving anything anew (`pip install --no-deps -e .`);
 5. rebuilds the Rust extension only when something under `fluctara-rs/` changed
    (two cargo jobs at `nice 15`, because the host is shared);
 6. rehearses Alembic against restored staging copies and runs the live migration

@@ -14,7 +14,7 @@ committed inputs.
 
 | Artefact | Scope | Spec | Generated from |
 | --- | --- | --- | --- |
-| `fluctara-python-runtime.cdx.json` | Python runtime dependency set — what production installs (`pip install -e ".[all]"`), resolved for CPython 3.12/linux | CycloneDX 1.6 | `requirements-runtime-py3.12.txt` (committed alongside, hash-pinned) |
+| `fluctara-python-runtime.cdx.json` | Python runtime dependency set — what production installs: `deploy/setup.sh` and `deploy/update.sh` install exactly this lock with `--require-hashes`, then the project with `--no-deps`; resolved for CPython 3.12/linux | CycloneDX 1.6 | `requirements-runtime-py3.12.txt` (committed alongside, hash-pinned) |
 | `rust/<crate>.cdx.json` (17 files) | Per-crate dependency graph of the Rust workspace, path-neutral and reproducible | CycloneDX 1.3 (cargo-cyclonedx 0.5.9) | `fluctara-rs/Cargo.lock` (committed) |
 
 CI-environment inventories (runtime + dev/test toolchain) are the

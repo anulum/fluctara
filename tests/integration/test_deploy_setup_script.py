@@ -170,6 +170,15 @@ def test_fresh_host_is_provisioned_in_order(tmp_path: Path) -> None:
     )
     assert "alembic upgrade head" in calls
     assert f"DB={harness.data_dir}/app.db" in calls
+    lock = "pip install --require-hashes -r docs/trust/sbom/requirements-runtime-py3.12.txt"
+    installs = [
+        calls.index(lock),
+        calls.index("pip install --no-deps -e ."),
+        calls.index("pip install maturin==1.15.0"),
+        calls.index("maturin develop"),
+    ]
+    assert installs == sorted(installs)
+    assert ".[all]" not in calls
     order = [
         calls.index("apt-get install"),
         calls.index("useradd"),
