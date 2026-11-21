@@ -189,6 +189,10 @@ fNIRS (Functional Near-Infrared Spectroscopy)
 recording sessions and neurofeedback trainings (``RET-BIOMETRIC``);
 connected-device records are equipment and stay. Until 2026-11-19 these routes
 stored readings without checking the choice and kept them after a withdrawal.
+``POST /analyze/hemodynamics`` and ``POST /analyze/signal-quality`` analyse
+supplied intensities and keep nothing, but the intensities are brain readings
+too, so they need the same choice (since 2026-11-21); their ``GET`` forms
+analyse a fixed example and stay open.
 
 Wellness Values
 ---------------
@@ -827,7 +831,10 @@ standard engine pattern with full CRUD operations:
      - Cross-device session synchronisation
    * - Voice / VoiceAI
      - 13
-     - Voice analysis, synthesis, AI voice features
+     - Voice analysis, synthesis, AI voice features;
+       ``POST /api/v1/voiceai/voice/analyze`` keeps the measured voice
+       biomarkers, so it needs the explicit ``PUR-BIOMETRIC`` choice (since
+       2026-11-21), and withdrawing the choice deletes that history
    * - WebXR
      - 17
      - VR/AR/MR session management, spatial audio, environments

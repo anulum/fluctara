@@ -18,8 +18,11 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
+
+from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 
 sw_alerts_router = APIRouter(prefix="/api/v1/spaceweather/alerts", tags=["spaceweather"])
 
@@ -45,8 +48,12 @@ async def sw_evaluate(
 
 
 @sw_alerts_router.post("/hrv-correlation")
-async def sw_hrv_correlation(req: HRVKpRequest) -> Any:
-    """Correlate the supplied Kp and RMSSD pairs; at least three pairs are needed."""
+async def sw_hrv_correlation(req: HRVKpRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Correlate the supplied Kp and RMSSD pairs; at least three pairs are needed.
+
+    RMSSD is biometric, so the correlation needs the biometric choice; nothing is kept.
+    """
+    require_biometric_choice(user_id)
     from fluctara.spaceweather.alerts import correlate_hrv_kp
 
     result = correlate_hrv_kp([(kp, rmssd) for kp, rmssd in req.readings])

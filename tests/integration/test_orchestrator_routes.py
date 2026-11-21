@@ -23,6 +23,14 @@ from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sessions.orchestrator import SessionOrchestrator
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the session and the scorer; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.orchestrator.require_biometric_choice", lambda user_id: None
+    )
+
+
 def _client(account: str = "test") -> TestClient:
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token(account, _AUTH_SECRET)}"

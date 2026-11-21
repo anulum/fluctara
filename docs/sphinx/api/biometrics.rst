@@ -80,7 +80,10 @@ Endpoints
      - ``AdaptationRequest``
      - Evaluate adaptation rules against the supplied metric vector and
        elapsed time. Returns a list of adaptation outcomes
-       (parameter adjustments the entrainment engine should apply).
+       (parameter adjustments the entrainment engine should apply). The
+       metrics are biometric, so it needs the explicit ``PUR-BIOMETRIC``
+       choice (403 ``privacy_choice_required`` without it, since
+       2026-11-21).
 
 Request Models
 --------------

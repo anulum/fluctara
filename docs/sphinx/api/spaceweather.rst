@@ -118,7 +118,10 @@ Other routes
      - Conditions for supplied values (Kp 0–9, wind 0–5000 km/s)
    * - POST
      - ``/api/v1/spaceweather/alerts/hrv-correlation``
-     - Pearson's r and two-sided p-value of supplied ``[kp, rmssd]`` pairs
+     - Pearson's r and two-sided p-value of supplied ``[kp, rmssd]`` pairs;
+       keeps nothing, but RMSSD is biometric, so it needs the explicit
+       ``PUR-BIOMETRIC`` choice (403 ``privacy_choice_required`` without it,
+       since 2026-11-21)
    * - GET
      - ``/api/v2/space-weather/current``, ``/kp``
      - The same measurement in the standalone field names

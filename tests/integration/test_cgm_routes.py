@@ -24,6 +24,13 @@ from fastapi.testclient import TestClient
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the reports; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.cgmreports.require_biometric_choice", lambda user_id: None)
+
+
 _BASE = "/api/v1/cgm"
 
 

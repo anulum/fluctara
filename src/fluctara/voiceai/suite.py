@@ -306,3 +306,14 @@ class VoiceAI(PersistentEngineMixin):
         if twin.energy_level < 0.3:
             return "energy-morning-001"
         return "meditation-theta-001"
+
+
+def forget_voice_biomarkers(user_id: str, db: Session) -> int:
+    """Delete ``user_id``'s voice biomarker history; returns 1 when there was one, else 0.
+
+    The history holds the pitch, jitter, shimmer, harmonics-to-noise ratio, speaking rate,
+    pause ratio and the stress, fatigue and mood estimates of every analysed recording. The
+    ``PUR-BIOMETRIC`` withdrawal calls this through
+    :data:`fluctara.privacy.biometric_retention.BIOMETRIC_FORGETTERS`.
+    """
+    return int(VoiceAI(db=db)._delete("biomarkers", user_id))

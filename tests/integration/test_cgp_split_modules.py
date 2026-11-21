@@ -41,6 +41,16 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 from tests.unit._perf_budget import perf_budget
 
+
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the calculations; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.cgmreports.require_biometric_choice", lambda user_id: None)
+    monkeypatch.setattr(
+        "fluctara.api.v1.spaceweatheralerts.require_biometric_choice", lambda user_id: None
+    )
+
+
 _test_engine = create_engine(
     "sqlite://",
     connect_args={"check_same_thread": False},

@@ -30,10 +30,12 @@ import math
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.export_accounting import charges_export_unit
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.devices.catalog import DeviceType
 from fluctara.devices.provider_integration import (
     ProviderIntegrationUnavailable,
@@ -152,22 +154,33 @@ async def cgm_demo_readings() -> Any:
 
 
 @cgm_router.post("/summary")
-async def cgm_summary(req: CGMReadingsRequest) -> Any:
-    """Summarise the supplied readings."""
+async def cgm_summary(req: CGMReadingsRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Summarise the supplied readings; glucose readings need the biometric choice."""
+    require_biometric_choice(user_id)
     summary = _get_cgm().summarize(_glucose_readings(req))
     return asdict(summary) if summary else {"error": "No readings"}
 
 
 @cgm_router.post("/hourly")
-async def cgm_hourly(req: CGMReadingsRequest) -> Any:
-    """Average the supplied readings by hour; hours without readings are null."""
+async def cgm_hourly(req: CGMReadingsRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Average the supplied readings by hour; hours without readings are null.
+
+    Glucose readings need the biometric choice.
+    """
+    require_biometric_choice(user_id)
     return _get_cgm().hourly_profile(_glucose_readings(req))
 
 
 @cgm_router.post("/export/csv")
 @charges_export_unit("/api/v1/cgm/export/csv")
-async def cgm_export_csv(req: CGMReadingsRequest) -> Any:
-    """Export caller-supplied CGM readings as CSV; charges one export unit on success."""
+async def cgm_export_csv(
+    req: CGMReadingsRequest, user_id: str = Depends(get_current_user_id)
+) -> Any:
+    """Export caller-supplied CGM readings as CSV; charges one export unit on success.
+
+    Glucose readings need the biometric choice; a refusal charges nothing.
+    """
+    require_biometric_choice(user_id)
     from fastapi.responses import PlainTextResponse
 
     return PlainTextResponse(_get_cgm().export_csv(_glucose_readings(req)), media_type="text/csv")

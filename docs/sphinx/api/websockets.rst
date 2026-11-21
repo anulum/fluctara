@@ -273,6 +273,14 @@ snapshots.
 
 For the theory behind EVS, see :doc:`../theory/evs`.
 
+The voltages of ``baseline_data`` and ``samples`` are EEG readings, so both
+need the explicit ``PUR-BIOMETRIC`` choice (since 2026-11-21). Without it the
+socket answers the ``privacy_choice_required`` error frame, drops the
+connection's scorer with every voltage it already holds, and stays open.
+Withdrawing the choice drops the scorer of every open ``/ws/evs`` socket of the
+account at once, so a following ``baseline_finalize`` or ``stop`` answers
+``not configured``.
+
 Actions
 ~~~~~~~
 
@@ -393,8 +401,9 @@ Actions
      - ``{"action": "tick", "data": {...}}``
      - ``{"type": "tick_result", ...}`` with the event produced by
        advancing the orchestrator one step. The ``data`` field carries
-       biometric readings for closed-loop processing. If no event is
-       produced, returns
+       biometric readings for closed-loop processing, so a tick with data
+       needs the ``PUR-BIOMETRIC`` choice (the ``privacy_choice_required``
+       error frame without it). If no event is produced, returns
        ``{"type": "tick_result", "state": "<current_state>"}``.
 
 Supported ``goal`` values: ``relax``, ``focus``, ``sleep``, ``meditate``,

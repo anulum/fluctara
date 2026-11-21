@@ -5,27 +5,93 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Evs
-"""EVS WebSocket endpoint — real-time entrainment verification scoring."""
+"""EVS WebSocket endpoint — real-time entrainment verification scoring.
+
+Each open socket keeps its scorer and session clock in a :class:`_SocketState` registered per
+account, so withdrawing ``PUR-BIOMETRIC`` clears the voltages of every open socket at once
+(:func:`forget_socket_scorers`), not only at the socket's next readings.
+"""
 
 from __future__ import annotations
 
+import threading
 import time
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.evs.scorer import EVSScorer
-from fluctara.ws.auth import authenticate_ws
+from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 router = APIRouter()
 
 
+@dataclass(eq=False)
+class _SocketState:
+    """One open socket's scorer, holding the EEG voltages it received, and its session clock."""
+
+    scorer: EVSScorer | None = None
+    session_start: float | None = None
+
+
+_open_sockets: dict[str, set[_SocketState]] = {}
+_open_lock = threading.Lock()
+
+
+def _register(user_id: str) -> _SocketState:
+    """Record a new open socket of ``user_id`` and return its state."""
+    state = _SocketState()
+    with _open_lock:
+        _open_sockets.setdefault(user_id, set()).add(state)
+    return state
+
+
+def _unregister(user_id: str, state: _SocketState) -> None:
+    """Forget a closed socket's state; :func:`_register` recorded it when the socket opened."""
+    with _open_lock:
+        states = _open_sockets[user_id]
+        states.discard(state)
+        if not states:
+            del _open_sockets[user_id]
+
+
+def forget_socket_scorers(user_id: str, db: Session) -> int:
+    """Drop the scorer of every open ``/ws/evs`` socket of ``user_id``; returns how many held one.
+
+    The ``PUR-BIOMETRIC`` withdrawal calls this through
+    :data:`fluctara.privacy.biometric_retention.BIOMETRIC_FORGETTERS`. The sockets stay open; a
+    scorer action that follows answers ``not configured``. Everything lives in process memory,
+    so ``db`` is not needed.
+    """
+    del db
+    with _open_lock:
+        states = list(_open_sockets.get(user_id, ()))
+    held = 0
+    for state in states:
+        if state.scorer is not None:
+            held += 1
+        state.scorer, state.session_start = None, None
+    return held
+
+
 @router.websocket("/ws/evs")
 async def evs_stream(ws: WebSocket) -> None:
+    """Score the caller's EEG voltages in real time on a scorer that lives as long as the socket.
+
+    ``baseline_data`` and ``samples`` carry the caller's EEG voltages, so they need the explicit
+    ``PUR-BIOMETRIC`` choice. Without it the socket answers the shared
+    ``biometric_choice_required`` frame, drops the scorer with every voltage it already holds
+    and stays open. Withdrawing the choice drops the scorer of an open socket at once.
+    """
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return
-    engine: EVSScorer | None = None
-    session_start: float | None = None
+    state = _register(user_id)
 
     try:
         while True:
@@ -33,53 +99,61 @@ async def evs_stream(ws: WebSocket) -> None:
             action = msg.get("action")
 
             if action == "configure":
-                engine = EVSScorer(
+                state.scorer = EVSScorer(
                     sample_rate=msg.get("sample_rate", 256.0),
                     window_seconds=msg.get("window_seconds", 5.0),
                     update_interval_ms=msg.get("update_interval_ms", 500),
                 )
                 target_hz = msg.get("target_hz")
                 if target_hz is not None:
-                    engine.set_target(target_hz)
+                    state.scorer.set_target(target_hz)
                 await ws.send_json({"type": "configured", "target_hz": target_hz})
 
             elif action == "baseline_start":
-                if engine is None:
-                    engine = EVSScorer()
-                engine.start_baseline()
+                if state.scorer is None:
+                    state.scorer = EVSScorer()
+                state.scorer.start_baseline()
                 await ws.send_json({"type": "baseline_started"})
 
             elif action == "baseline_data":
-                if engine is None:
+                if not biometric_choice_given(user_id):
+                    state.scorer, state.session_start = None, None
+                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                    continue
+                if state.scorer is None:
                     await ws.send_json({"type": "error", "msg": "not configured"})
                     continue
                 voltages = msg.get("voltages", [])
                 for v in voltages:
-                    engine.add_baseline_sample(v)
+                    state.scorer.add_baseline_sample(v)
                 await ws.send_json({"type": "baseline_data_received", "count": len(voltages)})
 
             elif action == "baseline_finalize":
-                if engine is None:
+                if state.scorer is None:
                     await ws.send_json({"type": "error", "msg": "not configured"})
                     continue
-                bp = engine.finalize_baseline()
+                bp = state.scorer.finalize_baseline()
                 await ws.send_json({"type": "baseline_finalized", "baseline": bp})
 
             elif action == "start":
-                if engine is None:
-                    engine = EVSScorer()
+                if state.scorer is None:
+                    state.scorer = EVSScorer()
                 target_hz = msg.get("target_hz")
                 if target_hz is not None:
-                    engine.set_target(target_hz)
-                session_start = time.monotonic()
+                    state.scorer.set_target(target_hz)
+                state.session_start = time.monotonic()
                 await ws.send_json({"type": "session_started"})
 
             elif action == "samples":
-                if engine is None:
+                if not biometric_choice_given(user_id):
+                    state.scorer, state.session_start = None, None
+                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                    continue
+                if state.scorer is None:
                     await ws.send_json({"type": "error", "msg": "not configured"})
                     continue
                 voltages = msg.get("voltages", [])
-                snapshots = engine.add_samples(voltages)
+                snapshots = state.scorer.add_samples(voltages)
                 for snap in snapshots:
                     await ws.send_json({"type": "evs_snapshot", "data": snap})
                 await ws.send_json(
@@ -91,20 +165,20 @@ async def evs_stream(ws: WebSocket) -> None:
                 )
 
             elif action == "stop":
-                if engine is None:
+                if state.scorer is None:
                     await ws.send_json({"type": "error", "msg": "not configured"})
                     continue
                 elapsed = 0.0
-                if session_start is not None:
-                    elapsed = time.monotonic() - session_start
-                summary = engine.session_summary(elapsed)
+                if state.session_start is not None:
+                    elapsed = time.monotonic() - state.session_start
+                summary = state.scorer.session_summary(elapsed)
                 await ws.send_json({"type": "session_summary", "data": summary})
-                session_start = None
+                state.session_start = None
 
             elif action == "reset":
-                if engine is not None:
-                    engine.reset()
-                session_start = None
+                if state.scorer is not None:
+                    state.scorer.reset()
+                state.session_start = None
                 await ws.send_json({"type": "reset"})
 
             else:
@@ -112,3 +186,5 @@ async def evs_stream(ws: WebSocket) -> None:
 
     except WebSocketDisconnect:
         pass
+    finally:
+        _unregister(user_id, state)

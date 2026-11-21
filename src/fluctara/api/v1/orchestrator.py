@@ -21,6 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.sessions.models import SessionGoal, StartSessionRequest, known_device_type
 from fluctara.sessions.orchestrator import SESSION_START_UNAVAILABLE, SessionStateConflict
@@ -86,8 +87,13 @@ def start_session(req: StartRequest, user_id: str = Depends(get_current_user_id)
 def tick_session(req: TickRequest, user_id: str = Depends(get_current_user_id)) -> Any:
     """Advance the caller's session with one sample and return what the tick produced.
 
-    A tick outside a running session returns the current state and nothing else.
+    A tick outside a running session returns the current state and nothing else. A sample
+    carries the caller's EEG voltages or heart intervals, so a tick with data needs the
+    explicit ``PUR-BIOMETRIC`` choice (:func:`require_biometric_choice`); an empty tick only
+    advances the session clock.
     """
+    if req.data:
+        require_biometric_choice(user_id)
     orch = orchestrator_for(user_id)
     event = orch.tick(req.data)
     if event:

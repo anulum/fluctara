@@ -54,7 +54,7 @@ When nothing is measured, `data_source` is `unavailable`, `kp`, `solar_wind` and
 | GET | `/api/v1/spaceweather/recommendations`, `/recommendations/{user_id}` | 501 |
 | GET | `/api/v1/spaceweather/alerts/hrv-correlation` | 501 |
 | GET | `/api/v1/spaceweather/alerts/evaluate?kp=&solar_wind=` | Conditions for supplied values (Kp 0–9, wind 0–5000 km/s) |
-| POST | `/api/v1/spaceweather/alerts/hrv-correlation` | Pearson's r and two-sided p-value of supplied `[kp, rmssd]` pairs |
+| POST | `/api/v1/spaceweather/alerts/hrv-correlation` | Pearson's r and two-sided p-value of supplied `[kp, rmssd]` pairs; keeps nothing, but RMSSD is biometric, so it needs the explicit `PUR-BIOMETRIC` choice (403 `privacy_choice_required` without it, since 2026-11-21) |
 | GET | `/api/v2/space-weather/current`, `/kp` | The same measurement in the standalone field names |
 | GET | `/api/v2/space-weather/schumann`, `/recommendations` | 501 |
 | GET | `/api/v1/cgp/realtime/space-weather` | The `/current` observation |

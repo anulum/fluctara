@@ -14,11 +14,12 @@ import logging
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
+from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.sessions.models import SessionGoal, StartSessionRequest
 from fluctara.sessions.orchestrator import SESSION_START_UNAVAILABLE, SessionStateConflict
 from fluctara.sessions.registry import orchestrator_for
-from fluctara.ws.auth import authenticate_ws
+from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -38,7 +39,9 @@ async def orchestrator_stream(ws: WebSocket) -> None:
     The session belongs to the account that opened the socket; no other account can see or
     abort it. An invalid start field or an unknown goal answers an error frame and keeps the
     socket open. The orchestrator is resolved for every message, so a withdrawn biometric
-    choice, which drops it, also ends the session an open socket drives.
+    choice, which drops it, also ends the session an open socket drives. A tick with data
+    carries the caller's readings and needs the ``PUR-BIOMETRIC`` choice; without it the
+    socket answers the shared ``biometric_choice_required`` frame and stays open.
     """
     user_id = await authenticate_ws(ws)
     if user_id is None:
@@ -93,6 +96,9 @@ async def orchestrator_stream(ws: WebSocket) -> None:
 
             elif action == "tick":
                 data = msg.get("data", {})
+                if data and not biometric_choice_given(user_id):
+                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                    continue
                 event = orch.tick(data)
                 if event:
                     await ws.send_json({"type": "tick_result", **event})

@@ -14,6 +14,32 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — Voice history, session ticks and the EVS socket follow the biometric choice)
+
+- Withdrawing `PUR-BIOMETRIC` left the voice biomarker history of `/api/v1/voiceai` (pitch, jitter, shimmer,
+  harmonics-to-noise ratio, speaking rate, pause ratio, stress, fatigue and mood estimates); it is now deleted.
+- A session tick with data, over `POST /api/v1/orchestrator/tick` or the `/ws/orchestrator` `tick` action, carries
+  the caller's EEG voltages or heart intervals and now needs the choice (403, or the `privacy_choice_required`
+  frame on the socket); an empty tick still advances the session clock.
+- The `/ws/evs` `baseline_data` and `samples` actions now need the choice; without it the socket answers the
+  refusal frame and drops the connection's scorer with the voltages it already held. Withdrawing the choice drops the
+  scorer of every open `/ws/evs` socket of the account at once.
+
+### Fixed (2026-11-21 — EEG, fNIRS, glucose, heart and voice readings need the biometric choice)
+
+- Nine operations used body readings without checking `PUR-BIOMETRIC`: `POST /api/v1/biometrics/loop/adapt`,
+  `POST /api/v1/protocols/iaf/from-eeg`, `POST /api/v1/fnirs/analyze/hemodynamics` and `/analyze/signal-quality`,
+  `POST /api/v1/cgm/summary`, `/hourly` and `/export/csv`, `POST /api/v1/spaceweather/alerts/hrv-correlation` and
+  `POST /api/v1/voiceai/voice/analyze`, which also keeps the measured voice biomarkers. Each now answers 403
+  `privacy_choice_required` without the choice; a refused CSV export charges no export unit. The fixed-example
+  `GET` fNIRS analyses stay open.
+- The biometric route inventory matched only body-part field names, so an EEG segment named `signal`, EEG
+  `voltages` or glucose `readings` went unseen. Its scan now also matches generic reading names on fields that
+  hold numbers or lists, and accepts a direct `PUR-BIOMETRIC` purpose check as the gate. The app-called EEG band,
+  peak and artifact analyses, the theta–gamma coupling measure and the EVS sample routes are listed as pending
+  the owner's decision; the cymatics sound signal and the measure-qualification criteria are listed as carrying
+  no reading.
+
 ### Fixed (2026-11-21 — Withdrawing the biometric choice clears the streaming engines)
 
 - Withdrawing `PUR-BIOMETRIC` left the readings that four streaming engines hold in process memory until their

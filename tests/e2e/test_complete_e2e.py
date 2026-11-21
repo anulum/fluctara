@@ -22,6 +22,14 @@ from starlette.websockets import WebSocketDisconnect
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the calculations; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.cgmreports.require_biometric_choice", lambda user_id: None)
+    monkeypatch.setattr("fluctara.api.v1.voiceai.require_biometric_choice", lambda user_id: None)
+
+
 try:
     import fluctara_engine  # noqa: F401 — Rust availability probe
 

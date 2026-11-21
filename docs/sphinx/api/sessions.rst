@@ -140,6 +140,16 @@ REST Endpoints
        server cannot connect the device (the message names the device's
        integration status), leaving no session behind.
    * - POST
+     - ``/tick``
+     - ``TickRequest``
+     - Advance the caller's session with one sample. ``data`` carries the
+       same fields as the WebSocket ``tick`` action. Returns the telemetry
+       event the tick produced, the summary when cooldown ends, or
+       ``{"state": "idle"}`` without a running session. A sample carries
+       the caller's readings, so a tick with data needs the explicit
+       ``PUR-BIOMETRIC`` choice (403 ``privacy_choice_required`` without it,
+       since 2026-11-21); an empty ``data`` only advances the session clock.
+   * - POST
      - ``/abort``
      - ---
      - Abort the running session and return its summary (``session_id``,
@@ -232,6 +242,9 @@ Actions
      - ``{"type": "tick_result", ...}`` with the telemetry event for the
        tick, the summary when cooldown ends, or
        ``{"type": "tick_result", "state": "idle"}`` without a session.
+       A tick with data needs the ``PUR-BIOMETRIC`` choice; without it the
+       socket answers the ``privacy_choice_required`` error frame and stays
+       open.
 
 Example Session
 ^^^^^^^^^^^^^^^

@@ -71,7 +71,10 @@ Endpoints
      - ``/iaf/from-eeg``
      - ``IAFFromEEGRequest``
      - Detect IAF directly from a raw EEG signal array using spectral
-       peak detection. Returns ``iaf_hz``, bands, and confidence.
+       peak detection. Returns ``iaf_hz``, bands, and confidence. Keeps
+       nothing; the recording is biometric, so it needs the explicit
+       ``PUR-BIOMETRIC`` choice (403 ``privacy_choice_required`` without it,
+       since 2026-11-21).
    * - POST
      - ``/theta-gamma/pac``
      - ``PACRequest``

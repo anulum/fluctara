@@ -124,11 +124,12 @@ recording samples, the HRV coherence logs of assessment sessions, and the
 beat windows and coherence of breath-pacer sessions and tests, the heart rate,
 HRV, coherence and biofeedback sent to the legacy compatibility sockets
 (``/ws/biometrics``, ``/ws/adaptation``, ``/ws/audio``), the EVS values,
-band powers and HRV metrics of clinical outcomes, and the readings the
-streaming engines hold in memory: the R-R intervals buffered by
-``/api/v1/biometrics`` with its closed-loop controller, the EVS scorer's
-baseline and scored windows, the closed-loop coordinator's ingested frames and
-history, and the session orchestrator's samples and telemetry — a running
+band powers and HRV metrics of clinical outcomes, the voice biomarker history
+of ``/api/v1/voiceai``, and the readings the streaming engines hold in memory:
+the R-R intervals buffered by ``/api/v1/biometrics`` with its closed-loop
+controller, the EVS scorer's baseline and scored windows, the closed-loop
+coordinator's ingested frames and history, the session orchestrator's samples
+and telemetry, and the scorer of every open ``/ws/evs`` socket — a running
 orchestrated session ends without being recorded, and a socket opened before
 the withdrawal continues from a new, stopped loop or idle orchestrator
 (``RET-BIOMETRIC``, owner decision 2026-11-19: delete without undue delay).
@@ -140,7 +141,9 @@ biometric values is declared in ``fluctara.privacy.biometric_routes``: each is
 gated (its endpoint checks ``PUR-BIOMETRIC``), pending with the reason it is
 not gated yet (for example, the app calls it and the owner decides how the
 page handles the refusal), or explained as carrying no reading; a test scans
-every route's body and query fields for biometric names and fails on an
+every route's body and query fields for biometric names, and for generic
+reading names (``signal``, ``samples``, ``voltages``, ``readings``,
+``audio_samples``, …) on fields that hold numbers or lists, and fails on an
 operation that is in none of the lists or on a gated endpoint that does not
 check the choice.
 

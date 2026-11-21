@@ -411,7 +411,10 @@ by the caller or explicitly simulated.
        ``POST /demo-readings`` returns a fixed demonstration day of 96 readings
        marked ``simulated: true``. ``POST /summary``, ``/hourly`` and
        ``/export/csv`` work on the readings in the request; each reading needs
-       a finite ``value_mg_dl`` (422 otherwise). The hourly profile reports
+       a finite ``value_mg_dl`` (422 otherwise). Glucose readings are
+       biometric, so the three need the explicit ``PUR-BIOMETRIC`` choice (403
+       ``privacy_choice_required`` without it, since 2026-11-21; a refused
+       export charges no export unit). The hourly profile reports
        ``null`` for an hour without readings and skips a timestamp without an
        hour 00–23. The CSV export quotes text and prefixes cells that start
        with ``=``, ``+``, ``-``, ``@``, tab or carriage return with an

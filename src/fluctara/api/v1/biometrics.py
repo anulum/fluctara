@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.biometrics.observation_replay import ObservationReplay, replay_observation_fixture
 from fluctara.biometrics.processing import BiometricsAnalyzer, ClosedLoopController
 from fluctara.platform.account_state import AccountState
@@ -181,6 +182,11 @@ def loop_stop(user_id: str = Depends(get_current_user_id)) -> Any:
 
 @router.post("/loop/adapt", summary="Feed the closed loop")
 def loop_adapt(req: AdaptationRequest, user_id: str = Depends(get_current_user_id)) -> Any:
-    """Evaluate the adaptation rules for a biometric reading and return their outcomes."""
+    """Evaluate the adaptation rules for a biometric reading and return their outcomes.
+
+    The metrics are biometric, so the call needs the explicit ``PUR-BIOMETRIC`` choice
+    (:func:`require_biometric_choice`).
+    """
+    require_biometric_choice(user_id)
     loop = _loop(user_id)
     return {"outcomes": loop.evaluate_rules(req.metrics, req.time_s)}

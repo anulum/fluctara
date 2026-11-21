@@ -17,6 +17,13 @@ from fluctara.evs.scorer import _HAS_RUST
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the session and the scorer; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.ws.evs.biometric_choice_given", lambda user_id: True)
+
+
 pytestmark = pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
 
 _app = None

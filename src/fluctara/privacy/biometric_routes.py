@@ -17,10 +17,11 @@ there is no request to refuse). This module lists every such operation in one of
 * :data:`NOT_READINGS` — a field name looks biometric but carries no reading, with the reason.
 
 ``tests/integration/test_biometric_route_inventory.py`` scans every registered REST route for
-request fields whose names match :data:`BIOMETRIC_FIELD` and fails when a match is in none of
-the three, when a gated endpoint does not reference a gate, or when an entry names no route.
-Fields typed as free-form dictionaries are invisible to the scan, so operations that receive
-readings that way are listed by hand.
+request fields whose names match :data:`BIOMETRIC_FIELD`, and for fields with a generic reading
+name (:data:`READING_NAME`) that hold a number or a list of numbers or of models, and fails when
+a match is in none of the three, when a gated endpoint does not reference a gate, or when an
+entry names no route. Fields typed as free-form dictionaries are invisible to the scan, so
+operations that receive readings that way are listed by hand.
 """
 
 from __future__ import annotations
@@ -38,6 +39,16 @@ BIOMETRIC_FIELD = re.compile(
     r"blood_glucose|hemodynamic.*|hbo.*|hbr.*|ppg|respiratory_rate|breath_rate|stress_index)$"
 )
 """Request field names that mark a body reading, matched on every nested model field."""
+
+READING_NAME = re.compile(
+    r"^(signal|samples|raw_data|raw_intensities|voltage|voltages|readings|audio_samples|metrics)$"
+)
+"""Generic names that carry a reading when the field holds a number or a list of numbers or models.
+
+An EEG segment named ``signal`` or EEG voltages named ``voltages`` match no body-part name, so
+the scan also matches these names on numeric and list fields. A free-form dictionary under one
+of them is not matched.
+"""
 
 GATE_NAMES = frozenset(
     {"require_biometric_choice", "_require_biometric_choice", "biometric_choice_given"}
@@ -110,6 +121,17 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/analytics/session/{session_id}/log/biofeedback"),
         ("POST", "/api/v2/breath-pacer/session/{session_id}/hrv"),
         ("POST", "/api/v1/clinical/record"),
+        ("POST", "/api/v1/biometrics/loop/adapt"),
+        ("POST", "/api/v1/calibration/passport/iaf-from-eeg"),
+        ("POST", "/api/v1/protocols/iaf/from-eeg"),
+        ("POST", "/api/v1/fnirs/analyze/hemodynamics"),
+        ("POST", "/api/v1/fnirs/analyze/signal-quality"),
+        ("POST", "/api/v1/cgm/summary"),
+        ("POST", "/api/v1/cgm/hourly"),
+        ("POST", "/api/v1/cgm/export/csv"),
+        ("POST", "/api/v1/spaceweather/alerts/hrv-correlation"),
+        ("POST", "/api/v1/voiceai/voice/analyze"),
+        ("POST", "/api/v1/orchestrator/tick"),
     }
 )
 """Operations whose endpoint checks ``PUR-BIOMETRIC`` before using the readings."""
@@ -120,12 +142,21 @@ _RESEARCH = (
     "basis is the study consent, which needs the owner's or DPO's decision."
 )
 
+_SOUND = "signal is a sound signal the cymatics view analyses, not a body reading."
+
 PENDING: Mapping[Operation, str] = MappingProxyType(
     {
         ("POST", "/api/v1/arsis/recommendations"): _APP,
         ("POST", "/api/v2/arsis/recommendations"): _APP,
         ("POST", "/api/v1/biometrics/coherence"): _APP,
         ("POST", "/api/v1/biometrics/hrv/add"): _APP,
+        ("POST", "/api/v1/biometrics/eeg/band_powers"): _APP,
+        ("POST", "/api/v1/biometrics/eeg/peak_frequency"): _APP,
+        ("POST", "/api/v1/biometrics/eeg/artifact_check"): _APP,
+        ("POST", "/api/v1/protocols/theta-gamma/pac"): _APP,
+        ("POST", "/api/v1/evs/sample"): _APP,
+        ("POST", "/api/v1/evs/samples"): _APP,
+        ("POST", "/api/v1/evs/baseline/sample"): _APP,
         ("POST", "/api/v2/breath-pacer/resonance/test/{test_id}/hrv"): _APP,
         ("POST", "/api/v3/clinical-core/validate/eeg"): _RESEARCH,
         ("POST", "/api/v3/clinical-core/validate/hrv"): _RESEARCH,
@@ -141,6 +172,12 @@ NOT_READINGS: Mapping[Operation, str] = MappingProxyType(
         ),
         ("POST", "/api/v2/vibrana-entrainment/configure"): (
             "biometric_override is a sync setting, not a reading."
+        ),
+        ("POST", "/api/v1/cymatics/spectrum"): _SOUND,
+        ("POST", "/api/v1/cymatics/images"): _SOUND,
+        ("PUT", "/api/v1/cymatics/workspace"): _SOUND,
+        ("POST", "/api/v1/measure-qualifications/{measure_qualification_id}/evidence"): (
+            "metrics are the criteria of a measure's qualification evidence, not a reading."
         ),
     }
 )

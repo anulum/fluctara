@@ -31,10 +31,28 @@ from fluctara.api.v1.export_accounting import (
     admit_export,
     settle_export,
 )
+from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.billing.resource_ledger import ResourceIntent, ResourceLedger
 from fluctara.config import billing_db_path
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 
 OWNER = "test_user"
+
+
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """The CGM export takes glucose readings, so the test account holds the biometric choice."""
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    reset_rights_store()
+    get_rights_store().record_grant(
+        OWNER,
+        "PUR-BIOMETRIC",
+        PURPOSE_REGISTRY_VERSION,
+        granted=True,
+        decision_code="test.granted",
+    )
+    yield
+    reset_rights_store()
 
 
 def _usage() -> tuple[int, int, int]:

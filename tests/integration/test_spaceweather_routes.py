@@ -29,6 +29,15 @@ from fluctara.spaceweather.noaa_feed import LiveReadings
 from fluctara.spaceweather.observation import BASIS, NOT_MEASURED, KpIndex, SolarWind
 from fluctara.spaceweather.provider import FEED_DISABLED, SpaceWeatherProvider
 
+
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the calculations; the biometric choice has its own tests."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.spaceweatheralerts.require_biometric_choice", lambda user_id: None
+    )
+
+
 _OBSERVED = 1_789_000_000.0
 
 

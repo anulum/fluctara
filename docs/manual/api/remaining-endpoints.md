@@ -67,7 +67,7 @@ This page covers API endpoints for domains not detailed in their own reference p
 
 **Hemodynamics.** `/analyze/hemodynamics` converts two-wavelength intensity changes to ΔHbO, ΔHbR and ΔHbT (µM) with the modified Beer-Lambert law: ΔOD = −log₁₀(I/I₀) and Prahl's decadic molar extinction coefficients (omlc.org, cm⁻¹/M ÷ 1000) at 660, 695 (interpolated), 730, 760, 830, 850 and 940 nm — every wavelength of the supported devices, listed by `/wavelengths` as `supported_wavelengths_nm`. Another wavelength returns `error: unsupported_wavelength` rather than a guessed coefficient. `coe` is the cerebral oxygen exchange of Kato (2004), (ΔHbR − ΔHbO)/√2 in µM. Neurofeedback protocols that train a decrease (`stress_reduction`: HbR; `relaxation`: HbT) count a fall below the baseline as success; feedback reports `target_direction`. Until 2026-11-19 the 660, 695, 730 and 830 nm devices used guessed coefficients (660 nm HbO 4.4× too high), optical density used a natural logarithm, `coe` was ΔHbO/ΔHbT (unbounded as ΔHbT approached 0), and decrease protocols rewarded a rise.
 
-**Biometric choice.** `/session/start`, `/training/start` and `/training/{id}/feedback` record brain readings, so they need the explicit `PUR-BIOMETRIC` choice and otherwise answer 403 `privacy_choice_required` (reason `missing_grant`). Withdrawing `PUR-BIOMETRIC` deletes the account's recording sessions and neurofeedback trainings (`RET-BIOMETRIC`); connected-device records are equipment and stay. Until 2026-11-19 these routes stored readings without checking the choice and kept them after a withdrawal.
+**Biometric choice.** `/session/start`, `/training/start` and `/training/{id}/feedback` record brain readings, so they need the explicit `PUR-BIOMETRIC` choice and otherwise answer 403 `privacy_choice_required` (reason `missing_grant`). Withdrawing `PUR-BIOMETRIC` deletes the account's recording sessions and neurofeedback trainings (`RET-BIOMETRIC`); connected-device records are equipment and stay. Until 2026-11-19 these routes stored readings without checking the choice and kept them after a withdrawal. `POST /analyze/hemodynamics` and `POST /analyze/signal-quality` analyse supplied intensities and keep nothing, but the intensities are brain readings too, so they need the same choice (since 2026-11-21); their `GET` forms analyse a fixed example and stay open.
 
 ## Wellness Values
 
@@ -370,7 +370,7 @@ The following domains also expose REST endpoints. Each follows the standard engi
 | Protocol Gen     | 12    | Dynamic protocol synthesis and optimisation                        |
 | SDK              | 21    | Third-party SDK integration, API keys, webhooks                    |
 | Sync             | 7     | Cross-device session synchronisation                               |
-| Voice / VoiceAI  | 13    | Voice analysis, synthesis, AI voice features                       |
+| Voice / VoiceAI  | 13    | Voice analysis, synthesis, AI voice features; `POST /api/v1/voiceai/voice/analyze` keeps the measured voice biomarkers, so it needs the explicit `PUR-BIOMETRIC` choice (since 2026-11-21), and withdrawing the choice deletes that history |
 | WebXR            | 17    | VR/AR/MR session management, spatial audio, environments           |
 | WellnessAI       | 18    | Wellness recommendations, activity tracking, coaching              |
 

@@ -128,9 +128,10 @@ class HeatmapRequest(BaseModel):
 
 
 def _require_biometric_choice(user_id: str) -> None:
-    """Refuse a recording, a training or fed-back values without the explicit biometric choice.
+    """Refuse fNIRS readings without the explicit biometric choice.
 
-    fNIRS sessions and trainings are brain readings (see :func:`require_biometric_choice`).
+    fNIRS sessions, trainings and the intensities sent for analysis are brain readings (see
+    :func:`require_biometric_choice`).
     """
     require_biometric_choice(user_id)
 
@@ -304,11 +305,20 @@ def get_session(
 # --- Analysis ---
 
 
-@router.post("/analyze/hemodynamics")
-def analyze_hemodynamics(req: HemodynamicsRequest) -> Any:
+def _hemodynamics(req: HemodynamicsRequest) -> Any:
+    """Convert light intensities to oxy- and deoxyhaemoglobin changes."""
     return _STATELESS.analyzer.calculate_hemodynamics(
         req.raw_intensities, req.baseline_intensities, req.wavelengths, req.separation_mm
     )
+
+
+@router.post("/analyze/hemodynamics")
+def analyze_hemodynamics(
+    req: HemodynamicsRequest, user_id: str = Depends(get_current_user_id)
+) -> Any:
+    """Convert the caller's fNIRS intensities; brain readings need the biometric choice."""
+    _require_biometric_choice(user_id)
+    return _hemodynamics(req)
 
 
 @router.get("/analyze/hemodynamics")
@@ -319,18 +329,26 @@ def analyze_hemodynamics_for_frontend() -> Any:
         wavelengths=[760, 850],
         separation_mm=30,
     )
-    return analyze_hemodynamics(req)
+    return _hemodynamics(req)
+
+
+def _signal_quality(req: SignalQualityRequest) -> dict[str, Any]:
+    """Assess how usable a raw fNIRS channel is."""
+    return {"quality": _STATELESS.analyzer.assess_signal_quality(req.raw_data, req.sampling_rate)}
 
 
 @router.post("/analyze/signal-quality")
-def analyze_signal_quality(req: SignalQualityRequest) -> Any:
-    quality = _STATELESS.analyzer.assess_signal_quality(req.raw_data, req.sampling_rate)
-    return {"quality": quality}
+def analyze_signal_quality(
+    req: SignalQualityRequest, user_id: str = Depends(get_current_user_id)
+) -> Any:
+    """Assess the caller's raw fNIRS channel; brain readings need the biometric choice."""
+    _require_biometric_choice(user_id)
+    return _signal_quality(req)
 
 
 @router.get("/analyze/signal-quality")
 def analyze_signal_quality_for_frontend() -> Any:
-    return analyze_signal_quality(SignalQualityRequest(raw_data=[1.0] * 100, sampling_rate=10.0))
+    return _signal_quality(SignalQualityRequest(raw_data=[1.0] * 100, sampling_rate=10.0))
 
 
 @router.post("/analyze/activation")

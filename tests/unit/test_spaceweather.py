@@ -30,6 +30,13 @@ from fluctara.spaceweather.observation import (
 )
 from fluctara.spaceweather.provider import SpaceWeatherProvider
 
+
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the calculations; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.cgmreports.require_biometric_choice", lambda user_id: None)
+
+
 # ─── Observation model ───
 
 

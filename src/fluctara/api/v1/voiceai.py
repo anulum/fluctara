@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import get_db
 
 if TYPE_CHECKING:
@@ -71,6 +72,12 @@ def analyze_voice(
     user_id: str = Depends(get_current_user_id),
     suite: VoiceAI = Depends(_suite),
 ) -> Any:
+    """Measure voice biomarkers from the caller's recording and keep them in their history.
+
+    Pitch, jitter, shimmer and the stress and fatigue indicators are biometric, so the
+    analysis needs the explicit ``PUR-BIOMETRIC`` choice (:func:`require_biometric_choice`).
+    """
+    require_biometric_choice(user_id)
     result = suite.analyze_voice(req.audio_samples, user_id)
     return asdict(result)
 

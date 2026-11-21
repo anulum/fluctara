@@ -518,8 +518,13 @@ def iaf_estimate(req: IAFEstimateRequest) -> Any:
 
 
 @router.post("/iaf/from-eeg", summary="IAF from EEG")
-def iaf_from_eeg(req: IAFFromEEGRequest) -> Any:
-    """Estimate the individual alpha frequency from an EEG signal."""
+def iaf_from_eeg(req: IAFFromEEGRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Estimate the individual alpha frequency from an EEG signal.
+
+    The recording is biometric, so the estimate needs the explicit ``PUR-BIOMETRIC`` choice
+    (:func:`require_biometric_choice`); nothing is kept.
+    """
+    require_biometric_choice(user_id)
     import numpy as np
 
     from fluctara.protocols.iaf import detect_iaf_from_eeg

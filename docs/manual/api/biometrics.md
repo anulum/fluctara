@@ -21,7 +21,7 @@ Every signed-in account has its own HRV buffer and closed-loop controller, held 
 | GET    | `/loop/state`         | —                   | Return the current state of the closed-loop controller (e.g. `idle`, `running`, `stopped`).                                                                                                   |
 | POST   | `/loop/start`         | —                   | Start the closed-loop controller. Returns the new state.                                                                                                                                      |
 | POST   | `/loop/stop`          | —                   | Stop the closed-loop controller. Returns the new state.                                                                                                                                       |
-| POST   | `/loop/adapt`         | `AdaptationRequest` | Evaluate adaptation rules against the supplied metric vector and elapsed time. Returns a list of adaptation outcomes (parameter adjustments the entrainment engine should apply).             |
+| POST   | `/loop/adapt`         | `AdaptationRequest` | Evaluate adaptation rules against the supplied metric vector and elapsed time. Returns a list of adaptation outcomes (parameter adjustments the entrainment engine should apply). The metrics are biometric, so it needs the explicit `PUR-BIOMETRIC` choice (403 `privacy_choice_required` without it, since 2026-11-21). |
 | GET    | `/observation/replay` | —                   | Authenticated fixed synthetic EDF-16 replay through the real `ReplayDevice` and `AcquisitionMonitor`; no personal data, signal persistence, hardware qualification or actuation.             |
 
 ## Private observation workspace and exact synthetic replay
