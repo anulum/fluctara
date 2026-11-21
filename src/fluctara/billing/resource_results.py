@@ -67,12 +67,14 @@ class ResultReceipt(BaseModel):
     @field_validator("headers")
     @classmethod
     def retained_headers(cls, values: dict[str, str]) -> dict[str, str]:
-        """Retain only existing generator attachment and provenance headers."""
+        """Retain only generator attachment, provenance and carrier-level headers."""
         allowed = {
             "content-disposition",
             "x-fluctara-environmental-receipt-sha256",
             "x-fluctara-soundscape-passport-sha256",
             "x-fluctara-soundscape-package-sha256",
+            "x-fluctara-carrier-hz",
+            "x-fluctara-carrier-level-dbfs",
         }
         normalised: dict[str, str] = {}
         for name, value in values.items():

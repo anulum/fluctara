@@ -163,13 +163,28 @@ def _generated_wav_bytes(req: _GenerateRequest) -> int:
     return 44 + frame_count(req.duration_s, GENERATOR_SAMPLE_RATE) * 4
 
 
-def _generated_wav(stream: PcmWavStream, name: str, duration_s: float) -> RenderedStreamResponse:
-    """Return a measured protocol render that a queue worker seals block by block."""
+def _generated_wav(
+    stream: PcmWavStream, name: str, duration_s: float, *, carrier_hz: float | None = None
+) -> RenderedStreamResponse:
+    """Return a measured protocol render that a queue worker seals block by block.
+
+    A tonal render names its ``carrier_hz``; the response then carries the carrier and its
+    measured level (:func:`fluctara.audio.carrier_level.carrier_level_dbfs`) as
+    ``X-Fluctara-Carrier-Hz`` and ``X-Fluctara-Carrier-Level-dBFS``, so a player can target a
+    level above the listener's hearing threshold. A silent render reports ``silent``.
+    """
+    headers = {"Content-Disposition": f"attachment; filename=protocol_{name}_{duration_s}s.wav"}
+    if carrier_hz is not None:
+        from fluctara.audio.carrier_level import carrier_level_dbfs
+
+        level = carrier_level_dbfs(stream)
+        headers["X-Fluctara-Carrier-Hz"] = f"{carrier_hz:g}"
+        headers["X-Fluctara-Carrier-Level-dBFS"] = "silent" if level is None else f"{level:.2f}"
     return RenderedStreamResponse(
         stream.iter_bytes(),
         media_type="audio/wav",
         content_length=stream.content_length,
-        headers={"Content-Disposition": f"attachment; filename=protocol_{name}_{duration_s}s.wav"},
+        headers=headers,
     )
 
 
@@ -185,7 +200,7 @@ def generate_gamma(req: GammaRequest) -> RenderedStreamResponse:
         include_binaural=req.include_binaural,
         sample_rate=GENERATOR_SAMPLE_RATE,
     )
-    return _generated_wav(stream, "gamma", req.duration_s)
+    return _generated_wav(stream, "gamma", req.duration_s, carrier_hz=req.carrier_frequency)
 
 
 @estimated_output_bytes(_generated_wav_bytes)
@@ -202,7 +217,7 @@ def generate_vagus(req: VagusRequest) -> RenderedStreamResponse:
         sample_rate=GENERATOR_SAMPLE_RATE,
     )
     name = f"vagus_{req.mode}_{req.carrier_hz}hz_{req.delivery}"
-    return _generated_wav(stream, name, req.duration_s)
+    return _generated_wav(stream, name, req.duration_s, carrier_hz=req.carrier_hz)
 
 
 @estimated_output_bytes(_generated_wav_bytes)

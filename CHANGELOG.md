@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-21 — Tonal renders name their carrier and delivered level)
+
+- `POST /api/v1/protocols/gamma/generate` and `/vagus/generate` results carry `X-Fluctara-Carrier-Hz` and
+  `X-Fluctara-Carrier-Level-dBFS`, the level measured on the delivered samples (per ear the loudest Hann-weighted
+  100 ms sine-equivalent level over the first 10 s, never above the ear's sample peak, the louder ear counting), so a
+  player can target a level above the listener's hearing threshold. Both headers are exposed to the browser.
+
 ### Fixed (2026-11-21 — Metrics named like body readings follow the biometric choice)
 
 - `POST /api/v1/notifications/rules/evaluate` and `POST /api/v3/ai-gen/outcomes` take caller-named metrics and keep

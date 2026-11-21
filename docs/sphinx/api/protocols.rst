@@ -34,12 +34,20 @@ Endpoints
      - ``/gamma/generate``
      - ``GammaRequest``
      - Queued. WAV of a carrier amplitude-modulated at 40 Hz, stereo with a
-       40 Hz binaural beat unless ``include_binaural`` is false.
+       40 Hz binaural beat unless ``include_binaural`` is false. The result
+       names its carrier and the level it is delivered at:
+       ``X-Fluctara-Carrier-Hz`` and ``X-Fluctara-Carrier-Level-dBFS`` (per
+       ear the loudest Hann-weighted 100 ms sine-equivalent level over the
+       first 10 s, never above the ear's sample peak, the louder ear counting;
+       ``silent`` for a silent render), so a player can target a level above
+       the listener's hearing threshold.
    * - POST
      - ``/vagus/generate``
      - ``VagusRequest``
      - Queued. WAV of the mode's rhythm on a ``carrier_hz`` tone (default
        432 Hz), amplitude-modulated or binaural, peaking at ``intensity``.
+       The result names its carrier and delivered level like
+       ``/gamma/generate``.
    * - POST
      - ``/hrv/generate``
      - ``HRVRequest``
