@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — Wellness AI predictions are the same with and without the engine)
+
+- `/api/v3/wellness-ai/predict` added its 5.0 baseline after the engine's linear predictor, which clamps its result
+  to 0–100, so a negative weighted sum was raised to 0 before the baseline: with the engine installed, high stress
+  or poor sleep inputs predicted 2.5 where the Python sum gives, for example, 1.25. The baseline is now the
+  predictor's intercept, and both implementations give the same value for every input; a test scores every
+  prediction and risk type through the routes on both and compares them.
+
 ### Fixed (2026-11-21 — The legacy compatibility sockets respect the biometric choice and each account)
 
 - `/ws/biometrics`, `/ws/adaptation` and `/ws/audio` took heart rate, HRV, coherence and biofeedback without the

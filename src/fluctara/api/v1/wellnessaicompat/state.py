@@ -67,9 +67,11 @@ def _predict(prediction_type: str, features: dict[str, float]) -> dict[str, Any]
     if _HAS_RUST:
         w_vec = list(weights_map.values())
         f_vec = [features.get(k, 5.0) for k in weights_map]
-        # py_predict_linear(features, weights, intercept); the 5.0 baseline is
-        # applied below, so the intercept passed to Rust is 0.0.
-        score = 5.0 + float(_rust_predict_linear(f_vec, w_vec, 0.0))
+        # py_predict_linear(features, weights, intercept) clamps its result to
+        # [0, 100]. The 5.0 baseline is its intercept: a negative weighted sum then
+        # stays negative inside the baseline, exactly as the Python sum below does,
+        # instead of being clamped to 0 before the baseline is added.
+        score = float(_rust_predict_linear(f_vec, w_vec, 5.0))
     else:
         score = 5.0  # neutral baseline
         for feature_name, weight in weights_map.items():
