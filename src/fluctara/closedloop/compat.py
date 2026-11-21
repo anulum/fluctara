@@ -709,7 +709,9 @@ class ClosedLoopCompatibilityOrchestrator:
         self.adaptations_this_minute.append(decision.timestamp)
         self.metrics.total_adaptations += 1
         self.metrics.last_adaptation_time = decision.timestamp
-        self.state = LoopState.RUNNING if previous_state is not LoopState.ERROR else previous_state
+        # Return to the state the adaptation interrupted: an external update during
+        # calibration must not end calibration, or the loop would run with no baseline.
+        self.state = previous_state
 
     def _verify_pending_adaptations(self, signature: ConsciousnessSignature) -> None:
         current_time = time.time()

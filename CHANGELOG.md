@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — An external closed-loop update no longer ends calibration)
+
+- The compatibility closed loop returned to `running` after every adaptation, whatever state it interrupted. An
+  external update (the ARSIS bridge's, or any `apply_external_parameters` call) to an idle or calibrating loop
+  therefore ended calibration at once: the loop never recorded its baseline, adapted on uncalibrated readings and
+  never computed recovery against a baseline. An adaptation now returns the loop to the state it interrupted, so
+  calibration completes on its thirty samples.
+
 ### Fixed (2026-11-21 — A retried session history creation replays instead of conflicting)
 
 - `POST /api/v1/session-history` bound its idempotency key to the stored snapshot, which carries the server's own

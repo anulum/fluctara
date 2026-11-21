@@ -252,6 +252,33 @@ def test_external_parameters_start_the_loop_clamp_and_skip(clock: _Clock) -> Non
     assert [(item["parameter"], item["target_value"]) for item in applied] == [("amplitude", 1.0)]
 
 
+@pytest.mark.parametrize("samples_before", [0, 10])
+def test_an_external_update_during_calibration_keeps_calibrating(
+    clock: _Clock, samples_before: int
+) -> None:
+    """An update to an idle or calibrating loop leaves calibration to finish its baseline."""
+    loop = ClosedLoopCompatibilityOrchestrator()
+    if samples_before:
+        loop.start()
+        for _ in range(samples_before):
+            _feed(loop, clock)
+    loop.apply_external_parameters(
+        {"primary_frequency": 8.0},
+        source="arsis_bridge_auto",
+        trigger_metric="stress_level",
+        trigger_value=0.8,
+        trigger_threshold=0.7,
+        confidence_score=0.9,
+        expected_effect="calmer",
+    )
+    assert loop.status_payload()["state"] == "calibrating"
+    for _ in range(30 - samples_before):
+        _feed(loop, clock)
+    assert loop.status_payload()["state"] == "running"
+    assert loop.baseline_signature is not None
+    assert loop.baseline_signature.stress_level == pytest.approx(1.0 - 35.0 / 60.0)
+
+
 @pytest.mark.parametrize(
     ("score", "level"),
     [(0.9, "high"), (0.6, "medium"), (0.3, "low"), (0.0, "uncertain")],
