@@ -24,6 +24,7 @@ from fluctara.notifications.channel_policy import (
     scrub_legacy_template_channels,
     validate_legacy_notification_channels,
 )
+from fluctara.notifications.metadata_keys import nested_keys
 from fluctara.notifications.orm_escalation import ORMNotificationEscalationStore
 from fluctara.notifications.orm_preferences import (
     ORMNotificationPreferenceStore,
@@ -105,7 +106,14 @@ def send_notification(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> Any:
-    """Create a legacy non-email notification for the authenticated user."""
+    """Create a legacy non-email notification for the authenticated user.
+
+    The ``context`` is kept as the notification's metadata, so a key named like a body reading,
+    at any depth (see :func:`fluctara.privacy.biometric_routes.is_biometric_name`), needs the
+    explicit ``PUR-BIOMETRIC`` choice; withdrawing the choice deletes such notifications.
+    """
+    if any(is_biometric_name(key) for key in nested_keys(req.context)):
+        require_biometric_choice(user_id)
     channels = _validated_channels(req.channels)
     rendered = _get_inmem().send(
         user_id,

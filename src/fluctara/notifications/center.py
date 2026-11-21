@@ -20,6 +20,7 @@ from enum import StrEnum
 from typing import Any
 
 from fluctara.notifications.channel_policy import validate_legacy_notification_channels
+from fluctara.notifications.metadata_keys import nested_keys
 
 
 class DeliveryChannel(StrEnum):
@@ -261,12 +262,12 @@ class NotificationCenter:
         return asdict(n) if n else None
 
     def forget_with_metadata_keys(self, user_id: str, matches: Callable[[str], bool]) -> int:
-        """Drop ``user_id``'s notifications whose metadata has a key ``matches`` accepts."""
+        """Drop ``user_id``'s notifications with a metadata key ``matches`` accepts (any depth)."""
         doomed = [
             nid
             for nid, notification in self._notifications.items()
             if notification.user_id == user_id
-            and any(matches(key) for key in notification.metadata)
+            and any(matches(key) for key in nested_keys(notification.metadata))
         ]
         for nid in doomed:
             del self._notifications[nid]

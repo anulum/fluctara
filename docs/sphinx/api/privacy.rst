@@ -321,7 +321,15 @@ Sending & Managing Notifications
      - Send a non-email legacy notification to a user. Renders the specified
        template with the provided context variables. Delivers to the specified
        non-email channels or the template defaults. Accepts an optional
-       priority and category.
+       priority and category. The context is kept as the notification's
+       metadata, so a key named like a body reading at any depth
+       (``heart_rate``, ``HRV``, a ``pulse`` inside a list …) needs the
+       explicit ``PUR-BIOMETRIC`` choice; withdrawing the choice deletes such
+       notifications (since 2026-11-21). The v3 compatibility routes ``POST
+       /api/v3/notifications/send``, ``/send-template`` and
+       ``/rules/{rule_id}/evaluate`` follow the same rule for their metadata,
+       variables and metric values; a fired v3 alert keeps its metric values
+       in its metadata.
    * - GET
      - ``/{user_id}``
      - ---

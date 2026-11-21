@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — Kept free-form keys that name body readings follow the biometric choice)
+
+- `POST /api/v1/notifications/send` keeps its `context` as the notification's metadata, and the v3 routes
+  `POST /api/v3/notifications/send`, `/send-template` and `/rules/{rule_id}/evaluate` keep metadata, template
+  variables and metric values. A key named like a body reading, at any depth of objects and lists, now needs
+  `PUR-BIOMETRIC`, and withdrawing the choice deletes such notifications. A fired v3 alert now keeps its metric values
+  in its metadata as well as in its text, so the withdrawal finds it.
+- `POST /api/v2/phase14/adaptive/record-session` refuses with 422 an extra parameter (at any depth) or a modality
+  score named like a body reading: parameters are settings and modality scores rate modalities.
+
 ### Added (2026-11-21 — Tonal renders name their carrier and delivered level)
 
 - `POST /api/v1/protocols/gamma/generate` and `/vagus/generate` results carry `X-Fluctara-Carrier-Hz` and

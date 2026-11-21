@@ -333,7 +333,7 @@ The registry (`src/fluctara/predictive/metrics.py`) is the only vocabulary: any 
 
 **Module:** `src/fluctara/api/v1/adaptiveprotocolcompat.py` **Prefix:** `/api/v2/phase14/adaptive`
 
-The CCW Standalone adaptive protocol routes: `GET /profile/{id}`, `GET /insights/{id}`, `POST /optimize`, `POST /generate`, `GET /recommend/{id}`, `POST /record-session`, `GET /export/{id}` and `POST /import`. Identity always comes from the bearer token; path and body user ids are ignored. Profiles, session history and optimiser observations are stored and survive a restart.
+The CCW Standalone adaptive protocol routes: `GET /profile/{id}`, `GET /insights/{id}`, `POST /optimize`, `POST /generate`, `GET /recommend/{id}`, `POST /record-session`, `GET /export/{id}` and `POST /import`. Identity always comes from the bearer token; path and body user ids are ignored. Profiles, session history and optimiser observations are stored and survive a restart. A session's parameters are settings and its modality scores rate modalities: an extra parameter (at any depth) or a modality named like a body reading is refused with 422 (since 2026-11-21).
 
 Scores (entrainment, coherence, comfort, rating and modality scores) are sent as ratios (0–1) or percentages (above 1, up to 100); 1.0 means 100 %. Insights report percentages whatever unit the sessions used. Optimiser scores clamp each percentage to 0–100 on both backends, as the compiled engine does. Morning, afternoon and evening are UTC hours (05–12, 12–18, otherwise).
 

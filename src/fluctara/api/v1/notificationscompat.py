@@ -54,9 +54,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id, require_operator
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
 from fluctara.notifications.compat_v3_store import V3NotificationCompatStore
+from fluctara.notifications.metadata_keys import nested_keys
 from fluctara.platform.orm_identity import ensure_orm_user
+from fluctara.privacy.biometric_routes import is_biometric_name
 
 router = APIRouter(prefix="/api/v3/notifications", tags=["notifications"])
 
@@ -318,6 +321,14 @@ def send_notification(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    """Keep a notification for the caller with its free-form ``metadata``.
+
+    Metadata with a key named like a body reading, at any depth (see
+    :func:`fluctara.privacy.biometric_routes.is_biometric_name`), needs the explicit
+    ``PUR-BIOMETRIC`` choice; withdrawing the choice deletes such notifications.
+    """
+    if any(is_biometric_name(key) for key in nested_keys(request.metadata)):
+        require_biometric_choice(user_id)
     channel = _parse_enum(request.channel, DeliveryChannel, "channel").value
     priority = _parse_enum(request.priority, NotifPriority, "priority").value
     record = _store_notification(
@@ -346,6 +357,13 @@ def send_from_template(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    """Render one of the caller's templates and keep the notification with its ``variables``.
+
+    A variable named like a body reading needs the explicit ``PUR-BIOMETRIC`` choice; withdrawing
+    the choice deletes such notifications.
+    """
+    if any(is_biometric_name(name) for name in request.variables):
+        require_biometric_choice(user_id)
     with _LOCK:
         tpl = _templates.get(request.template_id)
     if tpl is None:
@@ -608,6 +626,14 @@ def evaluate_alert(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    """Evaluate one of the caller's alert rules and keep the notifications it fires.
+
+    A fired notification renders the metric values into its text and keeps them in its metadata,
+    so a metric named like a body reading needs the explicit ``PUR-BIOMETRIC`` choice and such
+    notifications are deleted when the choice is withdrawn.
+    """
+    if any(is_biometric_name(name) for name in request.metric_values):
+        require_biometric_choice(user_id)
     with _LOCK:
         rule = _rules.get(rule_id)
         # Only the rule owner may evaluate it — otherwise a caller could read a
@@ -634,7 +660,7 @@ def evaluate_alert(
             ch,
             rule["priority"],
             rule["template_id"],
-            {"rule_id": rule_id},
+            {"rule_id": rule_id, "metric_values": request.metric_values},
             db,
         )
         for ch in rule["channels"]

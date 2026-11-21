@@ -85,7 +85,7 @@ def _create_rule(caller: TestClient, *, name: str = "HRV alert") -> str:
         "/api/v3/notifications/rules",
         json={
             "name": name,
-            "conditions": [{"metric": "hrv", "operator": "gt", "threshold": 80}],
+            "conditions": [{"metric": "load", "operator": "gt", "threshold": 80}],
             "channels": ["in_app"],
             "priority": "high",
             "cooldown_minutes": 0,
@@ -149,12 +149,12 @@ class TestRuleReadAndControlAreOwnerOnly:
         # Evaluation would inject an alert into the owner's inbox — refused as 404.
         r = attacker.post(
             f"/api/v3/notifications/rules/{rid}/evaluate",
-            json={"metric_values": {"hrv": 99}},
+            json={"metric_values": {"load": 99}},
         )
         assert r.status_code == 404
         # The owner can still evaluate its own rule and trigger it.
         owned = owner.post(
             f"/api/v3/notifications/rules/{rid}/evaluate",
-            json={"metric_values": {"hrv": 99}},
+            json={"metric_values": {"load": 99}},
         ).json()
         assert owned["triggered"] is True

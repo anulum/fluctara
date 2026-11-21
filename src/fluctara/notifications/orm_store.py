@@ -18,6 +18,7 @@ from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
 from fluctara.db.models import Notification as NotifORM
+from fluctara.notifications.metadata_keys import nested_keys
 
 
 class ORMNotificationStore:
@@ -166,22 +167,22 @@ class ORMNotificationStore:
     def delete_with_metadata_keys(self, user_id: str, matches: Callable[[str], bool]) -> int:
         """Delete ``user_id``'s notifications whose metadata has a key ``matches`` accepts.
 
-        A fired alert keeps the metric values it was evaluated with in its metadata and renders
-        them into its text, so the whole notification goes. Returns how many were deleted.
+        Keys of nested objects and lists count (:func:`nested_keys`); stored metadata that is not
+        an object or a list has no keys. A fired alert keeps the metric values it was evaluated
+        with in its metadata and renders them into its text, so the whole notification goes.
+        Returns how many were deleted.
         """
         rows = self._db.query(NotifORM).filter(NotifORM.user_id == user_id).all()
-        doomed = [row for row in rows if any(matches(key) for key in _metadata_keys(row))]
+        doomed = [
+            row
+            for row in rows
+            if any(matches(key) for key in nested_keys(_json_load(row.metadata_json, {})))
+        ]
         for row in doomed:
             self._db.delete(row)
         if doomed:
             self._db.commit()
         return len(doomed)
-
-
-def _metadata_keys(row: NotifORM) -> list[str]:
-    """Return the keys of a row's stored metadata object; other stored JSON has no keys."""
-    metadata = _json_load(row.metadata_json, {})
-    return list(metadata) if isinstance(metadata, dict) else []
 
 
 def _json_dump(value: Any) -> str:

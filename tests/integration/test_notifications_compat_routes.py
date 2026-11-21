@@ -378,7 +378,7 @@ class TestAlertRules:
         # The rule owner is the caller's token; owner_id in the body is ignored.
         body: dict[str, object] = {
             "name": "High HRV",
-            "conditions": [{"metric": "hrv", "operator": "gt", "threshold": 80}],
+            "conditions": [{"metric": "load", "operator": "gt", "threshold": 80}],
             "channels": ["in_app"],
             "priority": "high",
             "cooldown_minutes": 0,
@@ -480,7 +480,7 @@ class TestAlertRules:
         rid = self._create_rule(client)
         body = client.post(
             f"/api/v3/notifications/rules/{rid}/evaluate",
-            json={"metric_values": {"hrv": 90}},
+            json={"metric_values": {"load": 90}},
         ).json()
         assert body["triggered"] is True
         assert len(body["notifications"]) == 1
@@ -489,7 +489,7 @@ class TestAlertRules:
         rid = self._create_rule(client)
         body = client.post(
             f"/api/v3/notifications/rules/{rid}/evaluate",
-            json={"metric_values": {"hrv": 50}},
+            json={"metric_values": {"load": 50}},
         ).json()
         assert body["triggered"] is False
 
@@ -506,7 +506,7 @@ class TestAlertRules:
         client.post(f"/api/v3/notifications/rules/{rid}/pause")
         body = client.post(
             f"/api/v3/notifications/rules/{rid}/evaluate",
-            json={"metric_values": {"hrv": 90}},
+            json={"metric_values": {"load": 90}},
         ).json()
         assert body["triggered"] is False
 
@@ -514,12 +514,12 @@ class TestAlertRules:
         rid = self._create_rule(client, cooldown_minutes=60)
         client.post(
             f"/api/v3/notifications/rules/{rid}/evaluate",
-            json={"metric_values": {"hrv": 90}},
+            json={"metric_values": {"load": 90}},
         )
         # Second eval should be blocked by cooldown
         body = client.post(
             f"/api/v3/notifications/rules/{rid}/evaluate",
-            json={"metric_values": {"hrv": 95}},
+            json={"metric_values": {"load": 95}},
         ).json()
         assert body["triggered"] is False
 
@@ -531,7 +531,7 @@ class TestAlertRules:
         ).isoformat()
         body = client.post(
             f"/api/v3/notifications/rules/{rid}/evaluate",
-            json={"metric_values": {"hrv": 95}},
+            json={"metric_values": {"load": 95}},
         ).json()
         assert body["triggered"] is True
 

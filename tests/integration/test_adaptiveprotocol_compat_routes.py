@@ -243,12 +243,12 @@ def test_session_parameters_keep_unknown_keys_and_insights_report_percentages(
     client: TestClient,
 ) -> None:
     """Unknown parameter keys are stored as sent; ratio sessions give percentage insights."""
-    body = {**_SESSION, "parameters": {"intensity": 0.6, "breath_rate": 6}}
+    body = {**_SESSION, "parameters": {"intensity": 0.6, "theme_index": 6}}
     assert client.post("/api/v2/phase14/adaptive/record-session", json=body).status_code == 200
     service = adaptive_compat.get_adaptive_service()
     assert service.last_replay_entry("test_user")[0].parameters == {
         "intensity": 0.6,
-        "breath_rate": 6,
+        "theme_index": 6,
     }
     insights = client.get("/api/v2/phase14/adaptive/insights/ignored").json()
     assert insights["average_entrainment"] == 70.0

@@ -174,6 +174,10 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v2/cgm-report/generate-from-data"),
         ("POST", "/api/v1/notifications/rules/evaluate"),
         ("POST", "/api/v3/ai-gen/outcomes"),
+        ("POST", "/api/v1/notifications/send"),
+        ("POST", "/api/v3/notifications/send"),
+        ("POST", "/api/v3/notifications/send-template"),
+        ("POST", "/api/v3/notifications/rules/{rule_id}/evaluate"),
     }
 )
 """Operations whose endpoint checks ``PUR-BIOMETRIC`` before using the readings."""
@@ -221,7 +225,8 @@ NOT_READINGS: Mapping[Operation, str] = MappingProxyType(
         ("PUT", "/api/v1/cymatics/workspace"): _SOUND,
         ("POST", "/api/v2/phase14/adaptive/record-session"): (
             "entrainment and coherence are scores of the session's own entrainment, and alpha_peak "
-            "is the IAF setting it ran with."
+            "is the IAF setting it ran with; an extra parameter (at any depth) or a modality named "
+            "like a body reading is refused (422)."
         ),
         ("POST", "/api/v1/measure-qualifications/{measure_qualification_id}/evidence"): (
             "metrics are the criteria of a measure's qualification evidence, not a reading."

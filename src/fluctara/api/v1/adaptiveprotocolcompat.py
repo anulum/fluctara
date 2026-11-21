@@ -33,10 +33,10 @@ ranges.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Self
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
@@ -46,6 +46,8 @@ from fluctara.intelligence.adaptive_compat import (
     ResponsePattern,
     get_adaptive_service,
 )
+from fluctara.notifications.metadata_keys import nested_keys
+from fluctara.privacy.biometric_routes import is_biometric_name
 
 if TYPE_CHECKING:
     from fluctara.intelligence.adaptive_persistence import PersistedAdaptive
@@ -93,7 +95,7 @@ class GenerateProtocolRequest(BaseModel):
 
 
 class SessionParameters(BaseModel):
-    """Parameters a session ran with; unknown keys are kept as sent."""
+    """Parameters a session ran with; unknown keys are kept as sent unless named like a reading."""
 
     model_config = ConfigDict(allow_inf_nan=False, extra="allow")
     intensity: float | None = _bounded("intensity")
@@ -102,6 +104,13 @@ class SessionParameters(BaseModel):
     adaptation_rate: float | None = _bounded("adaptation_rate")
     phase_duration_multiplier: float | None = _bounded("phase_duration_multiplier")
     alpha_peak: float | None = Field(default=None, ge=5.0, le=15.0)
+
+    @model_validator(mode="after")
+    def _settings_not_readings(self) -> Self:
+        """Refuse an extra key named like a body reading, at any depth: parameters are settings."""
+        if any(is_biometric_name(name) for name in nested_keys(self.model_extra)):
+            raise ValueError("body readings are not session parameters")
+        return self
 
 
 class RecordSessionRequest(BaseModel):
@@ -122,6 +131,14 @@ class RecordSessionRequest(BaseModel):
     user_rating: Score | None = None
     user_comfort: Score | None = None
     parameters: SessionParameters = Field(default_factory=SessionParameters)
+
+    @field_validator("modality_scores")
+    @classmethod
+    def _modalities_not_readings(cls, scores: dict[str, float]) -> dict[str, float]:
+        """Refuse a modality named like a body reading: the scores rate the session's modalities."""
+        if any(is_biometric_name(name) for name in scores):
+            raise ValueError("body readings are not modality scores")
+        return scores
 
 
 class ProfileDocument(BaseModel):
