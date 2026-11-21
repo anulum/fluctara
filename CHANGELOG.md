@@ -17,9 +17,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed (2026-11-21 — The package declares the operating system it is tested on)
 
 - Every CI job runs on Linux, but the package metadata named no operating system. `pyproject.toml` now carries the
-  `Operating System :: POSIX :: Linux` classifier. The interpreter range stays `>=3.11` without an upper bound
-  (classifiers name 3.11–3.13, which CI runs); an upper bound on `requires-python` would make resolvers pick older
-  releases rather than refuse, so it is not used.
+  `Operating System :: POSIX :: Linux` classifier.
 
 ### Fixed (2026-11-21 — The protocol optimiser suggests the same arm with and without the engine)
 
