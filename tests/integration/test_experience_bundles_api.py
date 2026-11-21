@@ -226,3 +226,184 @@ def test_bundle_imports_a_new_project_with_matching_native_pcm(
     result = completed(client, rerender.json()["operation_id"])
     assert result.receipt is not None
     assert result.receipt.canonical_pcm_sha256 == job.receipt.canonical_pcm_sha256
+
+
+@pytest.mark.parametrize("claim_classification", ["exploratory", "cultural"])
+def test_bundle_claim_classification_roundtrips_and_vetoes_unsafe_claims_or_tampered_pcm(
+    export_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    claim_classification: Literal["exploratory", "cultural"],
+) -> None:
+    """Sign explicit claim classifications and refuse unsafe modulation or tampered PCM."""
+    from datetime import UTC, datetime
+    from functools import partial
+
+    from fluctara.audio.zip_stream import ArchiveEntry, StoredZipStream
+    from fluctara.contracts.experience_bundle import (
+        ExperienceFile,
+        ExperienceManifest,
+        ExperienceRights,
+        SignedExperienceManifest,
+    )
+    from fluctara.contracts.programme_passport import canonical_programme_build_json
+    from fluctara.contracts.studio_project import (
+        PortableStudioProject,
+        StudioProjectContent,
+        StudioSettings,
+    )
+    from fluctara.studio.experience_content import experience_explanation
+
+    identity = configured_identity(monkeypatch)
+    client = export_client
+    monkeypatch.setenv("FLUCTARA_EXPERIENCE_BUNDLES_ENABLED", "true")
+
+    saved = saved_request(client, "generator")
+    submitted = client.post(EXPORTS, json={**saved, "settings": {"format": "wav", "bit_depth": 24}})
+    assert submitted.status_code == 202, submitted.text
+    job = completed(client, submitted.json()["operation_id"])
+    assert job.receipt is not None
+    access = client.post(f"{EXPORTS}/{job.operation_id}/download-access")
+    assert access.status_code == 200, access.text
+
+    exported = client.post(
+        f"{BUNDLES}/export",
+        json={
+            "operation_id": job.operation_id,
+            "projection": "private",
+            "claim_classification": claim_classification,
+        },
+        headers={"X-Fluctara-Export-Ticket": access.json()["ticket"]},
+    )
+    assert exported.status_code == 200, exported.text
+    with ZipFile(BytesIO(exported.content)) as zf:
+        rights_json = json.loads(zf.read("rights.json"))
+        assert rights_json["claim_classification"] == claim_classification
+        readme_text = zf.read("README.txt").decode("utf-8")
+        assert f"Claim classification: {claim_classification}\n" in readme_text
+        raw_members = {name: zf.read(name) for name in zf.namelist()}
+
+    imported = client.post(
+        f"{BUNDLES}/import",
+        content=exported.content,
+        headers={
+            "Content-Type": "application/zip",
+            "Idempotency-Key": f"bundle-claim-{claim_classification}",
+        },
+    )
+    assert imported.status_code == 201, imported.text
+    projects_before = len(client.get("/api/v1/studio/projects").json())
+
+    # 1. Tamper 1 PCM byte inside audio.wav and re-sign manifest -> refused 422 on PCM digest.
+    tampered_wav = bytearray(raw_members["audio.wav"])
+    tampered_wav[64] ^= 0xFF
+    tampered_members = {**raw_members, "audio.wav": bytes(tampered_wav)}
+    orig_manifest = SignedExperienceManifest.model_validate_json(
+        tampered_members["manifest.json"]
+    ).manifest()
+    re_signed = identity.sign(
+        ExperienceManifest(
+            projection=orig_manifest.projection,
+            issued_at=orig_manifest.issued_at,
+            project_sha256=orig_manifest.project_sha256,
+            files=tuple(
+                ExperienceFile(
+                    file=item.file,
+                    byte_length=len(tampered_members[item.file]),
+                    sha256=hashlib.sha256(tampered_members[item.file]).hexdigest(),
+                )
+                for item in orig_manifest.files
+            ),
+        )
+    )
+    tampered_members["manifest.json"] = canonical_programme_build_json(re_signed).encode()
+    tampered_zip = b"".join(
+        StoredZipStream(
+            [
+                ArchiveEntry(
+                    name,
+                    len(tampered_members[name]),
+                    partial(lambda b: (b,), tampered_members[name]),
+                )
+                for name in [
+                    "manifest.json",
+                    *sorted(k for k in tampered_members if k != "manifest.json"),
+                ]
+            ]
+        ).iter_bytes()
+    )
+    pcm_refused = client.post(
+        f"{BUNDLES}/import",
+        content=tampered_zip,
+        headers={"Content-Type": "application/zip", "Idempotency-Key": "tampered-pcm"},
+    )
+    assert pcm_refused.status_code == 422, pcm_refused.text
+
+    # 2. Signed bundle with unverified cure claim -> 422 safety veto with zero DB writes.
+    base_content = job.manifest.portable.content()
+    assert isinstance(base_content, StudioProjectContent)
+    unsafe_portable = PortableStudioProject.from_content(
+        StudioProjectContent(
+            title="Clinically proven therapy that cures tinnitus",
+            settings=StudioSettings(
+                generator="binaural",
+                parameters=dict(base_content.settings.parameters),
+            ),
+        )
+    )
+    unsafe_receipt = json.loads(raw_members["receipt.json"])
+    unsafe_receipt["project_sha256"] = unsafe_portable.sha256
+    unsafe_rights = ExperienceRights(
+        projection="private", claim_classification=claim_classification
+    )
+    unsafe_members = {
+        **raw_members,
+        "project.json": canonical_programme_build_json(unsafe_portable).encode(),
+        "receipt.json": json.dumps(
+            unsafe_receipt, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode(),
+        "rights.json": canonical_programme_build_json(unsafe_rights).encode(),
+        "README.txt": experience_explanation(unsafe_rights).encode(),
+    }
+    unsafe_signed = identity.sign(
+        ExperienceManifest(
+            projection="private",
+            issued_at=datetime.now(UTC),
+            project_sha256=unsafe_portable.sha256,
+            files=tuple(
+                ExperienceFile(
+                    file=item.file,
+                    byte_length=len(unsafe_members[item.file]),
+                    sha256=hashlib.sha256(unsafe_members[item.file]).hexdigest(),
+                )
+                for item in orig_manifest.files
+            ),
+        )
+    )
+    unsafe_members["manifest.json"] = canonical_programme_build_json(unsafe_signed).encode()
+    unsafe_zip = b"".join(
+        StoredZipStream(
+            [
+                ArchiveEntry(
+                    name,
+                    len(unsafe_members[name]),
+                    partial(lambda b: (b,), unsafe_members[name]),
+                )
+                for name in [
+                    "manifest.json",
+                    *sorted(k for k in unsafe_members if k != "manifest.json"),
+                ]
+            ]
+        ).iter_bytes()
+    )
+    vetoed = client.post(
+        f"{BUNDLES}/import",
+        content=unsafe_zip,
+        headers={"Content-Type": "application/zip", "Idempotency-Key": "unsafe-claim"},
+    )
+    assert vetoed.status_code == 422, vetoed.text
+    assert vetoed.json() == {
+        "detail": (
+            "Experience bundle contains an unverified clinical claim or unsafe sensory modulation"
+        )
+    }
+    assert len(client.get("/api/v1/studio/projects").json()) == projects_before

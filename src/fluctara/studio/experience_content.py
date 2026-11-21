@@ -24,9 +24,15 @@ from fluctara.studio.experience_projection import project_for_experience_bundle
 
 def experience_explanation(rights: ExperienceRights) -> str:
     """Produce readable provenance without embedding old account or delivery metadata."""
+    claim_line = (
+        ""
+        if rights.claim_classification is None
+        else f"Claim classification: {rights.claim_classification}\n"
+    )
     return (
         "FLUCTARA portable experience v1\n"
         f"Projection: {rights.projection}\n"
+        f"{claim_line}"
         "Media: original synthesis; no external source material.\n"
         "Attached references are metadata companions, not mixed audio or an execution grant.\n"
         "Validate schema, hashes and the separately pinned issuer before opening.\n"

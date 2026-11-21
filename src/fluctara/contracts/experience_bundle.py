@@ -18,15 +18,17 @@ import hashlib
 import json
 import re
 from datetime import UTC, datetime
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
     BaseModel,
     BeforeValidator,
     ConfigDict,
     Field,
+    SerializerFunctionWrapHandler,
     TypeAdapter,
     field_validator,
+    model_serializer,
     model_validator,
 )
 
@@ -53,6 +55,7 @@ _TIMESTAMP = re.compile(
     r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:[Zz]|[+-]\d{2}:\d{2})"
 )
 BundleProjection = Literal["private", "teaching"]
+BundleClaimClassification = Literal["exploratory", "cultural"]
 BundleFilename = Literal[
     "project.json",
     "receipt.json",
@@ -184,9 +187,20 @@ class ExperienceRights(ExperienceModel):
     source_class: Literal["original_synthesis"] = "original_synthesis"
     source_licence: Literal["no_external_source_material"] = "no_external_source_material"
     reference_use: Literal["metadata_only_no_execution_grant"] = "metadata_only_no_execution_grant"
+    claim_classification: BundleClaimClassification | None = None
     references: Annotated[
         tuple[ExperienceReference, ...], BeforeValidator(_json_tuple), Field(max_length=32)
     ] = ()
+
+    @model_serializer(mode="wrap")
+    def _serialize_without_unset_claim(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, Any]:
+        """Omit ``claim_classification`` when unset so v1 six-key archives remain canonical."""
+        dumped: dict[str, Any] = handler(self)
+        if self.claim_classification is None:
+            dumped.pop("claim_classification", None)
+        return dumped
 
     @model_validator(mode="after")
     def private_references(self) -> Self:
@@ -312,6 +326,7 @@ class ExportExperienceBundle(ExperienceModel):
 
     operation_id: OperationId
     projection: BundleProjection
+    claim_classification: BundleClaimClassification | None = None
     references: Annotated[
         tuple[ExperienceReferenceSelection, ...], BeforeValidator(_json_tuple), Field(max_length=32)
     ] = ()

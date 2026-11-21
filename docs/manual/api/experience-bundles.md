@@ -20,7 +20,9 @@ private and must not be shared by an HTTP cache.
 | `POST /import` | Verify a raw ZIP and current reference authority, then create an independent Studio project. Requires `Content-Type: application/zip` and an `Idempotency-Key`. Returns 201. |
 
 Export JSON contains the completed `operation_id`, `projection` (`private` or
-`teaching`), and optional `references` (at most 32). A workspace selector is
+`teaching`), optional `claim_classification` (`exploratory` or `cultural`; omitted
+when left at the original six-key v1 default, which resolves to `exploratory`),
+and optional `references` (at most 32). A workspace selector is
 `{"kind":"workspace","reference":REFERENCE}` using the existing versioned
 workspace reference. A purchase selector is
 `{"kind":"purchase","purchase_id":"PURCHASE","asset_id":"ASSET"}`.
@@ -51,8 +53,14 @@ at most 256 KiB, signed inner manifest text 65536 UTF-8 bytes, and each media me
 256 MiB. Unsupported versions, duplicate/unknown/missing roles, compression,
 changed bytes, noncanonical metadata and untrusted issuers refuse.
 
-Import verifies the complete upload before saving, then checks original reference
-ownership, exact version/digest, source lifecycle and purchase access expiry.
+Import verifies the complete upload before saving, unconditionally checks
+decoded lossless WAV and FLAC media against `receipt.canonical_pcm_sha256`,
+enforces the sensory-safety and claim-policy veto (`[20 Hz, 0.80 * Nyquist]`
+carriers and right-ear binaural `carrier + beat`, `(0, 100] Hz` modulation, pre-clamp
+`sample_peak <= 2.0` and `<= 10 %` clipped samples, no `> 3 Hz` audiovisual
+scene-cut flash trains or unverified clinical cure/treatment claims under
+`fluctara.claims.policy`), and revalidates original reference ownership, exact version/digest, source lifecycle and purchase
+access expiry.
 Exact same-account file/key retries return the same new project. Changing the
 complete bundle under that key conflicts even if project content is unchanged.
 Keep the original file: cloud save retains the independent project, while the

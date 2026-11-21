@@ -57,6 +57,7 @@ from fluctara.studio.experience_rights import (
     ExperienceRightsUnavailable,
     experience_reference_options,
 )
+from fluctara.studio.experience_safety_veto import ExperienceSafetyVetoError
 from fluctara.studio.export_fence import StudioExportAccountRetired
 from fluctara.studio.export_lifecycle import StudioExportStores, open_studio_export_stores
 from fluctara.studio.export_runtime import StudioExportRuntime
@@ -117,6 +118,11 @@ def _run(action: Callable[[], Result]) -> Result:
     except ExperienceIssuerUntrusted:
         raise HTTPException(
             422, "Experience issuer is untrusted or its signature is invalid"
+        ) from None
+    except ExperienceSafetyVetoError:
+        raise HTTPException(
+            422,
+            "Experience bundle contains an unverified clinical claim or unsafe sensory modulation",
         ) from None
     except (ValueError, BadZipFile, UnicodeError):
         raise HTTPException(422, "Experience file, project, media or metadata is invalid") from None

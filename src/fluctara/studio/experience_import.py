@@ -16,7 +16,9 @@ from sqlalchemy.orm import Session
 from fluctara.contracts.experience_bundle import CreateExperienceProject
 from fluctara.studio.experience_archive import read_experience_archive
 from fluctara.studio.experience_identity import ExperienceIdentity
+from fluctara.studio.experience_pcm_digest import verify_archive_pcm_sha256
 from fluctara.studio.experience_rights import verify_experience_rights
+from fluctara.studio.experience_safety_veto import evaluate_imported_experience_safety
 from fluctara.studio.export_lifecycle import StudioExportStores
 from fluctara.studio.store import StudioRevision, StudioStore
 
@@ -73,6 +75,8 @@ def import_experience_project(
         No project is saved before file, rights and caller-lifetime verification.
     """
     archive = read_experience_archive(source, identity, checkpoint=checkpoint)
+    evaluate_imported_experience_safety(archive.portable, archive.receipt, archive.rights)
+    verify_archive_pcm_sha256(source, archive, checkpoint=checkpoint)
     verify_experience_rights(
         archive.rights, owner, db, merchant_id=merchant_id, now=datetime.now(UTC)
     )

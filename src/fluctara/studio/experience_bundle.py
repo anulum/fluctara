@@ -37,6 +37,7 @@ from fluctara.studio.experience_lifetime import (
 from fluctara.studio.experience_lifetime import ExperienceLifetime
 from fluctara.studio.experience_projection import project_for_experience_bundle
 from fluctara.studio.experience_rights import resolve_experience_references
+from fluctara.studio.experience_safety_veto import evaluate_imported_experience_safety
 from fluctara.studio.export_audiovisual_package import ASSET_FILES
 from fluctara.studio.export_download import verify_studio_download_access
 from fluctara.studio.export_lifecycle import StudioExportStores
@@ -136,6 +137,7 @@ def prepare_experience_export(
     now = datetime.now(UTC)
     rights = ExperienceRights(
         projection=body.projection,
+        claim_classification=body.claim_classification,
         references=resolve_experience_references(
             body.references, owner, db, merchant_id=merchant_id, now=now
         ),
@@ -154,6 +156,7 @@ def prepare_experience_export(
             mastering=original.mastering,
         )
     )
+    evaluate_imported_experience_safety(portable, receipt, rights)
     cleanup = ExitStack()
     try:
         source = stores.results.open_verified(owner, job.operation_id)

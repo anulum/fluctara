@@ -9,6 +9,7 @@
 
 import hashlib
 import json
+import struct
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
@@ -16,7 +17,9 @@ from io import BytesIO
 from typing import Literal
 from zipfile import ZipFile
 
+import numpy as np
 import pytest
+import soundfile as sf
 from pydantic import TypeAdapter
 
 from fluctara.audio.zip_stream import ArchiveEntry, StoredZipStream
@@ -70,13 +73,45 @@ def file_bytes(data: bytes) -> tuple[bytes]:
     return (data,)
 
 
+def _minimal_pcm_media(
+    format_name: Literal["wav", "flac", "mp3", "audiovisual"],
+    frame_count: int,
+    sample_rate_hz: int,
+) -> tuple[str, dict[str, bytes]]:
+    """Build real minimal 24-bit stereo WAV/FLAC members matching ``canonical_pcm_sha256``."""
+    pcm_bytes = b"\x00" * (frame_count * 2 * 3)
+    pcm_sha256 = hashlib.sha256(pcm_bytes).hexdigest()
+    media_map: dict[str, bytes] = {}
+    if format_name in {"wav", "audiovisual"}:
+        byte_rate = sample_rate_hz * 6
+        fmt_chunk = struct.pack("<4sIHHIIHH", b"fmt ", 16, 1, 2, sample_rate_hz, byte_rate, 6, 24)
+        data_chunk = struct.pack("<4sI", b"data", len(pcm_bytes)) + pcm_bytes
+        wav_bytes = (
+            struct.pack("<4sI4s", b"RIFF", 4 + len(fmt_chunk) + len(data_chunk), b"WAVE")
+            + fmt_chunk
+            + data_chunk
+        )
+        media_map["audio.wav"] = wav_bytes
+    elif format_name == "flac":
+        buf = BytesIO()
+        sf.write(
+            buf,
+            np.zeros((frame_count, 2), dtype=np.int32),
+            sample_rate_hz,
+            format="FLAC",
+            subtype="PCM_24",
+        )
+        media_map["audio.flac"] = buf.getvalue()
+    return pcm_sha256, media_map
+
+
 def archive_case(
     monkeypatch: pytest.MonkeyPatch,
     format_name: Literal["wav", "flac", "mp3", "audiovisual"] = "wav",
     projection: BundleProjection = "private",
     timeline: bool = False,
 ) -> ArchiveCase:
-    """Build real signed ZIP bytes from strict project and opaque bounded role fixtures."""
+    """Build real signed ZIP bytes from strict project and valid minimal lossless media."""
     identity = configured_identity(monkeypatch)
     content = StudioProjectContent(
         title="Private title",
@@ -114,13 +149,15 @@ def archive_case(
         else content
     )
     portable = project_for_experience_bundle(source, projection)
+    frame_count = 17640 if timeline else 8820
+    pcm_sha256, real_audio = _minimal_pcm_media(format_name, frame_count, 44100)
     receipt = ExperienceReceipt.model_validate_json(
         json.dumps(
             dict(
                 project_sha256=portable.sha256,
-                canonical_pcm_sha256="a" * 64,
+                canonical_pcm_sha256=pcm_sha256,
                 sample_rate_hz=44100,
-                frame_count=17640 if timeline else 8820,
+                frame_count=frame_count,
                 master_bit_depth=24,
                 settings=dict(format=format_name, bit_depth=24, cycles=2 if timeline else 1),
                 renderer=dict(
@@ -149,9 +186,13 @@ def archive_case(
     media = tuple(
         ExperienceMedia(
             TypeAdapter(BundleFilename).validate_python(name, strict=True),
-            len(name.encode() * 7000),
-            hashlib.sha256(name.encode() * 7000).hexdigest(),
-            partial(role_bytes, name),
+            len(real_audio[name]) if name in real_audio else len(name.encode() * 7000),
+            hashlib.sha256(
+                real_audio[name] if name in real_audio else name.encode() * 7000
+            ).hexdigest(),
+            partial(file_bytes, real_audio[name])
+            if name in real_audio
+            else partial(role_bytes, name),
         )
         for name in names
     )

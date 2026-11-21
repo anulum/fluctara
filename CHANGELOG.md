@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-21 — Portable experience sensory-safety veto, decoded PCM verification and claim classification)
+
+- Portable experience export (`POST /api/v1/studio/experience-bundles/export`) and `ExperienceRights` accept an optional
+  signed `claim_classification` (`"exploratory"` or `"cultural"`, omitted when unset so six-key v1 archives stay
+  byte-identical) validated through `fluctara.claims.policy.validate_initial_claim` and rendered in `README.txt`.
+- Portable experience export and import (`src/fluctara/studio/experience_safety_veto.py`,
+  `src/fluctara/studio/experience_pcm_digest.py`) enforce a local sensory-safety and claim-policy veto before saving any
+  project (`[20 Hz, 0.80 * Nyquist]` carriers and right-ear binaural `carrier + beat`, `(0, 100] Hz` beat/pulse bounds, pre-clamp
+  `sample_peak <= 2.0` and `<= 10 %` clipped samples, refusal of `> 3 Hz` audiovisual scene-cut flash trains and
+  unverified clinical cure/treatment claims with a fixed 422 caller-safe sentence) and unconditionally verify decoded
+  RIFF WAVE and lossless FLAC canonical PCM SHA-256 digests against `receipt.json` before any Studio project write.
+
 ### Fixed (2026-11-21 — A glucose reading no longer travels in the URL)
 
 - `GET /api/v1/cgm/adaptation?glucose_mg_dl=…` put the reading in the query string, where proxies and access logs
