@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — Session history deletion honours the revision the caller saw)
+
+- Deleting a session history compared `expected_revision` with the revision it had just read and then wrote the
+  redaction without a revision condition, so an annotation committed by another request in between was
+  overwritten: the deletion went ahead against a revision the caller never saw and reused that annotation's
+  revision number. The redaction is now one conditional update on the expected revision, as annotation appends
+  already were, and a change in between is refused as a conflict ("session history changed concurrently"),
+  directly and through offline sync. New tests drive the store through exact replays, rebound idempotency keys,
+  lost insert races, revisions changed on another connection and forged or altered cursors, and every refusal of
+  the annotation and offline sync contracts.
+
 ### Fixed (2026-11-21 — Qualification targets refuse whitespace-only versions, as the Rust contract does)
 
 - The Rust qualification contract trims each target version and refuses an empty result as an incomplete tuple,

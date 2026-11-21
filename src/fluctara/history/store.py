@@ -316,6 +316,29 @@ class SessionHistoryStore:
                     f"expected revision {expected_revision}, current revision is {history.revision}"
                 )
             now = aware_utc(self._now())
+            next_revision = history.revision + 1
+            # The revision read above may already be stale: redact only the revision the
+            # caller saw, so a concurrent annotation is refused here rather than overwritten.
+            redacted = cast(
+                CursorResult[Any],
+                self._db.execute(
+                    update(SessionHistoryRecord)
+                    .where(
+                        SessionHistoryRecord.row_id == history.row_id,
+                        SessionHistoryRecord.revision == expected_revision,
+                        SessionHistoryRecord.deleted_at.is_(None),
+                    )
+                    .values(
+                        snapshot_ciphertext=None,
+                        revision=next_revision,
+                        updated_at=now,
+                        deleted_at=now,
+                    )
+                ),
+            )
+            if redacted.rowcount != 1:
+                self._db.rollback()
+                raise HistoryConflictError("session history changed concurrently")
             deleted_annotations = cast(
                 CursorResult[Any],
                 self._db.execute(
@@ -327,7 +350,7 @@ class SessionHistoryStore:
             ).rowcount
             result = HistoryDeletionResult(
                 history_id=history_id,
-                revision=history.revision + 1,
+                revision=next_revision,
                 deleted_annotations=deleted_annotations,
                 deleted_at=now,
                 retained_boundaries=(
@@ -335,10 +358,6 @@ class SessionHistoryStore:
                     "programme, profile, context and qualification sources are not deleted here",
                 ),
             )
-            history.snapshot_ciphertext = None
-            history.revision = result.revision
-            history.updated_at = now
-            history.deleted_at = now
             self._db.add(
                 SessionHistorySyncRecord(
                     owner_id=owner_id,
