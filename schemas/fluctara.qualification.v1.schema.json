@@ -130,7 +130,8 @@
         "firmware_version": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 128
+          "maxLength": 128,
+          "pattern": "\\S"
         },
         "operating_system": {
           "$ref": "#/$defs/identifier"
@@ -138,7 +139,8 @@
         "operating_system_version": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 128
+          "maxLength": 128,
+          "pattern": "\\S"
         },
         "application_id": {
           "$ref": "#/$defs/identifier"
@@ -146,7 +148,8 @@
         "application_version": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 128
+          "maxLength": 128,
+          "pattern": "\\S"
         },
         "site_ids": {
           "type": "array",
@@ -163,7 +166,8 @@
         "protocol_version": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 128
+          "maxLength": 128,
+          "pattern": "\\S"
         },
         "measure_ids": {
           "type": "array",

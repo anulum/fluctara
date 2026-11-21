@@ -18,17 +18,40 @@ from typing import Annotated, Literal, Self
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 QUALIFICATION_CLAIM_SCHEMA_V1 = "fluctara.qualification-claim.v1"
 QUALIFICATION_AUDIT_SCHEMA_V1 = "fluctara.qualification-audit.v1"
+
+
+def _visible_version(value: str) -> str:
+    """Refuse a version that is only whitespace.
+
+    The Rust contract trims each target version and refuses an empty result as an
+    incomplete tuple; accepting it here would store a claim that runtime refuses.
+    """
+    if not value.strip():
+        raise ValueError("version must contain a non-whitespace character")
+    return value
+
 
 Identifier = Annotated[
     str,
     Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/+-]*$"),
 ]
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
-VersionString = Annotated[str, Field(min_length=1, max_length=128)]
+VersionString = Annotated[
+    str,
+    Field(min_length=1, max_length=128),
+    AfterValidator(_visible_version),
+]
 
 
 class FrozenModel(BaseModel):

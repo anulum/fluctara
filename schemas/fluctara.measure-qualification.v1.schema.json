@@ -444,6 +444,7 @@
         "firmware_version": {
           "maxLength": 128,
           "minLength": 1,
+          "pattern": "\\S",
           "title": "Firmware Version",
           "type": "string"
         },
@@ -457,6 +458,7 @@
         "operating_system_version": {
           "maxLength": 128,
           "minLength": 1,
+          "pattern": "\\S",
           "title": "Operating System Version",
           "type": "string"
         },
@@ -470,6 +472,7 @@
         "application_version": {
           "maxLength": 128,
           "minLength": 1,
+          "pattern": "\\S",
           "title": "Application Version",
           "type": "string"
         },
@@ -495,6 +498,7 @@
         "protocol_version": {
           "maxLength": 128,
           "minLength": 1,
+          "pattern": "\\S",
           "title": "Protocol Version",
           "type": "string"
         },

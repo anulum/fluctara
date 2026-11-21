@@ -429,6 +429,28 @@ mod tests {
     }
 
     #[test]
+    fn whitespace_only_target_version_is_an_incomplete_tuple() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../tests/fixtures/qualification_claim_v1_examples.json"
+        ))
+        .unwrap();
+        for field in [
+            "firmware_version",
+            "operating_system_version",
+            "application_version",
+            "protocol_version",
+        ] {
+            let mut value = fixture["draft_claim"].clone();
+            value["target"][field] = serde_json::Value::String(" \t".into());
+            let claim: QualificationClaim = serde_json::from_value(value).unwrap();
+            assert!(matches!(
+                claim.validate(),
+                Err(QualificationError::Invalid(message)) if message == "exact target tuple is incomplete"
+            ));
+        }
+    }
+
+    #[test]
     fn connected_is_not_a_qualification_status() {
         let result = serde_json::from_str::<QualificationStatus>("\"connected\"");
         assert!(result.is_err());

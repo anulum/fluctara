@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — Qualification targets refuse whitespace-only versions, as the Rust contract does)
+
+- The Rust qualification contract trims each target version and refuses an empty result as an incomplete tuple,
+  but the Python mirror and the JSON Schemas only required one character, so a create request with a firmware,
+  operating-system, application or protocol version of `" "` was stored as a claim the Rust contract refuses.
+  Python, the qualification schema and the measure-qualification schema (which embeds the same target) now
+  refuse a version with no visible character ("version must contain a non-whitespace character"); a version
+  with surrounding space is still kept verbatim. A Rust test pins the same refusal, and a new refusal table covers
+  every other qualification rule (timestamps, signatures, tuples, evidence semantics, creation, appends,
+  transitions, the canonical wire form); the qualification schema is now checked against the shared fixture.
+
 ### Fixed (2026-11-21 — Frames refuse boolean samples, as the Rust contract does)
 
 - The frame contract's sample payload and numeric vectors meant to refuse booleans, but numeric coercion turned a
