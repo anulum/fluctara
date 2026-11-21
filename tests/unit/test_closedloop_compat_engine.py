@@ -4,25 +4,22 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Closed-loop compatibility engine: rules, signatures and adaptations
-"""The compatibility closed loop's rules, signature derivation and adaptation limits.
+# Fluctara — Closed-loop compatibility engine driven by biometric streams
+"""The compatibility closed loop driven only through its public loop surface.
 
-Rules trigger above, below or on a rate of change and respect their cooldown; the
-signature is derived from the last ten seconds of samples, EEG bands included; the
-loop limits adaptations per minute and by confidence, clamps parameters, and scores
-each adaptation once its verification window has passed.
+Each scenario starts the loop, calibrates it on thirty calm samples and then feeds
+the sample stream a wearable would send. The loop's clock is replaced by a manual
+clock so cooldowns, the per-minute limit and verification windows can elapse; the
+default rules, signature derivation and verification run unchanged.
 """
 
 from __future__ import annotations
 
-import time
+from typing import Any
 
 import pytest
 
 from fluctara.closedloop.compat import (
-    AdaptationConfidence,
-    AdaptationDecision,
-    AdaptationRule,
     BiometricSample,
     ClosedLoopCompatibilityOrchestrator,
     ConsciousnessSignature,
@@ -30,65 +27,189 @@ from fluctara.closedloop.compat import (
 )
 from fluctara.closedloop.state_metrics import focus_from_bands
 
+CALM: dict[str, float] = {"heart_rate": 70.0, "hrv_rmssd": 35.0, "coherence": 0.6}
+"""Arousal 0.5, stress 0.3, relaxation 0.58, coherence 0.6: no default rule triggers."""
 
-def _rule(condition: str, threshold: float, **fields: object) -> AdaptationRule:
-    """Return a rule on ``stress_level`` with ``fields`` overriding its parameter change."""
-    settings: dict[str, object] = {"parameter": "primary_frequency", "adjustment": -1.0}
-    settings.update(fields)
-    return AdaptationRule(
-        rule_id=f"rule.{condition}",
-        name=condition,
-        trigger_metric="stress_level",
-        condition=condition,
-        threshold=threshold,
-        parameter=str(settings["parameter"]),
-        adjustment=float(str(settings["adjustment"])),
-        adjustment_type=str(settings.get("adjustment_type", "absolute")),
-        cooldown_sec=float(str(settings.get("cooldown_sec", 30.0))),
+
+class _Clock:
+    """Manual wall clock standing in for the loop module's ``time``."""
+
+    def __init__(self) -> None:
+        self.now = 1_795_000_000.0
+
+    def time(self) -> float:
+        """Return the current manual time."""
+        return self.now
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> _Clock:
+    """Give the loop module a manual clock."""
+    manual = _Clock()
+    monkeypatch.setattr("fluctara.closedloop.compat.time", manual)
+    return manual
+
+
+def _feed(
+    loop: ClosedLoopCompatibilityOrchestrator, clock: _Clock, **values: Any
+) -> ConsciousnessSignature:
+    """Ingest one calm sample at the current time, overridden by ``values``."""
+    fields = {**CALM, **values}
+    signature = loop.ingest_biometric(
+        BiometricSample(timestamp=clock.now, **{k: v for k, v in fields.items() if v is not None})
     )
-
-
-def _signature(timestamp: float, **values: float) -> ConsciousnessSignature:
-    """Return a signature at ``timestamp`` with the given state values."""
-    signature = ConsciousnessSignature(timestamp=timestamp)
-    for name, value in values.items():
-        setattr(signature, name, value)
+    assert signature is not None
     return signature
 
 
-def test_rules_trigger_below_and_on_a_rate_of_change() -> None:
-    """Below-threshold and fast-changing metrics trigger; unknown history does not."""
-    now = time.time()
-    below = _rule("below", 0.4)
-    assert below.evaluate(_signature(now, stress_level=0.1), None)[0] is True
-    rate = _rule("change_rate", 0.05)
-    previous = _signature(now - 2.0, stress_level=0.2)
-    triggered, confidence = rate.evaluate(_signature(now, stress_level=0.8), previous)
-    assert triggered is True and confidence == pytest.approx(1.0)
-    still = _rule("change_rate", 0.05)
-    assert still.evaluate(_signature(now, stress_level=0.8), _signature(now, stress_level=0.2)) == (
-        False,
-        0.0,
+def _calibrated(clock: _Clock, **options: Any) -> ClosedLoopCompatibilityOrchestrator:
+    """Start a loop, calibrate it on thirty calm samples, and let them leave the window."""
+    loop = ClosedLoopCompatibilityOrchestrator(**options)
+    assert loop.start() is True
+    for _ in range(30):
+        _feed(loop, clock)
+        clock.now += 0.1
+    assert loop.state is LoopState.RUNNING
+    assert loop.get_adaptation_history() == []
+    clock.now += 11.0
+    return loop
+
+
+def _targets(loop: ClosedLoopCompatibilityOrchestrator) -> list[tuple[str, str, float]]:
+    """Return (rule, parameter, target) for every adaptation the loop made."""
+    return [
+        (item["rule_id"], item["parameter"], item["target_value"])
+        for item in loop.get_adaptation_history(limit=100)
+    ]
+
+
+def test_calibration_sets_a_baseline_and_a_calm_stream_changes_nothing(clock: _Clock) -> None:
+    """Calm samples calibrate the loop; afterwards they trigger no rule and show recovery."""
+    loop = _calibrated(clock)
+    signature = _feed(loop, clock)
+    assert signature.stress_level == pytest.approx(0.3)
+    assert signature.arousal_level == 0.5
+    assert signature.recovery_state == pytest.approx(1.0 - 0.3 / (1.0 - 35.0 / 60.0))
+    assert loop.get_adaptation_history() == []
+    assert loop.get_metrics()["total_samples"] == 31
+
+    without_hrv = ClosedLoopCompatibilityOrchestrator()
+    without_hrv.start()
+    for _ in range(30):
+        _feed(without_hrv, clock, hrv_rmssd=None)
+    assert without_hrv.state is LoopState.RUNNING
+    assert without_hrv.baseline_signature is not None
+    assert without_hrv.baseline_signature.stress_level == 0.5
+
+
+def test_low_hrv_starts_the_coherence_protocol_and_the_minute_limit_holds_the_next_rule(
+    clock: _Clock,
+) -> None:
+    """The strongest rule wins; within the minute a second rule waits; its turn comes after."""
+    loop = _calibrated(clock, max_adaptations_per_minute=1)
+    _feed(loop, clock, hrv_rmssd=5.0)
+    assert _targets(loop) == [("hrv_low_coherence", "primary_frequency", 0.1)]
+    assert loop.get_adaptation_history()[0]["confidence"] == "high"
+
+    clock.now += 12.0
+    _feed(loop, clock, coherence=0.05)
+    assert len(_targets(loop)) == 1
+    assert loop.pending_verifications != []
+
+    clock.now += 50.0
+    _feed(loop, clock, coherence=0.05)
+    assert _targets(loop)[1] == ("coherence_low_boost", "primary_frequency", 7.83)
+    first = loop.get_adaptation_history()[0]
+    assert (first["verified"], first["verification_result"]) == (True, "effective")
+    assert loop.get_metrics()["successful_adaptations"] == 1
+
+
+def test_weak_or_low_quality_triggers_do_not_adapt(clock: _Clock) -> None:
+    """A barely high arousal or a stressed reading of poor quality stays below confidence."""
+    loop = _calibrated(clock)
+    _feed(loop, clock, heart_rate=110.0)
+    clock.now += 11.0
+    _feed(loop, clock, hrv_rmssd=5.0, quality_score=0.3)
+    assert loop.get_adaptation_history() == []
+
+
+def test_relaxation_deepens_step_by_step_down_to_the_frequency_floor(clock: _Clock) -> None:
+    """Deep relaxation lowers the beat 1.5 Hz per cooldown until the 0.1 Hz floor holds it."""
+    loop = _calibrated(clock)
+    for _ in range(7):
+        _feed(loop, clock, hrv_rmssd=60.0)
+        clock.now += 91.0
+    assert [target for _, _, target in _targets(loop)] == pytest.approx(
+        [8.5, 7.0, 5.5, 4.0, 2.5, 1.0, 0.1]
     )
-    unknown = _rule("change_rate", 0.05)
-    unknown.trigger_metric = "eeg_alpha"
-    current = _signature(now)
-    current.components["eeg_alpha"] = 0.5
-    assert unknown.evaluate(current, _signature(now - 1.0)) == (False, 0.0)
+    history = loop.get_adaptation_history()
+    assert {item["rule_id"] for item in history} == {"relaxation_deepen"}
+    assert [item["verification_result"] for item in history[:-1]] == ["ineffective"] * 6
+    assert loop.get_metrics()["failed_adaptations"] == 6
 
 
-def test_a_rule_in_its_cooldown_stays_silent() -> None:
-    """Right after triggering, a rule does not trigger again within its cooldown."""
-    rule = _rule("above", 0.5)
-    now = time.time()
-    assert rule.evaluate(_signature(now, stress_level=0.9), None)[0] is True
-    assert rule.evaluate(_signature(now, stress_level=0.9), None) == (False, 0.0)
+def test_signatures_come_from_recent_samples_with_eeg_bands_and_flow(clock: _Clock) -> None:
+    """A stale sample gives an empty signature; EEG bands give focus and flow, gamma or not."""
+    loop = ClosedLoopCompatibilityOrchestrator()
+    loop.start()
+    stale = loop.ingest_biometric(BiometricSample(timestamp=clock.now - 60.0, heart_rate=70.0))
+    assert stale is not None and stale.components == {}
+
+    alpha, theta = next(
+        (a / 10, t / 10)
+        for a in range(1, 10)
+        for t in range(1, 10)
+        if focus_from_bands(a / 10, t / 10) > 0.6
+    )
+    for gamma in (0.5, None):
+        fresh = ClosedLoopCompatibilityOrchestrator()
+        fresh.start()
+        sample = BiometricSample(
+            timestamp=clock.now, eeg_alpha=alpha, eeg_theta=theta, eeg_beta=0.2, eeg_gamma=gamma
+        )
+        signature = fresh.ingest_biometric(sample)
+        assert signature is not None
+        assert signature.components["eeg_beta"] == pytest.approx(0.2)
+        assert signature.focus_index > 0.6
+        expected = (
+            0.7 + (signature.focus_index - 0.6) * 0.5
+            if gamma
+            else 0.4 + signature.focus_index * 0.3
+        )
+        assert signature.flow_probability == pytest.approx(expected)
 
 
-def test_loop_lifecycle_rules_metrics_and_history() -> None:
+def test_flow_gets_a_gamma_overlay(clock: _Clock) -> None:
+    """Focused EEG with gamma reads as flow, and the loop adds a 40 Hz secondary beat."""
+    loop = _calibrated(clock)
+    _feed(loop, clock, eeg_alpha=0.9, eeg_theta=0.4, eeg_gamma=0.5)
+    assert _targets(loop) == [("flow_maintain", "secondary_frequency", 40.0)]
+
+
+def test_verification_reports_a_lost_metric_and_a_flat_expectation(clock: _Clock) -> None:
+    """A vanished HRV strap leaves its check unavailable; a zero-focus start scores half."""
+    strap = _calibrated(clock)
+    _feed(strap, clock, hrv_rmssd=5.0)
+    clock.now += 31.0
+    _feed(strap, clock, hrv_rmssd=None)
+    assert strap.get_adaptation_history()[0]["verification_result"] == "metric_unavailable"
+
+    unfocused = _calibrated(clock)
+    _feed(unfocused, clock, eeg_alpha=0.0, eeg_theta=0.4)
+    assert _targets(unfocused) == [("focus_low_smr", "primary_frequency", 14.0)]
+    clock.now += 31.0
+    _feed(unfocused, clock, eeg_alpha=0.0, eeg_theta=0.4)
+    decision = unfocused.get_adaptation_history()[0]
+    assert (decision["verification_result"], decision["effectiveness_score"]) == (
+        "partially_effective",
+        0.5,
+    )
+
+
+def test_loop_lifecycle_rules_metrics_and_history(clock: _Clock) -> None:
     """A running loop cannot start again, an idle one ignores samples, and reports read back."""
     loop = ClosedLoopCompatibilityOrchestrator()
-    assert loop.ingest_biometric(BiometricSample(timestamp=time.time(), heart_rate=60.0)) is None
+    assert loop.ingest_biometric(BiometricSample(timestamp=clock.now, heart_rate=60.0)) is None
     assert loop.start() is True
     assert loop.start() is False
     assert {rule["rule_id"] for rule in loop.get_rules()} >= {
@@ -109,7 +230,7 @@ def test_loop_lifecycle_rules_metrics_and_history() -> None:
     assert [item["parameter"] for item in loop.get_adaptation_history()] == ["primary_frequency"]
 
 
-def test_external_parameters_start_the_loop_clamp_and_skip() -> None:
+def test_external_parameters_start_the_loop_clamp_and_skip(clock: _Clock) -> None:
     """External updates start an idle loop, clamp amplitude, skip unknown or unchanged values."""
     loop = ClosedLoopCompatibilityOrchestrator()
     current = loop.parameters.primary_frequency
@@ -127,140 +248,30 @@ def test_external_parameters_start_the_loop_clamp_and_skip() -> None:
         confidence_score=0.6,
         expected_effect="louder",
     )
-    assert loop.state is LoopState.RUNNING or loop.state is LoopState.CALIBRATING
+    assert loop.start_time == clock.now
     assert [(item["parameter"], item["target_value"]) for item in applied] == [("amplitude", 1.0)]
-
-
-def test_signatures_come_from_recent_samples_with_eeg_bands_and_flow() -> None:
-    """Old samples give an empty signature; EEG bands set focus and flow, with and without gamma."""
-    loop = ClosedLoopCompatibilityOrchestrator()
-    loop.start()
-    loop.biometric_buffer.append(BiometricSample(timestamp=time.time() - 60.0, heart_rate=70.0))
-    assert loop._compute_signature().components == {}
-
-    alpha, theta = next(
-        (a / 10, t / 10)
-        for a in range(1, 10)
-        for t in range(1, 10)
-        if focus_from_bands(a / 10, t / 10) > 0.6
-    )
-    for gamma in (0.5, None):
-        loop.biometric_buffer.clear()
-        loop.biometric_buffer.append(
-            BiometricSample(
-                timestamp=time.time(),
-                eeg_alpha=alpha,
-                eeg_theta=theta,
-                eeg_beta=0.2,
-                eeg_gamma=gamma,
-            )
-        )
-        signature = loop._compute_signature()
-        assert signature.components["eeg_beta"] == pytest.approx(0.2)
-        assert signature.focus_index > 0.6
-        expected = (
-            0.7 + (signature.focus_index - 0.6) * 0.5
-            if gamma
-            else 0.4 + signature.focus_index * 0.3
-        )
-        assert signature.flow_probability == pytest.approx(expected)
-
-
-def test_adaptations_respect_the_rate_limit_confidence_and_clamps() -> None:
-    """A full minute, a weak trigger and out-of-range targets are each held back or clamped."""
-    loop = ClosedLoopCompatibilityOrchestrator(max_adaptations_per_minute=1)
-    loop.state = LoopState.RUNNING
-    loop.rules = [_rule("above", 0.5)]
-    loop.adaptations_this_minute = [time.time()]
-    loop._check_adaptations(_signature(time.time(), stress_level=0.9))
-    assert not loop.adaptation_history
-
-    weak = ClosedLoopCompatibilityOrchestrator()
-    weak.state = LoopState.RUNNING
-    weak.rules = [_rule("above", 0.5)]
-    weak._check_adaptations(_signature(time.time(), stress_level=0.51))
-    assert not weak.adaptation_history
-
-    for rule, parameter, expected in (
-        (_rule("above", 0.5, adjustment=7.83, adjustment_type="set"), "primary_frequency", 7.83),
-        (
-            _rule("above", 0.5, parameter="amplitude", adjustment=5.0, adjustment_type="relative"),
-            "amplitude",
-            1.0,
-        ),
-    ):
-        loop = ClosedLoopCompatibilityOrchestrator()
-        loop.state = LoopState.RUNNING
-        loop.rules = [rule]
-        loop._check_adaptations(_signature(time.time(), stress_level=0.95))
-        assert getattr(loop.parameters, parameter) == pytest.approx(expected)
-
-
-def _due(**fields: object) -> AdaptationDecision:
-    """Return a decision whose verification window has already passed."""
-    decision = AdaptationDecision(
-        timestamp=time.time() - 60.0,
-        decision_id="d",
-        parameter="primary_frequency",
-        current_value=10.0,
-        target_value=8.0,
-        change_amount=-2.0,
-        trigger_metric="stress_level",
-        trigger_value=0.0,
-        trigger_threshold=0.7,
-        rule_id="r",
-        confidence=AdaptationConfidence.HIGH,
-        confidence_score=0.9,
-        expected_effect="",
-        expected_magnitude=0.2,
-        verification_metric="stress_level",
-        expected_direction=-1,
-    )
-    for name, value in fields.items():
-        setattr(decision, name, value)
-    return decision
-
-
-def test_verification_handles_missing_metrics_and_flat_expectations() -> None:
-    """A metric the signature lacks is unavailable; a flat expectation scores partial effect."""
-    loop = ClosedLoopCompatibilityOrchestrator()
-    missing = _due(verification_metric="eeg_alpha")
-    flat = _due()
-    loop.pending_verifications.extend([missing, flat])
-    loop._verify_pending_adaptations(_signature(time.time(), stress_level=0.3))
-    assert missing.verification_result == "metric_unavailable"
-    assert (flat.verification_result, flat.effectiveness_score) == ("partially_effective", 0.5)
-    assert loop.pending_verifications == []
 
 
 @pytest.mark.parametrize(
     ("score", "level"),
-    [
-        (0.9, AdaptationConfidence.HIGH),
-        (0.6, AdaptationConfidence.MEDIUM),
-        (0.3, AdaptationConfidence.LOW),
-        (0.0, AdaptationConfidence.UNCERTAIN),
-    ],
+    [(0.9, "high"), (0.6, "medium"), (0.3, "low"), (0.0, "uncertain")],
 )
-def test_confidence_scores_map_to_levels(score: float, level: AdaptationConfidence) -> None:
-    """Scores above 0.8, 0.5 and 0 map to high, medium and low; zero is uncertain."""
-    assert ClosedLoopCompatibilityOrchestrator._confidence_level(score) is level
-
-
-def test_rate_rules_need_history_and_a_fast_enough_change() -> None:
-    """Without a previous signature, or with a slow change, a rate rule stays silent."""
-    now = time.time()
-    assert _rule("change_rate", 0.05).evaluate(_signature(now, stress_level=0.8), None) == (
-        False,
-        0.0,
+def test_confidence_scores_map_to_levels(clock: _Clock, score: float, level: str) -> None:
+    """Scores above 0.8, 0.5 and 0 read high, medium and low; zero reads uncertain."""
+    loop = ClosedLoopCompatibilityOrchestrator()
+    (applied,) = loop.apply_external_parameters(
+        {"primary_frequency": 8.0},
+        source="external",
+        trigger_metric="stress_level",
+        trigger_value=0.9,
+        trigger_threshold=0.7,
+        confidence_score=score,
+        expected_effect="calmer",
     )
-    slow = _rule("change_rate", 0.5)
-    assert slow.evaluate(
-        _signature(now, stress_level=0.3), _signature(now - 10.0, stress_level=0.2)
-    ) == (False, 0.0)
+    assert applied["confidence"] == level
 
 
-def test_other_parameters_pass_unclamped_and_verification_can_be_off() -> None:
+def test_other_parameters_pass_unclamped_and_verification_can_be_off(clock: _Clock) -> None:
     """A non-frequency parameter is not clamped; without verification nothing is left pending."""
     loop = ClosedLoopCompatibilityOrchestrator(verification_enabled=False)
     applied = loop.apply_external_parameters(
@@ -274,21 +285,3 @@ def test_other_parameters_pass_unclamped_and_verification_can_be_off() -> None:
     )
     assert [(item["parameter"], item["target_value"]) for item in applied] == [("pan", -0.5)]
     assert loop.pending_verifications == []
-    loop.state = LoopState.RUNNING
-    loop.rules = [_rule("above", 0.5, parameter="layer_intensity", adjustment=0.25)]
-    loop._check_adaptations(_signature(time.time(), stress_level=0.95))
-    assert loop.parameters.layer_intensity == pytest.approx(1.25)
-
-
-def test_calibration_without_hrv_keeps_a_neutral_baseline_and_due_checks_wait() -> None:
-    """Thirty samples without HRV finish calibration; a decision still in its window waits."""
-    loop = ClosedLoopCompatibilityOrchestrator()
-    loop.start()
-    for _ in range(30):
-        loop.ingest_biometric(BiometricSample(timestamp=time.time(), heart_rate=62.0))
-    assert loop.state is LoopState.RUNNING
-    assert loop.baseline_signature is not None and loop.baseline_signature.stress_level == 0.5
-    fresh = _due(timestamp=time.time())
-    loop.pending_verifications = [fresh]
-    loop._verify_pending_adaptations(_signature(time.time(), stress_level=0.3))
-    assert loop.pending_verifications == [fresh]

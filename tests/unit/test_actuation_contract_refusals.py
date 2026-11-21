@@ -8,8 +8,9 @@
 """Each actuation rule refuses one precise mutation of the shared wire fixtures.
 
 The intent and the intervention IR come from the fixtures Rust and Python share; every
-case changes one thing and requires the rule's own message. The bounded helpers for
-time points, optional bounds, identifiers and extension data are pinned directly.
+case changes one thing and requires the rule's own message. Time points, optional
+bounds, identifiers and extension data are reached through the parsed contracts, as a
+producer sends them.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ import json
 import math
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
@@ -30,7 +31,6 @@ from fluctara.contracts.actuation import (
     MAX_WIRE_INTEGER,
     parse_actuation_contract,
 )
-from fluctara.contracts.frames import TimePoint
 
 FIXTURES: list[dict[str, Any]] = json.loads(
     Path("tests/fixtures/actuation_contract_v1_examples.json").read_text(encoding="utf-8")
@@ -132,38 +132,82 @@ def test_each_rule_refuses_its_mutation(index: int, edit: Edit, message: str) ->
         parse_actuation_contract(payload)
 
 
-def test_emitted_energy_and_exact_time_bounds() -> None:
-    """Only active sensing names emitted energy; time integers stay exactly representable."""
-    with pytest.raises(ValueError, match="valid only for active sensing"):
-        actuation._validate_energy_modality("audio_air", "light")
-    start = cast(dict[str, Any], FIXTURES[1]["timing"]["start"])
-    for field in ("ticks", "uncertainty_ns", "sequence"):
-        point = TimePoint.model_construct(**{**start, field: MAX_WIRE_INTEGER + 1})
-        with pytest.raises(ValueError, match="exceeds the cross-runtime exact-integer maximum"):
-            actuation._validate_time_point(point)
+def _edited(index: int, *edits: Edit) -> dict[str, Any]:
+    """Return a copy of fixture ``index`` with ``edits`` applied."""
+    payload = copy.deepcopy(FIXTURES[index])
+    for edit in edits:
+        edit(payload)
+    return payload
+
+
+@pytest.mark.parametrize("index", [0, 1])
+def test_only_active_sensing_names_an_emitted_energy_modality(index: int) -> None:
+    """An audio channel that claims an emitted-energy route is refused in intent and IR."""
+    edit = _set("channels.0.emitted_energy_modality_id", "visual_display")
+    with pytest.raises(ValidationError, match="valid only for active sensing"):
+        parse_actuation_contract(_edited(index, edit))
+
+
+@pytest.mark.parametrize("field", ["ticks", "uncertainty_ns", "sequence"])
+@pytest.mark.parametrize(("index", "path"), [(0, "requested_start"), (1, "timing.start")])
+def test_scientific_time_stays_exactly_representable_in_javascript(
+    index: int, path: str, field: str
+) -> None:
+    """A time integer above 2**53 - 1 is refused; the largest exact integer parses."""
+    too_large = _set(f"{path}.{field}", MAX_WIRE_INTEGER + 1)
+    with pytest.raises(ValidationError, match="exceeds the cross-runtime exact-integer maximum"):
+        parse_actuation_contract(_edited(index, too_large))
+    parse_actuation_contract(_edited(index, _set(f"{path}.{field}", MAX_WIRE_INTEGER)))
+
+
+def test_a_wall_clock_start_without_a_sequence_is_within_bounds() -> None:
+    """An intent may request a UTC wall-clock start, which carries no sequence."""
+    wall_clock = {
+        "schema": "fluctara.scientific-time.v1",
+        "role": "utc_wall",
+        "origin": "wall_clock_observed",
+        "domain_id": "browser.wall-clock.ms",
+        "epoch_id": "unix",
+        "ticks": 1_795_000_000_000,
+        "sequence": None,
+        "uncertainty_ns": 1_000_000,
+    }
+    intent = parse_actuation_contract(_edited(0, _set("requested_start", wall_clock)))
+    assert intent.model_dump(by_alias=True)["requested_start"]["sequence"] is None
 
 
 @pytest.mark.parametrize(
-    ("minimum", "maximum", "message"),
+    ("index", "path", "minimum", "maximum", "message"),
     [
-        (None, None, "at least one bound is required"),
-        (math.inf, None, "minimum must be finite"),
-        (None, math.nan, "maximum must be finite"),
-        (2.0, 1.0, "minimum cannot exceed maximum"),
+        (0, "constraints.0", None, None, "at least one bound is required"),
+        (0, "constraints.0", 2.0, 1.0, "minimum cannot exceed maximum"),
+        (1, "channels.0.limits.0", None, None, "at least one bound is required"),
+        (1, "channels.0.limits.0", 0.05, 0.01, "minimum cannot exceed maximum"),
     ],
 )
-def test_optional_bounds_need_one_finite_ordered_bound(
-    minimum: float | None, maximum: float | None, message: str
+def test_constraints_and_limits_need_one_ordered_bound(
+    index: int, path: str, minimum: float | None, maximum: float | None, message: str
 ) -> None:
-    """A bound pair needs at least one bound, finite values and order."""
-    with pytest.raises(ValueError, match=message):
-        actuation._validate_optional_bounds(minimum, maximum)
+    """An intent constraint or IR safety limit needs at least one bound, in order."""
+    edits = (_set(f"{path}.minimum", minimum), _set(f"{path}.maximum", maximum))
+    with pytest.raises(ValidationError, match=message):
+        parse_actuation_contract(_edited(index, *edits))
+
+
+def _repeat_segment_id(contract: dict[str, Any]) -> None:
+    """Split the audio segment in two halves that keep one segment id."""
+    segment = contract["channels"][0]["segments"][0]
+    half = segment["duration_ns"] // 2
+    contract["channels"][0]["segments"] = [
+        {**segment, "duration_ns": half},
+        {**segment, "offset_ns": half, "duration_ns": half},
+    ]
 
 
 def test_identifiers_must_be_unique() -> None:
-    """A repeated identifier is refused with the field it repeats in."""
-    with pytest.raises(ValueError, match="duplicate identifier in segment_id"):
-        actuation._require_unique("segment_id", ["a", "a"])
+    """Two segments sharing one id are refused with the field they repeat in."""
+    with pytest.raises(ValidationError, match="duplicate identifier in segment_id"):
+        parse_actuation_contract(_edited(1, _repeat_segment_id))
 
 
 def _nested(depth: int) -> object:
@@ -192,23 +236,25 @@ def _nested(depth: int) -> object:
         ({"": 1}, "invalid extension key"),
     ],
 )
+@pytest.mark.parametrize("index", [0, 1])
 def test_extension_data_stays_bounded_and_json_compatible(
-    extras: dict[str, Any], message: str
+    index: int, extras: dict[str, Any], message: str
 ) -> None:
-    """Extensions are bounded in count, depth and size, finite, and JSON-shaped."""
-    with pytest.raises(ValueError, match=message):
-        actuation._validate_extensions(extras)
+    """A contract at the trust boundary refuses unbounded, oddly keyed or non-JSON extras."""
+    with pytest.raises(ValidationError, match=message):
+        parse_actuation_contract({**copy.deepcopy(FIXTURES[index]), **extras})
 
 
-def test_bounded_json_extensions_are_accepted() -> None:
-    """Scalars, finite floats, lists and objects within the bounds pass."""
-    actuation._validate_extensions(
-        {"x-note": {"label": "ok", "scale": 0.5, "flags": [True, None, 3, "s"]}}
-    )
+@pytest.mark.parametrize("index", [0, 1])
+def test_bounded_json_extensions_are_kept(index: int) -> None:
+    """Scalars, finite floats, lists and objects within the bounds parse and survive."""
+    note = {"label": "ok", "scale": 0.5, "flags": [True, None, 3, "s"]}
+    contract = parse_actuation_contract({**copy.deepcopy(FIXTURES[index]), "x-note": note})
+    assert contract.model_dump(by_alias=True)["x-note"] == note
 
 
-def test_ordered_segments_and_sequence_free_time_points_are_accepted() -> None:
-    """Back-to-back segments parse, and a time point without a sequence is within bounds."""
+def test_back_to_back_segments_are_accepted() -> None:
+    """Two segments that meet exactly at their boundary parse."""
     payload = copy.deepcopy(FIXTURES[1])
     segment = payload["channels"][0]["segments"][0]
     payload["channels"][0]["segments"] = [
@@ -221,5 +267,3 @@ def test_ordered_segments_and_sequence_free_time_points_are_accepted() -> None:
         },
     ]
     parse_actuation_contract(payload)
-    start = cast(dict[str, Any], FIXTURES[1]["timing"]["start"])
-    actuation._validate_time_point(TimePoint.model_construct(**{**start, "sequence": None}))

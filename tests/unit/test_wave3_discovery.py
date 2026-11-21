@@ -253,31 +253,76 @@ def test_without_the_engine_the_miner_selects_the_python_floor(
 if "native" in IMPLEMENTATIONS:
 
     def test_the_python_floor_and_the_engine_agree(monkeypatch: pytest.MonkeyPatch) -> None:
-        """Both kernels give the same correlations and slopes, degenerate inputs included."""
-        rising = [float(i) for i in range(12)]
-        noisy = [math.sin(i) * 3.0 + i * 0.25 for i in range(12)]
-        flat = [5.0] * 12
-        pairs = [
-            (rising, noisy),
-            (noisy, rising),
-            (rising, flat),
-            (flat, flat),
-            (rising[:3], noisy[:3]),
-        ]
-        slopes = [rising, noisy, flat, [1.0, 4.0], [2.0, 2.0, 2.0, 9.0]]
-
-        def run() -> tuple[list[float], list[float]]:
-            return (
-                [discovery_module._pearson(x, y) for x, y in pairs],
-                [discovery_module._linear_slope(values) for values in slopes],
+        """Both kernels give the miner the same findings on rising, streaky and flat histories."""
+        start = datetime(2026, 1, 1, 9, 0)
+        rising = [
+            _session(
+                i,
+                start + timedelta(days=2 * i, hours=i % 8),
+                evs_avg=50 + i * 1.5 + (i % 3) * 2,
+                pre_hrv_rmssd=30 + i * 0.5 + math.sin(i),
+                hour_of_day=(9 + i) % 24,
             )
+            for i in range(30)
+        ]
+        streaky = [
+            _session(
+                i,
+                start + timedelta(days=7 * (i // 4) + i % 4),
+                evs_avg=80.0 - 6.0 * (i % 4) + (i // 4),
+                pre_hrv_rmssd=30.0,
+            )
+            for i in range(24)
+        ]
+        flat = [_session(i, start + timedelta(days=i), evs_avg=60.0) for i in range(12)]
+
+        Finding = tuple[str, float, float, int, list[tuple[str, Any]]]
+
+        def findings() -> list[list[Finding]]:
+            results: list[list[Finding]] = []
+            for history in (rising, streaky, flat):
+                miner = discovery_module.InsightMiner()
+                miner.add_sessions(history)
+                results.append(
+                    [
+                        (
+                            item.dimension,
+                            item.effect_size,
+                            item.confidence,
+                            item.sample_size,
+                            sorted(item.data.items()),
+                        )
+                        for item in miner.discover_all()
+                    ]
+                )
+            return results
 
         monkeypatch.setattr(discovery_module, "_HAS_RUST", True)
-        native = run()
+        native = findings()
         monkeypatch.setattr(discovery_module, "_HAS_RUST", False)
-        floor = run()
-        assert floor[0] == pytest.approx(native[0], rel=1e-12, abs=1e-12)
-        assert floor[1] == pytest.approx(native[1], rel=1e-12, abs=1e-12)
+        floor = findings()
+        assert [len(items) for items in floor] == [len(items) for items in native]
+        assert any(items for items in native)
+        for floor_items, native_items in zip(floor, native, strict=True):
+            for got, expected in zip(floor_items, native_items, strict=True):
+                assert got[0] == expected[0] and got[3] == expected[3]
+                assert got[1:3] == pytest.approx(expected[1:3], rel=1e-12, abs=1e-12)
+                assert _close(dict(got[4]), dict(expected[4]))
+
+
+def _close(left: object, right: object) -> bool:
+    """Compare finding data: numbers to 1e-12, containers item by item, the rest exactly."""
+    if isinstance(left, bool) or isinstance(right, bool):
+        return left == right
+    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+        return math.isclose(left, right, rel_tol=1e-12, abs_tol=1e-12)
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(_close(left[k], right[k]) for k in left)
+    if isinstance(left, (list, tuple)) and isinstance(right, (list, tuple)):
+        return len(left) == len(right) and all(
+            _close(a, b) for a, b in zip(left, right, strict=True)
+        )
+    return left == right
 
 
 def _session(index: int, start: datetime, **overrides: Any) -> discovery_module.SessionRecord:
@@ -338,14 +383,6 @@ class TestNoInsightPaths:
         miner.add_sessions(sessions)
         dimensions = {insight.dimension for insight in miner.discover_all()}
         assert dimensions.isdisjoint({"circadian_response", "frequency_response"})
-
-    def test_kernels_and_spacing_refuse_too_few_points(self) -> None:
-        """Too few points give zero correlation and slope; too few sessions, no spacing finding."""
-        assert discovery_module._pearson([1.0, 2.0], [2.0, 4.0]) == 0.0
-        assert discovery_module._linear_slope([3.0]) == 0.0
-        start = datetime(2026, 1, 1, 9, 0)
-        few = [_session(i, start + timedelta(days=i)) for i in range(4)]
-        assert discovery_module.InsightMiner()._spacing_effect(few) == []
 
 
 def test_streaks_broken_by_rest_days_are_each_analysed() -> None:

@@ -256,26 +256,26 @@ class TestRustDelegation:
         monkeypatch.setattr(analytics_module, "_rust_streak", lambda ts: 42, raising=False)
         eng = SessionAnalytics()
         eng.record_session(_rec_on("2026-06-20T10:00:00+00:00"))
-        assert eng._calc_streak("u1") == 42
+        assert eng.get_metrics("u1", time_range="all_time")["streak_days"] == 42
 
 
 class TestStreakAndGoals:
     """Streak counting across calendar days and goal-progress units."""
 
     def test_streak_no_sessions(self) -> None:
-        assert SessionAnalytics()._calc_streak("ghost") == 0
+        assert SessionAnalytics().get_metrics("ghost", time_range="all_time")["streak_days"] == 0
 
     def test_streak_consecutive_days(self) -> None:
         eng = SessionAnalytics()
         for day in ("20", "19", "18"):
             eng.record_session(_rec_on(f"2026-06-{day}T10:00:00+00:00"))
-        assert eng._calc_streak("u1") == 3
+        assert eng.get_metrics("u1", time_range="all_time")["streak_days"] == 3
 
     def test_streak_breaks_on_gap(self) -> None:
         eng = SessionAnalytics()
         eng.record_session(_rec_on("2026-06-20T10:00:00+00:00"))
         eng.record_session(_rec_on("2026-06-18T10:00:00+00:00"))
-        assert eng._calc_streak("u1") == 1
+        assert eng.get_metrics("u1", time_range="all_time")["streak_days"] == 1
 
     def test_goal_progress_minutes(self) -> None:
         eng = SessionAnalytics()
@@ -364,7 +364,7 @@ if "native" in IMPLEMENTATIONS:
                             completed=True,
                         )
                     )
-                streaks.append(engine._calc_streak("u1"))
+                streaks.append(engine.get_metrics("u1", time_range="all_time")["streak_days"])
             return values, streaks
 
         monkeypatch.setattr(analytics_module, "_HAS_RUST", True)

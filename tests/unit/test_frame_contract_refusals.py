@@ -136,9 +136,9 @@ def _nested(depth: int) -> object:
 def test_extension_data_stays_bounded_and_json_compatible(
     extras: dict[str, Any], message: str
 ) -> None:
-    """Extensions are bounded in count and depth, keyed by text, JSON-shaped and finite."""
-    with pytest.raises(ValueError, match=message):
-        frames._validate_extensions(extras)
+    """At the trust boundary a frame refuses unbounded, oddly keyed or non-JSON extras."""
+    with pytest.raises(ValidationError, match=message):
+        parse_frame({**copy.deepcopy(SIGNAL), **extras})
 
 
 def test_bounded_extensions_are_kept_on_the_frame() -> None:

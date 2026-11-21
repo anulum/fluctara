@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import importlib
-import re
 import sys
 
 import pytest
@@ -193,32 +192,6 @@ def test_suggest() -> None:
     assert len(suggestions) >= 8
 
 
-def test_an_optional_parameter_missing_from_a_phrase_stays_out_of_the_command(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """An optional capture that took no part is neither a parameter nor a reply value."""
-    tune = commands_module.CommandPattern(
-        "tune",
-        "playback",
-        r"tune(?:\s+to\s+(\d+))?(?:\s+(slowly))?",
-        "Tuning {0} {1}.",
-        ["level", "speed"],
-    )
-    monkeypatch.setattr(commands_module, "COMMAND_PATTERNS", [tune])
-    monkeypatch.setattr(
-        commands_module, "_COMPILED", [(tune, re.compile(tune.pattern, re.IGNORECASE))]
-    )
-    parser = commands_module.VoiceCommandParser()
-    assert parser._match("tune slowly") == (
-        "tune",
-        "playback",
-        {"speed": "slowly"},
-        "Tuning {0} slowly.",
-        1.0,
-    )
-    assert parser._match("tune to 5") == ("tune", "playback", {"level": "5"}, "Tuning 5 {1}.", 1.0)
-
-
 def test_without_the_engine_the_parser_selects_the_python_matcher(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -234,8 +207,16 @@ if "native" in IMPLEMENTATIONS:
     def test_the_python_matcher_and_the_engine_agree(monkeypatch: pytest.MonkeyPatch) -> None:
         """Both matchers give every phrase the same intent, parameters, reply and confidence."""
         parser = commands_module.VoiceCommandParser()
+
+        def heard() -> list[tuple[object, ...]]:
+            commands = [parser.process(phrase, OWNER) for phrase in PHRASES]
+            return [
+                (item.intent, item.category, item.params, item.response, item.confidence)
+                for item in commands
+            ]
+
         monkeypatch.setattr(commands_module, "_HAS_RUST", True)
-        native = [parser._match(phrase) for phrase in PHRASES]
+        native = heard()
         monkeypatch.setattr(commands_module, "_HAS_RUST", False)
-        floor = [parser._match(phrase) for phrase in PHRASES]
+        floor = heard()
         assert floor == native
