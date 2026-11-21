@@ -139,7 +139,8 @@ class UCBOptimizer:
             arms = [(self._rewards[i] / self._counts[i], self._counts[i]) for i in range(self._n)]
             best_idx = _rust_ucb1(arms, self._total)
         else:
-            best_ucb, best_idx = -1.0, 0
+            # The first of equal scores wins, as in the engine; any finite score beats the start.
+            best_ucb, best_idx = -math.inf, 0
             for i in range(self._n):
                 avg = self._rewards[i] / self._counts[i]
                 ucb = avg + math.sqrt(2 * math.log(self._total) / self._counts[i])

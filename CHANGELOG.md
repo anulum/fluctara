@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — The protocol optimiser suggests the same arm with and without the engine)
+
+- The UCB optimiser chose different parameter arms for the same history depending on whether the compiled engine
+  was installed: the engine's `py_ucb1_select` returned the last of equal scores (`Iterator::max_by`) where the
+  Python floor took the first, and the Python floor started from a score of -1, so when every score fell below -1
+  (strongly negative rewards) it always returned the first arm instead of the best. Both now return the first true
+  maximum, and a score that is not a number never wins. `tests/unit/test_optimizer_ucb_parity.py` replays seeded
+  histories with ties, mixed and strongly negative rewards on both implementations; the tie and negative-reward
+  replays and the direct engine check fail on the previous code.
+
 ### Added (2026-11-21 — Negative controls for the lint, type and coverage gates)
 
 - Nothing showed that ruff, strict mypy or the coverage floor refuse anything, so a configuration change that

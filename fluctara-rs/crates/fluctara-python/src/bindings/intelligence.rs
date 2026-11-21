@@ -79,25 +79,23 @@ fn py_q_update(q_val: f64, reward: f64, max_next_q: f64, alpha: f64, gamma: f64)
 }
 
 /// UCB1 selection: argmax of avg + √(2·ln(total)/count).
-/// arms: [(avg_reward, count)] → index of best arm.
+/// arms: [(avg_reward, count)] → index of best arm; the first of equal scores wins,
+/// as in the Python floor, and a score that is not a number never wins.
 #[pyfunction]
 fn py_ucb1_select(arms: Vec<(f64, u64)>, total: u64) -> usize {
-    if arms.is_empty() {
-        return 0;
-    }
     let ln_total = (total.max(1) as f64).ln();
-    arms.iter()
-        .enumerate()
-        .map(|(i, (avg, count))| {
-            if *count == 0 {
-                (i, f64::INFINITY)
-            } else {
-                (i, avg + (2.0 * ln_total / *count as f64).sqrt())
-            }
-        })
-        .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
-        .map(|(i, _)| i)
-        .unwrap_or(0)
+    let mut best = (0, f64::NEG_INFINITY);
+    for (i, (avg, count)) in arms.iter().enumerate() {
+        let score = if *count == 0 {
+            f64::INFINITY
+        } else {
+            avg + (2.0 * ln_total / *count as f64).sqrt()
+        };
+        if score > best.1 {
+            best = (i, score);
+        }
+    }
+    best.0
 }
 
 /// Euclidean distance with range normalisation.
