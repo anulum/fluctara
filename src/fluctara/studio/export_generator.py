@@ -7,23 +7,6 @@
 # Fluctara — Saved generator export dispatch
 """Use the same validated request models and public streams as existing generator APIs."""
 
-from fluctara.api.v1.audio import (
-    BinauralChaosRequest,
-    BinauralRequest,
-    ChaosRequest,
-    IsochronicChaosRequest,
-    IsochronicRequest,
-    NoiseRequest,
-)
-from fluctara.api.v1.audio_catalogue import generator_request_models
-from fluctara.audio.generator_streams import (
-    binaural_chaos_stream,
-    binaural_stream,
-    chaos_stream,
-    isochronic_chaos_stream,
-    isochronic_stream,
-    noise_stream,
-)
 from fluctara.audio.pcm_stream import BitDepth, PcmWavStream
 from fluctara.contracts.studio_project import StudioSettings
 
@@ -48,6 +31,24 @@ def generator_wav_stream(settings: StudioSettings, bit_depth: BitDepth) -> PcmWa
     ValueError
         Current generator validation refuses the original settings or DSP diverges.
     """
+    from fluctara.api.v1.audio import (
+        BinauralChaosRequest,
+        BinauralRequest,
+        ChaosRequest,
+        IsochronicChaosRequest,
+        IsochronicRequest,
+        NoiseRequest,
+    )
+    from fluctara.api.v1.audio_catalogue import generator_request_models
+    from fluctara.audio.generator_streams import (
+        binaural_chaos_stream,
+        binaural_stream,
+        chaos_stream,
+        isochronic_chaos_stream,
+        isochronic_stream,
+        noise_stream,
+    )
+
     model = generator_request_models()[settings.generator]
     request = model.model_validate({**settings.parameters, "bit_depth": bit_depth}, strict=True)
     arguments = request.model_dump()

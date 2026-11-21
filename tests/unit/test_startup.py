@@ -388,6 +388,59 @@ def test_db_deps_import_defers_sqlalchemy_stack() -> None:
     }
 
 
+def test_studio_export_worker_import_defers_web_and_unrelated_packages() -> None:
+    """Studio export worker import keeps FastAPI, HTTP billing and unrelated schemas unloaded."""
+    script = (
+        "import sys, json; "
+        "targets = ["
+        "'fastapi', 'httpx', 'fluctara.api.v1.audio', "
+        "'fluctara.billing.subscriptions', 'fluctara.billing.polar_provider', "
+        "'fluctara.audiovisual.film_render', 'fluctara.contracts.active_sensing'"
+        "]; "
+        "import fluctara.studio.export_worker_execute; "
+        "loaded = {name: name in sys.modules for name in targets}; "
+        "print(json.dumps(loaded, sort_keys=True))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded == {
+        "fastapi": False,
+        "fluctara.api.v1.audio": False,
+        "fluctara.audiovisual.film_render": False,
+        "fluctara.billing.polar_provider": False,
+        "fluctara.billing.subscriptions": False,
+        "fluctara.contracts.active_sensing": False,
+        "httpx": False,
+    }
+
+
+def test_lazy_package_exports_resolve_public_symbols_and_refuse_unknown_attributes() -> None:
+    """Lazy package entry points preserve all public exports and raise AttributeError on misses."""
+    import fluctara.audiovisual as audiovisual_pkg
+    import fluctara.billing as billing_pkg
+    import fluctara.contracts as contracts_pkg
+    from fluctara.audiovisual.film_timeline import FilmProfile
+    from fluctara.billing.subscriptions import SubscriptionBilling
+    from fluctara.contracts.actuation import ActuationIntent
+
+    assert billing_pkg.SubscriptionBilling is SubscriptionBilling
+    assert audiovisual_pkg.FilmProfile is FilmProfile
+    assert contracts_pkg.ActuationIntent is ActuationIntent
+    missing_attr = "nonexistent_public_symbol"
+    for package in (billing_pkg, audiovisual_pkg, contracts_pkg):
+        assert package.__all__
+        for symbol_name in package.__all__:
+            assert getattr(package, symbol_name) is not None
+        with pytest.raises(AttributeError):
+            getattr(package, missing_attr)
+
+
 def test_temporal_route_import_defers_db_stack() -> None:
     # Importing the route keeps the whole DB stack unloaded (fluctara.db.deps
     # is runtime-light and the segment store import is deferred into the

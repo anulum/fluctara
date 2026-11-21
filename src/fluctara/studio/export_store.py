@@ -235,7 +235,17 @@ class StudioExportStore:
 
     def cancellation_requested(self, owner: str, operation_id: str) -> bool:
         """Read cooperative cancellation without interpreting it as a stopped worker."""
-        return bool(self._row(owner, operation_id)["cancellation_requested"])
+        with self._lock:
+            row = self._db.execute(
+                "SELECT j.cancellation_requested "
+                "FROM studio_export_jobs j "
+                "JOIN resource_operations o USING(operation_id) "
+                "WHERE o.owner=? AND o.operation_id=? AND o.resource=?",
+                (owner, operation_id, STUDIO_EXPORT_RESOURCE),
+            ).fetchone()
+        if row is None:
+            raise KeyError(operation_id)
+        return bool(row[0])
 
     def dispatch_owner(self, operation_id: str) -> str:
         """Resolve internal dispatch ownership without putting account data in child argv.

@@ -8,7 +8,7 @@
 """Verify real scene transitions and reject incomplete or corrupted decoded frames."""
 
 import hashlib
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from math import pi
 
 import numpy as np
@@ -94,6 +94,9 @@ def test_decoder_refuses_corrupted_or_incomplete_actual_frames(fault: str) -> No
         elif fault == "chunk":
             decoded.consume(b"x" * 65537)
         decoded.finish()
+    if fault == "extra":
+        with pytest.raises(StudioExportRenderError, match="incomplete"):
+            decoded.finish()
 
 
 @pytest.mark.parametrize("fault", ["red", "brightness"])
@@ -166,3 +169,115 @@ def test_repeated_short_and_long_plan_frames_keep_caller_owned_pixel_buffers(
     decoder = DecodedVideoFrames(frames, 640, 360, frame_count=1, compare_exact=True)
     feed(decoder, [expected])
     assert decoder.finish()[1] == hashlib.sha256(expected).hexdigest()
+
+
+def _reference_screening(raw_frames: Sequence[bytes]) -> tuple[float, float, float]:
+    """Compute reference float32 Rec. 709 luma, bright-step and saturated-red screening metrics."""
+    means: list[float] = []
+    brights: list[float] = []
+    max_red = 0.0
+    for raw in raw_frames:
+        rgb = np.frombuffer(raw, dtype=np.uint8).reshape(360, 640, 3).astype(np.float32) / 255
+        luma = 0.2126 * rgb[:, :, 0] + 0.7152 * rgb[:, :, 1] + 0.0722 * rgb[:, :, 2]
+        means.append(float(np.mean(luma)))
+        brights.append(float(np.mean(luma >= 0.80)))
+        max_red = max(
+            max_red,
+            float(
+                np.mean(
+                    (rgb[:, :, 0] >= 0.80)
+                    & (rgb[:, :, 0] >= rgb[:, :, 1] * 1.5)
+                    & (rgb[:, :, 0] >= rgb[:, :, 2] * 1.5)
+                )
+            ),
+        )
+    max_luma_step = max((abs(b - a) for a, b in zip(means, means[1:], strict=False)), default=0.0)
+    max_bright_step = max(
+        (abs(b - a) for a, b in zip(brights, brights[1:], strict=False)), default=0.0
+    )
+    return max_luma_step, max_bright_step, max_red
+
+
+def test_figure_localized_error_and_reference_screening_parity() -> None:
+    """Figure-only drift refuses under the whole-frame bound, and screening stays bit-exact."""
+    plan = StudioVideoSettings(
+        width=640,
+        height=360,
+        scenes=[VideoSceneCue(start_audio_frame=0, figure="spiral-right", seed=42)],
+    )
+    frames = StudioVideoFrames(plan, 4410, 44100)
+    first = frames.frame(0)
+    # Distort only figure pixels enough to exceed the 20-unit figure bound while keeping
+    # whole-frame mean error <= 8, exercising the localized figure-error check.
+    figure_mask = np.any(first.astype(np.int16) - np.array([5, 12, 16]) > 16, axis=2)
+    assert np.any(figure_mask)
+    drifted = first.copy()
+    drifted[figure_mask] = np.clip(drifted[figure_mask].astype(np.int16) - 25, 0, 255).astype(
+        np.uint8
+    )
+    whole_mean = float(np.mean(np.abs(drifted.astype(np.int16) - first.astype(np.int16))))
+    figure_mean = float(
+        np.mean(np.abs(drifted[figure_mask].astype(np.int16) - first[figure_mask].astype(np.int16)))
+    )
+    assert whole_mean <= 8 and figure_mean > 20
+    lossy = DecodedVideoFrames(frames, 640, 360, compare_exact=False, frame_count=1)
+    with pytest.raises(StudioExportRenderError, match="declared pattern"):
+        feed(lossy, [drifted.tobytes()])
+
+    # Verify exact float32 Rec. 709 luma/bright/red screening parity on both the fast path
+    # (spiral-right, red < 204) and the saturated-red table path (spiral-left, red >= 204).
+    for figure, expects_high_red in (("spiral-right", False), ("spiral-left", True)):
+        scene_plan = StudioVideoSettings(
+            width=640,
+            height=360,
+            scenes=[VideoSceneCue(start_audio_frame=0, figure=figure, seed=42)],
+        )
+        scene_frames = StudioVideoFrames(scene_plan, 4410, 44100)
+        exact = DecodedVideoFrames(scene_frames, 640, 360, compare_exact=True)
+        raw_frames = list(scene_frames.chunks(lambda: None))
+        peak_red = max(
+            int(np.frombuffer(raw, dtype=np.uint8).reshape(360, 640, 3)[:, :, 0].max())
+            for raw in raw_frames
+        )
+        assert (peak_red >= 204) is expects_high_red
+        joined = b"".join(raw_frames)
+        exact.consume(b"")
+        for offset in range(0, len(joined), 50000):
+            exact.consume(joined[offset : offset + 50000])
+        envelope, digest = exact.finish()
+        ref_luma, ref_bright, ref_red = _reference_screening(raw_frames)
+        assert envelope.maximum_mean_luma_step == ref_luma
+        assert envelope.maximum_bright_area_step == ref_bright
+        assert envelope.maximum_saturated_red_share == ref_red
+        assert digest == hashlib.sha256(joined).hexdigest()
+
+    # Exercise lossy decoding on spiral-left with bounded channel drift crossing both sides of
+    # the 1.5x saturated-red boundary so non-zero saturated-red shares match reference arithmetic.
+    red_plan = StudioVideoSettings(
+        width=640,
+        height=360,
+        scenes=[VideoSceneCue(start_audio_frame=0, figure="spiral-left", seed=42)],
+    )
+    red_frames = StudioVideoFrames(red_plan, 4410, 44100)
+    lossy_raw: list[bytes] = []
+    for index in range(red_frames.frame_count):
+        arr = red_frames.frame(index)
+        high_red = arr[:, :, 0] >= 204
+        assert np.any(high_red)
+        # Shift green down by 16 on every eighth row of high-red pixels to span both sides of
+        # r >= 1.5 * g while staying within the lossy error and 5 % saturated-red envelope bounds.
+        shift_mask = np.zeros_like(high_red)
+        shift_mask[::8, :] = high_red[::8, :]
+        arr[shift_mask, 1] = np.clip(arr[shift_mask, 1].astype(np.int16) - 16, 0, 255).astype(
+            np.uint8
+        )
+        lossy_raw.append(arr.tobytes())
+    lossy_decoder = DecodedVideoFrames(red_frames, 640, 360, compare_exact=False)
+    feed(lossy_decoder, lossy_raw)
+    lossy_envelope, lossy_digest = lossy_decoder.finish()
+    ref_luma, ref_bright, ref_red = _reference_screening(lossy_raw)
+    assert ref_red > 0.0
+    assert lossy_envelope.maximum_mean_luma_step == ref_luma
+    assert lossy_envelope.maximum_bright_area_step == ref_bright
+    assert lossy_envelope.maximum_saturated_red_share == ref_red
+    assert lossy_digest == hashlib.sha256(b"".join(lossy_raw)).hexdigest()

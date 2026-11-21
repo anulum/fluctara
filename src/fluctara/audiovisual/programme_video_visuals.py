@@ -51,6 +51,10 @@ def render_programme_frame(pair: FieldPair, figure: str, angle: float) -> RgbFra
         raise ProgrammeVideoVisualError(f"no paid-video palette for {figure!r}") from exc
     visible = coverage(pair, angle)
     frame = np.empty((*pair.shape, 3), dtype=np.uint8)
+    scratch = np.empty(pair.shape, dtype=np.float64)
     for channel, (base, peak) in enumerate(zip(BACKGROUND, colour, strict=True)):
-        frame[:, :, channel] = np.rint(base + visible * (peak - base)).astype(np.uint8)
+        np.multiply(visible, peak - base, out=scratch)
+        scratch += base
+        np.rint(scratch, out=scratch)
+        frame[:, :, channel] = scratch.astype(np.uint8)
     return frame

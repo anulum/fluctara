@@ -7,13 +7,16 @@
 # Fluctara — Actual audiovisual duration and transition qualification
 """Verify original audio duration, truncated previews and actual scene transitions."""
 
+import hashlib
 import json
 import shutil
+import subprocess
 import time
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from fluctara.contracts.studio_export import StudioExportManifest
@@ -115,9 +118,86 @@ def test_actual_audio_duration_and_preview_cut_follow_original_samples(
         assert observed["audio_frame_count"] == expected
         assert observed["rational_pts_verified"] is True
     upload = measured["upload"]
-    assert isinstance(upload, dict)
+    preview = measured["preview"]
+    assert isinstance(upload, dict) and isinstance(preview, dict)
     upload_count = upload["frame_count"]
-    assert isinstance(upload_count, int)
+    preview_count = preview["frame_count"]
+    assert isinstance(upload_count, int) and isinstance(preview_count, int)
+    upload_path, preview_path = workspace / "upload.mp4", workspace / "preview.mp4"
+    assert upload_path.is_file() and not upload_path.is_symlink()
+    assert preview_path.is_file() and not preview_path.is_symlink()
+    if preview_count == upload_count:
+        assert preview_path.read_bytes() == upload_path.read_bytes()
+        assert preview == upload
+        # Verify real H.264 lossy-decoded spiral-left frames match reference float32 screening.
+        decoded = subprocess.run(
+            [
+                encoder,
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-nostdin",
+                "-threads",
+                "1",
+                "-filter_threads",
+                "1",
+                "-filter_complex_threads",
+                "1",
+                "-i",
+                str(upload_path),
+                "-map",
+                "0:v:0",
+                "-fps_mode",
+                "passthrough",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "pipe:1",
+            ],
+            capture_output=True,
+            timeout=20,
+            check=True,
+        ).stdout
+        frame_bytes = 640 * 360 * 3
+        assert len(decoded) == upload_count * frame_bytes
+        ref_means: list[float] = []
+        ref_brights: list[float] = []
+        ref_max_red = 0.0
+        peak_red = 0
+        for offset in range(0, len(decoded), frame_bytes):
+            frame_u8 = np.frombuffer(
+                decoded[offset : offset + frame_bytes], dtype=np.uint8
+            ).reshape(360, 640, 3)
+            peak_red = max(peak_red, int(frame_u8[:, :, 0].max()))
+            rgb = frame_u8.astype(np.float32) / 255
+            luma = 0.2126 * rgb[:, :, 0] + 0.7152 * rgb[:, :, 1] + 0.0722 * rgb[:, :, 2]
+            ref_means.append(float(np.mean(luma)))
+            ref_brights.append(float(np.mean(luma >= 0.80)))
+            ref_max_red = max(
+                ref_max_red,
+                float(
+                    np.mean(
+                        (rgb[:, :, 0] >= 0.80)
+                        & (rgb[:, :, 0] >= rgb[:, :, 1] * 1.5)
+                        & (rgb[:, :, 0] >= rgb[:, :, 2] * 1.5)
+                    )
+                ),
+            )
+        assert peak_red >= 204
+        envelope = upload["visual_envelope"]
+        assert isinstance(envelope, dict)
+        assert envelope["maximum_mean_luma_step"] == max(
+            abs(b - a) for a, b in zip(ref_means, ref_means[1:], strict=False)
+        )
+        assert envelope["maximum_bright_area_step"] == max(
+            abs(b - a) for a, b in zip(ref_brights, ref_brights[1:], strict=False)
+        )
+        assert envelope["maximum_saturated_red_share"] == ref_max_red
+        assert upload["decoded_rgb_sha256"] == hashlib.sha256(decoded).hexdigest()
+    else:
+        assert preview_count < upload_count
+        assert preview_path.read_bytes() != upload_path.read_bytes()
     streams = upload["streams"]
     assert isinstance(streams, list)
 

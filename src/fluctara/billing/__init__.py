@@ -6,6 +6,21 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Billing
 # License: GNU AGPL v3 | Commercial licensing available
-from fluctara.billing.subscriptions import SubscriptionBilling
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from fluctara.billing.subscriptions import SubscriptionBilling
 
 __all__ = ["SubscriptionBilling"]
+
+
+def __getattr__(name: str) -> Any:
+    """Resolve ``SubscriptionBilling`` lazily so ledger workers skip HTTP billing imports."""
+    if name == "SubscriptionBilling":
+        from fluctara.billing.subscriptions import SubscriptionBilling
+
+        globals()[name] = SubscriptionBilling
+        return SubscriptionBilling
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

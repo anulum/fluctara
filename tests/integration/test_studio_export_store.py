@@ -418,3 +418,32 @@ def test_terminal_custody_refuses_other_resources_and_missing_job_rows(
             within=stores.jobs.terminal_custody("failed", "Export failed"),
         )
     assert stores.ledger.get("owner", missing.operation_id).status == "reserved"
+
+
+def test_cancellation_requested_enforces_owner_and_resource_isolation(
+    stores: ExportStores,
+) -> None:
+    """Lightweight cancellation reads preserve owner and resource isolation."""
+    value = manifest()
+    operation = stores.ledger.reserve(intent(value), now=110, within=stores.jobs.admission(value))
+    assert stores.jobs.cancellation_requested("owner", operation.operation_id) is False
+    with pytest.raises(KeyError):
+        stores.jobs.cancellation_requested("foreign", operation.operation_id)
+    with pytest.raises(KeyError):
+        stores.jobs.cancellation_requested("owner", "0" * 32)
+    other = stores.ledger.reserve(
+        ResourceIntent(
+            "owner",
+            "audio-other",
+            "audio_generations",
+            "0" * 64,
+            "technical.v1",
+            "FREE",
+            110,
+            86510,
+            50,
+        ),
+        now=110,
+    )
+    with pytest.raises(KeyError):
+        stores.jobs.cancellation_requested("owner", other.operation_id)

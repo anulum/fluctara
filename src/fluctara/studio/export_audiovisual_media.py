@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import time
 from collections.abc import Callable, Iterable
@@ -21,6 +22,14 @@ from fluctara.studio.export_audiovisual_frames import DecodedVideoFrames, Studio
 from fluctara.studio.export_audiovisual_probe import probe_studio_video
 from fluctara.studio.export_audiovisual_process import run_audiovisual_media
 from fluctara.studio.export_codec import StudioExportRenderError
+
+
+def _copy_verified_preview(source: Path, destination: Path, checkpoint: Callable[[], None]) -> None:
+    """Copy a verified full-duration upload MP4 into an exclusive preview file."""
+    with source.open("rb") as src, destination.open("xb") as dst:
+        for chunk in iter(lambda: src.read(65536), b""):
+            checkpoint()
+            dst.write(chunk)
 
 
 def render_studio_audiovisual_media(
@@ -93,6 +102,9 @@ def render_studio_audiovisual_media(
     preview_audio_frames = min(
         manifest.frame_count,
         preview_count * rate.denominator * manifest.sample_rate_hz // rate.numerator,
+    )
+    preview_matches_upload = (
+        preview_count == frames.frame_count and preview_audio_frames == manifest.frame_count
     )
     deadline = time.monotonic() + seconds
     prefix = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-n"]
@@ -178,7 +190,12 @@ def render_studio_audiovisual_media(
         "lossless-encode",
         input_chunks=frames.chunks(checkpoint),
     )
-    for role, count in (("upload", frames.frame_count), ("preview", preview_count)):
+    encode_roles: tuple[tuple[str, int], ...] = (
+        (("upload", frames.frame_count),)
+        if preview_matches_upload
+        else (("upload", frames.frame_count), ("preview", preview_count))
+    )
+    for role, count in encode_roles:
         run(
             [
                 *prefix,
@@ -255,11 +272,16 @@ def render_studio_audiovisual_media(
     )
 
     observations: dict[str, object] = {}
-    for role, path, count, codec in (
+    verify_roles: tuple[tuple[str, Path, int, str], ...] = (
         ("lossless_master", lossless, frames.frame_count, "ffv1"),
         ("upload", workspace / "upload.mp4", frames.frame_count, "h264"),
-        ("preview", workspace / "preview.mp4", preview_count, "h264"),
-    ):
+        *(
+            ()
+            if preview_matches_upload
+            else (("preview", workspace / "preview.mp4", preview_count, "h264"),)
+        ),
+    )
+    for role, path, count, codec in verify_roles:
         typed = probe_studio_video(
             path,
             manifest,
@@ -307,6 +329,9 @@ def render_studio_audiovisual_media(
             ),
             "duration_verified": True,
         }
+    if preview_matches_upload:
+        _copy_verified_preview(workspace / "upload.mp4", workspace / "preview.mp4", checkpoint)
+        observations["preview"] = copy.deepcopy(observations["upload"])
 
     pcm = hashlib.sha256()
     pcm_bytes = 0
