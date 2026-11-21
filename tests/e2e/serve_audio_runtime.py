@@ -18,6 +18,7 @@ import os
 import secrets
 import shutil
 import signal
+import sys
 import tempfile
 import threading
 import time
@@ -28,35 +29,9 @@ from types import FrameType
 from typing import Protocol
 from uuid import uuid4
 
-DURABLE_FILESYSTEMS = frozenset({"ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs", "zfs"})
-_MOUNTINFO_LIMIT = 262144
-
-
-def durable_device_ids(mountinfo: str) -> set[str]:
-    """Return ``major:minor`` device IDs mounted on persistent local filesystems.
-
-    Parameters
-    ----------
-    mountinfo : str
-        Contents of ``/proc/self/mountinfo``.
-
-    Returns
-    -------
-    set[str]
-        ``major:minor`` device identifiers matching ``StudioExportRuntime.durable_paths``.
-
-    Raises
-    ------
-    RuntimeError
-        If ``mountinfo`` exceeds the 256 KiB verification bound.
-    """
-    if len(mountinfo) > _MOUNTINFO_LIMIT:
-        raise RuntimeError("Studio export mountinfo exceeds its verification bound.")
-    return {
-        fields[2]
-        for line in mountinfo.splitlines()
-        if len(fields := line.split()) >= 4 and fields[-3] in DURABLE_FILESYSTEMS
-    }
+# The durability rule is the production one, so the harness cannot select scratch
+# storage that the Studio export runtime would refuse.
+from fluctara.studio.export_runtime import durable_device_ids, on_durable_storage, read_mountinfo
 
 
 def select_durable_scratch_parent(
@@ -97,18 +72,11 @@ def select_durable_scratch_parent(
     for candidate in candidates:
         if not candidate.is_absolute() or is_symlink_fn(candidate):
             continue
-        existing = candidate
-        while not exists_fn(existing):
-            parent = existing.parent
-            if parent == existing:
-                break
-            existing = parent
-        device = stat_fn(existing).st_dev
-        if device != root_dev and f"{os.major(device)}:{os.minor(device)}" in durable_devices:
+        if on_durable_storage(candidate, durable_devices, root_dev, stat=stat_fn, exists=exists_fn):
             return candidate
     raise RuntimeError(
-        "Studio export tests require TMPDIR or output/ on a persistent non-root "
-        "filesystem (ext2/3/4, xfs, btrfs, f2fs, zfs)."
+        "Studio export tests need one of these on a persistent non-root filesystem "
+        f"(ext2/3/4, xfs, btrfs, f2fs, zfs): {', '.join(map(str, candidates))}."
     )
 
 
@@ -151,19 +119,6 @@ def preflight_studio_export_runtime(
         raise RuntimeError(
             f"Studio export tests require host tools on PATH (missing: {', '.join(missing)})."
         )
-
-
-def read_mountinfo() -> str:
-    """Read the mount table up to one character past its verification bound.
-
-    Returns
-    -------
-    str
-        Contents of ``/proc/self/mountinfo``; an oversized table stays detectable by
-        ``durable_device_ids``.
-    """
-    with Path("/proc/self/mountinfo").open(encoding="utf-8") as mounts:
-        return mounts.read(_MOUNTINFO_LIMIT + 1)
 
 
 class ScratchSelector(Protocol):
@@ -277,8 +232,58 @@ def _finish_shutdown(signum: int, frame: FrameType | None) -> None:
     raise SystemExit(0)
 
 
+def run_probe(
+    argv: Sequence[str],
+    *,
+    preflight: Callable[[], None] = preflight_studio_export_runtime,
+    mountinfo_reader: Callable[[], str] = read_mountinfo,
+    select: ScratchSelector = select_durable_scratch_parent,
+    write: Callable[[str], object] = print,
+    report: Callable[[str], object] = lambda message: print(message, file=sys.stderr),
+) -> int:
+    """Answer a browser suite's setup question with this harness's own checks.
+
+    ``--preflight`` runs :func:`preflight_studio_export_runtime`; ``--durable-scratch``
+    prints the first candidate :func:`select_durable_scratch_parent` accepts on the live
+    mount table. The frontend suites call these instead of keeping their own copies.
+
+    Parameters
+    ----------
+    argv : Sequence[str]
+        Arguments after ``probe``.
+    preflight, mountinfo_reader, select : Callable
+        The checks, replaceable for tests.
+    write, report : Callable[[str], object]
+        Receive the answer and a refusal.
+
+    Returns
+    -------
+    int
+        0 when the check passes, 1 with the reason reported when it refuses.
+    """
+    parser = argparse.ArgumentParser(prog="serve_audio_runtime.py probe")
+    question = parser.add_mutually_exclusive_group(required=True)
+    question.add_argument("--preflight", action="store_true")
+    question.add_argument("--durable-scratch", nargs="+", type=Path, metavar="CANDIDATE")
+    args = parser.parse_args(argv)
+    try:
+        if args.preflight:
+            preflight()
+        else:
+            write(str(select(args.durable_scratch, mountinfo=mountinfo_reader())))
+    except (RuntimeError, OSError) as exc:
+        report(str(exc))
+        return 1
+    return 0
+
+
 def main() -> None:
-    """Run a loopback test API and remove synthetic login state after graceful shutdown."""
+    """Run a loopback test API and remove synthetic login state after graceful shutdown.
+
+    ``probe`` as the first argument runs :func:`run_probe` instead of the API.
+    """
+    if sys.argv[1:2] == ["probe"]:
+        raise SystemExit(run_probe(sys.argv[2:]))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state", type=Path, required=True)
     parser.add_argument("--port", type=int, default=8767)

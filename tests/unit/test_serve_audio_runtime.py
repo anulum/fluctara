@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 import tempfile
 import types
 from collections.abc import Sequence
@@ -17,12 +19,12 @@ from pathlib import Path
 
 import pytest
 
+from fluctara.studio.export_runtime import durable_device_ids, read_mountinfo
 from tests.e2e.serve_audio_runtime import (
     allocate_private_scratch_dir,
     choose_scratch_parent,
-    durable_device_ids,
     preflight_studio_export_runtime,
-    read_mountinfo,
+    run_probe,
     select_durable_scratch_parent,
 )
 
@@ -45,8 +47,25 @@ def _fake_stat(major: int, minor: int) -> os.stat_result:
 def test_durable_device_ids_extracts_persistent_filesystems_and_bounds_size() -> None:
     """Only persistent block/journaled filesystems qualify; oversized mountinfo refuses."""
     assert durable_device_ids(FIXTURE_MOUNTINFO) == {"8:5", "8:17", "259:2", "7:0"}
-    with pytest.raises(RuntimeError, match="verification bound"):
+    assert durable_device_ids(FIXTURE_MOUNTINFO + "\n33 28 8:9\n") == {
+        "8:5",
+        "8:17",
+        "259:2",
+        "7:0",
+    }
+    with pytest.raises(OSError, match="verification bound"):
         durable_device_ids("x" * 262145)
+
+
+def test_the_harness_selects_scratch_storage_with_the_production_rule() -> None:
+    """The harness holds no copy of the rule: its functions are the export runtime's own."""
+    from fluctara.studio import export_runtime
+    from tests.e2e import serve_audio_runtime
+
+    harness = vars(serve_audio_runtime)
+    for name in ("durable_device_ids", "on_durable_storage", "read_mountinfo"):
+        assert harness[name] is vars(export_runtime)[name], name
+    assert "DURABLE_FILESYSTEMS" not in harness
 
 
 def test_select_durable_scratch_parent_skips_root_and_tmpfs_for_separate_ext4() -> None:
@@ -273,3 +292,85 @@ def test_choose_scratch_parent_refuses_a_volatile_export_root(tmp_path: Path) ->
 def test_read_mountinfo_returns_the_live_mount_table() -> None:
     """The reader returns this process's mount table, which always mounts the root."""
     assert any(line.split()[4] == "/" for line in read_mountinfo().splitlines())
+
+
+def test_probe_preflight_reports_the_harness_verdict() -> None:
+    """The frontend's backend check is this harness's preflight, pass or refusal."""
+    answers: list[str] = []
+    refusals: list[str] = []
+    assert (
+        run_probe(
+            ["--preflight"], preflight=lambda: None, write=answers.append, report=refusals.append
+        )
+        == 0
+    )
+    assert (answers, refusals) == ([], [])
+
+    def refuse() -> None:
+        raise RuntimeError("Studio export tests require host tools on PATH (missing: prlimit).")
+
+    assert (
+        run_probe(["--preflight"], preflight=refuse, write=answers.append, report=refusals.append)
+        == 1
+    )
+    assert refusals == ["Studio export tests require host tools on PATH (missing: prlimit)."]
+
+
+def test_probe_durable_scratch_prints_the_selected_candidate_or_the_refusal() -> None:
+    """The frontend's scratch choice is the production durability rule over its candidates."""
+    answers: list[str] = []
+    refusals: list[str] = []
+    seen: list[tuple[Sequence[Path], str]] = []
+
+    def select(candidates: Sequence[Path], *, mountinfo: str) -> Path:
+        seen.append((candidates, mountinfo))
+        return candidates[1]
+
+    argv = ["--durable-scratch", "/run/user/1000", "/mnt/data/qualification"]
+    assert (
+        run_probe(
+            argv, mountinfo_reader=lambda: FIXTURE_MOUNTINFO, select=select, write=answers.append
+        )
+        == 0
+    )
+    assert answers == ["/mnt/data/qualification"]
+    assert seen == [([Path("/run/user/1000"), Path("/mnt/data/qualification")], FIXTURE_MOUNTINFO)]
+
+    def oversized() -> str:
+        raise OSError("Studio export storage mount information exceeds its verification bound")
+
+    assert run_probe(argv, mountinfo_reader=oversized, report=refusals.append) == 1
+    assert refusals == ["Studio export storage mount information exceeds its verification bound"]
+
+
+def test_probe_refuses_relative_candidates_on_the_live_mount_table(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A relative candidate is never durable custody; the default reporter writes stderr."""
+    assert run_probe(["--durable-scratch", "relative/scratch"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "persistent non-root filesystem" in captured.err
+
+
+def test_probe_requires_exactly_one_question() -> None:
+    """Without a question, or with both, argparse refuses before any check runs."""
+    for argv in ([], ["--preflight", "--durable-scratch", "/mnt/data"]):
+        with pytest.raises(SystemExit) as stopped:
+            run_probe(argv, preflight=lambda: pytest.fail("no check may run"))
+        assert stopped.value.code == 2
+
+
+def test_the_probe_runs_as_the_script_the_frontend_calls() -> None:
+    """The browser suites run the harness file itself; its probe answers through the exit code."""
+    script = Path(__file__).resolve().parents[2] / "tests" / "e2e" / "serve_audio_runtime.py"
+    result = subprocess.run(
+        [sys.executable, str(script), "probe", "--durable-scratch", "relative/scratch"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert "persistent non-root filesystem" in result.stderr

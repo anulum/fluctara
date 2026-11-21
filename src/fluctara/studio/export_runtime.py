@@ -12,13 +12,99 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+from collections.abc import Callable, Set
 from pathlib import Path
-from typing import Self
+from typing import Final, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from fluctara.contracts.studio_audiovisual import StudioAudiovisualSettings
 from fluctara.contracts.studio_export import StudioExportManifest
+
+#: Filesystems that keep files across restarts on local storage. RAM and kernel
+#: pseudo filesystems are absent, so storage on them refuses.
+DURABLE_FILESYSTEMS: Final = frozenset({"ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs", "zfs"})
+
+#: Characters of ``/proc/self/mountinfo`` read at most; a longer table refuses
+#: instead of being judged from a truncated read.
+MOUNTINFO_LIMIT: Final = 262144
+
+
+def read_mountinfo() -> str:
+    """Read the mount table up to one character past :data:`MOUNTINFO_LIMIT`.
+
+    Returns
+    -------
+    str
+        Contents of ``/proc/self/mountinfo``; an oversized table stays detectable by
+        :func:`durable_device_ids`.
+    """
+    with Path("/proc/self/mountinfo").open(encoding="utf-8") as mounts:
+        return mounts.read(MOUNTINFO_LIMIT + 1)
+
+
+def durable_device_ids(mountinfo: str) -> frozenset[str]:
+    """Return the ``major:minor`` devices mounted with a durable filesystem.
+
+    Parameters
+    ----------
+    mountinfo : str
+        Contents of ``/proc/self/mountinfo``.
+
+    Returns
+    -------
+    frozenset[str]
+        Device identifiers of the mounts whose type is in :data:`DURABLE_FILESYSTEMS`.
+        A line too short to name a type contributes nothing.
+
+    Raises
+    ------
+    OSError
+        If ``mountinfo`` exceeds :data:`MOUNTINFO_LIMIT`.
+    """
+    if len(mountinfo) > MOUNTINFO_LIMIT:
+        raise OSError("Studio export storage mount information exceeds its verification bound")
+    return frozenset(
+        fields[2]
+        for line in mountinfo.splitlines()
+        if len(fields := line.split()) >= 4 and fields[-3] in DURABLE_FILESYSTEMS
+    )
+
+
+def on_durable_storage(
+    path: Path,
+    durable_devices: Set[str],
+    root_device: int,
+    *,
+    stat: Callable[[Path], os.stat_result] = Path.stat,
+    exists: Callable[[Path], bool] = Path.exists,
+) -> bool:
+    """Return whether ``path`` would live on a durable filesystem other than the root one.
+
+    The device is that of the nearest existing ancestor, so a directory that does not
+    exist yet is judged by where it would be created.
+
+    Parameters
+    ----------
+    path : Path
+        Absolute candidate path; it need not exist.
+    durable_devices : Set[str]
+        ``major:minor`` identifiers from :func:`durable_device_ids`.
+    root_device : int
+        ``st_dev`` of the system root filesystem, which never counts as durable custody.
+    stat, exists : Callable
+        Filesystem lookups, replaceable so the rule can be proven on recorded mount tables.
+
+    Returns
+    -------
+    bool
+        True when the backing device is durable and is not the root device.
+    """
+    existing = path
+    while not exists(existing) and existing.parent != existing:
+        existing = existing.parent
+    device = stat(existing).st_dev
+    return device != root_device and f"{os.major(device)}:{os.minor(device)}" in durable_devices
 
 
 class StudioExportRuntimeUnavailable(RuntimeError):
@@ -50,28 +136,13 @@ class StudioExportRuntime(BaseModel):
     @model_validator(mode="after")
     def durable_paths(self) -> Self:
         """Refuse volatile, relative, symlink-leaf or system-root working custody."""
-        with Path("/proc/self/mountinfo").open(encoding="utf-8") as mounts:
-            mountinfo = mounts.read(262145)
-        if len(mountinfo) > 262144:
-            raise OSError("Studio export storage mount information exceeds its verification bound")
-        durable_devices = {
-            fields[2]
-            for line in mountinfo.splitlines()
-            if (fields := line.split())[-3]
-            in {"ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs", "zfs"}
-        }
+        durable_devices = durable_device_ids(read_mountinfo())
+        root_device = Path("/").stat().st_dev
         for value in (self.billing_path, self.export_root):
             path = Path(value)
             if not path.is_absolute() or path.is_symlink():
                 raise ValueError("Studio exports require absolute private storage paths")
-            existing = path
-            while not existing.exists():
-                existing = existing.parent
-            device = existing.stat().st_dev
-            if (
-                device == Path("/").stat().st_dev
-                or f"{os.major(device)}:{os.minor(device)}" not in durable_devices
-            ):
+            if not on_durable_storage(path, durable_devices, root_device):
                 raise ValueError(
                     "Studio export storage requires a persistent non-system filesystem"
                 )

@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-21 — One storage durability rule for Studio exports and their test harnesses)
+
+- The rule that decides whether Studio export storage is durable (a persistent local filesystem other than the
+  system root, judged at the nearest existing ancestor, from a bounded read of the mount table) is now public in
+  `fluctara.studio.export_runtime` (`durable_device_ids`, `on_durable_storage`, `read_mountinfo`), and the export
+  runtime validates its paths with it. The real-browser harness `tests/e2e/serve_audio_runtime.py` imports these
+  instead of keeping its own copy, and a test proves the harness holds the production objects. A mount-table line
+  too short to name a filesystem type now counts as not durable instead of raising `IndexError`.
+- The harness answers the frontend suites' setup questions itself: `serve_audio_runtime.py probe --preflight` runs
+  its native-stream and host-tool preflight, and `probe --durable-scratch CANDIDATE...` prints the first candidate
+  the production rule accepts, or exits 1 with the reason. Its refusal now names the candidates it checked.
+
 ### Fixed (2026-11-21 — The container image builds and serves like production)
 
 - The image could not be built: maturin ran on the Rust workspace root, which is not a package, and the wheel
