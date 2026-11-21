@@ -270,6 +270,14 @@ class TestWebXRStaticAndMapping:
         assert r.json()["pattern"] == "metatron"
         assert r.json()["nodes"] == [{"x": 2.0, "y": 0.0, "z": 0.0}]
 
+    def test_mapping_refuses_a_pattern_the_engine_does_not_map(self, client: TestClient) -> None:
+        """Only Metatron is mapped; another pattern is refused, naming the supported one."""
+        r = client.post(
+            "/api/v1/webxr/mapping", json={"radius": 2.0, "pattern": "flower"}, headers=ALICE
+        )
+        assert r.status_code == 422
+        assert "'metatron'" in r.json()["detail"][0]["msg"]
+
     def test_mapping_rust_absent(self, client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
         # A None entry in sys.modules forces `import fluctara_engine` to raise
         # ImportError deterministically, whether or not the Rust wheel is built.

@@ -30,7 +30,7 @@ The former module-global dicts lost every session on redeploy.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -75,8 +75,14 @@ def _owned_session(store: ORMXRSessionStore, session_id: str, user_id: str) -> d
 
 
 class XRMappingRequest(BaseModel):
+    """A spatial mapping request; the engine maps the Metatron pattern only.
+
+    Another pattern is refused with 422 naming ``metatron``, instead of being echoed
+    back over Metatron nodes.
+    """
+
     radius: float = Field(2.0, ge=0.5, le=10.0)
-    pattern: str = "metatron"
+    pattern: Literal["metatron"] = "metatron"
 
 
 class SessionCreate(BaseModel):

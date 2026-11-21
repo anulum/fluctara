@@ -26,6 +26,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     its body (finite numbers only) instead of the query string.
 - The biometric route inventory gains a test that fails for any operation taking readings in the query string.
 
+### Fixed (2026-11-21 — The WebXR mapping refuses patterns it does not map)
+
+- `POST /api/v1/webxr/mapping` accepted any `pattern`, echoed it and always returned the Metatron nodes. The engine
+  maps Metatron only, so another pattern is now refused with 422 naming `metatron`.
+
 ### Fixed (2026-11-21 — A restored database keeps its source's WAL mode)
 
 - `fluctara ops sqlite-backup` writes each backup as a self-contained rollback-journal database, so every restored
