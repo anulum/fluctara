@@ -406,11 +406,11 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
                     )
                 )
                 continue
-            selection, rejection = self._select_requirement(descriptor, requirement)
-            if selection is not None:
-                selections.append(selection)
-            elif rejection is not None:
-                rejections.append(rejection)
+            outcome = self._select_requirement(descriptor, requirement)
+            if isinstance(outcome, CapabilitySelection):
+                selections.append(outcome)
+            else:
+                rejections.append(outcome)
 
         if rejections and not request.allow_partial:
             rejected_by_id = {item.requirement_id: item for item in rejections}
@@ -462,7 +462,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
         self,
         descriptor: CapabilityDescriptor,
         requirement: CapabilityRequirement,
-    ) -> tuple[CapabilitySelection | None, RejectedCapability | None]:
+    ) -> CapabilitySelection | RejectedCapability:
         candidates = sorted(
             (
                 channel
@@ -473,7 +473,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
             key=lambda item: item.channel_id,
         )
         if not candidates:
-            return None, self._rejection(requirement, "unsupported_modality")
+            return self._rejection(requirement, "unsupported_modality")
 
         disabled_channels = {
             channel_id
@@ -543,7 +543,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
         for reason_code, predicate in filters:
             candidates = [channel for channel in candidates if predicate(channel)]
             if not candidates:
-                return None, self._rejection(requirement, reason_code)
+                return self._rejection(requirement, reason_code)
 
         channel = candidates[0]
         format_by_id = {item.format_id: item for item in channel.formats}
@@ -558,17 +558,14 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
             if telemetry.available
             and telemetry.telemetry_id in set(requirement.required_telemetry_ids)
         )
-        return (
-            CapabilitySelection(
-                requirement_id=requirement.requirement_id,
-                channel_id=channel.channel_id,
-                format_id=format_id,
-                rate_hz=rate_hz,
-                transport_id=transport_id,
-                telemetry_ids=telemetry_ids,
-                unqualified=self._is_unqualified(descriptor, channel),
-            ),
-            None,
+        return CapabilitySelection(
+            requirement_id=requirement.requirement_id,
+            channel_id=channel.channel_id,
+            format_id=format_id,
+            rate_hz=rate_hz,
+            transport_id=transport_id,
+            telemetry_ids=telemetry_ids,
+            unqualified=self._is_unqualified(descriptor, channel),
         )
 
     @staticmethod
