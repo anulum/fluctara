@@ -26,6 +26,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     its body (finite numbers only) instead of the query string.
 - The biometric route inventory gains a test that fails for any operation taking readings in the query string.
 
+### Fixed (2026-11-21 — The documentation ceiling records which languages a run measured)
+
+- `tools/documentation_audit.py --update` recorded cargo and rustc versions and the Rust argv in `measured_with` even
+  when only Python was measured. The record now names `measured_languages`, takes a measured language's versions,
+  argv and source revision (`python_source_revision`, `rust_source_revision`) anew, and keeps the earlier provenance
+  of a language it did not measure; a record from before gives its `source_revision` to that language.
+
 ### Fixed (2026-11-21 — The WebXR mapping refuses patterns it does not map)
 
 - `POST /api/v1/webxr/mapping` accepted any `pattern`, echoed it and always returned the Metatron nodes. The engine

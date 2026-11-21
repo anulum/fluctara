@@ -42,6 +42,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -57,6 +58,11 @@ PYTHON_BUCKETS: Final = ("src", "tools", "tests", "benchmarks")
 
 #: Ceiling-file keys `--update` rewrites; every other key is carried over unchanged.
 _OWNED_CEILING_KEYS: Final = frozenset({"note", "measured_with", "buckets"})
+#: Provenance keys each language's measurement owns inside `measured_with`.
+_LANGUAGE_PROVENANCE_KEYS: Final = {
+    "python": ("python", "ruff", "python_argv", "python_source_revision"),
+    "rust": ("cargo", "rustc", "rust_argv", "rust_source_revision"),
+}
 
 #: Ruff rules that mean "this public thing has no documentation at all".
 #:
@@ -233,17 +239,30 @@ def _environment() -> dict[str, str]:
     return dict(os.environ)
 
 
-def provenance() -> dict[str, str]:
+def provenance(
+    measured: Collection[str], previous: Mapping[str, object] | None = None
+) -> dict[str, str | list[str]]:
     """Return what a re-taking of these figures would have to match.
 
     A figure that cannot be re-taken is an anecdote, so the ceiling records the
     tool and language versions that produced it, the source it was measured at,
     and the exact argv, per the cross-language documentation standard.
 
+    Parameters
+    ----------
+    measured:
+        Languages this run measured; only their provenance is taken anew.
+    previous:
+        The `measured_with` recorded before. A language not measured now keeps
+        its provenance from it, so a Python-only update never claims Rust tool
+        versions for Rust figures it did not re-take. A record from before the
+        per-language revisions gives its `source_revision` to such a language.
+
     Returns
     -------
     dict
-        Versions, source revision and the argv of each language's measurement.
+        `measured_languages`, the run's `source_revision`, and per language its
+        versions, argv and the source revision its figures were measured at.
     """
 
     def first_line(argv: list[str]) -> str:
@@ -256,22 +275,44 @@ def provenance() -> dict[str, str]:
             else "unavailable"
         )
 
-    tool = _python_tool()
+    def taken_now(language: str, revision: str) -> dict[str, str]:
+        if language == "python":
+            tool = _python_tool()
+            interpreter = ROOT / ".venv" / "bin" / "python"
+            return {
+                "python": first_line([str(interpreter), "--version"])
+                if interpreter.is_file()
+                else "unavailable",
+                "ruff": first_line([*tool, "--version"]) if tool else "unavailable",
+                "python_argv": f"ruff check --select {PYTHON_RULE_SELECTOR} --statistics <bucket>",
+                "python_source_revision": revision,
+            }
+        return {
+            "cargo": first_line(["cargo", "--version"]) if shutil.which("cargo") else "unavailable",
+            "rustc": first_line(["rustc", "--version"]) if shutil.which("rustc") else "unavailable",
+            "rust_argv": (
+                "cargo clean -p <member> for every member, then "
+                "RUSTFLAGS='-W missing_docs' cargo build --workspace --message-format short"
+            ),
+            "rust_source_revision": revision,
+        }
+
+    earlier = previous or {}
     revision = first_line(["git", "rev-parse", "HEAD"])
-    return {
+    record: dict[str, str | list[str]] = {
         "source_revision": revision,
-        "python": first_line([str(ROOT / ".venv" / "bin" / "python"), "--version"])
-        if (ROOT / ".venv" / "bin" / "python").is_file()
-        else "unavailable",
-        "ruff": first_line([*tool, "--version"]) if tool else "unavailable",
-        "python_argv": f"ruff check --select {PYTHON_RULE_SELECTOR} --statistics <bucket>",
-        "cargo": first_line(["cargo", "--version"]) if shutil.which("cargo") else "unavailable",
-        "rustc": first_line(["rustc", "--version"]) if shutil.which("rustc") else "unavailable",
-        "rust_argv": (
-            "cargo clean -p <member> for every member, then "
-            "RUSTFLAGS='-W missing_docs' cargo build --workspace --message-format short"
-        ),
+        "measured_languages": sorted(measured),
     }
+    for language, keys in _LANGUAGE_PROVENANCE_KEYS.items():
+        if language in measured:
+            record.update(taken_now(language, revision))
+            continue
+        kept = {key: str(earlier[key]) for key in keys if key in earlier}
+        revision_key = f"{language}_source_revision"
+        if kept and revision_key not in kept and "source_revision" in earlier:
+            kept[revision_key] = str(earlier["source_revision"])
+        record.update(kept)
+    return record
 
 
 def read_ceiling() -> dict[str, dict[str, int]]:
@@ -337,7 +378,12 @@ def write_ceiling(measurements: list[Measurement], ceiling: dict[str, dict[str, 
                 "Measured counts of undocumented public items. Lowered by "
                 "`fluctara-doc-audit --update`; raising one is a deliberate edit."
             ),
-            "measured_with": provenance(),
+            "measured_with": provenance(
+                {measurement.language for measurement in measurements},
+                previous.get("measured_with")
+                if isinstance(previous.get("measured_with"), dict)
+                else None,
+            ),
             "buckets": {
                 language: dict(sorted(counts.items())) for language, counts in updated.items()
             },

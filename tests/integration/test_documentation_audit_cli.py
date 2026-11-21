@@ -101,6 +101,42 @@ def test_first_update_records_a_ceiling_file(checkout: Path) -> None:
     recorded = json.loads(ceiling.read_text())
     assert set(recorded) == {"buckets", "measured_with", "note"}
     assert set(recorded["buckets"]["python"]) == {"src", "tools"}
+    assert recorded["measured_with"]["measured_languages"] == ["python"]
+    assert not {"cargo", "rustc", "rust_argv", "rust_source_revision"} & set(
+        recorded["measured_with"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("earlier_rust", "expected_revision"),
+    [
+        ({"source_revision": "earlier"}, "earlier"),
+        ({"source_revision": "later", "rust_source_revision": "rust-run"}, "rust-run"),
+    ],
+)
+def test_a_python_only_update_keeps_the_rust_provenance(
+    checkout: Path, earlier_rust: dict[str, str], expected_revision: str
+) -> None:
+    """A run re-records only what it measured; Rust keeps the record of its own run."""
+    ceiling = checkout / "tools/documentation-ceiling.json"
+    rust = {"cargo": "cargo 1.0.0", "rustc": "rustc 1.0.0", "rust_argv": "earlier argv"}
+    ceiling.write_text(
+        json.dumps(
+            {
+                "buckets": {"python": {"src": 100, "tools": 100}, "rust": {"fluctara-core": 0}},
+                "measured_with": {**rust, **earlier_rust, "python": "Python 0"},
+            }
+        )
+    )
+    result = invoke(checkout, "--languages", "python", "--update")
+    assert result.returncode == 0, result.stdout + result.stderr
+    recorded = json.loads(ceiling.read_text())["measured_with"]
+    assert recorded["measured_languages"] == ["python"]
+    assert {key: recorded[key] for key in rust} == rust
+    assert recorded["rust_source_revision"] == expected_revision
+    assert recorded["python_source_revision"] == recorded["source_revision"]
+    assert recorded["python"] != "Python 0"
+    assert recorded["python_argv"].startswith("ruff check --select")
 
 
 def test_empty_language_selection_is_not_a_success(checkout: Path) -> None:
