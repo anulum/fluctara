@@ -155,7 +155,7 @@ cd fluctara
 pip install -e ".[all,dev]"
 
 # Build the Rust extension (optional, recommended for production)
-cd fluctara-rs && maturin develop --release && cd ..
+maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml
 
 # Verify setup
 make preflight

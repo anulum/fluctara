@@ -14,6 +14,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — One local preflight that runs CI's own gate commands)
+
+- There were two local entrypoints and neither matched CI: `make preflight` rewrote files (`ruff format`) and ran no
+  mypy, bandit or documentation gate, while `tools/preflight.py` linted and type-checked narrower paths than CI, ran
+  `pre-commit` (which also rewrites), skipped the browser qualification CI runs
+  (`tests/e2e/qualify_sleep_observation_panel.py`) and none of the documentation, REUSE, alignment or public site
+  validators. `make preflight` and `make coverage` now run `tools/preflight.py`, whose gates are CI's exact commands:
+  lint and format checks and strict mypy over CI's paths, the Git hook typing, REUSE, environment alignment, the CI
+  environment contract, bandit, the documentation ceilings and self-test, the manual and Sphinx builds, the public
+  catalogue, evidence, reliability, SEO, search and site validators, rustdoc and doctests with warnings denied.
+- `tools/audit_ci_command_parity.py` proves it from the files and runs in the workflow-policy job and in preflight:
+  every preflight gate runs in a CI step, and every CI gate command is a preflight gate or recorded in
+  `tools/ci_command_parity.json` as CI-only (16, each with its reason: network audits, the PostgreSQL service, the
+  export volume, the pull request's base) or as a local variant of a CI command (the two pytest runs, which use CI's
+  custody mount and shards). Its calibration breaks each rule, and the workflow-governance coverage step holds it at
+  100 % of lines and branches. The README's extension build command now names the extension crate.
+
 ### Fixed (2026-11-21 — Production installs the locked dependency set)
 
 - `deploy/setup.sh` and `deploy/update.sh` installed the Python dependencies with `pip install -e ".[all]"`, so each

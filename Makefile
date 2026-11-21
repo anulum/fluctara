@@ -35,11 +35,15 @@ licence:
 alignment:
 	python tools/check_environment_alignment.py
 
-preflight: format lint licence alignment lane-parity test-rust test
-	@echo "Preflight complete — ready to commit"
+# One local entrypoint: every CI gate a checkout can run, by CI's own commands
+# (tools/audit_ci_command_parity.py proves the list), then the suite. It checks and
+# never rewrites; `make format` is the separate fixer.
+preflight:
+	python tools/preflight.py
 
+# The same chain with the suite under CI's combined coverage floor.
 coverage:
-	pytest tests/ --cov=fluctara --cov-report=term-missing --cov-fail-under=97.00
+	python tools/preflight.py --coverage
 
 serve:
 	uvicorn fluctara.server:create_app --factory --reload --host 0.0.0.0 --port 8000

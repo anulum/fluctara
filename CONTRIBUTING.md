@@ -77,9 +77,16 @@ database, authentication implementation or numerical engine is substituted.
 ## Pre-push Preflight
 
 ```bash
-make preflight    # format + lint + cargo test + pytest
-make coverage     # pytest with 90% coverage gate
+make preflight    # tools/preflight.py: every CI gate a checkout can run, then the suite
+make coverage     # the same, with the suite under CI's 98.30 % coverage floor
+python tools/preflight.py --no-tests   # the static, documentation and site gates only
 ```
+
+Preflight runs CI's own commands, so it needs CI's tools: the `docs` extra (`pip install -e ".[all,dev,docs]"`),
+`reuse` (`pip install --require-hashes -r requirements-ci-licence-py3.12.txt`), `actionlint` on `PATH`, and `cargo`
+for the Rust gates. `tools/audit_ci_command_parity.py` fails when a CI gate command is neither a preflight gate nor
+recorded in `tools/ci_command_parity.json` with the reason it runs only in CI (network audits, service containers,
+the pull request's base commit, CI's own mounts).
 
 ## Commit Style
 

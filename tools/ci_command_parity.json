@@ -1,0 +1,32 @@
+{
+  "schema": "fluctara.ci-command-parity.v1",
+  "ci_only": {
+    "cargo audit": "Checks Cargo.lock against the RustSec advisory database; needs network and cargo-audit 0.22.2, which the security job installs.",
+    "pip-audit --disable-pip --no-deps --require-hashes -r $lock": "Audits every committed Python lock against the advisory database, in a loop over the lock files; needs network.",
+    "pytest tests/integration/test_cymatics_native.py tests/integration/test_ssgf_workspace.py::test_saved_controls_replay_the_actual_native_geometry[sqlite] -q -rs --timeout=90": "Runs against the extension the Python-with-Rust job compiles; locally the pytest gate runs these files with the installed engine.",
+    "pytest tests/integration/test_disposable_runtime_lifecycle.py -q --timeout=180": "Starts and stops the disposable browser runtimes on a clean runner; the pytest gate runs the file too.",
+    "pytest tests/unit/test_operational_observability.py tests/integration/test_operations_api.py tests/integration/test_operational_observability_postgres.py tests/unit/test_telemetry_metrics.py -q --timeout=90": "Needs the PostgreSQL service container of the integration job.",
+    "pytest tests/unit/test_studio_export*.py tests/integration/test_studio_export*.py tests/integration/test_resource_schema.py tests/integration/test_resource_workers.py tests/integration/test_privacy_store_adapters.py --basetemp=/mnt/fluctara-studio-exports/pytest -o tmp_path_retention_policy=failed --cov=src/fluctara --cov-config=tools/studio_export.coveragerc --cov-branch --cov-fail-under=100 --cov-report=term-missing -q": "Needs the ext4 export volume and FFmpeg the export qualification job provides, and holds the Studio export modules at 100 % branch coverage; the pytest gate runs these files on the local filesystem.",
+    "python -": "Inline step scripts read the CI run itself: the required gate aggregates every category, and the Python-with-Rust job checks its own native build.",
+    "python -c from fluctara_engine import RustSSGFEngine; assert callable(RustSSGFEngine)": "Verifies the wheel the PostgreSQL job has just built and installed.",
+    "python -c from fluctara_engine import RustStudioTonalStream, RustStudioNoiseStream; assert callable(RustStudioTonalStream) and callable(RustStudioNoiseStream)": "Verifies the Studio streams of the wheel the export qualification has just installed.",
+    "python -m coverage combine --rcfile=.githooks/coverage.ini": "Measures the Git hook tools' own coverage; their tests also run in the pytest gate.",
+    "python -m coverage report --include=tools/ci_workflow_inventory.py,tools/audit_ci_workflow_modularity.py,tools/ci_environment_gate.py,tools/audit_ci_command_parity.py --show-missing --precision=2 --fail-under=100": "Measures the governance tools' own coverage at 100 %; their tests also run in the pytest gate.",
+    "python -m coverage report --rcfile=.githooks/coverage.ini": "Measures the Git hook tools' own coverage; their tests also run in the pytest gate.",
+    "python -m coverage run --branch --source=tools.ci_workflow_inventory,tools.audit_ci_workflow_modularity,tools.ci_environment_gate,tools.audit_ci_command_parity -m pytest tests/unit/test_ci_workflow_modularity.py tests/unit/test_ci_environment_gate.py tests/unit/test_ci_command_parity.py -q --timeout=30": "Measures the governance tools' own coverage at 100 %; their tests also run in the pytest gate.",
+    "python -m coverage run --rcfile=.githooks/coverage.ini -m pytest tools/tests/test_commit_attribution.py tools/tests/test_git_hook_installation.py -q --timeout=30": "Measures the Git hook tools' own coverage; their tests also run in the pytest gate.",
+    "python -m tools.public_search_operations dashboard --as-of $(date -u +%F) --output ${RUNNER_TEMP}/search-conversion-dashboard.json": "Writes the dated search conversion dashboard into the runner's temporary directory for the Pages build.",
+    "python tools/native_doc_gate.py --base $NATIVE_DOCS_BASE": "Compares the changed public contracts with the pull request's base commit, which only CI knows; locally the self-test gate runs."
+  },
+  "local_only": {},
+  "local_variants": {
+    "pytest tests/ -x --tb=short -q --timeout=30 --ignore=tests/e2e/test_panel_smoke.py --ignore=tests/e2e/test_public_site_layout.py --ignore=tests/e2e/test_public_share.py --ignore=tests/e2e/test_purchase_recovery.py --ignore=tests/e2e/test_public_journey_gate.py": {
+      "ci": "pytest tests/ --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=30",
+      "reason": "CI keeps test files on its custody mount; locally the run stops at the first failure and the real-browser files, which need Playwright, run in the browser gate."
+    },
+    "pytest tests/ --tb=short -q --timeout=30 --cov=src/fluctara --cov-report=term-missing --cov-fail-under=98.30 --cov-precision=2 --ignore=tests/e2e/test_panel_smoke.py --ignore=tests/e2e/test_public_site_layout.py --ignore=tests/e2e/test_public_share.py --ignore=tests/e2e/test_purchase_recovery.py --ignore=tests/e2e/test_public_journey_gate.py": {
+      "ci": "pytest ${FILES[@]} --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=90 --cov=src/fluctara --cov-report= --cov-fail-under=0",
+      "reason": "CI shards the suite and ci-coverage-evidence.yml combines the shards against the same 98.30 floor at two decimals; locally one run applies the floor."
+    }
+  }
+}

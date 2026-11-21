@@ -76,11 +76,11 @@ class TestGateRoster:
         names = {name for name, _, _ in preflight.STATIC_GATES}
         assert {
             "CI workflow modularity",
+            "CI command parity",
             "actionlint",
-            "pre-commit",
             "ruff check",
             "ruff format",
-            "mypy (src)",
+            "mypy (whole tree)",
             "bandit (medium+)",
         } <= names
         actionlint = next(cmd for name, cmd, _ in preflight.STATIC_GATES if name == "actionlint")
@@ -103,9 +103,10 @@ class TestGateRoster:
         """The browser gate runs exactly the CI browser-smoke command's files and flags."""
         workflow = (_REPO_ROOT / ".github" / "workflows" / "ci-product-validation.yml").read_text()
         command = next(line for line in workflow.splitlines() if "pytest tests/e2e/" in line)
-        assert re.findall(r"tests/e2e/test_\w+\.py", command) == list(preflight.BROWSER_TEST_FILES)
+        files = [*preflight.BROWSER_TEST_FILES, *preflight.BROWSER_QUALIFICATION_FILES]
+        assert re.findall(r"tests/e2e/\w+\.py", command) == files
         _, cmd, _ = preflight.BROWSER_GATE
-        assert cmd[3:] == [*preflight.BROWSER_TEST_FILES, "-q", "-rs", "--timeout=300"]
+        assert cmd[3:] == [*files, "-q", "-rs", "--timeout=300"]
         assert "--timeout=300" in command and "-rs" in command
 
     def test_browser_files_are_the_e2e_files_that_drive_a_browser(self) -> None:

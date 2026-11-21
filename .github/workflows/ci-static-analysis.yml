@@ -40,6 +40,10 @@ jobs:
         # must expose the package, and an action used twice must agree with
         # itself. None of these is a syntax error, so Actionlint accepts them all.
         run: python tools/ci_environment_gate.py
+      - name: Prove that preflight and CI run the same gates
+        # tools/preflight.py is the local mirror of these gates; every CI gate command
+        # is one of its gates or recorded in tools/ci_command_parity.json with a reason.
+        run: python tools/audit_ci_command_parity.py
       - name: Verify native Git attribution hooks
         env:
           COVERAGE_FILE: ${{ runner.temp }}/git-hooks.coverage
@@ -56,11 +60,11 @@ jobs:
           COVERAGE_FILE: ${{ runner.temp }}/ci-workflow-policy.coverage
         run: |
           python -m coverage run --branch \
-            --source=tools.ci_workflow_inventory,tools.audit_ci_workflow_modularity,tools.ci_environment_gate \
+            --source=tools.ci_workflow_inventory,tools.audit_ci_workflow_modularity,tools.ci_environment_gate,tools.audit_ci_command_parity \
             -m pytest tests/unit/test_ci_workflow_modularity.py \
-            tests/unit/test_ci_environment_gate.py -q --timeout=30
+            tests/unit/test_ci_environment_gate.py tests/unit/test_ci_command_parity.py -q --timeout=30
           python -m coverage report \
-            --include='tools/ci_workflow_inventory.py,tools/audit_ci_workflow_modularity.py,tools/ci_environment_gate.py' \
+            --include='tools/ci_workflow_inventory.py,tools/audit_ci_workflow_modularity.py,tools/ci_environment_gate.py,tools/audit_ci_command_parity.py' \
             --show-missing --precision=2 --fail-under=100
 
   python-lint:

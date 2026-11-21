@@ -20,6 +20,10 @@ The pytest gates run ``tests/`` like the CI unit and coverage jobs, including th
 TestClient files in ``tests/e2e``. The real-browser files, which CI runs in its own
 browser-smoke job, are left out of those gates and run afterwards with that job's
 command; as in CI, a skipped browser test fails the gate.
+
+Each gate runs the command CI runs. ``tools/audit_ci_command_parity.py`` proves it
+from the files: every gate here runs in a CI step, and every CI gate command is here,
+or recorded in ``tools/ci_command_parity.json`` with the reason it runs only in CI.
 """
 
 from __future__ import annotations
@@ -55,30 +59,132 @@ _SESSION_VARS = (
     "FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC",
 )
 
+#: Paths CI lints and formats; the gates below run CI's exact commands.
+LINT_PATHS: tuple[str, ...] = (
+    "src/",
+    "tests/",
+    "tools/",
+    "benchmarks/",
+    "examples/",
+    "validation/",
+)
+_GIT_HOOK_FILES: tuple[str, ...] = (
+    "tools/check_commit_attribution.py",
+    "tools/install_git_hooks.py",
+    "tools/tests/test_commit_attribution.py",
+    "tools/tests/test_git_hook_installation.py",
+)
+
 STATIC_GATES: list[tuple[str, list[str], Path]] = [
     (
         "CI workflow modularity",
         [_PY, "tools/audit_ci_workflow_modularity.py"],
         ROOT,
     ),
+    ("CI command parity", [_PY, "tools/audit_ci_command_parity.py"], ROOT),
+    ("CI environment contract", [_PY, "tools/ci_environment_gate.py"], ROOT),
     ("actionlint", ["actionlint", "-shellcheck="], ROOT),
-    ("pre-commit", ["pre-commit", "run", "--all-files"], ROOT),
-    ("ruff check", [_PY, "-m", "ruff", "check", "src/", "tests/"], ROOT),
+    ("environment alignment", [_PY, "tools/check_environment_alignment.py"], ROOT),
+    ("ruff check", [_PY, "-m", "ruff", "check", *LINT_PATHS], ROOT),
+    ("ruff format", [_PY, "-m", "ruff", "format", "--check", *LINT_PATHS], ROOT),
     (
-        "ruff format",
-        [_PY, "-m", "ruff", "format", "--check", "src/", "tests/"],
+        "mypy (whole tree)",
+        [
+            _PY,
+            "-m",
+            "mypy",
+            "--strict",
+            "src/fluctara/",
+            "tests",
+            "benchmarks",
+            "examples",
+            "validation",
+        ],
         ROOT,
     ),
-    (
-        "mypy (src)",
-        [_PY, "-m", "mypy", "src/fluctara/", "--strict"],
-        ROOT,
-    ),
+    ("mypy (git hooks)", [_PY, "-m", "mypy", "--strict", *_GIT_HOOK_FILES], ROOT),
+    ("REUSE compliance", ["reuse", "lint"], ROOT),
     (
         "bandit (medium+)",
-        [_PY, "-m", "bandit", "-r", "src", "--severity-level", "medium", "-q"],
+        [_PY, "-m", "bandit", "-r", "src", "--severity-level", "medium"],
         ROOT,
     ),
+    ("documentation ceilings", [_PY, "tools/documentation_audit.py"], ROOT),
+    ("native docs self-test", [_PY, "tools/native_doc_gate.py", "--self-test"], ROOT),
+    ("product manual", [_PY, "-m", "mkdocs", "build", "--strict"], ROOT),
+    (
+        "Sphinx reference",
+        [_PY, "-m", "sphinx", "-W", "--keep-going", "-b", "html", "docs/sphinx", "build/sphinx"],
+        ROOT,
+    ),
+    *(
+        (f"public schema {schema}", [_PY, "-m", "json.tool", f"schemas/{schema}"], ROOT)
+        for schema in (
+            "fluctara.public-catalogue-publication.v3.schema.json",
+            "fluctara.public-evidence-publication.v1.schema.json",
+            "fluctara.public-reliability-publication.v1.schema.json",
+        )
+    ),
+    (
+        "public catalogue",
+        [
+            _PY,
+            "tools/public_catalogue_site.py",
+            "validate",
+            "--publication",
+            "docs/site/data/public_catalogue.json",
+            "--offers",
+            "operations/catalogue/build_offers.json",
+            "--phase-plans",
+            "operations/catalogue/offer_phase_plans.json",
+            "--previews",
+            "operations/catalogue/offer_previews.json",
+            "--skus",
+            "operations/catalogue/offer_skus.json",
+            "--site",
+            "docs/site",
+        ],
+        ROOT,
+    ),
+    (
+        "public evidence",
+        [
+            _PY,
+            "tools/public_evidence_site.py",
+            "validate",
+            "--publication",
+            "docs/site/data/public_evidence.json",
+            "--site",
+            "docs/site",
+        ],
+        ROOT,
+    ),
+    (
+        "public reliability ledger",
+        [
+            _PY,
+            "tools/public_reliability_site.py",
+            "validate",
+            "--publication",
+            "docs/site/data/public_reliability.json",
+            "--site",
+            "docs/site",
+        ],
+        ROOT,
+    ),
+    ("technical SEO", [_PY, "tools/public_seo_site.py", "validate", "--site", "docs/site"], ROOT),
+    (
+        "technical SEO self-test",
+        [_PY, "tools/public_seo_site.py", "self-test", "--site", "docs/site"],
+        ROOT,
+    ),
+    ("search operations", [_PY, "-m", "tools.public_search_operations", "validate"], ROOT),
+    (
+        "search operations self-test",
+        [_PY, "-m", "tools.public_search_operations", "self-test"],
+        ROOT,
+    ),
+    ("public site", [_PY, "tools/public_site_gate.py", "--site", "docs/site"], ROOT),
 ]
 
 #: Real-browser tests; CI runs them only in the browser-smoke job of ci-product-validation.yml.
@@ -89,6 +195,9 @@ BROWSER_TEST_FILES: tuple[str, ...] = (
     "tests/e2e/test_purchase_recovery.py",
     "tests/e2e/test_public_journey_gate.py",
 )
+#: Browser qualifications the browser-smoke job also runs; pytest never collects them
+#: from ``tests/`` because their names do not start with ``test_``.
+BROWSER_QUALIFICATION_FILES: tuple[str, ...] = ("tests/e2e/qualify_sleep_observation_panel.py",)
 _WITHOUT_BROWSER_TESTS = [f"--ignore={path}" for path in BROWSER_TEST_FILES]
 
 PYTEST_GATE: tuple[str, list[str], Path] = (
@@ -128,7 +237,16 @@ COVERAGE_GATE: tuple[str, list[str], Path] = (
 
 BROWSER_GATE: tuple[str, list[str], Path] = (
     "pytest (browser smoke)",
-    [_PY, "-m", "pytest", *BROWSER_TEST_FILES, "-q", "-rs", "--timeout=300"],
+    [
+        _PY,
+        "-m",
+        "pytest",
+        *BROWSER_TEST_FILES,
+        *BROWSER_QUALIFICATION_FILES,
+        "-q",
+        "-rs",
+        "--timeout=300",
+    ],
     ROOT,
 )
 
@@ -139,8 +257,22 @@ RUST_GATES: list[tuple[str, list[str], Path]] = [
         ["cargo", "clippy", "--all-targets", "--", "-D", "warnings"],
         _RUST_WORKSPACE,
     ),
+    (
+        "cargo doc",
+        ["env", "RUSTDOCFLAGS=-D warnings", "cargo", "doc", "--workspace", "--no-deps"],
+        _RUST_WORKSPACE,
+    ),
+    (
+        "cargo doctest",
+        ["env", "RUSTDOCFLAGS=-D warnings", "cargo", "test", "--doc", "--workspace"],
+        _RUST_WORKSPACE,
+    ),
     ("cargo test", ["cargo", "test", "--all"], _RUST_WORKSPACE),
 ]
+
+
+#: Rust gates that run tests, left out with ``--no-tests`` like the Python suite.
+_RUST_TEST_GATES = frozenset({"cargo doctest", "cargo test"})
 
 
 def _skipped(output: str) -> bool:
@@ -194,7 +326,9 @@ def main() -> int:
         gates.append(COVERAGE_GATE if coverage else PYTEST_GATE)
         gates.append(BROWSER_GATE)
     if has_cargo:
-        gates.extend(gate for gate in RUST_GATES if not skip_tests or gate[0] != "cargo test")
+        gates.extend(
+            gate for gate in RUST_GATES if not skip_tests or gate[0] not in _RUST_TEST_GATES
+        )
 
     parts = [f"{len(gates)} gates"]
     if skip_tests:
