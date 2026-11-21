@@ -239,8 +239,11 @@ _POLICY_ROWS = (
         "fluctara.api.v1.apollocompat",
         "router",
         "/api/v1/apollo",
-        9,
-        "c2051bf3cda7578fcb24fc0260541608cde385920783bbd4b281ad21cac45f2f",
+        10,
+        # Re-pinned 2026-11-21: 632fa564 added POST /recommend so an HRV reading travels in
+        # the request body; GET /recommend stays and refuses an `hrv` query parameter. Ten
+        # routes, and the hash is the one measured from the router after that change.
+        "6589c717ed8f215bb424fe2871c074f7892a61a921a540a67816ba4120fa1f8e",
     ),
     (
         "fluctara.api.v1.hardwarev2compat",
