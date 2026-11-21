@@ -6,9 +6,6 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Line endings and binary handling
 * text=auto eol=lf
-# The legacy dashboard assets were committed with CRLF line endings (one file mixed); they keep their exact bytes
-# here. Normalising them changes served files and is a separate, reviewed change.
-src/fluctara/static/** -text
 *.png binary
 *.jpg binary
 *.jpeg binary
@@ -18,6 +15,7 @@ src/fluctara/static/** -text
 *.flac binary
 *.mp3 binary
 *.mp4 binary
+*.wasm binary
 *.woff binary
 *.woff2 binary
 *.wasm binary
