@@ -82,10 +82,17 @@ class SessionHistoryStore:
         idempotency_key: str,
         snapshot: HistorySnapshot,
     ) -> tuple[SessionHistoryRecord, HistorySnapshot]:
-        """Create or exactly replay one encrypted original session record."""
+        """Create or exactly replay one encrypted original session record.
+
+        The idempotency key binds the receipt, command and result. ``recorded_at`` is
+        the server's clock at each attempt, so a retry of the same request replays
+        the original record instead of reading as different content.
+        """
 
         self._require_encryption()
-        request_sha256 = content_digest(canonical_json(snapshot))
+        request_sha256 = content_digest(
+            canonical_json(snapshot.model_dump(mode="json", exclude={"recorded_at"}))
+        )
         with self._lock(owner_id, idempotency_key):
             replay = self._record_by_replay(owner_id, idempotency_key)
             if replay is not None:

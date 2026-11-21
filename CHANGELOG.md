@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — A retried session history creation replays instead of conflicting)
+
+- `POST /api/v1/session-history` bound its idempotency key to the stored snapshot, which carries the server's own
+  `recorded_at`, so every retry of the same request (same key, receipt and command) answered 409 "history
+  idempotency key is bound to different content" instead of returning the original record. The key now binds the
+  receipt, command and result; the original record, with its first `recorded_at`, is replayed. The session
+  history tests now drive only the production routes: retries, rebound keys, digest and receipt refusals (absent,
+  other IR, missing checkpoints, altered events), annotation and deletion conflicts, offline sync outcomes, an
+  altered cursor, a qualification change that stops exact replay, an export past one hundred records, and races
+  in which the production store commits on a second connection between a route's read and its write.
+
 ### Fixed (2026-11-21 — Session history deletion honours the revision the caller saw)
 
 - Deleting a session history compared `expected_revision` with the revision it had just read and then wrote the
