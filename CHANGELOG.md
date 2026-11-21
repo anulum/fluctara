@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-21 — Negative controls for the lint, type and coverage gates)
+
+- Nothing showed that ruff, strict mypy or the coverage floor refuse anything, so a configuration change that
+  disabled a rule, strict typing or the floor would pass every later change. `tests/unit/test_tool_calibration.py`
+  runs each tool with this repository's configuration on an input it must refuse (an unused import: F401; an
+  unannotated function: `no-untyped-def`; a run at 80 %: exit 2 below the configured `fail_under`) and on the
+  corrected input, which must pass.
+
 ### Fixed (2026-11-21 — The Rust workspace declares the toolchain it is built and tested with)
 
 - `fluctara-rs` declared `rust-version = "1.85"`, but no crate inherited it and the locked dependencies need rustc
