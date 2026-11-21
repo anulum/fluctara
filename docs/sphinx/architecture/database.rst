@@ -391,6 +391,9 @@ Each manifest records:
 - byte size
 - SHA-256 checksum
 - SQLite integrity-check result
+- the source's journal mode (a backup file is a self-contained rollback-journal
+  database; a restore gives a WAL source's database its WAL mode back, and a
+  manifest written before this field restores as written)
 
 Restore drills must use explicit targets:
 

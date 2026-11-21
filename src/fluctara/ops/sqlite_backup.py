@@ -10,6 +10,11 @@
 The functions in this module are the production path behind the operator CLI.
 They use SQLite's backup API rather than copying live database files directly,
 write a checksum manifest, and fail closed when a backup cannot be verified.
+
+A backup file is a self-contained rollback-journal database. The manifest records
+the journal mode the source used, and a restore gives a WAL source's database its
+WAL mode back, so the restored service keeps concurrent readers whether or not its
+store sets the mode on connect. A manifest without the field restores as written.
 """
 
 from __future__ import annotations
@@ -23,11 +28,13 @@ from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, TypedDict, cast
+from typing import Any, NotRequired, TypedDict, cast
 
 ROLE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 MANIFEST_NAME = "manifest.json"
 MANIFEST_SCHEMA_VERSION = 1
+_JOURNAL_MODES = frozenset({"delete", "truncate", "persist", "memory", "wal", "off"})
+"""Journal modes SQLite reports; the manifest accepts only these."""
 
 
 class BackupError(RuntimeError):
@@ -43,6 +50,7 @@ class BackupEntryJson(TypedDict):
     size_bytes: int
     sha256: str
     integrity_check: str
+    journal_mode: NotRequired[str]
 
 
 class BackupManifestJson(TypedDict):
@@ -73,6 +81,7 @@ class BackupEntry:
     size_bytes: int
     sha256: str
     integrity_check: str
+    journal_mode: str
 
     def to_json(self) -> BackupEntryJson:
         """Return a JSON-serializable representation of this entry."""
@@ -83,6 +92,7 @@ class BackupEntry:
             "size_bytes": self.size_bytes,
             "sha256": self.sha256,
             "integrity_check": self.integrity_check,
+            "journal_mode": self.journal_mode,
         }
 
 
@@ -260,6 +270,7 @@ def restore_sqlite_backups(
         if target_path.exists() and not replace:
             raise BackupError(f"restore target already exists for {role}: {target_path}")
         _restore_one(backup_path, target_path)
+        _restore_journal_mode(target_path, entry.get("journal_mode", "delete"))
 
 
 def sha256_file(path: Path) -> str:
@@ -289,6 +300,7 @@ def _backup_one(database: DatabaseSpec, backup_root: Path) -> BackupEntry:
         raise BackupError(f"source database does not exist: {source}")
     if sqlite_integrity_check(source) != "ok":  # pragma: no cover - corrupt DB dependent
         raise BackupError(f"source database failed integrity check: {source}")
+    journal_mode = _journal_mode(source)
 
     backup_path = (backup_root / f"{database.role}.sqlite3").resolve()
     if source == backup_path:
@@ -306,6 +318,7 @@ def _backup_one(database: DatabaseSpec, backup_root: Path) -> BackupEntry:
         size_bytes=backup_path.stat().st_size,
         sha256=sha256_file(backup_path),
         integrity_check=integrity,
+        journal_mode=journal_mode,
     )
 
 
@@ -314,6 +327,26 @@ def _restore_one(backup_path: Path, target_path: Path) -> None:
     _sqlite_backup(backup_path, target_path)
     if sqlite_integrity_check(target_path) != "ok":  # pragma: no cover - post-restore guard
         raise BackupError(f"restored database failed integrity check: {target_path}")
+
+
+def _journal_mode(path: Path) -> str:
+    """Return the journal mode a database file records (``wal`` or a rollback mode)."""
+    try:
+        with closing(sqlite3.connect(_readonly_uri(path), uri=True)) as conn:
+            row = conn.execute("PRAGMA journal_mode").fetchone()
+    except sqlite3.Error as exc:  # pragma: no cover - the integrity check opened it just before
+        raise BackupError(f"sqlite journal mode could not be read from {path}") from exc
+    return str(row[0]).lower()
+
+
+def _restore_journal_mode(target: Path, journal_mode: str) -> None:
+    """Give a restored database back the WAL mode its source used; other modes stay as written."""
+    if journal_mode != "wal":
+        return
+    with closing(sqlite3.connect(target)) as conn:
+        row = conn.execute("PRAGMA journal_mode=WAL").fetchone()
+    if row is None or str(row[0]).lower() != "wal":  # pragma: no cover - SQLite reports it
+        raise BackupError(f"restored database could not return to WAL mode: {target}")
 
 
 def _unlink_sqlite_sidecars(path: Path) -> None:
@@ -401,6 +434,9 @@ def _validate_entry_shape(raw: Any) -> None:
             raise BackupError(f"backup manifest entry {key} must be a string")
     if not isinstance(raw.get("size_bytes"), int):
         raise BackupError("backup manifest entry size_bytes must be an integer")
+    mode = raw.get("journal_mode", "delete")
+    if not isinstance(mode, str) or mode not in _JOURNAL_MODES:
+        raise BackupError("backup manifest entry journal_mode must be a SQLite journal mode")
 
 
 def _readonly_uri(path: Path) -> str:

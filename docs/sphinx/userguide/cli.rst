@@ -253,7 +253,7 @@ ops sqlite-restore
 Restore a verified manifest into explicit target database paths. A target must
 be supplied for every manifest role so restore drills cannot skip the auth or
 billing database by accident. Existing targets are refused unless ``--replace``
-is passed.
+is passed. A database whose source ran in WAL mode is restored in WAL mode.
 
 .. code-block:: bash
 

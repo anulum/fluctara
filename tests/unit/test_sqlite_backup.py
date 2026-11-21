@@ -325,3 +325,67 @@ def test_sqlite_integrity_check_rejects_non_sqlite_file(tmp_path: Path) -> None:
     not_sqlite.write_text("plain text")
     with pytest.raises(BackupError, match="could not open"):
         sqlite_integrity_check(not_sqlite)
+
+
+def _journal_mode(path: Path) -> str:
+    with closing(sqlite3.connect(path)) as conn:
+        return str(conn.execute("PRAGMA journal_mode").fetchone()[0])
+
+
+def test_restore_gives_a_wal_source_its_wal_mode_back(tmp_path: Path) -> None:
+    """End to end for one role: a WAL database backs up as a rollback file and restores as WAL."""
+    source = tmp_path / "rights.db"
+    _make_db(source, label="wal-source")
+    with closing(sqlite3.connect(source)) as conn:
+        assert conn.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
+    plain = tmp_path / "auth.db"
+    _make_db(plain, label="rollback-source")
+
+    manifest_path = create_sqlite_backups(
+        [DatabaseSpec("rights", source), DatabaseSpec("auth", plain)], tmp_path / "backup"
+    )
+    entries = {e["role"]: e for e in json.loads(manifest_path.read_text())["entries"]}
+    assert entries["rights"]["journal_mode"] == "wal"
+    assert entries["auth"]["journal_mode"] == "delete"
+    assert _journal_mode(Path(entries["rights"]["backup_path"])) == "delete"
+
+    targets = tmp_path / "restored"
+    restore_sqlite_backups(
+        manifest_path,
+        [
+            DatabaseSpec("rights", targets / "rights.db"),
+            DatabaseSpec("auth", targets / "auth.db"),
+        ],
+    )
+    assert _journal_mode(targets / "rights.db") == "wal"
+    assert _label(targets / "rights.db") == "wal-source"
+    assert _journal_mode(targets / "auth.db") == "delete"
+
+
+def test_a_manifest_without_a_journal_mode_restores_as_written(tmp_path: Path) -> None:
+    """Backups written before the field existed keep the earlier behaviour."""
+    source = tmp_path / "app.db"
+    _make_db(source)
+    with closing(sqlite3.connect(source)) as conn:
+        conn.execute("PRAGMA journal_mode=WAL")
+    manifest_path = create_sqlite_backups([DatabaseSpec("app", source)], tmp_path / "backup")
+    body = json.loads(manifest_path.read_text())
+    del body["entries"][0]["journal_mode"]
+    manifest_path.write_text(json.dumps(body))
+
+    restore_sqlite_backups(manifest_path, [DatabaseSpec("app", tmp_path / "restored.db")])
+    assert _journal_mode(tmp_path / "restored.db") == "delete"
+
+
+@pytest.mark.parametrize("mode", ["fast", 5, ["wal"]])
+def test_verify_backup_manifest_rejects_an_unknown_journal_mode(
+    tmp_path: Path, mode: object
+) -> None:
+    source = tmp_path / "app.db"
+    _make_db(source)
+    manifest_path = create_sqlite_backups([DatabaseSpec("app", source)], tmp_path / "backup")
+    body = json.loads(manifest_path.read_text())
+    body["entries"][0]["journal_mode"] = mode
+    manifest_path.write_text(json.dumps(body))
+    with pytest.raises(BackupError, match="journal_mode must be a SQLite journal mode"):
+        verify_backup_manifest(manifest_path)

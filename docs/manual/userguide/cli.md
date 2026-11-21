@@ -171,7 +171,7 @@ The command exits with status `0` only when every referenced backup is intact.
 
 ### ops sqlite-restore
 
-Restore a verified manifest into explicit target database paths. A target must be supplied for every manifest role so restore drills cannot skip the auth or billing database by accident. Existing targets are refused unless `--replace` is passed.
+Restore a verified manifest into explicit target database paths. A target must be supplied for every manifest role so restore drills cannot skip the auth or billing database by accident. Existing targets are refused unless `--replace` is passed. A database whose source ran in WAL mode is restored in WAL mode.
 
 ``` bash
 fluctara ops sqlite-restore \

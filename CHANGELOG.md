@@ -26,6 +26,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     its body (finite numbers only) instead of the query string.
 - The biometric route inventory gains a test that fails for any operation taking readings in the query string.
 
+### Fixed (2026-11-21 — A restored database keeps its source's WAL mode)
+
+- `fluctara ops sqlite-backup` writes each backup as a self-contained rollback-journal database, so every restored
+  database came back in `journal_mode=DELETE`; a store that does not set WAL on connect then ran without concurrent
+  readers after a restore. The manifest now records each source's journal mode and `sqlite-restore` (and the migration
+  safety gate) gives a WAL source's database its WAL mode back. A manifest without the field restores as before; an
+  unknown mode in a manifest is refused.
+
 ### Fixed (2026-11-21 — A purchased file changed within one timestamp tick is hashed again)
 
 - Guest downloads of purchased files cached an integrity verdict keyed by the file's device, inode, size, mtime and
