@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
 from fluctara.notifications.center import NotificationCenter
 from fluctara.notifications.channel_policy import (
@@ -31,6 +32,7 @@ from fluctara.notifications.orm_preferences import (
 from fluctara.notifications.orm_rules import ORMNotificationRuleStore
 from fluctara.notifications.orm_store import ORMNotificationStore
 from fluctara.platform.orm_identity import ensure_orm_user
+from fluctara.privacy.biometric_routes import is_biometric_name
 
 router = APIRouter(prefix="/api/v1/notifications", tags=["notifications"])
 
@@ -237,6 +239,15 @@ def evaluate_rules(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> Any:
+    """Evaluate the caller's alert rules against ``metrics`` and keep the notifications they fire.
+
+    A metric named like a body reading (``hrv_rmssd``, ``Heart_Rate`` …, see
+    :func:`fluctara.privacy.biometric_routes.is_biometric_name`) needs the explicit
+    ``PUR-BIOMETRIC`` choice, because a fired notification keeps the values it was evaluated
+    with; other metrics need none.
+    """
+    if any(is_biometric_name(name) for name in req.metrics):
+        require_biometric_choice(user_id)
     ensure_orm_user(db, user_id)
     rules = ORMNotificationRuleStore(db).evaluate_rules(user_id, req.metrics)
     preferences = ORMNotificationPreferenceStore(db).get_configured_preferences(user_id)
@@ -323,6 +334,19 @@ def update_preferences(
         muted_categories=req.muted_categories,
     )
     return asdict(prefs)
+
+
+def forget_biometric_notifications(user_id: str, db: Session) -> int:
+    """Delete ``user_id``'s notifications fired from metrics named like body readings.
+
+    The ``PUR-BIOMETRIC`` withdrawal calls this through
+    :data:`fluctara.privacy.biometric_retention.BIOMETRIC_FORGETTERS`; it clears both the
+    database and the in-process notification centre. Returns how many were deleted.
+    """
+    deleted = ORMNotificationStore(db).delete_with_metadata_keys(user_id, is_biometric_name)
+    if _inmem is not None:
+        deleted += _inmem.forget_with_metadata_keys(user_id, is_biometric_name)
+    return deleted
 
 
 def _validated_channels(channels: list[str] | None) -> list[str] | None:

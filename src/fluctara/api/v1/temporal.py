@@ -39,10 +39,11 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
+from fluctara.privacy.biometric_routes import is_biometric_name
 
 if TYPE_CHECKING:
     from fluctara.temporal.analyzer import TemporalAnalyzer
@@ -81,10 +82,22 @@ def _store(db: Session = Depends(get_db)) -> TemporalSegmentStore:
 
 
 class IngestRequest(BaseModel):
+    """One value for a channel of the shared temporal namespace."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     channel: str = "default"
     value: float = 0.0
     timestamp: float | None = None
+
+    @field_validator("channel")
+    @classmethod
+    def _not_a_body_reading(cls, channel: str) -> str:
+        """Refuse a channel named like a body reading: every account can read this namespace."""
+        if is_biometric_name(channel):
+            raise ValueError(
+                "body readings cannot be ingested: every signed-in account can read a channel"
+            )
+        return channel
 
 
 class PredictRequest(BaseModel):

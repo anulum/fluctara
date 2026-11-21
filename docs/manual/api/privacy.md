@@ -143,7 +143,7 @@ The notification API manages template-driven legacy in-app notifications, push/S
 | POST   | `/rules`           | `RuleRequest`     | Create an alert rule. When the rule's conditions are satisfied during evaluation, a notification is sent using the specified template. Supports cooldown to prevent alert fatigue. |
 | GET    | `/rules/{user_id}` | ---               | List all alert rules for a user.                                                                                                                                                   |
 | DELETE | `/rules/{rule_id}` | ---               | Delete an alert rule. Returns 404 if not found.                                                                                                                                    |
-| POST   | `/rules/evaluate`  | `EvaluateRequest` | Evaluate all rules for a user against a set of metrics. Returns an array of notifications that were fired by matching rules.                                                       |
+| POST   | `/rules/evaluate`  | `EvaluateRequest` | Evaluate all rules for a user against a set of metrics. Returns an array of notifications that were fired by matching rules. A metric named like a body reading (`hrv_rmssd`, `Heart_Rate`, `hr`, … in any capitals or separators) needs the explicit `PUR-BIOMETRIC` choice, because a fired notification keeps the values; withdrawing the choice deletes those notifications (since 2026-11-21). |
 
 ### Escalation Policies
 

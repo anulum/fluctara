@@ -13,6 +13,7 @@ Templates, multi-channel delivery, alert rules, escalation, preferences.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -258,6 +259,18 @@ class NotificationCenter:
     def get_notification(self, notification_id: str) -> dict[str, Any] | None:
         n = self._notifications.get(notification_id)
         return asdict(n) if n else None
+
+    def forget_with_metadata_keys(self, user_id: str, matches: Callable[[str], bool]) -> int:
+        """Drop ``user_id``'s notifications whose metadata has a key ``matches`` accepts."""
+        doomed = [
+            nid
+            for nid, notification in self._notifications.items()
+            if notification.user_id == user_id
+            and any(matches(key) for key in notification.metadata)
+        ]
+        for nid in doomed:
+            del self._notifications[nid]
+        return len(doomed)
 
     def list_notifications(
         self, user_id: str, limit: int = 50, status: str | None = None

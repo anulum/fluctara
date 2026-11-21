@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -161,6 +162,26 @@ class ORMNotificationStore:
                 changed = True
         if changed:
             self._db.commit()
+
+    def delete_with_metadata_keys(self, user_id: str, matches: Callable[[str], bool]) -> int:
+        """Delete ``user_id``'s notifications whose metadata has a key ``matches`` accepts.
+
+        A fired alert keeps the metric values it was evaluated with in its metadata and renders
+        them into its text, so the whole notification goes. Returns how many were deleted.
+        """
+        rows = self._db.query(NotifORM).filter(NotifORM.user_id == user_id).all()
+        doomed = [row for row in rows if any(matches(key) for key in _metadata_keys(row))]
+        for row in doomed:
+            self._db.delete(row)
+        if doomed:
+            self._db.commit()
+        return len(doomed)
+
+
+def _metadata_keys(row: NotifORM) -> list[str]:
+    """Return the keys of a row's stored metadata object; other stored JSON has no keys."""
+    metadata = _json_load(row.metadata_json, {})
+    return list(metadata) if isinstance(metadata, dict) else []
 
 
 def _json_dump(value: Any) -> str:

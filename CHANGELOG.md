@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — Metrics named like body readings follow the biometric choice)
+
+- `POST /api/v1/notifications/rules/evaluate` and `POST /api/v3/ai-gen/outcomes` take caller-named metrics and keep
+  them. A metric named like a body reading (`hrv_rmssd`, `heart_rate`, …) now needs `PUR-BIOMETRIC`; withdrawing the
+  choice deletes the notifications fired from such metrics and removes such metrics from the outcomes.
+- `/api/v1/temporal` channels form one namespace every signed-in account can read; a channel named like a body reading
+  is now refused with 422.
+- A name counts as a body reading whatever its capitals, outer spaces, separators or camel case (`Heart_Rate`,
+  `HeartRate`, ` hrv `), and the abbreviations `hr`, `bpm` and `ibi` count too.
+
 ### Added (2026-11-21 — Portable experience sensory-safety veto, decoded PCM verification and claim classification)
 
 - Portable experience export (`POST /api/v1/studio/experience-bundles/export`) and `ExperienceRights` accept an optional

@@ -27,6 +27,7 @@ operations that receive readings that way are listed by hand.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Mapping
 from types import MappingProxyType
 
@@ -50,6 +51,42 @@ An EEG segment named ``signal`` or EEG voltages named ``voltages`` match no body
 the scan also matches these names on numeric and list fields. A free-form dictionary under one
 of them is not matched.
 """
+
+SHORT_READING_NAME = re.compile(r"^(hr|hr_.*|.*_hr|bpm|ibi|ibi_.*|pulse.*|heart.*|ecg.*|ekg.*)$")
+"""Abbreviations a caller-chosen name uses for a reading, on top of :data:`BIOMETRIC_FIELD`.
+
+A request field named ``hr`` may be an hour, so the field scan leaves it out; a metric or a
+channel a caller names ``hr`` or ``HeartRate`` is a heart reading.
+"""
+
+_SEPARATORS = re.compile(r"[\s._-]+")
+_CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+
+
+def is_biometric_name(name: str) -> bool:
+    """Return whether a caller-chosen name (a metric, a channel) names a body reading.
+
+    :data:`BIOMETRIC_FIELD` is written for snake-case field names, so the name is first brought
+    into that form: Unicode compatibility forms are folded, runs of spaces, dots, hyphens and
+    underscores become one underscore, outer separators are dropped and letters are case-folded,
+    both with and without splitting camel-case words. ``Heart_Rate``, ``HeartRate``,
+    ``heart-rate``, ``SpO2``, ``HRV_RMSSD`` and `` hrv `` all match, as do the abbreviations in
+    :data:`SHORT_READING_NAME`.
+
+    Parameters
+    ----------
+    name : str
+        The name as the caller sent it.
+
+    Returns
+    -------
+    bool
+        ``True`` when any normalised form matches a reading name.
+    """
+    joined = _SEPARATORS.sub("_", unicodedata.normalize("NFKC", name)).strip("_")
+    forms = {joined.casefold(), _CAMEL_BOUNDARY.sub("_", joined).casefold()}
+    return any(BIOMETRIC_FIELD.match(form) or SHORT_READING_NAME.match(form) for form in forms)
+
 
 GATE_NAMES = frozenset(
     {"require_biometric_choice", "_require_biometric_choice", "biometric_choice_given"}
@@ -135,6 +172,8 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/orchestrator/tick"),
         ("POST", "/api/v1/cgm/adaptation"),
         ("POST", "/api/v2/cgm-report/generate-from-data"),
+        ("POST", "/api/v1/notifications/rules/evaluate"),
+        ("POST", "/api/v3/ai-gen/outcomes"),
     }
 )
 """Operations whose endpoint checks ``PUR-BIOMETRIC`` before using the readings."""
@@ -180,6 +219,10 @@ NOT_READINGS: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v1/cymatics/spectrum"): _SOUND,
         ("POST", "/api/v1/cymatics/images"): _SOUND,
         ("PUT", "/api/v1/cymatics/workspace"): _SOUND,
+        ("POST", "/api/v2/phase14/adaptive/record-session"): (
+            "entrainment and coherence are scores of the session's own entrainment, and alpha_peak "
+            "is the IAF setting it ran with."
+        ),
         ("POST", "/api/v1/measure-qualifications/{measure_qualification_id}/evidence"): (
             "metrics are the criteria of a measure's qualification evidence, not a reading."
         ),

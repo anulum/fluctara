@@ -125,7 +125,9 @@ beat windows and coherence of breath-pacer sessions and tests, the heart rate,
 HRV, coherence and biofeedback sent to the legacy compatibility sockets
 (``/ws/biometrics``, ``/ws/adaptation``, ``/ws/audio``), the EVS values,
 band powers and HRV metrics of clinical outcomes, the voice biomarker history
-of ``/api/v1/voiceai``, and the readings the streaming engines hold in memory:
+of ``/api/v1/voiceai``, alert notifications fired from metrics named like body
+readings, such metrics in ``/api/v3/ai-gen`` outcomes (the rating stays), and
+the readings the streaming engines hold in memory:
 the R-R intervals buffered by ``/api/v1/biometrics`` with its closed-loop
 controller, the EVS scorer's baseline and scored windows, the closed-loop
 coordinator's ingested frames and history, the session orchestrator's samples

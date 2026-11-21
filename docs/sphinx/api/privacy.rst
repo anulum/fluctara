@@ -382,7 +382,12 @@ Rules & Alerting
      - ``EvaluateRequest``
      - Evaluate all rules for a user against a set of metrics.
        Returns an array of notifications that were fired by
-       matching rules.
+       matching rules. A metric named like a body reading
+       (``hrv_rmssd``, ``Heart_Rate``, ``hr``, … in any capitals or
+       separators) needs the explicit
+       ``PUR-BIOMETRIC`` choice, because a fired notification keeps the
+       values; withdrawing the choice deletes those notifications (since
+       2026-11-21).
 
 Escalation Policies
 ~~~~~~~~~~~~~~~~~~~

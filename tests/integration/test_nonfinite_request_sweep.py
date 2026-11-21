@@ -61,7 +61,7 @@ CASES = [
     ("/api/v1/evs/sample", {"voltage": INF}),
     ("/api/v1/sleep/sessions/s1/stage", {"stage": "n2", "duration_min": NAN}),
     ("/api/v3/research-core/analysis/ttest", {"pre_data": [1.0, NAN], "post_data": [2.0, 3.0]}),
-    ("/api/v1/temporal/ingest", {"channel": "hrv", "value": INF}),
+    ("/api/v1/temporal/ingest", {"channel": "load", "value": INF}),
     ("/api/v3/spatial/scene/create", {"scene_type": "dome", "frequency": NAN, "intensity": 0.5}),
     ("/api/v1/predictive/metrics", {"metric_type": "hrv_rmssd", "value": NAN, "source": "watch"}),
     ("/api/v1/gamification/challenges/c1/progress", {"amount": INF}),
@@ -80,5 +80,5 @@ class TestNonFiniteRequestSweepAre422:
 
     def test_finite_temporal_ingest_succeeds(self, client: TestClient) -> None:
         """A finite temporal value is accepted."""
-        resp = client.post("/api/v1/temporal/ingest", json={"channel": "hrv", "value": 42.0})
+        resp = client.post("/api/v1/temporal/ingest", json={"channel": "load", "value": 42.0})
         assert resp.status_code in (200, 201)

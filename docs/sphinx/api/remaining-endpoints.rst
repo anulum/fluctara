@@ -660,7 +660,15 @@ and rules, and each answer states which:
   one-to-five ratings: ``GET /outcomes/efficacy`` returns
   ``mean_rating_by_goal``, not "efficacy", and the recommendation names the
   best-rated goal with no confidence. Templates belong to the account that
-  created them.
+  created them. An outcome metric named like a body reading (``heart_rate``,
+  ``hrv_rmssd``, …) needs the explicit ``PUR-BIOMETRIC`` choice, and
+  withdrawing the choice removes such metrics from the outcomes (the rating
+  stays; since 2026-11-21).
+- **``/api/v1/temporal``** analyses time series per channel in one namespace
+  shared by every signed-in account. A channel named like a body reading
+  (``heart_rate``, ``HeartRate``, ``hr``, … in any capitals or separators) is
+  refused with 422, because every account can read a channel (since
+  2026-11-21); personal readings do not belong there.
 - **``/api/v5/ai-content``** assembles scripts from a written template library
   (``method: template_library``). The state labels (``stressed``, ``flow``, …)
   are threshold rules over the values the client reports, published with

@@ -42,12 +42,17 @@ import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
 from threading import RLock
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
+from fluctara.privacy.biometric_routes import is_biometric_name
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/v3/ai-gen", tags=["ai-gen"])
 
@@ -430,6 +435,14 @@ def record_outcome(
     request: RecordOutcomeRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record the caller's rating of a session run from one of their blueprints.
+
+    A metric named like a body reading (see
+    :func:`fluctara.privacy.biometric_routes.is_biometric_name`) needs the explicit
+    ``PUR-BIOMETRIC`` choice, because the outcome keeps it; other metrics need none.
+    """
+    if any(is_biometric_name(name) for name in request.metrics):
+        require_biometric_choice(user_id)
     with _LOCK:
         bp = _blueprints.get(request.blueprint_id)
         # An outcome may only be recorded against the caller's own blueprint; a
@@ -556,3 +569,24 @@ def recommend(
         "rated_sessions": len(outs),
         "basis": RATING_BASIS,
     }
+
+
+def forget_outcome_biometric_metrics(user_id: str, db: Session) -> int:
+    """Remove the metrics named like body readings from ``user_id``'s recorded outcomes.
+
+    The rating, the completion flag and the other metrics stay. The ``PUR-BIOMETRIC``
+    withdrawal calls this through
+    :data:`fluctara.privacy.biometric_retention.BIOMETRIC_FORGETTERS`; outcomes live in process
+    memory, so ``db`` is not needed. Returns how many metric values were removed.
+    """
+    del db
+    removed = 0
+    with _LOCK:
+        for outcome in _outcomes.values():
+            if outcome["user_id"] != user_id:
+                continue
+            names = [name for name in outcome["metrics"] if is_biometric_name(name)]
+            for name in names:
+                del outcome["metrics"][name]
+            removed += len(names)
+    return removed

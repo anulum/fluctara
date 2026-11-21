@@ -78,7 +78,7 @@ def _as(user_id: str = "temporal-user") -> TestClient:
     return c
 
 
-def _ingest_series(client: TestClient, channel: str = "hr", n: int = 40) -> None:
+def _ingest_series(client: TestClient, channel: str = "focus", n: int = 40) -> None:
     items = [
         {"channel": channel, "value": float(i), "timestamp": 1_000_000.0 + i} for i in range(n)
     ]
@@ -88,11 +88,11 @@ def _ingest_series(client: TestClient, channel: str = "hr", n: int = 40) -> None
 
 class TestIngest:
     def test_ingest_single(self) -> None:
-        body = _as().post(f"{_BASE}/ingest", json={"channel": "hr", "value": 1.0}).json()
-        assert body == {"status": "ok", "channel": "hr"}
+        body = _as().post(f"{_BASE}/ingest", json={"channel": "focus", "value": 1.0}).json()
+        assert body == {"status": "ok", "channel": "focus"}
 
     def test_ingest_batch_counts(self) -> None:
-        items = [{"channel": "hr", "value": float(i)} for i in range(5)]
+        items = [{"channel": "focus", "value": float(i)} for i in range(5)]
         body = _as().post(f"{_BASE}/ingest/batch", json=items).json()
         assert body == {"status": "ok", "count": 5}
 
@@ -100,19 +100,19 @@ class TestIngest:
 class TestSignalAnalysis:
     def test_cycles_trend_predict_and_match(self) -> None:
         cm = _as()
-        _ingest_series(cm, "hr")
-        assert isinstance(cm.get(f"{_BASE}/cycles/hr").json()["cycles"], list)
-        trend = cm.get(f"{_BASE}/trend/hr").json()
+        _ingest_series(cm, "focus")
+        assert isinstance(cm.get(f"{_BASE}/cycles/focus").json()["cycles"], list)
+        trend = cm.get(f"{_BASE}/trend/focus").json()
         assert "direction" in trend
-        prediction = cm.post(f"{_BASE}/predict", json={"channel": "hr"}).json()
+        prediction = cm.post(f"{_BASE}/predict", json={"channel": "focus"}).json()
         assert {"values", "confidence"} <= set(prediction)
-        assert isinstance(cm.get(f"{_BASE}/templates/match/hr").json()["matches"], list)
+        assert isinstance(cm.get(f"{_BASE}/templates/match/focus").json()["matches"], list)
 
     def test_correlate_two_channels(self) -> None:
         cm = _as()
-        _ingest_series(cm, "hr")
-        _ingest_series(cm, "hrv")
-        body = cm.post(f"{_BASE}/correlate", json={"channels": ["hr", "hrv"]}).json()
+        _ingest_series(cm, "focus")
+        _ingest_series(cm, "load")
+        body = cm.post(f"{_BASE}/correlate", json={"channels": ["focus", "load"]}).json()
         assert isinstance(body["correlations"], list)
 
 
@@ -130,7 +130,7 @@ class TestEventsNear:
 class TestUserScopedDerivations:
     def test_patterns_and_rhythms(self) -> None:
         cm = _as("alice")
-        _ingest_series(cm, "hr")
+        _ingest_series(cm, "focus")
         patterns = cm.get(f"{_BASE}/patterns").json()
         assert patterns["user_id"] == "alice"
         assert isinstance(patterns["patterns"], list)
@@ -155,7 +155,7 @@ class TestUserScopedDerivations:
 
     def test_optimal_rising_trend(self) -> None:
         cm = _as("alice")
-        _ingest_series(cm, "hr")  # 0,1,2,... -> rising
+        _ingest_series(cm, "focus")  # 0,1,2,... -> rising
         body = cm.get(f"{_BASE}/optimal").json()
         assert body["user_id"] == "alice"
         assert body["recommendation"] == "now — rising trend"
@@ -163,7 +163,7 @@ class TestUserScopedDerivations:
     def test_optimal_falling_trend(self) -> None:
         cm = _as("alice")
         items = [
-            {"channel": "hr", "value": float(40 - i), "timestamp": 1_000_000.0 + i}
+            {"channel": "focus", "value": float(40 - i), "timestamp": 1_000_000.0 + i}
             for i in range(40)
         ]
         assert cm.post(f"{_BASE}/ingest/batch", json=items).status_code == 200
@@ -173,7 +173,9 @@ class TestUserScopedDerivations:
     def test_optimal_stable_trend_keeps_anytime(self) -> None:
         # A flat signal is neither rising nor falling -> the default recommendation.
         cm = _as("alice")
-        items = [{"channel": "hr", "value": 5.0, "timestamp": 1_000_000.0 + i} for i in range(40)]
+        items = [
+            {"channel": "focus", "value": 5.0, "timestamp": 1_000_000.0 + i} for i in range(40)
+        ]
         assert cm.post(f"{_BASE}/ingest/batch", json=items).status_code == 200
         body = cm.get(f"{_BASE}/optimal").json()
         assert body["recommendation"] == "anytime"
@@ -183,15 +185,17 @@ class TestUserScopedDerivations:
         # No buffers yet -> empty forecast list.
         empty = cm.get(f"{_BASE}/forecast").json()
         assert empty == {"user_id": "alice", "days": 7, "forecasts": []}
-        _ingest_series(cm, "hr")
+        _ingest_series(cm, "focus")
         populated = cm.get(f"{_BASE}/forecast").json()
         assert populated["user_id"] == "alice"
-        assert populated["channel"] == "hr"
+        assert populated["channel"] == "focus"
 
 
 class TestAuthContract:
     def test_surface_requires_authentication(self) -> None:
         anon = TestClient(create_app())
-        assert anon.post(f"{_BASE}/ingest", json={"channel": "hr", "value": 1.0}).status_code == 401
-        assert anon.get(f"{_BASE}/trend/hr").status_code == 401
+        assert (
+            anon.post(f"{_BASE}/ingest", json={"channel": "focus", "value": 1.0}).status_code == 401
+        )
+        assert anon.get(f"{_BASE}/trend/focus").status_code == 401
         assert anon.get(f"{_BASE}/patterns").status_code == 401
