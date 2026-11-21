@@ -1,38 +1,76 @@
-# Stage 1: Build Rust extension
-FROM rust:1.98.1-slim AS rust-builder
+# Stage 1: the pinned Rust toolchain. The wheel builder below copies it, so the
+# extension compiles against the same CPython as the runtime.
+FROM rust:1.98.1-slim AS rust-toolchain
 
-RUN apt-get update && apt-get install -y python3-dev python3-venv && rm -rf /var/lib/apt/lists/*
+# Stage 2: build the native engine wheel for CPython 3.12 from the locked crate graph.
+FROM python:3.12.14-slim AS wheel-builder
+
+# The C and C++ toolchain (ONNX Runtime links the C++ standard library) and the
+# OpenSSL headers for the crates that link it.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc g++ libc6-dev libssl-dev pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=rust-toolchain /usr/local/rustup /usr/local/rustup
+COPY --from=rust-toolchain /usr/local/cargo /usr/local/cargo
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:$PATH
 
 WORKDIR /build
 COPY fluctara-rs/ fluctara-rs/
 
-RUN python3 -m venv /opt/venv && \
-    /opt/venv/bin/pip install maturin==1.15.0 && \
-    cd fluctara-rs && \
-    /opt/venv/bin/maturin build --release -o /wheels
+RUN pip install --no-cache-dir maturin==1.15.0 \
+    && maturin build --release --locked \
+        --manifest-path fluctara-rs/crates/fluctara-python/Cargo.toml \
+        --interpreter python3.12 --out /wheels
 
-# Stage 2: Python runtime
+# Stage 3: the runtime. Like production it runs the whole release tree as an
+# editable install, with the dependencies pinned and hash-checked by the lock the
+# runtime SBOM describes.
 FROM python:3.12.14-slim
+
+# FFmpeg encodes Studio audio and video exports.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd -r fluctara && useradd -r -g fluctara fluctara
 
 WORKDIR /app
 
-COPY pyproject.toml .
-COPY src/ src/
+COPY docs/trust/sbom/requirements-runtime-py3.12.txt /tmp/requirements-runtime.txt
+RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements-runtime.txt \
+    && rm /tmp/requirements-runtime.txt
 
-RUN pip install --no-cache-dir -e ".[all]"
+COPY . .
+RUN pip install --no-cache-dir --no-deps -e .
 
-COPY --from=rust-builder /wheels/*.whl /tmp/
-RUN pip install --no-cache-dir /tmp/*.whl 2>/dev/null || true && rm -rf /tmp/*.whl
+COPY --from=wheel-builder /wheels/ /tmp/wheels/
+RUN pip install --no-cache-dir --no-deps /tmp/wheels/*.whl \
+    && rm -rf /tmp/wheels \
+    && python -c "import fluctara_engine"
 
 RUN mkdir -p /data && chown fluctara:fluctara /data
 
 EXPOSE 8000
 
-ENV FLUCTARA_DB_PATH=/data/fluctara.db
-ENV FLUCTARA_HOST=0.0.0.0
-ENV FLUCTARA_LOG_LEVEL=INFO
+# Every store lives in the data volume under the names production uses
+# (deploy/setup.sh); mail stays in the local sink until an operator configures it.
+ENV FLUCTARA_DB_PATH=/data/app.db \
+    FLUCTARA_DB_URL=sqlite:////data/app.db \
+    FLUCTARA_AUTH_DB_PATH=/data/auth.db \
+    FLUCTARA_BILLING_DB_PATH=/data/billing.db \
+    FLUCTARA_MAIL_DB_PATH=/data/mail.db \
+    FLUCTARA_RIGHTS_DB_PATH=/data/rights.db \
+    FLUCTARA_DELIVERY_DB_PATH=/data/delivery.db \
+    FLUCTARA_EVIDENCE_GRAPH_DB_PATH=/data/evidence-graph.db \
+    FLUCTARA_CLAIM_LIFECYCLE_DB_PATH=/data/claim-lifecycle.db \
+    FLUCTARA_MAIL_TRANSPORT=sink \
+    FLUCTARA_MAIL_ALLOW_REAL_SEND=false \
+    FLUCTARA_IMAP_ALLOW_REAL_POLL=false \
+    FLUCTARA_HOST=0.0.0.0 \
+    FLUCTARA_LOG_LEVEL=INFO
 
 VOLUME ["/data"]
 
@@ -41,4 +79,4 @@ HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
 
 USER fluctara
 
-CMD ["uvicorn", "fluctara.server:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "/app/deploy/container-start.sh"]

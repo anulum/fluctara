@@ -203,18 +203,28 @@ Runnable examples live in [`examples/`](examples/):
 ## Docker
 
 The container is a self-hosting and development path, not the production one: production runs as a systemd
-service behind Caddy and is released with `deploy/release.sh`. CI does not build the image; its Rust, Python and
-maturin pins are checked against the CI toolchain by `tools/check_environment_alignment.py`. The image installs no
-FFmpeg, so Studio exports are unavailable in it.
+service behind Caddy and is released with `deploy/release.sh`. Like production, the image runs the whole release tree
+as an editable install, with the Python dependencies installed from the hash-pinned lock the runtime SBOM describes
+(`docs/trust/sbom/requirements-runtime-py3.12.txt`) and the native engine built for its CPython 3.12 from
+`fluctara-rs/Cargo.lock`; the build fails if the engine does not import. Every store lives in the `/data` volume
+under the names production uses, the container brings the database to the current schema (`alembic upgrade head`)
+before it serves, mail stays in the local sink, and Debian's FFmpeg is included for Studio exports, which also need
+`FLUCTARA_STUDIO_EXPORT_ROOT` on a persistent volume such as `/data`.
+
+CI does not build the image. Its Rust, Python and maturin pins are checked against the CI toolchain by
+`tools/check_environment_alignment.py`, and `tests/unit/test_container_image.py` holds the build to the steps the
+last qualification proved: on 2026-11-21 the image built from `92b6a867` with these steps served `/health` with the
+database ok, rendered a binaural WAV of exactly its declared length with the native engine, refused an anonymous
+render over HTTP, and reported healthy. Build it from a clean checkout and repeat that check before a release.
 
 ```bash
-# Build
+# Build (from a clean checkout)
 docker build -t fluctara:latest .
 
-# Run
-docker run -p 8000:8000 fluctara:latest
+# Run; without FLUCTARA_AUTH_SECRET every restart invalidates sessions
+docker run -p 8000:8000 -e FLUCTARA_AUTH_SECRET="$(openssl rand -hex 32)" -v fluctara-data:/data fluctara:latest
 
-# Docker Compose (app + PostgreSQL)
+# Docker Compose (the app with a named data volume; set FLUCTARA_AUTH_SECRET first)
 docker compose up
 ```
 
@@ -249,7 +259,7 @@ A device that cannot be connected is refused with its requirement; nothing falls
 | Layer | At least | Framework |
 |-------|------:|-----------|
 | Rust (`#[test]` functions) | <!-- metric:rust_tests -->850+<!-- /metric --> | `cargo test` |
-| Python unit tests | <!-- metric:python_tests_unit -->7,800+<!-- /metric --> | pytest |
+| Python unit tests | <!-- metric:python_tests_unit -->7,900+<!-- /metric --> | pytest |
 | Python integration | <!-- metric:python_tests_integration -->6,400+<!-- /metric --> | pytest |
 | Python e2e | <!-- metric:python_tests_e2e -->170+<!-- /metric --> | pytest (+ Playwright browser smoke; self-skips without it) |
 | Python, other (top-level and support modules) | <!-- metric:python_tests_other -->10<!-- /metric --> | pytest |

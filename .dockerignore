@@ -1,11 +1,13 @@
+# Mirror the production release tree: deploy/update.sh syncs every tracked file
+# except local environments, build output and caches. Docker matches a pattern
+# from the context root, so the caches that can appear at any depth use **/.
 .git
-__pycache__
-*.pyc
-.mypy_cache
-.pytest_cache
-.ruff_cache
-target/
-docs/
-screenshots/
-*.egg-info
+.venv/
+fluctara-rs/target/
+**/__pycache__/
+**/*.pyc
+**/*.egg-info/
+**/.mypy_cache/
+**/.pytest_cache/
+**/.ruff_cache/
 fluctara.db

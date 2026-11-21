@@ -14,6 +14,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — The container image builds and serves like production)
+
+- The image could not be built: maturin ran on the Rust workspace root, which is not a package, and the wheel
+  install that followed would have hidden any failure behind `|| true`. The native engine wheel is now built for the
+  runtime's own CPython 3.12 from the locked crate graph (`--locked`, the `fluctara-python` manifest, with the C++
+  and OpenSSL build dependencies), and the build fails if the engine does not import.
+- The runtime installs the hash-pinned dependency set the runtime SBOM describes
+  (`docs/trust/sbom/requirements-runtime-py3.12.txt`) and the project without dependencies, instead of resolving the
+  version ranges anew; it runs the whole release tree as an editable install, like production.
+- Every store lives in the `/data` volume under production's names. Before, the ORM database fell back to a file in
+  the read-only application directory and `/health` reported it unavailable. The container migrates the database
+  (`alembic upgrade head`) before it serves (`deploy/container-start.sh`); mail stays in the local sink; Debian's
+  FFmpeg is included for Studio exports. `docker-compose.yml` no longer overrides the database path.
+- `tests/unit/test_container_image.py` pins these steps, and the README records the qualification on ML350: health
+  and database ok, a binaural WAV of exactly its declared length rendered by the native engine, an anonymous HTTP
+  render refused, the container healthy.
+
 ### Changed (2026-11-21 — Biometric readings travel only in request bodies)
 
 - In a query string, readings are written to every proxy and access log on the way. None of these routes is called by
