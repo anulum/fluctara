@@ -20,6 +20,10 @@ use crate::binaural::BinauralGenerator;
 use crate::isochronic::IsochronicGenerator;
 
 /// Golden ratio for phase offset calculation.
+#[allow(
+    clippy::approx_constant,
+    reason = "f64::consts::GOLDEN_RATIO is not available at the minimum supported Rust 1.85"
+)]
 const PHI: f64 = 1.618_033_988_749_895;
 /// Metatron Cube node for body mapping.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

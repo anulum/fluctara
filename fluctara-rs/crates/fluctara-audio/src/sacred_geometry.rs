@@ -14,6 +14,11 @@
 
 use std::f64::consts::PI;
 
+/// Golden ratio of the decorative constructions.
+#[allow(
+    clippy::approx_constant,
+    reason = "f64::consts::GOLDEN_RATIO is not available at the minimum supported Rust 1.85"
+)]
 const PHI: f64 = 1.618_033_988_749_895;
 const THIRTEEN_FOLD_ANGLE: f64 = 2.0 * PI / 13.0;
 /// ITU-R BT.1702-3 Guideline 1 upper flash-rate boundary (hertz) when no calibrated harmonic display is bound.
