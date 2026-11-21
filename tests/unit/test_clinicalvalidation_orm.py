@@ -18,11 +18,13 @@ from __future__ import annotations
 
 import time
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.clinicalvalidation.orm_studies import ORMValidationStudyStore
 from fluctara.db.models import Base
+from fluctara.wellness.questionnaires.scoring import QuestionnaireUnavailableError, ResponseError
 from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
 
@@ -54,8 +56,18 @@ class TestORMClinicalValidation:
         s = eng.create_study("T", "PI")
         eng.report_adverse_event(s["study_id"], "p1", "moderate", "dizziness")
         assert len(eng.list_adverse_events()) == 1
-        assessment = eng.record_assessment("p1", "phq9", [1, 2, 3])
+        assessment = eng.record_assessment("p1", "PHQ-9", [1, 2, 3, 0, 0, 0, 0, 0, 0])
         assert assessment["score"] == 6
+        assert assessment["band"] == "mild"
+        assert assessment["safety_flags"] == []
+        assert "crisis_support" not in assessment
+        flagged = eng.record_assessment("p1", "PHQ-9", [0, 0, 0, 0, 0, 0, 0, 0, 1])
+        assert flagged["safety_flags"] and "helplines" in flagged["crisis_support"]
+        assert "crisis_support" not in must(eng._load("assessment", flagged["assessment_id"]))
+        with pytest.raises(ResponseError):
+            eng.record_assessment("p1", "PHQ-9", [1, 2, 3])
+        with pytest.raises(KeyError):
+            eng.record_assessment("p1", "phq9", [0] * 9)
 
     def test_instruments(self) -> None:
         eng = _engine()
@@ -64,7 +76,15 @@ class TestORMClinicalValidation:
         assert {"PHQ-9", "GAD-7"} <= names
         assert must(eng.get_instrument("PHQ-9"))["instrument_id"] == "PHQ-9"
         assert eng.get_instrument("nonexistent") is None
-        assert eng.score_instrument("phq9", [1, 2, 3])["score"] == 6
+        listed = {i["instrument_id"]: i for i in eng.list_instruments()}
+        assert listed["PHQ-9"]["available"] is True
+        assert listed["PSS-10"]["available"] is False and listed["PSS-10"]["unavailable_reason"]
+        assert must(eng.get_instrument("ISI"))["available"] is False
+        assert eng.score_instrument("PHQ-9", [1, 2, 3, 0, 0, 0, 0, 0, 0])["score"] == 6
+        with pytest.raises(QuestionnaireUnavailableError):
+            eng.score_instrument("PSS-10", [0] * 10)
+        with pytest.raises(KeyError):
+            eng.score_instrument("phq9", [0] * 9)
 
     def test_get_participant_direct_and_owned(self) -> None:
         eng = _engine()

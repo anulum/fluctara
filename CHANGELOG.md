@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-20 — Clinical questionnaires are scored by the catalogue on every clinical surface)
+
+- `/api/v1/clinicalvalidation` (instrument scoring and recorded assessments), the compatibility study routes
+  `/api/v3/clinical` and the in-process validation suite no longer sum raw answers. They score through the shared
+  questionnaire catalogue (`fluctara.clinicalvalidation.instrument_scoring`): answers that do not fit the instrument
+  are refused with 422 and the catalogue's sentence, reverse-scored items are reversed, an instrument Fluctara holds no
+  licence for is refused (`/api/v1`: 403 "Selected questionnaire requires an external publisher licence that is not
+  active."; `/api/v3`: 409 with the catalogue's reason, as before), and a PHQ-9 with item 9 above zero carries
+  `safety_flags` and `crisis_support` with the verified crisis contacts whatever the total. A refused assessment is
+  not stored. The `/api/v1` instrument listing names each instrument's licence and availability.
+- Refusals on these surfaces no longer echo the caller's identifiers: "Instrument not found", "Compliance record not
+  found", "Unknown instrument", "Invalid blinding" and "Invalid randomization".
+
 ### Added (2026-11-20 — Signed offline listening leases)
 
 - `POST /api/v1/membership/listening/offline-lease` signs an Ed25519 lease that lets a paid membership (the tiers whose

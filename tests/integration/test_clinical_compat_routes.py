@@ -61,6 +61,7 @@ class TestStudies:
             },
         )
         assert r.status_code == 400
+        assert r.json() == {"detail": "Invalid blinding"}
 
     def test_create_invalid_randomization(self, client: TestClient) -> None:
         r = client.post(
@@ -72,6 +73,7 @@ class TestStudies:
             },
         )
         assert r.status_code == 400
+        assert r.json() == {"detail": "Invalid randomization"}
 
     def test_create_invalid_instrument(self, client: TestClient) -> None:
         r = client.post(
@@ -241,12 +243,17 @@ class TestInstruments:
             json=[1, 2, 1, 2, 1, 2, 1, 2, 2],  # total 14
         )
         assert r.json()["total_score"] == 14
-        assert r.json()["category"] in ("moderate", "moderately_severe", "severe")
+        assert r.json()["category"] == "moderate"
+        # Item 9 above zero: flagged with the verified crisis contacts whatever the total.
+        assert r.json()["safety_flags"] != []
+        assert r.json()["crisis_support"]["helplines"]
 
     def test_score_minimal(self, client: TestClient) -> None:
         """A zero total falls in the catalogue's lowest band, named as Kroenke names it."""
         r = client.post("/api/v3/clinical/instruments/PHQ9/score", json=[0] * 9)
         assert r.json()["category"] == "minimal"
+        assert r.json()["safety_flags"] == []
+        assert "crisis_support" not in r.json()
 
     def test_an_unlicensed_instrument_is_refused(self, client: TestClient) -> None:
         """The PSQI is listed with its licence and cannot be scored or studied."""
@@ -281,14 +288,16 @@ class TestInstruments:
     def test_score_unknown_instrument(self, client: TestClient) -> None:
         r = client.post("/api/v3/clinical/instruments/NONEXISTENT/score", json=[1, 2])
         assert r.status_code == 400
+        assert r.json() == {"detail": "Unknown instrument"}
 
-    def test_score_exceeds_max_threshold(self, client: TestClient) -> None:
-        """Score > all thresholds → category 'unknown' (loop exits without break)."""
+    def test_answers_that_do_not_fit_are_refused(self, client: TestClient) -> None:
+        """Three answers of 10 no longer sum past the PHQ-9 maximum: they are refused."""
         r = client.post(
             "/api/v3/clinical/instruments/PHQ9/score",
-            json=[10, 10, 10],  # sum=30, exceeds PHQ9 max of 27
+            json=[10, 10, 10],
         )
-        assert r.json()["category"] == "unknown"
+        assert r.status_code == 422
+        assert r.json() == {"detail": "PHQ-9 needs 9 answers, got 3"}
 
 
 class TestAssessmentsAndAdverseEvents:
@@ -316,6 +325,20 @@ class TestAssessmentsAndAdverseEvents:
             },
         )
         assert r.json()["success"] is True
+        assessment = r.json()["assessment"]
+        assert assessment["total_score"] == 13
+        assert assessment["category"] == "moderate"
+        assert assessment["crisis_support"]["helplines"]
+        quiet = client.post(
+            "/api/v3/clinical/assessments/record",
+            json={"participant_id": pid, "instrument_id": "GAD7", "responses": [0] * 7},
+        ).json()["assessment"]
+        assert quiet["safety_flags"] == [] and "crisis_support" not in quiet
+        unfit = client.post(
+            "/api/v3/clinical/assessments/record",
+            json={"participant_id": pid, "instrument_id": "PHQ9", "responses": [1]},
+        )
+        assert unfit.status_code == 422
 
     def test_record_unknown_participant(self, client: TestClient) -> None:
         r = client.post(

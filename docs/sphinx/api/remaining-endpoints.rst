@@ -288,7 +288,11 @@ produce seven scored components summing to a global score of 0-21, poor sleep
 above 5) so results stored earlier are read correctly. The clinical study routes
 at ``/api/v3/clinical`` read the same catalogue: an instrument without a licence
 is published as unavailable and refused with 409 when a study names it as an
-outcome, an assessment is recorded against it, or a score is requested.
+outcome, an assessment is recorded against it, or a score is requested. They
+score by the same rules: answers that do not fit are refused with 422, and an
+answer above zero on PHQ-9 item 9 carries the flag and crisis contacts whatever
+the total; the validation routes at ``/api/v1/clinicalvalidation`` score the same
+way.
 
 **Crisis support** (``src/fluctara/wellness/crisis_support.py``) lists helplines checked on 2026-09-15 at their sources — Switzerland 143 and 147, Slovakia 0800 800 566, Germany TelefonSeelsorge, Austria 142, United Kingdom and Ireland Samaritans 116 123, United States 988 — emergency numbers (112 in the EU, 144 or 112 in Switzerland, 999 or 112 in the UK, 911 in the US) and the Find A Helpline directory. Self-harm language is recognised by a whole-word English phrase list that errs towards offering help.
 

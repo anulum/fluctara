@@ -188,10 +188,20 @@ class TestParticipantOwnerConfinement:
         pid = _enrol(alice, sid)
         rec = alice.post(
             f"{_BASE}/assessments/record",
-            json={"participant_id": pid, "instrument_id": "phq9", "responses": [3, 4, 5]},
+            json={
+                "participant_id": pid,
+                "instrument_id": "PHQ-9",
+                "responses": [3, 3, 3, 3, 0, 0, 0, 0, 0],
+            },
         )
         assert rec.status_code == 200
         assert rec.json()["score"] == 12
+        unfit = alice.post(
+            f"{_BASE}/assessments/record",
+            json={"participant_id": pid, "instrument_id": "PHQ-9", "responses": [3, 4, 5]},
+        )
+        assert unfit.status_code == 422
+        assert unfit.json() == {"detail": "PHQ-9 needs 9 answers, got 3"}
 
 
 class TestComplianceRegistrantConfinement:

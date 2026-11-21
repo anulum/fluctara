@@ -17,6 +17,12 @@ per-study ``compliance_owner`` marker so only the registrant may update or read 
 study's compliance and audit trail. The ``user_id`` parameters default to ``None``
 so direct/in-process callers (and the engine unit tests) stay byte-unchanged; the
 REST routes always pass the authenticated caller.
+
+Instruments. Listing, lookup and scoring go through the shared questionnaire catalogue
+(:mod:`fluctara.clinicalvalidation.instrument_scoring`): an instrument is listed with its
+licence and availability, an unknown one raises ``KeyError``, an unlicensed one
+``QuestionnaireUnavailableError`` and answers that do not fit it ``ResponseError``; an
+assessment is stored only after it has been scored by the catalogue's rules.
 """
 
 from __future__ import annotations
@@ -27,7 +33,20 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from fluctara.clinicalvalidation.instrument_scoring import (
+    VALIDATION_CATALOGUE_IDS,
+    catalogue_terms,
+    score_catalogued,
+)
 from fluctara.db.persistent import PersistentEngineMixin
+
+
+def _scored(instrument_id: str, responses: list[int]) -> dict[str, Any]:
+    """Score ``responses`` for the library instrument ``instrument_id`` by the catalogue."""
+    return {
+        "instrument_id": instrument_id,
+        **score_catalogued(VALIDATION_CATALOGUE_IDS[instrument_id], responses),
+    }
 
 
 class ORMValidationStudyStore(PersistentEngineMixin):
@@ -123,33 +142,67 @@ class ORMValidationStudyStore(PersistentEngineMixin):
         responses: list[int],
         user_id: str | None = None,
     ) -> dict[str, Any]:
+        """Score and store one assessment; nothing is stored when the scoring refuses it.
+
+        Raises
+        ------
+        KeyError
+            If the library has no such instrument.
+        QuestionnaireUnavailableError
+            If Fluctara may not use it.
+        ResponseError
+            If the responses do not fit it.
+        """
+        scored = _scored(instrument_id, responses)
         aid = uuid.uuid4().hex[:16]
         data = {
             "assessment_id": aid,
             "participant_id": participant_id,
             "instrument_id": instrument_id,
-            "responses": responses,
-            "score": sum(responses),
+            "responses": scored["responses"],
+            "score": scored["score"],
+            "band": scored["band"],
+            "safety_flags": scored["safety_flags"],
             "recorded_at": datetime.now(UTC).isoformat(),
         }
         self._store("assessment", aid, data, user_id=user_id)
+        if "crisis_support" in scored:
+            return {**data, "crisis_support": scored["crisis_support"]}
         return data
 
     def list_instruments(self, domain: str | None = None) -> list[dict[str, Any]]:
+        """Return the library's instruments with their catalogue licence and availability."""
         from fluctara.clinicalvalidation.suite import InstrumentLibrary
 
-        return InstrumentLibrary().list(domain)
+        return [
+            {**item, **catalogue_terms(VALIDATION_CATALOGUE_IDS[item["instrument_id"]])}
+            for item in InstrumentLibrary().list(domain)
+        ]
 
     def get_instrument(self, instrument_id: str) -> dict[str, Any] | None:
+        """Return one instrument with its catalogue terms, or ``None`` when unknown."""
         from dataclasses import asdict
 
         from fluctara.clinicalvalidation.suite import InstrumentLibrary
 
         inst = InstrumentLibrary().get(instrument_id)
-        return asdict(inst) if inst is not None else None
+        if inst is None:
+            return None
+        return {**asdict(inst), **catalogue_terms(VALIDATION_CATALOGUE_IDS[instrument_id])}
 
     def score_instrument(self, instrument_id: str, responses: list[int]) -> dict[str, Any]:
-        return {"instrument_id": instrument_id, "score": sum(responses)}
+        """Score ``responses`` by the catalogue without storing them.
+
+        Raises
+        ------
+        KeyError
+            If the library has no such instrument.
+        QuestionnaireUnavailableError
+            If Fluctara may not use it.
+        ResponseError
+            If the responses do not fit it.
+        """
+        return _scored(instrument_id, responses)
 
     def compliance_owner(self, study_id: str) -> str | None:
         """The account that registered compliance for ``study_id``, if any."""

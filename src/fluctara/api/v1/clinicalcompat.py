@@ -24,8 +24,12 @@ and dashboard.
   published as unavailable and refused with 409 when a study names it as
   an outcome or an assessment is recorded against it — the Pittsburgh
   Sleep Quality Index is licensed by the University of Pittsburgh for
-  commercial use. Scoring here is a plain sum of the responses the caller
-  sends; no item validation is performed on this compatibility surface.
+  commercial use. Scoring goes through the catalogue's rules
+  (:mod:`fluctara.clinicalvalidation.instrument_scoring`): answers that do not
+  fit the instrument are refused with 422, reverse-scored items are reversed,
+  and a PHQ-9 with item 9 above zero carries ``safety_flags`` and
+  ``crisis_support`` whatever the total. Refusals never echo the caller's
+  identifiers.
 - Compliance tracking is in-memory flag-flip; no real regulatory
   workflow.
 - Randomisation endpoint returns metadata only; no actual allocation.
@@ -45,7 +49,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara import stats
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.clinicalvalidation.instrument_scoring import score_catalogued
 from fluctara.wellness.questionnaires.catalogue import questionnaire
+from fluctara.wellness.questionnaires.scoring import ResponseError
 
 router = APIRouter(prefix="/api/v3/clinical", tags=["clinical-v3"])
 
@@ -122,11 +128,20 @@ _INSTRUMENTS: dict[str, dict[str, Any]] = {
 """Every instrument this surface names, built from the shared questionnaire catalogue."""
 
 
+def _scored(wire_id: str, responses: list[int]) -> dict[str, Any]:
+    """Score ``responses`` for an available instrument by the catalogue's rules (422 if unfit)."""
+    try:
+        return score_catalogued(_CATALOGUE_IDS[wire_id], responses)
+    except ResponseError as exc:
+        # The catalogue's sentence names the expected answers, never the caller's values.
+        raise HTTPException(422, str(exc)) from None
+
+
 def _require_available_instrument(wire_id: str) -> dict[str, Any]:
     """Return the instrument, refusing an unknown one (400) or an unlicensed one (409)."""
     instrument = _INSTRUMENTS.get(wire_id)
     if instrument is None:
-        raise HTTPException(400, f"Unknown instrument: {wire_id}")
+        raise HTTPException(400, "Unknown instrument")
     if not instrument["available"]:
         raise HTTPException(409, instrument["unavailable_reason"])
     return instrument
@@ -318,11 +333,11 @@ def create_study(
     try:
         blinding = BlindingType(request.blinding.lower())
     except ValueError as exc:
-        raise HTTPException(400, f"Invalid blinding: {request.blinding}") from exc
+        raise HTTPException(400, "Invalid blinding") from exc
     try:
         randomization = RandomizationType(request.randomization.lower())
     except ValueError as exc:
-        raise HTTPException(400, f"Invalid randomization: {request.randomization}") from exc
+        raise HTTPException(400, "Invalid randomization") from exc
     _require_available_instrument(request.primary_outcome)
     for secondary in request.secondary_outcomes or []:
         _require_available_instrument(str(secondary))
@@ -501,19 +516,21 @@ def record_assessment(
     if participant is None:
         raise HTTPException(400, "Participant not found")
     _require_available_instrument(request.instrument_id)
-    score = sum(request.responses)
+    scored = _scored(request.instrument_id, request.responses)
     with _LOCK:
         participant["visits_completed"] += 1
-    return {
-        "success": True,
-        "assessment": {
-            "participant_id": request.participant_id,
-            "instrument_id": request.instrument_id,
-            "visit": request.visit,
-            "total_score": score,
-            "recorded_at": _now_iso(),
-        },
+    assessment: dict[str, Any] = {
+        "participant_id": request.participant_id,
+        "instrument_id": request.instrument_id,
+        "visit": request.visit,
+        "total_score": scored["score"],
+        "category": scored["band"] or "unknown",
+        "safety_flags": scored["safety_flags"],
+        "recorded_at": _now_iso(),
     }
+    if "crisis_support" in scored:
+        assessment["crisis_support"] = scored["crisis_support"]
+    return {"success": True, "assessment": assessment}
 
 
 @router.get("/instruments")
@@ -544,20 +561,18 @@ def score_instrument(
     responses: list[int] = Body(...),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    instrument = _require_available_instrument(instrument_id)
-    score = sum(responses)
-    cutoffs = instrument["clinical_cutoffs"]
-    category = "unknown"
-    for label, threshold in sorted(cutoffs.items(), key=lambda kv: kv[1]):
-        if score <= threshold:
-            category = label
-            break
-    return {
+    _require_available_instrument(instrument_id)
+    scored = _scored(instrument_id, responses)
+    result: dict[str, Any] = {
         "instrument_id": instrument_id,
-        "total_score": score,
-        "category": category,
+        "total_score": scored["score"],
+        "category": scored["band"] or "unknown",
+        "safety_flags": scored["safety_flags"],
         "scored_at": _now_iso(),
     }
+    if "crisis_support" in scored:
+        result["crisis_support"] = scored["crisis_support"]
+    return result
 
 
 # -----------------------------------------------------------------------------

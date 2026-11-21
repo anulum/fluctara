@@ -22,10 +22,17 @@ study's compliance, and a second account cannot clobber an existing registration
 The pure calculators (effect-size/t-test/responder-rate/sample-size), the
 randomisation catalogue and the instrument catalogue are stateless shared
 reference surfaces and carry no per-user data.
+
+Instruments. Listing, scoring and recorded assessments use the shared questionnaire
+catalogue: an unknown instrument is 404, one Fluctara may not use is 403, answers that do
+not fit it are 422 with the catalogue's own sentence, and a PHQ-9 with item 9 above zero
+carries ``safety_flags`` and ``crisis_support`` whatever the total. Refusals never echo
+the caller's identifiers.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -34,6 +41,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.clinicalvalidation.orm_studies import ORMValidationStudyStore
 from fluctara.db.deps import Session, get_db
+from fluctara.wellness.questionnaires.scoring import QuestionnaireUnavailableError, ResponseError
+
+_UNLICENSED = "Selected questionnaire requires an external publisher licence that is not active."
+"""Refusal for an instrument the catalogue marks unavailable."""
 
 router = APIRouter(prefix="/api/v1/clinicalvalidation", tags=["clinicalvalidation"])
 
@@ -51,6 +62,19 @@ def _require_study(eng: ORMValidationStudyStore, study_id: str, user_id: str) ->
         # Constant message: a foreign study is byte-identical to a missing one.
         raise HTTPException(404, "Study not found")
     return study
+
+
+def _scoring(score: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    """Run ``score`` and turn the catalogue's refusals into fixed HTTP answers."""
+    try:
+        return score()
+    except KeyError:
+        raise HTTPException(404, "Instrument not found") from None
+    except QuestionnaireUnavailableError:
+        raise HTTPException(403, _UNLICENSED) from None
+    except ResponseError as exc:
+        # The catalogue's sentence names the expected answers, never the caller's values.
+        raise HTTPException(422, str(exc)) from None
 
 
 def _require_participant(
@@ -223,8 +247,10 @@ def record_assessment(
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
     _require_participant(eng, req.participant_id, user_id)
-    return eng.record_assessment(
-        req.participant_id, req.instrument_id, req.responses, user_id=user_id
+    return _scoring(
+        lambda: eng.record_assessment(
+            req.participant_id, req.instrument_id, req.responses, user_id=user_id
+        )
     )
 
 
@@ -243,7 +269,7 @@ def get_instrument(
 ) -> Any:
     inst = eng.get_instrument(instrument_id)
     if inst is None:
-        raise HTTPException(404, f"Instrument not found: {instrument_id}")
+        raise HTTPException(404, "Instrument not found")
     return inst
 
 
@@ -252,7 +278,7 @@ def score_instrument(
     req: ScoreRequest,
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
-    return eng.score_instrument(req.instrument_id, req.responses)
+    return _scoring(lambda: eng.score_instrument(req.instrument_id, req.responses))
 
 
 @router.post("/adverse-events/report")
@@ -284,7 +310,7 @@ def list_aes(
 def _require_compliance_owner(eng: ORMValidationStudyStore, study_id: str, user_id: str) -> None:
     """404 unless the caller registered this study's compliance."""
     if eng.compliance_owner(study_id) != user_id:
-        raise HTTPException(404, f"Compliance record not found: {study_id}")
+        raise HTTPException(404, "Compliance record not found")
 
 
 @router.post("/compliance/register")

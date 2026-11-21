@@ -211,8 +211,9 @@ class TestSampleSize:
 
 
 class TestInstrumentScore:
-    def test_score_is_a_sum_only_stub(self, app: FastAPI) -> None:
-        # Real ORM contract: sum of responses, id echoed, no interpretation/mcid.
+    def test_score_follows_the_questionnaire_catalogue(self, app: FastAPI) -> None:
+        # Scored by the catalogue: band, item scores, and PHQ-9 item 9 above zero flagged
+        # with the verified crisis contacts whatever the total.
         body = (
             _as()
             .post(
@@ -221,19 +222,59 @@ class TestInstrumentScore:
             )
             .json()
         )
-        assert body == {"instrument_id": "PHQ-9", "score": 9}
-
-    def test_unknown_instrument_is_still_summed(self, app: FastAPI) -> None:
-        # The ORM stub does not validate the id — an unknown instrument still scores.
-        body = (
+        assert body["instrument_id"] == "PHQ-9"
+        assert body["score"] == 9
+        assert body["band"] == "mild"
+        assert body["safety_flags"] != []
+        assert body["crisis_support"]["helplines"]
+        quiet = (
             _as()
             .post(
                 f"{_BASE}/instruments/score",
-                json={"instrument_id": "not-a-real-instrument", "responses": [3, 3]},
+                json={"instrument_id": "PHQ-9", "responses": [1, 1, 1, 1, 1, 1, 1, 1, 0]},
             )
             .json()
         )
-        assert body == {"instrument_id": "not-a-real-instrument", "score": 6}
+        assert quiet["safety_flags"] == []
+        assert "crisis_support" not in quiet
+
+    def test_unknown_instrument_is_refused_without_echoing_it(self, app: FastAPI) -> None:
+        r = _as().post(
+            f"{_BASE}/instruments/score",
+            json={"instrument_id": "not-a-real-instrument", "responses": [3, 3]},
+        )
+        assert r.status_code == 404
+        assert r.json() == {"detail": "Instrument not found"}
+        lookup = _as().get(f"{_BASE}/instruments/not-a-real-instrument")
+        assert lookup.json() == {"detail": "Instrument not found"}
+
+    def test_unlicensed_and_unfit_answers_are_refused(self, app: FastAPI) -> None:
+        unlicensed = _as().post(
+            f"{_BASE}/instruments/score", json={"instrument_id": "PSS-10", "responses": [0] * 10}
+        )
+        assert unlicensed.status_code == 403
+        assert unlicensed.json() == {
+            "detail": (
+                "Selected questionnaire requires an external publisher licence that is not active."
+            )
+        }
+        unfit = _as().post(
+            f"{_BASE}/instruments/score", json={"instrument_id": "PHQ-9", "responses": [9] * 9}
+        )
+        assert unfit.status_code == 422
+        assert unfit.json()["detail"] == "PHQ-9 answer 1 must be one of: 0, 1, 2, 3"
+
+    def test_listing_names_licence_and_availability(self, app: FastAPI) -> None:
+        listed = {
+            i["instrument_id"]: i for i in _as().get(f"{_BASE}/instruments").json()["instruments"]
+        }
+        assert listed["PHQ-9"]["available"] is True
+        assert listed["ISI"]["available"] is False
+
+    def test_unregistered_compliance_is_refused_without_echoing_the_id(self, app: FastAPI) -> None:
+        r = _as().get(f"{_BASE}/compliance/never-registered/report")
+        assert r.status_code == 404
+        assert r.json() == {"detail": "Compliance record not found"}
 
 
 class TestRandomizationMethods:

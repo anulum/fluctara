@@ -19,6 +19,10 @@ from enum import StrEnum
 from typing import Any
 
 from fluctara import stats
+from fluctara.clinicalvalidation.instrument_scoring import (
+    VALIDATION_CATALOGUE_IDS,
+    score_catalogued,
+)
 
 
 class StudyPhase(StrEnum):
@@ -161,13 +165,6 @@ _INSTRUMENTS: list[dict[str, Any]] = [
     },
 ]
 
-_CUTOFF_LABELS: dict[str, list[str]] = {
-    "PHQ-9": ["minimal", "mild", "moderate", "moderately severe", "severe"],
-    "GAD-7": ["minimal", "mild", "moderate", "severe"],
-    "PSS-10": ["low", "moderate", "high"],
-    "ISI": ["no insomnia", "subthreshold", "moderate", "severe"],
-}
-
 
 class InstrumentLibrary:
     def __init__(self) -> None:
@@ -185,19 +182,29 @@ class InstrumentLibrary:
         return [asdict(i) for i in items]
 
     def score(self, instrument_id: str, responses: builtins.list[int]) -> dict[str, Any]:
+        """Score ``responses`` by the shared questionnaire catalogue's rules.
+
+        ``interpretation`` is the catalogue's band identifier (``None`` where it publishes
+        none); a flagged safety item carries ``crisis_support``.
+
+        Raises
+        ------
+        KeyError
+            If the library has no such instrument.
+        QuestionnaireUnavailableError
+            If Fluctara may not use it.
+        ResponseError
+            If the responses do not fit it.
+        """
         inst = self._store.get(instrument_id)
         if inst is None:
             raise KeyError(f"Unknown instrument: {instrument_id}")
-        total = sum(responses)
-        cutoffs = inst.clinical_cutoffs
-        labels = _CUTOFF_LABELS.get(instrument_id, [])
-        severity_idx = sum(1 for c in cutoffs if total >= c)
-        interpretation = labels[severity_idx] if severity_idx < len(labels) else "severe"
+        result = score_catalogued(VALIDATION_CATALOGUE_IDS[instrument_id], responses)
         return {
             "instrument_id": instrument_id,
-            "score": total,
+            **result,
             "score_range": inst.score_range,
-            "interpretation": interpretation,
+            "interpretation": result["band"],
             "mcid": inst.mcid,
         }
 

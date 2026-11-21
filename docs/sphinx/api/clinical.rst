@@ -303,21 +303,23 @@ Endpoints
    * - POST
      - ``/assessments/record``
      - ``AssessmentRequest``
-     - Record an assessment for a participant using a validated
-       instrument (e.g. PHQ-9, GAD-7, THI).
+     - Score an assessment by the questionnaire catalogue and store it
+       for an owned participant (PHQ-9, GAD-7).
    * - GET
      - ``/instruments``
      - —
-     - List available validated instruments. Accepts optional
-       ``domain`` query filter.
+     - List the instruments with licence and availability. Accepts
+       optional ``domain`` query filter.
    * - GET
      - ``/instruments/{instrument_id}``
      - —
-     - Retrieve instrument details (items, scoring rules, MCID).
+     - Retrieve instrument details (items, cut-offs, MCID, licence,
+       availability).
    * - POST
      - ``/instruments/score``
      - ``ScoreRequest``
-     - Score a set of responses against an instrument's scoring rules.
+     - Score a set of responses by the questionnaire catalogue's rules
+       without storing them.
    * - POST
      - ``/adverse-events/report``
      - ``AERequest``
@@ -373,6 +375,15 @@ Endpoints
      - —
      - Return a dashboard overview: total studies, participants,
        adverse events, and studies grouped by phase.
+
+Instruments (``PHQ-9``, ``GAD-7``, ``PSS-10``, ``ISI``) are scored by the shared
+questionnaire catalogue (``src/fluctara/clinicalvalidation/instrument_scoring.py``):
+answers that do not fit the instrument are refused with 422 and the catalogue's
+sentence, an unknown instrument with 404 ("Instrument not found"), and one without
+a licence (PSS-10, ISI) with 403 ("Selected questionnaire requires an external
+publisher licence that is not active."); a refused assessment is not stored. A
+PHQ-9 with item 9 above zero carries ``safety_flags`` and ``crisis_support``
+whatever the total. The listing names each instrument's licence and availability.
 
 Request Models
 ~~~~~~~~~~~~~~

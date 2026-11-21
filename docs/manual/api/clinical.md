@@ -155,10 +155,10 @@ ORM-backed endpoints for designing and running clinical validation studies with 
 | POST   | `/participants/enroll`               | `EnrollRequest`        | Enroll a participant in a study with demographics, consent version, and optional stratification variables. |
 | GET    | `/participants/{participant_id}`     | —                      | Retrieve a participant record by ID.                                                                       |
 | GET    | `/studies/{study_id}/participants`   | —                      | List all participants enrolled in a given study.                                                           |
-| POST   | `/assessments/record`                | `AssessmentRequest`    | Record an assessment for a participant using a validated instrument (e.g. PHQ-9, GAD-7, THI).              |
-| GET    | `/instruments`                       | —                      | List available validated instruments. Accepts optional `domain` query filter.                              |
-| GET    | `/instruments/{instrument_id}`       | —                      | Retrieve instrument details (items, scoring rules, MCID).                                                  |
-| POST   | `/instruments/score`                 | `ScoreRequest`         | Score a set of responses against an instrument's scoring rules.                                            |
+| POST   | `/assessments/record`                | `AssessmentRequest`    | Score an assessment by the questionnaire catalogue and store it for an owned participant (PHQ-9, GAD-7).   |
+| GET    | `/instruments`                       | —                      | List the instruments with licence and availability. Accepts optional `domain` query filter.                |
+| GET    | `/instruments/{instrument_id}`       | —                      | Retrieve instrument details (items, cut-offs, MCID, licence, availability).                                |
+| POST   | `/instruments/score`                 | `ScoreRequest`         | Score a set of responses by the questionnaire catalogue's rules without storing them.                      |
 | POST   | `/adverse-events/report`             | `AERequest`            | Report an adverse event for a participant with severity, seriousness, and relatedness classification.      |
 | GET    | `/studies/{study_id}/adverse-events` | —                      | List all adverse events for a given study.                                                                 |
 | POST   | `/compliance/register`               | `RegisterStudyRequest` | Register a study for regulatory compliance tracking in a specified region.                                 |
@@ -171,6 +171,8 @@ ORM-backed endpoints for designing and running clinical validation studies with 
 | POST   | `/statistics/sample-size`            | `SampleSizeRequest`    | Estimate required sample size given effect size, alpha, and desired power.                                 |
 | GET    | `/randomization/methods`             | —                      | List available randomization methods (e.g. `block`, `stratified`, `minimization`).                         |
 | GET    | `/dashboard/overview`                | —                      | Return a dashboard overview: total studies, participants, adverse events, and studies grouped by phase.    |
+
+Instruments (`PHQ-9`, `GAD-7`, `PSS-10`, `ISI`) are scored by the shared questionnaire catalogue (`src/fluctara/clinicalvalidation/instrument_scoring.py`): answers that do not fit the instrument are refused with 422 and the catalogue's sentence, an unknown instrument with 404 ("Instrument not found"), and one without a licence (PSS-10, ISI) with 403 ("Selected questionnaire requires an external publisher licence that is not active."); a refused assessment is not stored. A PHQ-9 with item 9 above zero carries `safety_flags` and `crisis_support` whatever the total. The listing names each instrument's licence and availability.
 
 ### Request Models
 
