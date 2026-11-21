@@ -8,7 +8,11 @@ The SCPN API exposes real-time access to the 16-layer Self-Consistent
 Phenomenological Network and data-compiled conduction-delayed
 Kuramoto-Sakaguchi-PRC programs. Every REST solver instance is isolated
 per authenticated account (``MAX_ACCOUNT_BRIDGES = 256``, 1-hour idle
-expiry, wiped on account erasure).
+expiry, wiped on account erasure). A compiled program can carry the
+calibration passport's measured anchors and connectivity weights from
+recordings, so withdrawing ``PUR-BIOMETRIC`` drops the account's compiled
+program at once (since 2026-11-21); a UPDE simulation bridge carries no
+reading and stays.
 
 For the underlying physics, coupling matrix construction, and layer
 definitions, see :doc:`../theory/scpn`.

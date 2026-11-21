@@ -89,6 +89,8 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.voiceai.suite:forget_voice_biomarkers",
     # EVS socket: the scorer of every open /ws/evs connection with the voltages it received.
     "fluctara.ws.evs:forget_socket_scorers",
+    # Compiled Kuramoto program: may carry measured calibration anchors and connectivity weights.
+    "fluctara.api.v1.scpn:forget_compiled_bridge",
 )
 """Every biometric store's forgetter, as ``"module:function"``."""
 

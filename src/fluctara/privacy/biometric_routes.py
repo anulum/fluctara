@@ -157,6 +157,7 @@ PENDING: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v1/evs/sample"): _APP,
         ("POST", "/api/v1/evs/samples"): _APP,
         ("POST", "/api/v1/evs/baseline/sample"): _APP,
+        ("POST", "/api/v1/scpn/compile"): _APP,
         ("POST", "/api/v2/breath-pacer/resonance/test/{test_id}/hrv"): _APP,
         ("POST", "/api/v3/clinical-core/validate/eeg"): _RESEARCH,
         ("POST", "/api/v3/clinical-core/validate/hrv"): _RESEARCH,

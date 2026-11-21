@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — Withdrawal drops the compiled Kuramoto program and an ended session's telemetry)
+
+- A compiled Kuramoto program of `/api/v1/scpn` can carry the calibration passport's measured anchors and
+  connectivity weights from recordings; it stayed in memory for up to an hour after `PUR-BIOMETRIC` was withdrawn
+  and is now dropped at once. A UPDE simulation bridge stays.
+- An orchestrated session ended by the withdrawal now also empties the telemetry and EVS scores of an orchestrator
+  instance still held by a request in flight.
+- `POST /api/v1/scpn/compile`, which the app calls and which takes calibration values and connectivity weights, is
+  listed in the biometric route inventory as pending the owner's decision.
+
 ### Fixed (2026-11-21 — Voice history, session ticks and the EVS socket follow the biometric choice)
 
 - Withdrawing `PUR-BIOMETRIC` left the voice biomarker history of `/api/v1/voiceai` (pitch, jitter, shimmer,

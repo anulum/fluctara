@@ -196,11 +196,15 @@ class SessionOrchestrator:
     def end_without_record(self) -> None:
         """End any running session without summarising or recording it.
 
-        Disconnects the session's device, resets the EVS engine and returns to idle. Unlike
-        :meth:`abort`, nothing is written to the session store or the outcome tracker, which
-        is what a withdrawn biometric choice requires.
+        Disconnects the session's device, resets the EVS engine, empties the telemetry and EVS
+        scores and returns to idle. Unlike :meth:`abort`, nothing is written to the session
+        store or the outcome tracker, which is what a withdrawn biometric choice requires.
         """
         self._cleanup()
+        with self._lock:
+            self._telemetry = []
+            self._evs_scores = []
+            self._baseline_powers = None
 
     def tick(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
         """Called on each device data arrival. Drives state transitions."""

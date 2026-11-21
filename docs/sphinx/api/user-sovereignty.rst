@@ -129,7 +129,8 @@ of ``/api/v1/voiceai``, and the readings the streaming engines hold in memory:
 the R-R intervals buffered by ``/api/v1/biometrics`` with its closed-loop
 controller, the EVS scorer's baseline and scored windows, the closed-loop
 coordinator's ingested frames and history, the session orchestrator's samples
-and telemetry, and the scorer of every open ``/ws/evs`` socket — a running
+and telemetry, the scorer of every open ``/ws/evs`` socket, and the compiled
+Kuramoto program of ``/api/v1/scpn`` — a running
 orchestrated session ends without being recorded, and a socket opened before
 the withdrawal continues from a new, stopped loop or idle orchestrator
 (``RET-BIOMETRIC``, owner decision 2026-11-19: delete without undue delay).

@@ -176,6 +176,15 @@ class _ScpnBridgeRegistry:
         with self._lock:
             return self._slots.pop(user_id, None) is not None
 
+    def erase_compiled(self, user_id: str) -> bool:
+        """Delete ``user_id``'s compiled Kuramoto program; a UPDE simulation bridge stays."""
+        with self._lock:
+            slot = self._slots.get(user_id)
+            if slot is None or not isinstance(slot.bridge, CompiledKuramotoBridge):
+                return False
+            del self._slots[user_id]
+            return True
+
     def clear(self) -> None:
         """Remove all per-account solver instances."""
         with self._lock:
@@ -194,6 +203,19 @@ _registry = _ScpnBridgeRegistry()
 def erase_user_bridge(user_id: str) -> bool:
     """Forget any retained in-memory SCPN or compiled Kuramoto state for ``user_id``."""
     return _registry.erase_user(user_id)
+
+
+def forget_compiled_bridge(user_id: str, db: Session) -> int:
+    """Drop ``user_id``'s compiled Kuramoto program; returns 1 when one was held, else 0.
+
+    A compiled program can carry the calibration passport's measured anchors and empirical
+    connectivity weights from recordings, so the ``PUR-BIOMETRIC`` withdrawal calls this
+    through :data:`fluctara.privacy.biometric_retention.BIOMETRIC_FORGETTERS`. A UPDE
+    simulation bridge carries no reading and stays. The registry lives in process memory, so
+    ``db`` is not needed.
+    """
+    del db
+    return int(_registry.erase_compiled(user_id))
 
 
 def clear_scpn_bridges() -> None:
