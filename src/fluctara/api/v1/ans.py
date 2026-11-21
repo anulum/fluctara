@@ -44,7 +44,7 @@ from datetime import UTC, datetime
 from threading import RLock
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -133,6 +133,16 @@ class ANSMetricsInput(BaseModel):
     coherence: float = Field(0.5, ge=0.0, le=1.0)
     heart_rate: float = Field(70.0, ge=30.0, le=220.0)
     respiratory_rate: float = Field(12.0, ge=3.0, le=30.0)
+
+
+class ANSClassifyRequest(BaseModel):
+    """Readings to classify, sent in the request body so they never appear in a URL or its logs."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    lf_hf_ratio: float = Field(..., ge=0.0, le=10.0)
+    rmssd: float = Field(..., ge=0.0)
+    heart_rate: float = Field(..., ge=30.0, le=220.0)
 
 
 class ANSProtocolRequest(BaseModel):
@@ -435,29 +445,31 @@ def breath_patterns() -> dict[str, Any]:
     return {"patterns": list(_BREATH_PATTERNS)}
 
 
-@router.get("/classify")
+@router.post("/classify")
 def classify(
-    lf_hf_ratio: float = Query(..., ge=0.0, le=10.0),
-    rmssd: float = Query(..., ge=0.0),
-    heart_rate: float = Query(..., ge=30.0, le=220.0),
+    req: ANSClassifyRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Classify the caller's autonomic state from LF/HF ratio, RMSSD and heart rate."""
+    """Classify the caller's autonomic state from LF/HF ratio, RMSSD and heart rate.
+
+    The readings travel in the body: in a query string they would be written to every proxy
+    and access log on the way.
+    """
     _require_biometric_choice(user_id)
     state = _classify_ans_state(
         ANSMetricsInput(
             lf_power=0.5,
             hf_power=0.5,
-            lf_hf_ratio=lf_hf_ratio,
-            rmssd=rmssd,
+            lf_hf_ratio=req.lf_hf_ratio,
+            rmssd=req.rmssd,
             coherence=0.5,
-            heart_rate=heart_rate,
+            heart_rate=req.heart_rate,
             respiratory_rate=12.0,
         )
     )
     return {
-        "lf_hf_ratio": lf_hf_ratio,
-        "rmssd": rmssd,
-        "heart_rate": heart_rate,
+        "lf_hf_ratio": req.lf_hf_ratio,
+        "rmssd": req.rmssd,
+        "heart_rate": req.heart_rate,
         "ans_state": state,
     }

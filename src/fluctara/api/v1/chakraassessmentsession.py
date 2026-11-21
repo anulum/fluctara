@@ -24,6 +24,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict
 
 from fluctara.api.v1.deps import get_current_user_id
 
@@ -198,12 +199,20 @@ def _require_biometric_choice(user_id: str) -> None:
     require_biometric_choice(user_id)
 
 
+class BiofeedbackLogRequest(BaseModel):
+    """A biofeedback reading, sent in the body so it never appears in a URL or its logs."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    hrv_coherence: float
+    brain_state: str = "unknown"
+    arousal: float = 0.5
+
+
 @router.post("/{session_id}/log/biofeedback")
 def log_biofeedback(
     session_id: str,
-    hrv_coherence: float,
-    brain_state: str = "unknown",
-    arousal: float = 0.5,
+    req: BiofeedbackLogRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Log the caller's HRV coherence and state; the reading needs the biometric choice."""
@@ -213,8 +222,8 @@ def log_biofeedback(
         user_id,
         "biofeedback",
         {
-            "hrv_coherence": hrv_coherence,
-            "brain_state": brain_state,
-            "arousal": arousal,
+            "hrv_coherence": req.hrv_coherence,
+            "brain_state": req.brain_state,
+            "arousal": req.arousal,
         },
     )

@@ -22,8 +22,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
@@ -174,20 +174,25 @@ def get_apollo_session(
     raise HTTPException(status_code=404, detail="Session not found")
 
 
-@router.get("/recommend")
-def get_apollo_recommendation(
-    state: str = Query(..., description="Current state: stressed, tired, unfocused, anxious"),
-    time_of_day: str = Query(..., description="Time: morning, afternoon, evening, night"),
-    hrv: float | None = None,
-    stress: float | None = None,
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Look up a vibe in the fixed recommendation table and say how it was chosen.
+class ApolloRecommendRequest(BaseModel):
+    """A recommendation request whose HRV value travels in the body, never in a URL."""
 
-    A supplied HRV value is biometric and needs the biometric choice.
-    """
-    if hrv is not None:
-        require_biometric_choice(user_id)
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    state: str
+    time_of_day: str
+    hrv: float | None = None
+    stress: float | None = None
+
+
+_HRV_IN_URL = "Send an HRV value in the body of POST /api/v1/apollo/recommend."
+"""Refusal for an HRV value in the query string, where proxies and access logs would keep it."""
+
+
+def _recommendation(
+    state: str, time_of_day: str, hrv: float | None, stress: float | None
+) -> dict[str, Any]:
+    """Look up a vibe in the fixed recommendation table and say how it was chosen."""
     vibe_id = _RECOMMENDATIONS.get((state, time_of_day), "clear_focused")
     vibe = _VIBES[vibe_id]
     return {
@@ -196,3 +201,32 @@ def get_apollo_recommendation(
         "context": {"state": state, "time_of_day": time_of_day, "hrv": hrv, "stress": stress},
         "basis": _RECOMMENDATION_BASIS,
     }
+
+
+@router.get("/recommend")
+def get_apollo_recommendation(
+    request: Request,
+    state: str = Query(..., description="Current state: stressed, tired, unfocused, anxious"),
+    time_of_day: str = Query(..., description="Time: morning, afternoon, evening, night"),
+    stress: float | None = None,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Look up a vibe for a state and time of day.
+
+    An HRV value belongs in the body of ``POST /recommend``: in the query string it is
+    refused with 400, so it is never processed from a URL that proxies and logs keep.
+    """
+    if "hrv" in request.query_params:
+        raise HTTPException(400, _HRV_IN_URL)
+    return _recommendation(state, time_of_day, None, stress)
+
+
+@router.post("/recommend")
+def post_apollo_recommendation(
+    req: ApolloRecommendRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Look up a vibe as ``GET /recommend`` does; an HRV value needs the biometric choice."""
+    if req.hrv is not None:
+        require_biometric_choice(user_id)
+    return _recommendation(req.state, req.time_of_day, req.hrv, req.stress)

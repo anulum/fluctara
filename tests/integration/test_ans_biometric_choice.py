@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
 _BASE = "/api/v1/ans"
+_CLASSIFY = {"lf_hf_ratio": 1.2, "rmssd": 40, "heart_rate": 70}
 _METRICS = {
     "lf_power": 0.4,
     "hf_power": 0.6,
@@ -87,7 +88,7 @@ def test_metrics_are_refused_without_the_choice_and_plain_requests_stay_open() -
             json={"session_id": session_id, "metrics": _METRICS, "elapsed_seconds": 30.0},
         ),
         alice.post(f"{_BASE}/recommend", json={"goal": "calm", "current_metrics": _METRICS}),
-        alice.get(f"{_BASE}/classify?lf_hf_ratio=1.2&rmssd=40&heart_rate=70"),
+        alice.post(f"{_BASE}/classify", json=_CLASSIFY),
     ]
     for response in refused:
         assert response.status_code == 403
@@ -115,7 +116,7 @@ def test_withdrawal_drops_the_sessions_and_spares_other_accounts() -> None:
         json={"session_id": session_id, "metrics": _METRICS, "elapsed_seconds": 30.0},
     )
     assert updated.json()["latest_metrics"]["rmssd"] == 42.0
-    assert alice.get(f"{_BASE}/classify?lf_hf_ratio=1.2&rmssd=40&heart_rate=70").status_code == 200
+    assert alice.post(f"{_BASE}/classify", json=_CLASSIFY).status_code == 200
     guided = alice.post(f"{_BASE}/recommend", json={"goal": "calm", "current_metrics": _METRICS})
     assert guided.json()["selection_mode"] == "hrv-guided"
     bob_session = bob.post(
@@ -129,7 +130,7 @@ def test_withdrawal_drops_the_sessions_and_spares_other_accounts() -> None:
 
     assert alice.get(f"{_BASE}/session/{session_id}/status").status_code == 404
     assert bob.get(f"{_BASE}/session/{bob_session}/status").status_code == 200
-    assert alice.get(f"{_BASE}/classify?lf_hf_ratio=1.2&rmssd=40&heart_rate=70").status_code == 403
+    assert alice.post(f"{_BASE}/classify", json=_CLASSIFY).status_code == 403
 
 
 def test_forgetting_counts_only_the_owners_sessions() -> None:

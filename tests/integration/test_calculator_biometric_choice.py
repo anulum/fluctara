@@ -67,7 +67,7 @@ def test_readings_are_refused_without_the_choice() -> None:
         alice.post("/api/v1/fnirs/fusion/validate", json=_FUSION),
         alice.post("/api/v1/hrv/scan", json={"samples": _SAMPLES}),
         alice.post("/api/v1/hrv/adjust", json={"samples": _SAMPLES, "solar_wind_speed": 700.0}),
-        alice.get("/api/v1/apollo/recommend", params={**_APOLLO, "hrv": 40}),
+        alice.post("/api/v1/apollo/recommend", json={**_APOLLO, "hrv": 40}),
     ):
         assert response.status_code == 403, response.request.url
         detail = response.json()["detail"]
@@ -79,6 +79,17 @@ def test_requests_without_readings_stay_open() -> None:
     alice = _as("calc-plain")
     assert alice.post("/api/v1/discovery/readiness", json={}).status_code == 200
     assert alice.get("/api/v1/apollo/recommend", params=_APOLLO).status_code == 200
+    assert alice.post("/api/v1/apollo/recommend", json=_APOLLO).status_code == 200
+
+
+def test_an_hrv_value_in_the_url_is_refused() -> None:
+    """A reading in the query string would be kept by proxies and logs; only the body takes it."""
+    alice = _as("calc-url")
+    refused = alice.get("/api/v1/apollo/recommend", params={**_APOLLO, "hrv": 40})
+    assert refused.status_code == 400
+    assert refused.json() == {
+        "detail": "Send an HRV value in the body of POST /api/v1/apollo/recommend."
+    }
 
 
 def test_the_choice_opens_the_calculators() -> None:
@@ -99,4 +110,6 @@ def test_the_choice_opens_the_calculators() -> None:
     assert alice.post("/api/v1/hrv/scan", json={"samples": _SAMPLES}).status_code == 200
     adjust = alice.post("/api/v1/hrv/adjust", json={"samples": _SAMPLES, "solar_wind_speed": 700.0})
     assert adjust.status_code == 501
-    assert alice.get("/api/v1/apollo/recommend", params={**_APOLLO, "hrv": 40}).status_code == 200
+    used = alice.post("/api/v1/apollo/recommend", json={**_APOLLO, "hrv": 40})
+    assert used.status_code == 200
+    assert used.json()["context"]["hrv"] == 40

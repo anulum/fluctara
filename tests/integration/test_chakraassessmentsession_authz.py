@@ -66,7 +66,7 @@ def _start_alice(client: TestClient) -> str:
     sid: str = r.json()["session"]["session_id"]
     client.post(
         f"{_E}/{sid}/log/biofeedback",
-        params={"hrv_coherence": 0.82, "brain_state": "calm", "arousal": 0.22},
+        json={"hrv_coherence": 0.82, "brain_state": "calm", "arousal": 0.22},
         headers=_auth("alice"),
     )
     client.post(
@@ -117,9 +117,15 @@ class TestLogConfinement:
             (f"{_E}/{sid}/log/chakra", {"chakra_num": 7, "duration_secs": 3.0}),
             (f"{_E}/{sid}/log/frequency", {"carrier_freq": 396.0, "beat_freq": 7.83}),
             (f"{_E}/{sid}/log/scpn", {"layers": "1,2,3"}),
-            (f"{_E}/{sid}/log/biofeedback", {"hrv_coherence": 0.1, "brain_state": "tense"}),
         ):
             assert app_client.post(path, params=params, headers=_auth("bob")).status_code == 404
+        reading = {"hrv_coherence": 0.1, "brain_state": "tense"}
+        assert (
+            app_client.post(
+                f"{_E}/{sid}/log/biofeedback", json=reading, headers=_auth("bob")
+            ).status_code
+            == 404
+        )
         assert _alice_log_count(app_client, sid) == before
 
 

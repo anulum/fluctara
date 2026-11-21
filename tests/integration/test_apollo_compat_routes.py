@@ -99,8 +99,8 @@ class TestApolloCompat:
 
     def test_recommend_states_its_basis(self, client: TestClient) -> None:
         """A listed combination is looked up and the answer says hrv and stress are unused."""
-        r = client.get(
-            f"{_E}/recommend", params={"state": "stressed", "time_of_day": "evening", "hrv": 40}
+        r = client.post(
+            f"{_E}/recommend", json={"state": "stressed", "time_of_day": "evening", "hrv": 40}
         )
         assert r.status_code == 200
         body = r.json()

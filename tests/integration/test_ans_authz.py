@@ -196,4 +196,7 @@ def test_shared_surfaces_stay_open_to_any_user(app: FastAPI) -> None:
     assert bob.get("/api/v1/ans/protocols/balanced").status_code == 200
     assert bob.post("/api/v1/ans/recommend", json={"goal": "calm"}).status_code == 200
     assert bob.get("/api/v1/ans/breath-patterns").status_code == 200
-    assert bob.get("/api/v1/ans/classify?lf_hf_ratio=1.2&rmssd=40&heart_rate=70").status_code == 200
+    classified = bob.post(
+        "/api/v1/ans/classify", json={"lf_hf_ratio": 1.2, "rmssd": 40, "heart_rate": 70}
+    )
+    assert classified.status_code == 200

@@ -124,8 +124,22 @@ def test_a_pending_endpoint_does_not_check_yet(operation: Operation) -> None:
     assert not _references_gate(ROUTES[operation].endpoint), operation
 
 
-def test_the_scan_sees_nested_and_query_fields() -> None:
-    """The scan reaches nested body models and query parameters, not only top-level names."""
+def test_the_scan_sees_nested_and_body_fields() -> None:
+    """The scan reaches nested body models and the fields of a body model, not only names."""
     assert _biometric_fields(ROUTES[("POST", "/api/v1/ans/session/update")])
-    assert "rmssd" in _biometric_fields(ROUTES[("GET", "/api/v1/ans/classify")])
+    assert "rmssd" in _biometric_fields(ROUTES[("POST", "/api/v1/ans/classify")])
     assert _biometric_fields(ROUTES[("GET", "/api/v1/ans/protocols")]) == []
+
+
+def _query_readings(route: APIRoute) -> list[str]:
+    return [p.name for p in route.dependant.query_params if BIOMETRIC_FIELD.match(p.name)]
+
+
+def test_no_operation_takes_readings_in_the_query_string() -> None:
+    """Readings travel in request bodies; proxies and access logs keep every query string."""
+    in_query = sorted(
+        (operation, names)
+        for operation, route in ROUTES.items()
+        if (names := _query_readings(route))
+    )
+    assert in_query == []

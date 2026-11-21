@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-21 — Biometric readings travel only in request bodies)
+
+- In a query string, readings are written to every proxy and access log on the way. None of these routes is called by
+  the app:
+  - `/api/v1/ans/classify` is now `POST` with a JSON body (`lf_hf_ratio`, `rmssd`, `heart_rate`, same bounds); the old
+    `GET` answers 405.
+  - `POST /api/v1/apollo/recommend` takes `state`, `time_of_day`, `hrv` and `stress` in its body; `GET
+    /api/v1/apollo/recommend` still answers without a reading and refuses an `hrv` in the query string with 400.
+  - `POST /api/v1/analytics/session/{session_id}/log/biofeedback` takes `hrv_coherence`, `brain_state` and `arousal` in
+    its body (finite numbers only) instead of the query string.
+- The biometric route inventory gains a test that fails for any operation taking readings in the query string.
+
 ### Fixed (2026-11-21 — Clinical statistics refuse input they cannot answer)
 
 - The statistics calculators of `/api/v1/clinicalvalidation` and `/api/v3/clinical` (and the in-process validation

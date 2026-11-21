@@ -391,14 +391,16 @@ ANS sessions: ``/api/v1/ans``
 ``GET /protocols``, ``GET /protocols/{protocol_type}``, ``POST /recommend``,
 ``POST /session/start``, ``POST /session/update``,
 ``POST /session/{id}/advance``, ``GET /session/{id}/status``,
-``POST /session/{id}/end``, ``GET /breath-patterns`` and ``GET /classify``. A
-session belongs to the account that started it; another account's session
+``POST /session/{id}/end``, ``GET /breath-patterns`` and ``POST /classify``
+(body ``{"lf_hf_ratio", "rmssd", "heart_rate"}``; readings never travel in the
+URL, so they stay out of proxy and access logs — the former ``GET /classify?…``
+answers 405). A session belongs to the account that started it; another account's session
 answers 404 like a missing one. Sessions live in the serving process.
 
 **Biometric choice.** LF/HF power, RMSSD, coherence, heart rate and breathing
 rate are biometric, so a session started with ``initial_metrics``,
 ``POST /session/update``, ``POST /recommend`` with ``current_metrics`` and
-``GET /classify`` need the explicit ``PUR-BIOMETRIC`` choice and otherwise
+``POST /classify`` need the explicit ``PUR-BIOMETRIC`` choice and otherwise
 answer 403 ``privacy_choice_required`` (reason ``missing_grant``); a session
 without metrics and a goal-only recommendation do not. Withdrawing
 ``PUR-BIOMETRIC`` drops the caller's sessions with their metrics. Until

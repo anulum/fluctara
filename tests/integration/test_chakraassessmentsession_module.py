@@ -60,7 +60,7 @@ def test_session_flow(client: TestClient) -> None:
 
     biofeedback = client.post(
         f"/api/v1/analytics/session/{session_id}/log/biofeedback",
-        params={"hrv_coherence": 0.82, "brain_state": "calm", "arousal": 0.22},
+        json={"hrv_coherence": 0.82, "brain_state": "calm", "arousal": 0.22},
     )
     assert biofeedback.status_code == 200
 

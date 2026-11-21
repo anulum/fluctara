@@ -358,7 +358,9 @@ class TestEntrainment:
         assert r.status_code == 200
         assert len(r.json()["protocols"]) == 5
 
-        c = client.get("/api/v1/ans/classify?lf_hf_ratio=1.2&rmssd=40&heart_rate=70")
+        c = client.post(
+            "/api/v1/ans/classify", json={"lf_hf_ratio": 1.2, "rmssd": 40, "heart_rate": 70}
+        )
         assert c.status_code == 200
         assert c.json()["ans_state"] in {
             "balanced",

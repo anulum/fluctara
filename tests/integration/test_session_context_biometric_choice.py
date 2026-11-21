@@ -73,7 +73,7 @@ def test_readings_are_refused_and_plain_requests_stay_open() -> None:
             f"/api/v1/coach/{coach}/message",
             json={"text": "How am I doing?", "biometric_context": "HRV: 42 ms"},
         ),
-        alice.post(f"{_CHAKRA}/{chakra_id}/log/biofeedback", params={"hrv_coherence": 0.7}),
+        alice.post(f"{_CHAKRA}/{chakra_id}/log/biofeedback", json={"hrv_coherence": 0.7}),
     ):
         assert response.status_code == 403, response.request.url
         detail = response.json()["detail"]
@@ -92,11 +92,11 @@ def test_withdrawal_drops_biofeedback_logs_and_keeps_the_others() -> None:
     bob = _as("context-other")
     theirs = bob.post(f"{_CHAKRA}/start").json()["session"]["session_id"]
     assert (
-        bob.post(f"{_CHAKRA}/{theirs}/log/biofeedback", params={"hrv_coherence": 0.5}).status_code
+        bob.post(f"{_CHAKRA}/{theirs}/log/biofeedback", json={"hrv_coherence": 0.5}).status_code
         == 200
     )
     session_id = alice.post(f"{_CHAKRA}/start").json()["session"]["session_id"]
-    logged = alice.post(f"{_CHAKRA}/{session_id}/log/biofeedback", params={"hrv_coherence": 0.7})
+    logged = alice.post(f"{_CHAKRA}/{session_id}/log/biofeedback", json={"hrv_coherence": 0.7})
     assert logged.status_code == 200
     frequency = alice.post(
         f"{_CHAKRA}/{session_id}/log/frequency", params={"carrier_freq": 200, "beat_freq": 10}

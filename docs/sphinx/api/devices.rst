@@ -474,8 +474,10 @@ calibration noise floor and fixed library versions.
      - ``POST /scan`` answers no devices with the catalogue requirement.
        ``GET /vibes`` lists the fixed vibe entries; ``GET /recommend`` looks
        up a fixed table by state and time of day and says in ``basis`` that
-       ``hrv`` and ``stress`` are not used; a supplied ``hrv`` is still a
-       reading the request carries, so it needs the explicit
+       ``hrv`` and ``stress`` are not used; an ``hrv`` value travels only in
+       the body of ``POST /recommend`` (in the query string it is refused
+       with 400, since 2026-11-21, so proxies and access logs never keep it)
+       and, as a reading the request carries, needs the explicit
        ``PUR-BIOMETRIC`` choice (403 ``privacy_choice_required`` without it,
        since 2026-11-19).
      - ``connect`` and ``vibe/start`` (after the vibe name is validated)

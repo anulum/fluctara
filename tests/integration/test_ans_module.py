@@ -178,7 +178,9 @@ def test_breath_patterns_lists_four_entries(client: TestClient) -> None:
 
 
 def test_classify_returns_state(client: TestClient) -> None:
-    response = client.get("/api/v1/ans/classify?lf_hf_ratio=1.8&rmssd=18&heart_rate=88")
+    response = client.post(
+        "/api/v1/ans/classify", json={"lf_hf_ratio": 1.8, "rmssd": 18, "heart_rate": 88}
+    )
     assert response.status_code == 200
     payload = response.json()
     assert payload["ans_state"] in {
@@ -193,9 +195,21 @@ def test_classify_returns_state(client: TestClient) -> None:
 def test_classify_low_rmssd_reads_vagal_tone(client: TestClient) -> None:
     # Below the stress/parasympathetic ratio thresholds but RMSSD < 20 →
     # the low-vagal-tone branch.
-    response = client.get("/api/v1/ans/classify?lf_hf_ratio=1.0&rmssd=15&heart_rate=70")
+    response = client.post(
+        "/api/v1/ans/classify", json={"lf_hf_ratio": 1.0, "rmssd": 15, "heart_rate": 70}
+    )
     assert response.status_code == 200
     assert response.json()["ans_state"] == "vagal_tone"
+
+
+def test_classify_no_longer_takes_readings_in_the_url(client: TestClient) -> None:
+    # The readings would be written to proxy and access logs; only the body is accepted.
+    response = client.get("/api/v1/ans/classify?lf_hf_ratio=1.0&rmssd=15&heart_rate=70")
+    assert response.status_code == 405
+    bounded = client.post(
+        "/api/v1/ans/classify", json={"lf_hf_ratio": 1.0, "rmssd": 15, "heart_rate": 20}
+    )
+    assert bounded.status_code == 422
 
 
 def test_module_import_defers_protocol_stack() -> None:
@@ -222,8 +236,8 @@ def test_module_performance_budget(client: TestClient) -> None:
     paths = (
         "/api/v1/ans/protocols",
         "/api/v1/ans/breath-patterns",
-        "/api/v1/ans/classify?lf_hf_ratio=1.2&rmssd=40&heart_rate=70",
     )
+    classify = {"lf_hf_ratio": 1.2, "rmssd": 40, "heart_rate": 70}
     # Warm the module's lazily-imported route stack once so the budget measures
     # steady-state latency — not one-time import cost on a cold coverage shard.
     for path in paths:
@@ -234,3 +248,9 @@ def test_module_performance_budget(client: TestClient) -> None:
         elapsed = time.perf_counter() - start
         assert response.status_code == 200
         assert elapsed < budget_s, f"{path} took {elapsed:.2f}s"
+    client.post("/api/v1/ans/classify", json=classify)
+    start = time.perf_counter()
+    response = client.post("/api/v1/ans/classify", json=classify)
+    elapsed = time.perf_counter() - start
+    assert response.status_code == 200
+    assert elapsed < budget_s, f"classify took {elapsed:.2f}s"
