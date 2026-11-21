@@ -14,6 +14,7 @@ other accounts keep theirs.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -129,3 +130,61 @@ def test_forgetting_counts_records_and_creates_no_service() -> None:
         service.calculate_session_effectiveness(session_id, "eff-mine", [], {})
     assert service.forget("eff-mine") == 3
     assert service.forget("eff-mine") == 0
+
+
+@pytest.mark.parametrize(
+    ("body", "detail"),
+    [
+        (
+            {"measurements": {"hrv_rmssd_avg": float("nan")}},
+            "measurements['hrv_rmssd_avg'] must be a finite number",
+        ),
+        (
+            {"baseline": {"hrv_rmssd": float("inf")}},
+            "baseline['hrv_rmssd'] must be a finite number",
+        ),
+        (
+            {"measurements": {"completion_pct": "full"}},
+            "measurements['completion_pct'] must be a finite number",
+        ),
+        (
+            {"measurements": {"completion_pct": True}},
+            "measurements['completion_pct'] must be a finite number",
+        ),
+        (
+            {"measurements": {"pause_count": 1.5}},
+            "measurements['pause_count'] must be a whole number",
+        ),
+    ],
+)
+def test_the_intelligence_scorer_refuses_values_it_cannot_score(
+    body: dict[str, dict[str, object]], detail: str
+) -> None:
+    """A non-finite, non-numeric or fractional count answers 400 instead of a score or a 500."""
+    _grant("eff-values")
+    # A client that writes NaN or Infinity sends them as bare JSON tokens, which the
+    # server's parser accepts; the test client refuses to encode them, so send the text.
+    response = _as("eff-values").post(
+        "/api/v1/intelligence/effectiveness",
+        content=json.dumps(body),
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"] == detail
+
+
+def test_the_intelligence_scorer_ignores_unknown_keys_and_scores_whole_counts() -> None:
+    """Unknown keys are left out as before; a whole-number count given as a float is accepted."""
+    _grant("eff-known")
+    response = _as("eff-known").post(
+        "/api/v1/intelligence/effectiveness",
+        json={
+            "baseline": {"hrv_rmssd": 40.0, "not_a_field": "x"},
+            "measurements": {"hrv_rmssd_avg": 48.0, "pause_count": 2.0, "completion_pct": 1},
+            "goal": "relaxation",
+        },
+    )
+    assert response.status_code == 200
+    scored = response.json()
+    assert 0.0 <= scored["total"] <= 100.0
+    assert scored["metrics"]["session_engagement"] == 90.0

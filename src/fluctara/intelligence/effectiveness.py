@@ -16,7 +16,8 @@ Task Force of ESC/NASPE 1996 standards (RMSSD, SDNN).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import math
+from dataclasses import dataclass, field, fields
 
 try:
     from fluctara_engine import (
@@ -127,9 +128,30 @@ class EffectivenessScore:
     recommendations: list[str] = field(default_factory=list)
 
 
+def _require_finite(label: str, record: BiometricBaseline | SessionMeasurements) -> None:
+    """Refuse a record with a non-finite value.
+
+    Python's ``min`` and ``max`` let a ``nan`` through or drop it depending on argument
+    order, so an unrefused ``nan`` measurement used to score 100 on the Python floor
+    and ``nan`` on the native one.
+    """
+    for item in fields(record):
+        if not math.isfinite(getattr(record, item.name)):
+            raise ValueError(f"effectiveness: {label}.{item.name} must be finite")
+
+
 def score_session(
     baseline: BiometricBaseline, measurements: SessionMeasurements, goal: str | None = None
 ) -> EffectivenessScore:
+    """Score one session from a baseline and its measurements.
+
+    Raises
+    ------
+    ValueError
+        If any baseline or measurement value is not finite.
+    """
+    _require_finite("baseline", baseline)
+    _require_finite("measurements", measurements)
     metrics = {
         "hrv_improvement": _hrv_improvement(baseline, measurements),
         "stress_reduction": _stress_reduction(baseline, measurements),
@@ -158,11 +180,7 @@ def score_session(
         total = sum(metrics[k] * weights.get(k, 0) for k in metrics)
         total = round(max(0, min(100, total)), 1)
 
-    level = "none"
-    for threshold, name in LEVELS:
-        if total >= threshold:
-            level = name
-            break
+    level = next((name for threshold, name in LEVELS if total >= threshold), "none")
 
     recs = []
     if metrics["hrv_improvement"] < 40:
@@ -230,7 +248,11 @@ def neural_efficiency(evs_score: float, audio_power_rms: float, duration_s: floa
     improve with entrainment practice.
 
     Returns value typically in range 0–100 (unitless, normalised).
+
+    Raises ``ValueError`` when an argument is not finite.
     """
+    if not all(math.isfinite(value) for value in (evs_score, audio_power_rms, duration_s)):
+        raise ValueError("neural efficiency: arguments must be finite")
     if _HAS_RUST:
         return float(_rust_nei(evs_score, audio_power_rms, duration_s))
     denominator = audio_power_rms * (duration_s / 60.0)

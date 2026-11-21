@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — The effectiveness scorer refuses values it cannot score)
+
+- `POST /api/v1/intelligence/effectiveness` took `baseline` and `measurements` as untyped mappings: a `NaN`
+  measurement scored the session 100 ("exceptional") on the Python implementation, because Python's `min` and
+  `max` drop a `nan` depending on argument order, and `nan` on the native one, while a text value answered 500. A
+  known key must now be a finite number, and `pause_count` a whole one, or the route answers 400 naming the key;
+  unknown keys are still ignored. `score_session` and `neural_efficiency` refuse non-finite values themselves
+  (`ValueError`), so no other caller can score them either. The manual's example used keys the scorer does not
+  know (`heart_rate`, `stress_level`, `hrv_rmssd` among the measurements), which were silently ignored; it now
+  uses the fields and lists them.
+
 ### Fixed (2026-11-21 — One local preflight that runs CI's own gate commands)
 
 - There were two local entrypoints and neither matched CI: `make preflight` rewrote files (`ruff format`) and ran no

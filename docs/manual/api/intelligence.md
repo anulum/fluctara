@@ -71,11 +71,19 @@ Protocol recommendations, session insights, Bayesian optimisation, effectiveness
 
 ``` json
 {
-  "baseline": {"heart_rate": 78, "hrv_rmssd": 32.0, "stress_level": 0.7},
-  "measurements": {"heart_rate": 65, "hrv_rmssd": 48.5, "stress_level": 0.3},
+  "baseline": {"hrv_rmssd": 32.0, "stress_index": 0.7, "alpha_power": 8.0},
+  "measurements": {"hrv_rmssd_avg": 48.5, "stress_index_avg": 0.3, "coherence_ratio_avg": 0.6, "completion_pct": 1.0},
   "goal": "relaxation"
 }
 ```
+
+Known keys are the fields of `BiometricBaseline` (`hrv_rmssd`, `hrv_sdnn`, `stress_index`, `coherence_ratio`,
+`alpha_power`, `theta_power`, `entrainment_ratio`) and of `SessionMeasurements` (`hrv_rmssd_avg`, `hrv_sdnn_avg`,
+`stress_index_avg`, `coherence_ratio_avg`, `coherence_peak`, `alpha_power_avg`, `theta_power_avg`,
+`entrainment_ratio_avg`, `entrained_pct`, `completion_pct`, `pause_count`, `duration_s`, `target_duration_s`); other
+keys are ignored. A known key must be a finite number and `pause_count` a whole one, otherwise the answer is 400
+`baseline['<key>'] must be a finite number` (or `measurements[...]`, or `... must be a whole number`). Until
+2026-11-21 a `NaN` value scored the session 100 and a text value answered 500.
 
 **MonitorSampleRequest:**
 

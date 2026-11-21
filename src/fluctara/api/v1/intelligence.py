@@ -20,7 +20,8 @@ from the caller's own Q-table only (trained by the caller's reported transitions
 
 from __future__ import annotations
 
-from dataclasses import asdict
+import math
+from dataclasses import asdict, fields
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -250,6 +251,29 @@ class EffectivenessRequest(BaseModel):
     goal: str | None = "relaxation"
 
 
+def _scoring_values(model: type[Any], values: dict[str, Any], label: str) -> dict[str, Any]:
+    """Return the known fields of a caller's baseline or measurements, answering 400 on a bad value.
+
+    Unknown keys are ignored, as before. A known field must be a finite number, and a
+    count a whole one: a ``nan`` used to score a session 100, and a string to answer 500.
+    """
+    kinds = {item.name: item.type for item in fields(model)}
+    known: dict[str, Any] = {}
+    for key, value in values.items():
+        if key not in kinds:
+            continue
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, int | float)
+            or not math.isfinite(value)
+        ):
+            raise HTTPException(400, f"{label}[{key!r}] must be a finite number")
+        if kinds[key] == "int" and not float(value).is_integer():
+            raise HTTPException(400, f"{label}[{key!r}] must be a whole number")
+        known[key] = int(value) if kinds[key] == "int" else float(value)
+    return known
+
+
 @router.post("/effectiveness")
 def effectiveness(
     req: EffectivenessRequest,
@@ -263,11 +287,9 @@ def effectiveness(
         score_session,
     )
 
-    baseline = BiometricBaseline(
-        **{k: v for k, v in req.baseline.items() if hasattr(BiometricBaseline, k)}
-    )
+    baseline = BiometricBaseline(**_scoring_values(BiometricBaseline, req.baseline, "baseline"))
     meas = SessionMeasurements(
-        **{k: v for k, v in req.measurements.items() if hasattr(SessionMeasurements, k)}
+        **_scoring_values(SessionMeasurements, req.measurements, "measurements")
     )
     result = score_session(baseline, meas, req.goal)
     return asdict(result)

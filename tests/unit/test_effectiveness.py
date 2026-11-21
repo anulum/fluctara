@@ -21,6 +21,7 @@ kernels (the module runs the NumPy path because ``fluctara_engine`` ships no
 from __future__ import annotations
 
 import importlib
+import math
 import sys
 import time
 from typing import Any
@@ -408,3 +409,33 @@ if "native" in IMPLEMENTATIONS:
         native = run()
         monkeypatch.setattr(eff, "_HAS_RUST", False)
         assert run() == native
+
+
+@pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+@pytest.mark.parametrize(
+    ("record", "field"),
+    [
+        ("baseline", "hrv_rmssd"),
+        ("baseline", "alpha_power"),
+        ("measurements", "hrv_rmssd_avg"),
+        ("measurements", "completion_pct"),
+    ],
+)
+def test_a_non_finite_value_is_refused_instead_of_scored(
+    record: str, field: str, value: float
+) -> None:
+    """A nan used to score 100 on the floor and nan on the engine; now both refuse it."""
+    baseline, measurements = _strong()
+    target = baseline if record == "baseline" else measurements
+    setattr(target, field, value)
+    with pytest.raises(ValueError, match=rf"effectiveness: {record}\.{field} must be finite"):
+        score_session(baseline, measurements)
+
+
+@pytest.mark.parametrize(
+    "case", [(math.nan, 0.5, 600.0), (80.0, math.inf, 600.0), (80.0, 0.5, -math.inf)]
+)
+def test_neural_efficiency_refuses_non_finite_arguments(case: tuple[float, float, float]) -> None:
+    """A nan efficiency used to clamp to 100 on the floor."""
+    with pytest.raises(ValueError, match="neural efficiency: arguments must be finite"):
+        neural_efficiency(*case)
