@@ -16,6 +16,7 @@ against a fresh in-memory SQLite database via the PersistentEngineMixin.
 
 from __future__ import annotations
 
+import json
 import time
 
 import pytest
@@ -23,7 +24,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.clinicalvalidation.orm_studies import ORMValidationStudyStore
-from fluctara.db.models import Base
+from fluctara.db.models import Base, GenericStore
 from fluctara.wellness.questionnaires.scoring import QuestionnaireUnavailableError, ResponseError
 from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
@@ -52,7 +53,8 @@ class TestORMClinicalValidation:
         assert len(eng.list_participants()) == 1
 
     def test_adverse_events_and_assessments(self) -> None:
-        eng = _engine()
+        db = _db()
+        eng = ORMValidationStudyStore(db=db)
         s = eng.create_study("T", "PI")
         eng.report_adverse_event(s["study_id"], "p1", "moderate", "dizziness")
         assert len(eng.list_adverse_events()) == 1
@@ -63,7 +65,16 @@ class TestORMClinicalValidation:
         assert "crisis_support" not in assessment
         flagged = eng.record_assessment("p1", "PHQ-9", [0, 0, 0, 0, 0, 0, 0, 0, 1])
         assert flagged["safety_flags"] and "helplines" in flagged["crisis_support"]
-        assert "crisis_support" not in must(eng._load("assessment", flagged["assessment_id"]))
+        stored = (
+            db.query(GenericStore)
+            .filter(
+                GenericStore.engine == "clinicalvalidation",
+                GenericStore.entity_type == "assessment",
+                GenericStore.entity_id == flagged["assessment_id"],
+            )
+            .one()
+        )
+        assert "crisis_support" not in json.loads(stored.data_json)
         with pytest.raises(ResponseError):
             eng.record_assessment("p1", "PHQ-9", [1, 2, 3])
         with pytest.raises(KeyError):
