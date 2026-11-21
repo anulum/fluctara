@@ -13,12 +13,15 @@ import base64
 import hashlib
 import hmac
 import json
+import os
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
+from fluctara.commerce import protected_file_delivery as delivery_module
 from fluctara.commerce.protected_file_delivery import (
     AUTHORIZATION_LIFETIME,
     ProtectedFileDelivery,
@@ -30,6 +33,8 @@ from fluctara.commerce.protected_file_delivery import (
 from fluctara.contracts.purchase_access import PurchaseAsset
 
 KEY = b"protected-file-test-key-at-least-32-bytes"
+SETTLED_LATER_NS = 10_000_000_000
+"""Clock offset that makes a file written by the test older than one timestamp tick."""
 NOW = datetime(2026, 8, 31, tzinfo=UTC)
 ACCESS_END = NOW + timedelta(days=90)
 
@@ -119,10 +124,15 @@ def test_authorization_is_clamped_to_access_window_and_refuses_expired_access(
         )
 
 
+def _settled_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(delivery_module, "_clock_ns", lambda: time.time_ns() + SETTLED_LATER_NS)
+
+
 def test_verified_unchanged_file_is_not_rehashed_and_mp4_keeps_its_extension(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    _settled_clock(monkeypatch)
     delivery, asset, _ = _delivery(tmp_path)
     counted_sha256 = Mock(wraps=hashlib.sha256)
     monkeypatch.setattr(hashlib, "sha256", counted_sha256)
@@ -196,7 +206,10 @@ def test_custody_changes_during_digest_verification_fail_closed(
         if calls == 3 and failure == "missing":
             candidate.unlink()
         if calls == 3 and failure == "changed":
+            before = candidate.stat()
             candidate.write_bytes(path.read_bytes())
+            # Inside one timestamp tick the rewrite could keep every stat field; move mtime.
+            os.utime(candidate, ns=(before.st_atime_ns, before.st_mtime_ns + 1_000_000_000))
         return original_identity(candidate, digest)
 
     monkeypatch.setattr(delivery, "_file_identity", changing_identity)
@@ -205,7 +218,34 @@ def test_custody_changes_during_digest_verification_fail_closed(
         delivery.authorize("merchant", "purchase", asset, now=NOW, access_expires_at=ACCESS_END)
 
 
-def test_integrity_cache_evicts_oldest_verified_file(tmp_path: Path) -> None:
+def test_a_file_changed_within_the_last_tick_is_hashed_on_every_request(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    delivery, asset, _ = _delivery(tmp_path)
+    counted_sha256 = Mock(wraps=hashlib.sha256)
+    monkeypatch.setattr(hashlib, "sha256", counted_sha256)
+
+    def hashes_per_authorization() -> int:
+        before = counted_sha256.call_count
+        delivery.authorize("merchant", "purchase", asset, now=NOW, access_expires_at=ACCESS_END)
+        return counted_sha256.call_count - before
+
+    # Fresh: every request hashes the file again, and no verdict is kept.
+    assert hashes_per_authorization() == hashes_per_authorization()
+    assert len(delivery._integrity_cache) == 0
+
+    _settled_clock(monkeypatch)
+    verified = hashes_per_authorization()
+    cached = hashes_per_authorization()
+    assert len(delivery._integrity_cache) == 1
+    assert cached == verified - 1  # only the file's hash is saved; the ticket is signed anew
+
+
+def test_integrity_cache_evicts_oldest_verified_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _settled_clock(monkeypatch)
     delivery = ProtectedFileDelivery(
         root=tmp_path,
         token_key=KEY,

@@ -26,6 +26,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     its body (finite numbers only) instead of the query string.
 - The biometric route inventory gains a test that fails for any operation taking readings in the query string.
 
+### Fixed (2026-11-21 — A purchased file changed within one timestamp tick is hashed again)
+
+- Guest downloads of purchased files cached an integrity verdict keyed by the file's device, inode, size, mtime and
+  ctime. A same-size rewrite inside one filesystem timestamp tick keeps all of them, so a cached verdict could vouch for
+  bytes it never hashed. As in git's racy-timestamp rule, a verdict is now cached only for a file whose last status
+  change is more than two seconds older than the check; a younger file is hashed on every request. The custody test
+  that changed a file during verification now moves its mtime explicitly instead of relying on the clock.
+
 ### Fixed (2026-11-21 — Clinical statistics refuse input they cannot answer)
 
 - The statistics calculators of `/api/v1/clinicalvalidation` and `/api/v3/clinical` (and the in-process validation

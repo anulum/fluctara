@@ -16,6 +16,7 @@ import json
 import re
 import stat
 import threading
+import time
 from collections import OrderedDict
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -31,6 +32,21 @@ _RANGE_PATTERN = re.compile(r"^bytes=(\d*)-(\d*)$")
 _TOKEN_VERSION = 1
 _INTEGRITY_CACHE_SIZE = 256
 _INTEGRITY_LOCK_COUNT = 32
+_SETTLED_NS = 2_000_000_000
+"""How long after its last change a file's stat identity can vouch for its content.
+
+Filesystems record times in ticks (milliseconds on Linux, two seconds on FAT), so a
+same-size rewrite inside one tick keeps every stat field. As in git's racy-timestamp
+rule, an integrity verdict is cached only for a file whose last status change (ctime,
+which no caller can set) is older than this; a younger file is hashed on every request.
+"""
+
+
+def _clock_ns() -> int:
+    """Return the current wall-clock time in nanoseconds."""
+    return time.time_ns()
+
+
 _FileIdentity = tuple[int, int, int, int, int, str]
 
 
@@ -250,6 +266,7 @@ class ProtectedFileDelivery:
             if identity[2] != asset.byte_length:
                 raise ProtectedFileUnavailable("protected file length does not match the catalogue")
             if not self._integrity_cached(identity):
+                started_ns = _clock_ns()
                 digest = hashlib.sha256()
                 try:
                     with path.open("rb") as handle:
@@ -266,7 +283,9 @@ class ProtectedFileDelivery:
                     raise ProtectedFileUnavailable(
                         "protected file digest does not match the catalogue"
                     )
-                self._remember_integrity(identity)
+                # A file changed within the last tick could change again unseen by stat.
+                if started_ns - identity[4] > _SETTLED_NS:
+                    self._remember_integrity(identity)
         return path
 
     @staticmethod
