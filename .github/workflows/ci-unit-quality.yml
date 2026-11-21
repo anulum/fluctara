@@ -247,7 +247,8 @@ jobs:
         # the heaviest tests (a fresh create_app registers 60+ routers) past 30 s
         # without their being hung.
         run: |
-          mapfile -t FILES < <(find tests/unit tests/integration tests/e2e -name 'test_*.py' | sort | awk 'NR % 3 == ${{ matrix.shard }}')
+          # Every test module under tests/, so none runs unmeasured (a top-level one did).
+          mapfile -t FILES < <(find tests -name 'test_*.py' | sort | awk 'NR % 3 == ${{ matrix.shard }}')
           echo "Shard ${{ matrix.shard }}: ${#FILES[@]} test files"
           pytest "${FILES[@]}" --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=90 --cov=src/fluctara --cov-report= --cov-fail-under=0
           mv .coverage .coverage.shard${{ matrix.shard }}
