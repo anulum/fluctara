@@ -696,6 +696,46 @@ class TestPurePythonFallback:
         assert body["score"] >= 80
 
 
+class TestEngineParity:
+    """The risk assessment scores the same with and without the compiled engine."""
+
+    if ha_module._HAS_RUST:
+
+        @pytest.mark.parametrize(
+            "readings",
+            [
+                pytest.param({}, id="no readings"),
+                pytest.param({"hrv": 45.0, "stress": 40.0}, id="nothing triggered"),
+                pytest.param({"hrv": 20.0, "sleep_quality": 30.0}, id="two rules"),
+                pytest.param(
+                    {
+                        "hrv": 20.0,
+                        "resting_hr": 95.0,
+                        "stress": 85.0,
+                        "sleep_quality": 30.0,
+                        "coherence": 0.1,
+                    },
+                    id="every rule, capped at 100",
+                ),
+            ],
+        )
+        def test_both_implementations_assess_the_same_risk(
+            self, client: TestClient, monkeypatch: pytest.MonkeyPatch, readings: dict[str, float]
+        ) -> None:
+            """Score, level, factors and averages agree; only the assessment time differs."""
+            for category, value in readings.items():
+                client.post(
+                    "/api/v3/health-analytics/metrics", json={"category": category, "value": value}
+                )
+            bodies = []
+            for native in (True, False):
+                monkeypatch.setattr(ha_module, "_HAS_RUST", native)
+                body = client.post("/api/v3/health-analytics/risk/x/assess").json()
+                body.pop("assessed_at")
+                bodies.append(body)
+            assert bodies[0] == bodies[1]
+
+
 class TestPersistenceSealingAudit:
     def test_metrics_survive_a_fresh_store_read(self, client: TestClient) -> None:
         # The capstone point: recorded metrics are durable, not process-local.
