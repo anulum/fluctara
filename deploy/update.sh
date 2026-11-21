@@ -175,6 +175,15 @@ main() {
     sleep 3
   done
 
+  # The service must report the release just recorded; any other answer means the
+  # process did not start from this tree.
+  local served
+  served="$(curl -fsS "${HEALTH_URL}" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("release", ""))' || true)"
+  if [[ "${served}" != "${release_sha}" ]]; then
+    echo "ERROR: ${SERVICE} reports release ${served:-none}, not ${release_sha}" >&2
+    exit 1
+  fi
+
   # The staged copy has served its purpose once the release is healthy.
   rm -rf -- "${STAGED_TREE:?}" "${MANIFEST:?}"
 

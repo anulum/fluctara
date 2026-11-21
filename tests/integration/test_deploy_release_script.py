@@ -26,7 +26,6 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEPLOY_FILES = ("release.sh", "update.sh", "env_file.sh")
-HEALTH_JSON = '{"status": "ok", "version": "9.9.9"}'
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -169,7 +168,12 @@ class ReleaseHarness:
             "  esac\n"
             "fi\n",
         )
-        _write_stub(self.stub_bin / "curl", f"echo '{HEALTH_JSON}'\n")
+        # Like the service, report the release recorded in the tree it started from.
+        _write_stub(
+            self.stub_bin / "curl",
+            f'release="$(cat "{self.app_dir}/DEPLOYED_SHA" 2>/dev/null)"\n'
+            'printf \'{"status": "ok", "version": "9.9.9", "release": "%s"}\\n\' "$release"\n',
+        )
 
     def commit_upstream(self, rel_path: str, content: str) -> str:
         """Commit a change on origin and let the operator clone see it."""

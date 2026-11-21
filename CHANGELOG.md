@@ -30,6 +30,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   an older toolchain by name (checked with 1.85.0); 1.98.0 and 1.98.1 build. Two comments that still promised 1.85
   are corrected.
 
+### Fixed (2026-11-21 — The running service reports the commit it was deployed from)
+
+- `/health` reported only the package version, so two deployments of one version could not be told apart from the
+  running service, and `deploy/update.sh` accepted any healthy answer after the restart. Every health answer now
+  carries `release`: the full commit ID the deployment scripts write to `DEPLOYED_SHA` at the root of the
+  application tree, read once when the process starts (`FLUCTARA_RELEASE_RECORD` names another path), or
+  `unrecorded` without a well-formed record. `deploy/update.sh` fails, keeping the staged tree, unless the restarted
+  service reports the release it has just recorded.
+
 ### Security (2026-11-21 — The dependency auditor is installed from a hash-pinned lock)
 
 - The security job installed `pip==26.2.1` and `pip-audit==2.10.1` by version alone, so the auditor's own

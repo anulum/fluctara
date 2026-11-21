@@ -81,11 +81,15 @@ Keep the client in the foreground anyway: staging (about 36 MB) does depend on i
 6. rehearses Alembic against restored staging copies and runs the live migration
    only when `src/fluctara/db/migrations/` changed;
 7. dry-imports the app before touching the service, records `DEPLOYED_SHA`,
-   restarts, polls `/health` through the cold start and removes the staged tree.
+   restarts, polls `/health` through the cold start, requires `/health` to report
+   that commit as its `release`, and removes the staged tree.
 
 `FLUCTARA_FORCE_RUST=1` and `FLUCTARA_FORCE_MIGRATE=1` override the two skips.
 A failed dry-run stops before the restart and leaves `DEPLOYED_SHA` unchanged; an
-unhealthy service fails the run and keeps the staged tree for inspection. The
+unhealthy service, or one that reports another release or none, fails the run and
+keeps the staged tree for inspection. The service reads `DEPLOYED_SHA` once, at
+start, from the root of the tree it was installed from (`FLUCTARA_RELEASE_RECORD`
+names another path), and reports `unrecorded` without a well-formed record. The
 defaults (`FLUCTARA_DEPLOY_HOST`, `FLUCTARA_SSH_KEY`, the paths) are overridable.
 
 The protected database set includes `app.db` (the SQLAlchemy ORM and commerce

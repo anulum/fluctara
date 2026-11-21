@@ -25,7 +25,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 UPDATE_SH = REPO_ROOT / "deploy" / "update.sh"
 ENV_FILE_SH = REPO_ROOT / "deploy" / "env_file.sh"
 
-HEALTH_JSON = '{"status": "ok", "version": "9.9.9"}'
 OLD_SHA = "a" * 40
 NEW_SHA = "b" * 40
 BASE_TREE = {
@@ -153,7 +152,10 @@ class UpdateHarness:
             self.stub_bin / "curl",
             f'echo "curl $*" >> "{self.call_log}"\n'
             '[[ "${FLUCTARA_TEST_UNHEALTHY:-0}" == 1 ]] && exit 7\n'
-            f"echo '{HEALTH_JSON}'\n",
+            # Like the service, report the release recorded in the tree it started from.
+            f'release="$(cat "{self.app_dir}/DEPLOYED_SHA" 2>/dev/null)"\n'
+            'release="${FLUCTARA_TEST_SERVED_RELEASE:-$release}"\n'
+            'printf \'{"status": "ok", "version": "9.9.9", "release": "%s"}\\n\' "$release"\n',
         )
 
     def run(self, extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
@@ -397,6 +399,29 @@ def test_dry_run_failure_aborts_before_restart(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "systemctl restart" not in harness.calls
     assert harness.deployed_sha() == OLD_SHA
+    assert harness.staged.exists()
+
+
+def test_a_service_reporting_another_release_fails_the_update(tmp_path: Path) -> None:
+    """A healthy service that did not start from the new tree fails and keeps the staged tree."""
+    harness = UpdateHarness(tmp_path, {"README.md": "x\n"})
+
+    result = harness.run({"FLUCTARA_TEST_SERVED_RELEASE": OLD_SHA})
+
+    assert result.returncode != 0
+    assert f"reports release {OLD_SHA}, not {NEW_SHA}" in result.stderr
+    assert "Update Complete" not in result.stdout
+    assert harness.staged.exists()
+
+
+def test_a_service_without_a_release_record_fails_the_update(tmp_path: Path) -> None:
+    """A service that reports no recorded release cannot confirm the update."""
+    harness = UpdateHarness(tmp_path, {"README.md": "x\n"})
+
+    result = harness.run({"FLUCTARA_TEST_SERVED_RELEASE": "unrecorded"})
+
+    assert result.returncode != 0
+    assert f"reports release unrecorded, not {NEW_SHA}" in result.stderr
     assert harness.staged.exists()
 
 

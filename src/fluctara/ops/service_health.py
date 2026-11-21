@@ -11,17 +11,50 @@ The answer is measured, not declared: the API line is ok because the request rea
 function, and the database line is the result of a ``SELECT 1`` against the configured
 engine. ``uptime_seconds`` counts from the moment this module was first imported, which is
 process start for every deployment that imports the app at boot.
+
+``release`` is the commit this process was started from. ``deploy/setup.sh`` and
+``deploy/update.sh`` install the project in editable mode from the application tree and
+write the full commit ID to ``DEPLOYED_SHA`` at its root just before they start the
+service, so the record is read once, at import, from the tree root three levels above
+this package (or from the path in ``FLUCTARA_RELEASE_RECORD``). An installation without a
+well-formed record, such as a wheel, a container or an undeployed checkout, reports
+``unrecorded`` rather than a guess.
 """
 
 from __future__ import annotations
 
+import os
+import re
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from fluctara import __version__
 
 #: Import time of this module, used as the process's start time.
 _STARTED_AT: datetime = datetime.now(UTC)
+
+#: What ``release`` reports when no well-formed release record exists.
+UNRECORDED_RELEASE = "unrecorded"
+
+_COMMIT_ID = re.compile(r"[0-9a-f]{40}")
+
+
+def _read_release_record() -> str:
+    """Return the full commit ID in the release record, or :data:`UNRECORDED_RELEASE`."""
+    configured = os.environ.get("FLUCTARA_RELEASE_RECORD")
+    record = (
+        Path(configured) if configured else Path(__file__).resolve().parents[3] / "DEPLOYED_SHA"
+    )
+    try:
+        text = record.read_text(encoding="ascii").strip()
+    except (OSError, UnicodeDecodeError):
+        return UNRECORDED_RELEASE
+    return text if _COMMIT_ID.fullmatch(text) else UNRECORDED_RELEASE
+
+
+#: The commit this process was started from, read once at import.
+_RELEASE: str = _read_release_record()
 
 
 def uptime_seconds() -> float:
@@ -44,8 +77,8 @@ def database_state() -> str:
 
 
 def service_health() -> dict[str, str]:
-    """Return the health of this service: the API line, the database probe and the version."""
-    checks: dict[str, str] = {"api": "ok", "version": __version__}
+    """Return this service's health: the API line, database probe, version and release."""
+    checks: dict[str, str] = {"api": "ok", "version": __version__, "release": _RELEASE}
     checks["database"] = database_state()
     checks["status"] = "ok" if checks["database"] == "ok" else "degraded"
     return checks
