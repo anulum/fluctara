@@ -287,20 +287,29 @@ def test_a_contract_must_be_a_json_object() -> None:
         parse_capability_contract("[1]")
 
 
-def test_finite_guards_hold_where_bounds_already_refuse_infinity() -> None:
-    """The range constraints refuse non-finite rates first; the guards still refuse them alone."""
+_CLOCK: dict[str, Any] = EXAMPLES["known"]["channels"][0]["clock"]
+_REQUIREMENT: dict[str, Any] = EXAMPLES["requests"]["partial"]["requirements"][0]
+
+
+@pytest.mark.parametrize(
+    ("model", "payload"),
+    [
+        (RateRange, {"minimum_hz": 1.0, "maximum_hz": math.inf}),
+        (RateRange, {"minimum_hz": math.nan, "maximum_hz": 2.0}),
+        (RateRange, {"minimum_hz": 1.0, "maximum_hz": 2.0, "supported_hz": [1.0, math.inf]}),
+        (RateRange, {"minimum_hz": 1.0, "maximum_hz": 2.0, "supported_hz": [math.nan]}),
+        (ClockDescriptor, {**_CLOCK, "drift_ppm": math.nan}),
+        (ClockDescriptor, {**_CLOCK, "drift_ppm": math.inf}),
+        (CapabilityRequirement, {**_REQUIREMENT, "minimum_rate_hz": math.nan}),
+        (CapabilityRequirement, {**_REQUIREMENT, "maximum_rate_hz": math.inf}),
+    ],
+)
+def test_range_bounds_refuse_non_finite_rates_and_drift(
+    model: type[RateRange | ClockDescriptor | CapabilityRequirement], payload: dict[str, Any]
+) -> None:
+    """An infinite or NaN rate or drift is refused by its range bound before any finite check."""
     with pytest.raises(ValidationError, match="less than or equal"):
-        RateRange.model_validate({"minimum_hz": 1.0, "maximum_hz": math.inf})
-    for guard in (
-        RateRange.validate_finite_rate,
-        CapabilityRequirement.validate_finite_requirement_rate,
-    ):
-        with pytest.raises(ValueError, match="must be finite"):
-            guard(math.nan)
-    with pytest.raises(ValueError, match="supported_hz values must be finite"):
-        RateRange.validate_supported_rates((1.0, math.inf))
-    with pytest.raises(ValueError, match="drift_ppm must be finite"):
-        ClockDescriptor.validate_finite_drift(math.nan)
+        model.model_validate(payload)
 
 
 def test_coherent_degraded_modes_and_unknown_devices_are_accepted() -> None:
