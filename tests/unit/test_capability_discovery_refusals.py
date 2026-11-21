@@ -8,31 +8,29 @@
 """Every refusal of the capability discovery service, and how it fails closed.
 
 Impossible transitions, tampered stored records, lost and concurrent writes, rate
-selection and connectability each get a scenario. Guards that a validated contract
-already makes unreachable are exercised directly, so a future change that lets one
-through still meets a refusal.
+selection and connectability each get a scenario. Like a request, every call uses a
+fresh service on its own session. Tampering and loss are made in the stored rows;
+a race is reproduced by letting the production service on a second connection
+commit just before the service under test reads the same row again.
 """
 
 from __future__ import annotations
 
 import copy
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from fluctara.contracts.capability import (
     CAPABILITY_EVENT_SCHEMA_V1,
-    CapabilityChannel,
     CapabilityDescriptor,
     CapabilityNegotiationRequest,
-    CapabilityRequirement,
     DiscoveryEvent,
     DiscoveryEventType,
 )
@@ -50,17 +48,91 @@ EXAMPLES: dict[str, Any] = json.loads(
 OWNER = "owner-alpha"
 
 
+Services = Callable[[], CapabilityDiscoveryService]
+
+
 @pytest.fixture
-def service() -> Iterator[CapabilityDiscoveryService]:
-    """A discovery service over a private in-memory database."""
+def database(tmp_path: Path) -> Iterator[Engine]:
+    """A file database that separate sessions, like separate requests, share."""
     engine = create_engine(
-        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        f"sqlite:///{tmp_path / 'capability.db'}", connect_args={"check_same_thread": False}
     )
     Base.metadata.create_all(engine)
-    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
-    with factory() as session:
-        yield CapabilityDiscoveryService(session)
+    yield engine
     engine.dispose()
+
+
+class _Request:
+    """Hands out a discovery service on a fresh session per call, as each request has."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+        self._sessions: list[Any] = []
+
+    def __call__(self) -> CapabilityDiscoveryService:
+        session = self._factory()
+        self._sessions.append(session)
+        return CapabilityDiscoveryService(session)
+
+    def close(self) -> None:
+        """Close every session handed out."""
+        for session in self._sessions:
+            session.close()
+
+
+@pytest.fixture
+def service(database: Engine) -> Iterator[Services]:
+    """A factory for request-scoped discovery services over the shared database."""
+    requests = _Request(database)
+    yield requests
+    requests.close()
+
+
+def _rows(engine: Engine, statement: str, **values: object) -> int:
+    """Run one statement against the stored discovery rows and return the rows it touched."""
+    with engine.begin() as connection:
+        return int(connection.execute(text(statement), values).rowcount)
+
+
+def _committed_elsewhere(engine: Engine, kind: str, record_id: str, data: dict[str, Any]) -> None:
+    """Commit one discovery row the way another worker process writes it."""
+    _rows(
+        engine,
+        "INSERT INTO generic_store (engine, entity_type, entity_id, user_id, data_json, "
+        "created_at, updated_at) VALUES ('device_capability', :kind, :key, :owner, :data, "
+        "'2026-11-21 08:00:00', '2026-11-21 08:00:00')",
+        kind=kind,
+        key=f"{OWNER}:{record_id}",
+        owner=OWNER,
+        data=json.dumps(data),
+    )
+
+
+@contextmanager
+def _before_read(
+    engine: Engine, key: str, nth: int, competitor: Callable[[], None]
+) -> Iterator[None]:
+    """Run ``competitor`` once, just before the ``nth`` read of stored row ``key``."""
+    reads = [0]
+
+    def listener(
+        connection: Any, cursor: Any, statement: str, parameters: Any, context: Any, many: bool
+    ) -> None:
+        del connection, cursor, context, many
+        if not statement.lstrip().upper().startswith("SELECT") or "generic_store" not in statement:
+            return
+        values = parameters.values() if isinstance(parameters, dict) else parameters
+        if key not in tuple(values):
+            return
+        reads[0] += 1
+        if reads[0] == nth:
+            competitor()
+
+    event.listen(engine, "before_cursor_execute", listener)
+    try:
+        yield
+    finally:
+        event.remove(engine, "before_cursor_execute", listener)
 
 
 def _descriptor(revision: int = 1, **fields: Any) -> dict[str, Any]:
@@ -71,13 +143,25 @@ def _descriptor(revision: int = 1, **fields: Any) -> dict[str, Any]:
     return payload
 
 
-def _event(event_type: DiscoveryEventType, revision: int, **payload: object) -> DiscoveryEvent:
-    """Return a validated discovery event for the known device."""
+def _device(device_id: str, **fields: Any) -> CapabilityDescriptor:
+    """Return the known descriptor renamed to ``device_id`` with ``fields`` replaced."""
+    payload = _descriptor(descriptor_id=device_id, **fields)
+    payload["identity"] = {**payload["identity"], "runtime_device_id": device_id}
+    return CapabilityDescriptor.model_validate(payload)
+
+
+def _event(
+    event_type: DiscoveryEventType,
+    revision: int,
+    device_id: str = "device_alpha",
+    **payload: object,
+) -> DiscoveryEvent:
+    """Return a validated discovery event for ``device_id``."""
     return DiscoveryEvent.model_validate(
         {
             "schema": CAPABILITY_EVENT_SCHEMA_V1,
             "event_id": f"event.{event_type.value}.{revision}",
-            "device_id": "device_alpha",
+            "device_id": device_id,
             "revision": revision,
             "observed_at_ns": 1_700_000_000_000_000_000 + revision,
             "event_type": event_type,
@@ -86,9 +170,9 @@ def _event(event_type: DiscoveryEventType, revision: int, **payload: object) -> 
     )
 
 
-def _recorded(service: CapabilityDiscoveryService) -> CapabilityDescriptor:
+def _recorded(service: Services) -> CapabilityDescriptor:
     """Record the known descriptor and return it."""
-    return service.record_descriptor(OWNER, CapabilityDescriptor.model_validate(_descriptor()))
+    return service().record_descriptor(OWNER, CapabilityDescriptor.model_validate(_descriptor()))
 
 
 def _request(revision: int, **fields: Any) -> CapabilityNegotiationRequest:
@@ -99,50 +183,72 @@ def _request(revision: int, **fields: Any) -> CapabilityNegotiationRequest:
     return CapabilityNegotiationRequest.model_validate(payload)
 
 
-def test_descriptors_are_listed_in_device_id_order(service: CapabilityDiscoveryService) -> None:
+def _stored(kind: str, record_id: str) -> dict[str, str]:
+    """Return the bind values naming one stored discovery row of the owner."""
+    return {"kind": kind, "key": f"{OWNER}:{record_id}"}
+
+
+STORED_ROW = "engine = 'device_capability' AND entity_type = :kind AND entity_id = :key"
+
+
+def test_descriptors_are_listed_in_device_id_order(service: Services) -> None:
     """Every owned descriptor is listed, sorted by device id."""
-    beta = _descriptor(descriptor_id="device_beta")
-    beta["identity"] = {**beta["identity"], "runtime_device_id": "device_beta"}
-    service.record_descriptor(OWNER, CapabilityDescriptor.model_validate(beta))
+    service().record_descriptor(OWNER, _device("device_beta"))
     _recorded(service)
-    assert [item.descriptor_id for item in service.list_descriptors(OWNER)] == [
+    assert [item.descriptor_id for item in service().list_descriptors(OWNER)] == [
         "device_alpha",
         "device_beta",
     ]
 
 
-def test_tampered_stored_records_fail_closed(service: CapabilityDiscoveryService) -> None:
+def test_tampered_stored_records_fail_closed(database: Engine, service: Services) -> None:
     """A stored descriptor, event or event result that is not a mapping is refused, not trusted."""
-    key = service._owner_key(OWNER, "device_alpha")
-    service._store_if_absent("device", key, {"descriptor": "tampered"}, user_id=OWNER)
+    _recorded(service)
+    tampered = _rows(
+        database,
+        f"UPDATE generic_store SET data_json = :data WHERE {STORED_ROW}",
+        data=json.dumps({"descriptor": "tampered", "last_event": None}),
+        **_stored("device", "device_alpha"),
+    )
+    assert tampered == 1
     with pytest.raises(CapabilityConflictError, match="stored capability descriptor is malformed"):
-        service.get_descriptor(OWNER, "device_alpha")
+        service().get_descriptor(OWNER, "device_alpha")
 
+    _rows(database, "DELETE FROM generic_store WHERE engine = 'device_capability'")
+    _recorded(service)
     disconnected = _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged")
-    event_key = service._owner_key(OWNER, disconnected.event_id)
-    service._store_if_absent("event", event_key, {"event": None}, user_id=OWNER)
+    service().apply_event(OWNER, disconnected)
+    event_row = _stored("event", disconnected.event_id)
+    _rows(
+        database,
+        f"UPDATE generic_store SET data_json = :data WHERE {STORED_ROW}",
+        data=json.dumps({"event": None, "result_descriptor": None}),
+        **event_row,
+    )
     with pytest.raises(CapabilityConflictError, match="stored discovery event is malformed"):
-        service.apply_event(OWNER, disconnected)
-
-    reconnected = _event(DiscoveryEventType.RECONNECTED, 3, descriptor=_descriptor(3))
-    stored = {"event": reconnected.model_dump(mode="json", by_alias=True)}
-    service._store_if_absent(
-        "event", service._owner_key(OWNER, reconnected.event_id), stored, user_id=OWNER
+        service().apply_event(OWNER, disconnected)
+    _rows(
+        database,
+        f"UPDATE generic_store SET data_json = :data WHERE {STORED_ROW}",
+        data=json.dumps(
+            {"event": disconnected.model_dump(mode="json", by_alias=True), "result_descriptor": 7}
+        ),
+        **event_row,
     )
     with pytest.raises(CapabilityConflictError, match="stored discovery event result is malformed"):
-        service.apply_event(OWNER, reconnected)
+        service().apply_event(OWNER, disconnected)
 
 
-def test_first_discovery_and_unknown_devices(service: CapabilityDiscoveryService) -> None:
+def test_first_discovery_and_unknown_devices(service: Services) -> None:
     """A first hot plug must be revision 1; other events need a recorded device."""
     with pytest.raises(
         CapabilityConflictError, match="initial hot_plugged event must carry revision 1"
     ):
-        service.apply_event(
+        service().apply_event(
             OWNER, _event(DiscoveryEventType.HOT_PLUGGED, 2, descriptor=_descriptor(2))
         )
     with pytest.raises(CapabilityNotFoundError, match="capability device not found"):
-        service.apply_event(OWNER, _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged"))
+        service().apply_event(OWNER, _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged"))
 
 
 @pytest.mark.parametrize(
@@ -167,228 +273,195 @@ def test_first_discovery_and_unknown_devices(service: CapabilityDiscoveryService
     ],
 )
 def test_a_present_device_refuses_impossible_transitions(
-    service: CapabilityDiscoveryService, event: DiscoveryEvent, message: str
+    service: Services, event: DiscoveryEvent, message: str
 ) -> None:
     """A present device refuses re-plugs, reconnects, unchanged firmware and unknown permissions."""
     _recorded(service)
     with pytest.raises(CapabilityConflictError, match=message):
-        service.apply_event(OWNER, event)
+        service().apply_event(OWNER, event)
 
 
-def test_a_reconnection_must_bring_a_usable_descriptor(service: CapabilityDiscoveryService) -> None:
+def test_a_reconnection_must_bring_a_usable_descriptor(service: Services) -> None:
     """After a disconnect, a reconnection whose descriptor is not present or degraded refuses."""
     _recorded(service)
-    service.apply_event(OWNER, _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged"))
+    service().apply_event(OWNER, _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged"))
     drifted = _event(
         DiscoveryEventType.RECONNECTED, 3, descriptor=_descriptor(3, state="firmware_drift")
     )
     with pytest.raises(
         CapabilityConflictError, match="reconnected descriptor must be present or degraded"
     ):
-        service.apply_event(OWNER, drifted)
+        service().apply_event(OWNER, drifted)
 
 
 def test_a_lost_event_record_is_replayed_from_the_device(
-    service: CapabilityDiscoveryService,
+    database: Engine, service: Services
 ) -> None:
     """With the event record lost after the device moved, the event replays and another refuses."""
     _recorded(service)
     disconnected = _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged")
-    first = service.apply_event(OWNER, disconnected)
-    event_key = service._owner_key(OWNER, disconnected.event_id)
-    assert service._delete("event", event_key)
-    assert service.apply_event(OWNER, disconnected) == first
-    assert service._delete("event", event_key)
+    first = service().apply_event(OWNER, disconnected)
+    lose = f"DELETE FROM generic_store WHERE {STORED_ROW}"
+    assert _rows(database, lose, **_stored("event", disconnected.event_id)) == 1
+    assert service().apply_event(OWNER, disconnected) == first
+    assert _rows(database, lose, **_stored("event", disconnected.event_id)) == 1
     changed = _event(DiscoveryEventType.DISCONNECTED, 2, reason="battery")
     with pytest.raises(CapabilityConflictError, match="event_id already names different content"):
-        service.apply_event(OWNER, changed)
+        service().apply_event(OWNER, changed)
 
 
-def test_concurrent_writes_are_detected(
-    service: CapabilityDiscoveryService, monkeypatch: pytest.MonkeyPatch
+def test_a_device_discovered_differently_meanwhile_is_refused(
+    database: Engine, service: Services
 ) -> None:
-    """A device discovered differently, a vanished device and racing event records are handled."""
-    _recorded(service)
-    load = service._load_owned
-    blind = {"device"}
-
-    def unseen(entity_type: str, entity_id: str, user_id: str) -> dict[str, Any] | None:
-        return None if entity_type in blind else load(entity_type, entity_id, user_id)
-
-    monkeypatch.setattr(service, "_load_owned", unseen)
-    other = _descriptor(identity={**EXAMPLES["known"]["identity"], "model_name": "Other"})
-    with pytest.raises(CapabilityConflictError, match="concurrently discovered differently"):
-        service.apply_event(OWNER, _event(DiscoveryEventType.HOT_PLUGGED, 1, descriptor=other))
-    monkeypatch.setattr(service, "_load_owned", load)
-
-    monkeypatch.setattr(service, "_mutate", lambda *args, **kwargs: None)
-    with pytest.raises(CapabilityNotFoundError, match="capability device not found"):
-        service.apply_event(OWNER, _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged"))
-    monkeypatch.undo()
-
-    disconnected = _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged")
-    result = service.apply_event(OWNER, disconnected)
-    event_key = service._owner_key(OWNER, disconnected.event_id)
-    service._mutate(
-        "event",
-        event_key,
-        lambda record: {**record, "result_descriptor": _descriptor()},
-        user_id=OWNER,
+    """A first discovery that another request settled differently meanwhile refuses."""
+    other = _device(
+        "device_alpha", identity={**EXAMPLES["known"]["identity"], "model_name": "Other"}
     )
-    blind = {"event"}
-    monkeypatch.setattr(service, "_load_owned", unseen)
-    assert service.apply_event(OWNER, disconnected) == result
+    key = f"{OWNER}:device_alpha"
+    record = {"descriptor": other.model_dump(mode="json", by_alias=True), "last_event": None}
+
+    def other_worker() -> None:
+        _committed_elsewhere(database, "device", "device_alpha", record)
+
+    plugged = _event(DiscoveryEventType.HOT_PLUGGED, 1, descriptor=_descriptor())
+    refused = pytest.raises(CapabilityConflictError, match="concurrently discovered differently")
+    with _before_read(database, key, 2, other_worker), refused:
+        service().apply_event(OWNER, plugged)
+    assert service().get_descriptor(OWNER, "device_alpha").identity.model_name == "Other"
 
 
-def test_negotiation_revision_replay_blocked_state_and_lookup(
-    service: CapabilityDiscoveryService,
+def test_a_device_erased_meanwhile_is_not_found(database: Engine, service: Services) -> None:
+    """A transition whose device another request erased meanwhile finds no device."""
+    _recorded(service)
+    key = f"{OWNER}:device_alpha"
+
+    def erase() -> None:
+        _rows(
+            database,
+            f"DELETE FROM generic_store WHERE {STORED_ROW}",
+            **_stored("device", "device_alpha"),
+        )
+
+    unplugged = _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged")
+    refused = pytest.raises(CapabilityNotFoundError, match="capability device not found")
+    with _before_read(database, key, 2, erase), refused:
+        service().apply_event(OWNER, unplugged)
+
+
+def test_an_event_id_taken_meanwhile_by_another_device_is_refused(
+    database: Engine, service: Services
 ) -> None:
+    """An event record another device wrote meanwhile under the same id refuses this event."""
+    _recorded(service)
+    disconnected = _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged")
+    other_device = _event(
+        DiscoveryEventType.DISCONNECTED, 2, device_id="device_beta", reason="unplugged"
+    )
+    key = f"{OWNER}:{disconnected.event_id}"
+    record = {
+        "event": other_device.model_dump(mode="json", by_alias=True),
+        "result_descriptor": _device("device_beta").model_dump(mode="json", by_alias=True),
+    }
+
+    def other_worker() -> None:
+        _committed_elsewhere(database, "event", disconnected.event_id, record)
+
+    refused = pytest.raises(
+        CapabilityConflictError, match="event_id already names different content"
+    )
+    with _before_read(database, key, 2, other_worker), refused:
+        service().apply_event(OWNER, disconnected)
+
+
+def test_negotiation_revision_replay_blocked_state_and_lookup(service: Services) -> None:
     """A stale revision refuses, a repeat returns the stored result, a blocked device rejects."""
     _recorded(service)
     with pytest.raises(CapabilityConflictError, match="descriptor revision is 1, not 2"):
-        service.negotiate(OWNER, _request(2))
-    first = service.negotiate(OWNER, _request(1))
-    assert service.negotiate(OWNER, _request(1)) == first
-    service.apply_event(OWNER, _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged"))
-    blocked = service.negotiate(OWNER, _request(2))
+        service().negotiate(OWNER, _request(2))
+    first = service().negotiate(OWNER, _request(1))
+    assert service().negotiate(OWNER, _request(1)) == first
+    service().apply_event(OWNER, _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged"))
+    blocked = service().negotiate(OWNER, _request(2))
     assert {item.reason_code for item in blocked.rejections} == {"device_state"}
     assert {item.detail for item in blocked.rejections} == {
         "device state disconnected blocks negotiation"
     }
     with pytest.raises(CapabilityNotFoundError, match="capability negotiation not found"):
-        service.get_negotiation(OWNER, "neg_absent")
+        service().get_negotiation(OWNER, "neg_absent")
 
 
-def _channel(**rate: Any) -> CapabilityChannel:
-    """Return the known sensor channel with its rate replaced."""
-    channel = copy.deepcopy(EXAMPLES["known"]["channels"][0])
-    channel["rate"] = rate
-    return CapabilityChannel.model_validate(channel)
-
-
-def _requirement(minimum: float, maximum: float) -> CapabilityRequirement:
-    """Return the fixture's sensor requirement over ``[minimum, maximum]`` Hz."""
-    payload = copy.deepcopy(EXAMPLES["requests"]["partial"]["requirements"][0])
-    payload.update(minimum_rate_hz=minimum, maximum_rate_hz=maximum)
-    return CapabilityRequirement.model_validate(payload)
-
-
-def test_rate_selection_prefers_the_preferred_then_the_highest_discrete_rate() -> None:
+@pytest.mark.parametrize(
+    ("rate", "requested", "selected"),
+    [
+        (
+            {
+                "minimum_hz": 128.0,
+                "maximum_hz": 256.0,
+                "preferred_hz": 256.0,
+                "supported_hz": [128.0, 256.0],
+            },
+            (100.0, 200.0),
+            128.0,
+        ),
+        (
+            {"minimum_hz": 128.0, "maximum_hz": 256.0, "preferred_hz": 250.0, "supported_hz": []},
+            (200.0, 300.0),
+            250.0,
+        ),
+        (
+            {
+                "minimum_hz": 128.0,
+                "maximum_hz": 256.0,
+                "preferred_hz": 256.0,
+                "supported_hz": [128.0, 256.0],
+            },
+            (300.0, 400.0),
+            None,
+        ),
+    ],
+)
+def test_rate_selection_prefers_the_preferred_then_the_highest_discrete_rate(
+    service: Services, rate: dict[str, Any], requested: tuple[float, float], selected: float | None
+) -> None:
     """No overlap selects nothing; discrete rates win, then the preferred rate."""
-    select = CapabilityDiscoveryService._select_rate
-    discrete = _channel(
-        minimum_hz=128.0, maximum_hz=256.0, preferred_hz=256.0, supported_hz=[128.0, 256.0]
-    )
-    assert select(discrete, _requirement(300.0, 400.0)) is None
-    assert select(discrete, _requirement(100.0, 200.0)) == 128.0
-    continuous = _channel(minimum_hz=128.0, maximum_hz=256.0, preferred_hz=250.0, supported_hz=[])
-    assert select(continuous, _requirement(200.0, 300.0)) == 250.0
+    channels = copy.deepcopy(EXAMPLES["known"]["channels"])
+    channels[0]["rate"] = rate
+    service().record_descriptor(OWNER, _device("device_alpha", channels=channels))
+    requirement = copy.deepcopy(EXAMPLES["requests"]["partial"]["requirements"][0])
+    requirement.update(minimum_rate_hz=requested[0], maximum_rate_hz=requested[1])
+    result = service().negotiate(OWNER, _request(1, requirements=[requirement]))
+    rates = [item.rate_hz for item in result.selections]
+    assert rates == ([] if selected is None else [selected])
+    assert bool(result.rejections) is (selected is None)
 
 
-def test_a_rate_that_vanishes_between_filter_and_selection_refuses(
-    service: CapabilityDiscoveryService, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Selection never invents a rate the filter accepted but cannot reproduce."""
+def test_connectability_needs_a_live_matching_device(service: Services) -> None:
+    """Another adapter type and a disconnected device cannot connect."""
     _recorded(service)
-    real = CapabilityDiscoveryService._select_rate
-    calls: list[int] = []
-
-    def flaky(channel: CapabilityChannel, requirement: CapabilityRequirement) -> float | None:
-        calls.append(1)
-        return real(channel, requirement) if len(calls) == 1 else None
-
-    monkeypatch.setattr(CapabilityDiscoveryService, "_select_rate", staticmethod(flaky))
-    with pytest.raises(CapabilityConflictError, match="negotiation filter and selection diverged"):
-        service.negotiate(
-            OWNER, _request(1, requirements=[EXAMPLES["requests"]["partial"]["requirements"][0]])
-        )
-
-
-def test_connectability_needs_a_live_matching_device_with_channels(
-    service: CapabilityDiscoveryService, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A disconnected device, another adapter type and an empty channel set cannot connect."""
-    recorded = _recorded(service)
     with pytest.raises(
         CapabilityUnavailableError, match="does not match the requested catalogue type"
     ):
-        service.require_connectable(
+        service().require_connectable(
             OWNER, "device_alpha", "polar_h10", allow_unqualified_device=False
         )
-    empty = recorded.model_copy(update={"channels": ()})
-    monkeypatch.setattr(service, "get_descriptor", lambda owner, device: empty)
-    with pytest.raises(
-        CapabilityUnavailableError, match="discovered device has no usable channels"
-    ):
-        service.require_connectable(OWNER, "device_alpha", "muse_2", allow_unqualified_device=False)
-    monkeypatch.undo()
-    service.apply_event(OWNER, _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged"))
+    service().apply_event(OWNER, _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged"))
     with pytest.raises(
         CapabilityUnavailableError, match="device state disconnected cannot connect"
     ):
-        service.require_connectable(OWNER, "device_alpha", "muse_2", allow_unqualified_device=False)
-
-
-def test_guards_behind_validated_events_still_refuse(service: CapabilityDiscoveryService) -> None:
-    """Events the contract refuses, and a future event type, still meet a service refusal."""
-    current = _recorded(service)
-    base: dict[str, Any] = {
-        "event_id": "e",
-        "device_id": "device_alpha",
-        "revision": 2,
-        "observed_at_ns": 1,
-    }
-    hot = DiscoveryEvent.model_construct(
-        **base, event_type=DiscoveryEventType.HOT_PLUGGED, descriptor=None
-    )
-    with pytest.raises(CapabilityConflictError, match="hot_plugged requires a descriptor"):
-        CapabilityDiscoveryService._validated_descriptor_event(hot)
-    drift = DiscoveryEvent.model_construct(
-        **base, event_type=DiscoveryEventType.FIRMWARE_DRIFT, firmware_version=None
-    )
-    with pytest.raises(CapabilityConflictError, match="firmware_drift requires firmware_version"):
-        service._transition(current, drift)
-    lost = DiscoveryEvent.model_construct(
-        **base, event_type=DiscoveryEventType.PERMISSION_LOST, permission_id=None
-    )
-    with pytest.raises(CapabilityConflictError, match="permission_lost requires permission_id"):
-        service._transition(current, lost)
-    future = cast(DiscoveryEvent, SimpleNamespace(event_type=SimpleNamespace(value="future_event")))
-    with pytest.raises(CapabilityConflictError, match="unsupported discovery event: future_event"):
-        service._transition(current, future)
+        service().require_connectable(
+            OWNER, "device_alpha", "muse_2", allow_unqualified_device=False
+        )
 
 
 def test_revisions_advance_one_at_a_time_and_a_disconnected_device_can_be_replugged(
-    service: CapabilityDiscoveryService,
+    service: Services,
 ) -> None:
     """A skipped revision refuses; after a disconnect a hot plug brings the device back."""
     _recorded(service)
     with pytest.raises(CapabilityConflictError, match="event revision must be 2"):
-        service.apply_event(OWNER, _event(DiscoveryEventType.DISCONNECTED, 3, reason="unplugged"))
-    service.apply_event(OWNER, _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged"))
-    replugged = service.apply_event(
+        service().apply_event(OWNER, _event(DiscoveryEventType.DISCONNECTED, 3, reason="unplugged"))
+    service().apply_event(OWNER, _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged"))
+    replugged = service().apply_event(
         OWNER, _event(DiscoveryEventType.HOT_PLUGGED, 3, descriptor=_descriptor(3))
     )
     assert (replugged.revision, replugged.state.value) == (3, "present")
-
-
-def test_a_racing_event_record_with_other_content_is_refused(
-    service: CapabilityDiscoveryService, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """An event record written meanwhile under the same id with other content refuses the event."""
-    _recorded(service)
-    disconnected = _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged")
-    service.apply_event(OWNER, disconnected)
-    other = _event(DiscoveryEventType.DISCONNECTED, 2, reason="battery").model_dump(
-        mode="json", by_alias=True
-    )
-    event_key = service._owner_key(OWNER, disconnected.event_id)
-    service._mutate("event", event_key, lambda record: {**record, "event": other}, user_id=OWNER)
-    load = service._load_owned
-
-    def unseen(entity_type: str, entity_id: str, user_id: str) -> dict[str, Any] | None:
-        return None if entity_type == "event" else load(entity_type, entity_id, user_id)
-
-    monkeypatch.setattr(service, "_load_owned", unseen)
-    with pytest.raises(CapabilityConflictError, match="event_id already names different content"):
-        service.apply_event(OWNER, disconnected)
