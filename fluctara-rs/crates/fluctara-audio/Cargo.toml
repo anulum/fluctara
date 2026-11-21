@@ -2,6 +2,7 @@
 name = "fluctara-audio"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "Audio synthesis engine — binaural, isochronic, carriers, spatial mixing"
 

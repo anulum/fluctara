@@ -2,6 +2,7 @@
 name = "fluctara-signal"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "Signal processing — HRV analysis, EEG FFT, coherence, filters"
 

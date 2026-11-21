@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-21 — The Rust workspace declares the toolchain it is built and tested with)
+
+- `fluctara-rs` declared `rust-version = "1.85"`, but no crate inherited it and the locked dependencies need rustc
+  1.95 (`lock_api` 0.5, `parking_lot` 0.13, `parking_lot_core` 0.10), so the workspace never built with its declared
+  minimum; CI builds with 1.98.1 only. The workspace now declares 1.98, all 17 crates inherit it, and Cargo refuses
+  an older toolchain by name (checked with 1.85.0); 1.98.0 and 1.98.1 build. Two comments that still promised 1.85
+  are corrected.
+
 ### Security (2026-11-21 — The dependency auditor is installed from a hash-pinned lock)
 
 - The security job installed `pip==26.2.1` and `pip-audit==2.10.1` by version alone, so the auditor's own

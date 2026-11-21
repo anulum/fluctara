@@ -2,6 +2,7 @@
 name = "fluctara-physics"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "SCPN physics — UPDE Kuramoto integrator, L16 closure, SEC functional"
 

@@ -3,6 +3,7 @@ name = "fluctara-llm"
 version = "0.1.0"
 edition = "2021"
 license.workspace = true
+rust-version.workspace = true
 description = "Local ONNX-based LLM engine for Arcane Sapience integration"
 
 [dependencies]
