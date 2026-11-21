@@ -18,12 +18,26 @@ generators, so every stochastic assertion is either deterministic or a
 
 from __future__ import annotations
 
+import importlib
 import math
 import random
+import sys
 
 import pytest
 
 from fluctara import dp, stats
+
+#: The implementations this process can run: the Python floor always, and the
+#: compiled engine when it is installed, as on CI's coverage shards.
+IMPLEMENTATIONS = ["python", *(["native"] if dp._HAS_RUST else [])]
+
+
+@pytest.fixture(autouse=True, params=IMPLEMENTATIONS)
+def implementation(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
+    """Run every test against each implementation of the clipping and calibration kernels."""
+    if request.param == "python":
+        monkeypatch.setattr(dp, "_HAS_RUST", False)
+    return str(request.param)
 
 
 def _privacy_profile(sigma: float, epsilon: float, sensitivity: float) -> float:
@@ -183,3 +197,81 @@ class TestNoiseApplication:
     def test_gaussian_sigma_guard(self) -> None:
         with pytest.raises(ValueError, match="sigma"):
             dp.add_gaussian_noise([1.0], 0.0)
+
+
+def test_the_floor_refuses_when_bracketing_exceeds_its_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The floor stops doubling its upper bracket after the iteration budget instead of looping."""
+    monkeypatch.setattr(dp, "_HAS_RUST", False)
+    monkeypatch.setattr(dp, "_CALIBRATION_MAX_ITER", 0)
+    with pytest.raises(ValueError, match="bracketing failed"):
+        dp.analytic_gaussian_sigma(0.01, 1e-10, 1.0)
+
+
+def test_a_bisection_stopped_early_returns_the_private_upper_bracket(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Stopped before converging, the floor returns its upper bracket, which is still private."""
+    monkeypatch.setattr(dp, "_HAS_RUST", False)
+    monkeypatch.setattr(dp, "_CALIBRATION_MAX_ITER", 3)
+    early = dp.analytic_gaussian_sigma(1.0, 1e-5, 1.0)
+    assert _privacy_profile(early, 1.0, 1.0) <= 1e-5
+    monkeypatch.setattr(dp, "_CALIBRATION_MAX_ITER", 200)
+    assert early >= dp.analytic_gaussian_sigma(1.0, 1e-5, 1.0)
+
+
+def test_without_the_engine_the_module_selects_the_python_floor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An absent engine is detected at import and the module falls back to Python."""
+    with monkeypatch.context() as isolated:
+        isolated.setitem(sys.modules, "fluctara_engine", None)
+        assert importlib.reload(dp)._HAS_RUST is False
+    assert importlib.reload(dp)._HAS_RUST is ("native" in IMPLEMENTATIONS)
+
+
+if "native" in IMPLEMENTATIONS:
+
+    def test_the_python_floor_and_the_engine_agree(monkeypatch: pytest.MonkeyPatch) -> None:
+        """Both implementations clip and calibrate the same inputs to the same results."""
+        vectors = [[3.0, -4.0], [0.1, 0.2], [math.inf, 1.0, math.nan, -2.0], []]
+        bounds = [1.0, 5.0, 0.0, -1.0, math.inf, math.nan]
+        calibrations = [
+            (epsilon, delta, sensitivity)
+            for epsilon in (0.1, 0.5, 1.0, 3.0, 10.0)
+            for delta in (1e-5, 1e-3)
+            for sensitivity in (1.0, 2.5)
+        ]
+        refusals = [(0.0, 1e-5, 1.0), (1.0, 0.0, 1.0), (1.0, 1e-5, 0.0), (math.nan, 1e-5, 1.0)]
+
+        def run() -> tuple[list[list[float]], list[float], list[str]]:
+            clipped = [
+                clip(vector, bound)
+                for clip in (dp.clip_l1, dp.clip_l2)
+                for vector in vectors
+                for bound in bounds
+            ]
+            sigmas = [dp.analytic_gaussian_sigma(*case) for case in calibrations]
+            messages = []
+            for case in refusals:
+                with pytest.raises(ValueError) as refused:
+                    dp.analytic_gaussian_sigma(*case)
+                messages.append(str(refused.value))
+            return clipped, sigmas, messages
+
+        monkeypatch.setattr(dp, "_HAS_RUST", True)
+        native = run()
+        monkeypatch.setattr(dp, "_HAS_RUST", False)
+        floor = run()
+        assert [len(vector) for vector in floor[0]] == [len(vector) for vector in native[0]]
+        flat_floor = [value for vector in floor[0] for value in vector]
+        flat_native = [value for vector in native[0] for value in vector]
+        assert flat_floor == pytest.approx(flat_native, rel=1e-12, abs=1e-15)
+        assert floor[1] == pytest.approx(native[1], rel=1e-9)
+        # Both refuse the same inputs. The texts differ: the floor names the parameter,
+        # the engine's binding reports the three together ("epsilon/delta/sensitivity").
+        for message in (*floor[2], *native[2]):
+            assert message.startswith("analytic_gaussian_sigma: ")
+            assert message.endswith("out of domain")
+        assert len(floor[2]) == len(native[2]) == len(refusals)

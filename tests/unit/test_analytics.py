@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import importlib
+import sys
 import time
 from datetime import UTC, datetime
 
@@ -16,6 +18,18 @@ import pytest
 from fluctara.analytics import session_analytics as analytics_module
 from fluctara.analytics.session_analytics import SessionAnalytics, SessionRecord
 from tests.unit._perf_budget import perf_budget
+
+#: The implementations this process can run: the Python floor always, and the
+#: compiled engine when it is installed with every kernel the module imports.
+IMPLEMENTATIONS = ["python", *(["native"] if analytics_module._HAS_RUST else [])]
+
+
+@pytest.fixture(autouse=True, params=IMPLEMENTATIONS)
+def implementation(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
+    """Run every test against each implementation of the streak and series kernels."""
+    if request.param == "python":
+        monkeypatch.setattr(analytics_module, "_HAS_RUST", False)
+    return str(request.param)
 
 
 def _rec(
@@ -304,3 +318,67 @@ class TestAnalyticsPerformance:
         eng.get_trends("u1", "duration")
         elapsed = time.perf_counter() - start
         assert elapsed < perf_budget(6.0), f"record+metrics too slow: {elapsed:.3f}s"
+
+
+def test_without_the_engine_the_module_selects_the_python_floor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An absent engine is detected at import and every kernel falls back to Python."""
+    with monkeypatch.context() as isolated:
+        isolated.setitem(sys.modules, "fluctara_engine", None)
+        assert importlib.reload(analytics_module)._HAS_RUST is False
+    assert importlib.reload(analytics_module)._HAS_RUST is ("native" in IMPLEMENTATIONS)
+
+
+if "native" in IMPLEMENTATIONS:
+
+    def test_the_python_floor_and_the_engine_agree(monkeypatch: pytest.MonkeyPatch) -> None:
+        """Both implementations give the same series statistics and streaks."""
+        series = [[], [4.0], [10.0, 0.0, 0.0, 0.0], [2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]]
+        series.append([float((i * 7) % 11) for i in range(30)])
+        day_sets = [
+            ["2026-11-01"],
+            ["2026-11-01", "2026-11-02", "2026-11-03"],
+            ["2026-11-01", "2026-11-03", "2026-11-04"],
+            ["2026-10-30", "2026-10-31", "2026-11-01", "2026-11-01"],
+        ]
+
+        def run() -> tuple[list[object], list[int]]:
+            values: list[object] = []
+            for data in series:
+                values.append(SessionAnalytics.ewma(data, alpha=0.3))
+                values.append(SessionAnalytics.sma(data, window=3))
+                values.append(SessionAnalytics.std_dev(data))
+                values.append(SessionAnalytics.linear_predict(data, n_ahead=4))
+            streaks = []
+            for days in day_sets:
+                engine = SessionAnalytics()
+                for number, day in enumerate(days):
+                    engine.record_session(
+                        SessionRecord(
+                            session_id=f"s{number}",
+                            user_id="u1",
+                            protocol_type="focus",
+                            started_at=f"{day}T12:00:00+00:00",
+                            duration_seconds=600,
+                            completed=True,
+                        )
+                    )
+                streaks.append(engine._calc_streak("u1"))
+            return values, streaks
+
+        monkeypatch.setattr(analytics_module, "_HAS_RUST", True)
+        native = run()
+        monkeypatch.setattr(analytics_module, "_HAS_RUST", False)
+        floor = run()
+
+        def flat(values: list[object]) -> list[float]:
+            out: list[float] = []
+            for value in values:
+                out.extend(value if isinstance(value, list) else [float(str(value))])
+            return out
+
+        shape = [len(value) if isinstance(value, list) else -1 for value in native[0]]
+        assert [len(value) if isinstance(value, list) else -1 for value in floor[0]] == shape
+        assert flat(floor[0]) == pytest.approx(flat(native[0]), rel=1e-12, abs=1e-12)
+        assert floor[1] == native[1]
