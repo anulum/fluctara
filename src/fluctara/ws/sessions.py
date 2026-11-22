@@ -42,8 +42,21 @@ async def broadcast_session_event(event: dict[str, object]) -> None:
     await backplane.publish("sessions", None, dict(event))
 
 
+async def _receive_object(ws: WebSocket) -> dict[str, object] | None:
+    """Return the next message, answering one that is not a JSON object instead."""
+    try:
+        message = await ws.receive_json()
+    except (KeyError, ValueError):
+        message = None
+    if isinstance(message, dict):
+        return message
+    await ws.send_json({"type": "error", "msg": "message must be a JSON object"})
+    return None
+
+
 @router.websocket("/ws/sessions")
 async def sessions_stream(ws: WebSocket) -> None:
+    """Stream session lifecycle events to an authenticated subscriber."""
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return
@@ -52,7 +65,9 @@ async def sessions_stream(ws: WebSocket) -> None:
 
     try:
         while True:
-            msg = await ws.receive_json()
+            msg = await _receive_object(ws)
+            if msg is None:
+                continue
             action = msg.get("action")
 
             if action == "ping":
@@ -61,5 +76,7 @@ async def sessions_stream(ws: WebSocket) -> None:
                 await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
 
     except WebSocketDisconnect:
+        pass
+    finally:
         if ws in _subscribers:
             _subscribers.remove(ws)

@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-22 — Sessions WebSocket handles malformed and non-object frames)
+
+- `/ws/sessions` now answers malformed JSON, binary frames, and non-object JSON payloads with
+  `{"type": "error", "msg": "message must be a JSON object"}` instead of terminating the handler with an unhandled
+  exception, and always removes the socket from the subscriber list on exit.
+
 ### Security (2026-11-22 — The signal reading routes need the biometric choice)
 
 - `POST /api/v1/biometrics/hrv/add`, `/eeg/band_powers`, `/eeg/peak_frequency`, `/eeg/artifact_check` and `/coherence`,
