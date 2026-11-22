@@ -16,9 +16,11 @@ from __future__ import annotations
 
 import hashlib
 from copy import deepcopy
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from fluctara.context.contracts import ContextField, ReadinessInputs
 from fluctara.contracts.capability import CapabilityDescriptor, canonical_capability_json
@@ -34,10 +36,16 @@ from fluctara.personalization.constraint_compiler import (
     compile_personal_constraints,
 )
 from fluctara.personalization.constraint_contracts import (
+    AdaptationPreference,
     ConstraintCandidate,
+    ConstraintCandidateRegistration,
+    ConstraintCandidateSummary,
     EnvironmentalBedOption,
     EnvironmentalBedRequest,
+    PersonalConstraintCommand,
     PersonalConstraintInput,
+    PersonalConstraintResult,
+    RegisteredPersonalConstraintCommand,
 )
 from fluctara.profiles.contracts import SelectiveProfileResponse
 from tests.unit.test_personal_constraint_compiler import (
@@ -319,3 +327,221 @@ def test_a_requested_background_excludes_a_candidate_without_it(examples: dict[s
         bed=EnvironmentalBedRequest(bed_id="rain", mix_level=0.2),
     )
     assert "environmental_bed_not_supported" in _reasons(request)
+
+
+def test_candidate_refuses_unsorted_sets_preferences_beds_and_invalid_substitutions(
+    examples: dict[str, Any],
+) -> None:
+    """ConstraintCandidate refuses non-canonical sets, broken substitutions and unbound beds."""
+    audio = _audio(examples)
+    with pytest.raises(ValidationError, match="must be unique and ascending"):
+        _variant(audio, sensory_tags=["z.tag", "a.tag"])
+
+    pref = AdaptationPreference(
+        adaptation_id="audio.pressure.target",
+        conservative_value=0.01,
+        standard_value=0.02,
+    )
+    with pytest.raises(
+        ValidationError,
+        match="adaptation_preferences must be unique and ascending",
+    ):
+        ConstraintCandidate(
+            candidate_id="candidate.dup-pref",
+            programme_id="programme.focus",
+            programme_version="1.0.0",
+            qualification_id="qualification.audio.1",
+            package=audio.package,
+            adaptation_preferences=(pref, pref),
+        )
+
+    with pytest.raises(ValidationError, match="adaptation preference is not declared"):
+        ConstraintCandidate(
+            candidate_id="candidate.unknown-pref",
+            programme_id="programme.focus",
+            programme_version="1.0.0",
+            qualification_id="qualification.audio.1",
+            package=audio.package,
+            adaptation_preferences=(
+                AdaptationPreference(
+                    adaptation_id="audio.undeclared.target",
+                    conservative_value=0.01,
+                    standard_value=0.02,
+                ),
+            ),
+        )
+
+    with pytest.raises(ValidationError, match="cannot name a modality the candidate still emits"):
+        _variant(
+            audio,
+            substitution_for=["audio_air"],
+            substitution_recipe_ids=["alternative.audio-to-visual"],
+        )
+    with pytest.raises(ValidationError, match="must be supplied together"):
+        _variant(audio, substitution_for=["visual_display"], substitution_recipe_ids=[])
+    with pytest.raises(ValidationError, match="must be supplied together"):
+        _variant(
+            audio,
+            substitution_for=[],
+            substitution_recipe_ids=["alternative.audio-to-visual"],
+        )
+
+    env_pkg = _environment_package(examples)
+    rain_bed = EnvironmentalBedOption(
+        bed_id="rain",
+        asset_id="bed.rain",
+        mix_adaptation_id="environment.mix",
+        maximum_mix_level=0.25,
+    )
+    with pytest.raises(ValidationError, match="environmental_beds must be unique and ascending"):
+        ConstraintCandidate(
+            candidate_id="candidate.dup-bed",
+            programme_id="programme.focus",
+            programme_version="1.0.0",
+            qualification_id="qualification.audio.1",
+            package=env_pkg,
+            environmental_beds=(rain_bed, rain_bed),
+        )
+    with pytest.raises(ValidationError, match="not present in the package"):
+        ConstraintCandidate(
+            candidate_id="candidate.missing-bed-asset",
+            programme_id="programme.focus",
+            programme_version="1.0.0",
+            qualification_id="qualification.audio.1",
+            package=env_pkg,
+            environmental_beds=(
+                EnvironmentalBedOption(
+                    bed_id="rain",
+                    asset_id="bed.absent",
+                    mix_adaptation_id="environment.mix",
+                    maximum_mix_level=0.25,
+                ),
+            ),
+        )
+    with pytest.raises(ValidationError, match="exceeds its package mix envelope"):
+        ConstraintCandidate(
+            candidate_id="candidate.over-envelope-bed",
+            programme_id="programme.focus",
+            programme_version="1.0.0",
+            qualification_id="qualification.audio.1",
+            package=env_pkg,
+            environmental_beds=(
+                EnvironmentalBedOption(
+                    bed_id="rain",
+                    asset_id="bed.rain",
+                    mix_adaptation_id="environment.mix",
+                    maximum_mix_level=0.5,
+                ),
+            ),
+        )
+
+
+def test_constraint_input_refuses_naive_compile_time_duplicates_and_unsorted_qualifications(
+    examples: dict[str, Any],
+) -> None:
+    """PersonalConstraintInput rejects naive instants, duplicate IDs and unsorted claims."""
+    base = _request(examples)
+    naive_payload = base.model_dump(mode="json", by_alias=True)
+    naive_payload["compile_at"] = "2026-08-28T02:00:00"
+    with pytest.raises(ValidationError, match="compile_at must include a UTC offset"):
+        PersonalConstraintInput.model_validate(naive_payload)
+
+    audio = _audio(examples)
+    with pytest.raises(ValidationError, match="candidate_id values must be unique"):
+        _request(examples, candidates=(audio, audio))
+
+    with pytest.raises(ValidationError, match="context contains conflicting field states"):
+        _request(examples, readiness=_readiness_with(_context_field("CTX-ACTIVITY", "walking")))
+
+    audio_claim = QualificationClaim.model_validate(examples["qualification"])
+    visual_claim = _visual_qualification(examples)
+    with pytest.raises(
+        ValidationError,
+        match="qualifications must be unique and ascending by qualification_id",
+    ):
+        _request(examples, qualifications=(visual_claim, audio_claim))
+
+
+def test_api_commands_registration_summary_and_result_enforce_timestamps_and_uniqueness(
+    examples: dict[str, Any],
+) -> None:
+    """Command, registration, summary and result contracts enforce UTC offsets and unique IDs."""
+    audio = _audio(examples)
+    compile_at = datetime(2026, 8, 28, 2, tzinfo=UTC)
+
+    valid_cmd = PersonalConstraintCommand(
+        programme_id="programme.focus",
+        programme_version="1.0.0",
+        expected_profile_revision=4,
+        context_revision=8,
+        device_id="device.audio.1",
+        compile_at=compile_at,
+        contraindication_refs=("contra.a", "contra.b"),
+        candidates=(audio,),
+    )
+    assert valid_cmd.compile_at == compile_at
+    with pytest.raises(ValidationError, match="candidate_id values must be unique"):
+        PersonalConstraintCommand(
+            programme_id="programme.focus",
+            programme_version="1.0.0",
+            expected_profile_revision=4,
+            context_revision=8,
+            device_id="device.audio.1",
+            compile_at=compile_at,
+            candidates=(audio, audio),
+        )
+
+    valid_reg_cmd = RegisteredPersonalConstraintCommand(
+        programme_id="programme.focus",
+        programme_version="1.0.0",
+        expected_profile_revision=4,
+        context_revision=8,
+        device_id="device.audio.1",
+        compile_at=compile_at,
+        candidate_ids=("candidate.audio",),
+    )
+    assert valid_reg_cmd.candidate_ids == ("candidate.audio",)
+    with pytest.raises(ValidationError, match="must be unique and ascending"):
+        RegisteredPersonalConstraintCommand(
+            programme_id="programme.focus",
+            programme_version="1.0.0",
+            expected_profile_revision=4,
+            context_revision=8,
+            device_id="device.audio.1",
+            compile_at=compile_at,
+            candidate_ids=("candidate.b", "candidate.a"),
+        )
+
+    for template_id, asset_id in (
+        ("instant_calm", None),
+        (None, "template.instant-calm"),
+    ):
+        with pytest.raises(ValidationError, match="must be supplied together"):
+            ConstraintCandidateRegistration(
+                idempotency_key="candidate.half-binding",
+                display_name="Incomplete playback binding",
+                candidate=audio,
+                playback_template_id=template_id,
+                playback_asset_id=asset_id,
+            )
+
+    with pytest.raises(ValidationError, match="created_at must include a UTC offset"):
+        ConstraintCandidateSummary(
+            candidate_id=audio.candidate_id,
+            display_name="Calibrated audio",
+            programme_id=audio.programme_id,
+            programme_version=audio.programme_version,
+            qualification_id=audio.qualification_id,
+            package_id=audio.package.package_id,
+            package_version=audio.package.version,
+            package_sha256=audio.package.package_sha256,
+            device_id="device.audio.1",
+            modality_ids=("audio_air",),
+            created_at=datetime(2026, 8, 28, 2, 0),
+        )
+
+    compiled = compile_personal_constraints(_request(examples))
+    naive_result = compiled.model_dump(mode="json", by_alias=True)
+    naive_result["compile_at"] = "2026-08-28T02:00:00"
+    with pytest.raises(ValidationError, match="compile_at must include a UTC offset"):
+        PersonalConstraintResult.model_validate(naive_result)
