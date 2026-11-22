@@ -80,7 +80,7 @@ def _export(client: TestClient, headers: dict[str, str], study_id: str) -> None:
         headers=headers,
     )
     assert response.status_code == 200
-    assert response.json()["format"] == "json"
+    assert response.headers["x-fluctara-export-format"] == "json"
 
 
 class TestConsentOwnership:

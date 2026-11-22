@@ -14,6 +14,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-22 — The research export answers with its archive and keeps no copy on the server)
+
+- `POST /api/v2/research-export/export` wrote each export (data, data dictionary, zip) under
+  `<system temp>/fluctara_research_export/exports/`, one directory shared by every account's service, answered with the
+  server paths and never served or removed the files — so the data, identifiers included at de-identification level
+  `none`, stayed on the server while the caller never received it. The route now answers with the zip archive itself
+  (`application/zip`, named in `Content-Disposition`; `X-Fluctara-Export-Format` and `X-Fluctara-Export-Records`
+  carry the format and record count). The export is built in a directory made for the call and removed before the
+  answer, also when writing fails; `compress: false` still returns a zip, with the members stored uncompressed. The
+  JSON body with `files`, `directory`, `zip_file` and `data_dictionary` paths is gone. Directories left by earlier
+  versions under the old path are not touched by this change. The documented Python unit test count is now 8,200+.
+- **Security:** the keys of the export's `data` named its CSV files unchecked, so a key such as `../../x` or an
+  absolute path wrote a `.csv` file outside the export directory wherever the service could write (also in the
+  releases before this one, whose export directory was the shared temp one). A key must now be one of the record
+  kinds (`audio_params`, `biometrics`, `eeg`, `effectiveness`, `questionnaires`, `sessions`), else the request is a
+  400 that writes nothing; every file written or archived is also checked to resolve inside the export directory.
+
 ### Changed (2026-11-22 — Documented test counts refreshed)
 
 - `tools/repo_metrics.py --write`: the Rust test count is now 860+ (two PID controller tests crossed the boundary)

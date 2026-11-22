@@ -16,6 +16,10 @@
   export is audited under the account that performed it. The static
   reference routes (`formats`, `data-types`, `deidentification-levels`)
   carry no per-user state and are guarded by bearer authentication alone.
+
+**Delivery:** `POST /export` answers with the export itself, a zip archive, and keeps no
+copy on the server (since 2026-11-22; before, it wrote the files under the shared temp
+directory and answered with their server paths).
 """
 
 from __future__ import annotations
@@ -24,7 +28,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any, TypeVar
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, ValidationError
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -34,6 +38,7 @@ from fluctara.clinicalvalidation.research_export_compat import (
     DeidentificationLevel,
     ExportConfig,
     ExportFormat,
+    ResearchExportRefusal,
     get_research_export_compat_service,
 )
 
@@ -127,10 +132,13 @@ def list_deidentification_levels() -> dict[str, Any]:
 def export_data(
     payload: dict[str, Any] = Body(...),
     user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Produce a de-identified research export from the supplied data.
+) -> Response:
+    """Return a de-identified research export of the supplied data as a zip archive.
 
-    Charges one export unit when the export is produced.
+    The archive is the response body (``application/zip``, named in ``Content-Disposition``);
+    ``X-Fluctara-Export-Format`` and ``X-Fluctara-Export-Records`` give the format and the
+    number of exported records. Nothing is kept on the server. Charges one export unit when
+    the export is produced.
     """
     service = get_research_export_compat_service(user_id)
     try:
@@ -152,7 +160,19 @@ def export_data(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Invalid parameter: {exc}") from exc
-    return service.export_data(config, request.data, user_id=user_id)
+    try:
+        result = service.export_data(config, request.data, user_id=user_id)
+    except ResearchExportRefusal as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid parameter: {exc}") from exc
+    return Response(
+        content=result["archive"],
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f"attachment; filename={result['archive_name']}",
+            "X-Fluctara-Export-Format": str(result["format"]),
+            "X-Fluctara-Export-Records": str(sum(result["record_counts"].values())),
+        },
+    )
 
 
 @router.get("/audit-log")

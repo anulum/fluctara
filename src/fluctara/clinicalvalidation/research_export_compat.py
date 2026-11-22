@@ -23,6 +23,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import hmac
+import io
 import json
 import tempfile
 import uuid
@@ -194,7 +195,7 @@ class ExportFormat(StrEnum):
 
 
 class DataType(StrEnum):
-    """A kind of research data in an export; ``ALL`` selects every key the caller sent."""
+    """A kind of research data in an export; ``ALL`` selects every kind the caller sent."""
 
     SESSIONS = "sessions"
     QUESTIONNAIRES = "questionnaires"
@@ -203,6 +204,16 @@ class DataType(StrEnum):
     EFFECTIVENESS = "effectiveness"
     AUDIO_PARAMS = "audio_params"
     ALL = "all"
+
+
+#: The record kinds ``data`` may carry; each key also names a file of the export.
+RECORD_TYPES: frozenset[str] = frozenset(
+    item.value for item in DataType if item is not DataType.ALL
+)
+
+
+class ResearchExportRefusal(ValueError):
+    """An export request the service refuses before writing anything."""
 
 
 class ConsentStatus(StrEnum):
@@ -493,17 +504,14 @@ class ConsentManager:
 class ResearchExportCompatibilityService:
     """An account's research export tool: de-identified exports, consent records, audit log.
 
-    Exports are built from the data the caller sends; the consent records are kept beside them
-    and are not consulted by :meth:`export_data`.
+    Exports are built from the data the caller sends and handed back as a zip archive; no
+    file outlives the call. The consent records are kept beside them and are not consulted by
+    :meth:`export_data`.
     """
 
     def __init__(self, base_dir: Path | None = None) -> None:
-        """Create the export directory under ``base_dir`` (default: the system temp directory)."""
-        root = base_dir or Path(tempfile.gettempdir()) / "fluctara_research_export"
-        self._root = root
-        self._root.mkdir(parents=True, exist_ok=True)
-        self.export_dir = self._root / "exports"
-        self.export_dir.mkdir(parents=True, exist_ok=True)
+        """Build each export in a directory under ``base_dir`` (default: the system temp)."""
+        self._base_dir = base_dir
         self.consent_manager = ConsentManager()
         self.deidentifier = Deidentifier()
         self._audit_log: list[AuditLogEntry] = []
@@ -560,13 +568,22 @@ class ResearchExportCompatibilityService:
         data: dict[str, list[dict[str, Any]]],
         user_id: str = "system",
     ) -> dict[str, Any]:
-        """Write an export of ``data`` to the export directory and return its file paths.
+        """Build an export of ``data`` and return it as a zip archive with its summary.
 
         The data is selected by type, date range and participant, de-identified, written in
-        the format (with the data dictionary and a zip if configured) and audited under
-        ``user_id``. The result names server paths and record counts, not the data. Consent
-        records are not consulted; the files are not removed afterwards.
+        the format (with the data dictionary if configured) inside a directory made for this
+        call, and audited under ``user_id``. The result carries the archive bytes
+        (``archive``), its file name, the member names (``files``), the record counts and the
+        configuration; ``compress=False`` stores the members uncompressed. The directory is
+        removed before returning, also when writing fails. Consent records are not consulted.
+
+        Raises :class:`ResearchExportRefusal` when ``data`` has a key outside
+        :data:`RECORD_TYPES`: the keys name the export's files, so nothing else may reach a path.
         """
+        if any(key not in RECORD_TYPES for key in data):
+            raise ResearchExportRefusal(
+                f"data keys must be among: {', '.join(sorted(RECORD_TYPES))}"
+            )
         selected = self._select_data_types(data, config.data_types)
         filtered = self._filter_data_by_date(selected, config)
         if config.participant_ids:
@@ -576,32 +593,41 @@ class ResearchExportCompatibilityService:
         export_name = (
             f"fluctara_research_export_{_now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
         )
-        export_path = self.export_dir / export_name
-        export_path.mkdir(parents=True, exist_ok=True)
+        if self._base_dir is not None:
+            self._base_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(
+            prefix="fluctara-research-export-", dir=self._base_dir
+        ) as workdir:
+            export_path = Path(workdir) / export_name
+            export_path.mkdir()
 
-        if config.format is ExportFormat.JSON:
-            result = self._export_json(deidentified, export_path, config)
-        elif config.format is ExportFormat.BIDS:
-            result = self._export_bids(deidentified, export_path, config)
-        else:
-            result = self._export_csv(deidentified, export_path, config)
-            if config.format is ExportFormat.EXCEL:
-                result["format"] = ExportFormat.EXCEL.value
-                result["excel_backend"] = "csv_fallback"
+            if config.format is ExportFormat.JSON:
+                result = self._export_json(deidentified, export_path, config)
+            elif config.format is ExportFormat.BIDS:
+                result = self._export_bids(deidentified, export_path, config)
+            else:
+                result = self._export_csv(deidentified, export_path, config)
+                if config.format is ExportFormat.EXCEL:
+                    result["format"] = ExportFormat.EXCEL.value
+                    result["excel_backend"] = "csv_fallback"
 
-        if config.include_data_dictionary:
-            dictionary_paths = self._write_data_dictionary(export_path, config.data_types)
-            result["files"].extend([str(dictionary_paths["json"]), str(dictionary_paths["csv"])])
-            result["data_dictionary"] = str(dictionary_paths["json"])
-            result["data_dictionary_csv"] = str(dictionary_paths["csv"])
+            if config.include_data_dictionary:
+                dictionary_paths = self._write_data_dictionary(export_path, config.data_types)
+                result["files"].extend(
+                    [str(dictionary_paths["json"]), str(dictionary_paths["csv"])]
+                )
+                result["data_dictionary"] = dictionary_paths["json"].name
+                result["data_dictionary_csv"] = dictionary_paths["csv"].name
 
-        if config.compress:
-            zip_path = self._compress_export(export_path, result["files"])
-            result["zip_file"] = str(zip_path)
-            result["compressed"] = True
-        else:
-            result["compressed"] = False
-
+            result["archive"] = self._archive(
+                export_path, result["files"], compress=config.compress
+            )
+            result["files"] = [
+                Path(path).relative_to(export_path).as_posix() for path in result["files"]
+            ]
+        del result["directory"]
+        result["archive_name"] = f"{export_name}.zip"
+        result["compressed"] = config.compress
         result["config"] = config.to_dict()
         self._log_audit(
             action="export_data",
@@ -752,6 +778,7 @@ class ResearchExportCompatibilityService:
                 continue
             field_names = sorted({key for record in records for key in record})
             file_path = export_path / f"{data_type}.csv"
+            self._contained(export_path, file_path)
             with file_path.open("w", encoding="utf-8", newline="") as handle:
                 writer = csv.DictWriter(handle, fieldnames=field_names, extrasaction="ignore")
                 writer.writeheader()
@@ -921,15 +948,26 @@ class ResearchExportCompatibilityService:
         csv_path.write_text(DataDictionary.to_csv(data_types), encoding="utf-8")
         return {"json": json_path, "csv": csv_path}
 
-    def _compress_export(self, export_path: Path, files: list[str]) -> Path:
-        zip_path = export_path.with_suffix(".zip")
-        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
+    def _archive(self, export_path: Path, files: list[str], *, compress: bool) -> bytes:
+        """Zip the existing ``files`` under their paths below ``export_path``, in memory."""
+        buffer = io.BytesIO()
+        method = zipfile.ZIP_DEFLATED if compress else zipfile.ZIP_STORED
+        root = export_path.resolve()
+        with zipfile.ZipFile(buffer, "w", method) as archive:
             for file_path in files:
-                path = Path(file_path)
+                path = self._contained(export_path, Path(file_path))
                 if not path.exists():
                     continue
-                archive.write(path, path.relative_to(export_path))
-        return zip_path
+                archive.write(path, path.relative_to(root).as_posix())
+        return buffer.getvalue()
+
+    @staticmethod
+    def _contained(export_path: Path, path: Path) -> Path:
+        """Return ``path`` resolved if it lies inside ``export_path``, else ``RuntimeError``."""
+        resolved = path.resolve()
+        if not resolved.is_relative_to(export_path.resolve()):
+            raise RuntimeError("research export file outside its directory")
+        return resolved
 
     def _record_counts(
         self,

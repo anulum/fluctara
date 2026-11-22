@@ -16,6 +16,7 @@ route-level suites do not reach.
 from __future__ import annotations
 
 import csv
+import io
 import json
 import zipfile
 from datetime import UTC, datetime
@@ -25,6 +26,7 @@ from typing import Any
 import pytest
 
 from fluctara.clinicalvalidation.research_export_compat import (
+    RECORD_TYPES,
     ConsentManager,
     ConsentStatus,
     DataDictionary,
@@ -34,6 +36,7 @@ from fluctara.clinicalvalidation.research_export_compat import (
     ExportConfig,
     ExportFormat,
     ResearchExportCompatibilityService,
+    ResearchExportRefusal,
     _iso,
     _parse_datetime,
     _stringify_cell,
@@ -43,6 +46,13 @@ from fluctara.clinicalvalidation.research_export_compat import (
 @pytest.fixture
 def service(tmp_path: Path) -> ResearchExportCompatibilityService:
     return ResearchExportCompatibilityService(base_dir=tmp_path / "export_root")
+
+
+def _member_text(result: dict[str, Any], suffix: str) -> str:
+    """Text of the one archive member whose name ends with ``suffix``."""
+    with zipfile.ZipFile(io.BytesIO(result["archive"])) as archive:
+        (name,) = [member for member in archive.namelist() if member.endswith(suffix)]
+        return archive.read(name).decode("utf-8")
 
 
 # ---------------------------------------------------------------------------
@@ -236,8 +246,7 @@ def test_export_csv_writes_files_and_metadata(
     result = service.export_data(config, _sessions_payload(), user_id="u1")
     assert result["format"] == "csv"
     assert result["compressed"] is False
-    csv_file = next(Path(p) for p in result["files"] if p.endswith("sessions.csv"))
-    rows = list(csv.DictReader(csv_file.open(encoding="utf-8")))
+    rows = list(csv.DictReader(io.StringIO(_member_text(result, "sessions.csv"))))
     assert rows[0]["session_id"] == "sess-1"
     # Empty biometrics list is skipped, only sessions + metadata written.
     assert not any(p.endswith("biometrics.csv") for p in result["files"])
@@ -257,16 +266,29 @@ def test_export_csv_without_metadata(service: ResearchExportCompatibilityService
     assert not any(p.endswith("export_metadata.json") for p in result["files"])
 
 
-def test_compress_export_skips_missing_files(
-    service: ResearchExportCompatibilityService,
+def test_archive_skips_missing_files(
+    service: ResearchExportCompatibilityService, tmp_path: Path
 ) -> None:
-    export_path = service.export_dir / "manual"
-    export_path.mkdir(parents=True, exist_ok=True)
+    export_path = tmp_path / "manual"
+    export_path.mkdir()
     real = export_path / "real.txt"
     real.write_text("data", encoding="utf-8")
     missing = export_path / "missing.txt"
-    zip_path = service._compress_export(export_path, [str(real), str(missing)])
-    with zipfile.ZipFile(zip_path) as archive:
+    archived = service._archive(export_path, [str(real), str(missing)], compress=True)
+    with zipfile.ZipFile(io.BytesIO(archived)) as archive:
+        assert archive.namelist() == ["real.txt"]
+
+
+def test_archive_names_members_by_their_resolved_path(
+    service: ResearchExportCompatibilityService, tmp_path: Path
+) -> None:
+    """An inner ``sub/..`` segment does not reach a member name."""
+    export_path = tmp_path / "manual"
+    (export_path / "sub").mkdir(parents=True)
+    (export_path / "real.txt").write_text("data", encoding="utf-8")
+    roundabout = export_path / "sub" / ".." / "real.txt"
+    archived = service._archive(export_path, [str(roundabout)], compress=True)
+    with zipfile.ZipFile(io.BytesIO(archived)) as archive:
         assert archive.namelist() == ["real.txt"]
 
 
@@ -284,9 +306,104 @@ def test_export_excel_falls_back_to_csv(
     assert result["format"] == "excel"
     assert result["excel_backend"] == "csv_fallback"
     assert result["compressed"] is True
-    assert Path(result["zip_file"]).exists()
-    with zipfile.ZipFile(result["zip_file"]) as archive:
+    assert result["data_dictionary"] == "data_dictionary.json"
+    with zipfile.ZipFile(io.BytesIO(result["archive"])) as archive:
         assert any(name.endswith("sessions.csv") for name in archive.namelist())
+        assert "data_dictionary.csv" in archive.namelist()
+
+
+@pytest.mark.parametrize("export_format", list(ExportFormat))
+def test_export_keeps_no_file(
+    service: ResearchExportCompatibilityService, tmp_path: Path, export_format: ExportFormat
+) -> None:
+    """The archive is returned and the directory it was built in is gone."""
+    config = ExportConfig(format=export_format, data_types=[DataType.ALL])
+    result = service.export_data(config, _sessions_payload(), user_id="u1")
+    assert result["archive_name"].endswith(".zip")
+    with zipfile.ZipFile(io.BytesIO(result["archive"])) as archive:
+        assert sorted(archive.namelist()) == sorted(result["files"])
+    assert not any(Path(name).is_absolute() for name in result["files"])
+    assert "directory" not in result and "zip_file" not in result
+    assert list((tmp_path / "export_root").iterdir()) == []
+
+
+def test_export_keeps_no_file_when_writing_fails(
+    service: ResearchExportCompatibilityService,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A failure while writing still removes the directory of the call."""
+
+    def broken(cls: type[DataDictionary], data_types: list[DataType]) -> dict[str, Any]:
+        """Stand-in dictionary builder that fails."""
+        raise RuntimeError("dictionary unavailable")
+
+    monkeypatch.setattr(DataDictionary, "generate", classmethod(broken))
+    config = ExportConfig(format=ExportFormat.CSV, include_data_dictionary=True)
+    with pytest.raises(RuntimeError, match="dictionary unavailable"):
+        service.export_data(config, _sessions_payload(), user_id="u1")
+    assert list((tmp_path / "export_root").iterdir()) == []
+
+
+@pytest.mark.parametrize("export_format", list(ExportFormat))
+@pytest.mark.parametrize("key", ["../../escaped", "ABSOLUTE", "all", "data_dictionary", "custom"])
+def test_unknown_data_key_is_refused_before_anything_is_written(
+    service: ResearchExportCompatibilityService,
+    tmp_path: Path,
+    export_format: ExportFormat,
+    key: str,
+) -> None:
+    """A key outside the record kinds never reaches a path: refused, nothing written."""
+    target = tmp_path / "outside" / "escaped"
+    data_key = str(target) if key == "ABSOLUTE" else key
+    config = ExportConfig(format=export_format, data_types=[DataType.ALL])
+    with pytest.raises(ResearchExportRefusal, match="data keys must be among: audio_params, "):
+        service.export_data(config, {data_key: [{"a": 1}]}, user_id="u1")
+    assert not (tmp_path / "outside").exists()
+    assert not (tmp_path / "escaped.csv").exists()
+    assert not (tmp_path / "export_root").exists()
+
+
+def test_record_types_are_the_data_types_but_all() -> None:
+    """Every data type but ``all`` is a record kind a caller may send."""
+    assert {item.value for item in DataType} - RECORD_TYPES == {"all"}
+
+
+def test_csv_writer_refuses_a_path_outside_its_directory(
+    service: ResearchExportCompatibilityService, tmp_path: Path
+) -> None:
+    """Even reached directly, the CSV writer opens no file outside the export directory."""
+    export_path = tmp_path / "export"
+    export_path.mkdir()
+    with pytest.raises(RuntimeError, match="research export file outside its directory"):
+        service._export_csv({"../escaped": [{"a": 1}]}, export_path, ExportConfig())
+    assert not (tmp_path / "escaped.csv").exists()
+
+
+def test_archive_refuses_a_member_outside_its_directory(
+    service: ResearchExportCompatibilityService, tmp_path: Path
+) -> None:
+    """The archive takes no file from outside the export directory."""
+    export_path = tmp_path / "export"
+    export_path.mkdir()
+    outside = tmp_path / "outside.txt"
+    outside.write_text("secret", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="research export file outside its directory"):
+        service._archive(export_path, [str(export_path / ".." / "outside.txt")], compress=True)
+
+
+@pytest.mark.parametrize(
+    ("compress", "method"), [(True, zipfile.ZIP_DEFLATED), (False, zipfile.ZIP_STORED)]
+)
+def test_compress_chooses_how_members_are_stored(
+    service: ResearchExportCompatibilityService, compress: bool, method: int
+) -> None:
+    """``compress=False`` still returns a zip, with the members stored uncompressed."""
+    config = ExportConfig(format=ExportFormat.JSON, compress=compress)
+    result = service.export_data(config, _sessions_payload(), user_id="u1")
+    assert result["compressed"] is compress
+    with zipfile.ZipFile(io.BytesIO(result["archive"])) as archive:
+        assert {info.compress_type for info in archive.infolist()} == {method}
 
 
 # ---------------------------------------------------------------------------
@@ -313,8 +430,7 @@ def test_export_filters_by_date_range(service: ResearchExportCompatibilityServic
         include_data_dictionary=False,
     )
     result = service.export_data(config, data, user_id="u1")
-    data_file = next(Path(p) for p in result["files"] if p.endswith("data.json"))
-    exported = json.loads(data_file.read_text(encoding="utf-8"))
+    exported = json.loads(_member_text(result, "data.json"))
     ids = {record["session_id"] for record in exported["data"]["sessions"]}
     assert ids == {"mid", "undated"}
 
@@ -337,8 +453,7 @@ def test_export_filters_by_participant(service: ResearchExportCompatibilityServi
         include_data_dictionary=False,
     )
     result = service.export_data(config, data, user_id="u1")
-    data_file = next(Path(p) for p in result["files"] if p.endswith("data.json"))
-    exported = json.loads(data_file.read_text(encoding="utf-8"))
+    exported = json.loads(_member_text(result, "data.json"))
     ids = {record["session_id"] for record in exported["data"]["sessions"]}
     assert ids == {"s1", "s2", "s3"}
 
@@ -379,11 +494,9 @@ def test_export_bids_with_nested_channels_and_participant_age(
     result = service.export_data(config, data, user_id="u1")
     assert result["format"] == "bids"
     assert any(p.endswith("participants.tsv") for p in result["files"])
-    eeg_tsv = next(Path(p) for p in result["files"] if p.endswith("_eeg.tsv"))
-    header = eeg_tsv.read_text(encoding="utf-8").splitlines()[0].split("\t")
+    header = _member_text(result, "_eeg.tsv").splitlines()[0].split("\t")
     assert header == ["AF7", "AF8"]
-    participants_tsv = next(Path(p) for p in result["files"] if p.endswith("participants.tsv"))
-    assert "34" in participants_tsv.read_text(encoding="utf-8")
+    assert "34" in _member_text(result, "participants.tsv")
 
 
 def test_export_bids_plain_channel_and_duration_fallback(
@@ -408,8 +521,7 @@ def test_export_bids_plain_channel_and_duration_fallback(
         include_data_dictionary=False,
     )
     result = service.export_data(config, data, user_id="u1")
-    channels_tsv = next(Path(p) for p in result["files"] if p.endswith("_channels.tsv"))
-    assert "Fz" in channels_tsv.read_text(encoding="utf-8")
+    assert "Fz" in _member_text(result, "_channels.tsv")
 
 
 def test_export_bids_defaults_channel_and_participant(
@@ -426,8 +538,7 @@ def test_export_bids_defaults_channel_and_participant(
     result = service.export_data(config, data, user_id="u1")
     # No participant id anywhere and no participants.tsv is emitted.
     assert not any(p.endswith("participants.tsv") for p in result["files"])
-    channels_tsv = next(Path(p) for p in result["files"] if p.endswith("_channels.tsv"))
-    assert "EEG" in channels_tsv.read_text(encoding="utf-8")
+    assert "EEG" in _member_text(result, "_channels.tsv")
 
 
 def test_sampling_frequency_and_duration_estimators(

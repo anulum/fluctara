@@ -9,7 +9,10 @@
 
 from __future__ import annotations
 
+import io
 import json
+import tempfile
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -22,6 +25,19 @@ from fluctara.clinicalvalidation.research_export_compat import DataType, _defaul
 @pytest.fixture(autouse=True)
 def _reset_export_services() -> None:
     export_module._services.clear()
+
+
+@pytest.fixture
+def temp_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Point the system temp directory at an empty folder for the test."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    return tmp_path
+
+
+def _members(response_body: bytes) -> dict[str, bytes]:
+    """Every member of a zip response body by name."""
+    with zipfile.ZipFile(io.BytesIO(response_body)) as archive:
+        return {name: archive.read(name) for name in archive.namelist()}
 
 
 def test_research_export_lists_and_consent_flow(client: TestClient) -> None:
@@ -170,19 +186,12 @@ def test_research_export_json_bids_and_audit_flow(client: TestClient) -> None:
 
     exported = client.post("/api/v2/research-export/export", json=payload)
     assert exported.status_code == 200
-    export_data = exported.json()
-    assert export_data["format"] == "json"
-    assert export_data["compressed"] is True
-    assert export_data["record_counts"]["sessions"] == 1
-    assert Path(export_data["zip_file"]).exists()
-    assert Path(export_data["data_dictionary"]).exists()
+    assert exported.headers["content-type"] == "application/zip"
+    assert exported.headers["x-fluctara-export-format"] == "json"
+    members = _members(exported.content)
+    assert {"data.json", "data_dictionary.json", "data_dictionary.csv"} <= set(members)
 
-    data_file = next(
-        Path(path)
-        for path in export_data["files"]
-        if path.endswith("/data.json") or path.endswith("\\data.json")
-    )
-    exported_json = json.loads(data_file.read_text(encoding="utf-8"))
+    exported_json = json.loads(members["data.json"])
     session_record = exported_json["data"]["sessions"][0]
     biometrics_record = exported_json["data"]["biometrics"][0]
     assert session_record["participant_id"] != "participant-gamma"
@@ -205,12 +214,11 @@ def test_research_export_json_bids_and_audit_flow(client: TestClient) -> None:
         },
     )
     assert bids_export.status_code == 200
-    bids_data = bids_export.json()
-    assert bids_data["format"] == "bids"
-    assert bids_data["compressed"] is False
-    assert any(path.endswith("dataset_description.json") for path in bids_data["files"])
-    assert any(path.endswith("participants.tsv") for path in bids_data["files"])
-    assert any(path.endswith("_eeg.json") for path in bids_data["files"])
+    assert bids_export.headers["x-fluctara-export-format"] == "bids"
+    bids_members = _members(bids_export.content)
+    assert "dataset_description.json" in bids_members
+    assert "participants.tsv" in bids_members
+    assert any(name.endswith("_eeg.json") for name in bids_members)
 
     audit = client.get("/api/v2/research-export/audit-log")
     assert audit.status_code == 200
@@ -218,6 +226,49 @@ def test_research_export_json_bids_and_audit_flow(client: TestClient) -> None:
     assert entries
     assert entries[-1]["action"] == "export_data"
     assert entries[-1]["export_format"] == "bids"
+
+
+def test_export_answers_with_the_archive_and_keeps_no_file(
+    client: TestClient, temp_root: Path
+) -> None:
+    """The zip is the response body; the directory it was built in is gone afterwards."""
+    response = client.post(
+        "/api/v2/research-export/export",
+        json={
+            "format": "csv",
+            "data_types": ["sessions"],
+            "deidentification_level": "none",
+            "data": {"sessions": [{"session_id": "s1", "participant_id": "p1"}]},
+        },
+    )
+    assert response.status_code == 200
+    disposition = response.headers["content-disposition"]
+    assert disposition.startswith("attachment; filename=fluctara_research_export_")
+    assert disposition.endswith(".zip")
+    assert response.headers["x-fluctara-export-records"] == "1"
+    assert "sessions.csv" in _members(response.content)
+    assert list(temp_root.iterdir()) == []
+
+
+@pytest.mark.parametrize("key", ["../../escaped", "ABSOLUTE", "data_dictionary"])
+def test_export_refuses_a_data_key_that_would_name_a_path(
+    client: TestClient, temp_root: Path, key: str
+) -> None:
+    """A data key outside the record kinds is a 400 and writes nothing, here or elsewhere."""
+    target = temp_root.parent / f"{temp_root.name}-outside" / "escaped"
+    data_key = str(target) if key == "ABSOLUTE" else key
+    response = client.post(
+        "/api/v2/research-export/export",
+        json={"format": "csv", "data": {data_key: [{"a": 1}]}},
+    )
+    allowed = ", ".join(sorted(item.value for item in DataType if item is not DataType.ALL))
+    assert (response.status_code, response.json()) == (
+        400,
+        {"detail": f"Invalid parameter: data keys must be among: {allowed}"},
+    )
+    assert list(temp_root.iterdir()) == []
+    assert not target.parent.exists()
+    assert not (temp_root.parent / "escaped.csv").exists()
 
 
 def test_export_rejects_invalid_format(client: TestClient) -> None:
