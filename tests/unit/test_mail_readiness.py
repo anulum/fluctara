@@ -11,7 +11,11 @@ from __future__ import annotations
 
 import socket
 import ssl
+import struct
 import subprocess
+import threading
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Self
 
@@ -520,3 +524,92 @@ def _check(report: MailReadinessReport, name: str) -> MailReadinessCheck:
         if check.name == name:
             return check
     raise AssertionError(name)
+
+
+def _run_loopback_peer(
+    handler: Callable[[socket.socket], None],
+) -> tuple[int, threading.Thread, socket.socket]:
+    """Start a one-shot loopback TCP listener and return its port, thread and socket."""
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    port = int(listener.getsockname()[1])
+
+    def _serve() -> None:
+        try:
+            conn, _ = listener.accept()
+        except OSError:
+            return
+        with conn:
+            handler(conn)
+
+    thread = threading.Thread(target=_serve, daemon=True)
+    thread.start()
+    return port, thread, listener
+
+
+def test_unreadable_role_mailbox_inventory_and_real_loopback_smtp_errors(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Missing role inventory, blank multiline chunks, TCP reset and timeout fail closed."""
+    report = run_webhouse_mail_readiness(
+        MailReadinessConfig(role_mailbox_inventory_path=tmp_path / "missing-roles.txt"),
+        resolver=Resolver(),
+        tls_probe=Probe(),
+    )
+    role_check = _check(report, "role_mailboxes")
+    assert role_check.passed is False
+    assert "evidence cannot be read" in role_check.summary
+
+    # 1. Blank multiline chunk ("\r\n") before the final 250 line exercises _smtp_response_complete.
+    def _blank_then_refuse(conn: socket.socket) -> None:
+        conn.sendall(b"220 ready\r\n")
+        conn.recv(4096)
+        conn.sendall(b"\r\n")
+        time.sleep(0.02)
+        conn.sendall(b"250 STARTTLS\r\n")
+        conn.recv(4096)
+        conn.sendall(b"454 unavailable\r\n")
+
+    port, thread, listener = _run_loopback_peer(_blank_then_refuse)
+    try:
+        with pytest.raises(MailReadinessError, match="SMTP STARTTLS refused"):
+            SocketTlsProbe().smtp_starttls("127.0.0.1", port)
+    finally:
+        thread.join(timeout=2.0)
+        listener.close()
+
+    # 2. Abrupt TCP RST triggers OSError on recv.
+    def _abort_with_rst(conn: socket.socket) -> None:
+        conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+
+    port, thread, listener = _run_loopback_peer(_abort_with_rst)
+    try:
+        with pytest.raises(MailReadinessError, match="SMTP socket read failed"):
+            SocketTlsProbe().smtp_starttls("127.0.0.1", port)
+    finally:
+        thread.join(timeout=2.0)
+        listener.close()
+
+    # 3. Silent loopback peer triggers a kernel TimeoutError (shortened timeout via pass-through).
+    release = threading.Event()
+
+    def _silent_peer(_conn: socket.socket) -> None:
+        release.wait(timeout=2.0)
+
+    port, thread, listener = _run_loopback_peer(_silent_peer)
+    real_create_connection = socket.create_connection
+    monkeypatch.setattr(
+        socket,
+        "create_connection",
+        lambda address, timeout=10.0: real_create_connection(address, timeout=min(timeout, 0.05)),
+    )
+    try:
+        with pytest.raises(MailReadinessError, match="timed out while responding"):
+            SocketTlsProbe().smtp_starttls("127.0.0.1", port)
+    finally:
+        release.set()
+        thread.join(timeout=2.0)
+        listener.close()
