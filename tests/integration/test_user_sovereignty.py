@@ -335,3 +335,79 @@ def test_field_deletion_without_the_server_key_is_a_fixed_503(
         {"detail": "Private profiles are temporarily unavailable. Please try again later."},
     )
     assert "profile encryption key is required" in caplog.text
+
+
+def test_field_deletion_rejects_duplicate_fields_conflicts_and_unknown_policy_fields(
+    sovereignty_runtime: tuple[Any, Path],
+) -> None:
+    """Duplicate fields return 422; stale revisions/idempotency return 409; policy errors 422."""
+
+    app, _ = sovereignty_runtime
+    owner = _client(app, "owner-errors")
+    _seed_personal_data(owner)
+
+    duplicate = owner.post(
+        "/api/v1/privacy/sovereignty/field-deletions",
+        json={
+            "domain": "body_profile",
+            "idempotency_key": "dup-fields",
+            "expected_revision": 1,
+            "field_ids": ["FLD-AUD-BINAURAL", "FLD-AUD-BINAURAL"],
+        },
+    )
+    assert duplicate.status_code == 422
+    assert "field_ids must be unique" in duplicate.text
+
+    stale_profile = owner.post(
+        "/api/v1/privacy/sovereignty/field-deletions",
+        json={
+            "domain": "body_profile",
+            "idempotency_key": "stale-profile-rev",
+            "expected_revision": 99,
+            "field_ids": ["FLD-AUD-BINAURAL"],
+        },
+    )
+    assert stale_profile.status_code == 409
+
+    unknown_profile_field = owner.post(
+        "/api/v1/privacy/sovereignty/field-deletions",
+        json={
+            "domain": "body_profile",
+            "idempotency_key": "unknown-profile-field",
+            "expected_revision": 1,
+            "field_ids": ["FLD-UNKNOWN-POLICY-CHECK"],
+        },
+    )
+    assert unknown_profile_field.status_code == 422
+
+    first_ctx = owner.post(
+        "/api/v1/privacy/sovereignty/field-deletions",
+        json={
+            "domain": "context_profile",
+            "idempotency_key": "ctx-del-key",
+            "expected_revision": 1,
+            "field_ids": ["CTX-SELF-REPORT"],
+        },
+    )
+    assert first_ctx.status_code == 200
+    reused_ctx_conflict = owner.post(
+        "/api/v1/privacy/sovereignty/field-deletions",
+        json={
+            "domain": "context_profile",
+            "idempotency_key": "ctx-del-key",
+            "expected_revision": 1,
+            "field_ids": ["CTX-ACTIVITY"],
+        },
+    )
+    assert reused_ctx_conflict.status_code == 409
+
+    unknown_ctx_field = owner.post(
+        "/api/v1/privacy/sovereignty/field-deletions",
+        json={
+            "domain": "context_profile",
+            "idempotency_key": "unknown-ctx-field",
+            "expected_revision": 2,
+            "field_ids": ["CTX-UNKNOWN-POLICY-CHECK"],
+        },
+    )
+    assert unknown_ctx_field.status_code == 422
