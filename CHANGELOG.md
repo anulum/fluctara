@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-22 — The ledger records the app's EVS demonstration)
+
+- The API surface ledger's copy of the app consumption snapshot is the app's current one (`e9eaf78f`): the EVS
+  dashboard calls the three demonstration routes and no longer the eight routes of the account's own scorer it fed with
+  synthetic voltages (299 requests). The recorded source commit and the documented count follow.
+
 ### Added (2026-11-22 — An EVS demonstration that takes no reading)
 
 - `POST /api/v1/evs/demo/start`, `/demo/step` and `/demo/stop` run a demonstration session on a scorer of the caller's

@@ -932,21 +932,21 @@
     },
     {
       "method": "POST",
-      "path": "/api/v1/evs/baseline/finalize",
+      "path": "/api/v1/evs/demo/start",
       "sources": [
         "src/lib/api.ts"
       ]
     },
     {
       "method": "POST",
-      "path": "/api/v1/evs/baseline/sample",
+      "path": "/api/v1/evs/demo/step",
       "sources": [
         "src/lib/api.ts"
       ]
     },
     {
       "method": "POST",
-      "path": "/api/v1/evs/baseline/start",
+      "path": "/api/v1/evs/demo/stop",
       "sources": [
         "src/lib/api.ts"
       ]
@@ -959,43 +959,8 @@
       ]
     },
     {
-      "method": "POST",
-      "path": "/api/v1/evs/reset",
-      "sources": [
-        "src/lib/api.ts"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/evs/samples",
-      "sources": [
-        "src/lib/api.ts"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/evs/session/start",
-      "sources": [
-        "src/lib/api.ts"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/evs/session/stop",
-      "sources": [
-        "src/lib/api.ts"
-      ]
-    },
-    {
       "method": "GET",
       "path": "/api/v1/evs/snapshot",
-      "sources": [
-        "src/lib/api.ts"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/evs/target",
       "sources": [
         "src/lib/api.ts"
       ]
