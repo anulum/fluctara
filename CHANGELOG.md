@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-22 — The ledger records the app's demonstration lab)
+
+- The API surface ledger's copy of the app consumption snapshot is the app's current one (`6a3a2015`): the simulation
+  lab calls `POST /api/v1/biometrics/demo/step` and no longer the six routes for real readings it used for synthetic
+  values (304 requests). The recorded source commit and the documented count follow.
+
 ### Security (2026-11-22 — Password reset rotates the account session epoch)
 
 - `UserStore.update_password` now increments `users.security_epoch` inside the same `BEGIN IMMEDIATE` transaction as the

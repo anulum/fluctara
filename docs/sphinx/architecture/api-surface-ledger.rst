@@ -191,8 +191,8 @@ every operation of that registration has a finished interface. Route order stays
 owned by the router registry; grouping the ledger records does not reorder routes.
 The pending-registration ceiling is zero across every product area. All current
 registrations have a decision, and an added unrecorded registration still fails
-the real-registry check. The consumption copy records the current 309-request
-app snapshot, including the single-neuron, Cymatics, ARSIS, SSGF, reported sleep/dream journal, calibration passport, resonance-test, functional-carrier and signed offline listening lease workflows.
+the real-registry check. The consumption copy records the current 304-request
+app snapshot, including the single-neuron, Cymatics, ARSIS, SSGF, reported sleep/dream journal, calibration passport, resonance-test, functional-carrier, signed offline listening lease and synthetic biometrics demonstration lab workflows.
 
 Complete classified catalogue on 2026-10-03
 -------------------------------------------

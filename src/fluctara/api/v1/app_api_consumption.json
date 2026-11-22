@@ -453,42 +453,7 @@
     },
     {
       "method": "POST",
-      "path": "/api/v1/biometrics/coherence",
-      "sources": [
-        "src/lib/api.ts"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/biometrics/eeg/artifact_check",
-      "sources": [
-        "src/lib/api.ts"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/biometrics/eeg/band_powers",
-      "sources": [
-        "src/lib/api.ts"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/biometrics/eeg/peak_frequency",
-      "sources": [
-        "src/lib/api.ts"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/biometrics/hrv/add",
-      "sources": [
-        "src/lib/api.ts"
-      ]
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/biometrics/hrv/analyze",
+      "path": "/api/v1/biometrics/demo/step",
       "sources": [
         "src/lib/api.ts"
       ]
