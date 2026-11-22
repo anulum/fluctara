@@ -527,3 +527,31 @@ def test_writer_rejects_unloadable_material_before_creating_files(
             clips=[("rain.wav", samples)],
         )
     assert not destination.exists()
+
+
+@pytest.mark.parametrize(
+    ("library_id", "library_version", "source_name", "message"),
+    [
+        ("", "1", "rain.wav", "identity and version must not be empty"),
+        ("rain", "", "rain.wav", "identity and version must not be empty"),
+        ("rain", "1", "", "clip has no provenance"),
+    ],
+)
+def test_writer_rejects_empty_identity_version_or_clip_provenance(
+    tmp_path: Path,
+    library_id: str,
+    library_version: str,
+    source_name: str,
+    message: str,
+) -> None:
+    """Empty library identity, version, or clip source name is refused before writing."""
+    destination = tmp_path / "missing-metadata"
+    with pytest.raises(GrainLibraryError, match=message):
+        write_library(
+            destination,
+            library_id=library_id,
+            library_version=library_version,
+            sample_rate_hz=RATE,
+            clips=[(source_name, material(RATE, 7))],
+        )
+    assert not destination.exists()
