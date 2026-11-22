@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -261,3 +261,30 @@ def test_schema_migration_keeps_colliding_legacy_rows(tmp_path: Path) -> None:
         assert store.get_user("clash") is not None
     finally:
         store.close()
+
+
+def test_session_epoch_and_snapshot_fail_closed_on_corrupt_epoch_and_unknown_authority(
+    tmp_path: Path,
+) -> None:
+    """Missing snapshots return None; negative security_epoch raises; unknown authority raises."""
+    db_path = tmp_path / "auth.db"
+    users = UserStore(db_path)
+    try:
+        assert users.session_identity_snapshot("missing-user") is None
+        owner = users.create_user("corrupt@example.test", "Owner", "valid-password")
+        approver = users.create_user("approver@example.test", "Approver", "valid-password")
+        with pytest.raises(ValueError, match="Unknown email-change authority"):
+            users.approve_email_change_authority(
+                user_id=owner.id,
+                approver_user_id=approver.id,
+                change_id="chg-1",
+                authority=cast(Any, "invalid"),
+            )
+        with sqlite3.connect(db_path) as conn:
+            conn.execute("UPDATE users SET security_epoch = -1 WHERE id = ?", (owner.id,))
+        with pytest.raises(RuntimeError, match="Account security epoch is invalid"):
+            users.session_epoch(owner.id)
+        with pytest.raises(RuntimeError, match="Account security epoch is invalid"):
+            users.session_identity_snapshot(owner.id)
+    finally:
+        users.close()
