@@ -238,3 +238,43 @@ class TestLocalizationProfileUpdate:
             json={"preferences": {"font_size": "x-large"}},
         )
         assert r.status_code == 200
+
+
+def test_translate_substitutes_plain_keys_and_blocks_format_string_injection(
+    client: TestClient,
+) -> None:
+    """Plain keys substitute; missing keys, attribute traversal, width specs and braces stay raw."""
+    ok = client.post(
+        "/api/v3/localization/translate",
+        json={"key": "custom.greeting", "fallback": "Hello {name}", "params": {"name": "world"}},
+    )
+    assert ok.status_code == 200
+    assert ok.json()["translation"] == "Hello world"
+
+    missing = client.post(
+        "/api/v3/localization/translate",
+        json={"key": "custom.missing", "fallback": "Hello {missing}", "params": {"other": "1"}},
+    )
+    assert missing.status_code == 200
+    assert missing.json()["translation"] == "Hello {missing}"
+
+    for unsafe in ("{a.__class__.__mro__}", "{a:1000000}", "{unclosed"):
+        resp = client.post(
+            "/api/v3/localization/translate",
+            json={"key": "custom.unsafe", "fallback": unsafe, "params": {"a": "x"}},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["translation"] == unsafe
+
+
+def test_aria_timer_missing_element_and_missing_voice_guidance(client: TestClient) -> None:
+    """Timer ARIA formats minutes/seconds; unknown ARIA elements and guidance keys return 404."""
+    timer = client.get(
+        "/api/v3/localization/accessibility/aria/session_timer",
+        params={"minutes": 5, "seconds": 30},
+    )
+    assert timer.status_code == 200
+    assert timer.json()["label"] == "Session time: 5 minutes 30 seconds"
+
+    assert client.get("/api/v3/localization/accessibility/aria/unknown_element").status_code == 404
+    assert client.get("/api/v3/localization/voice-guidance/en/unknown_guidance").status_code == 404

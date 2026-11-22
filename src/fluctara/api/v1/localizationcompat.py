@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import re
 from threading import RLock
 from typing import Any
 
@@ -129,13 +130,16 @@ class NarrationRequest(BaseModel):
     voice: str = Field("default")
 
 
+_PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
 def _format_string(template: str, params: dict[str, Any] | None) -> str:
     if not params:
         return template
-    try:
-        return template.format(**params)
-    except (KeyError, IndexError):
+    keys = _PLACEHOLDER.findall(template)
+    if any(key not in params for key in keys):
         return template
+    return _PLACEHOLDER.sub(lambda match: str(params[match.group(1)]), template)
 
 
 @router.get("/status")

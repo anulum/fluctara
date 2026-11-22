@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security (2026-11-22 — Plain-identifier placeholder substitution in localization)
+
+- `POST /api/v3/localization/translate` and `GET /api/v3/localization/accessibility/aria/{element}` now substitute only
+  plain `{identifier}` placeholders instead of calling Python `str.format`, blocking format-string attribute traversal,
+  width-specifier memory amplification, and HTTP 500 errors on unclosed braces.
+
 ### Added (2026-11-22 — A closed-loop demonstration that takes no reading)
 
 - `/ws/closedloop` accepts `start` with `demo: true`: the connection then drives a separate demonstration loop of the
