@@ -434,3 +434,19 @@ def test_engine_analysis_marks_a_comparison_of_arms_that_do_not_vary() -> None:
     assert result["comparisons"] == [
         {"arm1": "Active", "arm2": "Sham", "undefined": checks.NO_GROUP_SPREAD_D}
     ]
+
+
+def test_engine_list_studies_filters_by_status() -> None:
+    """list_studies(status=...) returns only studies in the requested phase."""
+    engine = ClinicalValidationSuite()
+    created = engine.create_study(
+        title="Phase Filter",
+        arms=[{"name": "Active"}],
+        primary_endpoints=["PHQ-9"],
+        blinding=BlindingType.OPEN_LABEL,
+        randomization=RandomizationType.SIMPLE,
+        target_n=10,
+    )
+    matching = engine.list_studies(status="design")
+    assert [study["study_id"] for study in matching] == [created["study_id"]]
+    assert engine.list_studies(status="completed") == []
