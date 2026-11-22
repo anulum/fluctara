@@ -183,6 +183,19 @@ def test_list_sites() -> None:
     assert len(eng.list_sites(study_id="s1")) == 1
 
 
+def test_get_site() -> None:
+    """Looking up a site returns its serialised record or None when absent."""
+    eng = ResearchCollabSuite()
+    site = eng.add_site("s1", "Site A", "MIT", "Dr. X", target_enrollment=40)
+    found = eng.get_site(site.site_id)
+    assert found is not None
+    assert found["site_id"] == site.site_id
+    assert found["name"] == "Site A"
+    assert found["institution"] == "MIT"
+    assert found["target_enrollment"] == 40
+    assert eng.get_site("nonexistent") is None
+
+
 def test_activity_feed() -> None:
     eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
@@ -194,3 +207,13 @@ def test_activity_feed() -> None:
     types = [e["activity_type"] for e in feed]
     assert "dsa_created" in types
     assert "dsa_activated" in types
+
+
+def test_activity_feed_unfiltered_across_studies() -> None:
+    """Omitting study_id returns recent activity entries across every study."""
+    eng = ResearchCollabSuite()
+    eng.add_site("s1", "Site A", "MIT", "Dr. X")
+    eng.add_site("s2", "Site B", "Stanford", "Dr. Y")
+    all_entries = eng.get_activity_feed()
+    assert {entry["study_id"] for entry in all_entries} == {"s1", "s2"}
+    assert len(all_entries) == 2
