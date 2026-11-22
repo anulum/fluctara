@@ -32,9 +32,10 @@ def test_join_room() -> None:
 
 def test_join_full_room() -> None:
     mgr = _mgr()
-    room = mgr.create_room("host1", max_participants=1)
+    room = mgr.create_room("host1", max_participants=2)
     mgr.join_room(room.room_id, "u1", "Alice")
-    assert mgr.join_room(room.room_id, "u2", "Bob") is False
+    mgr.join_room(room.room_id, "u2", "Bob")
+    assert mgr.join_room(room.room_id, "u3", "Carol") is False
 
 
 def test_no_duplicate_join() -> None:

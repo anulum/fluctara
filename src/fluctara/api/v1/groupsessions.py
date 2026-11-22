@@ -22,10 +22,13 @@ Authorisation. Every route binds the authenticated caller (the bearer-token
 subject), never a body- or path-supplied id. Creating hosts the caller,
 joining enrols the caller, and starting is host-only (enforced in the engine).
 Reading the roster (`GET /rooms/{id}`), reading the aggregate EVS
-(`GET /rooms/{id}/evs`) and ending a room (`POST /rooms/{id}/end`) are confined
+(`GET /rooms/{id}/evs`) and leaving (`POST /rooms/{id}/leave`) are confined
 to a member — the host or a joined participant — via `GroupRoom.has_member`:
 without it any authenticated account could read another circle's participant
-list by room id or terminate a live session it never joined. A non-member and
+list by room id. Ending a room (`POST /rooms/{id}/end`) is the host's alone
+(since 2026-11-22; before, any member could end it for everyone); a participant
+leaves instead, and the host leaving ends the room. Rooms hold 2 to 10
+participants. End and leave are announced to the connected sockets. A non-member and
 a missing room are answered identically (the room's "not found" body / a null
 average), so membership is not turned into an existence oracle.
 
@@ -68,8 +71,10 @@ def _suite(db: Session = Depends(get_db)) -> GroupRoomManager:
 
 
 class CreateRoomRequest(BaseModel):
+    """A room to open; 2 to 10 participants (the engine's ``MIN_``/``MAX_PARTICIPANTS``)."""
+
     protocol_id: str | None = None
-    max_participants: int = Field(default=10, ge=2, le=100)
+    max_participants: int = Field(default=10, ge=2, le=10)
 
 
 class JoinRoomRequest(BaseModel):
@@ -123,13 +128,44 @@ async def end_room(
     user_id: str = Depends(get_current_user_id),
     mgr: GroupRoomManager = Depends(_suite),
 ) -> Any:
+    """End the room for everyone: the host only; a participant gets told to leave instead.
+
+    A non-member gets the room's not-found body. The connected sockets are told.
+    """
     room = mgr.get_room(room_id)
+    if room is None or not room.has_member(user_id):
+        return {"error": "Room not found"}
+    if room.host_user_id != user_id:
+        return {"error": "Only the host can end the room; leave instead"}
     # The manager returns the post-mutation snapshot; the pre-check snapshot
     # only gates membership and is never echoed back.
-    ended = mgr.end_room(room_id) if room is not None and room.has_member(user_id) else None
+    ended = mgr.end_room(room_id)
     if ended is None:
         return {"error": "Room not found"}
+    from fluctara.ws.group_session import announce_ended
+
+    await announce_ended(room_id)
     return ended.view_for(user_id)
+
+
+@group_router.post("/rooms/{room_id}/leave")
+async def leave_room(
+    room_id: str,
+    user_id: str = Depends(get_current_user_id),
+    mgr: GroupRoomManager = Depends(_suite),
+) -> Any:
+    """Give up the caller's seat with its score and choice; the host leaving ends the room.
+
+    A non-member gets the room's not-found body. The connected sockets are told.
+    """
+    outcome = mgr.leave_room(room_id, user_id)
+    if outcome is None:
+        return {"error": "Room not found"}
+    room, ended_now = outcome
+    from fluctara.ws.group_session import announce_leave
+
+    await announce_leave(room, user_id, ended_now)
+    return {"left": True, "status": room.status.value}
 
 
 @group_router.get("/rooms/{room_id}")

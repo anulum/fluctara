@@ -131,7 +131,8 @@ class TestMemberAccess:
         ended = alice.post(f"/api/v1/sessions/group/rooms/{rid}/end")
         assert ended.json()["status"] == "ended"
 
-    def test_joined_participant_gains_read_evs_and_end(self) -> None:
+    def test_joined_participant_reads_and_leaves_but_cannot_end(self) -> None:
+        """A participant reads the room and may leave; ending it for everyone is the host's."""
         alice, carol = _as("m2_alice"), _as("m2_carol")
         rid = _host_room(alice)
         carol.post(f"/api/v1/sessions/group/rooms/{rid}/join", json={"display_name": "Carol"})
@@ -139,8 +140,29 @@ class TestMemberAccess:
         assert read.json()["room_id"] == rid
         assert any(p["user_id"] == "m2_carol" for p in read.json()["participants"])
         assert carol.get(f"/api/v1/sessions/group/rooms/{rid}/evs").status_code == 200
-        ended = carol.post(f"/api/v1/sessions/group/rooms/{rid}/end")
-        assert ended.json()["status"] == "ended"
+        refused = carol.post(f"/api/v1/sessions/group/rooms/{rid}/end")
+        assert refused.json() == {"error": "Only the host can end the room; leave instead"}
+        assert alice.get(f"/api/v1/sessions/group/rooms/{rid}").json()["status"] == "waiting"
+        left = carol.post(f"/api/v1/sessions/group/rooms/{rid}/leave")
+        assert left.json() == {"left": True, "status": "waiting"}
+        roster = alice.get(f"/api/v1/sessions/group/rooms/{rid}").json()["participants"]
+        assert all(p["user_id"] != "m2_carol" for p in roster)
+        assert carol.post(f"/api/v1/sessions/group/rooms/{rid}/leave").json() == {
+            "error": "Room not found"
+        }
+
+    def test_the_host_leaving_ends_the_room(self) -> None:
+        """An explicit host leave ends the room; capacity stays within 2 to 10."""
+        alice = _as("m3_alice")
+        rid = _host_room(alice)
+        assert alice.post(f"/api/v1/sessions/group/rooms/{rid}/leave").json() == {
+            "left": True,
+            "status": "ended",
+        }
+        assert alice.get(f"/api/v1/sessions/group/rooms/{rid}").json()["status"] == "ended"
+        for size in (1, 11):
+            too = alice.post("/api/v1/sessions/group/rooms", json={"max_participants": size})
+            assert too.status_code == 422
 
 
 class TestUnauthenticated:

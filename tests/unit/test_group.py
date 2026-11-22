@@ -80,9 +80,10 @@ class TestJoinRoom:
 
     def test_join_full_room(self) -> None:
         mgr = GroupRoomManager()
-        room = mgr.create_room("host", max_participants=1)
+        room = mgr.create_room("host", max_participants=2)
         assert mgr.join_room(room.room_id, "u1", "Alice") is True
-        assert mgr.join_room(room.room_id, "u2", "Bob") is False
+        assert mgr.join_room(room.room_id, "u2", "Bob") is True
+        assert mgr.join_room(room.room_id, "u3", "Carol") is False
 
     def test_join_duplicate_user(self) -> None:
         mgr = GroupRoomManager()
@@ -273,6 +274,53 @@ class TestSharing:
         from fluctara.api.v1.groupsessions import ShareValue
 
         assert set(get_args(ShareValue)) == SHARE_SCOPES
+
+
+class TestSizeAndLeave:
+    """Rooms hold 2 to 10; a participant leaves with their score; the host leaving ends it."""
+
+    @pytest.mark.parametrize("size", [1, 11, 0])
+    def test_capacity_outside_two_to_ten_is_refused(self, size: int) -> None:
+        """A room smaller than two or larger than ten is not opened."""
+        with pytest.raises(ValueError, match="max_participants must be 2 to 10"):
+            GroupRoomManager().create_room("host", max_participants=size)
+
+    def test_a_participant_leaves_with_seat_score_and_choice(self) -> None:
+        """Leaving removes the seat; a second leave, a stranger or a missing room change nothing."""
+        mgr = GroupRoomManager()
+        rid = _scored_room(mgr, {"u1": ("room", 40.0), "u2": ("none", None)})
+        outcome = mgr.leave_room(rid, "u1")
+        assert outcome is not None
+        room, ended_now = outcome
+        assert room.status is RoomStatus.WAITING and ended_now is False
+        assert [p.user_id for p in room.participants] == ["u2"]
+        assert mgr.leave_room(rid, "u1") is None
+        assert mgr.leave_room(rid, "stranger") is None
+        assert mgr.leave_room("nope", "u2") is None
+
+    def test_the_host_leaving_ends_the_room_once(self) -> None:
+        """The host leaving ends the room; leaving again keeps the first end time."""
+        mgr = GroupRoomManager()
+        rid = _scored_room(mgr, {"u1": ("none", None)})
+        mgr.start_room(rid, "host")
+        outcome = mgr.leave_room(rid, "host")
+        assert outcome is not None
+        room, ended_now = outcome
+        assert room.status is RoomStatus.ENDED and room.ended_at and ended_now is True
+        assert [p.user_id for p in room.participants] == ["u1"]
+        assert mgr.leave_room(rid, "host") is None
+
+    def test_a_seated_host_leaving_an_ended_room_does_not_end_it_again(self) -> None:
+        """After an end, the host's leave only frees the seat."""
+        mgr = GroupRoomManager()
+        rid = _scored_room(mgr, {"host": ("none", None), "u1": ("none", None)})
+        ended = mgr.end_room(rid)
+        assert ended is not None
+        outcome = mgr.leave_room(rid, "host")
+        assert outcome is not None
+        room, ended_now = outcome
+        assert ended_now is False and room.ended_at == ended.ended_at
+        assert [p.user_id for p in room.participants] == ["u1"]
 
 
 class TestForgetEvs:

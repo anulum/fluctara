@@ -316,9 +316,10 @@ An EVS score is computed from EEG, so `evs_update` needs the explicit `PUR-BIOME
 | `evs_update` | `{"action": "evs_update", "evs_score": 0.75}` | To the sender and whom they share with (the others get `group_update` when they have an average):<br><div id="cb3" class="sourceCode"><br>``` sourceCode<br>{<br>  "type": "evs_update",<br>  "user_id": "u2",<br>  "evs_score": 0.75,<br>  "group_avg": 0.72<br>}<br></div> |
 | `chat` | `{"action": "chat", "text": "Great session!"}` | Broadcasts `{"type": "chat", "user_id": "u2", "text": "Great session!"}` to all room members. |
 | `status` | `{"action": "status"}` | <div id="cb4" class="sourceCode"><br>``` sourceCode<br>{<br>  "type": "room_status",<br>  "room_id": "abc123",<br>  "status": "active",<br>  "participants": [<br>    {"user_id": "host1", "display_name": "Host", "evs_score": 0.68},<br>    {"user_id": "u2", "display_name": "Alice", "evs_score": 0.75}<br>  ],<br>  "group_avg": 0.72<br>}<br></div> |
-| `end` | `{"action": "end"}` | Broadcasts `{"type": "session_ended", "room_id": "abc123", "group_avg": 0.72}` to all room members. |
+| `end` | `{"action": "end"}` | Host only (others: `{"type": "error", "msg": "only the host can end the room; leave instead"}`). Every member gets `{"type": "session_ended", "room_id": "abc123", "group_avg": …}` with their own average. Also `POST /api/v1/sessions/group/rooms/{room_id}/end`. |
+| `leave` | `{"action": "leave"}` | `{"type": "left", "room_id": "abc123"}` to the caller, whose seat, score and sharing choice go; the others get `{"type": "participant_left", "user_id": …, "left": true}`. When the host leaves a room that has not ended, the room ends: the others get `session_ended` with `"reason": "host_left"`. A dropped socket is not a leave. Also `POST …/rooms/{room_id}/leave`. |
 
-When a participant disconnects, `{"type": "participant_left", "user_id": "..."}` is broadcast to remaining room members.
+When a participant disconnects, `{"type": "participant_left", "user_id": "..."}` is broadcast to remaining room members. That frame reports presence only: the seat stays and the room does not end. An explicit `leave` sends the same type with `"left": true`; after it, the account's socket — on any worker — receives nothing more from the room, and its `status`, `chat` and other room actions answer `not in a room`.
 
 ## /ws/cymatics
 

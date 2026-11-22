@@ -29,6 +29,11 @@ crosses the Redis backplane: score and end events publish a ``room_view``
 signal and every worker projects each member's view from the stored room. Withdrawing the
 choice clears the account's score and choice in every room
 (:func:`fluctara.sessions.group.forget_group_evs`).
+
+Only the host ends a room (``end``); a participant ``leave``-s instead, giving up
+the seat with its score and choice. A host who leaves ends the room for everyone
+(``session_ended`` with ``reason: "host_left"``); a dropped socket does not.
+Rooms hold 2 to 10 participants.
 """
 
 from __future__ import annotations
@@ -40,7 +45,14 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 
 from fluctara.api.v1.privacy import biometric_choice_given
-from fluctara.sessions.group import SHARE_SCOPES, GroupRoom, GroupRoomManager, ShareScope
+from fluctara.sessions.group import (
+    MAX_PARTICIPANTS,
+    MIN_PARTICIPANTS,
+    SHARE_SCOPES,
+    GroupRoom,
+    GroupRoomManager,
+    ShareScope,
+)
 from fluctara.ws import backplane
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
 
@@ -69,6 +81,9 @@ async def _local_broadcast_room(
 ) -> None:
     """Send payload to this worker's clients in a room, optionally excluding one user."""
     clients = _room_clients.get(room_id, {})
+    if payload.get("type") == "participant_left" and payload.get("left") is True:
+        # An explicit leave: stop delivering to that account on this worker too.
+        clients.pop(str(payload.get("user_id")), None)
     dead: list[str] = []
     for uid, ws in clients.items():
         if uid == exclude:
@@ -108,7 +123,10 @@ def _projection(room: GroupRoom, viewer: str, signal: dict[str, Any]) -> dict[st
     """
     avg = room.shared_average_for(viewer)
     if signal.get("event") == "ended":
-        return {"type": "session_ended", "room_id": room.room_id, "group_avg": avg}
+        ended: dict[str, Any] = {"type": "session_ended", "room_id": room.room_id, "group_avg": avg}
+        if isinstance(signal.get("reason"), str):
+            ended["reason"] = signal["reason"]
+        return ended
     sender = next((p for p in room.participants if p.user_id == signal.get("sender_id")), None)
     if sender is None or sender.evs_score is None:
         return None
@@ -160,6 +178,41 @@ async def _signal_room(room_id: str, signal: dict[str, Any]) -> None:
     await backplane.publish("room_view", room_id, signal)
 
 
+async def announce_ended(room_id: str, reason: str | None = None) -> None:
+    """Tell every connected member that the room ended, each with their own average.
+
+    Used by the socket and by the REST routes, so a room ended over REST reaches the
+    sockets too. ``reason`` (e.g. ``"host_left"``) is passed on when given.
+    """
+    signal: dict[str, Any] = {"event": "ended"}
+    if reason is not None:
+        signal["reason"] = reason
+    await _signal_room(room_id, signal)
+
+
+async def announce_left(room_id: str, user_id: str) -> None:
+    """Tell the others ``user_id`` left; every worker stops delivering to that account.
+
+    The ``"left": true`` marks an explicit leave; a dropped socket's ``participant_left``
+    has none and only reports presence (the seat stays).
+    """
+    _room_clients.get(room_id, {}).pop(user_id, None)
+    await _broadcast_room(room_id, {"type": "participant_left", "user_id": user_id, "left": True})
+
+
+async def announce_leave(room: GroupRoom, user_id: str, ended_now: bool) -> None:
+    """Announce the outcome of :meth:`GroupRoomManager.leave_room` for ``user_id``.
+
+    The leaver's socket stops receiving; a leave that ended the room is a
+    ``session_ended`` with ``reason: "host_left"``, any other a ``participant_left``.
+    """
+    _room_clients.get(room.room_id, {}).pop(user_id, None)
+    if ended_now:
+        await announce_ended(room.room_id, "host_left")
+    else:
+        await announce_left(room.room_id, user_id)
+
+
 @router.websocket("/ws/group")
 async def group_session_stream(ws: WebSocket) -> None:
     """Stream real-time group-session events for the authenticated subject.
@@ -185,6 +238,12 @@ async def group_session_stream(ws: WebSocket) -> None:
             db = _session_factory()
             try:
                 mgr = GroupRoomManager(db=db)
+                if room_id and user_id and action not in ("create", "join"):
+                    # Left over REST (or on another worker): this socket is no longer in it.
+                    current = mgr.get_room(room_id)
+                    if current is not None and not current.has_member(user_id):
+                        _room_clients.get(room_id, {}).pop(user_id, None)
+                        room_id = None
 
                 if action == "create":
                     requested = msg.get("user_id")
@@ -193,7 +252,17 @@ async def group_session_stream(ws: WebSocket) -> None:
                         continue
                     user_id = auth_user_id
                     protocol_id = msg.get("protocol_id")
-                    max_p = msg.get("max_participants", 10)
+                    max_p = msg.get("max_participants", MAX_PARTICIPANTS)
+                    if (
+                        not isinstance(max_p, int)
+                        or isinstance(max_p, bool)
+                        or not MIN_PARTICIPANTS <= max_p <= MAX_PARTICIPANTS
+                    ):
+                        bounds = f"{MIN_PARTICIPANTS} to {MAX_PARTICIPANTS}"
+                        await ws.send_json(
+                            {"type": "error", "msg": f"max_participants must be {bounds}"}
+                        )
+                        continue
                     room = mgr.create_room(user_id, protocol_id, max_p)
                     room_id = room.room_id
                     mgr.join_room(room_id, user_id, msg.get("display_name", "Host"))
@@ -319,11 +388,33 @@ async def group_session_stream(ws: WebSocket) -> None:
                     if not room_id or not user_id:
                         await ws.send_json({"type": "error", "msg": "not in a room"})
                         continue
-                    ended_room = mgr.end_room(room_id)
-                    if not ended_room:
+                    current = mgr.get_room(room_id)
+                    if current is None:
                         await ws.send_json({"type": "error", "msg": "room not found"})
                         continue
-                    await _signal_room(room_id, {"event": "ended"})
+                    if current.host_user_id != user_id:
+                        await ws.send_json(
+                            {
+                                "type": "error",
+                                "msg": "only the host can end the room; leave instead",
+                            }
+                        )
+                        continue
+                    mgr.end_room(room_id)
+                    await announce_ended(room_id)
+
+                elif action == "leave":
+                    if not room_id or not user_id:
+                        await ws.send_json({"type": "error", "msg": "not in a room"})
+                        continue
+                    outcome = mgr.leave_room(room_id, user_id)
+                    left_id, room_id = room_id, None
+                    if outcome is None:
+                        _room_clients.get(left_id, {}).pop(user_id, None)
+                        await ws.send_json({"type": "error", "msg": "room not found"})
+                        continue
+                    await ws.send_json({"type": "left", "room_id": left_id})
+                    await announce_leave(outcome[0], user_id, outcome[1])
 
                 else:
                     await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
@@ -334,8 +425,12 @@ async def group_session_stream(ws: WebSocket) -> None:
         pass
     finally:
         if room_id and user_id and room_id in _room_clients:
-            _room_clients[room_id].pop(user_id, None)
-            if _room_clients[room_id]:
+            # Presence only: the seat stays. Nothing to say when a leave already removed
+            # this socket, and the room's entry goes once no socket is left in it.
+            still_here = _room_clients[room_id].pop(user_id, None) is not None
+            if not _room_clients[room_id]:
+                del _room_clients[room_id]
+            elif still_here:
                 import asyncio
 
                 asyncio.ensure_future(
@@ -347,5 +442,3 @@ async def group_session_stream(ws: WebSocket) -> None:
                         },
                     )
                 )
-            else:
-                del _room_clients[room_id]

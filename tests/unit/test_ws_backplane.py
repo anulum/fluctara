@@ -257,6 +257,20 @@ class TestDeliverLocal:
         assert included.sent == [{"type": "chat"}]
         assert excluded.sent == []
 
+    async def test_an_explicit_leave_stops_delivery_on_every_worker(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A ``participant_left`` with ``left`` drops the leaver here too; presence does not."""
+        stays, leaver = _FakeSocket(), _FakeSocket()
+        clients = {"u1": stays, "u2": leaver}
+        monkeypatch.setattr(group_session, "_room_clients", {"r1": clients})
+        presence = {"type": "participant_left", "user_id": "u2"}
+        await backplane._deliver_local({"kind": "room", "target": "r1", "payload": presence})
+        assert "u2" in clients and leaver.sent == [presence]
+        left = {"type": "participant_left", "user_id": "u2", "left": True}
+        await backplane._deliver_local({"kind": "room", "target": "r1", "payload": left})
+        assert "u2" not in clients and leaver.sent == [presence] and stays.sent[-1] == left
+
     async def test_room_kind_with_non_string_exclude_sends_to_all(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

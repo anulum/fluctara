@@ -292,6 +292,164 @@ class TestResponseSharing:
         assert member.get(f"{_BASE}/rooms/{rid}").json()["participants"][0]["share"] == "none"
 
 
+class TestEndAndLeave:
+    """Only the host ends; members leave; the host leaving ends the room for everyone."""
+
+    def _quiet(self, ws: Any) -> None:
+        ws.send_json({"action": "status"})
+        assert ws.receive_json()["type"] in {"room_status", "error"}
+
+    def test_members_leave_and_only_the_host_ends(self) -> None:
+        """A member cannot end; a leave is announced; the host leaving ends it for the rest."""
+        with (
+            _as("el_host").websocket_connect(_ws_url("el_host")) as host,
+            _as("el_bob").websocket_connect(_ws_url("el_bob")) as bob,
+            _as("el_eve").websocket_connect(_ws_url("el_eve")) as eve,
+        ):
+            host.send_json({"action": "create", "display_name": "Host"})
+            rid = host.receive_json()["room_id"]
+            for ws, name in ((bob, "Bob"), (eve, "Eve")):
+                ws.send_json({"action": "join", "room_id": rid, "display_name": name})
+                assert ws.receive_json()["type"] == "joined"
+            for ws, joins in ((host, 2), (bob, 1)):
+                for _ in range(joins):
+                    assert ws.receive_json()["type"] == "participant_joined"
+
+            bob.send_json({"action": "end"})
+            assert bob.receive_json() == {
+                "type": "error",
+                "msg": "only the host can end the room; leave instead",
+            }
+            eve.send_json({"action": "leave"})
+            assert eve.receive_json() == {"type": "left", "room_id": rid}
+            self._quiet(eve)
+            for ws in (host, bob):
+                assert ws.receive_json() == {
+                    "type": "participant_left",
+                    "user_id": "el_eve",
+                    "left": True,
+                }
+            eve.send_json({"action": "leave"})
+            assert eve.receive_json() == {"type": "error", "msg": "not in a room"}
+
+            host.send_json({"action": "leave"})
+            assert host.receive_json() == {"type": "left", "room_id": rid}
+            self._quiet(host)
+            assert bob.receive_json() == {
+                "type": "session_ended",
+                "room_id": rid,
+                "group_avg": None,
+                "reason": "host_left",
+            }
+        room = _fresh_manager().get_room(rid)
+        assert room is not None and room.status == RoomStatus.ENDED
+        assert [p.user_id for p in room.participants] == ["el_bob"]
+
+    def test_rest_end_and_leave_reach_the_sockets(self) -> None:
+        """A leave and an end over REST are announced to the connected sockets."""
+        host = _as("rl_host")
+        with _as("rl_bob").websocket_connect(_ws_url("rl_bob")) as bob:
+            rid = host.post(f"{_BASE}/rooms", json={}).json()["room_id"]
+            bob.send_json({"action": "join", "room_id": rid, "display_name": "Bob"})
+            assert bob.receive_json()["type"] == "joined"
+            carol = _as("rl_carol")
+            carol.post(f"{_BASE}/rooms/{rid}/join", json={"display_name": "Carol"})
+            assert carol.post(f"{_BASE}/rooms/{rid}/leave").json() == {
+                "left": True,
+                "status": "waiting",
+            }
+            assert bob.receive_json() == {
+                "type": "participant_left",
+                "user_id": "rl_carol",
+                "left": True,
+            }
+            assert host.post(f"{_BASE}/rooms/{rid}/end").json()["status"] == "ended"
+            assert bob.receive_json() == {
+                "type": "session_ended",
+                "room_id": rid,
+                "group_avg": None,
+            }
+        assert carol.post(f"{_BASE}/rooms/{rid}/end").json() == {"error": "Room not found"}
+
+    def test_a_member_who_left_over_rest_is_out_of_the_room_on_the_socket(self) -> None:
+        """No status, no chat, nothing delivered, and no second leave on disconnect."""
+        with _as("xr_host").websocket_connect(_ws_url("xr_host")) as host:
+            host.send_json({"action": "create", "display_name": "Host"})
+            rid = host.receive_json()["room_id"]
+            with _as("xr_bob").websocket_connect(_ws_url("xr_bob")) as bob:
+                bob.send_json({"action": "join", "room_id": rid, "display_name": "Bob"})
+                assert bob.receive_json()["type"] == "joined"
+                self._quiet(bob)
+                assert host.receive_json()["type"] == "participant_joined"
+                left = _as("xr_bob").post(f"{_BASE}/rooms/{rid}/leave").json()
+                assert left == {"left": True, "status": "waiting"}
+                assert host.receive_json() == {
+                    "type": "participant_left",
+                    "user_id": "xr_bob",
+                    "left": True,
+                }
+                for action in ({"action": "status"}, {"action": "chat", "text": "still here"}):
+                    bob.send_json(action)
+                    assert bob.receive_json() == {"type": "error", "msg": "not in a room"}
+                host.send_json({"action": "chat", "text": "only for members"})
+                assert host.receive_json()["type"] == "chat"
+            with _as("xr_carol").websocket_connect(_ws_url("xr_carol")) as carol:
+                carol.send_json({"action": "join", "room_id": rid, "display_name": "Carol"})
+                assert carol.receive_json()["type"] == "joined"
+                self._quiet(carol)
+                assert host.receive_json()["type"] == "participant_joined"
+                _as("xr_carol").post(f"{_BASE}/rooms/{rid}/leave")
+                assert host.receive_json()["left"] is True
+            # Carol's socket closed without another message: no second, presence-only frame.
+            host.send_json({"action": "status"})
+            assert host.receive_json()["type"] == "room_status"
+
+    def test_the_host_leaving_after_an_end_does_not_end_it_again(self) -> None:
+        """An ended room is not ended a second time by its host's leave."""
+        with _as("ae_host").websocket_connect(_ws_url("ae_host")) as host:
+            host.send_json({"action": "create", "display_name": "Host"})
+            rid = host.receive_json()["room_id"]
+            with _as("ae_bob").websocket_connect(_ws_url("ae_bob")) as bob:
+                bob.send_json({"action": "join", "room_id": rid, "display_name": "Bob"})
+                assert bob.receive_json()["type"] == "joined"
+                self._quiet(bob)
+                assert host.receive_json()["type"] == "participant_joined"
+                assert _as("ae_host").post(f"{_BASE}/rooms/{rid}/end").json()["status"] == "ended"
+                assert bob.receive_json()["type"] == "session_ended"
+                assert host.receive_json()["type"] == "session_ended"
+                host.send_json({"action": "leave"})
+                assert host.receive_json() == {"type": "left", "room_id": rid}
+                self._quiet(host)
+                assert bob.receive_json() == {
+                    "type": "participant_left",
+                    "user_id": "ae_host",
+                    "left": True,
+                }
+        rest_host = _as("ae2_host")
+        rid2 = rest_host.post(f"{_BASE}/rooms", json={}).json()["room_id"]
+        rest_host.post(f"{_BASE}/rooms/{rid2}/end")
+        assert rest_host.post(f"{_BASE}/rooms/{rid2}/leave").json() == {"error": "Room not found"}
+
+    def test_a_purged_room_cannot_be_left(self) -> None:
+        """Leaving a room deleted underneath answers not found."""
+        with _as("pl_host").websocket_connect(_ws_url("pl_host")) as ws:
+            ws.send_json({"action": "create"})
+            rid = ws.receive_json()["room_id"]
+            _purge_room(rid)
+            ws.send_json({"action": "leave"})
+            assert ws.receive_json() == {"type": "error", "msg": "room not found"}
+
+    @pytest.mark.parametrize("size", [1, 11, "4", True])
+    def test_socket_create_refuses_a_capacity_outside_two_to_ten(self, size: Any) -> None:
+        """Only an integer from 2 to 10 is a capacity on the socket."""
+        with _as("cap_host").websocket_connect(_ws_url("cap_host")) as ws:
+            ws.send_json({"action": "create", "max_participants": size})
+            assert ws.receive_json() == {
+                "type": "error",
+                "msg": "max_participants must be 2 to 10",
+            }
+
+
 class TestUnifiedSurfaces:
     def test_ws_created_room_served_by_rest(self) -> None:
         host = _as("uni_host")

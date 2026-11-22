@@ -780,11 +780,24 @@ Actions
           }
    * - ``end``
      - ``{"action": "end"}``
-     - Broadcasts ``{"type": "session_ended", "room_id": "abc123", "group_avg": 0.72}``
-       to all room members.
+     - Host only (others get an error telling them to leave instead).
+       Every member gets ``session_ended`` with their own average. Also
+       ``POST /api/v1/sessions/group/rooms/{room_id}/end``.
+   * - ``leave``
+     - ``{"action": "leave"}``
+     - ``{"type": "left", "room_id": "abc123"}`` to the caller, whose seat,
+       score and sharing choice go; the others get ``participant_left``
+       with ``"left": true``. When the host leaves a room that has not
+       ended, the room ends and the others get
+       ``session_ended`` with ``"reason": "host_left"``. A dropped socket
+       is not a leave. Also ``POST …/rooms/{room_id}/leave``.
 
 When a participant disconnects, ``{"type": "participant_left", "user_id": "..."}``
-is broadcast to remaining room members.
+is broadcast to remaining room members. That frame reports presence only: the
+seat stays and the room does not end. An explicit ``leave`` sends the same
+type with ``"left": true``; after it, the account's socket — on any worker —
+receives nothing more from the room, and its ``status``, ``chat`` and other
+room actions answer ``not in a room``.
 
 /ws/cymatics
 ------------

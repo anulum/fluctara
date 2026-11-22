@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-22 — Only the host ends a group room; participants leave; rooms hold 2 to 10)
+
+- Any member could end a group room for everyone (`/ws/group` `end`, `POST /api/v1/sessions/group/rooms/{room_id}/end`).
+  Ending is now the host's alone; a participant leaves with the new `leave` socket action or
+  `POST …/rooms/{room_id}/leave`, giving up the seat with its score and sharing choice, and the others are told. A host
+  who leaves ends the room for everyone (`session_ended` with `reason: "host_left"`); a dropped socket does not. Rooms
+  hold 2 to 10 participants on the socket and over REST alike (REST allowed up to 100). Ending and leaving over REST
+  now reach the connected sockets too.
+
 ### Changed (2026-11-22 — In a group room a participant's EVS score goes only where they share it)
 
 - With the biometric choice given, `/ws/group` sent each participant's EVS score (computed from EEG) with their

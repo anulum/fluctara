@@ -43,6 +43,10 @@ class ShareScope(StrEnum):
 #: The scopes a participant may choose, as their wire values.
 SHARE_SCOPES: frozenset[str] = frozenset(scope.value for scope in ShareScope)
 
+#: Room size bounds: two make a group, ten is the most a room holds (owner decision 2026-11-22).
+MIN_PARTICIPANTS = 2
+MAX_PARTICIPANTS = 10
+
 #: Fewest sharing participants for a group average to be given, so that no single
 #: participant's score can be read off it (owner decision 2026-11-22).
 MIN_AGGREGATE_SHARERS = 3
@@ -179,8 +183,18 @@ class GroupRoomManager(PersistentEngineMixin):
         self._init_persistent(db)
 
     def create_room(
-        self, host_user_id: str, protocol_id: str | None = None, max_participants: int = 10
+        self,
+        host_user_id: str,
+        protocol_id: str | None = None,
+        max_participants: int = MAX_PARTICIPANTS,
     ) -> GroupRoom:
+        """Open a waiting room hosted by ``host_user_id`` for 2 to 10 participants.
+
+        Raises ``ValueError`` for a capacity outside :data:`MIN_PARTICIPANTS` to
+        :data:`MAX_PARTICIPANTS`.
+        """
+        if not MIN_PARTICIPANTS <= max_participants <= MAX_PARTICIPANTS:
+            raise ValueError(f"max_participants must be {MIN_PARTICIPANTS} to {MAX_PARTICIPANTS}")
         room = GroupRoom(
             room_id=uuid.uuid4().hex[:16],
             host_user_id=host_user_id,
@@ -234,6 +248,34 @@ class GroupRoomManager(PersistentEngineMixin):
 
         updated = self._mutate("room", room_id, _end)
         return _room_from_dict(updated) if updated is not None else None
+
+    def leave_room(self, room_id: str, user_id: str) -> tuple[GroupRoom, bool] | None:
+        """Remove ``user_id``'s seat with its score and choice; the host leaving ends the room.
+
+        Returns the room after the change and whether this leave ended it, or ``None`` when
+        ``user_id`` neither sits in it nor hosts it, or is its host with no seat in a room
+        that already ended (nothing left to change). A host who leaves a room that has not
+        ended ends it for everyone (a host's socket dropping does not; only this leave).
+        """
+        ended_at = datetime.now(UTC).isoformat()
+        ended_now = False
+
+        def _leave(data: dict[str, Any]) -> dict[str, Any] | None:
+            nonlocal ended_now
+            seats = [p for p in data["participants"] if p["user_id"] != user_id]
+            seated = len(seats) != len(data["participants"])
+            ends = data["host_user_id"] == user_id and data["status"] != RoomStatus.ENDED.value
+            if not seated and not ends:
+                return None
+            data["participants"] = seats
+            if ends:
+                data["status"] = RoomStatus.ENDED.value
+                data["ended_at"] = ended_at
+                ended_now = True
+            return data
+
+        updated = self._mutate("room", room_id, _leave)
+        return (_room_from_dict(updated), ended_now) if updated is not None else None
 
     def update_evs(self, room_id: str, user_id: str, evs_score: float) -> bool:
         def _update(data: dict[str, Any]) -> dict[str, Any] | None:
