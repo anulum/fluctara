@@ -10,12 +10,13 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
 
-from fluctara.community.suite import protocol_visible_to
+from fluctara.community.suite import ProtocolVisibility, protocol_visible_to
 from fluctara.db.persistent import PersistentEngineMixin
 
 
@@ -27,6 +28,34 @@ class ORMCommunityStore(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         """Bind the store to ``db``, or keep records in memory without one."""
         self._init_persistent(db)
+
+    def _is_friend(self, creator: str, viewer: str) -> bool:
+        """Whether ``viewer`` is ``creator``'s friend in the rewards store, read now.
+
+        Friendship lives with the database, so a store kept in memory has no friends and a
+        ``friends`` share stays its creator's.
+        """
+        if self._db is None:
+            return False
+        from fluctara.rewards.store import RewardsStore
+
+        return RewardsStore(self._db).are_friends(creator, viewer)
+
+    def _visibility_rule(self, protocol_id: str, viewer: str | None) -> Callable[[str, str], bool]:
+        """Decide friendship for one protocol before a locked update, which must not read.
+
+        Returns the ``is_friend`` answer for :func:`protocol_visible_to`, true only for this
+        protocol's creator and ``viewer`` when they are friends.
+        """
+        stored = self._load("shared_protocol", protocol_id)
+        creator = str(stored.get("creator_id") or "") if stored else ""
+        friends = (
+            stored is not None
+            and stored.get("visibility") == ProtocolVisibility.FRIENDS.value
+            and bool(viewer)
+            and self._is_friend(creator, str(viewer))
+        )
+        return lambda c, v: friends and c == creator and v == viewer
 
     # --- Profile ---
 
@@ -131,7 +160,7 @@ class ORMCommunityStore(PersistentEngineMixin):
         all_p = [
             p
             for p in self._list_entities("shared_protocol", limit=200)
-            if protocol_visible_to(p, viewer)
+            if protocol_visible_to(p, viewer, is_friend=self._is_friend)
         ]
         if goal:
             all_p = [p for p in all_p if p.get("goal") == goal]
@@ -144,13 +173,17 @@ class ORMCommunityStore(PersistentEngineMixin):
     ) -> dict[str, Any] | None:
         """Return the shared protocol when ``viewer`` may see it, else ``None``."""
         protocol = self._load("shared_protocol", protocol_id)
-        return protocol if protocol is not None and protocol_visible_to(protocol, viewer) else None
+        visible = protocol is not None and protocol_visible_to(
+            protocol, viewer, is_friend=self._is_friend
+        )
+        return protocol if visible else None
 
     def download_protocol(self, protocol_id: str, user_id: str) -> dict[str, Any] | None:
         """Atomically bump the download counter; ``None`` if absent or not visible to the user."""
+        is_friend = self._visibility_rule(protocol_id, user_id)
 
         def _apply(p: dict[str, Any]) -> dict[str, Any] | None:
-            if not protocol_visible_to(p, user_id):
+            if not protocol_visible_to(p, user_id, is_friend=is_friend):
                 return None
             p["downloads"] = p.get("downloads", 0) + 1
             return p
@@ -159,9 +192,10 @@ class ORMCommunityStore(PersistentEngineMixin):
 
     def like_protocol(self, protocol_id: str, viewer: str | None = None) -> dict[str, Any] | None:
         """Atomically bump the like counter; ``None`` if absent or not visible to ``viewer``."""
+        is_friend = self._visibility_rule(protocol_id, viewer)
 
         def _apply(p: dict[str, Any]) -> dict[str, Any] | None:
-            if not protocol_visible_to(p, viewer):
+            if not protocol_visible_to(p, viewer, is_friend=is_friend):
                 return None
             p["likes"] = p.get("likes", 0) + 1
             return p
@@ -177,9 +211,10 @@ class ORMCommunityStore(PersistentEngineMixin):
         derived average consistent when ratings arrive concurrently. A protocol
         not visible to ``viewer`` is left unrated.
         """
+        is_friend = self._visibility_rule(protocol_id, viewer)
 
         def _apply(p: dict[str, Any]) -> dict[str, Any] | None:
-            if not protocol_visible_to(p, viewer):
+            if not protocol_visible_to(p, viewer, is_friend=is_friend):
                 return None
             cnt = p.get("rating_count", 0)
             avg = p.get("rating", 0.0)

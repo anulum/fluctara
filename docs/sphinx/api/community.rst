@@ -99,10 +99,15 @@ Marketplace
    * - POST
      - ``/marketplace/share``
      - ``ShareProtocolRequest``
-     - Share a protocol with the community. Provide ``creator_id``,
-       ``creator_name``, ``name``, ``description``, ``goal``,
-       ``parameters`` dict, ``visibility`` (``"public"``, ``"private"``,
-       ``"unlisted"``), and ``tags`` list.
+     - Share a protocol as the caller (the creator is the signed-in
+       account). Provide ``creator_name``, ``name``, ``description``,
+       ``goal``, ``parameters`` dict, ``visibility`` and ``tags`` list.
+       ``visibility``: ``"public"`` (default) and ``"community"`` — every
+       signed-in account; ``"private"`` — the creator only; ``"friends"`` —
+       the creator and the accounts that are the creator's friends in
+       ``/api/v1/gamification/friends`` (both asked), checked at every
+       request, so ending the friendship ends access. Anyone else gets 404
+       on read, download, like and rate, and the share is not browsed.
    * - POST
      - ``/marketplace/browse``
      - ``BrowseRequest``

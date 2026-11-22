@@ -485,6 +485,19 @@ class RewardsStore(PersistentEngineMixin):
             "incoming": sorted(asking - asked),
         }
 
+    def are_friends(self, first: str, second: str) -> bool:
+        """Whether the two accounts are friends: each asked the other, as :meth:`friends` lists.
+
+        Two key reads instead of listing either account's requests, so a caller can ask it
+        per record. An account is never its own friend.
+        """
+        if not first or not second or first == second:
+            return False
+        return (
+            self._load("friend_request", _pair_key(first, second)) is not None
+            and self._load("friend_request", _pair_key(second, first)) is not None
+        )
+
     def request_friend(self, user_id: str, friend_id: str) -> dict[str, str]:
         """Ask ``friend_id`` for friendship, or accept its request; asking twice changes nothing.
 

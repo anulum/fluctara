@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -35,23 +36,41 @@ class ProtocolVisibility(StrEnum):
     PUBLIC = "public"
 
 
-#: Visibilities every signed-in account may see; ``private`` and ``friends`` are the creator's
-#: alone (no friends relation is defined yet, so ``friends`` hides rather than over-shares).
+#: Visibilities every signed-in account may see; ``private`` is the creator's alone and
+#: ``friends`` the creator's and their friends' (see :func:`protocol_visible_to`).
 SHARED_VISIBILITIES: frozenset[str] = frozenset(
     {ProtocolVisibility.PUBLIC.value, ProtocolVisibility.COMMUNITY.value}
 )
 
 
-def protocol_visible_to(protocol: dict[str, Any], viewer: str | None) -> bool:
-    """Whether ``viewer`` may see a shared protocol: shared visibility, or its creator.
+def protocol_visible_to(
+    protocol: dict[str, Any],
+    viewer: str | None,
+    *,
+    is_friend: Callable[[str, str], bool] | None = None,
+) -> bool:
+    """Whether ``viewer`` may see a shared protocol.
 
-    A record without a visibility counts as public, as :meth:`share_protocol` defaults; a
-    ``None`` or empty viewer sees only the shared visibilities.
+    Shared visibilities are open to everyone; a hidden one to its creator, and a ``friends``
+    one also to an account ``is_friend(creator, viewer)`` accepts. Without ``is_friend``
+    nobody but the creator counts as a friend. A record without a visibility counts as
+    public, as :meth:`share_protocol` defaults; a ``None`` or empty viewer sees only the
+    shared visibilities.
     """
     visibility = str(protocol.get("visibility", ProtocolVisibility.PUBLIC.value))
     if visibility in SHARED_VISIBILITIES:
         return True
-    return bool(viewer) and protocol.get("creator_id") == viewer
+    if not viewer:
+        return False
+    creator = str(protocol.get("creator_id") or "")
+    if creator == viewer:
+        return True
+    return (
+        visibility == ProtocolVisibility.FRIENDS.value
+        and is_friend is not None
+        and bool(creator)
+        and is_friend(creator, viewer)
+    )
 
 
 class ChallengeType(StrEnum):

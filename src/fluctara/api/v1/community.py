@@ -18,9 +18,11 @@ transcript by id and inject messages into it. Shared protocols, the expert
 directory and the active/scheduled session lists are public discovery views by
 design; the host-only ``start``/``end`` controls are enforced in the engine.
 A shared protocol is listed, read, downloaded, liked or rated only where its
-visibility allows (public and community: every signed-in account; private and
-friends: its creator); any other is answered as not found (since 2026-11-22;
-before, the visibility was stored and ignored).
+visibility allows (public and community: every signed-in account; private: its
+creator; friends: its creator and the accounts that are the creator's friends in
+``/api/v1/gamification/friends`` — both asked — at the time of the request); any
+other is answered as not found (since 2026-11-22; before, the visibility was stored
+and ignored).
 """
 
 from __future__ import annotations

@@ -421,6 +421,25 @@ class TestFriends:
                 "friend_request", store_module._pair_key("alice", row["to_id"]), "alice"
             )
         assert store.friends("bob") == {"friends": [], "requested": ["alice"], "incoming": []}
+        assert store.are_friends("bob", "alice") is False
+
+    def test_are_friends_answers_what_friends_lists(
+        self, store: RewardsStore, clock: _Clock
+    ) -> None:
+        """Friends only once both asked, in either order of the pair, never with oneself."""
+        assert store.are_friends("alice", "bob") is False
+        store.request_friend("alice", "bob")
+        assert (store.are_friends("alice", "bob"), store.are_friends("bob", "alice")) == (
+            False,
+            False,
+        )
+        store.request_friend("bob", "alice")
+        assert store.are_friends("alice", "bob") and store.are_friends("bob", "alice")
+        assert store.friends("alice")["friends"] == ["bob"]
+        assert not store.are_friends("alice", "alice")
+        assert not store.are_friends("", "bob")
+        store.remove_friend("bob", "alice")
+        assert (store.are_friends("alice", "bob"), store.friends("alice")["friends"]) == (False, [])
 
     def test_request_limit(
         self, store: RewardsStore, clock: _Clock, monkeypatch: pytest.MonkeyPatch

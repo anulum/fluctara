@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-22 — A protocol shared with friends reaches the creator's friends)
+
+- A community marketplace share with `visibility: "friends"` was the creator's alone, because no friends relation
+  was tied to it. It is now also listed, readable, downloadable, likeable and rateable for the accounts that are the
+  creator's friends in `/api/v1/gamification/friends` — the friendship both accounts asked for — checked at every
+  request, so ending the friendship ends access (a copy already downloaded stays). Following an account does not make
+  it a friend. The compatibility `/api/v3/community` surface keeps treating `friends` as private. The API manual's
+  share row named a `creator_id` field and an `unlisted` visibility that do not exist; it now lists the four
+  visibilities and who sees each.
+
 ### Fixed (2026-11-22 — Group rooms take a participant's EVS score only with the biometric choice)
 
 - The `/ws/group` socket stored each participant's EVS score — computed from EEG — in the room and broadcast it with

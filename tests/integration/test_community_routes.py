@@ -248,6 +248,7 @@ class TestAuthContract:
 
 
 _MP = "/api/v1/community/marketplace"
+_FRIENDS = "/api/v1/gamification/friends"
 
 
 class TestProtocolVisibility:
@@ -269,6 +270,42 @@ class TestProtocolVisibility:
         assert pid in {
             p["protocol_id"] for p in bob.post(f"{_MP}/browse", json={}).json()["protocols"]
         }
+
+    def test_a_friends_share_reaches_the_creators_friends_while_they_are_friends(
+        self, app: FastAPI
+    ) -> None:
+        """Mutual follows or a pending request open nothing; a friendship does, until it ends."""
+        bob, alice, carol = _as("bob"), _as("alice"), _as("carol")
+        pid = _share(bob, name="Bob and friends", visibility="friends")
+        alone = _share(bob, name="Bob alone", visibility="private")
+
+        def sees(client: TestClient) -> bool:
+            listed = client.post(f"{_MP}/browse", json={}).json()["protocols"]
+            readable = client.get(f"{_MP}/{pid}").status_code == 200
+            return pid in {p["protocol_id"] for p in listed} and readable
+
+        alice.post("/api/v1/community/profiles/follow", json={"target_id": "bob"})
+        bob.post("/api/v1/community/profiles/follow", json={"target_id": "alice"})
+        assert not sees(alice)
+        assert alice.post(_FRIENDS, json={"friend_id": "bob"}).json()["status"] == "requested"
+        assert not sees(alice)
+        assert bob.post(_FRIENDS, json={"friend_id": "alice"}).json()["status"] == "friends"
+
+        assert sees(alice)
+        assert alice.post(f"{_MP}/{pid}/download").json()["downloads"] == 1
+        assert alice.post(f"{_MP}/{pid}/like").json()["likes"] == 1
+        assert alice.post(f"{_MP}/{pid}/rate", json={"rating": 4}).json()["rating"] == 4.0
+        assert alice.get(f"{_MP}/{alone}").status_code == 404
+        assert not sees(carol)
+        assert carol.post(f"{_MP}/{pid}/download").status_code == 404
+
+        bob.delete(f"{_FRIENDS}/alice")
+        assert not sees(alice)
+        assert alice.post(f"{_MP}/{pid}/download").status_code == 404
+        assert alice.post(f"{_MP}/{pid}/like").status_code == 404
+        assert alice.post(f"{_MP}/{pid}/rate", json={"rating": 5}).status_code == 404
+        kept = bob.get(f"{_MP}/{pid}").json()
+        assert (kept["downloads"], kept["likes"], kept["rating_count"]) == (1, 1, 1)
 
     @pytest.mark.parametrize("visibility", ["public", "community"])
     def test_a_shared_visibility_is_open_to_every_account(

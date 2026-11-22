@@ -328,3 +328,30 @@ def test_a_record_without_visibility_counts_as_public() -> None:
     assert protocol_visible_to({"creator_id": "bob", "visibility": "private"}, None) is False
     assert protocol_visible_to({"creator_id": "bob", "visibility": "friends"}, "bob") is True
     assert protocol_visible_to({"creator_id": "", "visibility": "private"}, "") is False
+
+
+def test_a_friends_share_needs_the_friendship_answer() -> None:
+    """``friends`` opens to whom ``is_friend(creator, viewer)`` accepts; ``private`` never does."""
+    asked: list[tuple[str, str]] = []
+
+    def friend_of_bob(creator: str, viewer: str) -> bool:
+        asked.append((creator, viewer))
+        return creator == "bob" and viewer == "alice"
+
+    friends = {"creator_id": "bob", "visibility": "friends"}
+    assert protocol_visible_to(friends, "alice", is_friend=friend_of_bob) is True
+    assert protocol_visible_to(friends, "carol", is_friend=friend_of_bob) is False
+    assert protocol_visible_to(friends, "alice") is False
+    private = {"creator_id": "bob", "visibility": "private"}
+    assert protocol_visible_to(private, "alice", is_friend=friend_of_bob) is False
+    assert protocol_visible_to({"visibility": "friends"}, "alice", is_friend=friend_of_bob) is False
+    assert asked == [("bob", "alice"), ("bob", "carol")]
+
+
+def test_a_store_in_memory_has_no_friends() -> None:
+    """Friendship lives with the database, so a memory store keeps a friends share its creator's."""
+    eng = ORMCommunityStore()
+    share = eng.share_protocol("bob", "Bob", {"name": "Close", "visibility": "friends"})
+    assert eng.get_shared_protocol(share["protocol_id"], viewer="alice") is None
+    assert eng.download_protocol(share["protocol_id"], "alice") is None
+    assert eng.get_shared_protocol(share["protocol_id"], viewer="bob") is not None
