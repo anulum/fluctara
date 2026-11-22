@@ -217,3 +217,28 @@ def test_the_process_store_reseals_after_a_rotation(
         provider.reset_user_store()
     _rotate(monkeypatch, "new-secret", None)
     assert MFAStore(db_path=database).active_secret("u1") == _TOTP
+
+
+def test_mfa_store_refuses_missing_pending_and_corrupt_v2_payloads(tmp_path: Path) -> None:
+    """Confirming without enrollment raises; malformed or short v2 sealed rows return None."""
+    import base64
+    import sqlite3
+
+    database = tmp_path / "auth.db"
+    store = MFAStore(db_path=database)
+    with pytest.raises(ValueError, match="no pending enrollment"):
+        store.confirm_enrollment("no-such-user", ["CODE-1"])
+
+    short_v2 = "v2:" + base64.urlsafe_b64encode(b"short").decode("ascii")
+    with sqlite3.connect(database) as conn:
+        conn.execute(
+            "INSERT INTO mfa (user_id, pending_sealed, pending_version, enabled) "
+            "VALUES ('bad-b64', 'v2:A', 2, 0)"
+        )
+        conn.execute(
+            "INSERT INTO mfa (user_id, pending_sealed, pending_version, enabled) "
+            "VALUES ('short-v2', ?, 2, 0)",
+            (short_v2,),
+        )
+    assert store.pending_secret("bad-b64") is None
+    assert store.pending_secret("short-v2") is None
