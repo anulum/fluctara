@@ -189,3 +189,108 @@ def test_create_app_records_its_cors_origins_for_sockets() -> None:
 
     app = create_app(cors_origins=["https://example.test"])
     assert app.state.websocket_origins == ("https://example.test",)
+
+
+class TestWebSocketEpochGuard:
+    """WebSocketEpochGuard proxies HTTP/anonymous sockets and closes stale sessions."""
+
+    def test_http_unauthenticated_and_stale_receive_send_paths(
+        self,
+        tmp_path: Any,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """All HTTP, anonymous WS, stale receive, stale send, and post-close paths hold."""
+        from starlette.applications import Starlette
+        from starlette.responses import PlainTextResponse
+        from starlette.routing import Route, WebSocketRoute
+        from starlette.testclient import TestClient
+        from starlette.websockets import WebSocket, WebSocketDisconnect
+
+        from fluctara.middleware.ws_epoch import WebSocketEpochGuard
+        from fluctara.platform.user_store_provider import get_user_store, reset_user_store
+
+        monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(tmp_path / "ws_epoch.db"))
+        reset_user_store()
+        try:
+            store = get_user_store()
+            user = store.create_user("epoch@example.test", "Epoch User", "initial-secret-123")
+            initial_epoch = store.session_epoch(user.id)
+            events: list[str] = []
+
+            async def _ping(_request: Any) -> PlainTextResponse:
+                return PlainTextResponse("pong")
+
+            async def _ws_anon(ws: WebSocket) -> None:
+                await ws.accept()
+                msg = await ws.receive_text()
+                await ws.send_text(f"anon:{msg}")
+                await ws.close()
+
+            async def _ws_stale_receive(ws: WebSocket) -> None:
+                await ws.accept()
+                ws.state.user_id = user.id
+                ws.state.security_epoch = initial_epoch
+                assert await ws.receive_text() == "fresh"
+                await ws.send_text("ok")
+                try:
+                    await ws.receive_text()
+                except WebSocketDisconnect as exc:
+                    events.append(f"recv_closed:{exc.code}")
+                    # Attempt a send after receive already closed the socket:
+                    # hits close_stale()'s already-closed branch and guarded_send's closed guard.
+                    try:
+                        await ws.send_text("after-close")
+                    except WebSocketDisconnect as send_exc:
+                        events.append(f"send_after_recv:{send_exc.code}")
+                    await ws.close()
+
+            async def _ws_stale_send(ws: WebSocket) -> None:
+                await ws.accept()
+                ws.state.user_id = user.id
+                ws.state.security_epoch = initial_epoch
+                assert await ws.receive_text() == "go"
+                store.update_password(user.id, "rotated-secret-456")
+                try:
+                    await ws.send_text("must-fail")
+                except WebSocketDisconnect as exc:
+                    events.append(f"send_closed:{exc.code}")
+
+            inner = Starlette(
+                routes=[
+                    Route("/ping", _ping),
+                    WebSocketRoute("/anon", _ws_anon),
+                    WebSocketRoute("/stale-recv", _ws_stale_receive),
+                    WebSocketRoute("/stale-send", _ws_stale_send),
+                ]
+            )
+            client = TestClient(WebSocketEpochGuard(inner))
+
+            # 1. Non-WebSocket HTTP request passes straight through.
+            assert client.get("/ping").text == "pong"
+
+            # 2. Unauthenticated socket (no user_id / security_epoch in state) is never stale.
+            with client.websocket_connect("/anon") as ws:
+                ws.send_text("hi")
+                assert ws.receive_text() == "anon:hi"
+
+            # 3. Stale epoch detected on receive, then subsequent send and close suppressed.
+            with client.websocket_connect("/stale-recv") as ws:
+                ws.send_text("fresh")
+                assert ws.receive_text() == "ok"
+                store.update_password(user.id, "rotated-secret-123")
+                ws.send_text("after-rotation")
+                with pytest.raises(WebSocketDisconnect) as closed_recv:
+                    ws.receive_text()
+                assert closed_recv.value.code == 1008
+
+            # 4. Stale epoch detected on server send.
+            initial_epoch = store.session_epoch(user.id)
+            with client.websocket_connect("/stale-send") as ws:
+                ws.send_text("go")
+                with pytest.raises(WebSocketDisconnect) as closed_send:
+                    ws.receive_text()
+                assert closed_send.value.code == 1008
+
+            assert events == ["recv_closed:1008", "send_after_recv:1008", "send_closed:1008"]
+        finally:
+            reset_user_store()
