@@ -114,8 +114,8 @@ continuous monitor's sessions with their readings and the resting baseline,
 the wearable bridge's pushed HealthKit samples, watch sessions and retained
 Terra webhook events, ANS sessions with their autonomic metrics, and the
 closed loop's baseline and signature history together with the bridge's
-adaptation results, the account's readings in every multi-person room, and
-protocol-tuning sessions, achievement scores and scripts labelled from
+adaptation results, the account's readings in every multi-person room and
+its EVS score in every group room, and protocol-tuning sessions, achievement scores and scripts labelled from
 biometrics, XR gaze fixations, adaptive entrainment sessions, effectiveness
 baselines and scores, the VIBRANA bridge's HRV-scaled visual parameters, and
 readings recorded with advanced AI session outcomes, readings recorded with

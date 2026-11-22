@@ -170,6 +170,26 @@ class GroupRoomManager(PersistentEngineMixin):
 
         return self._mutate("room", room_id, _update) is not None
 
+    def forget_evs(self, user_id: str) -> int:
+        """Clear ``user_id``'s EVS score in every room; returns how many rooms held one.
+
+        The score is scored from EEG, and every member of a room can read it, so all rooms
+        are scanned, not only those the account hosts. Membership and names stay.
+        """
+        cleared = 0
+
+        def _clear(data: dict[str, Any]) -> dict[str, Any] | None:
+            for p in data["participants"]:
+                if p["user_id"] == user_id and p["evs_score"] is not None:
+                    p["evs_score"] = None
+                    return data
+            return None
+
+        for room in self._list_entities("room", limit=None):
+            if self._mutate("room", room["room_id"], _clear) is not None:
+                cleared += 1
+        return cleared
+
     def get_room(self, room_id: str) -> GroupRoom | None:
         data = self._load("room", room_id)
         return _room_from_dict(data) if data is not None else None
@@ -180,3 +200,8 @@ class GroupRoomManager(PersistentEngineMixin):
             return None
         scores = [p["evs_score"] for p in data["participants"] if p["evs_score"] is not None]
         return float(sum(scores) / len(scores)) if scores else None
+
+
+def forget_group_evs(user_id: str, db: Session) -> int:
+    """Clear ``user_id``'s EVS score in every group room (the ``PUR-BIOMETRIC`` forgetter)."""
+    return GroupRoomManager(db).forget_evs(user_id)

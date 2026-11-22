@@ -301,6 +301,8 @@ Real-time group session synchronization. Multiple clients join a shared room, st
 
 The `GroupRoomManager` manages room lifecycle: WAITING → ACTIVE → ENDED. Participants join while the room is waiting or active. EVS updates are broadcast to all room members with a running group average.
 
+An EVS score is computed from EEG, and the update names its sender to every member, so `evs_update` needs the explicit `PUR-BIOMETRIC` choice (since 2026-11-22). Without it the socket answers `{"type": "error", "code": "privacy_choice_required", "purpose": "PUR-BIOMETRIC", "reason": "missing_grant"}`, stores and broadcasts nothing, and stays open. Withdrawing the choice clears the account's score in every room it belongs to; membership and display name stay.
+
 ### Actions
 
 | Action | Client sends | Server responds |

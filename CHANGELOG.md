@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-22 — Group rooms take a participant's EVS score only with the biometric choice)
+
+- The `/ws/group` socket stored each participant's EVS score — computed from EEG — in the room and broadcast it with
+  their account id to every member, without the explicit `PUR-BIOMETRIC` choice that the other routes taking body
+  readings require. An `evs_update` without the choice is now answered with the `privacy_choice_required` error and
+  nothing is stored or sent; withdrawing the choice clears the account's score in every group room (membership and
+  display name stay), as `/api/v2/multiperson` already did for its readings.
+
 ### Fixed (2026-11-22 — The research export leaves out participants whose consent is withdrawn)
 
 - `POST /api/v2/research-export/export` recorded consent per participant and study (`/consent/record`,

@@ -28,8 +28,10 @@ from sqlalchemy.pool import StaticPool
 from starlette.websockets import WebSocketDisconnect
 
 import fluctara.ws.group_session as ws_group
+from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
 
 _test_engine = create_engine(
@@ -50,6 +52,22 @@ def _fresh_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     Base.metadata.create_all(bind=_test_engine)
     monkeypatch.setattr(ws_group, "_session_factory", _TestSession)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A private rights store per test in which the socket's user gave the biometric choice."""
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    reset_rights_store()
+    get_rights_store().record_grant(
+        "test",
+        "PUR-BIOMETRIC",
+        PURPOSE_REGISTRY_VERSION,
+        granted=True,
+        decision_code="test.granted",
+    )
+    yield
+    reset_rights_store()
 
 
 def _ws_url(path: str) -> str:

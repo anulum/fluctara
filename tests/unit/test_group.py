@@ -175,6 +175,33 @@ class TestGroupEvsAvg:
         assert mgr.group_evs_avg(room.room_id) == 90.0
 
 
+class TestForgetEvs:
+    """The ``PUR-BIOMETRIC`` forgetter's manager step."""
+
+    def test_clears_the_account_score_in_every_room_and_keeps_membership(self) -> None:
+        """Only the account's scores go; its seats, names and everyone else's scores stay."""
+        mgr = GroupRoomManager()
+        scored = [mgr.create_room(f"host-{i}") for i in range(2)]
+        unscored = mgr.create_room("host-x")
+        for room in (*scored, unscored):
+            mgr.join_room(room.room_id, "u1", "Alice")
+            mgr.join_room(room.room_id, "u2", "Bob")
+            mgr.update_evs(room.room_id, "u2", 50.0)
+        for room in scored:
+            mgr.update_evs(room.room_id, "u1", 90.0)
+
+        assert mgr.forget_evs("u1") == 2
+        for room in (*scored, unscored):
+            fetched = mgr.get_room(room.room_id)
+            assert fetched is not None
+            assert [(p.user_id, p.display_name, p.evs_score) for p in fetched.participants] == [
+                ("u1", "Alice", None),
+                ("u2", "Bob", 50.0),
+            ]
+            assert mgr.group_evs_avg(room.room_id) == 50.0
+        assert mgr.forget_evs("u1") == 0
+
+
 class TestGetRoom:
     def test_get_existing(self) -> None:
         mgr = GroupRoomManager()

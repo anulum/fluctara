@@ -15,6 +15,12 @@ database session from :data:`_session_factory`, builds a manager over it and
 closes it when the action completes; tests point the factory at an isolated
 in-memory database. Only :data:`_room_clients` — the live sockets themselves —
 stays in process memory by design: a socket cannot survive a restart.
+
+An ``evs_update`` carries a score computed from EEG and is broadcast with the
+sender's id to every member, so it needs the ``PUR-BIOMETRIC`` choice: without
+it the socket answers :data:`~fluctara.ws.auth.BIOMETRIC_CHOICE_REQUIRED` and
+stores and sends nothing. Withdrawing the choice clears the account's score in
+every room (:func:`fluctara.sessions.group.forget_group_evs`).
 """
 
 from __future__ import annotations
@@ -25,9 +31,10 @@ from typing import Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 
+from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.sessions.group import GroupRoomManager
 from fluctara.ws import backplane
-from fluctara.ws.auth import authenticate_ws
+from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
 
 router = APIRouter()
 
@@ -171,6 +178,9 @@ async def group_session_stream(ws: WebSocket) -> None:
                 elif action == "evs_update":
                     if not room_id or not user_id:
                         await ws.send_json({"type": "error", "msg": "not in a room"})
+                        continue
+                    if not biometric_choice_given(user_id):
+                        await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
                         continue
                     score = msg.get("evs_score")
                     if score is None:

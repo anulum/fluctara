@@ -32,11 +32,14 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import fluctara.ws.group_session as ws_group
+from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base, GenericStore
 from fluctara.platform.auth import create_token
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sessions.group import GroupRoomManager, RoomStatus
+from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED
 
 _BASE = "/api/v1/sessions/group"
 
@@ -67,6 +70,25 @@ def _fresh_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     Base.metadata.create_all(bind=_test_engine)
     monkeypatch.setattr(ws_group, "_session_factory", _TestSession)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _isolated_rights(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A private rights store per test; nobody has the biometric choice until granted."""
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    reset_rights_store()
+    yield
+    reset_rights_store()
+
+
+def _grant_biometric(subject: str) -> None:
+    get_rights_store().record_grant(
+        subject,
+        "PUR-BIOMETRIC",
+        PURPOSE_REGISTRY_VERSION,
+        granted=True,
+        decision_code="test.granted",
+    )
 
 
 def _as(uid: str) -> TestClient:
@@ -125,6 +147,7 @@ class TestRestartSurvival:
         assert ended.ended_at
 
     def test_evs_scores_survive_restart(self) -> None:
+        _grant_biometric("gp3_host")
         host = _as("gp3_host")
         with host.websocket_connect(_ws_url("gp3_host")) as ws:
             ws.send_json({"action": "create", "display_name": "Hostess"})
@@ -137,6 +160,27 @@ class TestRestartSurvival:
         assert room.participants[0].evs_score == 80.0
         assert _fresh_manager().group_evs_avg(rid) == 80.0
         assert host.get(f"{_BASE}/rooms/{rid}/evs").json() == {"evs_avg": 80.0}
+
+    def test_evs_needs_the_biometric_choice_and_withdrawal_clears_it(self) -> None:
+        """No choice, no score stored or sent; withdrawing clears it and keeps the seat."""
+        host = _as("gp_evs_host")
+        with host.websocket_connect(_ws_url("gp_evs_host")) as ws:
+            ws.send_json({"action": "create", "display_name": "Hostess"})
+            rid = ws.receive_json()["room_id"]
+            ws.send_json({"action": "evs_update", "evs_score": 80.0})
+            assert ws.receive_json() == BIOMETRIC_CHOICE_REQUIRED
+            assert _fresh_manager().group_evs_avg(rid) is None
+
+            _grant_biometric("gp_evs_host")
+            ws.send_json({"action": "evs_update", "evs_score": 80.0})
+            assert ws.receive_json()["group_avg"] == 80.0
+
+        withdrawn = host.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC")
+        assert withdrawn.json() == {"withdrawn": True}
+        room = _fresh_manager().get_room(rid)
+        assert room is not None
+        assert [(p.user_id, p.evs_score) for p in room.participants] == [("gp_evs_host", None)]
+        assert host.get(f"{_BASE}/rooms/{rid}/evs").json() == {"evs_avg": None}
 
 
 class TestUnifiedSurfaces:
