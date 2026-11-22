@@ -58,7 +58,7 @@ jobs:
       - experience-bundles
       - security
       - coverage-evidence
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     if: always()
     steps:
       - name: Require every CI category to succeed

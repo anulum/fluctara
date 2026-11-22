@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Actionlint settings
+
+self-hosted-runner:
+  # Not a self-hosted runner: GitHub's hosted ubuntu-26.04 image, which the jobs pin so a move of ubuntu-latest
+  # cannot change them silently. Actionlint 1.7.12 (the newest release, 2026-03-30) does not list the label yet;
+  # this entry is the documented way to accept it. Remove it when an Actionlint release lists ubuntu-26.04.
+  labels:
+    - ubuntu-26.04

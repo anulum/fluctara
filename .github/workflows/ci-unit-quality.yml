@@ -161,7 +161,7 @@ jobs:
   # iteration. Measure on the same interpreter as aggregate coverage, while
   # both correctness interpreters still exercise these tests in their full suites.
   storefront-coverage:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -268,7 +268,7 @@ jobs:
           fi
 
   rust:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     defaults:
       run:
         working-directory: fluctara-rs

@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   browser-fixture-lifetime:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -51,7 +51,7 @@ jobs:
   # Live PostgreSQL/Timescale parity for the ORM and frame evidence store. The
   # service container is disposable; tests skip elsewhere without the URL.
   postgres:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     services:
       postgres:
         image: timescale/timescaledb:2.27.1-pg16@sha256:ea5ede293d54cfd21d73693e51642060d0beea50ec7a814f0134027101b8f7d0

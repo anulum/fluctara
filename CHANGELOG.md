@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-22 — CI jobs pin their runner image)
+
+- The 18 CI jobs that ran on `ubuntu-latest` run on `ubuntu-26.04`, the image `ubuntu-latest` resolves to today
+  (20261116.202.1), so a later move of `ubuntu-latest` cannot change them silently; the six jobs pinned to
+  `ubuntu-24.04` (FFmpeg and the compiled engine) stay there. `.github/actionlint.yaml` lists the label, which
+  Actionlint 1.7.12 does not know yet.
+
 ### Security (2026-11-22 — A secret scan that runs while the repository is private)
 
 - A `secret-scan` CI job scans the whole history with gitleaks v8.30.1 (installed from a pinned revision) on every
