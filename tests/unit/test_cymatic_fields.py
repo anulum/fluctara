@@ -426,6 +426,12 @@ def test_asking_for_a_gated_figure_as_a_deliverable_is_refused_by_name() -> None
         assert reason, name
 
 
+def test_asking_for_an_unknown_figure_as_a_deliverable_is_refused() -> None:
+    """An unknown figure name raises FieldError naming the unknown figure."""
+    with pytest.raises(FieldError, match="no figure named 'unknown-figure'"):
+        deliverable_pair("unknown-figure")
+
+
 def test_the_two_sets_do_not_overlap_and_cover_every_figure() -> None:
     assert not set(DELIVERABLE_SETTINGS) & set(GATED_FIGURES)
     assert set(DELIVERABLE_SETTINGS) | set(GATED_FIGURES) == set(FIELD_BUILDERS)
