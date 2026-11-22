@@ -139,3 +139,33 @@ def test_module_performance_budget(client: TestClient) -> None:
         elapsed = time.perf_counter() - start
         assert response.status_code == 200
         assert elapsed < budget_s, f"{path} took {elapsed:.2f}s"
+
+
+def test_meq_and_phase_helpers_enforce_finiteness_and_return_valid_phase() -> None:
+    """Non-finite MEQ/hour and missing hour raise ValueError; a valid hour returns phase data."""
+    from fluctara.api.v1 import circadian as mod
+
+    with pytest.raises(ValueError, match="finite"):
+        mod.classify_meq_score(float("nan"))
+    with pytest.raises(ValueError, match="required"):
+        mod.phase_for_hour(None)
+    with pytest.raises(ValueError, match="finite"):
+        mod.phase_for_hour(float("inf"))
+    with pytest.raises(ValueError, match="24-hour"):
+        mod.phase_for_hour(-0.5)
+
+    result = mod.phase_for_hour(10.0)
+    assert result["hour"] == 10.0
+    assert result["phase"] in {
+        "wake_transition",
+        "wake_maintenance",
+        "post_lunch_dip",
+        "evening_peak",
+        "sleep_pressure",
+        "sleep_onset",
+        "deep_sleep",
+        "rem_dominant",
+    }
+    assert 0.0 <= result["alertness"] <= 1.0
+    assert 0.0 <= result["sleep_pressure"] <= 1.0
+    assert len(result["frequencies"]) == 3
