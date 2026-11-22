@@ -29,6 +29,13 @@ list by room id or terminate a live session it never joined. A non-member and
 a missing room are answered identically (the room's "not found" body / a null
 average), so membership is not turned into an existence oracle.
 
+Responses. A participant's EVS score (scored from EEG) is theirs unless they share it:
+each chooses ``none`` (default), ``aggregate``, ``host`` or ``room`` via
+``POST /rooms/{id}/share``. A room read shows every member's seat but a score only to
+whom its owner shares it with, and the average only when at least three participants
+share at all (owner decision 2026-11-22) and not exactly one of them is hidden from the
+caller, who could otherwise subtract it down to that one score.
+
 The `GroupRoomManager` engine is imported lazily inside the `_suite`
 dependency so merely importing this module stays lightweight —
 the lazy-load contract is covered by
@@ -37,8 +44,7 @@ the lazy-load contract is covered by
 
 from __future__ import annotations
 
-from dataclasses import asdict
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
@@ -70,6 +76,17 @@ class JoinRoomRequest(BaseModel):
     display_name: str
 
 
+#: The wire values of :class:`fluctara.sessions.group.ShareScope` (named here so this module
+#: does not import the engine; a test keeps the two equal).
+ShareValue = Literal["none", "aggregate", "host", "room"]
+
+
+class ShareRequest(BaseModel):
+    """The caller's sharing choice for their own score in the room."""
+
+    share: ShareValue
+
+
 @group_router.post("/rooms")
 async def create_room(
     req: CreateRoomRequest,
@@ -77,7 +94,7 @@ async def create_room(
     mgr: GroupRoomManager = Depends(_suite),
 ) -> Any:
     room = mgr.create_room(host_user_id, req.protocol_id, req.max_participants)
-    return asdict(room)
+    return room.view_for(host_user_id)
 
 
 @group_router.post("/rooms/{room_id}/join")
@@ -112,7 +129,7 @@ async def end_room(
     ended = mgr.end_room(room_id) if room is not None and room.has_member(user_id) else None
     if ended is None:
         return {"error": "Room not found"}
-    return asdict(ended)
+    return ended.view_for(user_id)
 
 
 @group_router.get("/rooms/{room_id}")
@@ -124,7 +141,7 @@ async def get_room(
     room = mgr.get_room(room_id)
     if room is None or not room.has_member(user_id):
         return {"error": "Room not found"}
-    return asdict(room)
+    return room.view_for(user_id)
 
 
 @group_router.get("/rooms/{room_id}/evs")
@@ -136,4 +153,26 @@ async def group_evs(
     room = mgr.get_room(room_id)
     if room is None or not room.has_member(user_id):
         return {"evs_avg": None}
-    return {"evs_avg": mgr.group_evs_avg(room_id)}
+    return {"evs_avg": room.shared_average_for(user_id)}
+
+
+@group_router.post("/rooms/{room_id}/share")
+async def set_share(
+    room_id: str,
+    req: ShareRequest,
+    user_id: str = Depends(get_current_user_id),
+    mgr: GroupRoomManager = Depends(_suite),
+) -> Any:
+    """Choose who may see the caller's own score: ``none``, ``aggregate``, ``host`` or ``room``.
+
+    Anything but ``none`` shares a value scored from EEG, so it needs the ``PUR-BIOMETRIC``
+    choice (403 ``privacy_choice_required`` otherwise). A caller who is not a participant
+    gets the room's not-found body.
+    """
+    if req.share != "none":
+        from fluctara.api.v1.privacy import require_biometric_choice
+
+        require_biometric_choice(user_id)
+    if not mgr.set_share(room_id, user_id, req.share):
+        return {"error": "Room not found"}
+    return {"share": req.share}

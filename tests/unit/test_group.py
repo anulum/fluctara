@@ -23,7 +23,15 @@ from __future__ import annotations
 
 import time
 
-from fluctara.sessions.group import GroupRoomManager, RoomStatus
+import pytest
+
+from fluctara.sessions.group import (
+    SHARE_SCOPES,
+    GroupRoomManager,
+    Participant,
+    RoomStatus,
+    ShareScope,
+)
 from tests.unit._perf_budget import perf_budget
 
 
@@ -146,33 +154,125 @@ class TestUpdateEvs:
         assert mgr.update_evs(room.room_id, "ghost", 50.0) is False
 
 
+def _scored_room(mgr: GroupRoomManager, shares: dict[str, tuple[str, float | None]]) -> str:
+    """A room hosted by ``host`` whose participants have the given ``(share, score)``."""
+    room = mgr.create_room("host")
+    for uid, (share, score) in shares.items():
+        mgr.join_room(room.room_id, uid, uid.title())
+        if score is not None:
+            mgr.update_evs(room.room_id, uid, score)
+        mgr.set_share(room.room_id, uid, share)
+    return room.room_id
+
+
 class TestGroupEvsAvg:
+    """The average exists from three sharers and never pins down one hidden score."""
+
     def test_missing_room(self) -> None:
         mgr = GroupRoomManager()
-        assert mgr.group_evs_avg("nope") is None
+        assert mgr.group_evs_avg("nope", "host") is None
 
     def test_no_scores_yet(self) -> None:
         mgr = GroupRoomManager()
-        room = mgr.create_room("host")
-        mgr.join_room(room.room_id, "u1", "Alice")
-        assert mgr.group_evs_avg(room.room_id) is None
+        rid = _scored_room(mgr, {"u1": ("aggregate", None)})
+        assert mgr.group_evs_avg(rid, "host") is None
 
-    def test_average_of_scores(self) -> None:
+    def test_fewer_than_three_sharers_give_no_average(self) -> None:
+        """Two shared scores and one kept private are not enough."""
         mgr = GroupRoomManager()
-        room = mgr.create_room("host")
-        mgr.join_room(room.room_id, "u1", "Alice")
-        mgr.join_room(room.room_id, "u2", "Bob")
-        mgr.update_evs(room.room_id, "u1", 60.0)
-        mgr.update_evs(room.room_id, "u2", 80.0)
-        assert mgr.group_evs_avg(room.room_id) == 70.0
+        rid = _scored_room(
+            mgr, {"u1": ("aggregate", 60.0), "u2": ("aggregate", 80.0), "u3": ("none", 70.0)}
+        )
+        assert mgr.group_evs_avg(rid, "host") is None
 
-    def test_average_ignores_unscored_participants(self) -> None:
+    def test_average_of_three_sharers_ignores_unscored_and_private(self) -> None:
+        """Private and unscored participants neither count nor block the average."""
         mgr = GroupRoomManager()
-        room = mgr.create_room("host")
-        mgr.join_room(room.room_id, "u1", "Alice")
-        mgr.join_room(room.room_id, "u2", "Bob")
-        mgr.update_evs(room.room_id, "u1", 90.0)
-        assert mgr.group_evs_avg(room.room_id) == 90.0
+        rid = _scored_room(
+            mgr,
+            {
+                "u1": ("aggregate", 60.0),
+                "u2": ("aggregate", 80.0),
+                "u3": ("aggregate", 70.0),
+                "u4": ("none", 10.0),
+                "u5": ("aggregate", None),
+            },
+        )
+        assert mgr.group_evs_avg(rid, "host") == 70.0
+        assert mgr.group_evs_avg(rid, "u1") == 70.0
+
+    def test_exactly_one_hidden_score_withholds_the_average(self) -> None:
+        """Seeing two of three shared scores would give away the third, so no average then."""
+        mgr = GroupRoomManager()
+        rid = _scored_room(
+            mgr, {"bob": ("room", 30.0), "carol": ("room", 30.0), "alice": ("aggregate", 90.0)}
+        )
+        assert mgr.group_evs_avg(rid, "dave") is None
+        assert mgr.group_evs_avg(rid, "bob") is None
+        assert mgr.group_evs_avg(rid, "alice") == 50.0
+
+    def test_host_shares_count_as_hidden_from_other_members(self) -> None:
+        """Host-only scores are hidden from members, visible to the host."""
+        mgr = GroupRoomManager()
+        rid = _scored_room(
+            mgr, {"bob": ("host", 30.0), "carol": ("host", 30.0), "alice": ("aggregate", 90.0)}
+        )
+        assert mgr.group_evs_avg(rid, "host") is None
+        assert mgr.group_evs_avg(rid, "dave") == 50.0
+
+
+class TestSharing:
+    """Who sees a participant's own score follows the participant's choice."""
+
+    def test_default_share_is_none_and_scores_stay_private(self) -> None:
+        mgr = GroupRoomManager()
+        rid = _scored_room(mgr, {"u1": ("none", 70.0), "u2": ("none", None)})
+        room = mgr.get_room(rid)
+        assert room is not None
+        rows = {r["user_id"]: r for r in room.roster_for("u2")}
+        assert rows["u1"]["evs_score"] is None and "share" not in rows["u1"]
+        assert rows["u2"]["share"] == "none"
+        assert room.roster_for("u1")[0]["evs_score"] == 70.0
+        assert room.roster_for("host")[0]["evs_score"] is None
+
+    def test_visibility_by_scope(self) -> None:
+        """aggregate: nobody else; host: the host; room: every member."""
+        mgr = GroupRoomManager()
+        rid = _scored_room(
+            mgr, {"agg": ("aggregate", 1.0), "hst": ("host", 2.0), "all": ("room", 3.0)}
+        )
+        room = mgr.get_room(rid)
+        assert room is not None
+        seen = {
+            viewer: {r["user_id"]: r["evs_score"] for r in room.roster_for(viewer)}
+            for viewer in ("host", "agg", "other")
+        }
+        assert seen["host"] == {"agg": None, "hst": 2.0, "all": 3.0}
+        assert seen["agg"] == {"agg": 1.0, "hst": None, "all": 3.0}
+        assert seen["other"] == {"agg": None, "hst": None, "all": 3.0}
+        view = room.view_for("host")
+        assert view["status"] == "waiting" and view["participants"] == room.roster_for("host")
+
+    def test_set_share_refuses_unknown_scopes_and_strangers(self) -> None:
+        mgr = GroupRoomManager()
+        rid = _scored_room(mgr, {"u1": ("none", None)})
+        with pytest.raises(ValueError, match="share must be one of"):
+            mgr.set_share(rid, "u1", "everyone")
+        assert mgr.set_share(rid, "stranger", "room") is False
+        assert mgr.set_share("nope", "u1", "room") is False
+
+    def test_a_room_stored_before_sharing_reads_as_none(self) -> None:
+        """Participants stored without a ``share`` field default to ``none``."""
+        assert Participant("u1", "Alice").share == ShareScope.NONE.value
+        assert {"none", "aggregate", "host", "room"} == SHARE_SCOPES
+
+    def test_the_route_accepts_exactly_the_engine_scopes(self) -> None:
+        """The REST model names the scopes without importing the engine; they must agree."""
+        from typing import get_args
+
+        from fluctara.api.v1.groupsessions import ShareValue
+
+        assert set(get_args(ShareValue)) == SHARE_SCOPES
 
 
 class TestForgetEvs:
@@ -198,8 +298,19 @@ class TestForgetEvs:
                 ("u1", "Alice", None),
                 ("u2", "Bob", 50.0),
             ]
-            assert mgr.group_evs_avg(room.room_id) == 50.0
         assert mgr.forget_evs("u1") == 0
+
+    def test_resets_a_sharing_choice_even_without_a_score(self) -> None:
+        """A withdrawn choice also takes back the sharing scope."""
+        mgr = GroupRoomManager()
+        rid = _scored_room(mgr, {"u1": ("room", None), "u2": ("host", 40.0)})
+        assert mgr.forget_evs("u1") == 1
+        room = mgr.get_room(rid)
+        assert room is not None
+        assert [(p.user_id, p.share, p.evs_score) for p in room.participants] == [
+            ("u1", "none", None),
+            ("u2", "host", 40.0),
+        ]
 
 
 class TestGetRoom:

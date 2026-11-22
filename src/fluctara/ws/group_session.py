@@ -16,11 +16,19 @@ closes it when the action completes; tests point the factory at an isolated
 in-memory database. Only :data:`_room_clients` — the live sockets themselves —
 stays in process memory by design: a socket cannot survive a restart.
 
-An ``evs_update`` carries a score computed from EEG and is broadcast with the
-sender's id to every member, so it needs the ``PUR-BIOMETRIC`` choice: without
-it the socket answers :data:`~fluctara.ws.auth.BIOMETRIC_CHOICE_REQUIRED` and
-stores and sends nothing. Withdrawing the choice clears the account's score in
-every room (:func:`fluctara.sessions.group.forget_group_evs`).
+An ``evs_update`` carries a score computed from EEG, so it needs the
+``PUR-BIOMETRIC`` choice: without it the socket answers
+:data:`~fluctara.ws.auth.BIOMETRIC_CHOICE_REQUIRED` and stores and sends
+nothing. The score then goes only to whom its sender shares it with (``share``
+action: ``none`` by default, ``aggregate``, ``host``, ``room``; anything but
+``none`` also needs the choice); the other members get a ``group_update`` with
+the average, which exists only from three sharing participants and is withheld
+from a viewer who could subtract it down to one hidden score
+(:meth:`~fluctara.sessions.group.GroupRoom.shared_average_for`). No score
+crosses the Redis backplane: score and end events publish a ``room_view``
+signal and every worker projects each member's view from the stored room. Withdrawing the
+choice clears the account's score and choice in every room
+(:func:`fluctara.sessions.group.forget_group_evs`).
 """
 
 from __future__ import annotations
@@ -32,7 +40,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 
 from fluctara.api.v1.privacy import biometric_choice_given
-from fluctara.sessions.group import GroupRoomManager
+from fluctara.sessions.group import SHARE_SCOPES, GroupRoom, GroupRoomManager, ShareScope
 from fluctara.ws import backplane
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
 
@@ -86,6 +94,70 @@ async def _broadcast_room(
     """
     await _local_broadcast_room(room_id, payload, exclude)
     await backplane.publish("room", room_id, payload, exclude=exclude)
+
+
+def _projection(room: GroupRoom, viewer: str, signal: dict[str, Any]) -> dict[str, Any] | None:
+    """Build what ``viewer`` receives for a room event from the stored room; ``None`` for nothing.
+
+    ``evs``: the sender's stored score where :meth:`GroupRoom.score_visible_to` allows, with
+    the viewer's average; otherwise a ``group_update`` only when the sender's score counts
+    towards an average (``share`` other than ``none``) and the viewer has one — so a private
+    sender's updates reach nobody else, not even as a moment. Nothing when the sender has no
+    stored score (left, or withdrew before this worker projected). ``ended``:
+    ``session_ended`` with the viewer's average.
+    """
+    avg = room.shared_average_for(viewer)
+    if signal.get("event") == "ended":
+        return {"type": "session_ended", "room_id": room.room_id, "group_avg": avg}
+    sender = next((p for p in room.participants if p.user_id == signal.get("sender_id")), None)
+    if sender is None or sender.evs_score is None:
+        return None
+    if room.score_visible_to(sender, viewer):
+        return {
+            "type": "evs_update",
+            "user_id": sender.user_id,
+            "evs_score": sender.evs_score,
+            "group_avg": avg,
+        }
+    if sender.share == ShareScope.NONE.value or avg is None:
+        return None
+    return {"type": "group_update", "group_avg": avg}
+
+
+async def _project_room(room_id: str, signal: dict[str, Any]) -> None:
+    """Send each of this worker's members in the room their own view of ``signal``.
+
+    The room is read fresh from the database, so a share lowered or a choice withdrawn
+    before this worker projects is honoured, and a socket whose account is no longer a
+    member receives nothing.
+    """
+    clients = _room_clients.get(room_id, {})
+    if not clients:
+        return
+    db = _session_factory()
+    try:
+        room = GroupRoomManager(db=db).get_room(room_id)
+    finally:
+        db.close()
+    if room is None:
+        return
+    dead: list[str] = []
+    for uid, ws in list(clients.items()):
+        payload = _projection(room, uid, signal) if room.has_member(uid) else None
+        if payload is None:
+            continue
+        try:
+            await ws.send_json(payload)
+        except Exception:
+            dead.append(uid)
+    for uid in dead:
+        clients.pop(uid, None)
+
+
+async def _signal_room(room_id: str, signal: dict[str, Any]) -> None:
+    """Project ``signal`` on this worker and publish it, score-free, for the others."""
+    await _project_room(room_id, signal)
+    await backplane.publish("room_view", room_id, signal)
 
 
 @router.websocket("/ws/group")
@@ -186,17 +258,27 @@ async def group_session_stream(ws: WebSocket) -> None:
                     if score is None:
                         await ws.send_json({"type": "error", "msg": "evs_score required"})
                         continue
-                    mgr.update_evs(room_id, user_id, float(score))
-                    avg = mgr.group_evs_avg(room_id)
-                    await _broadcast_room(
-                        room_id,
-                        {
-                            "type": "evs_update",
-                            "user_id": user_id,
-                            "evs_score": score,
-                            "group_avg": avg,
-                        },
-                    )
+                    if mgr.update_evs(room_id, user_id, float(score)):
+                        await _signal_room(room_id, {"event": "evs", "sender_id": user_id})
+
+                elif action == "share":
+                    if not room_id or not user_id:
+                        await ws.send_json({"type": "error", "msg": "not in a room"})
+                        continue
+                    scope = msg.get("share")
+                    if scope not in SHARE_SCOPES:
+                        allowed = ", ".join(sorted(SHARE_SCOPES))
+                        await ws.send_json(
+                            {"type": "error", "msg": f"share must be one of: {allowed}"}
+                        )
+                        continue
+                    if scope != ShareScope.NONE.value and not biometric_choice_given(user_id):
+                        await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                        continue
+                    if not mgr.set_share(room_id, user_id, scope):
+                        await ws.send_json({"type": "error", "msg": "not in a room"})
+                        continue
+                    await ws.send_json({"type": "share_set", "share": scope})
 
                 elif action == "chat":
                     if not room_id or not user_id:
@@ -223,22 +305,13 @@ async def group_session_stream(ws: WebSocket) -> None:
                     if not status_room:
                         await ws.send_json({"type": "error", "msg": "room not found"})
                         continue
-                    participants = [
-                        {
-                            "user_id": p.user_id,
-                            "display_name": p.display_name,
-                            "evs_score": p.evs_score,
-                        }
-                        for p in status_room.participants
-                    ]
-                    avg = mgr.group_evs_avg(room_id)
                     await ws.send_json(
                         {
                             "type": "room_status",
                             "room_id": room_id,
                             "status": status_room.status.value,
-                            "participants": participants,
-                            "group_avg": avg,
+                            "participants": status_room.roster_for(user_id or ""),
+                            "group_avg": status_room.shared_average_for(user_id or ""),
                         }
                     )
 
@@ -250,15 +323,7 @@ async def group_session_stream(ws: WebSocket) -> None:
                     if not ended_room:
                         await ws.send_json({"type": "error", "msg": "room not found"})
                         continue
-                    avg = mgr.group_evs_avg(room_id)
-                    await _broadcast_room(
-                        room_id,
-                        {
-                            "type": "session_ended",
-                            "room_id": room_id,
-                            "group_avg": avg,
-                        },
-                    )
+                    await _signal_room(room_id, {"event": "ended"})
 
                 else:
                     await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})

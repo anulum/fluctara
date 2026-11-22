@@ -191,7 +191,8 @@ def test_ws_group_evs_update() -> None:
         resp = ws.receive_json()
         assert resp["type"] == "evs_update"
         assert resp["evs_score"] == 0.75
-        assert resp["group_avg"] is not None
+        # One score, shared with nobody: the sender sees it, and there is no group average.
+        assert resp["group_avg"] is None
 
 
 def test_ws_group_chat() -> None:
@@ -265,6 +266,13 @@ def test_ws_group_chat_missing_text_key() -> None:
         resp = ws.receive_json()
         assert resp["type"] == "error"
         assert "text required" in resp["msg"]
+
+
+def test_ws_group_share_needs_a_room() -> None:
+    """Choosing a sharing scope outside a room is refused."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+        ws.send_json({"action": "share", "share": "none"})
+        assert ws.receive_json() == {"type": "error", "msg": "not in a room"}
 
 
 def test_ws_group_evs_update_no_score() -> None:

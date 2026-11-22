@@ -153,13 +153,13 @@ class TestRestartSurvival:
             ws.send_json({"action": "create", "display_name": "Hostess"})
             rid = ws.receive_json()["room_id"]
             ws.send_json({"action": "evs_update", "evs_score": 80.0})
-            assert ws.receive_json()["group_avg"] == 80.0
+            echoed = ws.receive_json()
+            assert (echoed["evs_score"], echoed["group_avg"]) == (80.0, None)
 
         room = _fresh_manager().get_room(rid)
         assert room is not None
         assert room.participants[0].evs_score == 80.0
-        assert _fresh_manager().group_evs_avg(rid) == 80.0
-        assert host.get(f"{_BASE}/rooms/{rid}/evs").json() == {"evs_avg": 80.0}
+        assert host.get(f"{_BASE}/rooms/{rid}").json()["participants"][0]["evs_score"] == 80.0
 
     def test_evs_needs_the_biometric_choice_and_withdrawal_clears_it(self) -> None:
         """No choice, no score stored or sent; withdrawing clears it and keeps the seat."""
@@ -169,11 +169,12 @@ class TestRestartSurvival:
             rid = ws.receive_json()["room_id"]
             ws.send_json({"action": "evs_update", "evs_score": 80.0})
             assert ws.receive_json() == BIOMETRIC_CHOICE_REQUIRED
-            assert _fresh_manager().group_evs_avg(rid) is None
+            room_before = _fresh_manager().get_room(rid)
+            assert room_before is not None and room_before.participants[0].evs_score is None
 
             _grant_biometric("gp_evs_host")
             ws.send_json({"action": "evs_update", "evs_score": 80.0})
-            assert ws.receive_json()["group_avg"] == 80.0
+            assert ws.receive_json()["evs_score"] == 80.0
 
         withdrawn = host.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC")
         assert withdrawn.json() == {"withdrawn": True}
@@ -181,6 +182,114 @@ class TestRestartSurvival:
         assert room is not None
         assert [(p.user_id, p.evs_score) for p in room.participants] == [("gp_evs_host", None)]
         assert host.get(f"{_BASE}/rooms/{rid}/evs").json() == {"evs_avg": None}
+
+
+class TestResponseSharing:
+    """A score reaches only whom its owner shares it with; the average needs three sharers."""
+
+    def _join(self, ws: Any, rid: str, name: str) -> None:
+        ws.send_json({"action": "join", "room_id": rid, "display_name": name})
+        assert ws.receive_json()["type"] == "joined"
+
+    def _quiet(self, ws: Any) -> None:
+        """Assert no message is pending: the next one is the answer to a ``status``."""
+        ws.send_json({"action": "status"})
+        assert ws.receive_json()["type"] == "room_status"
+
+    def test_each_member_receives_only_what_the_sender_shares(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """room → all; host → host; aggregate/none → only the sender, others the average."""
+        users = ("rs_host", "rs_room", "rs_hst", "rs_agg")
+        for uid in users:
+            _grant_biometric(uid)
+        published: list[tuple[str, Any]] = []
+
+        async def _record(kind: str, target: Any, payload: Any, **_: Any) -> None:
+            published.append((kind, payload))
+
+        monkeypatch.setattr(ws_group.backplane, "publish", _record)
+        with (
+            _as(users[0]).websocket_connect(_ws_url(users[0])) as host,
+            _as(users[1]).websocket_connect(_ws_url(users[1])) as room_ws,
+            _as(users[2]).websocket_connect(_ws_url(users[2])) as hst,
+            _as(users[3]).websocket_connect(_ws_url(users[3])) as agg,
+        ):
+            host.send_json({"action": "create", "display_name": "Host"})
+            rid = host.receive_json()["room_id"]
+            for ws, name in ((room_ws, "Room"), (hst, "Hst"), (agg, "Agg")):
+                self._join(ws, rid, name)
+            for ws, joins in ((host, 3), (room_ws, 2), (hst, 1)):
+                for _ in range(joins):
+                    assert ws.receive_json()["type"] == "participant_joined"
+            for ws, share in ((room_ws, "room"), (hst, "host"), (agg, "aggregate")):
+                ws.send_json({"action": "share", "share": share})
+                assert ws.receive_json() == {"type": "share_set", "share": share}
+
+            # Each socket runs on its own loop in the test client, so the sender first reads its
+            # own answer and a status round trip — the server has then finished every send — and
+            # only then do the others read what was buffered for them.
+            room_ws.send_json({"action": "evs_update", "evs_score": 30.0})
+            for ws in (room_ws, host, hst, agg):
+                got = ws.receive_json()
+                assert (got["type"], got["user_id"], got["evs_score"]) == (
+                    "evs_update",
+                    "rs_room",
+                    30.0,
+                )
+                assert got["group_avg"] is None
+                if ws is room_ws:
+                    self._quiet(room_ws)
+
+            hst.send_json({"action": "evs_update", "evs_score": 60.0})
+            assert hst.receive_json()["evs_score"] == 60.0
+            self._quiet(hst)
+            assert host.receive_json()["evs_score"] == 60.0
+            for ws in (room_ws, agg, host):
+                self._quiet(ws)
+
+            agg.send_json({"action": "evs_update", "evs_score": 90.0})
+            # Three sharers now: room 30 (seen by all), host-only 60, aggregate 90. Exactly one
+            # of them hidden from a viewer would be readable by subtraction, so no average then.
+            echoed = agg.receive_json()
+            assert (echoed["evs_score"], echoed["group_avg"]) == (90.0, None)
+            self._quiet(agg)
+            for ws in (host, hst):
+                self._quiet(ws)
+            assert room_ws.receive_json() == {"type": "group_update", "group_avg": 60.0}
+
+            host.send_json({"action": "status"})
+            rows = {r["user_id"]: r["evs_score"] for r in host.receive_json()["participants"]}
+            assert rows == {"rs_host": None, "rs_room": 30.0, "rs_hst": 60.0, "rs_agg": None}
+
+        room_views = [payload for kind, payload in published if kind == "room_view"]
+        assert room_views and all(set(p) <= {"event", "sender_id"} for p in room_views)
+        assert all(kind != "room" or "evs_score" not in payload for kind, payload in published)
+
+    def test_sharing_needs_the_choice_and_withdrawal_resets_it(self) -> None:
+        """Only ``none`` is free; a withdrawal clears the score and the scope."""
+        member = _as("rs_member")
+        with member.websocket_connect(_ws_url("rs_member")) as ws:
+            ws.send_json({"action": "create", "display_name": "Solo"})
+            rid = ws.receive_json()["room_id"]
+            ws.send_json({"action": "share", "share": "room"})
+            assert ws.receive_json() == BIOMETRIC_CHOICE_REQUIRED
+            ws.send_json({"action": "share", "share": "everyone"})
+            assert "share must be one of" in ws.receive_json()["msg"]
+            ws.send_json({"action": "share", "share": "none"})
+            assert ws.receive_json() == {"type": "share_set", "share": "none"}
+        assert member.post(f"{_BASE}/rooms/{rid}/share", json={"share": "host"}).status_code == 403
+        _grant_biometric("rs_member")
+        assert member.post(f"{_BASE}/rooms/{rid}/share", json={"share": "host"}).json() == {
+            "share": "host"
+        }
+        assert member.post(f"{_BASE}/rooms/{rid}/share", json={"share": "all"}).status_code == 422
+        stranger = _as("rs_stranger")
+        assert stranger.post(f"{_BASE}/rooms/{rid}/share", json={"share": "none"}).json() == {
+            "error": "Room not found"
+        }
+        member.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC")
+        assert member.get(f"{_BASE}/rooms/{rid}").json()["participants"][0]["share"] == "none"
 
 
 class TestUnifiedSurfaces:
@@ -285,4 +394,18 @@ class TestExternalPurge:
             rid = ws.receive_json()["room_id"]
             _purge_room(rid)
             ws.send_json({"action": "end"})
+            assert ws.receive_json() == {"type": "error", "msg": "room not found"}
+
+    def test_ws_share_and_score_after_purge_change_nothing(self) -> None:
+        """A purged room takes no choice and no score; nothing is sent for either."""
+        _grant_biometric("purge3_host")
+        host = _as("purge3_host")
+        with host.websocket_connect(_ws_url("purge3_host")) as ws:
+            ws.send_json({"action": "create"})
+            rid = ws.receive_json()["room_id"]
+            _purge_room(rid)
+            ws.send_json({"action": "share", "share": "room"})
+            assert ws.receive_json() == {"type": "error", "msg": "not in a room"}
+            ws.send_json({"action": "evs_update", "evs_score": 10.0})
+            ws.send_json({"action": "status"})
             assert ws.receive_json() == {"type": "error", "msg": "room not found"}

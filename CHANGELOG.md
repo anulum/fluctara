@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-22 — In a group room a participant's EVS score goes only where they share it)
+
+- With the biometric choice given, `/ws/group` sent each participant's EVS score (computed from EEG) with their
+  account id to every member, showed it in every roster, and gave a group average from a single score. Now each
+  participant chooses whom their own score goes to — `none` (default), `aggregate`, `host` or `room` — with the new
+  `share` socket action or `POST /api/v1/sessions/group/rooms/{room_id}/share`; anything but `none` needs the
+  biometric choice. Scores, rosters (`status`, the REST room read) and the average follow that choice; the average
+  exists from three sharing participants and is withheld from a viewer who could subtract it down to one hidden
+  score. Other members receive a `group_update` with the average instead of the score. Scores no longer cross the
+  Redis backplane: other workers get a score-free signal and read the room themselves. Withdrawing the choice also
+  resets the sharing choice to `none`.
+
 ### Changed (2026-11-22 — A protocol shared with friends reaches the creator's friends)
 
 - A community marketplace share with `visibility: "friends"` was the creator's alone, because no friends relation

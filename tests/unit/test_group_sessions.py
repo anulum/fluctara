@@ -78,6 +78,10 @@ def test_group_evs_avg() -> None:
     room = mgr.create_room("host1")
     mgr.join_room(room.room_id, "u1", "A")
     mgr.join_room(room.room_id, "u2", "B")
-    mgr.update_evs(room.room_id, "u1", 80.0)
-    mgr.update_evs(room.room_id, "u2", 60.0)
-    assert mgr.group_evs_avg(room.room_id) == 70.0
+    mgr.join_room(room.room_id, "u3", "C")
+    for uid, score in (("u1", 80.0), ("u2", 60.0), ("u3", 70.0)):
+        mgr.update_evs(room.room_id, uid, score)
+    assert mgr.group_evs_avg(room.room_id, "host1") is None
+    for uid in ("u1", "u2", "u3"):
+        mgr.set_share(room.room_id, uid, "aggregate")
+    assert mgr.group_evs_avg(room.room_id, "host1") == 70.0

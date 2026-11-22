@@ -21,7 +21,12 @@ import json
 from typing import Any
 
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
+from fluctara.db.models import Base
+from fluctara.sessions.group import GroupRoomManager
 from fluctara.ws import backplane, group_session, notifications, sessions
 from fluctara.ws.backplane import CHANNEL, WsBackplane, make_lifespan
 from tests.unit._optional import must
@@ -262,6 +267,101 @@ class TestDeliverLocal:
         )
         assert first.sent == [{"type": "chat"}]
         assert second.sent == [{"type": "chat"}]
+
+    async def test_room_view_projects_each_member_from_the_stored_room(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A score-free signal becomes each local member's own view; strangers get nothing."""
+        engine = create_engine(
+            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        )
+        Base.metadata.create_all(bind=engine)
+        factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+        db = factory()
+        mgr = GroupRoomManager(db=db)
+        rid = mgr.create_room("host").room_id
+        for uid in ("host", "sharer", "other"):
+            mgr.join_room(rid, uid, uid)
+        mgr.update_evs(rid, "sharer", 42.0)
+        mgr.set_share(rid, "sharer", "host")
+        db.close()
+        sockets = {uid: _FakeSocket() for uid in ("host", "sharer", "other", "stranger")}
+        gone = _FakeSocket(fail=True)
+        clients = {**sockets, "gone": gone}
+        mgr_db = factory()
+        GroupRoomManager(db=mgr_db).join_room(rid, "gone", "Gone")
+        mgr_db.close()
+        monkeypatch.setattr(
+            group_session,
+            "_room_clients",
+            {rid: clients, "no-room": {"host": _FakeSocket()}},
+        )
+        monkeypatch.setattr(group_session, "_session_factory", factory)
+
+        await backplane._deliver_local(
+            {"kind": "room_view", "target": rid, "payload": {"event": "evs", "sender_id": "sharer"}}
+        )
+        seen = {"type": "evs_update", "user_id": "sharer", "evs_score": 42.0, "group_avg": None}
+        assert sockets["host"].sent == [seen] and sockets["sharer"].sent == [seen]
+        assert sockets["other"].sent == [] and sockets["stranger"].sent == []
+        assert "gone" in clients
+
+        await backplane._deliver_local(
+            {"kind": "room_view", "target": rid, "payload": {"event": "ended"}}
+        )
+        ended = {"type": "session_ended", "room_id": rid, "group_avg": None}
+        assert sockets["other"].sent == [ended] and sockets["stranger"].sent == []
+        assert "gone" not in clients
+        await backplane._deliver_local({"kind": "room_view", "target": 3, "payload": {}})
+        await backplane._deliver_local(
+            {"kind": "room_view", "target": "nobody-here", "payload": {"event": "ended"}}
+        )
+        await backplane._deliver_local(
+            {"kind": "room_view", "target": "no-room", "payload": {"event": "ended"}}
+        )
+
+    async def test_a_private_or_withdrawn_sender_reaches_nobody_else(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """No ``group_update`` for an update that does not count, nor after a withdrawal."""
+        engine = create_engine(
+            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        )
+        Base.metadata.create_all(bind=engine)
+        factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+        db = factory()
+        mgr = GroupRoomManager(db=db)
+        rid = mgr.create_room("host").room_id
+        for uid, score in (("u1", 30.0), ("u2", 60.0), ("u3", 90.0), ("private", 55.0)):
+            mgr.join_room(rid, uid, uid)
+            mgr.update_evs(rid, uid, score)
+            if uid != "private":
+                mgr.set_share(rid, uid, "aggregate")
+        db.close()
+        sockets = {uid: _FakeSocket() for uid in ("host", "u1", "u2", "u3", "private")}
+        monkeypatch.setattr(group_session, "_room_clients", {rid: dict(sockets)})
+        monkeypatch.setattr(group_session, "_session_factory", factory)
+        private = {
+            "kind": "room_view",
+            "target": rid,
+            "payload": {"event": "evs", "sender_id": "private"},
+        }
+
+        await backplane._deliver_local(private)
+        assert sockets["private"].sent == [
+            {"type": "evs_update", "user_id": "private", "evs_score": 55.0, "group_avg": 60.0}
+        ]
+        assert all(sockets[uid].sent == [] for uid in ("host", "u1", "u2", "u3"))
+
+        await backplane._deliver_local({**private, "payload": {"event": "evs", "sender_id": "u1"}})
+        assert sockets["host"].sent == [{"type": "group_update", "group_avg": 60.0}]
+
+        db = factory()
+        GroupRoomManager(db=db).forget_evs("private")
+        db.close()
+        before = {uid: len(sock.sent) for uid, sock in sockets.items()}
+        await backplane._deliver_local(private)
+        assert {uid: len(sock.sent) for uid, sock in sockets.items()} == before
 
     async def test_missing_or_non_string_target_is_ignored(
         self, monkeypatch: pytest.MonkeyPatch

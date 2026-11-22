@@ -53,6 +53,9 @@ CHANNEL = "fluctara:ws"
 _KIND_SESSIONS = "sessions"
 _KIND_USER = "user"
 _KIND_ROOM = "room"
+#: A room event each worker projects per member from the stored room; its payload is a
+#: signal such as ``{"event": "evs", "sender_id": ...}`` and never carries a score.
+_KIND_ROOM_VIEW = "room_view"
 
 #: The worker's active backplane, set by the server lifespan when configured.
 _active: WsBackplane | None = None
@@ -218,6 +221,12 @@ async def _deliver_local(envelope: dict[str, Any]) -> None:
             await _local_broadcast_room(
                 target, payload, exclude=exclude if isinstance(exclude, str) else None
             )
+    elif kind == _KIND_ROOM_VIEW:
+        target = envelope.get("target")
+        if isinstance(target, str):
+            from fluctara.ws.group_session import _project_room
+
+            await _project_room(target, payload)
     else:
         logger.warning("ws backplane: unknown envelope kind %r", kind)
 

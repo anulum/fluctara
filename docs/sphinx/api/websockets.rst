@@ -679,14 +679,29 @@ chat. The host creates the room and controls session start/end.
 
 The ``GroupRoomManager`` manages room lifecycle: WAITING → ACTIVE →
 ENDED. Participants join while the room is waiting or active. EVS updates
-are broadcast to all room members with a running group average.
+are delivered according to each participant's sharing choice (below), with a
+group average once at least three participants share.
 
-An EVS score is computed from EEG, and the update names its sender to every
-member, so ``evs_update`` needs the explicit ``PUR-BIOMETRIC`` choice (since
-2026-11-22). Without it the socket answers the ``privacy_choice_required``
-error frame, stores and broadcasts nothing, and stays open. Withdrawing the
-choice clears the account's score in every room it belongs to; membership and
-display name stay.
+An EVS score is computed from EEG, so ``evs_update`` needs the explicit
+``PUR-BIOMETRIC`` choice (since 2026-11-22). Without it the socket answers the
+``privacy_choice_required`` error frame, stores and broadcasts nothing, and
+stays open. Withdrawing the choice clears the account's score and sharing
+choice in every room it belongs to; membership and display name stay.
+
+**Who sees a score (since 2026-11-22).** Each participant chooses with the
+``share`` action (or ``POST /api/v1/sessions/group/rooms/{room_id}/share``)
+whom their own score goes to: ``none`` (the default — nobody else),
+``aggregate`` (only into the group average), ``host`` or ``room`` (every
+member). Anything but ``none`` needs the same choice. An ``evs_update``
+reaches the sender and whom they share with; the other members get a
+``group_update`` with the average instead, only when the sender's score counts
+towards it and there is one for them — an update from a participant who
+shares with nobody reaches nobody else. The group average is taken over the participants who share at all and
+have a score, exists from three of them, and is withheld from a viewer for whom
+exactly one of those scores is hidden. The same rules apply to ``status``,
+``session_ended`` and the REST room read and average. Scores never cross the
+Redis backplane: other workers receive a score-free signal and read the room
+themselves.
 
 Actions
 ~~~~~~~
@@ -727,9 +742,15 @@ Actions
      - Broadcasts ``{"type": "session_started", "room_id": "abc123"}``
        to all room members. Only the host can start. The room must be
        in WAITING status.
+   * - ``share``
+     - ``{"action": "share", "share": "aggregate"}``
+     - ``{"type": "share_set", "share": "aggregate"}`` to the caller.
+       ``none``, ``aggregate``, ``host`` or ``room``; anything but
+       ``none`` needs the ``PUR-BIOMETRIC`` choice.
    * - ``evs_update``
      - ``{"action": "evs_update", "evs_score": 0.75}``
-     - Broadcasts to all room members:
+     - To the sender and whom they share with (the others get
+       ``group_update`` when they have an average):
 
        .. code-block:: json
 

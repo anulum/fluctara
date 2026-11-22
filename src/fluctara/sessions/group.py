@@ -31,6 +31,23 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
+class ShareScope(StrEnum):
+    """With whom a participant shares their own EVS score in a room; ``none`` by default."""
+
+    NONE = "none"
+    AGGREGATE = "aggregate"
+    HOST = "host"
+    ROOM = "room"
+
+
+#: The scopes a participant may choose, as their wire values.
+SHARE_SCOPES: frozenset[str] = frozenset(scope.value for scope in ShareScope)
+
+#: Fewest sharing participants for a group average to be given, so that no single
+#: participant's score can be read off it (owner decision 2026-11-22).
+MIN_AGGREGATE_SHARERS = 3
+
+
 class RoomStatus(StrEnum):
     WAITING = "waiting"
     ACTIVE = "active"
@@ -43,6 +60,7 @@ class Participant:
     display_name: str
     joined_at: str = ""
     evs_score: float | None = None
+    share: str = ShareScope.NONE.value
 
 
 @dataclass
@@ -69,6 +87,63 @@ class GroupRoom:
         joined, so this predicate is the REST-side counterpart of that rule.
         """
         return self.host_user_id == user_id or any(p.user_id == user_id for p in self.participants)
+
+    def score_visible_to(self, participant: Participant, viewer: str) -> bool:
+        """Say whether ``viewer`` (a member) may see ``participant``'s own score.
+
+        Always the participant; the host when the participant shares with the host or the
+        room; every member when they share with the room. ``aggregate`` and ``none`` show the
+        score to nobody else.
+        """
+        if participant.user_id == viewer or participant.share == ShareScope.ROOM.value:
+            return True
+        return participant.share == ShareScope.HOST.value and viewer == self.host_user_id
+
+    def shared_average_for(self, viewer: str) -> float | None:
+        """Return the average of the shared scores as ``viewer`` may receive it.
+
+        Taken over the participants who share at all (``share`` other than ``none``) and have a
+        score. ``None`` below :data:`MIN_AGGREGATE_SHARERS` of them, and ``None`` when exactly
+        one of them is hidden from ``viewer``: knowing the others, the viewer could subtract
+        and read that one score off. With two or more hidden, no single one can be.
+        """
+        shared = [
+            p
+            for p in self.participants
+            if p.share != ShareScope.NONE.value and p.evs_score is not None
+        ]
+        if len(shared) < MIN_AGGREGATE_SHARERS:
+            return None
+        if sum(1 for p in shared if not self.score_visible_to(p, viewer)) == 1:
+            return None
+        return float(sum(p.evs_score for p in shared if p.evs_score is not None) / len(shared))
+
+    def roster_for(self, viewer: str) -> list[dict[str, Any]]:
+        """Return the participants as ``viewer`` may see them.
+
+        Every row has the account id, display name and join time; ``evs_score`` is the score
+        only where :meth:`score_visible_to` allows (else ``None``), and only the viewer's own
+        row carries ``share``.
+        """
+        rows: list[dict[str, Any]] = []
+        for p in self.participants:
+            row: dict[str, Any] = {
+                "user_id": p.user_id,
+                "display_name": p.display_name,
+                "joined_at": p.joined_at,
+                "evs_score": p.evs_score if self.score_visible_to(p, viewer) else None,
+            }
+            if p.user_id == viewer:
+                row["share"] = p.share
+            rows.append(row)
+        return rows
+
+    def view_for(self, viewer: str) -> dict[str, Any]:
+        """Return the room's wire shape for ``viewer``, with :meth:`roster_for` as its roster."""
+        view = asdict(self)
+        view["status"] = self.status.value
+        view["participants"] = self.roster_for(viewer)
+        return view
 
 
 def _room_from_dict(data: dict[str, Any]) -> GroupRoom:
@@ -171,17 +246,20 @@ class GroupRoomManager(PersistentEngineMixin):
         return self._mutate("room", room_id, _update) is not None
 
     def forget_evs(self, user_id: str) -> int:
-        """Clear ``user_id``'s EVS score in every room; returns how many rooms held one.
+        """Clear ``user_id``'s EVS score and sharing choice in every room; returns how many changed.
 
-        The score is scored from EEG, and every member of a room can read it, so all rooms
-        are scanned, not only those the account hosts. Membership and names stay.
+        The score is scored from EEG and may be shared with other members, so all rooms are
+        scanned, not only those the account hosts. The choice returns to ``none``; membership
+        and names stay.
         """
         cleared = 0
 
         def _clear(data: dict[str, Any]) -> dict[str, Any] | None:
             for p in data["participants"]:
-                if p["user_id"] == user_id and p["evs_score"] is not None:
+                shared = p.get("share", ShareScope.NONE.value) != ShareScope.NONE.value
+                if p["user_id"] == user_id and (p["evs_score"] is not None or shared):
                     p["evs_score"] = None
+                    p["share"] = ShareScope.NONE.value
                     return data
             return None
 
@@ -194,14 +272,29 @@ class GroupRoomManager(PersistentEngineMixin):
         data = self._load("room", room_id)
         return _room_from_dict(data) if data is not None else None
 
-    def group_evs_avg(self, room_id: str) -> float | None:
-        data = self._load("room", room_id)
-        if data is None:
+    def group_evs_avg(self, room_id: str, viewer: str) -> float | None:
+        """Return the room's average as ``viewer`` may get it; ``None`` for a missing room."""
+        room = self.get_room(room_id)
+        return room.shared_average_for(viewer) if room is not None else None
+
+    def set_share(self, room_id: str, user_id: str, share: str) -> bool:
+        """Set the participant's :class:`ShareScope`; ``False`` when they are not in the room.
+
+        Raises ``ValueError`` for a scope outside :data:`SHARE_SCOPES`.
+        """
+        if share not in SHARE_SCOPES:
+            raise ValueError(f"share must be one of: {', '.join(sorted(SHARE_SCOPES))}")
+
+        def _set(data: dict[str, Any]) -> dict[str, Any] | None:
+            for p in data["participants"]:
+                if p["user_id"] == user_id:
+                    p["share"] = share
+                    return data
             return None
-        scores = [p["evs_score"] for p in data["participants"] if p["evs_score"] is not None]
-        return float(sum(scores) / len(scores)) if scores else None
+
+        return self._mutate("room", room_id, _set) is not None
 
 
 def forget_group_evs(user_id: str, db: Session) -> int:
-    """Clear ``user_id``'s EVS score in every group room (the ``PUR-BIOMETRIC`` forgetter)."""
+    """Clear ``user_id``'s EVS score and choice in every group room (biometric forgetter)."""
     return GroupRoomManager(db).forget_evs(user_id)
