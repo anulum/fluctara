@@ -524,6 +524,23 @@ class TestMoodJournalProjection:
         ).json()
         assert any(r.get("projected_from") for r in recent["observations"])
 
+    def test_an_upper_window_bound_excludes_a_newer_journal_entry(
+        self, app_client: TestClient
+    ) -> None:
+        """An ``until`` cutoff drops newer projected journal entries while keeping earlier ones."""
+        earlier = _record(
+            app_client, "journal_until", type="mood", started_at=_moment(2), value=5.0
+        ).json()
+        assert self._log_mood(app_client, "journal_until", score=8).status_code == 200
+        cutoff = (datetime.now(UTC) - timedelta(minutes=5)).isoformat()
+        body = app_client.get(
+            "/api/v1/health-data/observations",
+            params={"until": cutoff},
+            headers=_as(app_client, "journal_until"),
+        ).json()
+        assert [record["id"] for record in body["observations"]] == [earlier["id"]]
+        assert all(not record.get("projected_from") for record in body["observations"])
+
     def test_an_unknown_id_is_not_found_among_projections(self, app_client: TestClient) -> None:
         """With journal entries present, an id belonging to neither is still a plain 404."""
         self._log_mood(app_client, "journal_missing")
