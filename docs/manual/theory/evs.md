@@ -97,7 +97,7 @@ With no snapshots the summary is all zeros and grade `F`.
 
 ## API endpoints
 
-All under `/api/v1/evs`. The routes keep one scorer for the whole server process, not one per account.
+All under `/api/v1/evs`. Every signed-in account has its own scorer and session clock; the demonstration routes use a separate scorer per account.
 
 | Method | Path                 | Purpose                                              |
 |--------|----------------------|------------------------------------------------------|
@@ -115,6 +115,9 @@ All under `/api/v1/evs`. The routes keep one scorer for the whole server process
 | GET    | `/snapshot`          | Latest snapshot                                      |
 | GET    | `/history`           | Snapshot history                                     |
 | POST   | `/reset`             | Clear target, baseline and history                   |
+| POST   | `/demo/start`        | Start a demonstration on a synthetic baseline        |
+| POST   | `/demo/step`         | Score one synthetic second                           |
+| POST   | `/demo/stop`         | Summary of the demonstration                         |
 
 ## Source files
 

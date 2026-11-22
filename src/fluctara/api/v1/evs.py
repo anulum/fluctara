@@ -8,7 +8,9 @@
 """FastAPI routes for the Entrainment Verification Score engine.
 
 Every signed-in account has its own scorer and session clock, so samples sent by one account
-never change another account's baseline, snapshots or summary.
+never change another account's baseline, snapshots or summary. The demonstration routes
+(``/demo/start``, ``/demo/step``, ``/demo/stop``) score a synthetic signal the server makes from
+generator settings with a scorer of their own, so they take no reading and need no choice.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.biometrics.demo_signals import synthetic_eeg
 from fluctara.evs.scorer import EVSScorer
 from fluctara.platform.account_state import AccountState
 
@@ -53,6 +56,17 @@ def _new_account() -> EvsAccount:
 
 
 accounts: AccountState[EvsAccount] = AccountState(_new_account)
+demo_accounts: AccountState[EvsAccount] = AccountState(_new_account)
+"""Each account's demonstration scorer: synthetic windows only, apart from :data:`accounts`."""
+
+DEMO_SAMPLE_RATE = 256.0
+"""Sample rate of the demonstration's synthetic EEG, in Hz."""
+DEMO_WINDOW = 256
+"""Samples in each demonstration step (one second, one scored window)."""
+DEMO_BASELINE_SAMPLES = 512
+"""Samples of the synthetic resting baseline the demonstration starts from."""
+DEMO_BASELINE_AMPLITUDE = 10.0
+"""Amplitude of the target rhythm in the resting baseline: a weak presence, so the score rises."""
 
 
 def forget_evs_readings(user_id: str, db: Session) -> int:
@@ -75,6 +89,14 @@ def _account(user_id: str) -> EvsAccount:
     """
     try:
         return accounts.get(user_id)
+    except RuntimeError:
+        raise HTTPException(503, "Rust engine not available") from None
+
+
+def _demo_account(user_id: str) -> EvsAccount:
+    """Return the caller's demonstration scorer; 503 when the engine is not installed."""
+    try:
+        return demo_accounts.get(user_id)
     except RuntimeError:
         raise HTTPException(503, "Rust engine not available") from None
 
@@ -104,6 +126,79 @@ class SamplesRequest(BaseModel):
 
     model_config = ConfigDict(allow_inf_nan=False)
     voltages: list[float] = Field(..., max_length=MAX_VOLTAGES_PER_REQUEST)
+
+
+class DemoStartRequest(BaseModel):
+    """The target frequency of a demonstration session; it carries no reading."""
+
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+    target_hz: float = Field(..., gt=0.0, le=100.0, description="Target entrainment frequency")
+
+
+class DemoStepRequest(BaseModel):
+    """Generator settings for one demonstration second; it carries no reading."""
+
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+    actual_hz: float = Field(..., gt=0.0, le=100.0, description="Dominant synthetic EEG rhythm")
+    step: int = Field(..., ge=1, le=10_000_000, description="Step number, from 1")
+
+
+@router.post("/demo/start")
+def start_demo(req: DemoStartRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Start a demonstration session on a synthetic resting baseline.
+
+    The caller's demonstration scorer is reset, aimed at ``target_hz``, given two seconds of
+    synthetic resting EEG with a weak target rhythm as its baseline, and its session clock is
+    started. The caller's own scorer, baseline and history are not touched.
+    """
+    account = _demo_account(user_id)
+    account.scorer.reset()
+    account.scorer.set_target(req.target_hz)
+    account.scorer.start_baseline()
+    for voltage in synthetic_eeg(
+        req.target_hz,
+        DEMO_SAMPLE_RATE,
+        DEMO_BASELINE_SAMPLES,
+        0,
+        amplitude=DEMO_BASELINE_AMPLITUDE,
+    ):
+        account.scorer.add_baseline_sample(voltage)
+    baseline = account.scorer.finalize_baseline()
+    account.scorer.set_target(req.target_hz)
+    account.session_start = monotonic()
+    return {
+        "source": "synthetic",
+        "target_hz": req.target_hz,
+        "baseline": baseline,
+        "status": "running",
+    }
+
+
+@router.post("/demo/step")
+def step_demo(req: DemoStepRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Score one second of synthetic EEG at ``actual_hz`` with the demonstration scorer.
+
+    Step ``n`` continues the waveform at sample ``(n - 1) * 256``; the answer is the window's
+    snapshot, or ``null`` when no window was scored.
+    """
+    account = _demo_account(user_id)
+    last = None
+    for voltage in synthetic_eeg(
+        req.actual_hz, DEMO_SAMPLE_RATE, DEMO_WINDOW, (req.step - 1) * DEMO_WINDOW
+    ):
+        result = account.scorer.add_sample(voltage)
+        if result is not None:
+            last = result
+    return {"source": "synthetic", "snapshot": last}
+
+
+@router.post("/demo/stop")
+def stop_demo(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the demonstration session's summary and stop its clock."""
+    account = _demo_account(user_id)
+    summary = account.scorer.session_summary(_elapsed(account))
+    account.session_start = None
+    return {"source": "synthetic", "summary": summary}
 
 
 @router.post("/target")

@@ -27,6 +27,9 @@ Every signed-in account has its own scorer and session clock, created on the acc
 | GET    | `/snapshot`          | —                | Retrieve the most recent EVS snapshot without submitting new data.                                                           |
 | GET    | `/samples`           | —                | The same snapshots as `/history`, under the key `samples`. Accepts `n` (1–10 000, default 50).                                |
 | GET    | `/history`           | —                | Retrieve historical EVS snapshots. Accepts optional `n` query parameter (1–10 000, default 50). Also returns the total snapshot count. |
+| POST   | `/demo/start`        | `DemoStartRequest` | Start a demonstration session: the server resets the caller's demonstration scorer, aims it at `target_hz`, gives it two seconds of synthetic resting EEG as its baseline and starts its clock. Returns `source: "synthetic"`, the baseline and `status: running`. |
+| POST   | `/demo/step`         | `DemoStepRequest`  | Score one synthetic second at `actual_hz` (step `n` continues the waveform at sample `(n − 1) × 256`); returns `source: "synthetic"` and the window's snapshot. |
+| POST   | `/demo/stop`         | —                | Return the demonstration session's summary and stop its clock. The demonstration routes take generator settings only (any other field is a 422), need no choice, and never touch the caller's own scorer or history (since 2026-11-22). |
 | POST   | `/reset`             | —                | Reset the EVS engine: clear all buffers, baseline data, and session state.                                                   |
 
 ## Request Models

@@ -108,6 +108,26 @@ REST Endpoints
      - —
      - Reset the EVS engine: clear all buffers, baseline data, and
        session state.
+   * - POST
+     - ``/demo/start``
+     - ``DemoStartRequest``
+     - Start a demonstration session: the server resets the caller's
+       demonstration scorer, aims it at ``target_hz``, gives it two seconds
+       of synthetic resting EEG as its baseline and starts its clock.
+       Returns ``source: "synthetic"``, the baseline and ``status: running``.
+   * - POST
+     - ``/demo/step``
+     - ``DemoStepRequest``
+     - Score one synthetic second at ``actual_hz`` (step ``n`` continues the
+       waveform at sample ``(n − 1) × 256``); returns
+       ``source: "synthetic"`` and the window's snapshot.
+   * - POST
+     - ``/demo/stop``
+     - —
+     - Return the demonstration session's summary and stop its clock. The
+       demonstration routes take generator settings only (any other field is
+       a 422), need no choice, and never touch the caller's own scorer or
+       history (since 2026-11-22).
 
 Request Models
 --------------

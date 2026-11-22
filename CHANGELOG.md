@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-22 — An EVS demonstration that takes no reading)
+
+- `POST /api/v1/evs/demo/start`, `/demo/step` and `/demo/stop` run a demonstration session on a scorer of the caller's
+  own, apart from the account's scorer: the server makes the synthetic resting baseline and each second of EEG from
+  generator settings (`target_hz`, `actual_hz`, `step`). They need no biometric choice and refuse any other field, so
+  the app's EVS dashboard no longer sends synthetic voltages through the routes for real readings. The EVS theory
+  pages no longer say that one scorer serves the whole process (it has been one per account).
+
 ### Changed (2026-11-22 — The ledger records the app's demonstration lab)
 
 - The API surface ledger's copy of the app consumption snapshot is the app's current one (`6a3a2015`): the simulation
