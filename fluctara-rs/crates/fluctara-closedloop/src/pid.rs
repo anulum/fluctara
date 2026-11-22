@@ -8,6 +8,7 @@
 
 //! Generic PID controller with anti-windup clamping.
 
+/// A PID controller whose output and integral are clamped (anti-windup).
 #[derive(Debug, Clone)]
 pub struct PidController {
     kp: f64,
@@ -21,6 +22,12 @@ pub struct PidController {
 }
 
 impl PidController {
+    /// Build a controller with gains `kp`, `ki`, `kd` and output range `output_min..=output_max`.
+    ///
+    /// The integral is clamped to `±(output_max − output_min) / ki`, so the integral term alone
+    /// cannot exceed the output span; with `|ki| ≤ 1e-15` it is not clamped. `ki` must not be
+    /// negative and `output_min` must not exceed `output_max`: either makes [`Self::update`]
+    /// panic on its clamp.
     pub fn new(kp: f64, ki: f64, kd: f64, output_min: f64, output_max: f64) -> Self {
         let integral_max = if ki.abs() > 1e-15 {
             (output_max - output_min) / ki
@@ -56,11 +63,13 @@ impl PidController {
         output.clamp(self.output_min, self.output_max)
     }
 
+    /// Clear the integral and the previous error, as for a new session.
     pub fn reset(&mut self) {
         self.integral = 0.0;
         self.prev_error = 0.0;
     }
 
+    /// The accumulated, clamped integral of the error over time.
     pub fn integral(&self) -> f64 {
         self.integral
     }

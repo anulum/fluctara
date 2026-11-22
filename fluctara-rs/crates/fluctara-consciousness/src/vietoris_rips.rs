@@ -31,7 +31,9 @@
 /// One finite persistence bar: a feature born at `birth` dying at `death`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PersistencePair {
+    /// Filtration scale (a Euclidean distance) at which the feature appears.
     pub birth: f64,
+    /// Filtration scale at which the feature disappears; at least `birth`.
     pub death: f64,
 }
 
@@ -49,7 +51,9 @@ impl PersistencePair {
 /// strictly positive lifetime, unsorted.
 #[derive(Debug, Clone, Default)]
 pub struct PersistenceDiagram {
+    /// Component merges: birth 0, death the merging minimum-spanning-tree edge weight.
     pub h0: Vec<PersistencePair>,
+    /// Loops with strictly positive lifetime, in no particular order.
     pub h1: Vec<PersistencePair>,
 }
 

@@ -13,14 +13,24 @@ use crate::vietoris_rips::vietoris_rips_persistence;
 /// TCBO observer configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TCBOConfig {
+    /// Delay-embedding dimension `m` per channel (must be at least 1).
     pub embed_dim: usize,
+    /// Delay `τ` between embedded samples, in pushed steps.
     pub tau_delay: usize,
+    /// Number of embedded points in the cloud whose persistence is computed.
     pub window_size: usize,
+    /// Threshold on `p_h1`: above it the gate is open.
     pub tau_h1: f64,
+    /// Steepness of the logistic map from the persistence score to `p_h1`.
     pub beta: f64,
+    /// Midpoint of that logistic map: the score at which `p_h1` is 0.5.
     pub s0: f64,
+    /// Longest H1 lifetimes at or below this count as no loop (score 0).
     pub persistence_threshold: f64,
+    /// Clouds with more points are strided down to at most this many before the persistence
+    /// computation (0 disables subsampling).
     pub subsample_max: usize,
+    /// Recompute only every n-th [`TCBOObserver::compute`] call unless forced (0 recomputes every call).
     pub compute_every_n: u64,
 }
 
@@ -47,11 +57,17 @@ impl Default for TCBOConfig {
 /// TCBO observer state snapshot.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TCBOState {
+    /// The logistic score of the last persistence, in 0–1.
     pub p_h1: f64,
+    /// The last persistence score: the longest H1 lifetime above the threshold, otherwise 0.
     pub s_h1: f64,
+    /// Whether `p_h1` exceeds `tau_h1` (the model's gate; not a measurement of consciousness).
     pub is_conscious: bool,
+    /// The deficit `max(0, tau_h1 − p_h1)`.
     pub h1_error: f64,
+    /// The configured gate threshold.
     pub tau_h1: f64,
+    /// Number of phase vectors currently buffered.
     pub buffer_size: usize,
 }
 
@@ -164,14 +180,20 @@ pub struct TCBOObserver {
     cfg: TCBOConfig,
     buffer: Vec<Vec<f64>>,
     max_buffer: usize,
+    /// The logistic score of the last computed persistence, in 0–1 (0 before the first one).
     pub p_h1: f64,
+    /// The last persistence score: the longest H1 lifetime above the threshold, otherwise 0.
     pub s_h1: f64,
+    /// Whether `p_h1` exceeds `tau_h1` (the model's gate; not a measurement of consciousness).
     pub is_conscious: bool,
+    /// The deficit `max(0, tau_h1 − p_h1)`; equals `tau_h1` before the first computation.
     pub h1_error: f64,
     step_count: u64,
 }
 
 impl TCBOObserver {
+    /// Build an observer for `n`-channel phase vectors with `config`; the buffer keeps
+    /// `window_size + (embed_dim − 1)·tau_delay + 10` vectors.
     pub fn new(n: usize, config: TCBOConfig) -> Self {
         let max_buffer = config.window_size + (config.embed_dim - 1) * config.tau_delay + 10;
         let h1_error = config.tau_h1;
@@ -188,6 +210,7 @@ impl TCBOObserver {
         }
     }
 
+    /// Build an observer for `n` channels with [`TCBOConfig::default`].
     pub fn default_params(n: usize) -> Self {
         Self::new(n, TCBOConfig::default())
     }
@@ -276,13 +299,21 @@ impl TCBOObserver {
 /// TCBO PI controller configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TCBOControllerConfig {
+    /// Target `p_h1`; the error is the deficit below it.
     pub tau_h1: f64,
+    /// Proportional gain on the deficit.
     pub kp: f64,
+    /// Integral gain on the accumulated deficit.
     pub ki: f64,
+    /// Lower clamp of the accumulated deficit.
     pub integral_min: f64,
+    /// Upper clamp of the accumulated deficit.
     pub integral_max: f64,
+    /// Lower clamp of the returned `kappa`.
     pub kappa_min: f64,
+    /// Upper clamp of the returned `kappa`.
     pub kappa_max: f64,
+    /// Number of recent steps kept in the `p_h1`, `kappa` and error histories.
     pub history_len: usize,
 }
 
@@ -315,6 +346,7 @@ pub struct TCBOController {
 }
 
 impl TCBOController {
+    /// Build a controller with `config`, a zero integral and empty histories.
     pub fn new(config: TCBOControllerConfig) -> Self {
         Self {
             cfg: config,
@@ -326,6 +358,7 @@ impl TCBOController {
         }
     }
 
+    /// Build a controller with [`TCBOControllerConfig::default`].
     pub fn default_params() -> Self {
         Self::new(TCBOControllerConfig::default())
     }

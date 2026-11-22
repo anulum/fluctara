@@ -10,17 +10,26 @@
 //!
 //! States: Idle → Calibrating → Running ⇄ Adapting → Cooldown → Idle.
 
+/// The phase a closed-loop session is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionState {
+    /// No session; [`SessionStateMachine::start`] begins one.
     Idle,
+    /// Collecting a baseline; moves to `Running` once the calibration time has passed.
     Calibrating,
+    /// Delivering entrainment and evaluating the feedback.
     Running,
+    /// Applying an adaptation; returns to `Running` when it finishes.
     Adapting,
+    /// Winding down after a stop; returns to `Idle` once the cooldown time has passed.
     Cooldown,
+    /// Paused from `Running` or `Adapting`; resuming returns to `Running`.
     Paused,
+    /// Entered from any state on a fault; only a reset leaves it.
     Error,
 }
 
+/// The session state machine: explicit transitions plus the two timed ones.
 #[derive(Debug, Clone)]
 pub struct SessionStateMachine {
     state: SessionState,
@@ -30,6 +39,7 @@ pub struct SessionStateMachine {
 }
 
 impl SessionStateMachine {
+    /// Build an idle machine with the calibration and cooldown durations in seconds.
     pub fn new(calibration_duration_s: f64, cooldown_duration_s: f64) -> Self {
         Self {
             state: SessionState::Idle,
@@ -39,10 +49,12 @@ impl SessionStateMachine {
         }
     }
 
+    /// The current state.
     pub fn state(&self) -> SessionState {
         self.state
     }
 
+    /// Seconds of [`Self::tick`] time since the last transition.
     pub fn elapsed_in_state(&self) -> f64 {
         self.elapsed_in_state_s
     }
@@ -62,46 +74,54 @@ impl SessionStateMachine {
         }
     }
 
+    /// Begin calibrating; only from `Idle`, otherwise nothing changes.
     pub fn start(&mut self) {
         if self.state == SessionState::Idle {
             self.transition(SessionState::Calibrating);
         }
     }
 
+    /// Enter `Adapting`; only from `Running`, otherwise nothing changes.
     pub fn begin_adaptation(&mut self) {
         if self.state == SessionState::Running {
             self.transition(SessionState::Adapting);
         }
     }
 
+    /// Return to `Running`; only from `Adapting`, otherwise nothing changes.
     pub fn finish_adaptation(&mut self) {
         if self.state == SessionState::Adapting {
             self.transition(SessionState::Running);
         }
     }
 
+    /// Enter `Cooldown`; only from `Running` or `Adapting`, otherwise nothing changes.
     pub fn stop(&mut self) {
         if self.state == SessionState::Running || self.state == SessionState::Adapting {
             self.transition(SessionState::Cooldown);
         }
     }
 
+    /// Enter `Paused`; only from `Running` or `Adapting`, otherwise nothing changes.
     pub fn pause(&mut self) {
         if self.state == SessionState::Running || self.state == SessionState::Adapting {
             self.transition(SessionState::Paused);
         }
     }
 
+    /// Return to `Running`; only from `Paused`, otherwise nothing changes.
     pub fn resume(&mut self) {
         if self.state == SessionState::Paused {
             self.transition(SessionState::Running);
         }
     }
 
+    /// Enter `Error` from any state.
     pub fn error(&mut self) {
         self.transition(SessionState::Error);
     }
 
+    /// Return to `Idle` from any state, including `Error`.
     pub fn reset(&mut self) {
         self.transition(SessionState::Idle);
     }

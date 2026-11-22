@@ -13,14 +13,24 @@
 
 use fluctara_signal::hrv::HRVState;
 
+/// The biometric readings one mapping step reads.
 #[derive(Debug, Clone)]
 pub struct BiometricSnapshot {
+    /// Heart rate in beats per minute.
     pub heart_rate_bpm: f64,
+    /// RMSSD of the R-R intervals in milliseconds.
     pub rmssd_ms: f64,
+    /// Stress on 0–100; above 70 lowers the amplitude, below 30 raises it.
     pub stress_index: f64,
+    /// Coherence on 0–1 (not the 0–100 `coherence_score` of the HRV analysis); sets the modulation depth.
     pub coherence_score: f64,
+    /// Alpha-band power (the default 0.3 is a fraction of total power); not read by
+    /// [`BiometricToAudioMapper::map`].
     pub alpha_power: f64,
+    /// Individual alpha frequency in Hz; the beat frequency follows it in the deep-relaxation, relaxed,
+    /// mild-stress and recovery states (moderate and high stress use a fixed 6 Hz).
     pub iaf_hz: f64,
+    /// Autonomic state classified from the HRV; selects the beat-frequency rule.
     pub hrv_state: HRVState,
 }
 
@@ -38,11 +48,16 @@ impl Default for BiometricSnapshot {
     }
 }
 
+/// Entrainment audio parameters produced by the mapper, or used as its base.
 #[derive(Debug, Clone)]
 pub struct AudioParams {
+    /// Beat (entrainment) frequency in Hz.
     pub beat_frequency_hz: f64,
+    /// Carrier frequency in Hz.
     pub carrier_frequency_hz: f64,
+    /// Output amplitude on 0–1; the mapper keeps it within 0.3–0.9 when it changes it.
     pub amplitude: f64,
+    /// Modulation depth on 0–1; the mapper keeps it within 0.3–1.
     pub modulation_depth: f64,
 }
 
@@ -57,11 +72,13 @@ impl Default for AudioParams {
     }
 }
 
+/// Maps a biometric snapshot to entrainment audio parameters around a base parameter set.
 pub struct BiometricToAudioMapper {
     base_params: AudioParams,
 }
 
 impl BiometricToAudioMapper {
+    /// Build a mapper whose balanced-state output and fallbacks come from `base_params`.
     pub fn new(base_params: AudioParams) -> Self {
         Self { base_params }
     }

@@ -18,8 +18,12 @@
 //! biological state. External scientific validation and appropriately qualified
 //! measurements are required before attaching such interpretations.
 
+/// Phase→geometry bridge operator: phase gradients to a drive vector and a metric perturbation.
 pub mod pgbo;
+/// Topological consciousness boundary observable (TCBO): the H1 persistence of delay-embedded
+/// phases as a score `p_h1`, and the PI controller that drives a coupling gain from its deficit.
 pub mod tcbo;
+/// Exact Vietoris–Rips persistent homology in degrees 0 and 1 of a Euclidean point cloud.
 pub mod vietoris_rips;
 
 pub use pgbo::{PGBOConfig, PGBOEngine};

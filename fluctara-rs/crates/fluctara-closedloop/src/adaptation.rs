@@ -10,25 +10,37 @@
 //!
 //! Ported from CCW's closed_loop_orchestrator.py AdaptationRule.
 
+/// Which side of its threshold a metric must be on for a rule to trigger.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Condition {
+    /// The metric is strictly greater than the threshold.
     Above,
+    /// The metric is strictly less than the threshold.
     Below,
 }
 
+/// One threshold rule: when a metric crosses its threshold, adjust one entrainment parameter.
 #[derive(Debug, Clone)]
 pub struct AdaptationRule {
+    /// Stable rule name, reported in every outcome it produces.
     pub name: &'static str,
+    /// Index of the metric this rule reads in the slice passed to [`AdaptationRuleEvaluator::evaluate`].
     pub metric_index: usize,
+    /// Side of the threshold that triggers the rule.
     pub condition: Condition,
+    /// Threshold the metric is compared with, in the metric's own units (0–1 for the default rules).
     pub threshold: f64,
+    /// Index of the entrainment parameter the adjustment applies to (0 = primary frequency).
     pub target_param_index: usize,
+    /// Signed change to apply to that parameter, in its own units (Hz for the primary frequency).
     pub adjustment: f64,
+    /// Minimum session time, in seconds, between two triggers of this rule.
     pub cooldown_s: f64,
     last_triggered_s: f64,
 }
 
 impl AdaptationRule {
+    /// Build a rule that has never triggered, so its first evaluation is not held by the cooldown.
     pub fn new(
         name: &'static str,
         metric_index: usize,
@@ -58,19 +70,26 @@ impl AdaptationRule {
     }
 }
 
+/// A rule that triggered in one evaluation, with the adjustment it asks for.
 #[derive(Debug, Clone)]
 pub struct RuleOutcome {
+    /// Name of the rule that triggered.
     pub rule_name: &'static str,
+    /// Index of the entrainment parameter to adjust.
     pub param_index: usize,
+    /// Signed change to apply to that parameter, copied from the rule.
     pub adjustment: f64,
+    /// How far the metric is past the threshold, `|value − threshold| / (0.5·|threshold| + 0.1)`, capped at 1.
     pub confidence: f64,
 }
 
+/// Evaluates a fixed set of adaptation rules and keeps each rule's cooldown.
 pub struct AdaptationRuleEvaluator {
     rules: Vec<AdaptationRule>,
 }
 
 impl AdaptationRuleEvaluator {
+    /// Build an evaluator over `rules`, evaluated in the given order.
     pub fn new(rules: Vec<AdaptationRule>) -> Self {
         Self { rules }
     }
@@ -108,6 +127,7 @@ impl AdaptationRuleEvaluator {
         outcomes
     }
 
+    /// Number of rules this evaluator holds.
     pub fn rule_count(&self) -> usize {
         self.rules.len()
     }

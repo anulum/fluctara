@@ -11,13 +11,21 @@ use serde::{Deserialize, Serialize};
 /// PGBO configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PGBOConfig {
+    /// Weight of the boundary potential in the drive, `u = dθ/dt − alpha·A`.
     pub alpha: f64,
+    /// Gain of the metric perturbation, `h = kappa·u⊗u`.
     pub kappa: f64,
+    /// Lower bound recorded for `alpha`; nothing in this workspace clamps `alpha` to it.
     pub alpha_min: f64,
+    /// Upper bound recorded for `alpha`; nothing in this workspace clamps `alpha` to it.
     pub alpha_max: f64,
+    /// Lower bound callers clamp `kappa` to when they adjust it (the SSGF engine does).
     pub kappa_min: f64,
+    /// Upper bound callers clamp `kappa` to when they adjust it (the SSGF engine does).
     pub kappa_max: f64,
+    /// Saturation scale: the drive is multiplied by `1 / (1 + |u| / u_cap)`.
     pub u_cap: f64,
+    /// Remove the trace of `h` (subtract `kappa·|u|² / D` on the diagonal).
     pub traceless: bool,
 }
 
@@ -39,12 +47,19 @@ impl Default for PGBOConfig {
 /// PGBO engine state snapshot.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PGBOState {
+    /// The configured `alpha`.
     pub alpha: f64,
+    /// The configured `kappa`.
     pub kappa: f64,
+    /// Euclidean norm of the last drive vector, after saturation.
     pub u_norm: f64,
+    /// Trace of the last `h` (`kappa·|u|²`, or 0 when traceless).
     pub h_trace: f64,
+    /// Frobenius norm of the last `h` (`kappa·|u|²`, times `√(1 − 1/D)` when traceless).
     pub h_frob: f64,
+    /// Whether the trace is removed.
     pub traceless: bool,
+    /// Dimension `D`, the number of phases.
     pub d: usize,
 }
 
@@ -53,21 +68,27 @@ pub struct PGBOState {
 /// Mirrors `PGBOEngine` from `pgbo.py`.
 pub struct PGBOEngine {
     d: usize,
+    /// Configuration; public so a caller can retune `kappa` within its bounds between steps.
     pub cfg: PGBOConfig,
     // Boundary potential (zero by default)
     a_mu: Vec<f64>,
-    // Pre-allocated outputs
+    /// Drive vector `u` of the last [`Self::compute`], length `D`.
     pub u_mu: Vec<f64>,
-    pub h_munu: Vec<f64>, // flattened D×D, row-major
-    // Cached scalars
+    /// Metric perturbation `h` of the last [`Self::compute`], `D×D` flattened row-major.
+    pub h_munu: Vec<f64>,
+    /// Norm of [`Self::u_mu`] after saturation.
     pub u_norm: f64,
+    /// Trace of [`Self::h_munu`].
     pub h_trace: f64,
+    /// Frobenius norm of [`Self::h_munu`].
     pub h_frob: f64,
     // Previous theta for finite-difference gradient
     prev_theta: Option<Vec<f64>>,
 }
 
 impl PGBOEngine {
+    /// Build an engine for `n` phases with `config`, a zero boundary potential and no previous
+    /// phases, so the first [`Self::compute`] starts from a zero phase gradient.
     pub fn new(n: usize, config: PGBOConfig) -> Self {
         Self {
             d: n,
@@ -82,6 +103,7 @@ impl PGBOEngine {
         }
     }
 
+    /// Build an engine for `n` phases with [`PGBOConfig::default`].
     pub fn default_params(n: usize) -> Self {
         Self::new(n, PGBOConfig::default())
     }
