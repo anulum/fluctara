@@ -70,9 +70,15 @@ class WearableAdapter:
 
     @staticmethod
     def parse_hr_notification(data: bytes) -> dict[str, Any]:
-        """Parse standard BLE Heart Rate Measurement characteristic (0x2A37)."""
+        """Parse standard BLE Heart Rate Measurement characteristic (0x2A37).
+
+        The flags say whether the heart rate is 8 or 16 bits, whether a 2-byte Energy Expended
+        field follows it (bit 3, skipped: it is not a beat interval) and whether R-R intervals
+        in 1/1024 s close the packet (bit 4); the intervals are returned in milliseconds.
+        """
         flags = data[0]
         hr_16bit = flags & 0x01
+        energy_present = (flags >> 3) & 0x01
         rr_present = (flags >> 4) & 0x01
 
         offset = 1
@@ -82,6 +88,8 @@ class WearableAdapter:
         else:
             hr = data[offset]
             offset += 1
+        if energy_present:
+            offset += 2
 
         rr_intervals = []
         if rr_present:

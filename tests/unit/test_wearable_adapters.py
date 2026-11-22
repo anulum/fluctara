@@ -102,6 +102,39 @@ def test_parse_hr_16bit_with_rr() -> None:
     assert abs(result["rr_intervals_ms"][0] - 1000.0) < 1.0
 
 
+def _le16(value: int) -> list[int]:
+    """Little-endian bytes of a 16-bit field."""
+    return [value & 0xFF, (value >> 8) & 0xFF]
+
+
+@pytest.mark.parametrize(
+    ("flags", "hr_bytes"),
+    [(0x18, [72]), (0x19, _le16(72))],
+    ids=["8-bit-hr", "16-bit-hr"],
+)
+def test_parse_hr_skips_energy_expended(flags: int, hr_bytes: list[int]) -> None:
+    """With the Energy Expended flag the 2-byte field is skipped, not read as an R-R interval."""
+    data = bytes([flags, *hr_bytes, *_le16(350), *_le16(1024), *_le16(512)])
+    result = WearableAdapter.parse_hr_notification(data)
+    assert result["hr_bpm"] == 72
+    assert result["rr_intervals_ms"] == [1000.0, 500.0]
+
+
+def test_parse_hr_energy_expended_without_rr() -> None:
+    """An energy field with no R-R flag yields no interval."""
+    result = WearableAdapter.parse_hr_notification(bytes([0x08, 72, *_le16(350)]))
+    assert result == {"hr_bpm": 72, "rr_intervals_ms": []}
+
+
+def test_delivered_intervals_skip_energy_expended() -> None:
+    """Each delivered payload carries a real interval, never the energy value."""
+    adapter = WearableAdapter(DEVICE_CATALOG[DeviceType.GENERIC_BLE_HR])
+    received: list[dict[str, Any]] = []
+    adapter.start_stream(received.append)
+    adapter.deliver_hr_notification(bytes([0x18, 64, *_le16(350), *_le16(1024)]))
+    assert received == [{"hr_bpm": 64, "hr_rr_ms": 1000.0}]
+
+
 def test_catalog_includes_wearables() -> None:
     wearable_types = [
         DeviceType.OURA_RING,

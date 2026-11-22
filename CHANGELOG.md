@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-22 — Bluetooth heart-rate packets with an energy field no longer add a false beat interval)
+
+- `WearableAdapter.parse_hr_notification` (BLE Heart Rate Measurement, 0x2A37) ignored flag bit 3, so in a packet
+  that carries the 2-byte Energy Expended field the energy value was read as the first R-R interval and every real
+  interval followed it. The Polar, Oura, Whoop, generic BLE heart-rate, Lief and HeartMath adapters deliver through
+  it, so their HRV series gained a bogus beat whenever a strap sent energy. The field is now skipped; the web app's
+  parser already did.
+
 ### Fixed (2026-11-22 — The gamma session preview is synthesised at the session's frequency)
 
 - `POST /api/v2/gamma/session/start` with a custom `frequency_hz` started the session at that frequency but
