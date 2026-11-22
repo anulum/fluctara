@@ -16,7 +16,12 @@ separately in test_orm_onboarding.py.
 
 from __future__ import annotations
 
-from fluctara.platform.onboarding import OnboardingProfile, UserGoal, process_onboarding
+from fluctara.platform.onboarding import (
+    PREGNANCY_CAUTION,
+    OnboardingProfile,
+    UserGoal,
+    process_onboarding,
+)
 
 
 def test_onboarding_success() -> None:
@@ -47,3 +52,17 @@ def test_onboarding_epilepsy_safety() -> None:
     assert result.completed
     assert result.recommended_preset != "gamma_40hz"
     assert any("epilepsy" in w.lower() for w in result.warnings)
+
+
+def test_onboarding_pregnancy_caution() -> None:
+    """A declared pregnancy is cautioned; the recommendation itself is unchanged."""
+    profile = OnboardingProfile(
+        user_id="u1",
+        goals=[UserGoal.SLEEP],
+        contraindications=["pregnant"],
+        accepts_terms=True,
+    )
+    result = process_onboarding(profile)
+    assert result.completed
+    assert result.recommended_preset == "sleep_induction"
+    assert result.warnings == [PREGNANCY_CAUTION]

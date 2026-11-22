@@ -37,6 +37,10 @@ GOAL_PRESETS: dict[UserGoal, str] = {
     UserGoal.EXPLORATION: "instant_calm",
 }
 
+#: The caution for a declared pregnancy: entrainment has little safety data there, as the
+#: research parameters and the clinical protocols also say.
+PREGNANCY_CAUTION = "Limited safety data in pregnancy; consult provider before using entrainment"
+
 CONTRAINDICATIONS = [
     "epilepsy",
     "heart_condition",
@@ -76,6 +80,8 @@ def process_onboarding(profile: OnboardingProfile) -> OnboardingResult:
             warnings.append("Monitor heart rate during sessions")
         elif c == "psychiatric_medication":
             warnings.append("Consult provider before using entrainment")
+        elif c == "pregnant":
+            warnings.append(PREGNANCY_CAUTION)
 
     primary_goal = profile.goals[0] if profile.goals else UserGoal.RELAXATION
     preset = GOAL_PRESETS.get(primary_goal, "instant_calm")

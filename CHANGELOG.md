@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-22 — Onboarding cautions a declared pregnancy)
+
+- `POST /api/v1/onboarding/process` lists `pregnant` among its contraindications but raised a caution only for
+  epilepsy, a heart condition and psychiatric medication, so a user who declared a pregnancy was told nothing. It now
+  adds "Limited safety data in pregnancy; consult provider before using entrainment", in line with the research
+  parameters and clinical protocols, which treat pregnancy as precautionary. The recommended preset is unchanged.
+
 ### Fixed (2026-11-22 — BIDS sidecars spell the product name correctly)
 
 - The custom keys of a BIDS `*_eeg.json` sidecar (`BIDSMetadata.to_json`, also written by the research export's BIDS

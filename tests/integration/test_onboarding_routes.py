@@ -126,6 +126,21 @@ class TestProcess:
         assert "Avoid photic/visual stimulation protocols" in body["warnings"]
         assert "Gamma protocol replaced due to epilepsy risk" in body["warnings"]
 
+    def test_declared_pregnancy_is_cautioned(self, onboarding_app: Any) -> None:
+        """A declared pregnancy gets the caution; before, it got none."""
+        body = (
+            _client(onboarding_app, "dana")
+            .post(
+                f"{_BASE}/process",
+                json={"goals": ["sleep"], "contraindications": ["pregnant"], "accepts_terms": True},
+            )
+            .json()
+        )
+        assert body["completed"] is True
+        assert body["warnings"] == [
+            "Limited safety data in pregnancy; consult provider before using entrainment"
+        ]
+
 
 class TestReferenceData:
     def test_goals_are_public_reference_data(self, onboarding_app: Any) -> None:
