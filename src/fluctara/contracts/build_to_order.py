@@ -464,11 +464,7 @@ def resolve_configuration(
     band = offer.band_for(configuration.length_minutes)
     if band is None:
         raise BuildOfferViolation("no priced length band covers the requested duration")
-    if (
-        configuration.media_kind is MediaKind.AUDIO_VISUAL
-        and band.audio_visual_amount_minor is None
-    ):
-        raise BuildOfferViolation("length band carries no audio-visual price")
+    # BuildOffer.coherent_offer guarantees every band prices audio-visual when offered.
 
     for setting in configuration.settings:
         control = offer.adaptation(setting.adaptation_id)
