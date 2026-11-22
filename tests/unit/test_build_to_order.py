@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, cast
 
@@ -575,3 +575,224 @@ def test_audio_visual_pricing_is_separate_and_may_be_absent() -> None:
     )
     with pytest.raises(BuildOfferViolation, match="no audio-visual price"):
         amount_minor(audio_only, MediaKind.AUDIO_VISUAL)
+
+
+# --- timestamp, bound, uniqueness and configuration-format refusals ----------
+
+
+def test_review_timestamp_requires_utc_offset_and_normalises_to_utc(
+    package: ProtocolPackageV1,
+) -> None:
+    """Naive review timestamps are refused; offset timestamps normalise to UTC."""
+
+    with pytest.raises(ValidationError, match="requires a UTC offset"):
+        review(reviewed_at=datetime(2026, 8, 29, 6, 0))
+    with pytest.raises(ValidationError, match="requires a UTC offset"):
+        review(reviewed_at="2026-08-29T06:00:00")
+
+    plus_two = datetime(2026, 8, 29, 8, 0, tzinfo=timezone(timedelta(hours=2)))
+    normalised = review(reviewed_at=plus_two)
+    assert normalised.reviewed_at == REVIEWED_AT
+    assert build_offer_digest(offer(package, review=normalised)) == build_offer_digest(
+        offer(package)
+    )
+
+
+def test_purchaser_adaptation_refuses_inverted_bounds_and_out_of_range_default() -> None:
+    """Buyer controls must declare ordered bounds containing their default value."""
+
+    with pytest.raises(ValidationError, match="must not be below minimum"):
+        PurchaserAdaptation(
+            adaptation_id=PACKAGE_ADAPTATION,
+            label="Level",
+            unit_ucum="Pa",
+            minimum=0.02,
+            maximum=0.01,
+            default=0.015,
+            step=0.005,
+        )
+    for bad_default in (-0.005, 0.025):
+        with pytest.raises(ValidationError, match="within its own bounds"):
+            PurchaserAdaptation(
+                adaptation_id=PACKAGE_ADAPTATION,
+                label="Level",
+                unit_ucum="Pa",
+                minimum=0.0,
+                maximum=0.02,
+                default=bad_default,
+                step=0.005,
+            )
+
+
+def test_duplicate_visual_profiles_and_verified_formats_are_refused() -> None:
+    """Visual profile lists and delivery-verified format lists reject duplicates."""
+
+    with pytest.raises(ValidationError, match="visual profiles must be unique"):
+        visual(profiles=("cymatics.chladni", "cymatics.chladni"))
+    with pytest.raises(ValidationError, match="delivery_verified_formats must be unique"):
+        review(delivery_verified_formats=(DeliveryFormat.MP3_320_CBR, DeliveryFormat.MP3_320_CBR))
+
+
+def test_length_band_refuses_inverted_duration_range() -> None:
+    """A priced length band cannot end before its minimum duration."""
+
+    with pytest.raises(ValidationError, match="must not be below minimum"):
+        LengthBand(
+            sku_id="sku.inverted",
+            minimum_minutes=30,
+            maximum_minutes=15,
+            currency="EUR",
+            audio_amount_minor=400,
+        )
+
+
+def test_offer_refuses_duplicate_kinds_formats_adaptations_and_skus(
+    package: ProtocolPackageV1,
+) -> None:
+    """Offer declarations reject duplicate kinds, formats, controls and band SKUs."""
+
+    with pytest.raises(ValidationError, match="media kinds must be unique"):
+        offer(package, media_kinds=(MediaKind.AUDIO_ONLY, MediaKind.AUDIO_ONLY))
+    with pytest.raises(ValidationError, match="formats must be unique"):
+        offer(package, formats=(DeliveryFormat.MP3_320_CBR, DeliveryFormat.MP3_320_CBR))
+
+    control = PurchaserAdaptation(
+        adaptation_id=PACKAGE_ADAPTATION,
+        label="Level",
+        unit_ucum="Pa",
+        minimum=0.0,
+        maximum=0.02,
+        default=0.01,
+        step=0.005,
+    )
+    with pytest.raises(ValidationError, match="purchaser adaptations must be unique"):
+        offer(package, purchaser_adaptations=(control, control))
+
+    with pytest.raises(ValidationError, match="length band SKUs must be unique"):
+        offer(
+            package,
+            length_bands=(
+                LengthBand(
+                    sku_id="sku.shared",
+                    minimum_minutes=10,
+                    maximum_minutes=20,
+                    currency="EUR",
+                    audio_amount_minor=400,
+                ),
+                LengthBand(
+                    sku_id="sku.shared",
+                    minimum_minutes=25,
+                    maximum_minutes=60,
+                    currency="EUR",
+                    audio_amount_minor=900,
+                ),
+            ),
+        )
+
+
+def test_configuration_refuses_duplicate_formats_and_duplicate_or_unsorted_settings(
+    package: ProtocolPackageV1,
+) -> None:
+    """Buyer configurations require unique formats and canonical, unique settings."""
+
+    built = offer(package)
+    with pytest.raises(ValidationError, match="formats must be unique"):
+        configuration(built, formats=(DeliveryFormat.MP3_320_CBR, DeliveryFormat.MP3_320_CBR))
+
+    first = AdaptationProposal(
+        adaptation_id="audio.carrier.hz",
+        value=200.0,
+        source=ProposalSource.PURCHASER,
+    )
+    second = AdaptationProposal(
+        adaptation_id=PACKAGE_ADAPTATION,
+        value=0.015,
+        source=ProposalSource.PURCHASER,
+    )
+    with pytest.raises(ValidationError, match="name each adaptation once"):
+        configuration(built, settings=(second, second))
+    with pytest.raises(ValidationError, match="ordered by adaptation identifier"):
+        configuration(built, settings=(second, first))
+
+
+def test_resolving_second_adaptation_and_unexposed_adaptation_on_populated_offer(
+    package: ProtocolPackageV1,
+) -> None:
+    """Configuration lookup scans past non-matching adaptations and refuses absent ones."""
+
+    built = offer(
+        package,
+        purchaser_adaptations=(
+            PurchaserAdaptation(
+                adaptation_id="audio.carrier.hz",
+                label="Carrier",
+                unit_ucum="Hz",
+                minimum=180.0,
+                maximum=240.0,
+                default=200.0,
+                step=10.0,
+            ),
+            PurchaserAdaptation(
+                adaptation_id=PACKAGE_ADAPTATION,
+                label="Level",
+                unit_ucum="Pa",
+                minimum=0.0,
+                maximum=0.02,
+                default=0.01,
+                step=0.005,
+            ),
+        ),
+    )
+    band, settings = resolve_configuration(built, configuration(built))
+    assert band.sku_id == "sku.focus.long"
+    assert settings[0].adaptation_id == PACKAGE_ADAPTATION
+
+    missing = configuration(
+        built,
+        settings=(
+            AdaptationProposal(
+                adaptation_id="audio.unexposed.control",
+                value=1.0,
+                source=ProposalSource.PURCHASER,
+            ),
+        ),
+    )
+    with pytest.raises(BuildOfferViolation, match="does not expose"):
+        resolve_configuration(built, missing)
+
+
+def test_dual_kind_offer_enforces_video_format_agreement_on_configurations(
+    package: ProtocolPackageV1,
+) -> None:
+    """Video formats require audio-visual pricing, and audio-visual orders require video."""
+
+    dual = offer(
+        package,
+        media_kinds=(MediaKind.AUDIO_ONLY, MediaKind.AUDIO_VISUAL),
+        formats=(DeliveryFormat.MP3_320_CBR, DeliveryFormat.MP4_H264_AAC),
+        visual=visual(),
+    )
+    av_ok = configuration(
+        dual,
+        media_kind=MediaKind.AUDIO_VISUAL,
+        formats=(DeliveryFormat.MP3_320_CBR, DeliveryFormat.MP4_H264_AAC),
+    )
+    band, _ = resolve_configuration(dual, av_ok)
+    assert band.sku_id == "sku.focus.long"
+    assert amount_minor(band, MediaKind.AUDIO_VISUAL) == 1500
+
+    video_on_audio_only = configuration(
+        dual,
+        media_kind=MediaKind.AUDIO_ONLY,
+        formats=(DeliveryFormat.MP3_320_CBR, DeliveryFormat.MP4_H264_AAC),
+    )
+    with pytest.raises(BuildOfferViolation, match="requires an audio-visual configuration"):
+        resolve_configuration(dual, video_on_audio_only)
+
+    audio_only_on_av = configuration(
+        dual,
+        media_kind=MediaKind.AUDIO_VISUAL,
+        formats=(DeliveryFormat.MP3_320_CBR,),
+    )
+    with pytest.raises(BuildOfferViolation, match="must take a video format"):
+        resolve_configuration(dual, audio_only_on_av)
