@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-22 — Documented test counts refreshed)
+
+- `tools/repo_metrics.py --write`: the Rust test count is now 860+ (two PID controller tests crossed the boundary)
+  and the Python test count 15,000+ in README, ARCHITECTURE, PIPELINE, VALIDATION and the architecture overview, so
+  `repo_metrics.py --check` and its unit test pass again.
+
 ### Fixed (2026-11-22 — Bluetooth heart-rate packets with an energy field no longer add a false beat interval)
 
 - `WearableAdapter.parse_hr_notification` (BLE Heart Rate Measurement, 0x2A37) ignored flag bit 3, so in a packet
