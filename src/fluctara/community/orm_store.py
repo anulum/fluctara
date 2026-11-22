@@ -25,6 +25,7 @@ class ORMCommunityStore(PersistentEngineMixin):
     _engine_name = "community"
 
     def __init__(self, db: Session | None = None):
+        """Bind the store to ``db``, or keep records in memory without one."""
         self._init_persistent(db)
 
     # --- Profile ---
@@ -32,6 +33,7 @@ class ORMCommunityStore(PersistentEngineMixin):
     def create_profile(
         self, user_id: str, display_name: str, extras: dict[str, Any] | None = None
     ) -> dict[str, Any]:
+        """Create (or replace) the profile with bio, avatar and specialties from ``extras``."""
         data = {
             "user_id": user_id,
             "display_name": display_name,
@@ -47,6 +49,7 @@ class ORMCommunityStore(PersistentEngineMixin):
         return data
 
     def get_profile(self, user_id: str) -> dict[str, Any] | None:
+        """Return the user's profile, or ``None``."""
         return self._load("profile", user_id)
 
     def update_profile(self, user_id: str, updates: dict[str, Any]) -> dict[str, Any] | None:
@@ -59,6 +62,7 @@ class ORMCommunityStore(PersistentEngineMixin):
         return self._mutate("profile", user_id, _apply, user_id=user_id)
 
     def follow_user(self, follower_id: str, target_id: str) -> dict[str, Any]:
+        """Record that ``follower_id`` follows ``target_id`` (one record per pair)."""
         key = f"{follower_id}_{target_id}"
         data = {
             "follower_id": follower_id,
@@ -69,12 +73,13 @@ class ORMCommunityStore(PersistentEngineMixin):
         return {"status": "followed", **data}
 
     def unfollow_user(self, follower_id: str, target_id: str) -> dict[str, Any]:
+        """Remove the follow record of the pair, whether or not it existed."""
         key = f"{follower_id}_{target_id}"
         self._delete("follow", key)
         return {"status": "unfollowed"}
 
     def award_badge(self, user_id: str, badge: str) -> dict[str, Any] | None:
-        """Atomically append ``badge`` to the profile; ``None`` if absent."""
+        """Atomically append ``badge`` (again if already there); ``None`` if no profile."""
 
         def _apply(p: dict[str, Any]) -> dict[str, Any]:
             p.setdefault("badges", []).append(badge)
@@ -83,6 +88,7 @@ class ORMCommunityStore(PersistentEngineMixin):
         return self._mutate("profile", user_id, _apply, user_id=user_id)
 
     def get_experts(self) -> list[dict[str, Any]]:
+        """Return up to 100 profiles that list a specialty; specialties are self-declared."""
         profiles = self._list_entities("profile", limit=100)
         return [p for p in profiles if p.get("specialties")]
 
@@ -91,6 +97,7 @@ class ORMCommunityStore(PersistentEngineMixin):
     def share_protocol(
         self, creator_id: str, creator_name: str, data: dict[str, Any]
     ) -> dict[str, Any]:
+        """Share a protocol owned by ``creator_id``; public unless ``data`` says otherwise."""
         pid = uuid.uuid4().hex[:16]
         rec = {
             "protocol_id": pid,
@@ -184,6 +191,7 @@ class ORMCommunityStore(PersistentEngineMixin):
         return self._mutate("shared_protocol", protocol_id, _apply)
 
     def get_user_library(self, user_id: str) -> list[dict[str, Any]]:
+        """Return up to 100 protocols the user has shared (their own, not their downloads)."""
         return self._list_entities("shared_protocol", user_id=user_id, limit=100)
 
     # --- Group sessions ---
@@ -191,6 +199,7 @@ class ORMCommunityStore(PersistentEngineMixin):
     def create_group_session(
         self, host_id: str, host_name: str, data: dict[str, Any]
     ) -> dict[str, Any]:
+        """Create a group session hosted by ``host_id`` from ``data``."""
         sid = uuid.uuid4().hex[:16]
         rec = {
             "session_id": sid,
@@ -311,16 +320,19 @@ class ORMCommunityStore(PersistentEngineMixin):
         return s.get("messages", [])[-limit:]  # type: ignore[no-any-return]
 
     def list_active_sessions(self) -> list[dict[str, Any]]:
+        """Return the active sessions among the first 200 stored."""
         all_s = self._list_entities("group_session", limit=200)
         return [s for s in all_s if s.get("status") == "active"]
 
     def list_scheduled_sessions(self) -> list[dict[str, Any]]:
+        """Return the waiting or scheduled sessions among the first 200 stored."""
         all_s = self._list_entities("group_session", limit=200)
         return [s for s in all_s if s.get("status") in ("waiting", "scheduled")]
 
     # --- Challenges ---
 
     def create_challenge(self, creator_id: str, data: dict[str, Any]) -> dict[str, Any]:
+        """Create a challenge from ``data``; by default a 7-day streak."""
         cid = uuid.uuid4().hex[:16]
         rec = {
             "challenge_id": cid,
@@ -363,9 +375,11 @@ class ORMCommunityStore(PersistentEngineMixin):
         return self._mutate("challenge", challenge_id, _apply)
 
     def get_active_challenges(self) -> list[dict[str, Any]]:
+        """Return the active challenges among the first 200 stored."""
         all_c = self._list_entities("challenge", limit=200)
         return [c for c in all_c if c.get("status") == "active"]
 
     def get_user_challenges(self, user_id: str) -> list[dict[str, Any]]:
+        """Return the challenges (among the first 200) the user has joined."""
         all_c = self._list_entities("challenge", limit=200)
         return [c for c in all_c if user_id in c.get("participants", [])]

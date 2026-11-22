@@ -17,6 +17,8 @@ from typing import Any
 
 
 class CommunityRole(StrEnum):
+    """A member's role; experts and practitioners make up the expert directory."""
+
     MEMBER = "member"
     CONTRIBUTOR = "contributor"
     EXPERT = "expert"
@@ -25,6 +27,8 @@ class CommunityRole(StrEnum):
 
 
 class ProtocolVisibility(StrEnum):
+    """Who may see a shared protocol; see :func:`protocol_visible_to`."""
+
     PRIVATE = "private"
     FRIENDS = "friends"
     COMMUNITY = "community"
@@ -51,6 +55,8 @@ def protocol_visible_to(protocol: dict[str, Any], viewer: str | None) -> bool:
 
 
 class ChallengeType(StrEnum):
+    """What a challenge measures."""
+
     STREAK = "streak"
     DURATION = "duration"
     GOAL_COMPLETION = "goal_completion"
@@ -59,6 +65,8 @@ class ChallengeType(StrEnum):
 
 
 class SessionMode(StrEnum):
+    """How a group session runs: in sync, guided by its host, or freeform."""
+
     SYNCHRONIZED = "synchronized"
     GUIDED = "guided"
     FREEFORM = "freeform"
@@ -66,6 +74,8 @@ class SessionMode(StrEnum):
 
 @dataclass
 class UserProfile:
+    """A community profile: role, bio, specialties, counts, badges and verification."""
+
     user_id: str
     display_name: str
     role: str = CommunityRole.MEMBER.value
@@ -83,6 +93,8 @@ class UserProfile:
 
 @dataclass
 class SharedProtocol:
+    """A protocol shared by a member, with its visibility, counters, rating, tags and reviews."""
+
     protocol_id: str
     creator_id: str
     creator_name: str
@@ -103,6 +115,8 @@ class SharedProtocol:
 
 @dataclass
 class GroupSession:
+    """A hosted group session: mode, protocol, participants, status and schedule."""
+
     session_id: str
     host_id: str
     host_name: str
@@ -121,6 +135,8 @@ class GroupSession:
 
 @dataclass
 class Challenge:
+    """A challenge with a goal, a date range, each participant's progress and a leaderboard."""
+
     challenge_id: str
     creator_id: str
     title: str
@@ -136,6 +152,8 @@ class Challenge:
 
 @dataclass
 class ChatMessage:
+    """One message posted in a group session."""
+
     message_id: str
     session_id: str
     user_id: str
@@ -235,7 +253,14 @@ def _uid() -> str:
 
 
 class ProtocolMarketplace:
+    """Shared protocols in memory, seeded with built-in ones; no route uses this class.
+
+    The marketplace routes use :class:`~fluctara.community.orm_store.ORMCommunityStore`.
+    Here browse lists public shares only, while get and download do not check visibility.
+    """
+
     def __init__(self) -> None:
+        """Start with the seed protocols and empty libraries."""
         self._protocols: dict[str, SharedProtocol] = {}
         self._user_libraries: dict[str, set[str]] = {}
         for seed in _SEED_PROTOCOLS:
@@ -258,6 +283,7 @@ class ProtocolMarketplace:
     def share_protocol(
         self, creator_id: str, creator_name: str, data: dict[str, Any]
     ) -> SharedProtocol:
+        """Share a protocol from ``data`` (``name`` required); public unless it says otherwise."""
         pid = _uid()
         p = SharedProtocol(
             protocol_id=pid,
@@ -283,6 +309,7 @@ class ProtocolMarketplace:
         limit: int = 20,
         offset: int = 0,
     ) -> list[dict[str, Any]]:
+        """Page through public shares by goal and any tag, sorted by key (downloads default)."""
         results = [
             p for p in self._protocols.values() if p.visibility == ProtocolVisibility.PUBLIC.value
         ]
@@ -300,10 +327,12 @@ class ProtocolMarketplace:
         return [asdict(p) for p in results[offset : offset + limit]]
 
     def get_protocol(self, protocol_id: str) -> dict[str, Any] | None:
+        """Return a share by id whatever its visibility, or ``None``."""
         p = self._protocols.get(protocol_id)
         return asdict(p) if p else None
 
     def download_protocol(self, protocol_id: str, user_id: str) -> dict[str, Any] | None:
+        """Count a download, add it to the user's library and return it; ``None`` when absent."""
         p = self._protocols.get(protocol_id)
         if not p:
             return None
@@ -312,6 +341,7 @@ class ProtocolMarketplace:
         return asdict(p)
 
     def like_protocol(self, protocol_id: str) -> dict[str, Any] | None:
+        """Count a like (repeats count again); ``None`` when absent."""
         p = self._protocols.get(protocol_id)
         if not p:
             return None
@@ -319,6 +349,7 @@ class ProtocolMarketplace:
         return asdict(p)
 
     def rate_protocol(self, protocol_id: str, rating: float) -> dict[str, Any] | None:
+        """Fold a rating, clamped to 1–5, into the running mean; ``None`` when absent."""
         p = self._protocols.get(protocol_id)
         if not p:
             return None
@@ -329,16 +360,25 @@ class ProtocolMarketplace:
         return asdict(p)
 
     def get_user_library(self, user_id: str) -> list[dict[str, Any]]:
+        """Return the protocols the user has downloaded."""
         pids = self._user_libraries.get(user_id, set())
         return [asdict(self._protocols[pid]) for pid in pids if pid in self._protocols]
 
 
 class GroupSessionManager:
+    """Group sessions and their chat in memory; no route uses this class.
+
+    The routes use the ORM store, which keeps transcripts participant-private; here
+    :meth:`get_messages` and :meth:`send_message` do not check membership.
+    """
+
     def __init__(self) -> None:
+        """Start with no sessions."""
         self._sessions: dict[str, GroupSession] = {}
         self._messages: dict[str, list[ChatMessage]] = {}
 
     def create_session(self, host_id: str, host_name: str, data: dict[str, Any]) -> GroupSession:
+        """Schedule a session from ``data`` (``title`` required) with the host as first member."""
         sid = _uid()
         s = GroupSession(
             session_id=sid,
@@ -357,6 +397,7 @@ class GroupSessionManager:
         return s
 
     def join_session(self, session_id: str, user_id: str) -> dict[str, Any] | None:
+        """Join a scheduled or active session; ``{"error": "session full"}`` at capacity."""
         s = self._sessions.get(session_id)
         if not s or s.status not in ("scheduled", "active"):
             return None
@@ -367,6 +408,7 @@ class GroupSessionManager:
         return asdict(s)
 
     def leave_session(self, session_id: str, user_id: str) -> dict[str, Any] | None:
+        """Leave a session; ``None`` when it does not exist."""
         s = self._sessions.get(session_id)
         if not s:
             return None
@@ -375,6 +417,7 @@ class GroupSessionManager:
         return asdict(s)
 
     def start_session(self, session_id: str, host_id: str) -> dict[str, Any] | None:
+        """Mark the session active; only its host may, else ``None``."""
         s = self._sessions.get(session_id)
         if not s or s.host_id != host_id:
             return None
@@ -383,6 +426,7 @@ class GroupSessionManager:
         return asdict(s)
 
     def end_session(self, session_id: str, host_id: str) -> dict[str, Any] | None:
+        """Mark the session completed; only its host may, else ``None``."""
         s = self._sessions.get(session_id)
         if not s or s.host_id != host_id:
             return None
@@ -393,6 +437,7 @@ class GroupSessionManager:
     def send_message(
         self, session_id: str, user_id: str, user_name: str, content: str
     ) -> dict[str, Any] | None:
+        """Post a message to the session; ``None`` when it does not exist."""
         if session_id not in self._sessions:
             return None
         msg = ChatMessage(
@@ -407,18 +452,24 @@ class GroupSessionManager:
         return asdict(msg)
 
     def get_messages(self, session_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        """Return the session's last ``limit`` messages, oldest first."""
         msgs = self._messages.get(session_id, [])
         return [asdict(m) for m in msgs[-limit:]]
 
     def list_active_sessions(self) -> list[dict[str, Any]]:
+        """Return every active session."""
         return [asdict(s) for s in self._sessions.values() if s.status == "active"]
 
     def list_scheduled_sessions(self) -> list[dict[str, Any]]:
+        """Return every scheduled session."""
         return [asdict(s) for s in self._sessions.values() if s.status == "scheduled"]
 
 
 class ChallengeManager:
+    """Challenges in memory, seeded with built-in ones running 30 days from start-up."""
+
     def __init__(self) -> None:
+        """Seed the built-in challenges from today to 30 days ahead."""
         self._challenges: dict[str, Challenge] = {}
         today_dt = datetime.now(UTC).date()
         today = today_dt.isoformat()
@@ -440,6 +491,7 @@ class ChallengeManager:
             self._challenges[cid] = c
 
     def create_challenge(self, creator_id: str, data: dict[str, Any]) -> Challenge:
+        """Create a challenge from ``data`` (``title`` required); default: a 7-day streak, today."""
         cid = _uid()
         c = Challenge(
             challenge_id=cid,
@@ -456,6 +508,7 @@ class ChallengeManager:
         return c
 
     def join_challenge(self, challenge_id: str, user_id: str) -> dict[str, Any] | None:
+        """Join a challenge at zero progress; ``None`` when it does not exist."""
         c = self._challenges.get(challenge_id)
         if not c:
             return None
@@ -466,6 +519,7 @@ class ChallengeManager:
     def update_progress(
         self, challenge_id: str, user_id: str, value: float
     ) -> dict[str, Any] | None:
+        """Add ``value`` to a participant's progress and rebuild the leaderboard; else ``None``."""
         c = self._challenges.get(challenge_id)
         if not c or user_id not in c.participants:
             return None
@@ -478,10 +532,12 @@ class ChallengeManager:
         return asdict(c)
 
     def get_active_challenges(self) -> list[dict[str, Any]]:
+        """Return the challenges whose end date is today or later."""
         today = datetime.now(UTC).date().isoformat()
         return [asdict(c) for c in self._challenges.values() if c.end_date >= today]
 
     def get_user_challenges(self, user_id: str) -> list[dict[str, Any]]:
+        """Return the challenges the user has joined."""
         return [asdict(c) for c in self._challenges.values() if user_id in c.participants]
 
 
@@ -489,6 +545,7 @@ class CommunitySuite:
     """Facade over the protocol marketplace, group sessions, challenges and profiles."""
 
     def __init__(self) -> None:
+        """Compose the marketplace, sessions and challenges with no profiles yet."""
         self._profiles: dict[str, UserProfile] = {}
         self._following: dict[str, set[str]] = {}
         self.marketplace = ProtocolMarketplace()
@@ -498,6 +555,7 @@ class CommunitySuite:
     def create_profile(
         self, user_id: str, display_name: str, data: dict[str, Any] | None = None
     ) -> UserProfile:
+        """Create (or replace) the user's profile with bio, avatar and specialties from ``data``."""
         data = data or {}
         p = UserProfile(
             user_id=user_id,
@@ -511,10 +569,12 @@ class CommunitySuite:
         return p
 
     def get_profile(self, user_id: str) -> dict[str, Any] | None:
+        """Return the user's profile, or ``None``."""
         p = self._profiles.get(user_id)
         return asdict(p) if p else None
 
     def update_profile(self, user_id: str, updates: dict[str, Any]) -> dict[str, Any] | None:
+        """Update bio, avatar and specialties only; ``None`` when there is no profile."""
         p = self._profiles.get(user_id)
         if not p:
             return None
@@ -524,6 +584,7 @@ class CommunitySuite:
         return asdict(p)
 
     def follow_user(self, follower_id: str, target_id: str) -> dict[str, str]:
+        """Follow ``target_id``; the counters rise on every call, even a repeated follow."""
         self._following.setdefault(follower_id, set()).add(target_id)
         if target_id in self._profiles:
             self._profiles[target_id].followers += 1
@@ -532,6 +593,7 @@ class CommunitySuite:
         return {"follower": follower_id, "following": target_id}
 
     def unfollow_user(self, follower_id: str, target_id: str) -> dict[str, str]:
+        """Unfollow ``target_id``; the counters fall (not below 0) even if there was no follow."""
         self._following.get(follower_id, set()).discard(target_id)
         if target_id in self._profiles:
             self._profiles[target_id].followers = max(0, self._profiles[target_id].followers - 1)
@@ -542,6 +604,7 @@ class CommunitySuite:
         return {"unfollowed": target_id}
 
     def award_badge(self, user_id: str, badge: str) -> dict[str, Any] | None:
+        """Add a badge once; ``None`` when there is no profile."""
         p = self._profiles.get(user_id)
         if not p:
             return None
@@ -550,6 +613,7 @@ class CommunitySuite:
         return asdict(p)
 
     def get_experts(self) -> list[dict[str, Any]]:
+        """Return expert and practitioner profiles, most followed first."""
         experts = [
             p
             for p in self._profiles.values()
@@ -562,6 +626,7 @@ _instance: CommunitySuite | None = None
 
 
 def get_suite() -> CommunitySuite:
+    """Return the process-wide community suite, created on first use."""
     global _instance
     if _instance is None:
         _instance = CommunitySuite()
