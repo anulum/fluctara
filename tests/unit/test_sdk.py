@@ -220,3 +220,24 @@ def test_list_protocols() -> None:
     result = eng.get_protocol("proto-focus")
     assert result is not None
     assert eng.get_protocol("nonexistent") is None
+
+
+def test_patient_limit_duplicate_protocol_and_missing_clinician_deactivate() -> None:
+    """Patient cap blocks overflow, protocols deduplicate, and unknown clinician is None."""
+    eng = SDKSuite()
+    assert eng.deactivate_clinician("missing-clinician") is None
+
+    org = eng.register_organization("Cap Clinic", "cap@example.test", tier="trial")
+    clinician = must(eng.add_clinician(org.org_id, "Dr. Cap", "dr@example.test"))
+    lic = must(eng.get_license(org.org_id))
+    max_patients = int(lic["features"]["max_patients"])
+
+    first_patient = must(eng.add_patient(org.org_id, clinician.clinician_id, "P-0"))
+    for idx in range(1, max_patients):
+        assert eng.add_patient(org.org_id, clinician.clinician_id, f"P-{idx}") is not None
+    assert eng.add_patient(org.org_id, clinician.clinician_id, "P-overflow") is None
+
+    assigned_once = must(eng.assign_protocol(first_patient.patient_id, "proto-focus"))
+    assigned_twice = must(eng.assign_protocol(first_patient.patient_id, "proto-focus"))
+    assert assigned_once.protocol_ids == ["proto-focus"]
+    assert assigned_twice.protocol_ids == ["proto-focus"]
