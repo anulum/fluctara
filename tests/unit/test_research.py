@@ -183,3 +183,28 @@ def test_dashboard() -> None:
     dash = eng.get_dashboard()
     assert dash["total_studies"] == 2
     assert dash["total_researchers"] == 1
+
+
+def test_unfiltered_listings_missing_entities_and_completed_transition() -> None:
+    """Cover unfiltered listings, participant listing, missing lookups and study completion."""
+    eng, inst, researcher = _setup()
+    assert len(eng.list_researchers()) == 1
+
+    study = eng.create_study("Full Lifecycle", researcher.researcher_id, inst.institution_id)
+    assert study is not None
+    assert eng.advance_study_status("missing-study", "irb_pending") is None
+    for status in ("irb_pending", "recruiting", "active", "completed"):
+        updated = eng.advance_study_status(study.study_id, status)
+        assert updated is not None
+        assert updated.status == status
+    assert study.completed_at is not None
+
+    participant = eng.enroll_participant(study.study_id, "adult_30_45")
+    assert participant is not None
+    listed_participants = eng.list_participants(study.study_id)
+    assert [p["participant_id"] for p in listed_participants] == [participant.participant_id]
+    assert eng.withdraw_participant("missing-participant") is None
+
+    pub = eng.create_publication(study.study_id, "Completion Report")
+    assert pub is not None
+    assert len(eng.list_publications()) == 1
