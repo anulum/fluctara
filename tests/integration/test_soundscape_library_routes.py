@@ -215,3 +215,81 @@ def test_build_route_maps_native_unavailability_to_503(
         ).status_code
         == 422
     )
+
+
+def test_build_route_refuses_oversized_and_standalone_receipts(
+    render_client: TestClient,
+) -> None:
+    """Reject receipts exceeding 65,536 bytes and receipts attached to standalone assets."""
+    oversized = render_client.post(
+        "/api/v1/audio/soundscape-library/build",
+        json={
+            "source_id": "procedural-gentle-rain",
+            "duration_seconds": 0.1,
+            "sample_rate_hz": 8_000,
+            "purpose": "programme_mix",
+            "environmental_mix_receipt": {"padding": "x" * 66_000},
+        },
+        headers={"Idempotency-Key": "oversized-receipt-build"},
+    )
+    assert oversized.status_code == 422
+    assert "65,536" in str(oversized.json())
+
+    standalone = render_client.post(
+        "/api/v1/audio/soundscape-library/build",
+        json={
+            "source_id": "procedural-gentle-rain",
+            "duration_seconds": 0.1,
+            "sample_rate_hz": 8_000,
+            "purpose": "standalone_asset",
+            "environmental_mix_receipt": {"passed": True},
+        },
+        headers={"Idempotency-Key": "standalone-receipt-build"},
+    )
+    assert standalone.status_code == 422
+    assert "standalone_asset" in str(standalone.json())
+
+
+def test_environmental_mix_isochronic_and_nyquist_probe_band_refusal(
+    render_client: TestClient,
+) -> None:
+    """Render an isochronic environmental mix and map engine ValueError refusals to 422."""
+    pytest.importorskip("fluctara_engine")
+    isochronic = render_client.post(
+        "/api/v1/audio/environmental-mix",
+        json={
+            "protocol_type": "isochronic",
+            "soundscape_source_id": "procedural-gentle-rain",
+            "sample_rate": 8_000,
+            "duration_s": 0.1,
+            "bit_depth": 16,
+            "carrier_hz": 400.0,
+            "modulation_hz": 10.0,
+            "bed_gain_db": -36.0,
+        },
+        headers={"Idempotency-Key": "isochronic-env-mix"},
+    )
+    assert isochronic.status_code == 200
+    assert isochronic.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(io.BytesIO(isochronic.content)) as archive:
+        receipt = json.loads(archive.read("environmental_mix_receipt.json"))
+    assert receipt["passed"] is True
+    assert any(p["probe_id"] == "api-isochronic-carrier" for p in receipt["probes"])
+
+    nyquist_probe = render_client.post(
+        "/api/v1/audio/environmental-mix",
+        json={
+            "protocol_type": "binaural",
+            "soundscape_source_id": "procedural-gentle-rain",
+            "sample_rate": 8_000,
+            "duration_s": 0.1,
+            "bit_depth": 16,
+            "carrier_hz": 3950.0,
+            "modulation_hz": 10.0,
+            "spectral_half_width_hz": 50.0,
+            "bed_gain_db": -36.0,
+        },
+        headers={"Idempotency-Key": "nyquist-probe-band-mix"},
+    )
+    assert nyquist_probe.status_code == 422
+    assert "probe_band_exceeds_nyquist" in str(nyquist_probe.json()["detail"])
