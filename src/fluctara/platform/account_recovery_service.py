@@ -49,6 +49,7 @@ class AccountRecoveryFlow:
         mail_store: SQLiteMailStore,
         mail_service: MailService,
     ) -> None:
+        """Wire the flow to the user, token and mail stores and the mail service."""
         self._user_store = user_store
         self._token_store = token_store
         self._mail_store = mail_store

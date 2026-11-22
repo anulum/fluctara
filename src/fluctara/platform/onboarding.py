@@ -14,12 +14,16 @@ from enum import StrEnum
 
 
 class ExperienceLevel(StrEnum):
+    """The user's stated experience with entrainment."""
+
     BEGINNER = "beginner"
     INTERMEDIATE = "intermediate"
     ADVANCED = "advanced"
 
 
 class UserGoal(StrEnum):
+    """A goal the user picks; the first one chooses the recommended preset."""
+
     SLEEP = "sleep"
     FOCUS = "focus"
     RELAXATION = "relaxation"
@@ -51,6 +55,8 @@ CONTRAINDICATIONS = [
 
 @dataclass
 class OnboardingProfile:
+    """What the user answers at onboarding: goals, experience, contraindications, terms, age."""
+
     user_id: str
     goals: list[UserGoal] = field(default_factory=list)
     experience: ExperienceLevel = ExperienceLevel.BEGINNER
@@ -62,6 +68,8 @@ class OnboardingProfile:
 
 @dataclass
 class OnboardingResult:
+    """Whether onboarding completed, the recommended preset and the cautions raised."""
+
     completed: bool
     recommended_preset: str
     warnings: list[str]
@@ -69,6 +77,13 @@ class OnboardingResult:
 
 
 def process_onboarding(profile: OnboardingProfile) -> OnboardingResult:
+    """Recommend a preset from the first goal and raise cautions for the contraindications.
+
+    Without accepted terms onboarding does not complete. Without a goal the relaxation preset
+    is recommended. Each known contraindication raises a caution (``pregnant`` the
+    :data:`PREGNANCY_CAUTION`), and epilepsy swaps the 40 Hz gamma preset (the performance
+    goal's) for deep relaxation.
+    """
     warnings = []
     if not profile.accepts_terms:
         return OnboardingResult(False, "", ["Must accept terms"], profile)

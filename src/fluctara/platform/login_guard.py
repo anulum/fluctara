@@ -48,6 +48,7 @@ class LoginGuard:
     """SQLite-backed per-account failed-login tracker (shares the auth database)."""
 
     def __init__(self, db_path: str | Path = ":memory:"):
+        """Open the store at ``db_path`` (one shared connection for ``":memory:"``)."""
         self._db_path = str(db_path)
         self._in_memory = self._db_path == ":memory:"
         if self._in_memory:

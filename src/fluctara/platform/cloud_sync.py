@@ -19,6 +19,8 @@ from typing import Any
 
 
 class SyncStatus(StrEnum):
+    """Sync state of a backup; :meth:`CloudSynchronizer.backup_session` sets ``SYNCED``."""
+
     PENDING = "pending"
     SYNCED = "synced"
     CONFLICT = "conflict"
@@ -26,6 +28,8 @@ class SyncStatus(StrEnum):
 
 
 class PrivacyLevel(StrEnum):
+    """Who may see a shared protocol; anonymous and public are both listed and downloadable."""
+
     PRIVATE = "private"
     ANONYMOUS = "anonymous"
     PUBLIC = "public"
@@ -33,6 +37,8 @@ class PrivacyLevel(StrEnum):
 
 @dataclass
 class SessionBackup:
+    """A user's backup of one session's data, with a 16-hex-digit SHA-256 checksum."""
+
     backup_id: str
     user_id: str
     session_id: str
@@ -44,6 +50,8 @@ class SessionBackup:
 
 @dataclass
 class SharedProtocol:
+    """A protocol shared by its author: parameters, privacy, tags, rating and downloads."""
+
     protocol_id: str
     name: str
     description: str
@@ -59,10 +67,12 @@ class CloudSynchronizer:
     """Session backups, protocol sharing and community insights sync."""
 
     def __init__(self) -> None:
+        """Start with no backups and no shared protocols, held in memory."""
         self._backups: dict[str, SessionBackup] = {}
         self._protocols: dict[str, SharedProtocol] = {}
 
     def backup_session(self, user_id: str, session_id: str, data: dict[str, Any]) -> SessionBackup:
+        """Keep ``data`` as the user's backup of the session and return it, marked synced."""
         raw = json.dumps(data, sort_keys=True)
         backup = SessionBackup(
             backup_id=uuid.uuid4().hex[:12],
@@ -77,11 +87,13 @@ class CloudSynchronizer:
         return backup
 
     def get_backups(self, user_id: str, limit: int = 50) -> list[SessionBackup]:
+        """Return up to ``limit`` of the user's backups, newest first."""
         user_backups = [b for b in self._backups.values() if b.user_id == user_id]
         user_backups.sort(key=lambda b: b.created_at, reverse=True)
         return user_backups[:limit]
 
     def restore_backup(self, backup_id: str, user_id: str) -> dict[str, Any] | None:
+        """Return a copy of the backup's data; ``None`` when missing or another user's."""
         # A backup is private to the user who created it: another user presenting
         # its id must not be able to read it back.
         backup = self._backups.get(backup_id)
@@ -98,6 +110,7 @@ class CloudSynchronizer:
         privacy: str = "private",
         tags: list[str] | None = None,
     ) -> SharedProtocol:
+        """Share a protocol at ``privacy``; ``ValueError`` for an unknown privacy level."""
         protocol = SharedProtocol(
             protocol_id=uuid.uuid4().hex[:12],
             name=name,
@@ -111,6 +124,10 @@ class CloudSynchronizer:
         return protocol
 
     def browse_protocols(self, tag: str | None = None, limit: int = 20) -> list[SharedProtocol]:
+        """Return up to ``limit`` non-private protocols (with ``tag``), best rated first.
+
+        The records are returned whole, ``author_id`` included, also for anonymous shares.
+        """
         public = [p for p in self._protocols.values() if p.privacy != PrivacyLevel.PRIVATE]
         if tag:
             public = [p for p in public if tag in p.tags]
@@ -118,6 +135,7 @@ class CloudSynchronizer:
         return public[:limit]
 
     def download_protocol(self, protocol_id: str) -> dict[str, Any] | None:
+        """Count a download and return name, description, parameters and tags; private: ``None``."""
         p = self._protocols.get(protocol_id)
         if not p or p.privacy == PrivacyLevel.PRIVATE:
             return None
@@ -130,6 +148,7 @@ class CloudSynchronizer:
         }
 
     def rate_protocol(self, protocol_id: str, rating: float) -> bool:
+        """Blend a 0–5 rating into the protocol's (10 % weight); ``False`` when unknown."""
         p = self._protocols.get(protocol_id)
         if not p:
             return False

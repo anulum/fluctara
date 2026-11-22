@@ -252,6 +252,11 @@ class AuthAuditStore:
         *,
         verification_keys: Mapping[str, bytes] | None = None,
     ) -> None:
+        """Open the audit log at ``db_path``, chaining new entries with ``integrity_key``.
+
+        ``verification_keys`` are older keys, by id, that still verify earlier entries. Raises
+        ``AuthAuditConfigurationError`` for an integrity or verification key under 32 bytes.
+        """
         if len(integrity_key) < 32:
             raise AuthAuditConfigurationError("auth audit integrity key must be at least 32 bytes")
         self._db_path = str(db_path)

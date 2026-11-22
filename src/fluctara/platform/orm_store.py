@@ -34,9 +34,14 @@ class ORMUserStore:
     """Drop-in replacement for UserStore backed by SQLAlchemy."""
 
     def __init__(self, db: Session):
+        """Use the request's ``db`` session."""
         self._db = db
 
     def create_user(self, email: str, display_name: str, password: str) -> User:
+        """Create a user with a PBKDF2 password hash under the normalised email.
+
+        Any failed commit is rolled back and raised as ``ValueError`` naming the email as taken.
+        """
         email = normalise_email(email)
         pw_hash = hash_password(password)
         user = UserORM(email=email, display_name=display_name, password_hash=pw_hash)
@@ -50,14 +55,20 @@ class ORMUserStore:
         return _orm_to_user(user)
 
     def get_user(self, user_id: str) -> User | None:
+        """Return the user with ``user_id``, or ``None``."""
         row = self._db.get(UserORM, user_id)
         return _orm_to_user(row) if row else None
 
     def get_by_email(self, email: str) -> User | None:
+        """Return the user with the normalised ``email``, or ``None``."""
         row = self._db.query(UserORM).filter(UserORM.email == normalise_email(email)).first()
         return _orm_to_user(row) if row else None
 
     def verify_password(self, email: str, password: str) -> User | None:
+        """Return the user when ``password`` matches.
+
+        ``None`` for an unknown email or a wrong password; an unknown email returns without hashing.
+        """
         row = self._db.query(UserORM).filter(UserORM.email == normalise_email(email)).first()
         if row is None:
             return None
@@ -66,6 +77,7 @@ class ORMUserStore:
         return _orm_to_user(row)
 
     def update_preferences(self, user_id: str, prefs: dict[str, Any]) -> User | None:
+        """Merge ``prefs`` into the user's preferences; ``None`` for an unknown user."""
         row = self._db.get(UserORM, user_id)
         if row is None:
             return None
@@ -83,6 +95,7 @@ class ORMUserStore:
         return _orm_to_user(row)
 
     def delete_user(self, user_id: str) -> bool:
+        """Delete the user row; ``False`` when there is none."""
         row = self._db.get(UserORM, user_id)
         if row is None:
             return False
@@ -91,5 +104,6 @@ class ORMUserStore:
         return True
 
     def list_users(self, limit: int = 50) -> list[User]:
+        """Return up to ``limit`` users, newest first."""
         rows = self._db.query(UserORM).order_by(UserORM.created_at.desc()).limit(limit).all()
         return [_orm_to_user(r) for r in rows]

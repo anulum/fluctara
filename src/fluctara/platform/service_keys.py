@@ -33,6 +33,7 @@ class ServiceKeyRefusal(Exception):
     """An expected credential or admission refusal with an HTTP-safe reason."""
 
     def __init__(self, status_code: int, detail: str) -> None:
+        """Carry the HTTP status and the reason a caller may read."""
         super().__init__(detail)
         self.status_code = status_code
         self.detail = detail

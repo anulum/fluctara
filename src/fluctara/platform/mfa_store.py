@@ -155,6 +155,7 @@ class MFAStore:
     """SQLite-backed per-user TOTP/MFA state (shares the auth database)."""
 
     def __init__(self, db_path: str | Path = ":memory:"):
+        """Open the store at ``db_path`` (one shared connection for ``":memory:"``)."""
         self._db_path = str(db_path)
         self._in_memory = self._db_path == ":memory:"
         if self._in_memory:
@@ -190,6 +191,7 @@ class MFAStore:
         conn.commit()
 
     def is_enabled(self, user_id: str) -> bool:
+        """Whether the user has confirmed MFA enrollment."""
         row = (
             self._conn().execute("SELECT enabled FROM mfa WHERE user_id = ?", (user_id,)).fetchone()
         )
@@ -211,6 +213,7 @@ class MFAStore:
         conn.commit()
 
     def pending_secret(self, user_id: str) -> str | None:
+        """Return the unconfirmed TOTP secret, unsealed (resealed if stale); else ``None``."""
         row = (
             self._conn()
             .execute(
@@ -244,6 +247,7 @@ class MFAStore:
         conn.commit()
 
     def active_secret(self, user_id: str) -> str | None:
+        """Return the confirmed TOTP secret when MFA is enabled, unsealed (resealed if stale)."""
         row = (
             self._conn()
             .execute(

@@ -32,6 +32,7 @@ class SecurityNotificationFlow:
         mail_store: SQLiteMailStore,
         mail_service: MailService,
     ) -> None:
+        """Wire the flow to the mail store and the mail service."""
         self._mail_store = mail_store
         self._mail_service = mail_service
 

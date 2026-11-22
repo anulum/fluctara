@@ -20,17 +20,23 @@ from typing import Any
 
 
 class ExportFormat(StrEnum):
+    """Plain JSON, or ``portable``: the JSON gzipped and URL-safe base64-encoded."""
+
     JSON = "json"
     PORTABLE = "portable"
 
 
 class ImportMode(StrEnum):
+    """How an import treats the existing profile: replace it, or merge section by section."""
+
     REPLACE = "replace"
     MERGE = "merge"
 
 
 @dataclass
 class ExportResult:
+    """An exported profile: its format, the document, a 16-hex-digit checksum and the sections."""
+
     format: ExportFormat
     data: str
     checksum: str
@@ -39,6 +45,8 @@ class ExportResult:
 
 @dataclass
 class ImportResult:
+    """Whether an import succeeded, its mode, the sections taken and the warnings."""
+
     success: bool
     mode: ImportMode
     sections_imported: list[str]
@@ -64,6 +72,12 @@ def export_profile(
     fmt: ExportFormat = ExportFormat.JSON,
     sections: list[str] | None = None,
 ) -> ExportResult:
+    """Export the entries of ``profile_data`` named in ``sections``.
+
+    An empty or omitted ``sections`` means :data:`SECTIONS`; a given list replaces it rather
+    than narrowing it, so a key it names is exported even outside :data:`SECTIONS`. The
+    checksum is the first 16 hex digits of the SHA-256 of the sorted JSON.
+    """
     included = sections or SECTIONS
     filtered = {k: v for k, v in profile_data.items() if k in included}
     raw = json.dumps(filtered, sort_keys=True, default=str)
@@ -84,6 +98,15 @@ def import_profile(
     mode: ImportMode = ImportMode.MERGE,
     existing: dict[str, Any] | None = None,
 ) -> ImportResult:
+    """Import a profile document into ``existing``, changed in place when it is non-empty.
+
+    An empty or omitted ``existing`` is left as it is (the mode checks test its truthiness);
+    the result still lists the sections the document carries. Merge updates dictionary
+    sections key by key and sets the others; replace clears ``existing`` first. Unknown
+    sections are ignored with a warning. A document that does not parse — or a portable one
+    beyond :data:`MAX_PROFILE_BYTES` once decompressed, cut short, or followed by more bytes —
+    answers ``success=False`` with the reason.
+    """
     warnings = []
     try:
         if fmt == ExportFormat.PORTABLE:

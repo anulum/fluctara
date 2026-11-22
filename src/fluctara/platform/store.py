@@ -56,6 +56,7 @@ def _row_to_user(row: sqlite3.Row) -> User:
 
 
 def hash_password(password: str) -> str:
+    """Return ``salt:key`` in hex: PBKDF2-HMAC-SHA256, 600 000 iterations, 16-byte salt."""
     salt = os.urandom(16)
     dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations=600_000)
     return salt.hex() + ":" + dk.hex()
@@ -141,6 +142,7 @@ class UserStore:
     """SQLite-backed auth user store."""
 
     def __init__(self, db_path: str | Path = ":memory:"):
+        """Open the store at ``db_path``; ``":memory:"`` keeps one shared in-memory database."""
         self._db_path = str(db_path)
         self._in_memory = self._db_path == ":memory:"
         self._local = threading.local()
@@ -207,11 +209,13 @@ class UserStore:
         return _row_to_user(cast(sqlite3.Row, row))
 
     def get_user(self, user_id: str) -> User | None:
+        """Return the user with ``user_id``, or ``None``."""
         conn = self._get_conn()
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         return _row_to_user(row) if row else None
 
     def get_by_email(self, email: str) -> User | None:
+        """Return the user with the normalised ``email``, or ``None``."""
         conn = self._get_conn()
         row = conn.execute(
             "SELECT * FROM users WHERE email = ?", (normalise_email(email),)
@@ -219,6 +223,10 @@ class UserStore:
         return _row_to_user(row) if row else None
 
     def update_preferences(self, user_id: str, prefs: dict[str, Any]) -> User | None:
+        """Replace the user's preferences with ``prefs``; ``None`` for an unknown user.
+
+        Unlike :meth:`fluctara.platform.orm_store.ORMUserStore.update_preferences`, which merges.
+        """
         conn = self._get_conn()
         cur = conn.execute(
             "UPDATE users SET preferences_json = ? WHERE id = ?",
@@ -371,6 +379,10 @@ class UserStore:
         )
 
     def verify_password(self, email: str, password: str) -> User | None:
+        """Return the user when ``password`` matches.
+
+        ``None`` for an unknown email or a wrong password; an unknown email returns without hashing.
+        """
         conn = self._get_conn()
         row = conn.execute(
             "SELECT * FROM users WHERE email = ?", (normalise_email(email),)
@@ -404,6 +416,7 @@ class UserStore:
         return cur.rowcount > 0
 
     def list_users(self, limit: int = 50) -> list[User]:
+        """Return up to ``limit`` users, newest first."""
         conn = self._get_conn()
         rows = conn.execute(
             "SELECT * FROM users ORDER BY created_at DESC LIMIT ?", (limit,)

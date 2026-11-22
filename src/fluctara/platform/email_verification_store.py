@@ -124,6 +124,7 @@ class EmailVerificationStore:
     """SQLite-backed store for registration and account email verification."""
 
     def __init__(self, db_path: str | Path = ":memory:") -> None:
+        """Open the store at ``db_path`` (one shared connection for ``":memory:"``)."""
         self._db_path = str(db_path)
         self._in_memory = self._db_path == ":memory:"
         self._lock = threading.RLock()

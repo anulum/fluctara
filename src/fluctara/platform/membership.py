@@ -19,6 +19,8 @@ from typing import Any
 
 
 class Tier(IntEnum):
+    """Membership tiers, ordered: a higher tier includes every lower one."""
+
     FREE = 0
     PREMIUM = 1
     PRO = 2
@@ -115,10 +117,12 @@ API_GATES: dict[str, Tier] = {
 
 
 def can_access(user_tier: Tier, required: Tier) -> bool:
+    """Whether ``user_tier`` reaches ``required``."""
     return user_tier >= required
 
 
 def check_feature(user_tier: Tier, feature_id: str) -> bool:
+    """Whether the tier may use the feature; a feature without a gate is open to all."""
     required = FEATURE_GATES.get(feature_id)
     if required is None:
         return True
@@ -153,6 +157,7 @@ def get_limits(tier: Tier) -> TierLimits:
 
 
 def get_frontend_gates() -> dict[str, str]:
+    """Return each gated feature's required tier as a lower-case name."""
     return {fid: tier.name.lower() for fid, tier in FEATURE_GATES.items()}
 
 
@@ -186,6 +191,7 @@ def get_tier_info() -> list[dict[str, Any]]:
 
 
 def parse_tier(value: str) -> Tier:
+    """Return the tier named by ``value`` (any case); anything else is ``FREE``."""
     try:
         return Tier[value.upper()]
     except (KeyError, AttributeError):

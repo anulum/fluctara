@@ -6,6 +6,8 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
 
+"""Accounts and access: users, tokens, MFA, passkeys, tiers, presets, onboarding."""
+
 from fluctara.platform.auth import create_token, verify_token
 from fluctara.platform.membership import Tier, check_api_path, check_feature
 from fluctara.platform.models import User, UserSession

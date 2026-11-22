@@ -51,6 +51,7 @@ class RefreshTokenStore:
     def __init__(
         self, db_path: str | Path = ":memory:", epoch_resolver: Callable[[str], int] | None = None
     ):
+        """Open the store at ``db_path``; ``epoch_resolver`` maps a user to an epoch (else 0)."""
         self._db_path = str(db_path)
         self._in_memory = self._db_path == ":memory:"
         self._epoch_resolver = epoch_resolver or (lambda _user_id: 0)

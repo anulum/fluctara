@@ -37,6 +37,7 @@ class PasskeyStore:
     """SQLite-backed credential and ceremony state sharing the auth database."""
 
     def __init__(self, db_path: str | Path = ":memory:"):
+        """Open the store at ``db_path`` (one shared connection for ``":memory:"``)."""
         self._db_path = str(db_path)
         self._in_memory = self._db_path == ":memory:"
         self._local = threading.local()

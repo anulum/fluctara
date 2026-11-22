@@ -22,9 +22,11 @@ class ORMPresetLibrary:
     """Preset library that reads/writes user presets via SQLAlchemy."""
 
     def __init__(self, db: Session):
+        """Use the request's ``db`` session."""
         self._db = db
 
     def get_builtin(self) -> dict[str, Preset]:
+        """Return a copy of the built-in presets by id."""
         return dict(BUILT_IN)
 
     def get_preset(self, preset_id: str, user_id: str | None = None) -> Preset | None:
@@ -46,6 +48,10 @@ class ORMPresetLibrary:
     def list_all(
         self, category: PresetCategory | None = None, user_id: str | None = None
     ) -> list[Preset]:
+        """Return the built-in presets, then the stored ones (only ``user_id``'s when given).
+
+        Without ``user_id`` every account's stored presets are listed; the routes always pass it.
+        """
         builtin = list(BUILT_IN.values())
         if category:
             builtin = [p for p in builtin if p.category == category]
@@ -73,6 +79,7 @@ class ORMPresetLibrary:
         category: str = "custom",
         **kwargs: Any,
     ) -> Preset:
+        """Store a preset owned by ``user_id``; the optional fields come from ``kwargs``."""
         row = PresetModel(
             user_id=user_id,
             name=name,
@@ -114,6 +121,7 @@ class ORMPresetLibrary:
         return True
 
     def search(self, query: str, user_id: str | None = None) -> list[Preset]:
+        """Return presets matching ``query``: name or description in any case, tags as written."""
         q = query.lower()
         return [
             p
