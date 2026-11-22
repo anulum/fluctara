@@ -677,3 +677,52 @@ class TestBillingStripeCheckoutPolicy:
             engine.create_checkout_session("u1", "PRO", "monthly")
 
         adapter.create_checkout.assert_not_called()
+
+
+def test_grant_binding_mismatch_configured_transfer_and_revoke_conflict(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_user_store: UserStore,
+) -> None:
+    """Bound-account mismatches, configured/absent transfers, and revoke conflicts fail closed."""
+    from fluctara.billing.grant_authority_store import GrantAction, GrantAuthorityStore
+    from fluctara.billing.sqlite_store import SQLiteBillingStore
+
+    billing_db = tmp_path / "grant_transitions.db"
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(billing_db))
+    user = isolated_user_store.create_user("bound@example.test", "Second Holder", "password")
+
+    authority = GrantAuthorityStore(SQLiteBillingStore(str(billing_db)))
+    authority.apply(
+        GrantAction(
+            operation_id="op-bind-original",
+            action="apply",
+            target_user_id="original-owner-id",
+            email="bound@example.test",
+            tier="PRO",
+            reason="initial binding",
+            operator_user_id="operator-1",
+            preview_sha256="a" * 64,
+        )
+    )
+
+    engine = SubscriptionBilling()
+    assert engine.get_subscription(user.id) is None
+    assert (
+        engine.revoke_access_grant_transition(
+            "bound@example.test",
+            "moved@example.test",
+            "chg-conflict",
+            user.id,
+            "operator-1",
+        )
+        is False
+    )
+
+    assert engine.transfer_access_grant("absent@example.test", "new@example.test", "chg-1") is False
+
+    monkeypatch.setenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS", "configured@example.test")
+    assert (
+        engine.transfer_access_grant("configured@example.test", "new@example.test", "chg-2")
+        is False
+    )
