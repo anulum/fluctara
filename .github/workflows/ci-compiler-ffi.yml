@@ -103,6 +103,7 @@ jobs:
             tests/integration/test_breath_pacer_compat_authz.py \
             tests/integration/test_ws_cymatics.py \
             tests/integration/test_ws_orchestrator.py \
+            tests/integration/test_tick_and_evs_socket_biometric_choice.py \
             tests/integration/test_ws_vibrana.py \
             tests/integration/test_wellnessai_routes.py \
             tests/unit/test_federated_aggregation.py \
