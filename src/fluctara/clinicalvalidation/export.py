@@ -17,6 +17,8 @@ from typing import Any
 
 @dataclass
 class EDFSignal:
+    """One EDF signal: label, transducer, unit, physical and digital ranges, samples per record."""
+
     label: str  # e.g. "EEG Fp1", "ECG", "HRV RMSSD"
     transducer: str = ""
     physical_dimension: str = "uV"
@@ -116,6 +118,11 @@ class BIDSMetadata:
     evs_avg: float | None = None
 
     def to_json(self) -> str:
+        """Return the BIDS ``*_eeg.json`` sidecar; optional fields only when set.
+
+        The custom keys are spelled ``FluctuaraProtocolID``, ``FluctuaraProtocolName``,
+        ``FluctuaraEVSGrade`` and ``FluctuaraEVSAvg``.
+        """
         sidecar = {
             "TaskName": self.task_name,
             "TaskDescription": self.task_description,
@@ -157,6 +164,8 @@ class ConsentLedger:
 
     @dataclass
     class Entry:
+        """One signed consent: version, time, data use, retention, and withdrawal."""
+
         user_id: str
         consent_version: str
         signed_at: str
@@ -174,6 +183,7 @@ class ConsentLedger:
         data_use: str = "research",
         retention_years: int = 10,
     ) -> Entry:
+        """Append a signed consent for ``user_id`` and return it."""
         entry = self.Entry(
             user_id=user_id,
             consent_version=consent_version,
@@ -185,6 +195,7 @@ class ConsentLedger:
         return entry
 
     def withdraw_consent(self, user_id: str) -> bool:
+        """Withdraw the latest consent; ``False`` without one or when it is already withdrawn."""
         entries = self._entries.get(user_id, [])
         if not entries:
             return False
@@ -196,10 +207,12 @@ class ConsentLedger:
         return True
 
     def is_consented(self, user_id: str) -> bool:
+        """Whether the latest consent exists and is not withdrawn."""
         entries = self._entries.get(user_id, [])
         if not entries:
             return False
         return not entries[-1].withdrawn
 
     def get_history(self, user_id: str) -> list[Entry]:
+        """Return the user's consents, oldest first."""
         return list(self._entries.get(user_id, []))

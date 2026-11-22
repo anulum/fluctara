@@ -185,6 +185,8 @@ _DATA_DICTIONARY: dict[str, dict[str, dict[str, str]]] = {
 
 
 class ExportFormat(StrEnum):
+    """File format of an export; ``EXCEL`` is written as CSV."""
+
     CSV = "csv"
     JSON = "json"
     BIDS = "bids"
@@ -192,6 +194,8 @@ class ExportFormat(StrEnum):
 
 
 class DataType(StrEnum):
+    """A kind of research data in an export; ``ALL`` selects every key the caller sent."""
+
     SESSIONS = "sessions"
     QUESTIONNAIRES = "questionnaires"
     EEG = "eeg"
@@ -202,12 +206,16 @@ class DataType(StrEnum):
 
 
 class ConsentStatus(StrEnum):
+    """State of a participant's recorded consent to a study."""
+
     NOT_REQUESTED = "not_requested"
     GRANTED = "granted"
     WITHDRAWN = "withdrawn"
 
 
 class DeidentificationLevel(StrEnum):
+    """How far an export is de-identified: not, ids pseudonymised, or also identifiers dropped."""
+
     NONE = "none"
     PSEUDONYMIZED = "pseudonymized"
     FULL = "full"
@@ -215,6 +223,8 @@ class DeidentificationLevel(StrEnum):
 
 @dataclass
 class ConsentRecord:
+    """A participant's consent to a study: version, status, dates, consent types, metadata."""
+
     participant_id: str
     study_id: str
     consent_version: str
@@ -225,6 +235,7 @@ class ConsentRecord:
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the record in its wire shape, dates in ISO 8601."""
         return {
             "participant_id": self.participant_id,
             "study_id": self.study_id,
@@ -239,6 +250,8 @@ class ConsentRecord:
 
 @dataclass
 class ExportConfig:
+    """What an export selects (types, dates, participants), how it de-identifies and packages."""
+
     format: ExportFormat = ExportFormat.CSV
     data_types: list[DataType] = field(default_factory=lambda: [DataType.ALL])
     deidentification_level: DeidentificationLevel = DeidentificationLevel.PSEUDONYMIZED
@@ -252,6 +265,7 @@ class ExportConfig:
     include_data_dictionary: bool = True
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the configuration in its wire shape."""
         return {
             "format": self.format.value,
             "data_types": [item.value for item in self.data_types],
@@ -269,6 +283,8 @@ class ExportConfig:
 
 @dataclass
 class AuditLogEntry:
+    """One audited action: who, when, which data types and participants, with details."""
+
     timestamp: datetime
     action: str
     user_id: str
@@ -279,6 +295,7 @@ class AuditLogEntry:
     details: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the entry in its wire shape."""
         return {
             "timestamp": _iso(self.timestamp),
             "action": self.action,
@@ -292,8 +309,11 @@ class AuditLogEntry:
 
 
 class DataDictionary:
+    """The variables an export can contain, per data type, with their types and meanings."""
+
     @classmethod
     def generate(cls, data_types: list[DataType]) -> dict[str, Any]:
+        """Return the dictionary of the requested types (all of them for ``ALL``)."""
         variables: dict[str, dict[str, dict[str, str]]] = {}
         if DataType.ALL in data_types:
             variables = dict(_DATA_DICTIONARY)
@@ -311,6 +331,7 @@ class DataDictionary:
 
     @classmethod
     def to_csv(cls, data_types: list[DataType]) -> str:
+        """Return the dictionary as CSV, commas in descriptions replaced by semicolons."""
         dictionary = cls.generate(data_types)
         output: list[str] = [
             "Data Type,Variable Name,Type,Description",
@@ -328,11 +349,22 @@ class DataDictionary:
 
 
 class Deidentifier:
+    """Replaces participant ids with keyed pseudonyms and, at the full level, drops identifiers."""
+
     def __init__(self, key: bytes | None = None) -> None:
+        """Key the pseudonyms with ``key``, else the configured privacy key.
+
+        Without either, a fixed development key is used; production refuses to start without
+        ``FLUCTARA_PRIVACY_HMAC_KEY``.
+        """
         self._key = key or _default_hmac_key()
         self._id_mapping: dict[str, str] = {}
 
     def pseudonymize_id(self, original_id: str, prefix: str = "SUB") -> str:
+        """Return ``<prefix>_`` and the first 8 hex digits of the id's HMAC-SHA256.
+
+        The first pseudonym given for an id is reused, whatever ``prefix`` a later call passes.
+        """
         cached = self._id_mapping.get(original_id)
         if cached is not None:
             return cached
@@ -346,6 +378,11 @@ class Deidentifier:
         record: dict[str, Any],
         level: DeidentificationLevel,
     ) -> dict[str, Any]:
+        """Return a copy with ``participant_id``/``user_id``/``subject_id`` pseudonymised.
+
+        At ``FULL`` also drop every field whose name contains a listed identifier (name, email,
+        phone, …) and move every date to the first of its month at midnight; ``NONE`` copies.
+        """
         if level is DeidentificationLevel.NONE:
             return dict(record)
 
@@ -373,7 +410,10 @@ class Deidentifier:
 
 
 class ConsentManager:
+    """Consent records in memory, one per participant and study."""
+
     def __init__(self) -> None:
+        """Start with no records."""
         self._records: dict[str, ConsentRecord] = {}
 
     def record_consent(
@@ -384,6 +424,7 @@ class ConsentManager:
         consent_types: list[str],
         metadata: dict[str, Any] | None = None,
     ) -> ConsentRecord:
+        """Record granted consent, replacing any earlier record for the participant and study."""
         record = ConsentRecord(
             participant_id=participant_id,
             study_id=study_id,
@@ -402,6 +443,7 @@ class ConsentManager:
         study_id: str,
         reason: str | None = None,
     ) -> ConsentRecord | None:
+        """Mark the consent withdrawn (keeping ``reason``); ``None`` when there is no record."""
         record = self._records.get(self._key(participant_id, study_id))
         if record is None:
             return None
@@ -417,6 +459,7 @@ class ConsentManager:
         study_id: str,
         consent_type: str | None = None,
     ) -> tuple[bool, ConsentRecord | None]:
+        """Return whether consent is granted (for ``consent_type`` if given) and the record."""
         record = self._records.get(self._key(participant_id, study_id))
         if record is None:
             return False, None
@@ -431,6 +474,7 @@ class ConsentManager:
         study_id: str,
         consent_type: str | None = None,
     ) -> list[str]:
+        """Return, sorted, the participants with granted consent to the study (and the type)."""
         participants: list[str] = []
         for record in self._records.values():
             if record.study_id != study_id or record.status is not ConsentStatus.GRANTED:
@@ -447,7 +491,14 @@ class ConsentManager:
 
 
 class ResearchExportCompatibilityService:
+    """An account's research export tool: de-identified exports, consent records, audit log.
+
+    Exports are built from the data the caller sends; the consent records are kept beside them
+    and are not consulted by :meth:`export_data`.
+    """
+
     def __init__(self, base_dir: Path | None = None) -> None:
+        """Create the export directory under ``base_dir`` (default: the system temp directory)."""
         root = base_dir or Path(tempfile.gettempdir()) / "fluctara_research_export"
         self._root = root
         self._root.mkdir(parents=True, exist_ok=True)
@@ -458,6 +509,7 @@ class ResearchExportCompatibilityService:
         self._audit_log: list[AuditLogEntry] = []
 
     def get_export_formats(self) -> list[dict[str, str]]:
+        """List CSV, JSON and BIDS (``excel`` is accepted but written as CSV, so not listed)."""
         return [
             {
                 "id": ExportFormat.CSV.value,
@@ -477,11 +529,13 @@ class ResearchExportCompatibilityService:
         ]
 
     def get_data_types(self) -> list[dict[str, str]]:
+        """List every data type with a readable name."""
         return [
             {"id": item.value, "name": item.value.replace("_", " ").title()} for item in DataType
         ]
 
     def get_deidentification_levels(self) -> list[dict[str, str]]:
+        """List the three de-identification levels with what each does."""
         return [
             {
                 "id": DeidentificationLevel.NONE.value,
@@ -506,6 +560,13 @@ class ResearchExportCompatibilityService:
         data: dict[str, list[dict[str, Any]]],
         user_id: str = "system",
     ) -> dict[str, Any]:
+        """Write an export of ``data`` to the export directory and return its file paths.
+
+        The data is selected by type, date range and participant, de-identified, written in
+        the format (with the data dictionary and a zip if configured) and audited under
+        ``user_id``. The result names server paths and record counts, not the data. Consent
+        records are not consulted; the files are not removed afterwards.
+        """
         selected = self._select_data_types(data, config.data_types)
         filtered = self._filter_data_by_date(selected, config)
         if config.participant_ids:
@@ -557,6 +618,7 @@ class ResearchExportCompatibilityService:
         return result
 
     def get_audit_log(self, limit: int = 100) -> list[dict[str, Any]]:
+        """Return the last ``limit`` audit entries, oldest first."""
         return [entry.to_dict() for entry in self._audit_log[-limit:]]
 
     def record_consent(
@@ -567,6 +629,7 @@ class ResearchExportCompatibilityService:
         consent_types: list[str],
         metadata: dict[str, Any] | None = None,
     ) -> ConsentRecord:
+        """Record granted consent and audit it under the participant's id."""
         record = self.consent_manager.record_consent(
             participant_id=participant_id,
             study_id=study_id,
@@ -589,6 +652,7 @@ class ResearchExportCompatibilityService:
         study_id: str,
         reason: str | None = None,
     ) -> ConsentRecord | None:
+        """Withdraw consent and audit it; ``None`` when there is no record."""
         record = self.consent_manager.withdraw_consent(participant_id, study_id, reason)
         if record is not None:
             self._log_audit(

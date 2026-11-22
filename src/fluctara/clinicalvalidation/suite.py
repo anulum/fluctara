@@ -37,6 +37,8 @@ from fluctara.clinicalvalidation.statistics_inputs import (
 
 
 class StudyPhase(StrEnum):
+    """Stage of a study from design to completion."""
+
     DESIGN = "design"
     IRB_REVIEW = "irb_review"
     RECRUITMENT = "recruitment"
@@ -50,6 +52,8 @@ class StudyPhase(StrEnum):
 
 
 class BlindingType(StrEnum):
+    """Who is blinded to the allocation."""
+
     OPEN_LABEL = "open_label"
     SINGLE_BLIND = "single_blind"
     DOUBLE_BLIND = "double_blind"
@@ -57,6 +61,8 @@ class BlindingType(StrEnum):
 
 
 class RandomizationType(StrEnum):
+    """How participants are allocated to arms; adaptive and minimisation are handled alike."""
+
     SIMPLE = "simple"
     BLOCK = "block"
     STRATIFIED = "stratified"
@@ -65,6 +71,8 @@ class RandomizationType(StrEnum):
 
 
 class RegulatoryStatus(StrEnum):
+    """State of one regulatory requirement of a study."""
+
     NOT_SUBMITTED = "not_submitted"
     UNDER_REVIEW = "under_review"
     APPROVED = "approved"
@@ -75,6 +83,8 @@ class RegulatoryStatus(StrEnum):
 
 @dataclass
 class ClinicalInstrument:
+    """A questionnaire: domain, scoring, score range, cut-offs, MCID, references, item count."""
+
     instrument_id: str
     name: str
     abbreviation: str
@@ -89,6 +99,8 @@ class ClinicalInstrument:
 
 @dataclass
 class StudyArm:
+    """A study arm: intervention, target and current size, allocation ratio."""
+
     arm_id: str
     name: str
     description: str
@@ -100,6 +112,8 @@ class StudyArm:
 
 @dataclass
 class Participant:
+    """An enrolled participant: arm, demographics, assessments, visits, adverse events."""
+
     participant_id: str
     study_id: str
     arm_id: str
@@ -114,6 +128,8 @@ class Participant:
 
 @dataclass
 class AdverseEvent:
+    """A reported adverse event: severity, seriousness, relatedness and outcome as given."""
+
     ae_id: str
     participant_id: str
     study_id: str
@@ -178,15 +194,20 @@ _INSTRUMENTS: list[dict[str, Any]] = [
 
 
 class InstrumentLibrary:
+    """The built-in questionnaires, scored by the shared questionnaire catalogue."""
+
     def __init__(self) -> None:
+        """Load the built-in instruments."""
         self._store: dict[str, ClinicalInstrument] = {
             d["instrument_id"]: ClinicalInstrument(**d) for d in _INSTRUMENTS
         }
 
     def get(self, instrument_id: str) -> ClinicalInstrument | None:
+        """Return the instrument with ``instrument_id``, or ``None``."""
         return self._store.get(instrument_id)
 
     def list(self, domain: str | None = None) -> list[dict[str, Any]]:
+        """Return every instrument, or those of ``domain``, as dictionaries."""
         items = list(self._store.values())
         if domain:
             items = [i for i in items if i.domain == domain]
@@ -224,6 +245,7 @@ class Randomizer:
     """Simple/block/stratified/minimization arm randomization."""
 
     def __init__(self) -> None:
+        """Start with no open blocks."""
         self._block_counters: dict[str, list[str]] = {}
 
     def randomize(
@@ -232,6 +254,13 @@ class Randomizer:
         arms: list[StudyArm],
         strata: dict[str, str] | None = None,
     ) -> str:
+        """Return the arm id for the next participant by ``method``.
+
+        Simple draws by allocation ratio; block and stratified deal from a shuffled block of
+        ``round(2 × ratio)`` slots per arm (per stratum for stratified), keyed by the arm ids;
+        adaptive and minimisation pick among the arms with the fewest enrolled. Draws use
+        Python's ``random`` module. Raises ``ValueError`` for an unknown method.
+        """
         import random
 
         if method == RandomizationType.SIMPLE:
@@ -372,11 +401,15 @@ _REGIONAL_REQUIREMENTS: dict[str, list[str]] = {
 
 
 class RegulatoryTracker:
+    """Regulatory requirements per study by region, their statuses and an audit trail."""
+
     def __init__(self) -> None:
+        """Start with no registered study."""
         self._studies: dict[str, dict[str, Any]] = {}
         self._audit: dict[str, list[dict[str, Any]]] = {}
 
     def register_study(self, study_id: str, region: str) -> dict[str, Any]:
+        """Register the study with its region's requirements, all not submitted."""
         reqs = _REGIONAL_REQUIREMENTS.get(region.upper(), ["Ethics approval", "Trial registration"])
         self._studies[study_id] = {
             "study_id": study_id,
@@ -390,9 +423,14 @@ class RegulatoryTracker:
         return self._studies[study_id]
 
     def get_requirements(self, region: str) -> list[str]:
+        """Return a region's requirements; others get ethics approval and trial registration."""
         return _REGIONAL_REQUIREMENTS.get(region.upper(), ["Ethics approval", "Trial registration"])
 
     def update_status(self, study_id: str, requirement: str, status: str) -> dict[str, Any]:
+        """Set a requirement's status as given (an unlisted requirement is added) and audit it.
+
+        ``KeyError`` for an unknown or unregistered study.
+        """
         if study_id not in self._studies:
             raise KeyError(f"Study not registered: {study_id}")
         self._studies[study_id]["requirements"][requirement] = status
@@ -407,6 +445,7 @@ class RegulatoryTracker:
         return self._studies[study_id]
 
     def get_compliance_report(self, study_id: str) -> dict[str, Any]:
+        """Return requirements, approved count and percentage; ``KeyError`` if unregistered."""
         if study_id not in self._studies:
             raise KeyError(f"Study not registered: {study_id}")
         reqs = self._studies[study_id]["requirements"]
@@ -419,6 +458,7 @@ class RegulatoryTracker:
         }
 
     def audit_log(self, study_id: str) -> list[dict[str, Any]]:
+        """Return the study's audit trail; empty for an unknown study."""
         return self._audit.get(study_id, [])
 
 
@@ -442,6 +482,7 @@ class ClinicalValidationSuite:
     """Facade composing instruments, randomizer, statistics, regulatory tracking and studies."""
 
     def __init__(self) -> None:
+        """Compose the parts with no study, participant or adverse event yet."""
         self.instruments = InstrumentLibrary()
         self.randomizer = Randomizer()
         self.stats = StatisticalAnalyzer()
@@ -459,6 +500,7 @@ class ClinicalValidationSuite:
         randomization: str,
         target_n: int,
     ) -> dict[str, Any]:
+        """Create a study in the design phase; an arm without a target gets ``target_n`` / arms."""
         study_id = uuid.uuid4().hex[:12]
         study_arms = [
             StudyArm(
@@ -491,6 +533,10 @@ class ClinicalValidationSuite:
         consent_version: str,
         strata: dict[str, str] | None = None,
     ) -> dict[str, Any]:
+        """Randomise a participant into an arm and enrol them; ``KeyError`` for an unknown study.
+
+        The consent version is kept with the demographics; it is not checked.
+        """
         study = self._studies.get(study_id)
         if study is None:
             raise KeyError(f"Study not found: {study_id}")
@@ -516,6 +562,11 @@ class ClinicalValidationSuite:
         instrument_id: str,
         responses: list[int],
     ) -> dict[str, Any]:
+        """Score an assessment and add it to the participant and study; each counts as a visit.
+
+        Raises ``KeyError`` for an unknown participant, and what :meth:`InstrumentLibrary.score`
+        raises.
+        """
         p = self._participants.get(participant_id)
         if p is None:
             raise KeyError(f"Participant not found: {participant_id}")
@@ -541,6 +592,7 @@ class ClinicalValidationSuite:
         seriousness: str,
         relatedness: str,
     ) -> dict[str, Any]:
+        """Record an adverse event for the participant; ``KeyError`` for an unknown one."""
         p = self._participants.get(participant_id)
         if p is None:
             raise KeyError(f"Participant not found: {participant_id}")
@@ -562,6 +614,12 @@ class ClinicalValidationSuite:
         return asdict(ae)
 
     def analyze_study(self, study_id: str) -> dict[str, Any]:
+        """Summarise scores per arm and compare every pair of arms with two or more scores.
+
+        Every assessment counts as one score of its participant's arm, whatever the instrument
+        and however many a participant has; pairs get Cohen's d and a t-test, or the reason they
+        are undefined. ``KeyError`` for an unknown study.
+        """
         study = self._studies.get(study_id)
         if study is None:
             raise KeyError(f"Study not found: {study_id}")
@@ -598,12 +656,14 @@ class ClinicalValidationSuite:
         return results
 
     def get_study(self, study_id: str) -> dict[str, Any]:
+        """Return the study as a dictionary; ``KeyError`` for an unknown study."""
         study = self._studies.get(study_id)
         if study is None:
             raise KeyError(f"Study not found: {study_id}")
         return asdict(study)
 
     def list_studies(self, status: str | None = None) -> list[dict[str, Any]]:
+        """Return every study, or those whose phase equals ``status``."""
         studies = list(self._studies.values())
         if status:
             studies = [s for s in studies if s.phase == status]

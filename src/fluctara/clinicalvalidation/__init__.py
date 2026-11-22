@@ -5,6 +5,9 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
+
+"""Clinical validation: instruments, randomisation, studies, statistics, regulatory, exports."""
+
 from __future__ import annotations
 
 from fluctara.clinicalvalidation.suite import (

@@ -55,6 +55,7 @@ class ORMValidationStudyStore(PersistentEngineMixin):
     _engine_name = "clinicalvalidation"
 
     def __init__(self, db: Session | None = None):
+        """Bind the store to ``db``, or keep records in memory without one."""
         self._init_persistent(db)
 
     def create_study(
@@ -64,6 +65,7 @@ class ORMValidationStudyStore(PersistentEngineMixin):
         arm_count: int = 2,
         user_id: str | None = None,
     ) -> dict[str, Any]:
+        """Create a draft study owned by ``user_id`` (when given) and return it."""
         sid = uuid.uuid4().hex[:16]
         data = {
             "study_id": sid,
@@ -77,16 +79,19 @@ class ORMValidationStudyStore(PersistentEngineMixin):
         return data
 
     def get_study(self, study_id: str, user_id: str | None = None) -> dict[str, Any] | None:
+        """Return the study; with ``user_id`` only if that account owns it, else ``None``."""
         if user_id is not None:
             return self._load_owned("study", study_id, user_id)
         return self._load("study", study_id)
 
     def list_studies(self, user_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        """Return up to ``limit`` studies, only ``user_id``'s when given."""
         return self._list_entities("study", user_id=user_id, limit=limit)
 
     def enroll_participant(
         self, study_id: str, user_id: str, arm: str = "control"
     ) -> dict[str, Any]:
+        """Enrol a participant into ``arm`` as given (no randomisation), owned by ``user_id``."""
         pid = uuid.uuid4().hex[:16]
         data = {
             "participant_id": pid,
@@ -101,6 +106,7 @@ class ORMValidationStudyStore(PersistentEngineMixin):
     def get_participant(
         self, participant_id: str, user_id: str | None = None
     ) -> dict[str, Any] | None:
+        """Return the participant; with ``user_id`` only if that account owns it, else ``None``."""
         if user_id is not None:
             return self._load_owned("participant", participant_id, user_id)
         return self._load("participant", participant_id)
@@ -108,6 +114,7 @@ class ORMValidationStudyStore(PersistentEngineMixin):
     def list_participants(
         self, user_id: str | None = None, limit: int = 100
     ) -> list[dict[str, Any]]:
+        """Return up to ``limit`` participants, only ``user_id``'s when given."""
         return self._list_entities("participant", user_id=user_id, limit=limit)
 
     def report_adverse_event(
@@ -118,6 +125,7 @@ class ORMValidationStudyStore(PersistentEngineMixin):
         description: str,
         user_id: str | None = None,
     ) -> dict[str, Any]:
+        """Record an adverse event with the severity as given, owned by ``user_id``."""
         eid = uuid.uuid4().hex[:16]
         data = {
             "event_id": eid,
@@ -133,6 +141,7 @@ class ORMValidationStudyStore(PersistentEngineMixin):
     def list_adverse_events(
         self, user_id: str | None = None, limit: int = 100
     ) -> list[dict[str, Any]]:
+        """Return up to ``limit`` adverse events, only ``user_id``'s when given."""
         return self._list_entities("adverse_event", user_id=user_id, limit=limit)
 
     def record_assessment(
@@ -212,6 +221,7 @@ class ORMValidationStudyStore(PersistentEngineMixin):
     def register_compliance(
         self, study_id: str, region: str, user_id: str | None = None
     ) -> dict[str, Any]:
+        """Record the compliance registration for ``region``; ``user_id`` becomes its owner."""
         key = f"{study_id}_{region}"
         data = {
             "study_id": study_id,
@@ -232,6 +242,7 @@ class ORMValidationStudyStore(PersistentEngineMixin):
     def update_compliance_status(
         self, study_id: str, requirement: str, status: str, user_id: str | None = None
     ) -> dict[str, Any]:
+        """Store a requirement's status as given; the route checks the compliance owner first."""
         key = f"{study_id}_{requirement}"
         data = {
             "study_id": study_id,
@@ -243,7 +254,9 @@ class ORMValidationStudyStore(PersistentEngineMixin):
         return data
 
     def get_compliance_report(self, study_id: str) -> dict[str, Any]:
+        """Return a pending report with no requirements; stored statuses are not read yet."""
         return {"study_id": study_id, "requirements": [], "status": "pending"}
 
     def get_audit_trail(self, study_id: str) -> list[dict[str, Any]]:
+        """Return an empty list; no audit trail is kept yet."""
         return []
