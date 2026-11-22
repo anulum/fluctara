@@ -53,6 +53,7 @@ class ORMCollabWorkspace(PersistentEngineMixin):
     _engine_name = "collab"
 
     def __init__(self, db: Session | None = None):
+        """Bind the store to ``db``, or keep records in memory without one."""
         self._init_persistent(db)
 
     # --- Authorisation helpers ---
@@ -103,6 +104,7 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         creator_id: str = "",
         topic: str = "",
     ) -> dict[str, Any]:
+        """Create a channel of ``channel_type`` with its creator as the only member."""
         cid = uuid.uuid4().hex[:16]
         data = {
             "channel_id": cid,
@@ -118,15 +120,22 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         return data
 
     def get_channel(self, channel_id: str, caller_id: str | None = None) -> dict[str, Any] | None:
+        """Return a channel; ``None`` when absent or not visible to ``caller_id``."""
         return self._visible_channel(channel_id, caller_id)
 
     def list_channels(self, user_id: str | None = None) -> list[dict[str, Any]]:
+        """Return the channels ``user_id`` belongs to (or all) among 200, newest with a database."""
         channels = self._list_entities("channel", limit=200)
         if user_id:
             channels = [c for c in channels if user_id in c.get("members", [])]
         return channels
 
     def join_channel(self, channel_id: str, user_id: str) -> dict[str, Any] | None:
+        """Add ``user_id`` to the channel, whatever its type; ``None`` when absent.
+
+        Knowing the id is enough, so for a private or direct channel the id acts as the
+        invitation; no route removes another member or revokes it.
+        """
         ch = self._load("channel", channel_id)
         if not ch:
             return None
@@ -136,6 +145,7 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         return ch
 
     def leave_channel(self, channel_id: str, user_id: str) -> dict[str, Any] | None:
+        """Remove ``user_id`` from the channel; ``None`` when absent."""
         ch = self._load("channel", channel_id)
         if not ch:
             return None
@@ -147,6 +157,7 @@ class ORMCollabWorkspace(PersistentEngineMixin):
     def archive_channel(
         self, channel_id: str, caller_id: str | None = None
     ) -> dict[str, Any] | None:
+        """Archive the channel; creator only (``CollabForbidden``); ``None`` if absent or hidden."""
         ch = self._visible_channel(channel_id, caller_id)
         if ch is None:
             return None
@@ -159,6 +170,7 @@ class ORMCollabWorkspace(PersistentEngineMixin):
     def set_topic(
         self, channel_id: str, topic: str, caller_id: str | None = None
     ) -> dict[str, Any] | None:
+        """Set the topic; members only (``CollabForbidden``); ``None`` if absent or hidden."""
         ch = self._visible_channel(channel_id, caller_id)
         if ch is None:
             return None
@@ -178,6 +190,7 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         thread_id: str | None = None,
         caller_id: str | None = None,
     ) -> dict[str, Any] | None:
+        """Post a message (in a thread if given); members only; ``None`` if absent or hidden."""
         ch = self._visible_channel(channel_id, caller_id)
         if ch is None:
             return None
@@ -201,6 +214,7 @@ class ORMCollabWorkspace(PersistentEngineMixin):
     def edit_message(
         self, message_id: str, content: str, caller_id: str | None = None
     ) -> dict[str, Any] | None:
+        """Replace a message's content; its author only (``CollabForbidden``); else ``None``."""
         msg = self._load("message", message_id)
         if msg is None:
             return None
@@ -215,6 +229,7 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         return msg
 
     def delete_message(self, message_id: str, caller_id: str | None = None) -> bool:
+        """Delete a message; its author only (``CollabForbidden``); ``False`` when not found."""
         if caller_id is not None:
             msg = self._load("message", message_id)
             if msg is None:
@@ -232,6 +247,12 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         thread_id: str | None = None,
         caller_id: str | None = None,
     ) -> list[dict[str, Any]]:
+        """Return up to ``limit`` of the channel's messages (of a thread if given).
+
+        Only ``limit × 5`` stored messages of any channel are looked at — with a database the
+        newest — so in a busy workspace a quieter channel can return fewer than it holds;
+        empty when not visible.
+        """
         if caller_id is not None and self._visible_channel(channel_id, caller_id) is None:
             return []
         all_msgs = self._list_entities("message", limit=limit * 5)
@@ -247,6 +268,7 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         emoji: str,
         caller_id: str | None = None,
     ) -> dict[str, Any] | None:
+        """Add ``user_id``'s ``emoji`` reaction once; ``None`` when absent or not visible."""
         msg = self._load("message", message_id)
         if msg is None:
             return None
@@ -266,6 +288,7 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         emoji: str,
         caller_id: str | None = None,
     ) -> dict[str, Any] | None:
+        """Remove ``user_id``'s ``emoji`` reaction; ``None`` when absent or not visible."""
         msg = self._load("message", message_id)
         if msg is None:
             return None
@@ -294,9 +317,11 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         return msg
 
     def pin_message(self, message_id: str, caller_id: str | None = None) -> dict[str, Any] | None:
+        """Pin a message; members only (``CollabForbidden``); else ``None``."""
         return self._set_pinned(message_id, True, caller_id)
 
     def unpin_message(self, message_id: str, caller_id: str | None = None) -> dict[str, Any] | None:
+        """Unpin a message; members only (``CollabForbidden``); else ``None``."""
         return self._set_pinned(message_id, False, caller_id)
 
     def search_messages(
@@ -306,6 +331,10 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         limit: int = 20,
         caller_id: str | None = None,
     ) -> list[dict[str, Any]]:
+        """Return up to ``limit`` messages containing ``query`` (any case) the caller may see.
+
+        Only 500 stored messages and 200 channels are looked at (the newest with a database).
+        """
         msgs = self._list_entities("message", limit=500)
         if channel_id:
             msgs = [m for m in msgs if m.get("channel_id") == channel_id]
@@ -323,6 +352,7 @@ class ORMCollabWorkspace(PersistentEngineMixin):
     # --- Presence (ephemeral, in-memory within engine) ---
 
     def update_presence(self, user_id: str, status: str) -> dict[str, Any]:
+        """Record the user's status as given, stamped now."""
         data = {
             "user_id": user_id,
             "status": status,
@@ -332,11 +362,17 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         return data
 
     def get_presence(self, user_id: str, caller_id: str | None = None) -> dict[str, Any] | None:
+        """Return a user's presence when the caller shares a channel with them, else ``None``."""
         if caller_id is not None and not self._shares_channel(user_id, caller_id):
             return None
         return self._load("presence", user_id)
 
     def list_presence(self, caller_id: str | None = None) -> list[dict[str, Any]]:
+        """Return the presence of the caller and everyone sharing a channel with them.
+
+        Reads 200 presences and 200 channels (the newest with a database); with ``caller_id``
+        ``None``, those 200 presences unfiltered.
+        """
         all_p = self._list_entities("presence", limit=200)
         if caller_id is None:
             return all_p
@@ -352,6 +388,7 @@ class ORMCollabWorkspace(PersistentEngineMixin):
     def set_typing(
         self, channel_id: str, user_id: str, caller_id: str | None = None
     ) -> dict[str, Any] | None:
+        """Mark ``user_id`` typing in the channel; ``None`` when not visible."""
         if caller_id is not None and self._visible_channel(channel_id, caller_id) is None:
             return None
         key = f"{channel_id}_{user_id}"
@@ -366,6 +403,7 @@ class ORMCollabWorkspace(PersistentEngineMixin):
     def clear_typing(
         self, channel_id: str, user_id: str, caller_id: str | None = None
     ) -> dict[str, Any] | None:
+        """Clear ``user_id``'s typing mark; ``None`` when not visible."""
         if caller_id is not None and self._visible_channel(channel_id, caller_id) is None:
             return None
         key = f"{channel_id}_{user_id}"
@@ -373,6 +411,7 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         return {"cleared": True}
 
     def get_typing(self, channel_id: str, caller_id: str | None = None) -> dict[str, Any]:
+        """Return who is typing in the channel, among 200 typing marks; nobody when hidden."""
         if caller_id is not None and self._visible_channel(channel_id, caller_id) is None:
             return {"channel_id": channel_id, "users": []}
         all_t = self._list_entities("typing", limit=200)
@@ -388,6 +427,7 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         level: str = "all",
         muted_until: str | None = None,
     ) -> dict[str, Any]:
+        """Store the user's notification level for a channel, muted until a time if given."""
         key = f"{user_id}_{channel_id}"
         data = {
             "user_id": user_id,
@@ -400,6 +440,7 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         return data
 
     def get_notification_pref(self, user_id: str, channel_id: str) -> dict[str, Any]:
+        """Return the user's level for a channel, ``all`` when none is stored."""
         key = f"{user_id}_{channel_id}"
         p = self._load("notif_pref", key)
         return p or {
@@ -409,4 +450,5 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         }
 
     def list_notification_prefs(self, user_id: str) -> list[dict[str, Any]]:
+        """Return up to 100 of the user's stored notification preferences."""
         return self._list_entities("notif_pref", user_id=user_id, limit=100)
