@@ -111,3 +111,60 @@ def test_clock_correction_reference_is_exactly_aligned() -> None:
     value["events"][1]["clock_alignment"]["state"] = "unaligned"
     with pytest.raises(ValidationError, match="correction_ref"):
         parse_delivery_receipt(value)
+
+
+def test_authority_layers_reason_codes_metric_locality_and_receipt_uniqueness() -> None:
+    """Every remaining DeliveryEvent and DeliveryReceipt validation rule fails closed."""
+    wrong_declared_layer = copy.deepcopy(_fixture())
+    wrong_declared_layer["events"][0]["observation_layer"] = "scheduler"
+    with pytest.raises(ValidationError, match="wrong authority layer"):
+        parse_delivery_receipt(wrong_declared_layer)
+
+    wrong_delivered_layer = copy.deepcopy(_fixture())
+    delivered_event = next(
+        ev for ev in wrong_delivered_layer["events"] if ev["checkpoint"] == "delivered"
+    )
+    delivered_event["observation_layer"] = "host_observer"
+    with pytest.raises(ValidationError, match="delivered evidence requires executor"):
+        parse_delivery_receipt(wrong_delivered_layer)
+
+    unavailable_no_reason = copy.deepcopy(_fixture())
+    unavailable_no_reason["events"][3]["reason_code"] = None
+    with pytest.raises(ValidationError, match="unavailable evidence requires a reason_code"):
+        parse_delivery_receipt(unavailable_no_reason)
+
+    incident_no_reason = copy.deepcopy(_fixture())
+    dropped_event = next(ev for ev in incident_no_reason["events"] if ev["checkpoint"] == "dropped")
+    dropped_event["reason_code"] = None
+    with pytest.raises(ValidationError, match="incident checkpoints require a reason_code"):
+        parse_delivery_receipt(incident_no_reason)
+
+    delay_on_non_delayed = copy.deepcopy(_fixture())
+    delay_on_non_delayed["events"][0]["delay_ns"] = 1_000
+    with pytest.raises(ValidationError, match="delay_ns is valid only for delayed"):
+        parse_delivery_receipt(delay_on_non_delayed)
+
+    clipped_on_non_clipped = copy.deepcopy(_fixture())
+    clipped_on_non_clipped["events"][0]["clipped_samples"] = 4
+    with pytest.raises(ValidationError, match="clipped_samples is valid only for clipped"):
+        parse_delivery_receipt(clipped_on_non_clipped)
+
+    fraction_on_requested = copy.deepcopy(_fixture())
+    fraction_on_requested["events"][0]["delivery_fraction"] = 0.5
+    with pytest.raises(ValidationError, match="delivery_fraction is valid only"):
+        parse_delivery_receipt(fraction_on_requested)
+
+    dup_channels = copy.deepcopy(_fixture())
+    dup_channels["expected_channel_ids"].append(dup_channels["expected_channel_ids"][0])
+    with pytest.raises(ValidationError, match="expected channel IDs must be unique"):
+        parse_delivery_receipt(dup_channels)
+
+    dup_idem = copy.deepcopy(_fixture())
+    dup_idem["events"][1]["idempotency_key"] = dup_idem["events"][0]["idempotency_key"]
+    with pytest.raises(ValidationError, match="event idempotency keys must be unique"):
+        parse_delivery_receipt(dup_idem)
+
+    no_sequence = copy.deepcopy(_fixture())
+    no_sequence["events"][0]["observed_at"]["sequence"] = None
+    parsed = parse_delivery_receipt(no_sequence)
+    assert parsed.events[0].observed_at.sequence is None
