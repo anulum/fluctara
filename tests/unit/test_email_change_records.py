@@ -11,9 +11,14 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
+from fluctara.platform.email_change_records import (
+    approve_email_change_authority,
+    issue_email_change,
+)
 from fluctara.platform.refresh_store import RefreshTokenStore
 from fluctara.platform.store import UserStore
 
@@ -118,6 +123,7 @@ def test_independent_approvals_are_durable_and_idempotent(tmp_path: Path) -> Non
     users = UserStore(db)
     owner = users.create_user("old@example.test", "Owner", "valid-password")
     approver = users.create_user("approver@example.test", "Approver", "valid-password")
+    assert users.pending_email_change(approver.id) is None
     proof = users.request_email_change(owner.id, "new@example.test")
     assert proof is not None
     transition = users.confirm_email_change(owner.id, proof.new_email, proof.token)
@@ -220,3 +226,52 @@ def test_exhausted_security_epoch_cannot_partially_change_identity(tmp_path: Pat
         ).fetchone() == (None,)
         conn.execute("UPDATE users SET security_epoch = 0 WHERE id = ?", (owner.id,))
     assert users.confirm_email_change(owner.id, proof.new_email, proof.token) is not None
+
+
+def test_email_change_validation_unsuspended_noop_and_approval_rollback(tmp_path: Path) -> None:
+    """Invalid TTL/authority raise; cleared hold returns False; failed insert rolls back."""
+    db = tmp_path / "auth.db"
+    users = UserStore(db)
+    owner = users.create_user("old@example.test", "Owner", "valid-password")
+    approver = users.create_user("approver@example.test", "Approver", "valid-password")
+    assert users.pending_email_change(approver.id) is None
+    proof = users.request_email_change(owner.id, "new@example.test")
+    assert proof is not None
+    transition = users.confirm_email_change(owner.id, proof.new_email, proof.token)
+    assert transition is not None
+
+    with sqlite3.connect(db) as conn:
+        conn.row_factory = sqlite3.Row
+        with pytest.raises(ValueError, match="lifetime must be positive"):
+            issue_email_change(conn, user_id=owner.id, new_email="x@example.test", ttl_seconds=0)
+        with pytest.raises(ValueError, match="Unknown email-change authority"):
+            approve_email_change_authority(
+                conn,
+                user_id=owner.id,
+                approver_user_id=approver.id,
+                change_id=transition.id,
+                authority=cast(Any, "unknown"),
+            )
+        conn.execute("UPDATE users SET grant_suspended = 0 WHERE id = ?", (owner.id,))
+        conn.commit()
+    assert not users.approve_email_change_authority(
+        user_id=owner.id,
+        approver_user_id=approver.id,
+        change_id=transition.id,
+        authority="grant",
+    )
+
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "CREATE TRIGGER reject_email_approval "
+            "BEFORE INSERT ON email_change_approvals "
+            "BEGIN SELECT RAISE(ABORT, 'approval blocked'); END"
+        )
+    with pytest.raises(sqlite3.IntegrityError, match="approval blocked"):
+        users.approve_email_change_authority(
+            user_id=owner.id,
+            approver_user_id=approver.id,
+            change_id=transition.id,
+            authority="operator",
+        )
+    assert users.has_operator_suspension(owner.id)
