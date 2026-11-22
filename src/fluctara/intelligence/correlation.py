@@ -33,6 +33,8 @@ except ImportError:
 
 @dataclass
 class CorrelationResult:
+    """Pearson correlation of two metrics at a lag, with its strength and direction."""
+
     metric_a: str
     metric_b: str
     r: float
@@ -44,6 +46,8 @@ class CorrelationResult:
 
 @dataclass
 class CorrelationInsight:
+    """A readable summary of one correlation and whether it is actionable."""
+
     summary: str
     metrics: tuple[str, str]
     r: float
@@ -95,6 +99,7 @@ class CorrelationAnalyzer:
     """Discovers and tracks cross-metric correlations over time."""
 
     def __init__(self, max_lag_days: int = 7):
+        """Look for correlations lagged up to ``max_lag_days`` either way; no data held yet."""
         self._max_lag = max_lag_days
         self._data: dict[str, dict[str, list[float]]] = {}
 

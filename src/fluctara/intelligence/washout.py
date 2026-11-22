@@ -31,6 +31,8 @@ except ImportError:
 
 @dataclass
 class DecayObservation:
+    """An effect measured some hours after a session."""
+
     hours_since_session: float
     measured_effect: float  # EVS or coherence
 
@@ -39,13 +41,16 @@ class WashoutTracker:
     """Track post-session effect decay and estimate personal half-life."""
 
     def __init__(self) -> None:
+        """Start with no peak and no observations."""
         self._observations: list[DecayObservation] = []
         self._peak_effect: float = 0.0
 
     def set_peak(self, peak_evs: float) -> None:
+        """Set the session's peak effect that the decay is measured against."""
         self._peak_effect = peak_evs
 
     def record_baseline(self, measured_effect: float, hours_since_session: float) -> None:
+        """Record an effect measured ``hours_since_session`` after the session."""
         self._observations.append(DecayObservation(hours_since_session, measured_effect))
 
     def estimate_half_life(self) -> float | None:
@@ -104,6 +109,7 @@ class WashoutTracker:
         return self._peak_effect * math.exp(-decay_rate * hours_since)
 
     def reset(self) -> None:
+        """Forget the peak and every observation."""
         self._observations.clear()
         self._peak_effect = 0.0
 

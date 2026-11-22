@@ -46,6 +46,8 @@ STATE_BINS = 10
 
 
 class OptimizationGoal(StrEnum):
+    """The goal an optimiser instance is kept for; each goal has its own UCB state."""
+
     MAXIMIZE_ENTRAINMENT = "maximize_entrainment"
     MAXIMIZE_COHERENCE = "maximize_coherence"
     MINIMIZE_TIME = "minimize_time"
@@ -68,6 +70,8 @@ PARAM_RANGES: dict[str, tuple[float, float]] = {
 
 @dataclass
 class UserProfile:
+    """A user's learned modality scores, preferred intensity, session count and best result."""
+
     user_id: str
     modality_scores: dict[str, float] = field(
         default_factory=lambda: {
@@ -86,6 +90,8 @@ class UserProfile:
 
 @dataclass
 class OptimizationResult:
+    """Suggested parameters and the reasoning; ``optimize`` leaves ``confidence`` ``None``."""
+
     params: dict[str, float]
     confidence: float | None
     rationale: str
@@ -109,6 +115,7 @@ class UCBOptimizer:
     """Upper Confidence Bound over discretized parameter space."""
 
     def __init__(self, n_candidates: int = 100):
+        """Spread ``n_candidates`` arms through the parameter box, none visited yet."""
         self._n = n_candidates
         self._counts: dict[int, int] = defaultdict(int)
         self._rewards: dict[int, float] = defaultdict(float)
@@ -120,6 +127,7 @@ class UCBOptimizer:
         self.last_phase = "exploration"
 
     def suggest(self) -> dict[str, float]:
+        """Suggest parameters: random for the first ``n`` calls, then unvisited arms, then UCB1."""
         self._total += 1
         if self._total <= self._n:
             self.last_phase = "exploration"
@@ -169,6 +177,7 @@ class QTable:
     """
 
     def __init__(self) -> None:
+        """Start with an empty table."""
         self._q: dict[tuple[int, ...], dict[tuple[int, ...], float]] = defaultdict(
             lambda: defaultdict(float)
         )
@@ -191,6 +200,7 @@ class QTable:
         reward: float,
         next_state: npt.NDArray[np.floating[Any]],
     ) -> None:
+        """Apply one Q-learning step for ``action`` in ``state`` and keep its parameters."""
         s = _discretize(state)
         a = _action_key(action)
         ns = _discretize(next_state)
@@ -206,12 +216,16 @@ class QTable:
 
 
 class ProtocolOptimizer:
+    """Per-user protocol tuning: a UCB optimiser per goal and a Q-table for live adaptation."""
+
     def __init__(self) -> None:
+        """Start with no profiles, optimisers or tables."""
         self._profiles: dict[str, UserProfile] = {}
         self._ucb: dict[str, UCBOptimizer] = {}
         self._qtables: dict[str, QTable] = {}
 
     def get_profile(self, user_id: str) -> UserProfile:
+        """Return the user's profile, created with neutral scores on first use."""
         if user_id not in self._profiles:
             self._profiles[user_id] = UserProfile(user_id=user_id)
         return self._profiles[user_id]
@@ -275,6 +289,11 @@ class ProtocolOptimizer:
         biometric_state: npt.NDArray[np.floating[Any]] | None = None,
         next_state: npt.NDArray[np.floating[Any]] | None = None,
     ) -> None:
+        """Credit a session's reward to its suggestion, the Q-table and the user's profile.
+
+        The Q-table learns only when both biometric states are given; the preferred intensity
+        moves towards the session's ``modulation_depth`` at the learning rate.
+        """
         key = f"{user_id}:{goal.value}"
         profile = self.get_profile(user_id)
         if key in self._ucb:

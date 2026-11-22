@@ -38,6 +38,7 @@ class DoseStore(PersistentEngineMixin):
     _engine_name = "intelligence_dose"
 
     def __init__(self, db: Session | None = None) -> None:
+        """Bind the store to ``db``, or keep models in memory without one."""
         self._init_persistent(db)
 
     def _load_model(self, user_id: str) -> DoseResponseModel:
@@ -63,6 +64,7 @@ class DoseStore(PersistentEngineMixin):
         return captured["state"]
 
     def current_state(self, user_id: str) -> DoseResponseState:
+        """Return the owner's current dose-response state (an empty model's if none is stored)."""
         return self._load_model(user_id).current_state()
 
     def population_prior_next_session_interval_hours(self, user_id: str) -> float | None:

@@ -69,6 +69,12 @@ class DoseResponseAdvisor:
         strong_retention: float = 0.70,
         ceiling_fraction: float = 0.9,
     ) -> None:
+        """Set the advisory thresholds.
+
+        A recent response retained below ``mild_retention`` of the early one is reported (a
+        warning below ``strong_retention``); a projection at ``ceiling_fraction`` of the prior
+        ceiling or more is reported as near it.
+        """
         self.mild_retention = mild_retention
         self.strong_retention = strong_retention
         self.ceiling_fraction = ceiling_fraction

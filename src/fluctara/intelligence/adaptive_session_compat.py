@@ -48,6 +48,8 @@ class AdaptiveSessionNotFoundError(KeyError):
 
 
 class AdaptationMode(StrEnum):
+    """How strongly a session adapts its frequency and intensity."""
+
     CONSERVATIVE = "conservative"
     MODERATE = "moderate"
     AGGRESSIVE = "aggressive"
@@ -55,6 +57,8 @@ class AdaptationMode(StrEnum):
 
 
 class EntrainmentState(StrEnum):
+    """Lifecycle state of an adaptive session."""
+
     NOT_STARTED = "not_started"
     RAMPING_UP = "ramping_up"
     ACTIVE = "active"
@@ -65,6 +69,8 @@ class EntrainmentState(StrEnum):
 
 
 class ResponseLevel(StrEnum):
+    """How strongly the EEG follows the entrainment frequency."""
+
     NO_RESPONSE = "no_response"
     WEAK = "weak"
     MODERATE = "moderate"
@@ -73,6 +79,8 @@ class ResponseLevel(StrEnum):
 
 
 class AdjustmentType(StrEnum):
+    """The kind of change an adaptation decision makes."""
+
     FREQUENCY_SHIFT = "frequency_shift"
     INTENSITY_INCREASE = "intensity_increase"
     INTENSITY_DECREASE = "intensity_decrease"
@@ -156,6 +164,8 @@ def _band_width(band: str) -> float:
 
 @dataclass(slots=True)
 class EEGSnapshot:
+    """One EEG reading: band powers, dominant frequency (Hz), signal quality (0–1), artefacts."""
+
     timestamp: datetime
     band_powers: dict[str, float]
     dominant_frequency: float
@@ -164,9 +174,11 @@ class EEGSnapshot:
 
     @property
     def total_power(self) -> float:
+        """Sum of the band powers."""
         return sum(self.band_powers.values())
 
     def relative_power(self, band: str) -> float:
+        """Return a band's share of the total power; 0 when the total is not positive."""
         total = self.total_power
         if total <= 0:
             return 0.0
@@ -175,6 +187,8 @@ class EEGSnapshot:
 
 @dataclass(slots=True)
 class EntrainmentResponse:
+    """The EEG response to one sample: level, phase locking, power increase and latency."""
+
     timestamp: datetime
     response_level: ResponseLevel
     phase_lock_value: float
@@ -184,6 +198,7 @@ class EntrainmentResponse:
     target_relative_power: float
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the response in its wire shape, values rounded."""
         return {
             "timestamp": self.timestamp.isoformat(),
             "response_level": self.response_level.value,
@@ -197,6 +212,8 @@ class EntrainmentResponse:
 
 @dataclass(slots=True)
 class AdaptationDecision:
+    """One adaptation decision: its type, parameters, confidence, reasoning and whether applied."""
+
     timestamp: datetime
     adjustment_type: AdjustmentType
     parameters: dict[str, Any]
@@ -205,6 +222,7 @@ class AdaptationDecision:
     applied: bool = False
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the decision in its wire shape."""
         return {
             "timestamp": self.timestamp.isoformat(),
             "adjustment_type": self.adjustment_type.value,
@@ -217,6 +235,8 @@ class AdaptationDecision:
 
 @dataclass(slots=True)
 class AdaptiveSessionState:
+    """An adaptive session: targets, current settings, baseline, EEG history and decisions."""
+
     session_id: str
     start_time: datetime
     current_state: EntrainmentState
@@ -240,6 +260,7 @@ class AdaptiveSessionState:
     decisions: list[AdaptationDecision] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the session in its wire shape (never the owner or the raw histories)."""
         return {
             "session_id": self.session_id,
             "start_time": self.start_time.isoformat(),
@@ -276,6 +297,7 @@ class SimulatedEEGSource:
     }
 
     def __init__(self, session_id: str) -> None:
+        """Seed the simulator from the session id, so the same id gives the same readings."""
         digest = hashlib.sha256(session_id.encode("utf-8")).hexdigest()
         self._rng = random.Random(int(digest[:16], 16))
         self._phase = 0
@@ -283,12 +305,15 @@ class SimulatedEEGSource:
         self._responsiveness = 0.5
 
     def set_entrainment(self, frequency: float) -> None:
+        """Set the frequency (Hz) the simulated EEG drifts towards."""
         self._entrainment_frequency = frequency
 
     def set_responsiveness(self, level: float) -> None:
+        """Set how strongly the simulated EEG follows the entrainment, clamped to 0–1."""
         self._responsiveness = _clamp(level, 0.0, 1.0)
 
     def generate_snapshot(self) -> EEGSnapshot:
+        """Return the next simulated reading: noisy base powers, boosted in the entrained band."""
         self._phase += 1
         band_powers = {}
         for offset, (band, base_power) in enumerate(self._BASE_POWERS.items()):
@@ -332,12 +357,16 @@ class SimulatedEEGSource:
 
 
 class AdaptiveSessionCompatibilityService:
+    """Adaptive entrainment sessions in process memory, keyed by owner and session id."""
+
     def __init__(self) -> None:
+        """Start with no sessions and no simulators."""
         self.sessions: dict[str, AdaptiveSessionState] = {}
         self.eeg_sources: dict[str, SimulatedEEGSource] = {}
         self.initialized = True
 
     def status_payload(self) -> dict[str, Any]:
+        """Describe the service: features and the number of sessions not completed."""
         active_sessions = sum(
             1
             for session in self.sessions.values()
@@ -379,6 +408,7 @@ class AdaptiveSessionCompatibilityService:
         initial_intensity: float = 0.5,
         owner: str | None = None,
     ) -> AdaptiveSessionState:
+        """Create a session for ``owner``; ``AdaptiveSessionRefusal`` for an unknown band."""
         if target_band not in FREQUENCY_BANDS:
             raise AdaptiveSessionRefusal(f"Unsupported target band: {target_band}")
         session = AdaptiveSessionState(
@@ -410,6 +440,10 @@ class AdaptiveSessionCompatibilityService:
         return len(keys)
 
     def start_session(self, session_id: str, owner: str | None = None) -> dict[str, Any]:
+        """Begin ramping up at the current frequency.
+
+        Raises ``AdaptiveSessionNotFoundError`` for an unknown or foreign id.
+        """
         session = self._require_session(session_id, owner)
         source = self._require_source(session_id, owner)
         session.current_state = EntrainmentState.RAMPING_UP
@@ -429,6 +463,7 @@ class AdaptiveSessionCompatibilityService:
         eeg_samples: list[dict[str, Any]] | None = None,
         owner: str | None = None,
     ) -> dict[str, Any]:
+        """Record a baseline from given readings, else from ``4 × duration_seconds`` simulated."""
         session = self._require_session(session_id, owner)
         samples_per_second = 4
         sample_count = max(1, duration_seconds * samples_per_second)
@@ -457,6 +492,7 @@ class AdaptiveSessionCompatibilityService:
         eeg_data: dict[str, Any] | None = None,
         owner: str | None = None,
     ) -> dict[str, Any]:
+        """Analyse one reading (given or simulated) and adapt the session to the response."""
         session = self._require_session(session_id, owner)
         snapshot = (
             self._snapshot_from_payload(eeg_data)
@@ -510,6 +546,10 @@ class AdaptiveSessionCompatibilityService:
         }
 
     def stop_session(self, session_id: str, owner: str | None = None) -> dict[str, Any]:
+        """Complete the session and return its summary.
+
+        Raises ``AdaptiveSessionNotFoundError`` for an unknown or foreign id.
+        """
         session = self._require_session(session_id, owner)
         session.current_state = EntrainmentState.COMPLETED
         duration = (datetime.now(UTC) - session.start_time).total_seconds()
@@ -529,11 +569,16 @@ class AdaptiveSessionCompatibilityService:
         }
 
     def get_session_state(self, session_id: str, owner: str | None = None) -> dict[str, Any]:
+        """Return the session in its wire shape.
+
+        Raises ``AdaptiveSessionNotFoundError`` for an unknown or foreign id.
+        """
         return self._require_session(session_id, owner).to_dict()
 
     def set_responsiveness(
         self, session_id: str, level: float, owner: str | None = None
     ) -> dict[str, Any]:
+        """Set the session's simulated responsiveness, clamped to 0–1."""
         session = self._require_session(session_id, owner)
         session.responsiveness = _clamp(level, 0.0, 1.0)
         self._require_source(session_id, owner).set_responsiveness(session.responsiveness)
@@ -543,6 +588,7 @@ class AdaptiveSessionCompatibilityService:
         }
 
     def frequency_bands_payload(self) -> dict[str, Any]:
+        """Return each EEG band's range and centre in Hz, and the bands a session may target."""
         return {
             "bands": {
                 band: {
@@ -779,6 +825,7 @@ _service: AdaptiveSessionCompatibilityService | None = None
 
 
 def get_adaptive_session_service() -> AdaptiveSessionCompatibilityService:
+    """Return the process-wide adaptive session service, created on first use."""
     global _service
     if _service is None:
         _service = AdaptiveSessionCompatibilityService()

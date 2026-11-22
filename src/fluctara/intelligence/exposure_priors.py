@@ -49,6 +49,7 @@ class PopulationPrior:
     uncertainty: PriorUncertainty = field(init=False)
 
     def __post_init__(self) -> None:
+        """Check the value and bounds and set ``uncertainty``; ``ValueError`` when inconsistent."""
         if self.value is not None and not math.isfinite(self.value):
             raise ValueError("population-prior value must be finite")
         paired = (self.lower_bound is None) == (self.upper_bound is None)

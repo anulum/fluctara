@@ -39,6 +39,7 @@ class WashoutStore(PersistentEngineMixin):
     _engine_name = "intelligence_washout"
 
     def __init__(self, db: Session | None = None) -> None:
+        """Bind the store to ``db``, or keep trackers in memory without one."""
         self._init_persistent(db)
 
     def _apply(self, user_id: str, change: Callable[[WashoutTracker], None]) -> None:
@@ -58,11 +59,13 @@ class WashoutStore(PersistentEngineMixin):
         )
 
     def set_peak(self, user_id: str, peak_evs: float) -> None:
+        """Set the owner's peak effect and persist the tracker."""
         self._apply(user_id, lambda tracker: tracker.set_peak(peak_evs))
 
     def record_baseline(
         self, user_id: str, measured_effect: float, hours_since_session: float
     ) -> None:
+        """Record an effect measurement for the owner and persist the tracker."""
         self._apply(
             user_id, lambda tracker: tracker.record_baseline(measured_effect, hours_since_session)
         )
@@ -73,7 +76,9 @@ class WashoutStore(PersistentEngineMixin):
         return WashoutTracker.from_dict(data or {})
 
     def half_life(self, user_id: str) -> float | None:
+        """Return the owner's estimated half-life in hours, or ``None`` without enough data."""
         return self.load(user_id).estimate_half_life()
 
     def effect_remaining(self, user_id: str, hours_since: float) -> float:
+        """Return the owner's predicted effect ``hours_since`` after a session (0 if unknown)."""
         return self.load(user_id).effect_remaining(hours_since)

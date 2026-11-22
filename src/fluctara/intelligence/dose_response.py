@@ -88,6 +88,12 @@ class DoseResponseModel:
         half_maximum_exposure_bounds: tuple[float, float] | None = None,
         decay_rate_bounds: tuple[float, float] | None = None,
     ) -> None:
+        """Set the three unfitted priors and their optional bounds; no sessions yet.
+
+        Raises ``ValueError`` for a non-finite or negative prior, a non-positive ``ed50``, or
+        bounds that are negative (for ``ed50`` not positive), unordered, not finite or do not
+        contain their value.
+        """
         if not math.isfinite(e_max) or e_max < 0.0:
             raise ValueError("effect-ceiling prior must be finite and non-negative")
         if not math.isfinite(ed50) or ed50 <= 0.0:

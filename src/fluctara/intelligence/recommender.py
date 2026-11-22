@@ -31,11 +31,18 @@ COHERENCE_PROTOCOLS: list[dict[str, Any]] = [
 
 
 class ProtocolRecommender:
+    """Rule-based protocol recommendations from a user's recent session outcomes."""
+
     def recommend(
         self,
         recent_outcomes: list[SessionOutcome],
         user_preferences: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
+        """Recommend protocols from the outcomes, newest first; ``user_preferences`` is not read.
+
+        Three good grades of the last five advance, three poor ones ease off, a rising RMSSD
+        adds coherence; protocols used in the last three sessions are left out.
+        """
         if not recent_outcomes:
             return [
                 {
@@ -81,6 +88,7 @@ class ProtocolRecommender:
         return recommendations
 
     def session_insights(self, outcome: SessionOutcome) -> dict[str, Any]:
+        """Return one session's strengths, improvements and next steps by fixed rules."""
         strengths = []
         improvements = []
         next_steps = []

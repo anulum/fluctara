@@ -20,6 +20,8 @@ from fluctara.intelligence.dose_response_advisor import DoseResponseAdvisor
 
 
 class CoachingStyle(StrEnum):
+    """Tone of the coach's greeting and replies."""
+
     SUPPORTIVE = "supportive"
     ANALYTICAL = "analytical"
     MOTIVATIONAL = "motivational"
@@ -29,6 +31,8 @@ class CoachingStyle(StrEnum):
 
 @dataclass
 class CoachMessage:
+    """One turn of a coaching conversation, by the coach or the user."""
+
     role: str  # "coach" or "user"
     text: str
     timestamp: str = ""
@@ -36,6 +40,8 @@ class CoachMessage:
 
 @dataclass
 class CoachSession:
+    """A user's coaching conversation: style, messages and creation time (ISO 8601)."""
+
     session_id: str
     user_id: str
     style: CoachingStyle
@@ -45,6 +51,8 @@ class CoachSession:
 
 @dataclass
 class SessionDebrief:
+    """Template debrief of a session: EVS summary, strengths, improvements, next step."""
+
     session_id: str
     evs_summary: str
     strengths: list[str]
@@ -56,6 +64,7 @@ class BrainCoach:
     """Local LLM-based coaching engine (Arcane Sapience)."""
 
     def __init__(self) -> None:
+        """Load the local model named by ``FLUCTARA_ARCANE_MODEL``; templates answer without it."""
         self._sessions: dict[str, CoachSession] = {}
         self._dose_advisor = DoseResponseAdvisor()
         self._engine = None
@@ -72,6 +81,7 @@ class BrainCoach:
     def start_session(
         self, user_id: str, style: CoachingStyle = CoachingStyle.SUPPORTIVE
     ) -> CoachSession:
+        """Start a conversation for ``user_id`` that opens with the style's greeting."""
         sid = uuid.uuid4().hex[:16]
         session = CoachSession(
             session_id=sid,
@@ -91,6 +101,11 @@ class BrainCoach:
         biometric_context: str = "HRV: Normal, EVS: High",
         owner: str | None = None,
     ) -> CoachMessage | None:
+        """Add the user's message and the coach's reply; ``None`` for a missing or foreign session.
+
+        The local model answers when loaded (the message cut to 2,000 characters), else a
+        template reply does.
+        """
         session = self._sessions.get(session_id)
         if session is None or (owner is not None and session.user_id != owner):
             return None
@@ -131,6 +146,7 @@ class BrainCoach:
         duration_min: float,
         protocol_id: str,
     ) -> SessionDebrief:
+        """Build a template debrief from the session's EVS grade, peak, average and duration."""
         strengths = []
         improvements = []
 

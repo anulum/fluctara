@@ -31,12 +31,16 @@ from typing import Any
 
 
 class AlertLevel(StrEnum):
+    """Severity of a threshold alert."""
+
     INFO = "info"
     WARNING = "warning"
     CRITICAL = "critical"
 
 
 class TrendDirection(StrEnum):
+    """Direction of a metric over a session, per that metric's good direction."""
+
     IMPROVING = "improving"
     STABLE = "stable"
     DECLINING = "declining"
@@ -60,6 +64,8 @@ TREND_THRESHOLDS = {
 
 @dataclass
 class BiometricSample:
+    """One monitoring sample; a metric left at 0 counts as not measured."""
+
     timestamp: float
     source: str
     hrv_sdnn: float = 0.0
@@ -72,6 +78,8 @@ class BiometricSample:
 
 @dataclass
 class Alert:
+    """A threshold crossing: metric, value, threshold, level and whether acknowledged."""
+
     alert_id: str
     level: AlertLevel
     metric: str
@@ -84,6 +92,8 @@ class Alert:
 
 @dataclass
 class TrendResult:
+    """A metric's change in percent from its first three to its last three samples."""
+
     metric: str
     direction: TrendDirection
     change_pct: float
@@ -93,6 +103,8 @@ class TrendResult:
 
 @dataclass
 class MonitoringSession:
+    """A user's monitoring session: samples, alerts, whether active, monotonic start time."""
+
     session_id: str
     user_id: str
     samples: list[BiometricSample] = field(default_factory=list)
@@ -125,11 +137,15 @@ def _classify_trend(change: float, improving_at: float, declining_at: float) -> 
 
 
 class ContinuousMonitor:
+    """Monitors biometric samples per session: threshold alerts, trends and callbacks."""
+
     def __init__(self) -> None:
+        """Start with no sessions and no callbacks."""
         self._sessions: dict[str, MonitoringSession] = {}
         self._callbacks: list[Callable[[str, BiometricSample, list[Alert]], Any]] = []
 
     def start_session(self, user_id: str) -> MonitoringSession:
+        """Start an active monitoring session for ``user_id``."""
         session = MonitoringSession(
             session_id=uuid.uuid4().hex[:12],
             user_id=user_id,
@@ -155,6 +171,7 @@ class ContinuousMonitor:
     def add_sample(
         self, session_id: str, sample: BiometricSample, user_id: str | None = None
     ) -> list[Alert]:
+        """Add a sample to an active session, raise its threshold alerts and run the callbacks."""
         session = self._owned(session_id, user_id)
         if not session or not session.is_active:
             return []
@@ -166,6 +183,7 @@ class ContinuousMonitor:
         return new_alerts
 
     def get_trends(self, session_id: str, user_id: str | None = None) -> list[TrendResult]:
+        """Return the trend of each metric with at least six measured samples."""
         session = self._owned(session_id, user_id)
         if not session or len(session.samples) < 6:
             return []
@@ -188,6 +206,7 @@ class ContinuousMonitor:
         return results
 
     def get_state(self, session_id: str, user_id: str | None = None) -> dict[str, Any]:
+        """Return the latest sample, trends and unacknowledged alerts, or ``{"error": ...}``."""
         session = self._owned(session_id, user_id)
         if not session:
             return {"error": "not found"}
@@ -214,6 +233,7 @@ class ContinuousMonitor:
         }
 
     def stop_session(self, session_id: str, user_id: str | None = None) -> dict[str, Any]:
+        """End the session and return its summary, or ``{"error": "not found"}``."""
         session = self._owned(session_id, user_id)
         if not session:
             return {"error": "not found"}
@@ -239,6 +259,7 @@ class ContinuousMonitor:
         return len(owned)
 
     def acknowledge_alert(self, session_id: str, alert_id: str, user_id: str | None = None) -> bool:
+        """Mark an alert of the session acknowledged; ``False`` when either is not found."""
         session = self._owned(session_id, user_id)
         if not session:
             return False
@@ -249,6 +270,7 @@ class ContinuousMonitor:
         return False
 
     def on_sample(self, callback: Callable[[str, BiometricSample, list[Alert]], Any]) -> None:
+        """Call ``callback(session_id, sample, new_alerts)`` after every accepted sample."""
         self._callbacks.append(callback)
 
     def _check_thresholds(self, sample: BiometricSample) -> list[Alert]:

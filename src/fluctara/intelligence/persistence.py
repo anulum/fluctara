@@ -34,6 +34,7 @@ class OptimizerOutcomeStore(PersistentEngineMixin):
     _engine_name = "intelligence_optimizer"
 
     def __init__(self, db: Session | None = None) -> None:
+        """Bind the store to ``db``, or keep observations in memory without one."""
         self._init_persistent(db)
 
     def append(

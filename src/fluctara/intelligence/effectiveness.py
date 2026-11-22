@@ -40,6 +40,8 @@ except ImportError:
 
 @dataclass
 class BiometricBaseline:
+    """Pre-session biometric values the session is compared with."""
+
     hrv_rmssd: float = 0.0
     hrv_sdnn: float = 0.0
     stress_index: float = 0.5
@@ -51,6 +53,8 @@ class BiometricBaseline:
 
 @dataclass
 class SessionMeasurements:
+    """Biometric averages, peaks and engagement measured during the session."""
+
     hrv_rmssd_avg: float = 0.0
     hrv_sdnn_avg: float = 0.0
     stress_index_avg: float = 0.5
@@ -122,6 +126,8 @@ GOAL_WEIGHTS: dict[str, dict[str, float]] = {
 
 @dataclass
 class EffectivenessScore:
+    """A session's 0–100 score, its level name, the six metric scores and recommendations."""
+
     total: float
     level: str
     metrics: dict[str, float]

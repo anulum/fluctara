@@ -47,6 +47,7 @@ class CoachSessionStore(PersistentEngineMixin):
     _engine_name = "intelligence_coach"
 
     def __init__(self, db: Session | None = None) -> None:
+        """Bind the store to ``db``, or keep conversations in memory without one."""
         self._init_persistent(db)
 
     @staticmethod
@@ -94,6 +95,7 @@ class PersistedCoach:
     """
 
     def __init__(self, coach: BrainCoach, db: Session | None) -> None:
+        """Wrap ``coach`` with a store bound to this request's ``db``."""
         self._coach = coach
         self._store = CoachSessionStore(db)
 
@@ -105,6 +107,7 @@ class PersistedCoach:
             self._coach.restore_session(stored)
 
     def start(self, user_id: str, style: CoachingStyle) -> CoachSession:
+        """Start a conversation and persist it."""
         session = self._coach.start_session(user_id, style)
         self._store.save(session)
         return session
@@ -112,6 +115,10 @@ class PersistedCoach:
     def message(
         self, session_id: str, text: str, biometric_context: str, owner: str
     ) -> CoachMessage | None:
+        """Answer a message in the owner's conversation and persist the transcript.
+
+        ``None`` when the session is missing or belongs to someone else.
+        """
         self._hydrate(session_id, owner)
         # Resolve (owner-scoped) first: a missing or foreign session is a no-op.
         # On success ``process_message`` mutates this same object in place, so the
@@ -124,5 +131,6 @@ class PersistedCoach:
         return msg
 
     def get_session(self, session_id: str, owner: str) -> CoachSession | None:
+        """Return the owner's conversation, loaded from the store if not live; else ``None``."""
         self._hydrate(session_id, owner)
         return self._coach.get_session(session_id, owner=owner)

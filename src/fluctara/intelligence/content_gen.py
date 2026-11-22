@@ -47,6 +47,8 @@ _INTENT_TIPS: dict[str, list[str]] = {
 
 @dataclass
 class GeneratedContent:
+    """A piece of generated text, its type and the context it was made for."""
+
     content_type: str
     text: str
     context: dict[str, Any] | None = None
@@ -56,10 +58,12 @@ class ContentGenerator:
     """Generates session descriptions, tips, and progress narratives."""
 
     def describe_protocol(self, protocol_id: str) -> GeneratedContent:
+        """Describe a protocol; an unknown id gets a generic line."""
         text = _PROTOCOL_DESCRIPTIONS.get(protocol_id, f"Entrainment protocol: {protocol_id}")
         return GeneratedContent("protocol_description", text, {"protocol_id": protocol_id})
 
     def tips_for_intent(self, intent: str) -> GeneratedContent:
+        """List the tips for an intent as bullet lines; an unknown intent gets a generic tip."""
         tips = _INTENT_TIPS.get(intent, ["Relax and let the entrainment guide your brainwaves"])
         text = "\n".join(f"- {tip}" for tip in tips)
         return GeneratedContent("tips", text, {"intent": intent})
@@ -71,6 +75,7 @@ class ContentGenerator:
         best_grade: str,
         trend: str = "stable",
     ) -> GeneratedContent:
+        """Narrate the user's progress from session count, average EVS, best grade and trend."""
         parts = [f"You've completed {total_sessions} session{'s' if total_sessions != 1 else ''}."]
 
         if avg_evs >= 70:

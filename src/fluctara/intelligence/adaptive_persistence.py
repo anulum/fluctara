@@ -66,6 +66,7 @@ class AdaptiveCompatStore(PersistentEngineMixin):
     _engine_name = "intelligence_adaptive"
 
     def __init__(self, db: Session | None = None) -> None:
+        """Bind the store to ``db``, or keep profiles in memory without one."""
         self._init_persistent(db)
 
     @staticmethod
@@ -215,6 +216,7 @@ class PersistedAdaptive:
     """
 
     def __init__(self, service: AdaptiveCompatibilityService, db: Session | None) -> None:
+        """Wrap ``service`` with a store bound to this request's ``db``."""
         self._service = service
         self._store = AdaptiveCompatStore(db)
 
@@ -227,36 +229,43 @@ class PersistedAdaptive:
         self._service.restore_user(profile, self._store.records_of(user_id))
 
     def get_profile_payload(self, user_id: str) -> dict[str, Any]:
+        """Return the user's profile payload."""
         self._hydrate(user_id)
         return self._service.get_profile_payload(user_id)
 
     def get_user_insights(self, user_id: str) -> dict[str, Any]:
+        """Return the user's insights."""
         self._hydrate(user_id)
         return self._service.get_user_insights(user_id)
 
     def optimize_protocol(
         self, user_id: str, protocol_name: str, goal: OptimizationGoal
     ) -> dict[str, Any]:
+        """Optimise a protocol for the user and goal."""
         self._hydrate(user_id)
         return self._service.optimize_protocol(user_id, protocol_name, goal)
 
     def recommend_modalities(
         self, user_id: str, target_state: str, max_modalities: int = 4
     ) -> list[dict[str, Any]]:
+        """Recommend modalities for a target state."""
         self._hydrate(user_id)
         return self._service.recommend_modalities(user_id, target_state, max_modalities)
 
     def generate_custom_protocol(
         self, user_id: str, target_state: str, duration_minutes: float, goal: OptimizationGoal
     ) -> dict[str, Any]:
+        """Generate a custom protocol for the user."""
         self._hydrate(user_id)
         return self._service.generate_custom_protocol(user_id, target_state, duration_minutes, goal)
 
     def export_profile(self, user_id: str) -> dict[str, Any]:
+        """Export the user's profile."""
         self._hydrate(user_id)
         return self._service.export_profile(user_id)
 
     def record_session(self, **payload: Any) -> dict[str, Any]:
+        """Record a session, then persist its replay entry and the updated profile."""
         user_id = str(payload["user_id"])
         self._hydrate(user_id)
         result = self._service.record_session(**payload)
@@ -266,6 +275,7 @@ class PersistedAdaptive:
         return result
 
     def import_profile(self, data: dict[str, Any], owner: str) -> bool:
+        """Import a profile for ``owner`` and persist it; ``False`` when the service refuses it."""
         # Hydrate first: an import replaces only the profile, so the stored
         # history and optimiser observations must be live before it lands or a
         # later hydrate would be skipped and silently drop them.

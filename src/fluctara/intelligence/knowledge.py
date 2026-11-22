@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 
 @dataclass
 class KnowledgeEntry:
+    """One knowledge entry: title, body, category, tags and an optional source."""
+
     entry_id: str
     title: str
     body: str
@@ -26,12 +28,17 @@ class KnowledgeBase:
     """In-memory searchable knowledge base. No external RAG dependency."""
 
     def __init__(self) -> None:
+        """Start with the built-in entries."""
         self._entries: dict[str, KnowledgeEntry] = {}
         self._load_defaults()
 
     def search(
         self, query: str, category: str | None = None, limit: int = 10
     ) -> list[KnowledgeEntry]:
+        """Return up to ``limit`` entries containing ``query`` (any case).
+
+        The title, body and tags are searched; a given ``category`` must match exactly.
+        """
         query_lower = query.lower()
         results = []
         for entry in self._entries.values():
@@ -45,12 +52,15 @@ class KnowledgeBase:
         return results
 
     def get(self, entry_id: str) -> KnowledgeEntry | None:
+        """Return the entry with ``entry_id``, or ``None``."""
         return self._entries.get(entry_id)
 
     def add(self, entry: KnowledgeEntry) -> None:
+        """Add an entry, replacing one with the same id."""
         self._entries[entry.entry_id] = entry
 
     def list_categories(self) -> list[str]:
+        """Return the categories in use, sorted."""
         return sorted({e.category for e in self._entries.values()})
 
     def _load_defaults(self) -> None:

@@ -48,6 +48,8 @@ class SessionFeatures:
 
 @dataclass
 class PredictionResult:
+    """Predicted EVS (0–100) and grade, a confidence, feature contributions and reasoning."""
+
     predicted_evs: float
     predicted_grade: str
     confidence: float
@@ -107,11 +109,13 @@ class SessionPredictor:
     """
 
     def __init__(self, learning_rate: float = 0.01):
+        """Start from the default weights, updated at ``learning_rate``."""
         self._weights: dict[str, float] = dict(_DEFAULT_WEIGHTS)
         self._lr = learning_rate
         self._n_updates = 0
 
     def predict(self, features: SessionFeatures) -> PredictionResult:
+        """Predict a session's EVS, clamped to 0–100; confidence grows with the updates seen."""
         fv = self._featurize(features)
         names = list(fv.keys())
         vals = [fv[n] for n in names]
@@ -171,6 +175,7 @@ class SessionPredictor:
         self._n_updates += 1
 
     def get_weights(self) -> dict[str, float]:
+        """Return a copy of the current weights, the intercept included."""
         return dict(self._weights)
 
     @staticmethod

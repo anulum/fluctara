@@ -6,6 +6,8 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
 
+"""Session intelligence: optimisers, monitoring, recommendations, dose-response and scoring."""
+
 from fluctara.intelligence.adaptive import BayesianOptimizer, EntrainmentOptimizer
 from fluctara.intelligence.discovery import InsightMiner
 from fluctara.intelligence.dose_response import DoseResponseModel

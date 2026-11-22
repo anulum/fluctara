@@ -44,6 +44,8 @@ _DEVICE_CONFIDENCE: dict[str, float] = {
 
 @dataclass
 class SensorReading:
+    """One device's reading of one metric."""
+
     device: str
     metric: str  # e.g. "heart_rate", "hrv_rmssd", "eeg_alpha"
     value: float
@@ -53,6 +55,8 @@ class SensorReading:
 
 @dataclass
 class FusedReading:
+    """One metric fused across devices: value, confidence, sources, agreement, outliers."""
+
     metric: str
     value: float
     confidence: float
@@ -65,6 +69,7 @@ class SignatureAggregator:
     """Fuses readings from multiple biometric devices into reliable estimates."""
 
     def __init__(self, outlier_z: float = 2.5):
+        """Reject readings more than ``outlier_z`` weighted standard deviations from the mean."""
         self._outlier_z = outlier_z
 
     def fuse(self, readings: list[SensorReading]) -> list[FusedReading]:

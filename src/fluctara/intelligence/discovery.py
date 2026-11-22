@@ -45,6 +45,8 @@ except ImportError:
 
 @dataclass
 class DiscoveryInsight:
+    """One discovered pattern: effect size, confidence, sample size and a recommendation."""
+
     dimension: str
     title: str
     description: str
@@ -106,16 +108,20 @@ class InsightMiner:
     """Cross-domain correlation discovery for entrainment sessions."""
 
     def __init__(self) -> None:
+        """Start with no sessions."""
         self._sessions: list[SessionRecord] = []
 
     def add_session(self, record: SessionRecord) -> None:
+        """Add one session record."""
         self._sessions.append(record)
 
     def add_sessions(self, records: list[SessionRecord]) -> None:
+        """Add several session records."""
         self._sessions.extend(records)
 
     @property
     def session_count(self) -> int:
+        """Number of session records held."""
         return len(self._sessions)
 
     def discover_all(self, user_id: str | None = None) -> list[DiscoveryInsight]:
