@@ -21,6 +21,7 @@ class PolarAdapter(WearableAdapter):
     """BLE heart rate from Polar H10/Verity via standard HR Service."""
 
     def __init__(self, device_info: DeviceInfo) -> None:
+        """Prepare the adapter for ``device_info``."""
         super().__init__(device_info)
 
     def _on_notification(self, _sender: Any, data: bytes) -> None:
@@ -37,10 +38,13 @@ class PolarCloudClient(OAuthClient):
     ENV_PREFIX = "POLAR"
 
     async def get_daily_activity(self, date_str: str) -> dict[str, Any]:
+        """Read the daily activity of the date ``date_str``."""
         return await self.api_get(f"/users/daily-activity/{date_str}")
 
     async def get_sleep(self, date_str: str) -> dict[str, Any]:
+        """Read the night's sleep of the date ``date_str``."""
         return await self.api_get(f"/users/sleep/{date_str}")
 
     async def get_heart_rate(self, date_str: str) -> dict[str, Any]:
+        """Read the continuous heart rate of the date ``date_str``."""
         return await self.api_get(f"/users/continuous-heart-rate/{date_str}")

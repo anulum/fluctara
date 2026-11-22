@@ -24,9 +24,10 @@ from fluctara.devices.catalog import DeviceInfo
 
 
 class EmotiBitAdapter:
-    """Streams via EmotiBit's LSL or WiFi OSC protocol."""
+    """Normalises received EmotiBit payloads; this server speaks neither LSL nor OSC to the band."""
 
     def __init__(self, device_info: DeviceInfo):
+        """Prepare a closed normaliser for ``device_info`` with no callback."""
         self._info = device_info
         self._session_open = False
         self._stop_event = threading.Event()

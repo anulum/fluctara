@@ -251,6 +251,7 @@ class ReferenceSensorProjector:
     """Pure-Python IEEE-754 mirror of ``fluctara_signal::SensorProjector``."""
 
     def __init__(self) -> None:
+        """Start with no channel configured, no state and no active stream."""
         self._configs: dict[tuple[str, int], ChannelProjectionConfig] = {}
         self._states: dict[tuple[str, int], _ChannelState] = {}
         self._active_streams: set[str] = set()
@@ -616,6 +617,10 @@ class SensorProjectorBridge:
     """Polyglot bridge selecting ``RustSensorProjector`` or :class:`ReferenceSensorProjector`."""
 
     def __init__(self, *, prefer_rust: bool = True) -> None:
+        """Use the compiled projector when preferred and the engine is installed, else Python.
+
+        Raises ``RuntimeError`` when the engine is installed but lacks ``RustSensorProjector``.
+        """
         has_engine, rust_cls = _probe_rust_sensor_projector() if prefer_rust else (False, None)
         if prefer_rust and has_engine:
             if rust_cls is None:

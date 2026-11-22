@@ -24,11 +24,12 @@ from fluctara.devices.catalog import DeviceInfo
 
 
 class MendiAdapter:
-    """Streams fNIRS (oxygenated/deoxygenated haemoglobin) via BLE."""
+    """Normalises received fNIRS (oxy-/deoxyhaemoglobin) payloads; it opens no Bluetooth link."""
 
     FNIRS_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 
     def __init__(self, device_info: DeviceInfo):
+        """Prepare a closed normaliser for ``device_info`` with no callback."""
         self._info = device_info
         self._session_open = False
         self._stop_event = threading.Event()

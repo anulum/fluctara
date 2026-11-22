@@ -24,6 +24,7 @@ class AppleWatchAdapter(WearableAdapter):
     """Receives HR / HRV / activity data relayed from HealthKit."""
 
     def __init__(self, device_info: DeviceInfo):
+        """Prepare the adapter for ``device_info``."""
         super().__init__(device_info)
 
     def ingest(self, payload: dict[str, Any]) -> None:

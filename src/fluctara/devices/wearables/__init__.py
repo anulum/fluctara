@@ -6,6 +6,8 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
 
+"""Wearable adapters: Bluetooth heart-rate devices and vendor cloud clients."""
+
 from fluctara.devices.wearables.base import WearableAdapter
 from fluctara.devices.wearables.generic_hr import GenericHRAdapter
 from fluctara.devices.wearables.oura import OuraAdapter

@@ -73,6 +73,7 @@ class SignalFrameFactory:
         authorization_refs: Sequence[AuthorizationReference] = (),
         uncertainty_ns: int = 1_000_000,
     ) -> None:
+        """Describe the stream's source and channels once; ``ValueError`` without a channel."""
         if not channels:
             raise ValueError("signal frame factory requires at least one channel")
         self._stream_id = stream_id

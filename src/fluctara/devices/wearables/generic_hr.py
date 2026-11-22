@@ -16,7 +16,10 @@ from fluctara.devices.wearables.base import WearableAdapter
 
 
 class GenericHRAdapter(WearableAdapter):
+    """Any device that exposes the standard Bluetooth Heart Rate Service."""
+
     def __init__(self, device_info: DeviceInfo) -> None:
+        """Prepare the adapter for ``device_info``."""
         super().__init__(device_info)
 
     def _on_notification(self, _sender: Any, data: bytes) -> None:

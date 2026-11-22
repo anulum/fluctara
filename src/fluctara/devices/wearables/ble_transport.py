@@ -25,13 +25,20 @@ def _require_bleak() -> None:
 
 
 class BLETransport:
+    """Scan for and connect to Bluetooth LE devices through ``bleak``."""
+
     def __init__(self, name_filter: str | None = None, service_uuid: str | None = None):
+        """Keep the scan's name filter; ``service_uuid`` is stored but not read.
+
+        Raises ``RuntimeError`` when ``bleak`` is not installed.
+        """
         _require_bleak()
         self._name_filter = name_filter
         self._service_uuid = service_uuid
         self._client: BleakClient | None = None
 
     async def scan(self, timeout_s: float = 5.0) -> list[dict[str, Any]]:
+        """Discover devices for ``timeout_s`` seconds; name, address and RSSI of those matching."""
         devices = await BleakScanner.discover(timeout=timeout_s)
         results = []
         for d in devices:
@@ -42,16 +49,19 @@ class BLETransport:
         return results
 
     async def connect(self, address: str) -> Any:
+        """Connect to the device at ``address`` and return the connected client."""
         client = BleakClient(address)
         await client.connect()
         self._client = client
         return client
 
     async def disconnect(self) -> None:
+        """Disconnect the client if it is connected, then forget it."""
         if self._client is not None and self._client.is_connected:
             await self._client.disconnect()
         self._client = None
 
     @property
     def is_connected(self) -> bool:
+        """Whether a client is held and connected."""
         return self._client is not None and self._client.is_connected

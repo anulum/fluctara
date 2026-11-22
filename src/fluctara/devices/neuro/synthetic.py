@@ -20,6 +20,8 @@ import numpy as np
 
 @dataclass
 class SyntheticEEGConfig:
+    """A sine at ``frequency_hz`` with Gaussian noise on every channel, amplitudes in µV."""
+
     frequency_hz: float = 10.0
     amplitude_uv: float = 30.0
     noise_amplitude_uv: float = 5.0
@@ -30,6 +32,8 @@ class SyntheticEEGConfig:
 
 @dataclass
 class SyntheticHRConfig:
+    """Beat intervals around ``60000 / bpm`` ms with Gaussian variability, clamped to 300–2000."""
+
     bpm: float = 72.0
     rr_variability_ms: float = 30.0
     seed: int = 42
@@ -37,6 +41,8 @@ class SyntheticHRConfig:
 
 @dataclass
 class SyntheticDevice:
+    """Generated EEG and heart-rate readings on a thread, for running without hardware."""
+
     eeg_config: SyntheticEEGConfig | None = field(default_factory=SyntheticEEGConfig)
     hr_config: SyntheticHRConfig | None = None
     _stop_event: threading.Event = field(default_factory=threading.Event, repr=False)
@@ -45,9 +51,14 @@ class SyntheticDevice:
 
     @property
     def is_running(self) -> bool:
+        """Whether the generator thread is alive."""
         return self._thread is not None and self._thread.is_alive()
 
     def start(self, callback: Callable[[dict[str, Any]], None]) -> None:
+        """Send ``callback`` a batch every 0.1 s (a tenth of a second of EEG, beats when due).
+
+        Does nothing while already running.
+        """
         if self.is_running:
             return
         self._stop_event.clear()
@@ -56,6 +67,7 @@ class SyntheticDevice:
         self._thread.start()
 
     def stop(self) -> None:
+        """Stop the generator thread, waiting up to 2 s."""
         self._stop_event.set()
         if self._thread is not None:
             self._thread.join(timeout=2.0)

@@ -55,7 +55,10 @@ FrameSink = Callable[[SignalFrame], None]
 
 
 class BrainFlowAdapter:
+    """A catalogued EEG board read through BrainFlow, delivered as canonical frames."""
+
     def __init__(self, device_info: DeviceInfo):
+        """Prepare an unconnected, non-streaming adapter for ``device_info``."""
         self._info = device_info
         self._board: BoardShim | None = None
         self._params: BrainFlowInputParams | None = None
@@ -70,14 +73,17 @@ class BrainFlowAdapter:
 
     @property
     def is_connected(self) -> bool:
+        """Whether the board session is open."""
         return self._connected
 
     @property
     def is_streaming(self) -> bool:
+        """Whether the board is streaming."""
         return self._streaming
 
     @property
     def samples_received(self) -> int:
+        """Number of EEG samples polled from the board so far."""
         return self._samples_received
 
     def connect(self, serial_port: str | None = None, mac_address: str | None = None) -> None:
@@ -119,6 +125,7 @@ class BrainFlowAdapter:
         self._connected = True
 
     def disconnect(self) -> None:
+        """Stop the stream, release the board session and forget the board."""
         self.stop_stream()
         if self._board is not None and self._connected:
             self._board.release_session()
@@ -142,6 +149,7 @@ class BrainFlowAdapter:
         self._thread.start()
 
     def stop_stream(self) -> None:
+        """Stop the polling thread (waiting up to 2 s) and the board's stream."""
         self._stop_event.set()
         if self._thread is not None:
             self._thread.join(timeout=2.0)

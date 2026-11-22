@@ -25,11 +25,12 @@ from fluctara.devices.catalog import DeviceInfo
 
 
 class EmotivAdapter:
-    """Streams EEG + performance metrics via Emotiv Cortex WebSocket API."""
+    """Normalises received Cortex EEG and performance-metric payloads; it opens no socket."""
 
     CORTEX_URL = "wss://localhost:6868"
 
     def __init__(self, device_info: DeviceInfo):
+        """Prepare a closed normaliser; the Cortex key pair is read from ``EMOTIV_*`` but unused."""
         self._info = device_info
         self._client_id = os.environ.get("EMOTIV_CLIENT_ID", "")
         self._client_secret = os.environ.get("EMOTIV_CLIENT_SECRET", "")

@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Lief
-"""Lief Smart Patch adapter — HRV biofeedback with haptic vibration."""
+"""Lief Smart Patch adapter — heart rate and R-R intervals; haptic control is not implemented."""
 
 from __future__ import annotations
 
@@ -16,9 +16,10 @@ from fluctara.devices.wearables.base import WearableAdapter
 
 
 class LiefAdapter(WearableAdapter):
-    """BLE HR + RR from Lief patch; can trigger haptic downregulation."""
+    """Heart rate and R-R intervals from the Lief patch over the standard Bluetooth service."""
 
     def __init__(self, device_info: DeviceInfo) -> None:
+        """Prepare the adapter for ``device_info``."""
         super().__init__(device_info)
 
     def _on_notification(self, _sender: Any, data: bytes) -> None:

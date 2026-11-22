@@ -19,14 +19,21 @@ from typing import Any
 
 
 class TerraClient:
+    """Terra REST client keyed by ``TERRA_API_KEY`` and ``TERRA_DEV_ID``; no route uses it yet.
+
+    The readers put ``user_id`` and the dates into the query string as given, unencoded.
+    """
+
     API_BASE = "https://api.tryterra.co/v2"
 
     def __init__(self) -> None:
+        """Read the API key and developer id from the environment (empty when unset)."""
         self._api_key = os.environ.get("TERRA_API_KEY", "")
         self._dev_id = os.environ.get("TERRA_DEV_ID", "")
 
     @property
     def is_configured(self) -> bool:
+        """Whether both the API key and the developer id are set."""
         return bool(self._api_key and self._dev_id)
 
     def _headers(self) -> dict[str, str]:
@@ -37,6 +44,10 @@ class TerraClient:
         }
 
     async def generate_widget_session(self, reference_id: str) -> dict[str, Any]:
+        """Ask Terra for a connection widget session tagged with ``reference_id``.
+
+        Raises ``RuntimeError`` without ``aiohttp``; an HTTP error status raises from ``aiohttp``.
+        """
         try:
             import aiohttp
         except ImportError as exc:
@@ -54,15 +65,19 @@ class TerraClient:
             return await resp.json()  # type: ignore[no-any-return]
 
     async def get_activity(self, user_id: str, start: str, end: str) -> dict[str, Any]:
+        """Read a Terra user's activity from ``start`` to ``end``."""
         return await self._get(f"/activity?user_id={user_id}&start_date={start}&end_date={end}")
 
     async def get_sleep(self, user_id: str, start: str, end: str) -> dict[str, Any]:
+        """Read a Terra user's sleep from ``start`` to ``end``."""
         return await self._get(f"/sleep?user_id={user_id}&start_date={start}&end_date={end}")
 
     async def get_body(self, user_id: str, start: str, end: str) -> dict[str, Any]:
+        """Read a Terra user's body data from ``start`` to ``end``."""
         return await self._get(f"/body?user_id={user_id}&start_date={start}&end_date={end}")
 
     async def get_daily(self, user_id: str, start: str, end: str) -> dict[str, Any]:
+        """Read a Terra user's daily summaries from ``start`` to ``end``."""
         return await self._get(f"/daily?user_id={user_id}&start_date={start}&end_date={end}")
 
     async def _get(self, endpoint: str) -> dict[str, Any]:

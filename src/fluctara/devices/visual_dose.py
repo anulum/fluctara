@@ -57,6 +57,7 @@ class VisualCalibrationService(PersistentEngineMixin):
         self,
         db: Session | None = None,
     ) -> None:
+        """Bind the store to ``db``, or keep profiles in memory without one."""
         self._init_persistent(db)
 
     @staticmethod

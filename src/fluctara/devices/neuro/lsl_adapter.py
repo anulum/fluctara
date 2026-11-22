@@ -71,6 +71,7 @@ class LslAdapter:
         name: str | None = None,
         resolve_timeout: float = _DEFAULT_RESOLVE_TIMEOUT_S,
     ) -> None:
+        """Record which stream to resolve; nothing is resolved until :meth:`connect`."""
         self._stream_type = stream_type
         self._name = name
         self._resolve_timeout = resolve_timeout

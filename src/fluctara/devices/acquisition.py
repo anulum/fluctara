@@ -109,6 +109,7 @@ class AcquisitionMonitor:
     """
 
     def __init__(self, *, max_streams: int = 128) -> None:
+        """Track up to ``max_streams`` streams (1–1024, else ``ValueError``), 16 epochs each."""
         if not 1 <= max_streams <= 1024:
             raise ValueError("max_streams must be between 1 and 1024")
         self._max_streams = max_streams

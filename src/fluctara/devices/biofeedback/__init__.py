@@ -6,6 +6,8 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
 
+"""Biofeedback devices: heart-rate adapters and payload normalisers."""
+
 from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
 from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 from fluctara.devices.biofeedback.heartmath import HeartMathAdapter

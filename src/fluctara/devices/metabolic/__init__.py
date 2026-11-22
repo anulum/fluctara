@@ -6,6 +6,8 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
 
+"""Glucose clients: Dexcom, and a FreeStyle Libre client whose every operation refuses."""
+
 from fluctara.devices.metabolic.dexcom import DexcomClient
 from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
 

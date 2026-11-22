@@ -23,10 +23,13 @@ from fluctara.devices.catalog import DeviceInfo
 
 
 class WearableAdapter:
+    """Base of the Bluetooth heart-rate adapters: stream state and 0x2A37 notification parsing."""
+
     HR_SERVICE = "0000180d-0000-1000-8000-00805f9b34fb"
     HR_CHAR = "00002a37-0000-1000-8000-00805f9b34fb"
 
     def __init__(self, device_info: DeviceInfo):
+        """Prepare an unconnected adapter for ``device_info`` with no stream callback."""
         self._info = device_info
         self._connected = False
         self._stop_event = threading.Event()
@@ -34,16 +37,20 @@ class WearableAdapter:
 
     @property
     def is_connected(self) -> bool:
+        """Whether the adapter is connected to its device."""
         return self._connected
 
     @property
     def device_info(self) -> DeviceInfo:
+        """The catalogue entry of the device."""
         return self._info
 
     def start_stream(self, callback: Callable[[dict[str, Any]], None]) -> None:
+        """Deliver every parsed reading to ``callback`` from now on."""
         self._callback = callback
 
     def stop_stream(self) -> None:
+        """Signal the stream to stop and drop the callback."""
         self._stop_event.set()
         self._callback = None
 

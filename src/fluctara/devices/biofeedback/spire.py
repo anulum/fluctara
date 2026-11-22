@@ -22,9 +22,10 @@ from fluctara.devices.catalog import DeviceInfo
 
 
 class SpireAdapter:
-    """Receives breath rate and state (calm/tense/focus) via BLE."""
+    """Normalises received breath-rate and state (calm/tense/focus) payloads; no Bluetooth link."""
 
     def __init__(self, device_info: DeviceInfo):
+        """Prepare a closed normaliser for ``device_info`` with no callback."""
         self._info = device_info
         self._session_open = False
         self._stop_event = threading.Event()

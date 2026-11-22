@@ -77,6 +77,7 @@ class ReplayDevice:
         batch_seconds: float = 0.1,
         speed: float = 1.0,
     ) -> None:
+        """Select the channels and batch size and prepare the frame factory; see the class."""
         if batch_seconds <= 0.0:
             raise ValueError(f"batch_seconds must be positive, got {batch_seconds}")
         if speed < 0.0:

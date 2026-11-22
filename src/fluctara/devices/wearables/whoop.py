@@ -18,7 +18,10 @@ from fluctara.devices.wearables.base import WearableAdapter
 
 
 class WHOOPAdapter(WearableAdapter):
+    """WHOOP band over the standard Bluetooth Heart Rate Service."""
+
     def __init__(self, device_info: DeviceInfo) -> None:
+        """Prepare the adapter for ``device_info``."""
         super().__init__(device_info)
 
     def _on_notification(self, _sender: Any, data: bytes) -> None:
@@ -35,13 +38,17 @@ class WhoopCloudClient(OAuthClient):
     ENV_PREFIX = "WHOOP"
 
     async def get_recovery(self) -> dict[str, Any]:
+        """Read the user's recovery records."""
         return await self.api_get("recovery")
 
     async def get_cycle(self) -> dict[str, Any]:
+        """Read the user's physiological cycles."""
         return await self.api_get("cycle")
 
     async def get_sleep(self) -> dict[str, Any]:
+        """Read the user's sleep activities."""
         return await self.api_get("activity/sleep")
 
     async def get_workout(self) -> dict[str, Any]:
+        """Read the user's workouts."""
         return await self.api_get("activity/workout")

@@ -6,6 +6,8 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
 
+"""Neural signal sources; the package exports the synthetic EEG and heart-rate device."""
+
 from fluctara.devices.neuro.synthetic import (
     SyntheticDevice,
     SyntheticEEGConfig,
