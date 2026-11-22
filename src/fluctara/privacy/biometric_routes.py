@@ -116,7 +116,6 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/ans/session/update"),
         ("POST", "/api/v2/closedloop/start"),
         ("POST", "/api/v2/closedloop/ingest"),
-        ("POST", "/api/v2/multiperson/rooms/{room_id}/biometrics"),
         ("POST", "/api/v3/ai/session/start"),
         ("POST", "/api/v3/ai/session/update"),
         ("POST", "/api/v3/ai/session/end"),

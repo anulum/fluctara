@@ -39,8 +39,8 @@ def test_every_compatibility_owner_is_registered_and_contract_locked() -> None:
 
     registrations = _live_registrations()
     selectors = {policy.selector for policy in COMPATIBILITY_FAMILY_POLICIES}
-    assert len(COMPATIBILITY_FAMILY_POLICIES) == 74
-    assert len(selectors) == 74
+    assert len(COMPATIBILITY_FAMILY_POLICIES) == 73
+    assert len(selectors) == 73
 
     for policy in COMPATIBILITY_FAMILY_POLICIES:
         registration = registrations[policy.selector]
@@ -61,7 +61,7 @@ def test_source_inventory_and_owner_keep_decision_are_complete() -> None:
     governed_roots = {
         policy.implementation_module.rsplit(".", 1)[-1] for policy in COMPATIBILITY_FAMILY_POLICIES
     }
-    assert len(source_roots) == 71
+    assert len(source_roots) == 70
     assert governed_roots == source_roots
     assert validate_compatibility_policy(COMPATIBILITY_FAMILY_POLICIES) == ()
     assert {policy.decision for policy in COMPATIBILITY_FAMILY_POLICIES} == {

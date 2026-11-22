@@ -319,6 +319,80 @@
           ]
         }
       ]
+    },
+    {
+      "module": "fluctara.api.v1.multipersoncompat",
+      "router": "router",
+      "archive_commit": "b9e4d654deb324233e37c89e4da114b1f0213605",
+      "retired_on": "2026-11-22",
+      "routes": [
+        {
+          "path": "/api/v2/multiperson/status",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "/api/v2/multiperson/rooms",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v2/multiperson/rooms/join/{join_code}",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v2/multiperson/rooms/{room_id}/leave",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v2/multiperson/rooms/{room_id}/start",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v2/multiperson/rooms/{room_id}/pause",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v2/multiperson/rooms/{room_id}/end",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v2/multiperson/rooms/{room_id}/sync-mode",
+          "methods": [
+            "PUT"
+          ]
+        },
+        {
+          "path": "/api/v2/multiperson/rooms/{room_id}/biometrics",
+          "methods": [
+            "POST"
+          ]
+        },
+        {
+          "path": "/api/v2/multiperson/rooms/{room_id}",
+          "methods": [
+            "GET"
+          ]
+        },
+        {
+          "path": "/api/v2/multiperson/rooms/{room_id}/coherence",
+          "methods": [
+            "GET"
+          ]
+        }
+      ]
     }
   ]
 }

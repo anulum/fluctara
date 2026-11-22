@@ -60,19 +60,6 @@ COMMUNITY_REGISTRATION_RECORDS: tuple[_R, ...] = (
         ),
     ),
     _R(
-        "fluctara.api.v1.multipersoncompat",
-        "router",
-        _A.COMMUNITY,
-        _D.FINISH_THEN_PORT,
-        frozenset(),
-        (
-            "Converge persistent join-code rooms and leader session controls "
-            "with /api/v1/sessions/group and /ws/group. Label "
-            "participant-supplied biometric averages with their method; "
-            "qualify actual multi-client synchronisation separately."
-        ),
-    ),
-    _R(
         "fluctara.api.v1.collabmsgcompat",
         "router",
         _A.COMMUNITY,

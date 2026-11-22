@@ -47,8 +47,8 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     # Closed loop: the loop's baseline and signatures, and the bridge's adaptation results.
     "fluctara.intelligence.arsis_closedloop_compat:forget_arsis_closed_loop",
     "fluctara.closedloop.compat:forget_closed_loop",
-    # Multi-person rooms: a participant's readings, shown to every member of the room.
-    "fluctara.api.v1.multipersoncompat:forget_multiperson_biometrics",
+    # Retired multi-person rooms: readings left in rooms stored before 2026-11-22.
+    "fluctara.privacy.retired_multiperson:forget_multiperson_biometrics",
     # Group rooms: a participant's EEG-scored EVS, broadcast to every member of the room.
     "fluctara.sessions.group:forget_group_evs",
     # Protocol tuning and scripts: sessions, achievement scores and biometric-labelled scripts.

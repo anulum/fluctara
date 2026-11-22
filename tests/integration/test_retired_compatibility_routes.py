@@ -83,14 +83,14 @@ def test_retirement_custody_and_exclusion_from_installable_code() -> None:
     active = {p.selector for p in COMPATIBILITY_FAMILY_POLICIES}
     registered = {(r._module, r._attr) for r in ROUTERS}
     retired = {r.contract.selector: r for r in RETIRED_COMPATIBILITY_FAMILIES}
-    assert len(retired) == len(_MANIFEST["families"]) == 6
-    assert len(_OPERATIONS) == 47
+    assert len(retired) == len(_MANIFEST["families"]) == 7
+    assert len(_OPERATIONS) == 58
     assert not active.intersection(retired)
     assert not registered.intersection(retired)
     for family in _MANIFEST["families"]:
         record = retired[(family["module"], family["router"])]
-        assert record.archive_commit == _MANIFEST["archive_commit"]
-        assert record.retired_on.isoformat() == _MANIFEST["retired_on"]
+        assert record.archive_commit == family.get("archive_commit", _MANIFEST["archive_commit"])
+        assert record.retired_on.isoformat() == family.get("retired_on", _MANIFEST["retired_on"])
         assert record.decision_owner == "Miroslav Šotek"
         lines = sorted(
             f"{','.join(route['methods'])} {route['path']}" for route in family["routes"]

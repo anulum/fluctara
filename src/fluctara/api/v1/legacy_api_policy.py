@@ -757,25 +757,42 @@ class RetiredCompatibilityFamily:
     decision_owner: str
 
 
-_RETIRED_MODULES = frozenset(
-    {
-        "fluctara.api.v1.authv3compat",
-        "fluctara.api.v1.developercompat",
-        "fluctara.api.v1.partnerscompat",
-        "fluctara.api.v1.hubcompat",
-        "fluctara.api.v1.sdkcorecompat",
-    }
+_RETIREMENTS: tuple[tuple[frozenset[str], date, str], ...] = (
+    (
+        frozenset(
+            {
+                "fluctara.api.v1.authv3compat",
+                "fluctara.api.v1.developercompat",
+                "fluctara.api.v1.partnerscompat",
+                "fluctara.api.v1.hubcompat",
+                "fluctara.api.v1.sdkcorecompat",
+            }
+        ),
+        date(2026, 9, 5),
+        "e12b270165b16e4f653d99f3c42d0a50d65ea392",
+    ),
+    # The owner's collective-sessions plan (2026-11-22): the multi-person rooms are folded
+    # into /api/v1/sessions/group and /ws/group, and the duplicate surface goes.
+    (
+        frozenset({"fluctara.api.v1.multipersoncompat"}),
+        date(2026, 11, 22),
+        "b9e4d654deb324233e37c89e4da114b1f0213605",
+    ),
 )
+"""Owner-approved retirements: the modules, the day, and a commit that still holds them."""
+
+_RETIRED_MODULES = frozenset().union(*(modules for modules, _, _ in _RETIREMENTS))
 
 RETIRED_COMPATIBILITY_FAMILIES: tuple[RetiredCompatibilityFamily, ...] = tuple(
     RetiredCompatibilityFamily(
         contract=policy,
-        retired_on=date(2026, 9, 5),
-        archive_commit="e12b270165b16e4f653d99f3c42d0a50d65ea392",
+        retired_on=retired_on,
+        archive_commit=archive_commit,
         decision_owner=_DECISION_OWNER,
     )
+    for modules, retired_on, archive_commit in _RETIREMENTS
     for policy in _HISTORICAL_FAMILY_POLICIES
-    if policy.module in _RETIRED_MODULES
+    if policy.module in modules
 )
 """Retired implementations exist only in Git history, outside the live registry."""
 

@@ -86,8 +86,6 @@ CASES = [
     ),
     ("/api/v1/federated/rounds/r1/submit", {"weights": [1.0, NAN]}),  # RoundSubmit
     ("/api/v1/federated/stats/private", {"values": [1.0, INF]}),  # PrivateStatRequest
-    # Multi-person session biometrics
-    ("/api/v2/multiperson/rooms/r1/biometrics", {"heart_rate": NAN}),
     # SCPN physics/control init
     ("/api/v3/scpn/init", {"dt": NAN}),
     # Live monitor telemetry

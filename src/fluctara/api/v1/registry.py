@@ -110,7 +110,6 @@ ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.cgpenhancedcompat"),
     LazyRouter("fluctara.api.v1.cgmreportcompat", "cgm_report_router"),
     LazyRouter("fluctara.api.v1.tenantcompat"),
-    LazyRouter("fluctara.api.v1.multipersoncompat"),
     LazyRouter("fluctara.api.v1.cymaticscompat"),
     LazyRouter("fluctara.api.v1.cosmiccompat"),
     LazyRouter("fluctara.api.v1.cosmiccompat", "router_v1"),

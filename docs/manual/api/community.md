@@ -145,13 +145,9 @@ Social features: user profiles with badges, protocol marketplace, group entrainm
 }
 ```
 
-### Multi-person rooms (`/api/v2/multiperson`)
+### Multi-person rooms (`/api/v2/multiperson`) — retired 2026-11-22
 
-**Module:** `src/fluctara/api/v1/multipersoncompat.py`
-
-Rooms with a join code, a leader who starts, pauses and ends the session and sets the sync mode, and participants who submit their own readings to `POST /rooms/{room_id}/biometrics` (heart rate, HRV, breathing rate, coherence, EEG alpha and theta, skin conductance). Every member of the room reads every participant's readings and the group coherence computed from them; a non-member is refused like a missing room. Rooms are stored in the application database.
-
-**Biometric choice.** Because the readings are biometric and shown to the other members, `POST /rooms/{room_id}/biometrics` needs the explicit `PUR-BIOMETRIC` choice and otherwise answers 403 `privacy_choice_required` (reason `missing_grant`). Withdrawing `PUR-BIOMETRIC` clears the account's readings in every room it takes part in, including rooms led by someone else; membership, names and the other participants' readings stay. Until 2026-11-19 readings were stored without checking the choice and stayed after a withdrawal.
+The routes are gone; the group rooms of `/api/v1/sessions/group` and `/ws/group` (see [WebSockets](websockets.md)) do what they did, under the collective-session rules: join by code (`POST …/rooms/join`), leave, host-only start / pause / resume / end, and a participant's EVS score shared only as they choose instead of the open per-member readings and their plain average ("coherence"). The operator status and the sync modes have no successor. Readings that such rooms stored are still cleared when `PUR-BIOMETRIC` is withdrawn (`src/fluctara/privacy/retired_multiperson.py`).
 
 ## Challenges
 

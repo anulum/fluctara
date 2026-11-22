@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Removed (2026-11-22 — The duplicate multi-person room API `/api/v2/multiperson`)
+
+- The eleven `/api/v2/multiperson/*` routes are retired; they answer 404 and are recorded with their exact contract as
+  a retired compatibility family (archive commit `b9e4d654`). Their work moved to the group rooms of
+  `/api/v1/sessions/group` and `/ws/group`: create → `POST …/rooms` or `create`; join by code →
+  `POST …/rooms/join` or `join` with `code`; leave → `POST …/rooms/{room_id}/leave` or `leave`; start, pause, end →
+  the host's `…/start`, `…/pause`, `…/resume`, `…/end`; room read → `GET …/rooms/{room_id}`; per-member readings and
+  their average ("coherence") → the EVS score each participant shares only as they choose, with `GET …/evs`. The
+  operator `GET /status` and the sync modes have no successor. No app called these routes. Readings such rooms stored
+  are still cleared when `PUR-BIOMETRIC` is withdrawn (`fluctara.privacy.retired_multiperson`).
+
 ### Added (2026-11-22 — Group rooms get a join code, and the host can pause and resume)
 
 - Every group room now has a six-character join code from an alphabet without look-alike characters, shown to its
