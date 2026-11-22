@@ -24,16 +24,20 @@ pub struct PidController {
 impl PidController {
     /// Build a controller with gains `kp`, `ki`, `kd` and output range `output_min..=output_max`.
     ///
-    /// The integral is clamped to `±(output_max − output_min) / ki`, so the integral term alone
-    /// cannot exceed the output span; with `|ki| ≤ 1e-15` it is not clamped. `ki` must not be
-    /// negative and `output_min` must not exceed `output_max`: either makes [`Self::update`]
-    /// panic on its clamp.
+    /// The integral is clamped to `±(output_max − output_min) / |ki|`, so the integral term alone
+    /// cannot exceed the output span; a negative `ki` (a reverse-acting controller) is allowed. With
+    /// `|ki| ≤ 1e-15`, or when that bound is undefined (equal infinite bounds, or an infinite `ki`
+    /// over an infinite span), the integral is not clamped. `output_min` must not exceed `output_max`
+    /// and neither may be NaN, or [`Self::update`] panics on its output clamp; the Python
+    /// constructor refuses such a range.
     pub fn new(kp: f64, ki: f64, kd: f64, output_min: f64, output_max: f64) -> Self {
-        let integral_max = if ki.abs() > 1e-15 {
-            (output_max - output_min) / ki
+        let bound = if ki.abs() > 1e-15 {
+            ((output_max - output_min) / ki).abs()
         } else {
             f64::MAX
         };
+        // inf − inf and inf / inf give NaN, and a NaN bound would make `update` panic on its clamp.
+        let integral_max = if bound.is_nan() { f64::MAX } else { bound };
         Self {
             kp,
             ki,
@@ -78,6 +82,28 @@ impl PidController {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_negative_integral_gain_clamps_instead_of_panicking() {
+        // Before the bound used |ki|, a negative ki made the bound negative and `update` panicked.
+        let mut pid = PidController::new(0.0, -0.5, 0.0, -10.0, 10.0);
+        let mut out = 0.0;
+        for _ in 0..100 {
+            out = pid.update(1.0, 1.0);
+        }
+        assert!((pid.integral() - 40.0).abs() < 1e-9);
+        assert!((out + 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_undefined_integral_bound_falls_back_to_unclamped() {
+        // Equal infinite bounds (inf − inf) and an infinite ki over an infinite span (inf / inf).
+        let mut pinned = PidController::new(0.0, 1.0, 0.0, f64::INFINITY, f64::INFINITY);
+        assert_eq!(pinned.update(1.0, 1.0), f64::INFINITY);
+        let mut unbounded =
+            PidController::new(0.0, f64::INFINITY, 0.0, f64::NEG_INFINITY, f64::INFINITY);
+        assert_eq!(unbounded.update(1.0, 1.0), f64::INFINITY);
+    }
 
     #[test]
     fn test_proportional_only() {

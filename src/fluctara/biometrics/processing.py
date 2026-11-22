@@ -179,5 +179,10 @@ class ClosedLoopController:
         output_min: float = -100.0,
         output_max: float = 100.0,
     ) -> RustPidController:
+        """Return a native PID controller with output range ``output_min..=output_max``.
+
+        A negative ``ki`` (a reverse-acting controller) is allowed. Raises ``ValueError`` when
+        ``output_min`` exceeds ``output_max`` or either is NaN.
+        """
         _require_rust("pid_controller")
         return RustPidController(kp, ki, kd, output_min, output_max)

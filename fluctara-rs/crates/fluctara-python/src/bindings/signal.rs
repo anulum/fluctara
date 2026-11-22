@@ -191,10 +191,16 @@ struct PyPidController {
 impl PyPidController {
     #[new]
     #[pyo3(signature = (kp, ki, kd, output_min = -100.0, output_max = 100.0))]
-    fn new(kp: f64, ki: f64, kd: f64, output_min: f64, output_max: f64) -> Self {
-        Self {
-            inner: fluctara_closedloop::PidController::new(kp, ki, kd, output_min, output_max),
+    fn new(kp: f64, ki: f64, kd: f64, output_min: f64, output_max: f64) -> PyResult<Self> {
+        // `f64::clamp` panics on an inverted or NaN range; refuse it here instead.
+        if output_min.is_nan() || output_max.is_nan() || output_min > output_max {
+            return Err(PyValueError::new_err(format!(
+                "output_min must not exceed output_max and neither may be NaN, got [{output_min}, {output_max}]"
+            )));
         }
+        Ok(Self {
+            inner: fluctara_closedloop::PidController::new(kp, ki, kd, output_min, output_max),
+        })
     }
 
     fn update(&mut self, error: f64, dt: f64) -> f64 {

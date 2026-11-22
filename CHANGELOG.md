@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-22 — The native PID controller no longer panics on a negative integral gain or a bad range)
+
+- `ClosedLoopController.pid_controller` (`RustPidController`) with a negative `ki` crashed on its first `update`
+  (the integral bound came out negative and the native clamp panicked); the bound now uses `|ki|`, so a
+  reverse-acting controller runs and its integral term stays within the output span. An output range with
+  `output_min > output_max` or a NaN bound is refused with `ValueError` when the controller is built instead of
+  crashing later; infinite bounds remain allowed, and where the integral bound is undefined (equal infinite bounds, or
+  an infinite `ki` over an infinite span) the integral is left unclamped instead of crashing.
+
 ### Fixed (2026-11-22 — Chronotype post-lunch dip classification is now reachable)
 
 - `fluctara.protocols.chronotype._determine_phase` now evaluates the `POST_LUNCH_DIP` window

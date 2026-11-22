@@ -136,6 +136,39 @@ class TestClosedLoopController:
         out = pid.update(5.0, 1.0)
         assert abs(out - 5.0) < 1e-10
 
+    def test_pid_controller_with_negative_integral_gain_stays_in_range(self) -> None:
+        """A reverse-acting integral is clamped to the output span instead of crashing."""
+        pid = ClosedLoopController.pid_controller(0.0, -0.5, 0.0, -10.0, 10.0)
+        outputs = [pid.update(1.0, 1.0) for _ in range(100)]
+        assert outputs[0] == pytest.approx(-0.5)
+        assert outputs[-1] == pytest.approx(-10.0)
+
+    @pytest.mark.parametrize(("low", "high"), [(10.0, -10.0), (math.nan, 1.0), (0.0, math.nan)])
+    def test_pid_controller_refuses_an_inverted_or_nan_range(self, low: float, high: float) -> None:
+        """A range the native clamp would panic on is refused when the controller is built."""
+        with pytest.raises(ValueError, match="output_min must not exceed output_max"):
+            ClosedLoopController.pid_controller(1.0, 0.1, 0.0, low, high)
+
+    def test_pid_controller_accepts_an_unbounded_range(self) -> None:
+        """Infinite bounds are a valid clamp, so an unbounded controller is built and runs."""
+        pid = ClosedLoopController.pid_controller(2.0, 0.0, 0.0, -math.inf, math.inf)
+        assert pid.update(5.0, 1.0) == pytest.approx(10.0)
+
+    @pytest.mark.parametrize(
+        ("ki", "low", "high", "expected"),
+        [
+            (1.0, math.inf, math.inf, math.inf),
+            (1.0, -math.inf, -math.inf, -math.inf),
+            (math.inf, -math.inf, math.inf, math.inf),
+        ],
+    )
+    def test_pid_controller_runs_where_the_integral_bound_is_undefined(
+        self, ki: float, low: float, high: float, expected: float
+    ) -> None:
+        """Equal infinite bounds or an infinite gain over an infinite span run without crashing."""
+        pid = ClosedLoopController.pid_controller(0.0, ki, 0.0, low, high)
+        assert pid.update(1.0, 1.0) == expected
+
 
 class TestBiometricsStaticMethods:
     """The Rust-delegating DSP static methods on BiometricsAnalyzer."""
