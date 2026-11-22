@@ -1028,6 +1028,25 @@ class TestOAuthClientAsync:
 
         assert c.credentials.refresh_token == "new_ref"
 
+    @pytest.mark.asyncio
+    async def test_exchange_code_and_api_get_require_aiohttp(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Public OAuth methods fail closed with RuntimeError when aiohttp is absent."""
+        from fluctara.devices.oauth import OAuthClient
+
+        class TestOAuth(OAuthClient):
+            TOKEN_URL = "https://example.com/token"
+            API_BASE = "https://example.com"
+            ENV_PREFIX = "TEST_OAUTH"
+
+        client = TestOAuth()
+        monkeypatch.setitem(sys.modules, "aiohttp", None)
+        with pytest.raises(RuntimeError, match="aiohttp required"):
+            await client.exchange_code("code-1", "https://example.com/cb")
+        with pytest.raises(RuntimeError, match="aiohttp required"):
+            await client.api_get("/profile")
+
 
 # ---------------------------------------------------------------------------
 # Heart-rate delivery: every R-R interval reaches the pipeline
