@@ -13,6 +13,7 @@ import hashlib
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
@@ -530,3 +531,182 @@ def test_bounds_and_owner_validation_fail_closed(session: Session) -> None:
         store.list_alerts("owner", limit=0)
     with pytest.raises(ValueError, match="retention limit"):
         store.purge_before("owner", NOW, limit=0)
+
+
+def test_cross_worker_observation_races_replay_exact_match_and_conflict_on_divergence(
+    tmp_path: Path,
+) -> None:
+    """Concurrent SQLite WAL inserts resolve to replay when identical or conflict when diverged."""
+
+    db_url = f"sqlite:///{tmp_path / 'obs-race.db'}"
+    engine_a = create_engine(db_url, connect_args={"check_same_thread": False})
+    engine_b = create_engine(db_url, connect_args={"check_same_thread": False})
+    try:
+        with engine_a.begin() as conn:
+            conn.exec_driver_sql("PRAGMA journal_mode=WAL")
+        Base.metadata.create_all(engine_a)
+
+        same_req = _observation("race.obs.same", correlation="same-corr")
+        raced_same = {"done": False}
+        winner_ids: list[str] = []
+
+        def _win_same_observation(
+            _conn: Any,
+            _cursor: Any,
+            statement: str,
+            _parameters: Any,
+            _context: Any,
+            _executemany: bool,
+        ) -> None:
+            if not raced_same["done"] and statement.lstrip().upper().startswith(
+                "INSERT INTO OPERATIONAL_OBSERVATIONS"
+            ):
+                raced_same["done"] = True
+                with Session(engine_b) as db_b:
+                    won = OperationalObservability(db_b).observe("owner", same_req)
+                    winner_ids.append(won.event_id)
+
+        event.listen(engine_a, "before_cursor_execute", _win_same_observation)
+        try:
+            with Session(engine_a) as db_a:
+                obs, replayed, page_opened = OperationalObservability(db_a).observe_with_replay(
+                    "owner", same_req
+                )
+                assert (replayed, page_opened) == (True, False)
+                assert obs.event_id == winner_ids[0]
+        finally:
+            event.remove(engine_a, "before_cursor_execute", _win_same_observation)
+
+        winning_div = _observation("race.obs.conflict", correlation="winner-corr")
+        losing_div = _observation("race.obs.conflict", correlation="loser-corr")
+        raced_div = {"done": False}
+
+        def _win_conflicting_observation(
+            _conn: Any,
+            _cursor: Any,
+            statement: str,
+            _parameters: Any,
+            _context: Any,
+            _executemany: bool,
+        ) -> None:
+            if not raced_div["done"] and statement.lstrip().upper().startswith(
+                "INSERT INTO OPERATIONAL_OBSERVATIONS"
+            ):
+                raced_div["done"] = True
+                with Session(engine_b) as db_b:
+                    OperationalObservability(db_b).observe("owner", winning_div)
+
+        event.listen(engine_a, "before_cursor_execute", _win_conflicting_observation)
+        try:
+            with (
+                Session(engine_a) as db_a,
+                pytest.raises(OperationalConflict, match="observation identity conflict"),
+            ):
+                OperationalObservability(db_a).observe("owner", losing_div)
+        finally:
+            event.remove(engine_a, "before_cursor_execute", _win_conflicting_observation)
+    finally:
+        engine_a.dispose()
+        engine_b.dispose()
+
+
+def test_cross_worker_reconciliation_races_replay_exact_match_and_conflict_on_divergence(
+    tmp_path: Path,
+) -> None:
+    """Concurrent reconciliation commits replay identical snapshots and reject diverged ones."""
+
+    db_url = f"sqlite:///{tmp_path / 'reconcile-race.db'}"
+    engine_a = create_engine(db_url, connect_args={"check_same_thread": False})
+    engine_b = create_engine(db_url, connect_args={"check_same_thread": False})
+    try:
+        with engine_a.begin() as conn:
+            conn.exec_driver_sql("PRAGMA journal_mode=WAL")
+        Base.metadata.create_all(engine_a)
+
+        same_req = ReconciliationRequest(
+            idempotency_key="race.reconcile.same",
+            replace_domains=(OperationalDomain.QUEUE,),
+            facts=(_fact(OperationalDomain.QUEUE, "q1", "s1", 2),),
+        )
+        raced_same = {"done": False}
+        winner_runs: list[str] = []
+
+        def _win_same_reconcile(
+            _conn: Any,
+            _cursor: Any,
+            statement: str,
+            _parameters: Any,
+            _context: Any,
+            _executemany: bool,
+        ) -> None:
+            if not raced_same["done"] and "FROM operational_projections" in statement:
+                raced_same["done"] = True
+                with Session(engine_b) as db_b:
+                    won = OperationalObservability(db_b).reconcile("owner", same_req)
+                    winner_runs.append(won.run_id)
+
+        event.listen(engine_a, "after_cursor_execute", _win_same_reconcile)
+        try:
+            with Session(engine_a) as db_a:
+                replayed = OperationalObservability(db_a).reconcile("owner", same_req)
+                assert replayed.run_id == winner_runs[0]
+        finally:
+            event.remove(engine_a, "after_cursor_execute", _win_same_reconcile)
+
+        winning_div = ReconciliationRequest(
+            idempotency_key="race.reconcile.conflict",
+            replace_domains=(OperationalDomain.WEBHOOK,),
+            facts=(_fact(OperationalDomain.WEBHOOK, "w1", "state-win", 1),),
+        )
+        losing_div = ReconciliationRequest(
+            idempotency_key="race.reconcile.conflict",
+            replace_domains=(OperationalDomain.WEBHOOK,),
+            facts=(_fact(OperationalDomain.WEBHOOK, "w1", "state-lose", 9),),
+        )
+        raced_div = {"done": False}
+
+        def _win_conflicting_reconcile(
+            _conn: Any,
+            _cursor: Any,
+            statement: str,
+            _parameters: Any,
+            _context: Any,
+            _executemany: bool,
+        ) -> None:
+            if not raced_div["done"] and "FROM operational_projections" in statement:
+                raced_div["done"] = True
+                with Session(engine_b) as db_b:
+                    OperationalObservability(db_b).reconcile("owner", winning_div)
+
+        event.listen(engine_a, "after_cursor_execute", _win_conflicting_reconcile)
+        try:
+            with (
+                Session(engine_a) as db_a,
+                pytest.raises(OperationalConflict, match="reconciliation identity conflict"),
+            ):
+                OperationalObservability(db_a).reconcile("owner", losing_div)
+        finally:
+            event.remove(engine_a, "after_cursor_execute", _win_conflicting_reconcile)
+    finally:
+        engine_a.dispose()
+        engine_b.dispose()
+
+
+def test_purge_before_rolls_back_and_wraps_storage_failure(session: Session) -> None:
+    """A database failure during retention rolls back and raises OperationalStoreError."""
+
+    store = OperationalObservability(session, retention_days=1)
+    store.observe("owner", _observation("purge.blocked"))
+    session.execute(
+        text(
+            "CREATE TRIGGER reject_observation_delete "
+            "BEFORE DELETE ON operational_observations "
+            "BEGIN SELECT RAISE(ABORT, 'retention blocked'); END"
+        )
+    )
+    session.commit()
+    with pytest.raises(OperationalStoreError, match="operational retention failed"):
+        store.purge_before("owner", datetime.now(UTC) + timedelta(days=2), limit=10)
+    session.execute(text("DROP TRIGGER reject_observation_delete"))
+    session.commit()
+    assert session.scalar(select(func.count()).select_from(OperationalObservationRecord)) == 1
