@@ -508,3 +508,38 @@ def test_revision_and_head_tampering_is_detected(tmp_path: Path, tamper: str) ->
     assert integrity is not None and integrity.valid is False
     with pytest.raises(EvidenceIntegrityError):
         store.get_graph("owner", graph_id)
+
+
+def test_comparison_sources_validates_snapshot_and_revision_order(tmp_path: Path) -> None:
+    """Comparison snapshots return None for absent graphs, reject stale heads and bad ranges."""
+    store = EvidenceGraphStore(tmp_path / "evidence.db")
+    try:
+        assert store.comparison_sources("owner", "absent", 1, 2, 2) is None
+
+        created = _create(store)
+        graph_id = created["graph"]["graph_id"]
+        corrected = store.correct_graph(
+            "owner",
+            graph_id,
+            1,
+            "measure-recovered",
+            _corrected_objects(),
+            _relations(),
+        )
+        assert corrected is not None and corrected["graph"]["revision"] == 2
+
+        with pytest.raises(EvidenceRevisionConflict, match="revision changed"):
+            store.comparison_sources("owner", graph_id, 1, 2, 1)
+
+        for base_rev, target_rev in ((0, 2), (2, 2), (2, 1), (1, 3)):
+            with pytest.raises(ValueError, match="ascending and at or below current"):
+                store.comparison_sources("owner", graph_id, base_rev, target_rev, 2)
+
+        snapshot = store.comparison_sources("owner", graph_id, 1, 2, 2)
+        assert snapshot is not None
+        base_doc, target_doc, current_doc = snapshot
+        assert base_doc["graph"]["revision"] == 1
+        assert target_doc["graph"]["revision"] == 2
+        assert current_doc["graph"]["revision"] == 2
+    finally:
+        store.close()
