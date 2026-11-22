@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import math
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -64,9 +65,8 @@ class CoherenceLevel(StrEnum):
 class GammaConfig:
     """Settings of a gamma stimulus.
 
-    ``generate_gamma`` reads the carrier, the modulation depth, ``include_binaural`` and the
-    ramp (the ramp and depth only on the NumPy path); it always modulates at ``GAMMA_FREQ``
-    (40 Hz), so ``frequency`` is stored on the config but never read (nor returned), and
+    ``generate_gamma`` reads the frequency, the carrier, the modulation depth,
+    ``include_binaural`` and the ramp (the ramp and depth only on the NumPy path);
     ``include_isochronic`` and the session duration are not read.
     """
 
@@ -153,12 +153,21 @@ class ClinicalProtocolGenerator:
     def generate_gamma(
         self, duration_s: float, config: GammaConfig | None = None
     ) -> dict[str, Any]:
-        """Synthesise ``duration_s`` seconds of the 40 Hz gamma stimulus and return its metadata."""
+        """Synthesise ``duration_s`` seconds of the gamma stimulus and return its metadata.
+
+        The stimulus is modulated at ``config.frequency`` (40 Hz by default), which the result
+        names as ``frequency_hz``. Raises ``ValueError`` when that frequency is not a finite
+        positive number.
+        """
         cfg = config or GammaConfig()
+        frequency = float(cfg.frequency)
+        if not math.isfinite(frequency) or frequency <= 0.0:
+            raise ValueError(f"gamma frequency must be finite and positive, got {cfg.frequency!r}")
         n_samples = int(self._sr * duration_s)
         result: dict[str, Any] = {
             "samples": n_samples,
             "duration_s": duration_s,
+            "frequency_hz": frequency,
             "channels": 1,
             "rust_accelerated": self._rust_binaural is not None,
         }
@@ -167,7 +176,7 @@ class ClinicalProtocolGenerator:
             # Rust path: binaural carrier at carrier_freq with gamma beat
             left, right = self._rust_binaural.generate(
                 cfg.carrier_frequency,
-                GAMMA_FREQ,
+                frequency,
                 0.8,
                 0.0,
                 n_samples,
@@ -182,7 +191,7 @@ class ClinicalProtocolGenerator:
             if self._rust_isochronic is not None:
                 samples = self._rust_isochronic.generate(
                     cfg.carrier_frequency,
-                    GAMMA_FREQ,
+                    frequency,
                     0.8,
                     0.5,
                     64,
@@ -195,13 +204,13 @@ class ClinicalProtocolGenerator:
             # NumPy fallback
             t = np.linspace(0, duration_s, n_samples)
             carrier = np.sin(2 * np.pi * cfg.carrier_frequency * t)
-            modulation = 0.5 * (1 + cfg.modulation_depth * np.sin(2 * np.pi * GAMMA_FREQ * t))
+            modulation = 0.5 * (1 + cfg.modulation_depth * np.sin(2 * np.pi * frequency * t))
             audio = carrier * modulation
             envelope = self._envelope(n_samples, cfg.ramp_seconds)
             if cfg.include_binaural:
                 left_np = 0.5 * audio + 0.3 * np.sin(2 * np.pi * cfg.carrier_frequency * t)
                 right_np = 0.5 * audio + 0.3 * np.sin(
-                    2 * np.pi * (cfg.carrier_frequency + GAMMA_FREQ) * t
+                    2 * np.pi * (cfg.carrier_frequency + frequency) * t
                 )
                 result["channels"] = 2
                 result["peak_l"] = float(np.max(np.abs(left_np * envelope)))

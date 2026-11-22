@@ -20,6 +20,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
+import numpy as np
 import pytest
 
 from fluctara.protocols import generator as engine
@@ -245,6 +246,47 @@ class TestNumpyFallbackPath:
         assert rust["channels"] == numpy_result["channels"]
         assert set(numpy_result) <= set(rust) | {"rust_accelerated"}
         assert rust["rust_accelerated"] != numpy_result["rust_accelerated"]
+
+
+class TestGammaFrequency:
+    """``generate_gamma`` synthesises at the configured frequency and names it."""
+
+    @pytest.mark.parametrize("binaural", [True, False])
+    def test_default_engine_names_the_configured_frequency(self, binaural: bool) -> None:
+        """The engine's own path (native when built) reports the configured frequency."""
+        cfg = GammaConfig(frequency=42.5, include_binaural=binaural)
+        result = ClinicalProtocolGenerator(sample_rate=4410).generate_gamma(0.2, config=cfg)
+        assert result["frequency_hz"] == 42.5
+
+    @pytest.mark.parametrize("binaural", [True, False])
+    def test_numpy_path_names_the_configured_frequency(self, binaural: bool) -> None:
+        """The NumPy path reports the configured frequency."""
+        cfg = GammaConfig(frequency=37.0, include_binaural=binaural)
+        assert _numpy_engine().generate_gamma(0.2, config=cfg)["frequency_hz"] == 37.0
+
+    def test_default_frequency_is_40_hz(self) -> None:
+        """Without a config the stimulus is the 40 Hz reference."""
+        assert _numpy_engine().generate_gamma(0.2)["frequency_hz"] == 40.0
+
+    def test_numpy_mono_peak_follows_the_configured_frequency(self) -> None:
+        """The mono peak is that of ``carrier · ½(1 + depth · sin 2πft)`` at the configured f."""
+        cfg = GammaConfig(frequency=42.5, include_binaural=False, ramp_seconds=0.0)
+        result = _numpy_engine().generate_gamma(0.2, config=cfg)
+        t = np.linspace(0, 0.2, 882)
+
+        def peak(frequency: float) -> float:
+            modulation = 0.5 * (1 + 0.8 * np.sin(2 * np.pi * frequency * t))
+            return float(np.max(np.abs(np.sin(2 * np.pi * 250.0 * t) * modulation)))
+
+        assert result["peak"] == pytest.approx(peak(42.5), abs=1e-12)
+        assert result["peak"] != pytest.approx(peak(40.0), abs=1e-6)
+
+    @pytest.mark.parametrize("frequency", [0.0, -5.0, float("nan"), float("inf")])
+    def test_non_positive_or_non_finite_frequency_is_refused(self, frequency: float) -> None:
+        """A frequency that is not finite and positive is a ``ValueError``."""
+        engine = ClinicalProtocolGenerator(sample_rate=4410)
+        with pytest.raises(ValueError, match="gamma frequency must be finite and positive"):
+            engine.generate_gamma(0.2, GammaConfig(frequency=frequency))
 
 
 class TestProtocolEnginePerformance:

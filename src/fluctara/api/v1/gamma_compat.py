@@ -105,17 +105,25 @@ def _coerce_numeric_config(config: dict[str, Any]) -> None:
     ``float()`` accepts JSON ``NaN``/``Infinity`` without raising, so the except
     guards alone fail open — a NaN ``frequency_hz`` used to pass the ``> 45.0``
     safety gate (every comparison with NaN is False) and reach the engine.
+    ``frequency_hz`` must also be positive: the session preview is synthesised at it.
+    A JSON boolean is refused as not numeric, though ``float(True)`` would give 1.0.
     """
     for key in ("frequency_hz", "carrier_frequency", "modulation_depth"):
         if key in config:
+            if isinstance(config[key], bool):
+                raise HTTPException(400, f"custom_config[{key!r}] must be numeric")
             try:
                 config[key] = float(config[key])
             except (TypeError, ValueError) as exc:
                 raise HTTPException(400, f"custom_config[{key!r}] must be numeric") from exc
             if not math.isfinite(config[key]):
                 raise HTTPException(400, f"custom_config[{key!r}] must be finite")
+    if "frequency_hz" in config and config["frequency_hz"] <= 0.0:
+        raise HTTPException(400, "custom_config['frequency_hz'] must be positive")
     if "duration_min" in config:
         raw = config["duration_min"]
+        if isinstance(raw, bool):
+            raise HTTPException(400, "custom_config['duration_min'] must be numeric")
         if isinstance(raw, (int, float)):
             minutes = float(raw)
         else:

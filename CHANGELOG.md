@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-22 — The gamma session preview is synthesised at the session's frequency)
+
+- `POST /api/v2/gamma/session/start` with a custom `frequency_hz` started the session at that frequency but
+  synthesised its 10 s `preview` at 40 Hz, because `ClinicalProtocolGenerator.generate_gamma` never read
+  `GammaConfig.frequency`. The generator now modulates at the configured frequency (40 Hz by default) on the native
+  and NumPy paths, names it as `frequency_hz` in its result, and refuses a frequency that is not finite and positive
+  with `ValueError`. A custom `frequency_hz` of zero or below is now a 400 at `/safety-check` and `/session/start`;
+  above 45 Hz it is still accepted with the existing warning. A JSON boolean on `frequency_hz`,
+  `carrier_frequency`, `modulation_depth` or `duration_min` is now a 400 "must be numeric" instead of counting as
+  1 or 0.
+
 ### Fixed (2026-11-22 — The native PID controller no longer panics on a negative integral gain or a bad range)
 
 - `ClosedLoopController.pid_controller` (`RustPidController`) with a negative `ki` crashed on its first `update`
