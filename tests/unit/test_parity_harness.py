@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
+from fastapi.responses import PlainTextResponse
 from fastapi.testclient import TestClient
 
 from fluctara.parity.harness import (
@@ -407,3 +408,130 @@ def test_scpn_slice_sets_fluctara_scpn_codebase_path(
         == "/tmp/scpn-codebase"
     )
     assert os.environ.get("SCPN_CODEBASE_PATH") is None
+
+
+def test_run_endpoint_case_supports_put_patch_delete_plain_text_and_rejects_unknown_method() -> (
+    None
+):
+    """PUT, PATCH, DELETE and non-JSON responses are captured; unknown methods raise ValueError."""
+    app = FastAPI()
+
+    @app.put("/item")
+    def put_item(payload: dict[str, object]) -> dict[str, object]:
+        return {"method": "PUT", "value": payload["v"]}
+
+    @app.patch("/item")
+    def patch_item(payload: dict[str, object]) -> dict[str, object]:
+        return {"method": "PATCH", "value": payload["v"]}
+
+    @app.delete("/item")
+    def delete_item() -> dict[str, object]:
+        return {"method": "DELETE"}
+
+    @app.get("/plain", response_class=PlainTextResponse)
+    def plain_text() -> str:
+        return "not-json-body"
+
+    client = TestClient(app)
+    put_snap = run_endpoint_case(
+        client, EndpointCase(name="put", method="put", path="/item", json_body={"v": 1})
+    )
+    patch_snap = run_endpoint_case(
+        client, EndpointCase(name="patch", method="patch", path="/item", json_body={"v": 2})
+    )
+    delete_snap = run_endpoint_case(
+        client, EndpointCase(name="delete", method="delete", path="/item")
+    )
+    plain_snap = run_endpoint_case(client, EndpointCase(name="plain", method="GET", path="/plain"))
+
+    assert put_snap.json_body == {"method": "PUT", "value": 1}
+    assert patch_snap.json_body == {"method": "PATCH", "value": 2}
+    assert delete_snap.json_body == {"method": "DELETE"}
+    assert plain_snap.status_code == 200
+    assert plain_snap.json_body == "not-json-body"
+
+    with pytest.raises(ValueError, match="Unsupported HTTP method: OPTIONS"):
+        run_endpoint_case(client, EndpointCase(name="bad", method="OPTIONS", path="/item"))
+
+
+def test_probe_standalone_import_handles_stdout_noise_generic_errors_and_hard_exit(
+    tmp_path: Path,
+) -> None:
+    """Import probe skips non-dict stdout lines, ignores non-multipart errors and catches exits."""
+    noisy = tmp_path / "noisy"
+    noisy_pkg = noisy / "ccw_application"
+    noisy_pkg.mkdir(parents=True)
+    (noisy_pkg / "__init__.py").write_text("", encoding="utf-8")
+    (noisy_pkg / "app.py").write_text(
+        "import sys\n"
+        "print('booting standalone app')\n"
+        "print('[1, 2, 3]')\n"
+        "raise RuntimeError('configuration invalid')\n",
+        encoding="utf-8",
+    )
+
+    noisy_result = probe_standalone_import(noisy, python_executable=sys.executable)
+    assert noisy_result.importable is False
+    assert noisy_result.error_type == "RuntimeError"
+    assert noisy_result.missing_module is None
+
+    crashed = tmp_path / "crashed"
+    crashed_pkg = crashed / "ccw_application"
+    crashed_pkg.mkdir(parents=True)
+    (crashed_pkg / "__init__.py").write_text("", encoding="utf-8")
+    (crashed_pkg / "app.py").write_text(
+        "import os, sys\n"
+        "print('not-json-banner')\n"
+        "print('[1, 2]')\n"
+        "sys.stdout.flush()\n"
+        "sys.stderr.write('hard exit during import\\n')\n"
+        "sys.stderr.flush()\n"
+        "os._exit(2)\n",
+        encoding="utf-8",
+    )
+
+    crashed_result = probe_standalone_import(crashed, python_executable=sys.executable)
+    assert crashed_result.importable is False
+    assert crashed_result.error_type == "ImportProbeError"
+    assert crashed_result.error_message == "hard exit during import"
+
+
+def test_run_standalone_endpoint_cases_raises_on_child_failure(tmp_path: Path) -> None:
+    """A failing standalone child process raises RuntimeError with its diagnostic text."""
+    package = tmp_path / "ccw_application"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "app.py").write_text(
+        "from fastapi import FastAPI\napp = FastAPI()\n",
+        encoding="utf-8",
+    )
+    bad_cases = (EndpointCase(name="bad", method="OPTIONS", path="/missing"),)
+
+    with pytest.raises(RuntimeError, match="Standalone endpoint execution failed"):
+        run_standalone_endpoint_cases(tmp_path, bad_cases, python_executable=sys.executable)
+
+
+def test_compare_snapshots_compares_non_numeric_semantic_fields() -> None:
+    """Non-numeric fields such as band labels are compared by exact equality."""
+    case = EndpointCase(
+        name="band-check",
+        method="GET",
+        path="/api/v3/scpn/state",
+        semantic_paths=("status", "band"),
+    )
+    standalone = ResponseSnapshot(
+        status_code=200,
+        json_body={"status": "ok", "band": "alpha"},
+        elapsed_ms=1.0,
+    )
+    fluctara = ResponseSnapshot(
+        status_code=200,
+        json_body={"status": "ok", "band": "theta"},
+        elapsed_ms=1.0,
+    )
+
+    comparison = compare_snapshots(case, standalone=standalone, fluctara=fluctara)
+    assert comparison.status_match is True
+    assert comparison.field_results["status"].matches is True
+    assert comparison.field_results["band"].matches is False
+    assert comparison.passed is False
