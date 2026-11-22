@@ -47,6 +47,8 @@ COHERENCE_EXCELLENT = 0.85
 
 
 class BreathPhase(StrEnum):
+    """The phase of a breath cycle a pacer is in."""
+
     IDLE = "idle"
     INHALE = "inhale"
     HOLD_IN = "hold_in"
@@ -56,6 +58,8 @@ class BreathPhase(StrEnum):
 
 
 class ResonanceTestPhase(StrEnum):
+    """Stage of a resonance-frequency test: baseline, a sweep over rates, analysis, done."""
+
     NOT_STARTED = "not_started"
     BASELINE = "baseline"
     TESTING = "testing"
@@ -163,6 +167,8 @@ BREATH_PATTERNS: dict[str, dict[str, Any]] = {
 
 @dataclass
 class BreathSession:
+    """A paced-breathing session: its pattern, clocks, pause state, beat window and scores."""
+
     session_id: str
     pattern: dict[str, Any]
     start_monotonic: float
@@ -181,6 +187,8 @@ class BreathSession:
 
 @dataclass
 class ResonanceTest:
+    """A resonance test: the breathing rates swept, coherence scored per rate, and the optimum."""
+
     test_id: str
     phase: ResonanceTestPhase = ResonanceTestPhase.NOT_STARTED
     current_frequency_idx: int = 0
@@ -221,6 +229,7 @@ class BreathPacerCompatibilityService:
     """
 
     def __init__(self) -> None:
+        """Start with no sessions, no tests and no stored resonance frequencies."""
         self._sessions: dict[str, BreathSession] = {}
         self._resonance_tests: dict[str, ResonanceTest] = {}
         self._user_resonance_frequencies: dict[str, float] = {}
@@ -234,6 +243,7 @@ class BreathPacerCompatibilityService:
         return self._test_owner.get(test_id) == caller
 
     def status(self) -> dict[str, Any]:
+        """Describe the service: features, pattern ids and the resonance frequency range."""
         return {
             "service": "breath_pacer",
             "status": "operational",
@@ -250,10 +260,12 @@ class BreathPacerCompatibilityService:
         }
 
     def get_pattern(self, pattern_id: str) -> dict[str, Any] | None:
+        """Return a copy of a built-in breath pattern, or ``None`` when the id is unknown."""
         pattern = BREATH_PATTERNS.get(pattern_id)
         return dict(pattern) if pattern else None
 
     def get_all_patterns(self) -> dict[str, Any]:
+        """Return every built-in breath pattern with their count."""
         return {"patterns": BREATH_PATTERNS, "count": len(BREATH_PATTERNS)}
 
     def create_session(
@@ -269,6 +281,12 @@ class BreathPacerCompatibilityService:
         owner: str,
         store: BreathResonanceStore | None = None,
     ) -> dict[str, Any]:
+        """Start a session owned by ``owner`` with a built-in or custom pattern.
+
+        A custom inhale makes a custom pattern (a missing exhale repeats the inhale, missing holds
+        are 0 s); an unknown pattern id falls back to ``coherence``. When ``user_id`` has a stored
+        resonance frequency, the pattern is retimed to it.
+        """
         self._ensure_resonance_loaded(user_id, store)
         if custom_inhale is not None:
             pattern = self._create_custom_pattern(
@@ -302,6 +320,7 @@ class BreathPacerCompatibilityService:
         }
 
     def get_session_state(self, session_id: str, caller: str) -> dict[str, Any] | None:
+        """Return the live state of the caller's session; ``None`` for an unknown or foreign id."""
         session = self._sessions.get(session_id)
         if session is None or not self._session_owned_by(session_id, caller):
             return None
@@ -346,6 +365,11 @@ class BreathPacerCompatibilityService:
         }
 
     def update_hrv(self, session_id: str, rr_intervals: list[float], caller: str) -> dict[str, Any]:
+        """Add R-R intervals (ms) to the session's window and score its coherence.
+
+        Coherence is 0 until the window spans 25 s; an unknown, foreign or ended session, or an
+        invalid chunk, returns an ``error`` entry instead.
+        """
         session = self._sessions.get(session_id)
         if (
             session is None
@@ -373,6 +397,7 @@ class BreathPacerCompatibilityService:
         }
 
     def pause_session(self, session_id: str, caller: str) -> bool:
+        """Pause the caller's active session; ``False`` if unknown, foreign, ended or paused."""
         session = self._sessions.get(session_id)
         if (
             session is None
@@ -386,6 +411,7 @@ class BreathPacerCompatibilityService:
         return True
 
     def resume_session(self, session_id: str, caller: str) -> bool:
+        """Resume the caller's paused session; ``False`` when it is not paused or not theirs."""
         session = self._sessions.get(session_id)
         if (
             session is None
@@ -401,6 +427,7 @@ class BreathPacerCompatibilityService:
         return True
 
     def stop_session(self, session_id: str, caller: str) -> dict[str, Any] | None:
+        """End the caller's session and return its summary; ``None`` if unknown or foreign."""
         session = self._sessions.get(session_id)
         if session is None or not self._session_owned_by(session_id, caller):
             return None
@@ -419,6 +446,7 @@ class BreathPacerCompatibilityService:
         user_id: str | None,
         owner: str,
     ) -> dict[str, Any]:
+        """Start a resonance test owned by ``owner``: a baseline, then each rate in turn."""
         now_mono = time.monotonic()
         now_epoch = time.time()
         frequencies = list(frequencies_to_test or RESONANCE_TEST_FREQS)
@@ -453,6 +481,7 @@ class BreathPacerCompatibilityService:
         }
 
     def get_resonance_test_state(self, test_id: str, caller: str) -> dict[str, Any] | None:
+        """Return the caller's test progress and the pattern to breathe; ``None`` if not theirs."""
         test = self._resonance_tests.get(test_id)
         if test is None or not self._test_owned_by(test_id, caller):
             return None
@@ -610,6 +639,7 @@ class BreathPacerCompatibilityService:
     def get_user_resonance_frequency(
         self, user_id: str, store: BreathResonanceStore | None = None
     ) -> float:
+        """Return the user's stored resonance frequency in Hz, or the 0.1 Hz default."""
         self._ensure_resonance_loaded(user_id, store)
         return self._user_resonance_frequencies.get(user_id, RESONANCE_FREQ_DEFAULT)
 
@@ -679,6 +709,7 @@ class BreathPacerCompatibilityService:
         user_id: str | None = None,
         store: BreathResonanceStore | None = None,
     ) -> dict[str, Any]:
+        """Recommend a built-in pattern by the goal's keywords, retimed to the user's resonance."""
         self._ensure_resonance_loaded(user_id, store)
         goal_lower = goal.lower()
         if any(word in goal_lower for word in ("sleep", "night", "rest")):
@@ -867,6 +898,7 @@ _service: BreathPacerCompatibilityService | None = None
 
 
 def get_breath_pacer_compat_service() -> BreathPacerCompatibilityService:
+    """Return the process-wide breath pacer service, created on first use."""
     global _service
     if _service is None:
         _service = BreathPacerCompatibilityService()

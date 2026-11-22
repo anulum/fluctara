@@ -23,6 +23,8 @@ from enum import StrEnum
 
 
 class PolyvagalState(StrEnum):
+    """Autonomic states of the polyvagal model."""
+
     VENTRAL_VAGAL = "ventral_vagal"
     SYMPATHETIC = "sympathetic"
     DORSAL_VAGAL = "dorsal_vagal"
@@ -31,6 +33,8 @@ class PolyvagalState(StrEnum):
 
 @dataclass
 class PolyvagalAssessment:
+    """A classified state with its confidence (0–1), the inputs, the reason and a protocol."""
+
     state: PolyvagalState
     confidence: float  # 0–1
     rmssd_ms: float
@@ -58,6 +62,7 @@ class PolyvagalClassifier:
         respiratory_rate: float,
         heart_rate_bpm: float = 70.0,
     ) -> PolyvagalAssessment:
+        """Classify from RMSSD (ms), HF power and heart rate; breathing rate is only reported."""
         # Classification hierarchy (Porges 2011): Dorsal > Sympathetic > Ventral > Mixed
         # Dorsal checked first: freeze state takes priority if bradycardia present
 

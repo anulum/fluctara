@@ -47,6 +47,8 @@ def _wrap_to_pi(angle: float) -> float:
 
 
 class SyncMode(StrEnum):
+    """How the modalities follow the master clock; changing it resets every loop."""
+
     PHASE_LOCKED = "phase_locked"
     FREQUENCY_LOCKED = "frequency_locked"
     HARMONIC = "harmonic"
@@ -55,6 +57,8 @@ class SyncMode(StrEnum):
 
 @dataclass
 class ModalityState:
+    """One modality's target and measured frequency (Hz) and phase (rad), offset and ratio."""
+
     modality_id: str
     target_frequency: float
     actual_frequency: float = 0.0
@@ -72,6 +76,7 @@ class PhaseLockLoop:
     """
 
     def __init__(self, kp: float = 0.3, ki: float = 0.05, bandwidth: float = 1.0):
+        """Build a loop with gains ``kp``, ``ki`` and a correction limited to ``±bandwidth``."""
         self.kp = kp
         self.ki = ki
         self.bandwidth = bandwidth
@@ -82,6 +87,7 @@ class PhaseLockLoop:
         self._integral = 0.0
 
     def update(self, target_phase: float, actual_phase: float, dt: float) -> float:
+        """Return the correction for the wrapped phase error; the integral is clamped to ``±π``."""
         error = target_phase - actual_phase
         error = (error + math.pi) % (2 * math.pi) - math.pi
         self._integral = max(-math.pi, min(math.pi, self._integral + error * dt))
@@ -92,6 +98,7 @@ class PhaseLockLoop:
         return max(-self.bandwidth, min(self.bandwidth, correction))
 
     def reset(self) -> None:
+        """Clear the integral."""
         if self._rust is not None:
             self._rust.reset()
         self._integral = 0.0
@@ -104,6 +111,7 @@ class FrequencyTracker:
     """
 
     def __init__(self, window: int = 20):
+        """Track over the last ``window`` phase samples."""
         if _HAS_RUST:
             self._rust = RustFrequencyTracker(window)
         else:
@@ -111,11 +119,13 @@ class FrequencyTracker:
         self._phases: deque[tuple[float, float]] = deque(maxlen=window)
 
     def add(self, phase: float, timestamp: float) -> None:
+        """Record a phase (rad) at a monotonic timestamp (s)."""
         self._phases.append((timestamp, phase))
         if self._rust is not None:
             self._rust.add(phase, timestamp)
 
     def estimate(self) -> float | None:
+        """Frequency in Hz of the unwrapped phases; ``None`` under 3 samples or a sub-µs span."""
         if self._rust is not None:
             val: float | None = self._rust.estimate()
             return val
@@ -140,6 +150,7 @@ class CrossModalSynchronizer:
     UPDATE_RATE = 50.0  # Hz
 
     def __init__(self) -> None:
+        """Start with no modalities, a 10 Hz master clock and phase-locked mode."""
         self._modalities: dict[str, ModalityState] = {}
         self._plls: dict[str, PhaseLockLoop] = {}
         self._trackers: dict[str, FrequencyTracker] = {}
@@ -155,6 +166,7 @@ class CrossModalSynchronizer:
         phase_offset: float = 0.0,
         harmonic_ratio: float = 1.0,
     ) -> ModalityState:
+        """Register a modality with its target frequency, phase offset and harmonic ratio."""
         state = ModalityState(
             modality_id, frequency, phase_offset=phase_offset, harmonic_ratio=harmonic_ratio
         )
@@ -164,19 +176,23 @@ class CrossModalSynchronizer:
         return state
 
     def unregister(self, modality_id: str) -> None:
+        """Forget a modality; an unknown id is ignored."""
         self._modalities.pop(modality_id, None)
         self._plls.pop(modality_id, None)
         self._trackers.pop(modality_id, None)
 
     def set_master_frequency(self, freq: float) -> None:
+        """Set the master frequency, clamped to 0.1–100 Hz."""
         self._master_freq = max(0.1, min(100.0, freq))
 
     def set_sync_mode(self, mode: SyncMode) -> None:
+        """Switch the sync mode and reset every phase-lock loop."""
         self._sync_mode = mode
         for pll in self._plls.values():
             pll.reset()
 
     def update_phase(self, modality_id: str, actual_phase: float) -> None:
+        """Record a modality's measured phase and refresh its estimated frequency."""
         state = self._modalities.get(modality_id)
         if not state:
             return
@@ -279,6 +295,7 @@ class CrossModalSynchronizer:
         return float(np.hypot(mean_cos, mean_sin))
 
     def get_status(self) -> dict[str, Any]:
+        """Return the master frequency, the sync mode and each modality's frequencies and offset."""
         return {
             "master_frequency": self._master_freq,
             "sync_mode": self._sync_mode.value,
@@ -341,4 +358,5 @@ SOLFEGGIO = {"ut": 396, "re": 417, "mi": 528, "fa": 639, "sol": 741, "la": 852}
 
 
 def golden_ratio_set(base: float, levels: int = 4) -> list[float]:
+    """Return ``base·φ^i`` for ``i`` in ``0..levels``, rounded to 3 decimals."""
     return [round(base * PHI**i, 3) for i in range(levels)]

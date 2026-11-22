@@ -29,6 +29,8 @@ from fluctara.audio.pcm_stream import BLOCK_FRAMES, PcmWavStream
 
 @dataclass(frozen=True)
 class ProtocolPhase:
+    """One phase of a template: its duration in minutes, carrier and beat in Hz, depth, volume."""
+
     name: str
     phase_type: str
     duration_minutes: float
@@ -39,6 +41,7 @@ class ProtocolPhase:
     description: str = ""
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the phase in its wire shape (fixed 0.1 Hz pan and 30 s transition)."""
         return {
             "name": self.name,
             "phase_type": self.phase_type,
@@ -57,6 +60,8 @@ class ProtocolPhase:
 
 @dataclass(frozen=True)
 class ProtocolTemplate:
+    """A built-in phase-scheduled audio protocol: identity, category, difficulty and phases."""
+
     id: str
     name: str
     category: str
@@ -66,6 +71,7 @@ class ProtocolTemplate:
     phases: tuple[ProtocolPhase, ...]
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the template in its wire shape, phases included."""
         return {
             "id": self.id,
             "name": self.name,
@@ -332,10 +338,12 @@ _ACTIVE_TEMPLATE_SESSIONS: dict[str, dict[str, Any]] = {}
 
 
 def list_protocol_templates() -> list[dict[str, Any]]:
+    """Return every built-in template in its wire shape."""
     return [template.to_dict() for template in PROTOCOL_TEMPLATES.values()]
 
 
 def list_protocol_categories() -> list[dict[str, Any]]:
+    """Return each template category with a title-cased name and its template count."""
     counts: dict[str, int] = {}
     for template in PROTOCOL_TEMPLATES.values():
         counts[template.category] = counts.get(template.category, 0) + 1
@@ -346,6 +354,7 @@ def list_protocol_categories() -> list[dict[str, Any]]:
 
 
 def list_protocol_templates_by_category(category: str) -> list[dict[str, Any]]:
+    """Return the templates of one category (exact match)."""
     return [
         template.to_dict()
         for template in PROTOCOL_TEMPLATES.values()
@@ -354,6 +363,7 @@ def list_protocol_templates_by_category(category: str) -> list[dict[str, Any]]:
 
 
 def list_popular_protocol_templates(limit: int = 10) -> list[dict[str, Any]]:
+    """Return up to ``limit`` templates, highest popularity score first."""
     sorted_templates = sorted(
         PROTOCOL_TEMPLATES.values(),
         key=lambda template: template.popularity_score,
@@ -363,6 +373,7 @@ def list_popular_protocol_templates(limit: int = 10) -> list[dict[str, Any]]:
 
 
 def search_protocol_templates(query: str) -> list[dict[str, Any]]:
+    """Return templates whose id, name, category, phase name or description contains ``query``."""
     q = query.lower()
     return [
         template.to_dict()
@@ -377,6 +388,7 @@ def search_protocol_templates(query: str) -> list[dict[str, Any]]:
 
 
 def get_protocol_template(protocol_id: str) -> dict[str, Any] | None:
+    """Return one template in its wire shape, or ``None`` when the id is unknown."""
     template = PROTOCOL_TEMPLATES.get(protocol_id)
     return template.to_dict() if template else None
 
@@ -412,6 +424,7 @@ def _copy_session(session: dict[str, Any]) -> dict[str, Any]:
 
 
 def start_protocol_template_session(protocol_id: str, user_id: str = "default") -> dict[str, Any]:
+    """Start an in-memory session at the template's first phase; ``KeyError`` for an unknown id."""
     template = PROTOCOL_TEMPLATES.get(protocol_id)
     if template is None:
         raise KeyError(protocol_id)
@@ -449,11 +462,13 @@ def _owned_session(session_id: str, owner: str | None) -> dict[str, Any]:
 
 
 def get_protocol_template_session(session_id: str, owner: str | None = None) -> dict[str, Any]:
+    """Return a copy of a live session; ``KeyError`` when it is unknown or not ``owner``'s."""
     with _SESSION_LOCK:
         return _copy_session(_owned_session(session_id, owner))
 
 
 def advance_protocol_template_session(session_id: str, owner: str | None = None) -> dict[str, Any]:
+    """Move an active session to its next phase, or mark it completed after the last one."""
     with _SESSION_LOCK:
         session = _owned_session(session_id, owner)
         template = PROTOCOL_TEMPLATES.get(session["protocol_id"])
@@ -473,6 +488,7 @@ def advance_protocol_template_session(session_id: str, owner: str | None = None)
 
 
 def stop_protocol_template_session(session_id: str, owner: str | None = None) -> dict[str, Any]:
+    """Mark a live session stopped and return a copy; ``KeyError`` when unknown or foreign."""
     with _SESSION_LOCK:
         session = _owned_session(session_id, owner)
         session["status"] = "stopped"

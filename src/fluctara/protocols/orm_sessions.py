@@ -29,11 +29,13 @@ class ORMProtocolSessionStore(PersistentEngineMixin):
     _engine_name = "protocols"
 
     def __init__(self, db: Session | None = None):
+        """Bind the store to ``db``, or keep sessions in memory without one."""
         self._init_persistent(db)
 
     # --- Per-protocol sessions (legacy) ---
 
     def start_gamma_session(self, duration_min: int = 60) -> dict[str, Any]:
+        """Record an active 40 Hz gamma session and return it."""
         sid = uuid.uuid4().hex[:16]
         data = {
             "session_id": sid,
@@ -48,6 +50,7 @@ class ORMProtocolSessionStore(PersistentEngineMixin):
     def start_vagus_session(
         self, mode: str = "ssp_inspired", duration_min: int = 30
     ) -> dict[str, Any]:
+        """Record an active vagus session in ``mode`` and return it."""
         sid = uuid.uuid4().hex[:16]
         data = {
             "session_id": sid,
@@ -61,6 +64,7 @@ class ORMProtocolSessionStore(PersistentEngineMixin):
         return data
 
     def start_hrv_session(self, target_hz: float = 0.1, duration_min: int = 20) -> dict[str, Any]:
+        """Record an active HRV coherence session at ``target_hz`` and return it."""
         sid = uuid.uuid4().hex[:16]
         data = {
             "session_id": sid,
@@ -74,6 +78,7 @@ class ORMProtocolSessionStore(PersistentEngineMixin):
         return data
 
     def end_session(self, protocol_type: str, session_id: str) -> dict[str, Any] | None:
+        """Mark a per-protocol session completed; ``None`` when it does not exist."""
         s = self._load(f"{protocol_type}_session", session_id)
         if not s:
             return None
@@ -83,9 +88,11 @@ class ORMProtocolSessionStore(PersistentEngineMixin):
         return s
 
     def get_session(self, protocol_type: str, session_id: str) -> dict[str, Any] | None:
+        """Return a per-protocol session, or ``None`` when it does not exist."""
         return self._load(f"{protocol_type}_session", session_id)
 
     def list_sessions_by_type(self, protocol_type: str, limit: int = 50) -> list[dict[str, Any]]:
+        """Return up to ``limit`` per-protocol sessions of ``protocol_type``."""
         return self._list_entities(f"{protocol_type}_session", limit=limit)
 
     # --- Generic sessions (used by API start/stop/list) ---
@@ -96,6 +103,7 @@ class ORMProtocolSessionStore(PersistentEngineMixin):
         config: dict[str, Any] | None = None,
         owner: str | None = None,
     ) -> dict[str, Any]:
+        """Record a generic protocol session owned by ``owner`` and return it."""
         sid = uuid.uuid4().hex[:16]
         data = {
             "session_id": sid,
@@ -113,6 +121,7 @@ class ORMProtocolSessionStore(PersistentEngineMixin):
         return data
 
     def stop_session(self, session_id: str, owner: str | None = None) -> dict[str, Any] | None:
+        """Stamp a generic session's end; ``None`` when it is missing or not ``owner``'s."""
         # A foreign session resolves as a missing one (None -> 404), no oracle;
         # owner=None keeps the unscoped legacy/unit path byte-unchanged.
         s = (
@@ -127,9 +136,11 @@ class ORMProtocolSessionStore(PersistentEngineMixin):
         return s
 
     def list_sessions(self, limit: int = 20, owner: str | None = None) -> list[dict[str, Any]]:
+        """Return up to ``limit`` generic sessions, only ``owner``'s when one is given."""
         return self._list_entities("protocol_session", user_id=owner, limit=limit)
 
     def get_protocol_info(self, protocol_type: str) -> dict[str, Any]:
+        """Return the reference card of a protocol, or ``{"error": "unknown protocol"}``."""
         protocols = {
             "gamma": {
                 "name": "40Hz Gamma Stimulation",

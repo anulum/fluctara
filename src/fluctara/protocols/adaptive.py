@@ -16,6 +16,8 @@ from typing import Any
 
 
 class ResponsePattern(StrEnum):
+    """Which modality or speed a user responds to best, as the profile classifies it."""
+
     AUDIO_DOMINANT = "audio_dominant"
     VISUAL_DOMINANT = "visual_dominant"
     HAPTIC_DOMINANT = "haptic_dominant"
@@ -26,6 +28,8 @@ class ResponsePattern(StrEnum):
 
 
 class OptimizationGoal(StrEnum):
+    """What an optimisation favours; it adjusts the suggested parameters."""
+
     MAXIMIZE_ENTRAINMENT = "maximize_entrainment"
     MINIMIZE_TIME = "minimize_time"
     MAXIMIZE_COHERENCE = "maximize_coherence"
@@ -36,6 +40,8 @@ class OptimizationGoal(StrEnum):
 
 @dataclass
 class SessionRecord:
+    """One completed session: protocol, duration in seconds, entrainment, scores and parameters."""
+
     session_id: str
     user_id: str
     timestamp: datetime
@@ -52,6 +58,8 @@ class SessionRecord:
 
 @dataclass
 class AdaptiveProfile:
+    """A user's learned preferences: response pattern, ramp, intensity, modality and time-of-day."""
+
     user_id: str
     response_pattern: ResponsePattern = ResponsePattern.MULTIMODAL
     optimal_ramp_s: float = 30.0
@@ -66,6 +74,8 @@ class AdaptiveProfile:
 
 @dataclass
 class ProtocolOptimization:
+    """Suggested parameters for a protocol with predicted effectiveness, confidence and reasons."""
+
     base_protocol: str
     parameters: dict[str, float]
     predicted_effectiveness: float
@@ -128,11 +138,13 @@ class AdaptiveProtocolTuner:
     """Learns from session history to optimize protocol parameters per user."""
 
     def __init__(self) -> None:
+        """Start with no profiles, histories or observations."""
         self._profiles: dict[str, AdaptiveProfile] = {}
         self._history: dict[str, list[SessionRecord]] = {}
         self._observations: dict[str, list[tuple[dict[str, float], float]]] = {}
 
     def get_profile(self, user_id: str) -> AdaptiveProfile:
+        """Return the user's profile, creating one with every modality at 0.5 on first use."""
         if user_id not in self._profiles:
             self._profiles[user_id] = AdaptiveProfile(
                 user_id=user_id,
@@ -141,6 +153,7 @@ class AdaptiveProtocolTuner:
         return self._profiles[user_id]
 
     def record_session(self, record: SessionRecord) -> None:
+        """Add a session to the history, update the profile and keep its parameters and score."""
         self._history.setdefault(record.user_id, []).append(record)
         profile = self.get_profile(record.user_id)
         self._update_profile(profile, record)
@@ -154,6 +167,13 @@ class AdaptiveProtocolTuner:
         protocol: str,
         goal: OptimizationGoal = OptimizationGoal.MAXIMIZE_ENTRAINMENT,
     ) -> ProtocolOptimization:
+        """Suggest parameters for ``protocol``.
+
+        With fewer than three recorded sessions of it the profile's defaults are used, otherwise
+        the parameters of the best-scoring session; then the goal adjusts them, an alpha protocol
+        follows the user's IAF, and the prediction is the best score times the time-of-day factor
+        (50 with no sessions).
+        """
         profile = self.get_profile(user_id)
         key = f"{user_id}_{protocol}"
         obs = self._observations.get(key, [])
@@ -196,6 +216,7 @@ class AdaptiveProtocolTuner:
     def recommend_modalities(
         self, user_id: str, target_state: str, max_n: int = 4
     ) -> list[dict[str, Any]]:
+        """Rank modalities for a target state by learned effectiveness plus the state bonus."""
         profile = self.get_profile(user_id)
         scored: list[tuple[str, float]] = []
         for m in _DEFAULT_MODALITIES:
@@ -213,6 +234,7 @@ class AdaptiveProtocolTuner:
         ]
 
     def get_insights(self, user_id: str) -> dict[str, Any]:
+        """Summarise the user's history: average entrainment, best session and best modality."""
         profile = self.get_profile(user_id)
         history = self._history.get(user_id, [])
         if not history:

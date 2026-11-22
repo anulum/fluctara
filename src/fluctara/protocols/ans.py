@@ -19,6 +19,8 @@ from enum import StrEnum
 
 
 class ANSMode(StrEnum):
+    """Autonomic aim of a protocol."""
+
     PARASYMPATHETIC = "parasympathetic"
     SYMPATHETIC = "sympathetic"
     BALANCED = "balanced"
@@ -31,6 +33,8 @@ LF_HF_PARASYMPATHETIC = 0.5  # target LF/HF for parasympathetic dominance
 
 @dataclass
 class ANSProtocol:
+    """An autonomic protocol: entrainment and carrier in Hz, breaths per minute, minutes."""
+
     mode: ANSMode
     primary_hz: float
     secondary_hz: float | None
@@ -91,6 +95,8 @@ PROTOCOLS: dict[ANSMode, ANSProtocol] = {
 
 @dataclass
 class HRVMetrics:
+    """HRV inputs to protocol selection: RMSSD and SDNN in ms, LF and HF power."""
+
     rmssd_ms: float
     sdnn_ms: float
     lf_power: float
@@ -98,10 +104,12 @@ class HRVMetrics:
 
     @property
     def lf_hf_ratio(self) -> float:
+        """LF over HF power, with HF floored at 1e-6."""
         return self.lf_power / max(self.hf_power, 1e-6)
 
     @property
     def parasympathetic_dominant(self) -> bool:
+        """Whether LF/HF is below 0.5."""
         return self.lf_hf_ratio < LF_HF_PARASYMPATHETIC
 
 
@@ -130,4 +138,5 @@ def select_protocol(hrv: HRVMetrics | None = None, goal: str | None = None) -> A
 
 
 def get_protocol(mode: ANSMode) -> ANSProtocol:
+    """Return the protocol of an autonomic mode."""
     return PROTOCOLS[mode]

@@ -166,6 +166,8 @@ def window_coherence(window: deque[float]) -> float | None:
 
 
 class BreathPhase(StrEnum):
+    """The phase of a breath cycle a session is in."""
+
     IDLE = "idle"
     INHALE = "inhale"
     HOLD_IN = "hold_in"
@@ -206,6 +208,8 @@ RESONANCE_TEST_FREQS = [0.05, 0.067, 0.083, 0.1, 0.117, 0.133]  # Hz
 
 @dataclass
 class BreathSession:
+    """A paced-breathing session: pattern, phase timings in seconds, clock, cycles and scores."""
+
     session_id: str
     pattern_id: str
     timings: tuple[float, float, float, float]
@@ -218,6 +222,8 @@ class BreathSession:
 
 @dataclass
 class ResonanceTest:
+    """A resonance sweep: the rates tested, coherence per rate, the step and the optimum."""
+
     test_id: str
     frequencies: list[float]
     current_idx: int = 0
@@ -241,6 +247,7 @@ class BreathPacer:
     """
 
     def __init__(self) -> None:
+        """Start with no sessions, tests or stored resonance rates."""
         self._sessions: dict[str, BreathSession] = {}
         self._tests: dict[str, ResonanceTest] = {}
         self._user_resonance: dict[str, float] = {}
@@ -264,6 +271,7 @@ class BreathPacer:
         return self._test_owner.get(test_id) == owner
 
     def get_patterns(self) -> dict[str, dict[str, Any]]:
+        """Return a copy of the built-in patterns."""
         return dict(PATTERNS)
 
     def create_session(
@@ -273,6 +281,10 @@ class BreathPacer:
         user_id: str | None = None,
         owner: str | None = None,
     ) -> BreathSession:
+        """Start a session of a built-in pattern, retimed to ``user_id``'s resonance when stored.
+
+        Raises ``ValueError`` for an unknown pattern.
+        """
         pattern = PATTERNS.get(pattern_id)
         if not pattern:
             raise ValueError(f"Unknown pattern: {pattern_id}")
@@ -343,6 +355,7 @@ class BreathPacer:
         return round(coherence, 3)
 
     def stop_session(self, session_id: str, owner: str | None = None) -> dict[str, Any]:
+        """End a session and return its summary, or ``{"error": "not found"}`` if not visible."""
         s = self._sessions.get(session_id)
         if not s or not self._session_visible_to(session_id, owner):
             return {"error": "not found"}
@@ -373,6 +386,11 @@ class BreathPacer:
     def start_resonance_test(
         self, duration_per_freq_s: float = 120, owner: str | None = None
     ) -> ResonanceTest:
+        """Start a sweep over the resonance test rates at the first rate.
+
+        ``duration_per_freq_s`` is accepted but not used: the caller moves to the next rate
+        with :meth:`advance_resonance_test`.
+        """
         test = ResonanceTest(
             test_id=uuid.uuid4().hex[:12],
             frequencies=list(RESONANCE_TEST_FREQS),
@@ -411,6 +429,7 @@ class BreathPacer:
         }
 
     def advance_resonance_test(self, test_id: str, owner: str | None = None) -> dict[str, Any]:
+        """Move to the next rate, or after the last one complete the test and pick the optimum."""
         test = self._tests.get(test_id)
         if not test or test.is_complete or not self._test_visible_to(test_id, owner):
             return {"error": "no active test"}
@@ -458,7 +477,9 @@ class BreathPacer:
         return forgotten
 
     def set_user_resonance(self, user_id: str, freq: float) -> None:
+        """Keep the user's resonance rate, clamped to 0.04–0.15 Hz."""
         self._user_resonance[user_id] = max(0.04, min(0.15, freq))
 
     def get_user_resonance(self, user_id: str) -> float:
+        """Return the user's resonance rate in Hz, or 0.1 Hz when none is stored."""
         return self._user_resonance.get(user_id, 0.1)

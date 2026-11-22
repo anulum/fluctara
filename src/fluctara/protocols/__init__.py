@@ -5,6 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
+"""Entrainment protocols: clinical generators, breath pacing, templates and circadian timing."""
 
 from fluctara.protocols.generator import ClinicalProtocolGenerator
 from fluctara.protocols.polyvagal import PolyvagalClassifier, PolyvagalState

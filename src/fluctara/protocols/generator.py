@@ -27,12 +27,16 @@ except ImportError:
 
 
 class GammaProtocolType(StrEnum):
+    """Delivery of a 40 Hz gamma protocol: audio only, audio with visual, or multimodal."""
+
     AUDIO_ONLY = "audio_only"
     AUDIO_VISUAL = "audio_visual"
     MULTIMODAL = "multimodal"
 
 
 class VagusMode(StrEnum):
+    """Named modes of the vagus audio protocol; the mode is reported, not used in synthesis."""
+
     SSP_INSPIRED = "ssp_inspired"
     LOW_FREQUENCY = "low_frequency"
     ANTI_STRESS = "anti_stress"
@@ -40,6 +44,8 @@ class VagusMode(StrEnum):
 
 
 class TinnitusProtocol(StrEnum):
+    """Tinnitus protocols; notched music and masking add their parameters to the metadata."""
+
     NOTCHED_MUSIC = "notched_music"
     RESIDUAL_INHIBITION = "residual_inhibition"
     MASKING = "masking"
@@ -47,6 +53,8 @@ class TinnitusProtocol(StrEnum):
 
 
 class CoherenceLevel(StrEnum):
+    """Coarse coherence levels."""
+
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
@@ -54,6 +62,14 @@ class CoherenceLevel(StrEnum):
 
 @dataclass
 class GammaConfig:
+    """Settings of a gamma stimulus.
+
+    ``generate_gamma`` reads the carrier, the modulation depth, ``include_binaural`` and the
+    ramp (the ramp and depth only on the NumPy path); it always modulates at ``GAMMA_FREQ``
+    (40 Hz), so ``frequency`` is stored on the config but never read (nor returned), and
+    ``include_isochronic`` and the session duration are not read.
+    """
+
     frequency: float = 40.0  # Hz — Iaccarino et al., Nature 2016
     carrier_frequency: float = 250.0
     modulation_depth: float = 0.8
@@ -65,6 +81,12 @@ class GammaConfig:
 
 @dataclass
 class VagusConfig:
+    """Settings of the vagus audio stimulus.
+
+    ``generate_vagus`` uses the centre of ``frequency_range`` as the carrier, ``modulation_rate``
+    and ``intensity``; ``base_frequency`` and the session duration are not read.
+    """
+
     mode: VagusMode = VagusMode.SSP_INSPIRED
     base_frequency: float = 20.0
     frequency_range: tuple[float, float] = (250.0, 1000.0)
@@ -75,6 +97,8 @@ class VagusConfig:
 
 @dataclass
 class HRVConfig:
+    """Settings of the HRV breathing guide: the breathing rate paces it, the target is reported."""
+
     target_frequency: float = 0.1  # Hz — optimal coherence
     breathing_rate: float = 6.0  # breaths/min
     adaptive_difficulty: bool = True
@@ -83,6 +107,8 @@ class HRVConfig:
 
 @dataclass
 class TinnitusConfig:
+    """Settings of a tinnitus protocol: its frequency and, by protocol, notch or masking."""
+
     protocol: TinnitusProtocol = TinnitusProtocol.NOTCHED_MUSIC
     tinnitus_frequency: float = 4000.0
     notch_width: float = 500.0
@@ -92,6 +118,8 @@ class TinnitusConfig:
 
 @dataclass
 class ProtocolSession:
+    """A protocol session kept in memory: identity, configuration, ISO timestamps and scores."""
+
     session_id: str
     protocol_type: str
     config: dict[str, Any]
@@ -108,7 +136,15 @@ GAMMA_FREQ = 40.0  # Hz — critical frequency, MIT Picower Institute
 
 
 class ClinicalProtocolGenerator:
+    """Computes clinical protocol stimuli and keeps protocol sessions in memory.
+
+    The gamma, vagus and HRV methods synthesise through the native generators when the Rust
+    engine is built, otherwise through NumPy, and return metadata of the result (sample count,
+    channels, peaks), not the audio; the tinnitus method returns the protocol's parameters.
+    """
+
     def __init__(self, sample_rate: int = 44100):
+        """Prepare a generator at ``sample_rate`` Hz, with native generators when available."""
         self._sr = sample_rate
         self._sessions: dict[str, ProtocolSession] = {}
         self._rust_binaural = RustBinauralGenerator(sample_rate) if _HAS_RUST else None
@@ -117,6 +153,7 @@ class ClinicalProtocolGenerator:
     def generate_gamma(
         self, duration_s: float, config: GammaConfig | None = None
     ) -> dict[str, Any]:
+        """Synthesise ``duration_s`` seconds of the 40 Hz gamma stimulus and return its metadata."""
         cfg = config or GammaConfig()
         n_samples = int(self._sr * duration_s)
         result: dict[str, Any] = {
@@ -177,6 +214,7 @@ class ClinicalProtocolGenerator:
     def generate_vagus(
         self, duration_s: float, config: VagusConfig | None = None
     ) -> dict[str, Any]:
+        """Synthesise ``duration_s`` seconds of the vagus stimulus and return its metadata."""
         cfg = config or VagusConfig()
         n_samples = int(self._sr * duration_s)
         low, high = cfg.frequency_range
@@ -210,6 +248,7 @@ class ClinicalProtocolGenerator:
     def generate_hrv_guide(
         self, duration_s: float, config: HRVConfig | None = None
     ) -> dict[str, Any]:
+        """Synthesise ``duration_s`` s of a tone pulsing at the breathing rate; return metadata."""
         cfg = config or HRVConfig()
         n_samples = int(self._sr * duration_s)
         breath_hz = cfg.breathing_rate / 60.0
@@ -243,6 +282,7 @@ class ClinicalProtocolGenerator:
     def generate_tinnitus(
         self, duration_s: float, config: TinnitusConfig | None = None
     ) -> dict[str, Any]:
+        """Return the metadata of a tinnitus protocol (notch band or masking level by protocol)."""
         cfg = config or TinnitusConfig()
         n_samples = int(self._sr * duration_s)
         info: dict[str, Any] = {}
@@ -277,6 +317,7 @@ class ClinicalProtocolGenerator:
     def start_session(
         self, protocol_type: str, config: dict[str, Any] | None = None
     ) -> ProtocolSession:
+        """Start and keep a new session of ``protocol_type`` with an optional configuration."""
         sid = uuid.uuid4().hex[:16]
         session = ProtocolSession(
             session_id=sid,
@@ -288,18 +329,22 @@ class ClinicalProtocolGenerator:
         return session
 
     def stop_session(self, session_id: str) -> ProtocolSession | None:
+        """Stamp the session's end time; ``None`` when the session is unknown."""
         s = self._sessions.get(session_id)
         if s:
             s.ended_at = datetime.now(UTC).isoformat()
         return s
 
     def get_session(self, session_id: str) -> ProtocolSession | None:
+        """Return the session, or ``None`` when it is unknown."""
         return self._sessions.get(session_id)
 
     def list_sessions(self, limit: int = 20) -> list[ProtocolSession]:
+        """Return up to ``limit`` sessions, newest start first."""
         return sorted(self._sessions.values(), key=lambda s: s.started_at, reverse=True)[:limit]
 
     def get_protocol_info(self, protocol_type: str) -> dict[str, Any]:
+        """Return the reference card of a protocol, or ``{"error": "unknown protocol"}``."""
         protocols = {
             "gamma": {
                 "name": "40Hz Gamma Stimulation",

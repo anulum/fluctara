@@ -21,6 +21,8 @@ from typing import Any
 
 
 class Chronotype(StrEnum):
+    """Chronotype classes of the Morningness–Eveningness Questionnaire (MEQ) score bands."""
+
     DEFINITE_MORNING = "definite_morning"
     MODERATE_MORNING = "moderate_morning"
     NEITHER = "neither"
@@ -29,6 +31,8 @@ class Chronotype(StrEnum):
 
 
 class CircadianPhase(StrEnum):
+    """Circadian phases of the model; ``REM_DOMINANT`` has frequencies but is never classified."""
+
     WAKE_TRANSITION = "wake_transition"
     WAKE_MAINTENANCE = "wake_maintenance"
     POST_LUNCH_DIP = "post_lunch_dip"
@@ -40,6 +44,8 @@ class CircadianPhase(StrEnum):
 
 
 class SessionGoal(StrEnum):
+    """What a recommended session is for; selects the intensity rule and the duration."""
+
     MORNING_ACTIVATION = "morning_activation"
     FOCUS_WORK = "focus_work"
     CREATIVITY = "creativity"
@@ -81,6 +87,8 @@ WAKE_OFFSETS = {
 
 @dataclass
 class ChronotypeProfile:
+    """An MEQ score, its chronotype and the usual wake and sleep hours (fractional, 0–24)."""
+
     meq_score: float
     chronotype: Chronotype
     wake_hour: float
@@ -90,6 +98,8 @@ class ChronotypeProfile:
 
 @dataclass
 class CircadianState:
+    """State at one hour: phase, drive (−0.5–0.5), alertness, pressure and hormones (0–1)."""
+
     phase: CircadianPhase
     alertness: float
     sleep_pressure: float
@@ -99,6 +109,7 @@ class CircadianState:
 
 
 def classify_meq(score: float) -> Chronotype:
+    """Return the chronotype of an MEQ score; a score outside 16–86 counts as ``NEITHER``."""
     for lo, hi, ct in MEQ_RANGES:
         if lo <= score <= hi:
             return ct
@@ -106,6 +117,7 @@ def classify_meq(score: float) -> Chronotype:
 
 
 def profile_from_meq(score: float) -> ChronotypeProfile:
+    """Build a profile from an MEQ score: wake 07:00 shifted by chronotype, sleep 16 h later."""
     ct = classify_meq(score)
     wake = 7.0 + WAKE_OFFSETS[ct]
     sleep = wake + 16.0
@@ -176,6 +188,7 @@ def _determine_phase(hours_awake: float, alertness: float, sleep_pressure: float
 
 
 def get_frequencies(phase: CircadianPhase) -> dict[str, Any]:
+    """Return the primary, carrier and additional frequencies in Hz for a circadian phase."""
     primary, carrier, additional = PHASE_FREQUENCIES[phase]
     return {"primary_hz": primary, "carrier_hz": carrier, "additional_hz": additional}
 
@@ -183,6 +196,7 @@ def get_frequencies(phase: CircadianPhase) -> dict[str, Any]:
 def recommend_session(
     profile: ChronotypeProfile, goal: SessionGoal, current_hour: float
 ) -> dict[str, Any]:
+    """Recommend a session for ``goal`` now: phase frequencies, intensity (0.5–1.5) and duration."""
     state = estimate_state(profile, current_hour)
     freqs = get_frequencies(state.phase)
     intensity = max(0.5, min(1.5, alertness_to_intensity(state.alertness, goal)))
@@ -197,6 +211,7 @@ def recommend_session(
 
 
 def alertness_to_intensity(alertness: float, goal: SessionGoal) -> float:
+    """Map alertness to an intensity factor: lower when alert for sleep goals, higher for focus."""
     if goal in (SessionGoal.SLEEP_PREPARATION, SessionGoal.SLEEP_INDUCTION):
         return 0.5 + 0.5 * (1 - alertness)
     if goal in (SessionGoal.FOCUS_WORK, SessionGoal.MORNING_ACTIVATION):

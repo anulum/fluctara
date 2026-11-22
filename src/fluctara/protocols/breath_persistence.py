@@ -50,6 +50,7 @@ class BreathResonanceStore(PersistentEngineMixin):
     _engine_name = "breath_resonance"
 
     def __init__(self, db: Session | None = None) -> None:
+        """Bind the store to ``db``, or keep the rates in memory without one."""
         self._init_persistent(db)
 
     def get(self, user_id: str) -> float | None:

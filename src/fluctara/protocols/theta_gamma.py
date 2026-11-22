@@ -30,6 +30,8 @@ except ImportError:
 
 
 class CouplingMode(StrEnum):
+    """Cognitive aim of a theta–gamma protocol; each has its own frequency configuration."""
+
     MEMORY_ENCODING = "memory_encoding"
     MEMORY_RETRIEVAL = "memory_retrieval"
     WORKING_MEMORY = "working_memory"
@@ -78,6 +80,8 @@ CONFIGS: dict[CouplingMode, dict[str, Any]] = {
 
 @dataclass
 class PACResult:
+    """Theta-phase to gamma-amplitude coupling of a signal, with the two band powers."""
+
     modulation_index: float
     preferred_phase: float
     coupling_strength: float
@@ -138,4 +142,5 @@ def measure_pac(
 
 
 def get_config(mode: CouplingMode) -> dict[str, Any]:
+    """Return a copy of a coupling mode's frequency configuration."""
     return dict(CONFIGS[mode])

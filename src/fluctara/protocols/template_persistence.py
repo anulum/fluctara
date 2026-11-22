@@ -45,6 +45,7 @@ class TemplateSessionStore(PersistentEngineMixin):
     _engine_name = "protocol_templates"
 
     def __init__(self, db: Session | None = None) -> None:
+        """Bind the store to ``db``, or keep sessions in memory without one."""
         self._init_persistent(db)
 
     def save(self, session: dict[str, Any]) -> None:
@@ -67,6 +68,7 @@ class PersistedTemplateSessions:
     """
 
     def __init__(self, db: Session | None) -> None:
+        """Use a session store bound to this request's ``db``."""
         self._store = TemplateSessionStore(db)
 
     def _hydrate(self, session_id: str, owner: str) -> None:
@@ -78,21 +80,25 @@ class PersistedTemplateSessions:
             templates.restore_template_session(stored)
 
     def start(self, protocol_id: str, user_id: str) -> dict[str, Any]:
+        """Start a template session for ``user_id`` and persist it."""
         session = templates.start_protocol_template_session(protocol_id, user_id)
         self._store.save(session)
         return session
 
     def get(self, session_id: str, owner: str) -> dict[str, Any]:
+        """Return the owner's session, reloading it from the store after a restart."""
         self._hydrate(session_id, owner)
         return templates.get_protocol_template_session(session_id, owner=owner)
 
     def advance(self, session_id: str, owner: str) -> dict[str, Any]:
+        """Advance the owner's session to its next phase and persist it."""
         self._hydrate(session_id, owner)
         session = templates.advance_protocol_template_session(session_id, owner=owner)
         self._store.save(session)
         return session
 
     def stop(self, session_id: str, owner: str) -> dict[str, Any]:
+        """Stop the owner's session and persist it."""
         self._hydrate(session_id, owner)
         session = templates.stop_protocol_template_session(session_id, owner=owner)
         self._store.save(session)

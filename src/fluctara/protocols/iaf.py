@@ -61,6 +61,8 @@ BAND_RATIOS = {
 
 
 class CognitiveState(StrEnum):
+    """Target states; each shifts the entrainment frequency from the IAF by a fixed offset."""
+
     RELAXATION = "relaxation"
     MEDITATION = "meditation"
     FOCUS = "focus"
@@ -81,6 +83,8 @@ STATE_OFFSETS: dict[CognitiveState, float] = {
 
 @dataclass
 class IAFProfile:
+    """An individual alpha frequency (Hz) with its confidence and where it came from."""
+
     iaf_hz: float
     confidence: float
     source: str
@@ -88,6 +92,7 @@ class IAFProfile:
 
     @property
     def bands(self) -> dict[str, tuple[float, float]]:
+        """Theta, lower and upper alpha and beta bands in Hz, as fixed ratios of the IAF."""
         return {
             name: (round(self.iaf_hz * lo, 2), round(self.iaf_hz * hi, 2))
             for name, (lo, hi) in BAND_RATIOS.items()
@@ -96,6 +101,8 @@ class IAFProfile:
 
 @dataclass
 class EntrainmentTarget:
+    """A recommended entrainment frequency and carrier (Hz) and duration for a target state."""
+
     frequency_hz: float
     state: CognitiveState
     carrier_hz: float
@@ -104,6 +111,10 @@ class EntrainmentTarget:
 
 
 def estimate_iaf(age: int, traits: list[str] | None = None) -> IAFProfile:
+    """Estimate the IAF from age (rising in childhood, declining after 20) and trait adjustments.
+
+    The result is clamped to the IAF range; confidence is 0.6 with traits and 0.5 without.
+    """
     if age < 6:
         iaf = 6.0 + age * 0.5
     elif age < 20:
@@ -218,6 +229,7 @@ def detect_iaf_from_eeg(
 
 
 def recommend(profile: IAFProfile, state: CognitiveState) -> EntrainmentTarget:
+    """Recommend IAF plus the state's offset (at least 0.5 Hz), a carrier and a duration."""
     offset = STATE_OFFSETS[state]
     target = max(0.5, profile.iaf_hz + offset)
     return EntrainmentTarget(
