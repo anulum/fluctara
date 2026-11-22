@@ -1505,15 +1505,15 @@
       ]
     },
     {
-      "method": "GET",
-      "path": "/api/v1/protocols/theta-gamma/modes",
+      "method": "POST",
+      "path": "/api/v1/protocols/theta-gamma/demo/pac",
       "sources": [
         "src/lib/api.ts"
       ]
     },
     {
-      "method": "POST",
-      "path": "/api/v1/protocols/theta-gamma/pac",
+      "method": "GET",
+      "path": "/api/v1/protocols/theta-gamma/modes",
       "sources": [
         "src/lib/api.ts"
       ]

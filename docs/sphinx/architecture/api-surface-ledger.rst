@@ -192,7 +192,7 @@ owned by the router registry; grouping the ledger records does not reorder route
 The pending-registration ceiling is zero across every product area. All current
 registrations have a decision, and an added unrecorded registration still fails
 the real-registry check. The consumption copy records the current 299-request
-app snapshot, including the single-neuron, Cymatics, ARSIS, SSGF, reported sleep/dream journal, calibration passport, resonance-test, functional-carrier, signed offline listening lease, synthetic biometrics demonstration lab and synthetic EVS demonstration workflows.
+app snapshot, including the single-neuron, Cymatics, ARSIS, SSGF, reported sleep/dream journal, calibration passport, resonance-test, functional-carrier, signed offline listening lease, synthetic biometrics demonstration lab, synthetic EVS demonstration and synthetic theta–gamma demonstration workflows.
 
 Complete classified catalogue on 2026-10-03
 -------------------------------------------

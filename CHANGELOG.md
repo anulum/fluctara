@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-22 — The ledger records the app's theta–gamma demonstration)
+
+- The API surface ledger's copy of the app consumption snapshot is the app's current one (`e98b7ae8`): the theta–gamma
+  page calls `POST /api/v1/protocols/theta-gamma/demo/pac` instead of the reading route (still 299 requests). The
+  recorded source commit and the documented workflows follow.
+
 ### Fixed (2026-11-22 — Delivery routes return 422 on invalid or unknown channels)
 
 - `POST /api/v1/delivery/receipts` now validates each entry of `expected_channel_ids` against the contract identifier
