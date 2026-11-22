@@ -17,6 +17,8 @@ from typing import Any
 
 
 class StudyStatus(StrEnum):
+    """Stage of a study; moves follow ``VALID_STATUS_TRANSITIONS``."""
+
     DRAFT = "draft"
     IRB_PENDING = "irb_pending"
     RECRUITING = "recruiting"
@@ -26,6 +28,8 @@ class StudyStatus(StrEnum):
 
 
 class ExportFormat(StrEnum):
+    """A format a study export may name; only JSON carries the data here."""
+
     CSV = "csv"
     JSON = "json"
     SPSS = "spss"
@@ -36,6 +40,8 @@ class ExportFormat(StrEnum):
 
 @dataclass
 class IRBApproval:
+    """An ethics board approval: protocol number and approval and expiry dates as given."""
+
     irb_id: str
     institution_id: str
     protocol_number: str
@@ -46,6 +52,8 @@ class IRBApproval:
 
 @dataclass
 class Institution:
+    """A research institution and its ethics board contact."""
+
     institution_id: str
     name: str
     country: str
@@ -56,6 +64,8 @@ class Institution:
 
 @dataclass
 class Researcher:
+    """A researcher at an institution, with an optional ORCID and a role."""
+
     researcher_id: str
     name: str
     email: str
@@ -67,6 +77,8 @@ class Researcher:
 
 @dataclass
 class Participant:
+    """A study participant: enrolment, status, demographic group, adverse events, withdrawal."""
+
     participant_id: str
     study_id: str
     enrollment_date: str
@@ -78,6 +90,8 @@ class Participant:
 
 @dataclass
 class DataPoint:
+    """One recorded metric value of a participant, with a 0–1 quality score."""
+
     datapoint_id: str
     study_id: str
     participant_id: str
@@ -89,6 +103,8 @@ class DataPoint:
 
 @dataclass
 class Publication:
+    """A publication of a study: journal, DOI, PMID and status."""
+
     publication_id: str
     study_id: str
     title: str
@@ -101,6 +117,8 @@ class Publication:
 
 @dataclass
 class ProtocolTemplate:
+    """A study design template: type, default duration and sample size, endpoints."""
+
     template_id: str
     name: str
     study_type: str
@@ -112,6 +130,8 @@ class ProtocolTemplate:
 
 @dataclass
 class ResearchStudy:
+    """A study: principal investigator, institution, status, template, IRB and target size."""
+
     study_id: str
     title: str
     principal_investigator_id: str
@@ -168,6 +188,7 @@ class ResearchSuite:
     """In-memory research platform: studies, IRB, institutions, participants, publications."""
 
     def __init__(self) -> None:
+        """Start with the built-in templates and no other records."""
         self._studies: dict[str, ResearchStudy] = {}
         self._researchers: dict[str, Researcher] = {}
         self._institutions: dict[str, Institution] = {}
@@ -183,6 +204,7 @@ class ResearchSuite:
     def register_institution(
         self, name: str, country: str, irb_name: str = "", irb_contact: str = ""
     ) -> Institution:
+        """Register an institution and return it."""
         iid = uuid.uuid4().hex[:12]
         inst = Institution(
             institution_id=iid,
@@ -196,6 +218,7 @@ class ResearchSuite:
         return inst
 
     def list_institutions(self) -> list[dict[str, Any]]:
+        """Return every institution."""
         return [asdict(i) for i in self._institutions.values()]
 
     # --- Researchers ---
@@ -208,6 +231,7 @@ class ResearchSuite:
         orcid: str = "",
         role: str = "investigator",
     ) -> Researcher | None:
+        """Register a researcher at a known institution; ``None`` for an unknown one."""
         if institution_id not in self._institutions:
             return None
         rid = uuid.uuid4().hex[:12]
@@ -224,6 +248,7 @@ class ResearchSuite:
         return r
 
     def list_researchers(self, institution_id: str | None = None) -> list[dict[str, Any]]:
+        """Return every researcher, or those of one institution."""
         items = list(self._researchers.values())
         if institution_id:
             items = [r for r in items if r.institution_id == institution_id]
@@ -239,6 +264,7 @@ class ResearchSuite:
         template_id: str | None = None,
         target_enrollment: int = 0,
     ) -> ResearchStudy | None:
+        """Create a draft study; ``None`` for an unknown investigator or institution."""
         if pi_id not in self._researchers or institution_id not in self._institutions:
             return None
         sid = uuid.uuid4().hex[:12]
@@ -255,16 +281,19 @@ class ResearchSuite:
         return study
 
     def get_study(self, study_id: str) -> dict[str, Any] | None:
+        """Return a study as a dictionary, or ``None``."""
         s = self._studies.get(study_id)
         return asdict(s) if s else None
 
     def list_studies(self, status: str | None = None) -> list[dict[str, Any]]:
+        """Return every study, or those in ``status``."""
         items = list(self._studies.values())
         if status:
             items = [s for s in items if s.status == status]
         return [asdict(s) for s in items]
 
     def advance_study_status(self, study_id: str, new_status: str) -> ResearchStudy | None:
+        """Move a study to ``new_status`` if the transition table allows it, else ``None``."""
         s = self._studies.get(study_id)
         if not s:
             return None
@@ -279,6 +308,7 @@ class ResearchSuite:
     def set_irb_approval(
         self, study_id: str, protocol_number: str, approved_date: str, expiry_date: str
     ) -> dict[str, Any] | None:
+        """Attach an IRB approval with the dates as given (unchecked); ``None`` for no study."""
         s = self._studies.get(study_id)
         if not s:
             return None
@@ -295,6 +325,7 @@ class ResearchSuite:
     # --- Participants ---
 
     def enroll_participant(self, study_id: str, demographic_group: str = "") -> Participant | None:
+        """Enrol a participant into a study, whatever its status; ``None`` for no study."""
         if study_id not in self._studies:
             return None
         pid = uuid.uuid4().hex[:12]
@@ -308,6 +339,7 @@ class ResearchSuite:
         return p
 
     def withdraw_participant(self, participant_id: str) -> Participant | None:
+        """Mark a participant withdrawn now; ``None`` when unknown."""
         p = self._participants.get(participant_id)
         if not p:
             return None
@@ -318,6 +350,7 @@ class ResearchSuite:
     def record_adverse_event(
         self, participant_id: str, description: str, severity: str = "mild"
     ) -> dict[str, Any] | None:
+        """Record an adverse event for a participant; ``None`` when unknown."""
         p = self._participants.get(participant_id)
         if not p:
             return None
@@ -331,6 +364,7 @@ class ResearchSuite:
         return event
 
     def list_participants(self, study_id: str) -> list[dict[str, Any]]:
+        """Return the participants of a study."""
         return [asdict(p) for p in self._participants.values() if p.study_id == study_id]
 
     # --- Data points ---
@@ -343,6 +377,10 @@ class ResearchSuite:
         value: float,
         quality_score: float = 1.0,
     ) -> DataPoint | None:
+        """Record a value with its quality clamped to 0–1; ``None`` for an unknown study or person.
+
+        The participant is not checked to belong to the study.
+        """
         if study_id not in self._studies or participant_id not in self._participants:
             return None
         did = uuid.uuid4().hex[:12]
@@ -359,6 +397,7 @@ class ResearchSuite:
         return dp
 
     def get_study_data(self, study_id: str, metric: str | None = None) -> list[dict[str, Any]]:
+        """Return a study's data points, or those of one metric."""
         items = [d for d in self._datapoints.values() if d.study_id == study_id]
         if metric:
             items = [d for d in items if d.metric == metric]
@@ -369,6 +408,7 @@ class ResearchSuite:
     def create_publication(
         self, study_id: str, title: str, journal: str = "", doi: str = "", pmid: str = ""
     ) -> Publication | None:
+        """Record a draft publication of a study; ``None`` for no study."""
         if study_id not in self._studies:
             return None
         pid = uuid.uuid4().hex[:12]
@@ -384,6 +424,7 @@ class ResearchSuite:
         return pub
 
     def list_publications(self, study_id: str | None = None) -> list[dict[str, Any]]:
+        """Return every publication, or those of one study."""
         items = list(self._publications.values())
         if study_id:
             items = [p for p in items if p.study_id == study_id]
@@ -392,15 +433,18 @@ class ResearchSuite:
     # --- Templates ---
 
     def list_templates(self) -> list[dict[str, Any]]:
+        """Return the study design templates."""
         return [asdict(t) for t in self._templates.values()]
 
     def get_template(self, template_id: str) -> dict[str, Any] | None:
+        """Return a template, or ``None``."""
         t = self._templates.get(template_id)
         return asdict(t) if t else None
 
     # --- Export ---
 
     def export_study_data(self, study_id: str, fmt: str = "json") -> dict[str, Any]:
+        """Return the study and, for JSON only, its data; other formats get a URL nothing serves."""
         data = self.get_study_data(study_id)
         study = self.get_study(study_id)
         return {
@@ -414,6 +458,7 @@ class ResearchSuite:
     # --- Statistics ---
 
     def get_study_statistics(self, study_id: str) -> dict[str, Any] | None:
+        """Return participant and event counts and per-metric count, mean, min, max, or ``None``."""
         if study_id not in self._studies:
             return None
         participants = [p for p in self._participants.values() if p.study_id == study_id]
@@ -445,6 +490,7 @@ class ResearchSuite:
         }
 
     def get_dashboard(self) -> dict[str, Any]:
+        """Return the totals across every study, researcher, institution and record."""
         return {
             "total_studies": len(self._studies),
             "by_status": {

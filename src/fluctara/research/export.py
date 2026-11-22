@@ -18,6 +18,8 @@ from typing import Any
 
 
 class ExportFormat(StrEnum):
+    """A research export format; HDF5 needs ``h5py`` and falls back to JSON without it."""
+
     CSV = "csv"
     JSON = "json"
     HDF5 = "hdf5"
@@ -25,6 +27,8 @@ class ExportFormat(StrEnum):
 
 @dataclass
 class ExportResult:
+    """An export: its format, record count, size in bytes, the content and a file name."""
+
     format: str
     record_count: int
     byte_size: int
@@ -42,6 +46,11 @@ class ResearchExporter:
         study_id: str = "unknown",
         metric: str | None = None,
     ) -> ExportResult:
+        """Export the records (of one metric if given) as CSV (any unknown format), JSON or HDF5.
+
+        CSV takes its columns from the first record, so a later record with another key raises
+        ``ValueError``; HDF5 writes ``.h5.json`` JSON when ``h5py`` is missing.
+        """
         if metric:
             records = [r for r in records if r.get("metric") == metric]
 
@@ -114,6 +123,7 @@ class ResearchExporter:
         )
 
     def available_formats(self) -> list[str]:
+        """Return CSV, JSON and ``hdf5`` (or ``hdf5_fallback`` without ``h5py``)."""
         fmts = ["csv", "json"]
         try:
             import h5py  # noqa: F401 — optional-dependency availability probe
