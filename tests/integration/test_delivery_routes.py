@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, cast
@@ -201,5 +202,34 @@ def test_delivery_routes_cursor_pagination_and_store_path_rotation(
         rotated_list = client.get("/api/v1/delivery/receipts")
         assert rotated_list.status_code == 200
         assert rotated_list.json() == []
+    finally:
+        reset_delivery_store()
+
+
+def test_delivery_append_does_not_mask_corrupt_header_json_as_422(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Internal ValueError/JSONDecodeError from corrupt storage surfaces as 500, not 422."""
+    db_path = tmp_path / "corrupt-delivery.db"
+    monkeypatch.setenv("FLUCTARA_DELIVERY_DB_PATH", str(db_path))
+    reset_delivery_store()
+    try:
+        app = create_app()
+        client = TestClient(app, raise_server_exceptions=False)
+        client.headers["Authorization"] = f"Bearer {create_token('owner', _AUTH_SECRET)}"
+        receipt_id = client.post("/api/v1/delivery/receipts", json=_header()).json()["receipt_id"]
+
+        with sqlite3.connect(db_path) as conn:
+            conn.execute(
+                "UPDATE delivery_receipts SET expected_channel_ids_json=? WHERE receipt_id=?",
+                ("{not-json", receipt_id),
+            )
+
+        response = client.post(
+            f"/api/v1/delivery/receipts/{receipt_id}/events",
+            json=_fixture()["events"][0],
+        )
+        assert response.status_code == 500
     finally:
         reset_delivery_store()

@@ -19,7 +19,11 @@ from pydantic import BaseModel, Field, model_validator
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.config import delivery_db_path
 from fluctara.contracts.delivery import MAX_CHANNELS, DeliveryEvent, Identifier
-from fluctara.evidence.delivery import DeliveryReceiptStore, IdempotencyConflict
+from fluctara.evidence.delivery import (
+    DeliveryReceiptStore,
+    IdempotencyConflict,
+    UnknownDeliveryChannel,
+)
 
 router = APIRouter(prefix="/api/v1/delivery", tags=["delivery"])
 
@@ -106,7 +110,7 @@ async def append_delivery_event(
         receipt = store.append_event(user_id, receipt_id, event)
     except IdempotencyConflict as exc:
         raise HTTPException(409, str(exc)) from exc
-    except ValueError as exc:
+    except UnknownDeliveryChannel as exc:
         raise HTTPException(422, str(exc)) from exc
     if receipt is None:
         raise HTTPException(404, "Delivery receipt not found")

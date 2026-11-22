@@ -21,6 +21,7 @@ from typing import Any, cast
 import pytest
 
 from fluctara.contracts.delivery import DeliveryEvent
+from fluctara.evidence import UnknownDeliveryChannel
 from fluctara.evidence.delivery import (
     DeliveryReceiptStore,
     IdempotencyConflict,
@@ -387,8 +388,12 @@ def test_append_event_rejects_missing_foreign_and_unknown_channel(tmp_path: Path
     bad_payload = _event(0).model_dump(mode="json")
     bad_payload["channel_id"] = "channel-absent-from-header"
     bad_event = DeliveryEvent.model_validate(bad_payload)
-    with pytest.raises(ValueError, match="event channel does not resolve in receipt"):
+    with pytest.raises(
+        UnknownDeliveryChannel,
+        match="event channel does not resolve in receipt",
+    ) as exc_info:
         store.append_event("owner", receipt_id, bad_event)
+    assert isinstance(exc_info.value, ValueError)
 
     receipt = store.get_receipt("owner", receipt_id)
     assert receipt is not None

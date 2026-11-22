@@ -11,6 +11,7 @@ from fluctara.evidence.delivery import (
     DeliveryIntegrity,
     DeliveryReceiptStore,
     IdempotencyConflict,
+    UnknownDeliveryChannel,
     derive_delivery_integrity_key,
 )
 from fluctara.evidence.graph import (
@@ -31,6 +32,7 @@ __all__ = [
     "EvidenceIntegrityError",
     "EvidenceRevisionConflict",
     "IdempotencyConflict",
+    "UnknownDeliveryChannel",
     "derive_delivery_integrity_key",
     "derive_evidence_graph_integrity_key",
 ]

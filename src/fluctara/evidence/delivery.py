@@ -103,6 +103,10 @@ class IdempotencyConflict(ValueError):
     """An idempotency key was reused with different canonical content."""
 
 
+class UnknownDeliveryChannel(ValueError):
+    """An appended delivery event named a channel outside the receipt header."""
+
+
 @dataclass(frozen=True)
 class DeliveryIntegrity:
     """Result of verifying one owner-scoped receipt and its complete event chain."""
@@ -356,7 +360,7 @@ class DeliveryReceiptStore:
                     return None
                 expected = set(json.loads(str(receipt["expected_channel_ids_json"])))
                 if event.channel_id not in expected:
-                    raise ValueError("event channel does not resolve in receipt")
+                    raise UnknownDeliveryChannel("event channel does not resolve in receipt")
                 existing = conn.execute(
                     "SELECT * FROM delivery_events "
                     "WHERE receipt_id=? AND (idempotency_key=? OR event_id=?)",
@@ -679,5 +683,6 @@ __all__ = [
     "DeliveryIntegrity",
     "DeliveryReceiptStore",
     "IdempotencyConflict",
+    "UnknownDeliveryChannel",
     "derive_delivery_integrity_key",
 ]
