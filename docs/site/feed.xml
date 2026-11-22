@@ -1,0 +1,38 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Public Atom 1.0 updates feed
+-->
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en-GB">
+  <title>Fluctara — Published Evidence and Reliability Updates</title>
+  <subtitle>Reviewed public evidence records and reliability notices from Fluctara. Zero tracking.</subtitle>
+  <id>https://fluctara.com/feed.xml</id>
+  <link href="https://fluctara.com/feed.xml" rel="self" type="application/atom+xml"/>
+  <link href="https://fluctara.com/" rel="alternate" type="text/html"/>
+  <author>
+    <name>Anulum Institute</name>
+    <uri>https://www.anulum.li/</uri>
+  </author>
+  <updated>2026-08-29T00:00:00Z</updated>
+  <rights>Published by Anulum Institute (fluctara.com); text and data mining reserved.</rights>
+  <entry>
+    <title>Cognitive effects are the least supported</title>
+    <id>https://fluctara.com/evidence/binaural-beats-cognitive-outcomes/</id>
+    <link href="https://fluctara.com/evidence/binaural-beats-cognitive-outcomes/" rel="alternate" type="text/html"/>
+    <updated>2026-08-29T00:00:00Z</updated>
+    <category term="evidence"/>
+    <summary>Across trials in young adults, anxiety and physiological stress show small-to-moderate effects while cognitive performance is the most variable outcome measured.</summary>
+  </entry>
+  <entry>
+    <title>Binaural beats, dental anxiety, low certainty</title>
+    <id>https://fluctara.com/evidence/binaural-beats-procedural-anxiety/</id>
+    <link href="https://fluctara.com/evidence/binaural-beats-procedural-anxiety/" rel="alternate" type="text/html"/>
+    <updated>2026-08-29T00:00:00Z</updated>
+    <category term="evidence"/>
+    <summary>Pooled randomised trials report less anxiety and pain during dental procedures. The reviewers grade that finding low certainty and report a high risk of bias.</summary>
+  </entry>
+</feed>

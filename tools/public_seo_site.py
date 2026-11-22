@@ -19,8 +19,11 @@ import tempfile
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from html.parser import HTMLParser
 from pathlib import Path
+from xml.sax.saxutils import escape as xml_escape
+from xml.sax.saxutils import quoteattr as xml_quoteattr
 
 if __package__ in {None, ""}:  # pragma: no cover - direct script execution
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -426,6 +429,112 @@ def render_sitemap(records: list[PageRecord]) -> str:
     )
 
 
+def _rfc3339(value: str) -> str:
+    """Normalise an ISO 8601 timestamp string to UTC RFC 3339 without subseconds."""
+
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def render_atom_feed(site: Path) -> str:
+    """Render a deterministic Atom 1.0 feed from approved public site manifests.
+
+    Only published evidence claims and approved reliability records are emitted,
+    using their own manifest timestamps so the feed is byte-reproducible and
+    never invents publication dates.
+    """
+
+    entries: list[tuple[str, str, str, str, str, str]] = []
+    fallback_updated = ""
+
+    evidence_path = site / "data/public_evidence.json"
+    if evidence_path.is_file():
+        evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+        if isinstance(evidence.get("generated_at"), str):
+            fallback_updated = _rfc3339(evidence["generated_at"])
+        for claim in evidence.get("claims", ()):
+            if claim.get("publication_status") != "published":
+                continue
+            url = f"{BASE_URL}/evidence/{claim['slug']}/"
+            entries.append(
+                (
+                    _rfc3339(str(claim["reviewed_at"])),
+                    url,
+                    url,
+                    str(claim["title"]),
+                    str(claim["summary"]),
+                    "evidence",
+                )
+            )
+
+    reliability_path = site / "data/public_reliability.json"
+    if reliability_path.is_file():
+        reliability = json.loads(reliability_path.read_text(encoding="utf-8"))
+        if not fallback_updated and isinstance(reliability.get("generated_at"), str):
+            fallback_updated = _rfc3339(reliability["generated_at"])
+        if reliability.get("publication_state") == "approved":
+            for record in reliability.get("records", ()):
+                entry_id = f"{BASE_URL}/reliability/#record-{record['slug']}"
+                entries.append(
+                    (
+                        _rfc3339(str(record["reviewed_at"])),
+                        entry_id,
+                        f"{BASE_URL}/reliability/",
+                        str(record["title"]),
+                        str(record["summary"]),
+                        "reliability",
+                    )
+                )
+
+    entries.sort(key=lambda item: item[1])
+    entries.sort(key=lambda item: item[0], reverse=True)
+    feed_updated = entries[0][0] if entries else fallback_updated
+    if not feed_updated:
+        raise SEOError("cannot derive deterministic Atom feed timestamp from site manifests")
+
+    rendered_entries = "\n".join(
+        "  <entry>\n"
+        f"    <title>{xml_escape(title)}</title>\n"
+        f"    <id>{xml_escape(entry_id)}</id>\n"
+        f'    <link href={xml_quoteattr(href)} rel="alternate" type="text/html"/>\n'
+        f"    <updated>{updated}</updated>\n"
+        f"    <category term={xml_quoteattr(category)}/>\n"
+        f"    <summary>{xml_escape(summary)}</summary>\n"
+        "  </entry>"
+        for updated, entry_id, href, title, summary, category in entries
+    )
+    entries_block = f"\n{rendered_entries}\n" if rendered_entries else "\n"
+    return (
+        "<!--\n"
+        "SPDX-License-Identifier: AGPL-3.0-or-later\n"
+        "Commercial license available\n"
+        "© Concepts 1996–2026 Miroslav Šotek. All rights reserved.\n"
+        "© Code 2020–2026 Miroslav Šotek. All rights reserved.\n"
+        "ORCID: 0009-0009-3560-0851\n"
+        "Contact: www.anulum.li | protoscience@anulum.li\n"
+        "Fluctara — Public Atom 1.0 updates feed\n"
+        "-->\n"
+        '<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en-GB">\n'
+        "  <title>Fluctara — Published Evidence and Reliability Updates</title>\n"
+        "  <subtitle>Reviewed public evidence records and reliability notices from Fluctara. "
+        "Zero tracking.</subtitle>\n"
+        f"  <id>{BASE_URL}/feed.xml</id>\n"
+        f'  <link href="{BASE_URL}/feed.xml" rel="self" type="application/atom+xml"/>\n'
+        f'  <link href="{BASE_URL}/" rel="alternate" type="text/html"/>\n'
+        "  <author>\n"
+        "    <name>Anulum Institute</name>\n"
+        "    <uri>https://www.anulum.li/</uri>\n"
+        "  </author>\n"
+        f"  <updated>{feed_updated}</updated>\n"
+        "  <rights>Published by Anulum Institute (fluctara.com); text and data mining "
+        "reserved.</rights>"
+        f"{entries_block}"
+        "</feed>\n"
+    )
+
+
 def validate_seznam_token(site: Path) -> str:
     """Require exactly one self-consistent Seznam ownership token file.
 
@@ -470,11 +579,12 @@ def validate_seznam_token(site: Path) -> str:
 
 
 def build(site: Path) -> list[PageRecord]:
-    """Write deterministic robots, sitemap, IndexNow, and TDM reservation artifacts."""
+    """Write deterministic robots, sitemap, Atom feed, IndexNow, and TDM reservation artifacts."""
 
     records = inventory(site)
     (site / "robots.txt").write_text(ROBOTS, encoding="utf-8")
     (site / "sitemap.xml").write_text(render_sitemap(records), encoding="utf-8")
+    (site / "feed.xml").write_text(render_atom_feed(site), encoding="utf-8")
     (site / INDEXNOW_KEY_FILE).write_text(f"{INDEXNOW_KEY}\n", encoding="utf-8")
     (site / TDMREP_PATH).parent.mkdir(exist_ok=True)
     (site / TDMREP_PATH).write_text(TDMREP, encoding="utf-8")
@@ -491,6 +601,10 @@ def validate(site: Path) -> list[PageRecord]:
     expected_sitemap = render_sitemap(records)
     if (site / "sitemap.xml").read_text(encoding="utf-8") != expected_sitemap:
         raise SEOError("sitemap.xml differs from indexable canonical routes")
+    feed_path = site / "feed.xml"
+    expected_feed = render_atom_feed(site)
+    if not feed_path.is_file() or feed_path.read_text(encoding="utf-8") != expected_feed:
+        raise SEOError("feed.xml differs from the governed Atom feed")
     key_file = site / INDEXNOW_KEY_FILE
     if not key_file.is_file() or key_file.read_text(encoding="utf-8") != f"{INDEXNOW_KEY}\n":
         raise SEOError(f"{INDEXNOW_KEY_FILE} must serve the exact IndexNow ownership key")
@@ -553,6 +667,14 @@ def self_test(site: Path) -> int:
                 root / "sitemap.xml",
                 '<?xml version="1.0" encoding="UTF-8"?>\n'
                 '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>\n',
+            ),
+        ),
+        (
+            "atom feed drift",
+            lambda root: write_fixture(
+                root / "feed.xml",
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<feed xmlns="http://www.w3.org/2005/Atom"></feed>\n',
             ),
         ),
         (

@@ -9,7 +9,9 @@
 
 from __future__ import annotations
 
+import json
 import shutil
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
@@ -21,6 +23,7 @@ from tools.public_seo_site import (
     TDMREP_PATH,
     SEOError,
     build,
+    render_atom_feed,
     self_test,
     validate,
 )
@@ -93,6 +96,83 @@ def test_every_page_kind_needs_the_meta(site: Path, page: str) -> None:
 
 
 def test_self_test_includes_the_reservation_controls() -> None:
-    """The tool's own negative controls, now including the three TDM ones, all fire."""
+    """The tool's own negative controls, including TDM and Atom feed drift, all fire."""
 
-    assert self_test(SITE) == 18
+    assert self_test(SITE) == 19
+
+
+def test_atom_feed_emits_published_evidence_and_rejects_drift(site: Path) -> None:
+    """Published evidence entries render as valid Atom 1.0 XML and drift fails closed."""
+
+    feed_path = site / "feed.xml"
+    root = ET.fromstring(feed_path.read_text(encoding="utf-8"))
+    ns = {"atom": "http://www.w3.org/2005/Atom"}
+    assert root.tag == "{http://www.w3.org/2005/Atom}feed"
+    entries = root.findall("atom:entry", ns)
+    ids = [entry.findtext("atom:id", namespaces=ns) for entry in entries]
+    assert ids == [
+        "https://fluctara.com/evidence/binaural-beats-cognitive-outcomes/",
+        "https://fluctara.com/evidence/binaural-beats-procedural-anxiety/",
+    ]
+    assert all(
+        entry.findtext("atom:updated", namespaces=ns) == "2026-08-29T00:00:00Z" for entry in entries
+    )
+
+    feed_path.unlink()
+    with pytest.raises(SEOError, match="feed.xml differs from the governed Atom feed"):
+        validate(site)
+    build(site)
+    validate(site)
+
+
+def test_atom_feed_includes_only_approved_reliability_and_published_claims(site: Path) -> None:
+    """Draft evidence claims stay out; approved reliability records enter newest-first."""
+
+    evidence_path = site / "data/public_evidence.json"
+    evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+    evidence["claims"].append(
+        {
+            "slug": "draft-claim",
+            "title": "Draft Claim",
+            "summary": "Must never appear in the public feed.",
+            "publication_status": "draft",
+            "reviewed_at": "2026-11-22T12:00:00Z",
+        }
+    )
+    evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+
+    reliability_path = site / "data/public_reliability.json"
+    reliability = json.loads(reliability_path.read_text(encoding="utf-8"))
+    reliability["publication_state"] = "approved"
+    reliability["records"] = [
+        {
+            "slug": "ebu-r128-check",
+            "title": "EBU R128 loudness check",
+            "summary": "Measured loudness vectors matched.",
+            "reviewed_at": "2026-11-22T18:00:00+00:00",
+        }
+    ]
+    reliability_path.write_text(json.dumps(reliability), encoding="utf-8")
+
+    root = ET.fromstring(render_atom_feed(site))
+    ns = {"atom": "http://www.w3.org/2005/Atom"}
+    ids = [entry.findtext("atom:id", namespaces=ns) for entry in root.findall("atom:entry", ns)]
+    assert ids[0] == "https://fluctara.com/reliability/#record-ebu-r128-check"
+    assert root.findtext("atom:updated", namespaces=ns) == "2026-11-22T18:00:00Z"
+    assert not any("draft-claim" in (entry_id or "") for entry_id in ids)
+
+
+def test_atom_feed_refuses_to_invent_a_timestamp(tmp_path: Path) -> None:
+    """When no manifest carries an entry or generated_at timestamp, fail closed."""
+
+    with pytest.raises(SEOError, match="cannot derive deterministic Atom feed timestamp"):
+        render_atom_feed(tmp_path)
+
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "public_evidence.json").write_text('{"claims": []}', encoding="utf-8")
+    (data / "public_reliability.json").write_text(
+        '{"publication_state": "disabled", "records": []}', encoding="utf-8"
+    )
+    with pytest.raises(SEOError, match="cannot derive deterministic Atom feed timestamp"):
+        render_atom_feed(tmp_path)
