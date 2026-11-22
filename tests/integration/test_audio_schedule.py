@@ -223,3 +223,35 @@ def test_burst_readings_on_one_day_do_not_create_a_trend() -> None:
     plan = build_week(preferences, date(2026, 9, 14), observations)
     assert plan["signals"]["hrv_declining"] is None
     assert all(not slot["shortened"] for slot in plan["slots"])
+
+
+def test_wall_time_precision_dst_wake_gap_disabled_goal_and_evening_meq() -> None:
+    """Reject seconds/offsets, skip nonexistent wake times, respect goal rules and evening MEQ."""
+    client = TestClient(create_app())
+    account = f"schedule_{uuid.uuid4().hex}"
+    headers = _headers(account)
+    for bad_time in ("07:00:30", "07:00+02:00"):
+        resp = client.put(
+            "/api/v1/schedule/preferences",
+            json=_prefs(wake_time=bad_time),
+            headers=headers,
+        )
+        assert resp.status_code == 422
+
+    # Sunday 2026-03-29 in Europe/Zurich jumps from 02:00 to 03:00, so wake_time 02:30 is absent.
+    dst_rules = {**_prefs()["rules"], "quiet_hours": False, "wind_down": False}
+    dst_prefs = SchedulePreferences.model_validate(
+        _prefs(
+            wake_time="02:30",
+            sleep_time="22:00",
+            goals=["focus", "wind_down"],
+            meq_score=38,
+            rules=dst_rules,
+        )
+    )
+    plan = build_week(dst_prefs, date(2026, 3, 23), [])
+    assert len(plan["slots"]) == 6
+    assert all(slot["goal"] == "focus" for slot in plan["slots"])
+    assert all(slot["id"] != "2026-03-29:focus" for slot in plan["slots"])
+    # Evening chronotype (meq_score <= 41) shifts focus to wake + 4 hours (06:30).
+    assert plan["slots"][0]["start"].startswith("2026-03-23T06:30:00")
