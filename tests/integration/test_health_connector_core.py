@@ -14,12 +14,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session
 
 from fluctara.db.field_seal import PHISealKeyUnset
 from fluctara.db.models import Base, GenericStore
 from fluctara.health_data.connectors.core import (
+    MAX_CURSOR_CHARS,
     MAX_PAGE_RECORDS,
     MAX_PAGES_PER_RUN,
     ConnectorAccountStore,
@@ -284,4 +285,117 @@ def test_production_cannot_store_connector_token_without_phi_key(
     with pytest.raises(PHISealKeyUnset):
         ConnectorAccountStore(db).bind(
             "owner", "oura", consent_id=consent["id"], access_token="test-access-token"
+        )
+
+
+def test_bind_refuses_empty_oversized_malformed_expiry_and_concurrent_removal(
+    tmp_path: Any,
+) -> None:
+    """Empty/oversized tokens, malformed expiry, and concurrent removal during bind fail closed."""
+    db_url = f"sqlite:///{tmp_path / 'bind_edges.db'}"
+    engine1 = create_engine(db_url)
+    engine2 = create_engine(db_url)
+    with engine1.begin() as conn:
+        conn.exec_driver_sql("PRAGMA journal_mode=WAL")
+    Base.metadata.create_all(engine1)
+
+    with Session(engine1) as session1:
+        observations = HealthDataStore(session1)
+        consent = observations.grant_consent("owner", source="oura", scope=["hrv_rmssd"])
+        connections = ConnectorAccountStore(session1)
+
+        with pytest.raises(ConnectorRefused, match="missing or oversized"):
+            connections.bind("owner", "oura", consent_id=consent["id"], access_token="")
+        with pytest.raises(ConnectorRefused, match="missing or oversized"):
+            connections.bind("owner", "oura", consent_id=consent["id"], access_token="x" * 8193)
+        with pytest.raises(ConnectorRefused, match="offset-aware moment"):
+            connections.bind(
+                "owner",
+                "oura",
+                consent_id=consent["id"],
+                access_token="valid-token",
+                expires_at="not-an-iso-moment",
+            )
+
+        # Simulate a second worker disconnecting right after bind commits and before status reads.
+        wrote_connection = False
+        removed_connection = False
+
+        def _disconnect_before_status_read(
+            _conn: Any, _cursor: Any, statement: str, *_args: Any
+        ) -> None:
+            nonlocal wrote_connection, removed_connection
+            if "INSERT INTO generic_store" in statement:
+                wrote_connection = True
+            elif wrote_connection and not removed_connection and "FROM generic_store" in statement:
+                removed_connection = True
+                with Session(engine2) as session2:
+                    ConnectorAccountStore(session2).disconnect_local("owner", "oura")
+
+        event.listen(engine1, "before_cursor_execute", _disconnect_before_status_read)
+        try:
+            with pytest.raises(ConnectorRefused, match="connection changed during bind"):
+                connections.bind(
+                    "owner", "oura", consent_id=consent["id"], access_token="valid-token"
+                )
+        finally:
+            event.remove(engine1, "before_cursor_execute", _disconnect_before_status_read)
+        assert removed_connection is True
+
+    engine1.dispose()
+    engine2.dispose()
+
+
+def test_advance_guards_expired_sync_cursor_bound_and_missing_resume_cursor(db: Session) -> None:
+    """Advance rejects stale/removed bindings; sync rejects expired tokens and bad cursors."""
+    observations, connections, consent_id = _bound(db)
+
+    with pytest.raises(ConnectorRefused, match="connection changed during sync"):
+        connections.advance(
+            "owner",
+            "oura",
+            expected=None,
+            expected_binding="stale-binding-id",
+            cursor="cursor-1",
+        )
+
+    oversized_cursor = FakeProvider({None: SyncPage((), "c" * (MAX_CURSOR_CHARS + 1), False)})
+    with pytest.raises(ConnectorRefused, match="cursor exceeds the storage bound"):
+        sync_incremental(
+            "owner", oversized_cursor, connections=connections, observations=observations
+        )
+
+    no_resume = FakeProvider(
+        {None: SyncPage((ImportRecord("hrv_rmssd", "rec-1", _moment(1), 42.0),), None, False)}
+    )
+    with pytest.raises(ConnectorRefused, match="no advancing resume cursor"):
+        sync_incremental("owner", no_resume, connections=connections, observations=observations)
+
+    # Bind a token expiring moments from now, then wait until it passes UTC now cleanly.
+    soon = datetime.now(UTC) + timedelta(milliseconds=25)
+    connections.bind(
+        "owner",
+        "oura",
+        consent_id=consent_id,
+        access_token="test-access-token",
+        expires_at=soon.isoformat(),
+    )
+    while datetime.now(UTC) <= soon:
+        pass
+    with pytest.raises(ConnectorRefused, match="credential expired"):
+        sync_incremental(
+            "owner",
+            FakeProvider({None: SyncPage((), None, False)}),
+            connections=connections,
+            observations=observations,
+        )
+
+    assert connections.disconnect_local("owner", "oura") is True
+    with pytest.raises(ConnectorRefused, match="connection was removed during sync"):
+        connections.advance(
+            "owner",
+            "oura",
+            expected=None,
+            expected_binding="any-binding",
+            cursor="cursor-1",
         )
