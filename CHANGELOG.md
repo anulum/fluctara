@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-22 — Group rooms start in step on the server clock)
+
+- The host's start (`/ws/group` `start`, `POST /api/v1/sessions/group/rooms/{room_id}/start`) now takes `lead_seconds`
+  (2 to 30, default 5) and fixes the moment playback begins that far ahead. `session_started`, `joined`, `status` and
+  the pause frames carry `server_ms`, `starts_at_ms`, `countdown_ms`, `position_ms` and `paused_ms`, so every member's
+  client can begin at the same instant and a late joiner at the current position; a new `ping` answers `pong` with
+  the server clock for estimating the offset. The REST start answers with the same timing and is announced to the
+  connected sockets (before, a REST start told no socket).
+
 ### Removed (2026-11-22 — The duplicate multi-person room API `/api/v2/multiperson`)
 
 - The eleven `/api/v2/multiperson/*` routes are retired; they answer 404 and are recorded with their exact contract as

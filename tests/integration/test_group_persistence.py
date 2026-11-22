@@ -479,7 +479,9 @@ class TestJoinCodeAndPause:
             assert guest.receive_json() == {"type": "error", "msg": "too many attempts; try later"}
             monkeypatch.setattr(group_module, "JOIN_FAILURE_LIMIT", 10)
             guest.send_json({"action": "join", "code": code.lower(), "display_name": "G"})
-            assert guest.receive_json() == {"type": "joined", "room_id": created["room_id"]}
+            joined = guest.receive_json()
+            assert (joined["type"], joined["room_id"]) == ("joined", created["room_id"])
+            assert joined["starts_at_ms"] is None and joined["server_ms"] > 0
             settle(guest)
             assert host.receive_json()["type"] == "participant_joined"
 
@@ -526,12 +528,82 @@ class TestJoinCodeAndPause:
         locked = stranger.post(f"{_BASE}/rooms/join", json={"code": code, "display_name": "S"})
         assert locked.status_code == 429
 
-        assert host.post(f"{_BASE}/rooms/{rid}/start").json() == {"started": True}
+        started = host.post(f"{_BASE}/rooms/{rid}/start").json()
+        assert started["started"] is True and started["countdown_ms"] > 0
         assert guest.post(f"{_BASE}/rooms/{rid}/pause").json() == {"error": "Room not found"}
         paused = host.post(f"{_BASE}/rooms/{rid}/pause").json()
         assert paused["status"] == "paused" and paused["join_code"] == code
         assert host.post(f"{_BASE}/rooms/{rid}/resume").json()["status"] == "active"
         assert host.post(f"{_BASE}/rooms/{rid}/resume").json() == {"error": "Room not found"}
+
+
+class TestSynchronisedStart:
+    """Clock offset by ping; the start lies ahead and reaches everyone; late joiners catch up."""
+
+    def test_ping_pong_and_a_socket_start_with_a_lead(self) -> None:
+        """``pong`` echoes ``t0``; ``session_started`` carries the moment playback begins."""
+        with (
+            _as("ss_host").websocket_connect(_ws_url("ss_host")) as host,
+            _as("ss_bob").websocket_connect(_ws_url("ss_bob")) as bob,
+        ):
+            for t0, echoed in ((12345, 12345), ("x", None), (True, None), (float("inf"), None)):
+                bob.send_json({"action": "ping", "t0": t0})
+                pong = bob.receive_json()
+                assert pong["type"] == "pong" and pong["t0"] == echoed and pong["server_ms"] > 0
+            host.send_json({"action": "create", "display_name": "Host"})
+            rid = host.receive_json()["room_id"]
+            bob.send_json({"action": "join", "room_id": rid, "display_name": "Bob"})
+            assert bob.receive_json()["starts_at_ms"] is None
+            bob.send_json({"action": "status"})
+            assert bob.receive_json()["type"] == "room_status"
+            assert host.receive_json()["type"] == "participant_joined"
+            for lead in (1, 31, "5", True):
+                host.send_json({"action": "start", "lead_seconds": lead})
+                assert host.receive_json() == {
+                    "type": "error",
+                    "msg": "lead_seconds must be 2 to 30",
+                }
+            host.send_json({"action": "start", "lead_seconds": 3})
+            started = host.receive_json()
+            host.send_json({"action": "status"})
+            status = host.receive_json()
+            assert started["type"] == "session_started" and started["protocol_id"] is None
+            assert 2_000 < started["starts_at_ms"] - started["server_ms"] <= 3_000
+            assert status["starts_at_ms"] == started["starts_at_ms"]
+            assert bob.receive_json()["starts_at_ms"] == started["starts_at_ms"]
+            with _as("ss_late").websocket_connect(_ws_url("ss_late")) as late:
+                late.send_json({"action": "join", "room_id": rid, "display_name": "Late"})
+                joined = late.receive_json()
+                assert joined["starts_at_ms"] == started["starts_at_ms"]
+                assert joined["position_ms"] == 0 and joined["countdown_ms"] > 0
+                assert joined["status"] == "active" and joined["paused_at_ms"] is None
+            host.send_json({"action": "pause"})
+            # The late joiner's join and its socket closing reach the host too; the closing
+            # frame is sent asynchronously, so the three may arrive in either order.
+            frames = {f["type"]: f for f in (host.receive_json() for _ in range(3))}
+            assert set(frames) == {"participant_joined", "participant_left", "session_paused"}
+            assert frames["session_paused"]["paused_at_ms"] is not None
+            with _as("ss_later").websocket_connect(_ws_url("ss_later")) as later:
+                later.send_json({"action": "join", "room_id": rid, "display_name": "Later"})
+                joined = later.receive_json()
+                assert joined["status"] == "paused" and joined["paused_at_ms"] is not None
+
+    def test_rest_start_with_a_lead_reaches_the_sockets(self) -> None:
+        host = _as("rs2_host")
+        rid = host.post(f"{_BASE}/rooms", json={}).json()["room_id"]
+        with _as("rs2_bob").websocket_connect(_ws_url("rs2_bob")) as bob:
+            bob.send_json({"action": "join", "room_id": rid, "display_name": "Bob"})
+            assert bob.receive_json()["type"] == "joined"
+            too_far = host.post(f"{_BASE}/rooms/{rid}/start", json={"lead_seconds": 31})
+            assert too_far.status_code == 422
+            started = host.post(f"{_BASE}/rooms/{rid}/start", json={"lead_seconds": 10}).json()
+            assert started["started"] is True and 9_000 < started["countdown_ms"] <= 10_000
+            told = bob.receive_json()
+            assert (
+                told["type"] == "session_started"
+                and told["starts_at_ms"] == started["starts_at_ms"]
+            )
+        assert host.post(f"{_BASE}/rooms/{rid}/start").json() == {"started": False}
 
 
 class TestUnifiedSurfaces:
@@ -555,7 +627,8 @@ class TestUnifiedSurfaces:
         rid = _host_room(alice)
         with guest.websocket_connect(_ws_url("uni2_guest")) as ws:
             ws.send_json({"action": "join", "room_id": rid, "display_name": "Guest"})
-            assert ws.receive_json() == {"type": "joined", "room_id": rid}
+            joined = ws.receive_json()
+            assert (joined["type"], joined["room_id"]) == ("joined", rid)
 
         roster = alice.get(f"{_BASE}/rooms/{rid}").json()["participants"]
         assert [p["user_id"] for p in roster] == ["uni2_guest"]

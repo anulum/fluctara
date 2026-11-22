@@ -30,6 +30,13 @@ signal and every worker projects each member's view from the stored room. Withdr
 choice clears the account's score and choice in every room
 (:func:`fluctara.sessions.group.forget_group_evs`).
 
+The host's ``start`` takes ``lead_seconds`` (2 to 30, default 5): playback
+begins that long after, at ``starts_at_ms`` on the server's clock, which every
+member receives in ``session_started``, ``joined``, ``status`` and the pause
+frames together with ``server_ms``, ``countdown_ms`` and ``position_ms``; a
+``ping`` with the client's ``t0`` answers ``pong`` with ``server_ms`` so a
+client can measure its offset. A late joiner starts at ``position_ms``.
+
 A room has a join code, shown to its host only, that joins it in any letter case
 (``join`` with ``code``); unknown, ended and full codes answer alike, and ten failed
 codes in ten minutes lock an account out of joining by code. The host may ``pause``
@@ -43,6 +50,7 @@ Rooms hold 2 to 10 participants.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -52,7 +60,10 @@ from sqlalchemy.orm import Session
 
 from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.sessions.group import (
+    DEFAULT_LEAD_SECONDS,
+    MAX_LEAD_SECONDS,
     MAX_PARTICIPANTS,
+    MIN_LEAD_SECONDS,
     MIN_PARTICIPANTS,
     SHARE_SCOPES,
     GroupRoom,
@@ -60,6 +71,7 @@ from fluctara.sessions.group import (
     JoinAttemptsExceededError,
     RoomStatus,
     ShareScope,
+    epoch_ms,
 )
 from fluctara.ws import backplane
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
@@ -194,8 +206,20 @@ async def announce_pause(room: GroupRoom) -> None:
         {
             "type": "session_paused" if paused else "session_resumed",
             "room_id": room.room_id,
-            "paused_ms": room.paused_ms,
-            "position_ms": room.position_ms(datetime.now(UTC)),
+            **room.timing(datetime.now(UTC)),
+        },
+    )
+
+
+async def announce_started(room: GroupRoom) -> None:
+    """Tell every member when playback begins, with the server clock to align to."""
+    await _broadcast_room(
+        room.room_id,
+        {
+            "type": "session_started",
+            "room_id": room.room_id,
+            "protocol_id": room.protocol_id,
+            **room.timing(datetime.now(UTC)),
         },
     )
 
@@ -260,6 +284,20 @@ async def group_session_stream(ws: WebSocket) -> None:
             db = _session_factory()
             try:
                 mgr = GroupRoomManager(db=db)
+                if action == "ping":
+                    t0 = msg.get("t0")
+                    await ws.send_json(
+                        {
+                            "type": "pong",
+                            "t0": t0
+                            if isinstance(t0, (int, float))
+                            and not isinstance(t0, bool)
+                            and math.isfinite(t0)
+                            else None,
+                            "server_ms": epoch_ms(datetime.now(UTC)),
+                        }
+                    )
+                    continue
                 if room_id and user_id and action not in ("create", "join"):
                     # Left over REST (or on another worker): this socket is no longer in it.
                     current = mgr.get_room(room_id)
@@ -307,8 +345,10 @@ async def group_session_stream(ws: WebSocket) -> None:
                         await ws.send_json({"type": "error", "msg": "forbidden user_id"})
                         continue
                     code = msg.get("code")
+                    snapshot: GroupRoom | None = None
                     if rid:
                         ok = mgr.join_room(rid, auth_user_id, display_name)
+                        snapshot = mgr.get_room(rid) if ok else None
                     elif isinstance(code, str) and code:
                         try:
                             by_code = mgr.join_by_code(code, auth_user_id, display_name)
@@ -319,16 +359,24 @@ async def group_session_stream(ws: WebSocket) -> None:
                             continue
                         ok = by_code is not None
                         rid = by_code.room_id if by_code is not None else None
+                        snapshot = by_code
                     else:
                         await ws.send_json({"type": "error", "msg": "room_id or code required"})
                         continue
-                    if not ok:
+                    if not ok or snapshot is None:
                         await ws.send_json({"type": "error", "msg": "cannot join room"})
                         continue
                     user_id = auth_user_id
-                    room_id = rid
+                    room_id = snapshot.room_id
                     _room_clients.setdefault(room_id, {})[user_id] = ws
-                    await ws.send_json({"type": "joined", "room_id": room_id})
+                    await ws.send_json(
+                        {
+                            "type": "joined",
+                            "room_id": room_id,
+                            "status": snapshot.status.value,
+                            **snapshot.timing(datetime.now(UTC)),
+                        }
+                    )
                     await _broadcast_room(
                         room_id,
                         {
@@ -343,13 +391,25 @@ async def group_session_stream(ws: WebSocket) -> None:
                     if not room_id or not user_id:
                         await ws.send_json({"type": "error", "msg": "not in a room"})
                         continue
-                    ok = mgr.start_room(room_id, user_id)
-                    if not ok:
+                    lead = msg.get("lead_seconds", DEFAULT_LEAD_SECONDS)
+                    if (
+                        not isinstance(lead, int)
+                        or isinstance(lead, bool)
+                        or not MIN_LEAD_SECONDS <= lead <= MAX_LEAD_SECONDS
+                    ):
+                        bounds = f"{MIN_LEAD_SECONDS} to {MAX_LEAD_SECONDS}"
+                        await ws.send_json(
+                            {"type": "error", "msg": f"lead_seconds must be {bounds}"}
+                        )
+                        continue
+                    ok = mgr.start_room(room_id, user_id, lead)
+                    started = mgr.get_room(room_id) if ok else None
+                    if started is None:
                         await ws.send_json(
                             {"type": "error", "msg": "cannot start (not host or not waiting)"},
                         )
                         continue
-                    await _broadcast_room(room_id, {"type": "session_started", "room_id": room_id})
+                    await announce_started(started)
 
                 elif action == "evs_update":
                     if not room_id or not user_id:
@@ -416,7 +476,7 @@ async def group_session_stream(ws: WebSocket) -> None:
                             "status": status_room.status.value,
                             "participants": status_room.roster_for(user_id or ""),
                             "group_avg": status_room.shared_average_for(user_id or ""),
-                            "position_ms": status_room.position_ms(datetime.now(UTC)),
+                            **status_room.timing(datetime.now(UTC)),
                         }
                     )
 

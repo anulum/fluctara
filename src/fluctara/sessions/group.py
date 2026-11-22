@@ -53,6 +53,17 @@ MAX_PARTICIPANTS = 10
 MIN_AGGREGATE_SHARERS = 3
 
 
+#: Seconds between the host's start and the moment every member begins playing.
+MIN_LEAD_SECONDS = 2
+MAX_LEAD_SECONDS = 30
+DEFAULT_LEAD_SECONDS = 5
+
+
+def epoch_ms(moment: datetime) -> int:
+    """Return ``moment`` as integer milliseconds since the Unix epoch (the wire clock)."""
+    return int(moment.timestamp() * 1000)
+
+
 #: Join-code characters: upper-case letters and digits without the look-alikes I, O, 0, 1.
 JOIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 #: Join-code length; six of 32 characters is about 30 bits.
@@ -180,6 +191,32 @@ class GroupRoom:
         if viewer != self.host_user_id:
             del view["join_code"]
         return view
+
+    def timing(self, now: datetime) -> dict[str, int | None]:
+        """Return what a client needs to play in step, all in epoch / plain milliseconds.
+
+        ``server_ms`` is the server's clock now; ``starts_at_ms`` when playback begins (in
+        the future during the countdown); ``countdown_ms`` until then — standing still
+        while paused, ``0`` once begun or ended; ``position_ms`` as :meth:`position_ms`;
+        ``paused_ms`` the pauses after playback began; ``paused_at_ms`` the current pause,
+        else ``None``. Before the host starts, the start fields are ``None``.
+        """
+        starts = datetime.fromisoformat(self.started_at) if self.started_at else None
+        paused = datetime.fromisoformat(self.paused_at) if self.paused_at else None
+        countdown: int | None = None
+        if starts is not None:
+            held = paused or now
+            countdown = (
+                0 if self.status is RoomStatus.ENDED else max(0, epoch_ms(starts) - epoch_ms(held))
+            )
+        return {
+            "server_ms": epoch_ms(now),
+            "starts_at_ms": epoch_ms(starts) if starts else None,
+            "countdown_ms": countdown,
+            "position_ms": self.position_ms(now),
+            "paused_ms": self.paused_ms,
+            "paused_at_ms": epoch_ms(paused) if paused else None,
+        }
 
     def position_ms(self, now: datetime) -> int | None:
         """Return how far into the session the room is, in ms; ``None`` before the start.
@@ -322,14 +359,26 @@ class GroupRoomManager(PersistentEngineMixin):
         return _room_from_dict(updated) if updated is not None else None
 
     def resume_room(self, room_id: str, host_user_id: str) -> GroupRoom | None:
-        """Resume a paused room, adding the pause to ``paused_ms``; the host only, else ``None``."""
+        """Resume a paused room; the host only, else ``None``.
+
+        A pause after playback began adds to ``paused_ms``; a pause during the countdown
+        moves the start later by its length instead, so the countdown resumes where it
+        stood and every client's ``starts_at_ms`` stays the moment playback begins.
+        """
         resumed = datetime.now(UTC)
 
         def _resume(data: dict[str, Any]) -> dict[str, Any] | None:
             if data["host_user_id"] != host_user_id or data["status"] != RoomStatus.PAUSED:
                 return None
-            paused_for = resumed - datetime.fromisoformat(data["paused_at"])
-            data["paused_ms"] = data.get("paused_ms", 0) + int(paused_for.total_seconds() * 1000)
+            paused_at = datetime.fromisoformat(data["paused_at"])
+            paused_for = resumed - paused_at
+            started = datetime.fromisoformat(data["started_at"]) if data["started_at"] else None
+            if started is not None and paused_at < started:
+                data["started_at"] = (started + paused_for).isoformat()
+            else:
+                data["paused_ms"] = data.get("paused_ms", 0) + int(
+                    paused_for.total_seconds() * 1000
+                )
             data["status"] = RoomStatus.ACTIVE.value
             data["paused_at"] = None
             return data
@@ -352,8 +401,18 @@ class GroupRoomManager(PersistentEngineMixin):
 
         return self._mutate("room", room_id, _join) is not None
 
-    def start_room(self, room_id: str, host_user_id: str) -> bool:
-        started_at = datetime.now(UTC).isoformat()
+    def start_room(
+        self, room_id: str, host_user_id: str, lead_seconds: int = DEFAULT_LEAD_SECONDS
+    ) -> bool:
+        """Start a waiting room ``lead_seconds`` from now; the host only, else ``False``.
+
+        ``started_at`` is that future moment, so every member's client can begin playing
+        at the same instant. Raises ``ValueError`` for a lead outside
+        :data:`MIN_LEAD_SECONDS` to :data:`MAX_LEAD_SECONDS`.
+        """
+        if not MIN_LEAD_SECONDS <= lead_seconds <= MAX_LEAD_SECONDS:
+            raise ValueError(f"lead_seconds must be {MIN_LEAD_SECONDS} to {MAX_LEAD_SECONDS}")
+        started_at = (datetime.now(UTC) + timedelta(seconds=lead_seconds)).isoformat()
 
         def _start(data: dict[str, Any]) -> dict[str, Any] | None:
             if data["host_user_id"] != host_user_id:

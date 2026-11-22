@@ -738,10 +738,23 @@ Actions
        Broadcasts ``{"type": "participant_joined", "user_id": "u2", "display_name": "Alice"}``
        to all other room members.
    * - ``start``
-     - ``{"action": "start"}``
-     - Broadcasts ``{"type": "session_started", "room_id": "abc123"}``
-       to all room members. Only the host can start. The room must be
-       in WAITING status.
+     - ``{"action": "start", "lead_seconds": 5}``
+     - Host only, on a waiting room; ``lead_seconds`` 2–30 (default 5).
+       Every member gets ``session_started`` with ``server_ms``,
+       ``starts_at_ms``, ``countdown_ms``, ``position_ms``, ``paused_ms``
+       and ``paused_at_ms``: playback begins at ``starts_at_ms`` on the
+       server clock. The same timing fields come with ``joined`` (which
+       also carries the room's ``status``), ``status`` and the pause frames,
+       so a late joiner starts at ``position_ms`` or waits while
+       ``paused_at_ms`` is set. A pause during the countdown holds it and
+       moves ``starts_at_ms`` later; a pause after playback began adds to
+       ``paused_ms``. Also
+       ``POST …/rooms/{room_id}/start`` with ``{"lead_seconds": …}``.
+   * - ``ping``
+     - ``{"action": "ping", "t0": 1795385396000}``
+     - ``{"type": "pong", "t0": …, "server_ms": …}``: with the client's
+       send and receive times, an NTP-style estimate of the offset to the
+       server clock. Works outside a room too.
    * - ``share``
      - ``{"action": "share", "share": "aggregate"}``
      - ``{"type": "share_set", "share": "aggregate"}`` to the caller.

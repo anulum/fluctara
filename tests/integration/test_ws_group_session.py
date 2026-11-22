@@ -160,7 +160,8 @@ def test_ws_group_guest_joins_room_under_own_identity() -> None:
         room_id = host.receive_json()["room_id"]
         with guest_client.websocket_connect(f"/ws/group?token={guest_token}") as guest:
             guest.send_json({"action": "join", "room_id": room_id, "display_name": "Guest"})
-            assert guest.receive_json() == {"type": "joined", "room_id": room_id}
+            joined = guest.receive_json()
+            assert (joined["type"], joined["room_id"]) == ("joined", room_id)
             # The host is told the joiner is "guest" — the joiner's own token subject.
             assert host.receive_json() == {
                 "type": "participant_joined",

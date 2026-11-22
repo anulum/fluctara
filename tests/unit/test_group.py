@@ -35,6 +35,7 @@ from fluctara.sessions.group import (
     Participant,
     RoomStatus,
     ShareScope,
+    epoch_ms,
     normalise_join_code,
 )
 from tests.unit._perf_budget import perf_budget
@@ -431,6 +432,75 @@ class TestPauseResume:
         assert ended is not None
         stopped = ended.position_ms(datetime.now(UTC))
         assert ended.position_ms(datetime.now(UTC) + timedelta(minutes=5)) == stopped
+
+
+class TestSynchronisedStart:
+    """The host's start lies 2 to 30 seconds ahead; timing tells every client when and where."""
+
+    @pytest.mark.parametrize("lead", [1, 31])
+    def test_a_lead_outside_two_to_thirty_is_refused(self, lead: int) -> None:
+        mgr = GroupRoomManager()
+        rid = mgr.create_room("host").room_id
+        with pytest.raises(ValueError, match="lead_seconds must be 2 to 30"):
+            mgr.start_room(rid, "host", lead)
+
+    def test_timing_before_during_and_after_the_countdown(self) -> None:
+        """No start fields before; a countdown at position 0; then the position runs."""
+        mgr = GroupRoomManager()
+        rid = mgr.create_room("host").room_id
+        room = mgr.get_room(rid)
+        assert room is not None
+        now = datetime.now(UTC)
+        before = room.timing(now)
+        assert before["starts_at_ms"] is None and before["countdown_ms"] is None
+        assert before["server_ms"] == epoch_ms(now)
+        assert mgr.start_room(rid, "host", 10) is True
+        started = mgr.get_room(rid)
+        assert started is not None and started.started_at is not None
+        during = started.timing(datetime.now(UTC))
+        assert 9_000 < (during["countdown_ms"] or 0) <= 10_000 and during["position_ms"] == 0
+        begins = datetime.fromisoformat(started.started_at)
+        after = started.timing(begins + timedelta(seconds=4))
+        assert after["countdown_ms"] == 0 and after["position_ms"] == 4_000
+        assert after["starts_at_ms"] == epoch_ms(begins)
+        assert after["paused_at_ms"] is None
+
+    def test_a_pause_after_playback_began_counts_as_paused_time(self) -> None:
+        """Once playing, a pause leaves the start where it is and adds to ``paused_ms``."""
+        mgr = GroupRoomManager()
+        rid = mgr.create_room("host").room_id
+        mgr.start_room(rid, "host", 2)
+        time.sleep(2.2)
+        paused = mgr.pause_room(rid, "host")
+        assert paused is not None and paused.started_at is not None
+        time.sleep(0.05)
+        resumed = mgr.resume_room(rid, "host")
+        assert resumed is not None
+        assert resumed.started_at == paused.started_at and resumed.paused_ms >= 50
+
+    def test_a_pause_in_the_countdown_holds_it_and_moves_the_start(self) -> None:
+        """Paused during the countdown, it stands still; resumed, the start moves by the pause."""
+        mgr = GroupRoomManager()
+        rid = mgr.create_room("host").room_id
+        mgr.start_room(rid, "host", 20)
+        paused = mgr.pause_room(rid, "host")
+        assert paused is not None and paused.started_at and paused.paused_at
+        later = datetime.now(UTC) + timedelta(seconds=7)
+        held = paused.timing(datetime.now(UTC))["countdown_ms"]
+        assert paused.timing(later)["countdown_ms"] == held
+        assert paused.timing(later)["paused_at_ms"] == epoch_ms(
+            datetime.fromisoformat(paused.paused_at)
+        )
+        resumed = mgr.resume_room(rid, "host")
+        assert resumed is not None and resumed.started_at and resumed.paused_ms == 0
+        moved = datetime.fromisoformat(resumed.started_at) - datetime.fromisoformat(
+            paused.started_at
+        )
+        assert moved > timedelta(0)
+        now = datetime.now(UTC)
+        assert abs((resumed.timing(now)["countdown_ms"] or 0) - (held or 0)) < 1_000
+        ended = mgr.end_room(rid)
+        assert ended is not None and ended.timing(datetime.now(UTC))["countdown_ms"] == 0
 
 
 class TestForgetEvs:

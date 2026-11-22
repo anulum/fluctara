@@ -80,6 +80,12 @@ class CreateRoomRequest(BaseModel):
     max_participants: int = Field(default=10, ge=2, le=10)
 
 
+class StartRoomRequest(BaseModel):
+    """Seconds until playback begins (the engine's ``MIN_``/``MAX_LEAD_SECONDS``)."""
+
+    lead_seconds: int = Field(default=5, ge=2, le=30)
+
+
 class JoinRoomRequest(BaseModel):
     display_name: str
 
@@ -147,10 +153,26 @@ async def join_room(
 @group_router.post("/rooms/{room_id}/start")
 async def start_room(
     room_id: str,
+    req: StartRoomRequest | None = None,
     host_user_id: str = Depends(get_current_user_id),
     mgr: GroupRoomManager = Depends(_suite),
 ) -> Any:
-    return {"started": mgr.start_room(room_id, host_user_id)}
+    """Start a waiting room ``lead_seconds`` (2 to 30, default 5) from now; the host only.
+
+    Answers ``{"started": true}`` with the room's timing (``starts_at_ms`` on the server
+    clock, ``server_ms``, ``countdown_ms``, ``position_ms``) and tells the sockets; else
+    ``{"started": false}``.
+    """
+    lead = req.lead_seconds if req is not None else 5
+    room = mgr.get_room(room_id) if mgr.start_room(room_id, host_user_id, lead) else None
+    if room is None:
+        return {"started": False}
+    from datetime import UTC, datetime
+
+    from fluctara.ws.group_session import announce_started
+
+    await announce_started(room)
+    return {"started": True, **room.timing(datetime.now(UTC))}
 
 
 @group_router.post("/rooms/{room_id}/end")
