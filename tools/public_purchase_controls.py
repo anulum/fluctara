@@ -30,14 +30,16 @@ def render_preview_button(
     phase_name = escape(str(preview["phase_name"]), quote=True)
     start_min = f"{float(preview['phase_starts_at_minute']):g}"
     classes = f"btn btn-outline preview-trigger {extra_class}".strip()
+    escaped_name = escape(str(offer["name"]), quote=True)
     return (
         f'<button type="button" class="{classes}" '
+        f'aria-label="{seconds}s preview of {escaped_name}" '
         f'data-preview-src="{escape(str(preview["file"]), quote=True)}" '
-        f'data-preview-title="{escape(str(offer["name"]), quote=True)} '
-        f'&middot; {seconds}-second excerpt" '
+        f'data-preview-title="{escaped_name} &middot; {seconds}-second excerpt" '
         f'data-preview-meta="Rendered at the {phase_name} phase parameters '
         f'({start_min} min in). {carrier} Hz carrier, {beat} Hz beat." '
-        f'data-preview-beat-hz="{beat}">&#9654; {seconds}s preview</button>'
+        f'data-preview-beat-hz="{beat}">'
+        f'<span aria-hidden="true">&#9654;</span> {seconds}s preview</button>'
     )
 
 

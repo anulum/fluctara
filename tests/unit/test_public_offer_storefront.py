@@ -381,3 +381,8 @@ def test_programmes_index_shows_exact_prices_only_when_on_sale(
         audio = variants["audio"]["price_label"]
         video = variants["audiovisual"]["price_label"]
         assert f"Audio {audio} &middot; Audio + video {video}" in on_sale_index
+        escaped_name = offer["name"].replace("&", "&amp;")
+        assert f'aria-label="30s preview of {escaped_name}"' in on_sale_index
+    assert on_sale_index.count('<span aria-hidden="true">&#9654;</span> 30s preview') == len(
+        inputs.offers
+    )

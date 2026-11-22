@@ -307,6 +307,46 @@ SESSIONS = TopicPage(
                 "produced and sent — and it does not answer a question about the listener.",
             ),
         ),
+        Section(
+            heading="Feature and hardware readiness",
+            paragraphs=(
+                "The application labels every surface with its product maturity in the "
+                "discovery registry rather than grouping work in progress alongside shipped "
+                "tools. Source presence alone is not release proof, and Lab or unavailable "
+                "items are not sold as delivered capabilities.",
+            ),
+            rows=(
+                Row(
+                    "Available",
+                    "Paced breathing, session tracker, audio schedule, saved sound presets, "
+                    "purchased downloads library, and account security (TOTP two-factor "
+                    "authentication) and privacy controls.",
+                ),
+                Row(
+                    "Preview",
+                    "Adaptive session player, tone studio and multichannel mixer, multi-stage "
+                    "plans, protocol generator, ARSIS suggestions, sleep and mood journals, "
+                    "practice analytics, NOAA SWPC space weather, COSMIC observatory, and "
+                    "motionless visual gallery.",
+                ),
+                Row(
+                    "Lab",
+                    "Bluetooth LE heart-rate (0x2A37) and EEG or synthetic device integration "
+                    "(Premium), closed-loop HRV biofeedback (Premium), live cymatics studio, "
+                    "headphone and per-ear calibration passport, 40 Hz gamma and vagal "
+                    "rhythms, EVS / biometrics / theta–gamma inspection, single-neuron model, "
+                    "SCPN physics core (Pro), and SSGF geometry lab.",
+                ),
+                Row(
+                    "Unavailable",
+                    "Wearable provider OAuth sync (Oura, WHOOP, Apple Watch), fNIRS brain "
+                    "imaging, continuous glucose (CGM) context, voice check-in, conversational "
+                    "AI coach, wellness forecasts, community and marketplace, VR / WebXR, 3D "
+                    "spatial audio, clinical validation (outcome tracking and "
+                    "real-world-evidence reporting), and partner SDK.",
+                ),
+            ),
+        ),
     ),
     boundary=(
         "A delivery record is proof that an exact technical object was produced. It is not "
@@ -1132,13 +1172,13 @@ PRICING = TopicPage(
                 ),
                 Row(
                     "Premium — 9.99 CHF a month, or 99.99 CHF a year",
-                    "Unlimited sessions up to 60 minutes, three device integrations, ninety "
-                    "days of history, expert mode, analytics, and experimental Lab workspaces "
-                    "for cymatics and biofeedback.",
+                    "Unlimited sessions up to 60 minutes, three device integrations (Lab), "
+                    "ninety days of history, expert mode, analytics, and experimental Lab "
+                    "workspaces for cymatics and biofeedback.",
                 ),
                 Row(
                     "Pro — 19.99 CHF a month, or 199.99 CHF a year",
-                    "Unlimited sessions up to 120 minutes, unlimited device integrations, "
+                    "Unlimited sessions up to 120 minutes, unlimited device integrations (Lab), "
                     "unlimited history, expert mode, experimental Lab workspaces for SCPN and "
                     "SSGF, and research export.",
                 ),

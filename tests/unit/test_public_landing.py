@@ -204,6 +204,22 @@ def test_landing_and_topic_pages_surface_audience_lanes_visual_bridge_and_cli() 
         assert cmd in developers
     assert "seeded synthetic baseline EEG band-power check" in developers
 
+    sessions = (SITE / "sessions/index.html").read_text(encoding="utf-8")
+    assert "Feature and hardware readiness" in sessions
+    for label in ("Available", "Preview", "Lab", "Unavailable"):
+        assert f"<dt>{label}</dt>" in sessions
+    assert "Paced breathing" in sessions
+    assert "Bluetooth LE heart-rate (0x2A37)" in sessions
+    assert "Wearable provider OAuth sync" in sessions
+    assert "3D spatial audio" in sessions
+    assert "clinical validation (outcome tracking and real-world-evidence reporting)" in sessions
+
+    pricing = (SITE / "pricing/index.html").read_text(encoding="utf-8")
+    assert "three device integrations (Lab)" in pricing
+    assert "unlimited device integrations (Lab)" in pricing
+    assert "3 device integrations (Lab)" in html
+    assert "unlimited device integrations (Lab)" in html
+
 
 def test_complete_public_site_passes_app_first_gate() -> None:
     assert validate(SITE) == []
