@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import runpy
 import sys
 from pathlib import Path
 
@@ -28,7 +29,7 @@ from fluctara.parity.harness import (
     run_endpoint_case,
     run_standalone_endpoint_cases,
 )
-from fluctara.parity.scpn_slice import build_scpn_cases, run_scpn_slice
+from fluctara.parity.scpn_slice import build_scpn_cases, main, run_scpn_slice, write_report
 
 
 def test_probe_standalone_import_reports_missing_module(tmp_path: Path) -> None:
@@ -535,3 +536,154 @@ def test_compare_snapshots_compares_non_numeric_semantic_fields() -> None:
     assert comparison.field_results["status"].matches is True
     assert comparison.field_results["band"].matches is False
     assert comparison.passed is False
+
+
+def _write_scpn_standalone_app(root: Path) -> None:
+    package = root / "ccw_application"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "production_security.py").write_text(
+        "from dataclasses import dataclass\n"
+        "from enum import Enum\n"
+        "class UserRole(Enum):\n"
+        "    USER = 'user'\n"
+        "@dataclass\n"
+        "class User:\n"
+        "    id: str\n"
+        "    username: str\n"
+        "    roles: list[UserRole]\n"
+        "    tier: str\n"
+        "def create_access_token(user: User) -> str:\n"
+        "    return f'token-{user.tier}'\n",
+        encoding="utf-8",
+    )
+    (package / "app.py").write_text(
+        "from fastapi import FastAPI\n"
+        "app = FastAPI()\n"
+        "STATE = {\n"
+        "    'time': 0.0,\n"
+        "    'R_global': 1.0,\n"
+        "    'audio_params': {\n"
+        "        'entrainment_intensity': 0.5,\n"
+        "        'beat_hz': 10.0,\n"
+        "        'pulse_hz': 10.0,\n"
+        "        'brainwave_band': 'alpha',\n"
+        "    },\n"
+        "}\n"
+        "@app.post('/api/v3/scpn/init')\n"
+        "def init_scpn(payload: dict[str, object]) -> dict[str, object]:\n"
+        "    return {'success': True, 'state': STATE}\n"
+        "@app.get('/api/v3/scpn/state')\n"
+        "def state_scpn() -> dict[str, object]:\n"
+        "    return STATE\n"
+        "@app.post('/api/v3/scpn/evolve')\n"
+        "def evolve_scpn(payload: dict[str, object]) -> dict[str, object]:\n"
+        "    return STATE\n",
+        encoding="utf-8",
+    )
+
+
+def test_run_scpn_slice_compares_importable_standalone_and_restores_existing_env(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Importable standalone runs full snapshot comparisons and restores prior env values."""
+    _write_scpn_standalone_app(tmp_path)
+    app = FastAPI()
+    state = {
+        "time": 0.0,
+        "R_global": 1.0,
+        "audio_params": {
+            "entrainment_intensity": 0.5,
+            "beat_hz": 10.0,
+            "pulse_hz": 10.0,
+            "brainwave_band": "alpha",
+        },
+    }
+
+    @app.post("/api/v3/scpn/init")
+    def init_scpn() -> dict[str, object]:
+        return {"success": True, "state": state}
+
+    @app.get("/api/v3/scpn/state")
+    def state_scpn() -> dict[str, object]:
+        return state
+
+    @app.post("/api/v3/scpn/evolve")
+    def evolve_scpn() -> dict[str, object]:
+        return state
+
+    monkeypatch.setenv("SCPN_CODEBASE_PATH", "/original/scpn")
+    report = run_scpn_slice(
+        tmp_path,
+        fluctara_client=TestClient(app),
+        standalone_python=sys.executable,
+        scpn_codebase_path="/override/scpn",
+    )
+
+    assert os.environ["SCPN_CODEBASE_PATH"] == "/original/scpn"
+    assert report["standalone_blocked"] is False
+    assert set(report["standalone_snapshots"]) == {"scpn-init", "scpn-state", "scpn-evolve"}
+    assert all(comp["passed"] is True for comp in report["comparisons"].values())
+
+
+def test_scpn_slice_write_report_cli_main_and_module_entrypoint(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """CLI entrypoint writes nested JSON reports and returns 0 when runnable or 2 when blocked."""
+    ok_root = tmp_path / "standalone_ok"
+    _write_scpn_standalone_app(ok_root)
+    ok_out = tmp_path / "reports/ok/scpn_report.json"
+
+    write_report({"hello": "world"}, tmp_path / "reports/direct/out.json")
+    assert json.loads((tmp_path / "reports/direct/out.json").read_text(encoding="utf-8")) == {
+        "hello": "world"
+    }
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "scpn_slice",
+            "--standalone-root",
+            str(ok_root),
+            "--standalone-python",
+            sys.executable,
+            "--output",
+            str(ok_out),
+        ],
+    )
+    assert main() == 0
+    ok_report = json.loads(ok_out.read_text(encoding="utf-8"))
+    assert ok_report["standalone_blocked"] is False
+    assert set(ok_report["fluctara_snapshots"]) == {"scpn-init", "scpn-state", "scpn-evolve"}
+    assert ok_report["fluctara_snapshots"]["scpn-init"]["status_code"] == 200
+
+    blocked_root = tmp_path / "standalone_blocked"
+    blocked_pkg = blocked_root / "ccw_application"
+    blocked_pkg.mkdir(parents=True)
+    (blocked_pkg / "__init__.py").write_text("", encoding="utf-8")
+    (blocked_pkg / "app.py").write_text("import missing_cli_dep\n", encoding="utf-8")
+    blocked_out = tmp_path / "reports/blocked/scpn_report.json"
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "scpn_slice",
+            "--standalone-root",
+            str(blocked_root),
+            "--standalone-python",
+            sys.executable,
+            "--output",
+            str(blocked_out),
+        ],
+    )
+    with monkeypatch.context() as isolated_sys:
+        isolated_sys.delitem(sys.modules, "fluctara.parity.scpn_slice", raising=False)
+        with pytest.raises(SystemExit) as exc_info:
+            runpy.run_module("fluctara.parity.scpn_slice", run_name="__main__")
+    assert exc_info.value.code == 2
+    blocked_report = json.loads(blocked_out.read_text(encoding="utf-8"))
+    assert blocked_report["standalone_blocked"] is True
