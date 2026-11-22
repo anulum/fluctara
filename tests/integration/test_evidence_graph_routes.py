@@ -245,3 +245,44 @@ def test_evidence_store_rotates_when_runtime_path_changes(
         assert replacement.path == str(second)
     finally:
         reset_evidence_graph_store()
+
+
+def test_inspection_and_comparison_routes_fail_closed_with_503_on_tamper(
+    evidence_app: Any,
+    tmp_path: Path,
+) -> None:
+    """Real SQLite tamper on a multi-revision graph causes 503 on inspection and comparison."""
+    client = _client(evidence_app, "owner")
+    created = client.post("/api/v1/evidence-graphs", json=_create_request())
+    assert created.status_code == 201
+    graph_id = created.json()["graph"]["graph_id"]
+    corrected = client.post(
+        f"/api/v1/evidence-graphs/{graph_id}/revisions",
+        json=_correction(created.json()),
+    )
+    assert corrected.status_code == 201
+
+    with sqlite3.connect(tmp_path / "evidence.db") as conn:
+        conn.execute(
+            "UPDATE evidence_graph_revisions SET revision_json='{}' "
+            "WHERE graph_id=? AND revision=1",
+            (graph_id,),
+        )
+
+    inspection = client.get(
+        f"/api/v1/evidence-graphs/{graph_id}/inspection",
+        params={"expected_revision": 2},
+    )
+    assert (inspection.status_code, inspection.json()) == (
+        503,
+        {"detail": "Evidence graph integrity unavailable"},
+    )
+
+    comparison = client.get(
+        f"/api/v1/evidence-graphs/{graph_id}/comparison",
+        params={"base_revision": 1, "target_revision": 2, "expected_current_revision": 2},
+    )
+    assert (comparison.status_code, comparison.json()) == (
+        503,
+        {"detail": "Evidence graph integrity unavailable"},
+    )
