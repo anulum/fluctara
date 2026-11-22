@@ -109,6 +109,29 @@ def test_an_unpermitted_frame_rate_is_refused() -> None:
         frames_per_cycle(10.0, 48)
 
 
+@pytest.mark.parametrize("bad", [0.0, -2.5])
+def test_frames_per_cycle_refuses_non_positive_rate(bad: float) -> None:
+    """A zero or negative visual rate has no cycle duration on any frame grid."""
+
+    with pytest.raises(PairingError, match="positive"):
+        frames_per_cycle(bad, 60)
+
+
+@pytest.mark.parametrize(("low", "high"), [(0.0, 10.0), (-1.0, 10.0), (10.0, 5.0)])
+def test_renderable_rates_refuses_invalid_bounds(low: float, high: float) -> None:
+    """A search interval must start above zero and not invert its upper bound."""
+
+    with pytest.raises(PairingError, match="upward from something positive"):
+        renderable_rates(60, low, high)
+
+
+def test_nearest_renderable_rate_refuses_target_beyond_grid_capacity() -> None:
+    """When no grid-aligned rate falls within four-fold of the target, refuse it."""
+
+    with pytest.raises(PairingError, match="no rate near 1000.0 Hz lands on a 60 Hz grid"):
+        nearest_renderable_rate(1000.0, 60)
+
+
 def test_every_permitted_frame_rate_carries_some_renderable_rate() -> None:
     for rate in PERMITTED_FRAME_RATES:
         assert renderable_rates(rate, 2.0, 20.0), rate
