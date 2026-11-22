@@ -87,6 +87,19 @@ Actions
      - ``{"type": "started"}`` on success, or
        ``{"type": "error", "msg": "Rust engine not available"}``
        if the native closed-loop engine cannot be loaded.
+   * - ``start`` (demonstration)
+     - ``{"action": "start", "demo": true}``
+     - As ``start``, but the connection now drives a separate demonstration
+       loop of the account: ``demo_ingest`` feeds it, ``ingest`` is refused,
+       and ``status``, ``history`` and ``stop`` answer for it. A later plain
+       ``start`` returns the connection to the own loop (since 2026-11-22).
+   * - ``demo_ingest``
+     - ``{"action": "demo_ingest", "coherence": 0.8, "step": 1}``
+     - Demonstration loops only: the server makes the step's R-R interval and
+       a 300-sample EEG frame from ``coherence`` (0–1) and ``step`` (an
+       integer from 1) — no other key — and answers like ``ingest`` data, with
+       ``source: "synthetic"`` and the ``rr_ms`` it made. No reading is
+       received, so no choice is needed.
    * - ``stop``
      - ``{"action": "stop"}``
      - ``{"type": "stopped"}``

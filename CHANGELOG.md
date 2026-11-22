@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-22 — A closed-loop demonstration that takes no reading)
+
+- `/ws/closedloop` accepts `start` with `demo: true`: the connection then drives a separate demonstration loop of the
+  account, fed by `demo_ingest {coherence, step}` steps whose R-R interval and EEG frame the server makes; `ingest` is
+  refused in that mode and `demo_ingest` outside it. The account's own loop, its history and its sensors are not
+  touched, so the app's simulated source no longer sends synthetic values through the reading path. The documented
+  integration test count follows (6,600+).
+
 ### Changed (2026-11-22 — The ledger records the app's theta–gamma demonstration)
 
 - The API surface ledger's copy of the app consumption snapshot is the app's current one (`e98b7ae8`): the theta–gamma

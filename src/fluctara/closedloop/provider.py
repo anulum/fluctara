@@ -30,11 +30,22 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
 _coordinators: AccountState[ClosedLoopCoordinator] = AccountState(ClosedLoopCoordinator)
+_demo_coordinators: AccountState[ClosedLoopCoordinator] = AccountState(ClosedLoopCoordinator)
 
 
 def get_coordinator(account_id: str) -> ClosedLoopCoordinator:
     """Return the account's coordinator, creating it on first use."""
     return _coordinators.get(account_id)
+
+
+def get_demo_coordinator(account_id: str) -> ClosedLoopCoordinator:
+    """Return the account's demonstration coordinator, creating it on first use.
+
+    A demonstration loop runs on synthetic signals the server makes; it is a separate instance,
+    so it never shares state, history or sensors with the account's own loop and holds no
+    reading for a withdrawal to forget.
+    """
+    return _demo_coordinators.get(account_id)
 
 
 def discard_coordinator(account_id: str) -> None:
@@ -72,5 +83,6 @@ def set_coordinator(account_id: str, coordinator: ClosedLoopCoordinator | None) 
 
 
 def reset_coordinators() -> None:
-    """Drop every account's coordinator; used by tests for isolation."""
+    """Drop every account's coordinator and demonstration coordinator; used by tests."""
     _coordinators.clear()
+    _demo_coordinators.clear()

@@ -10,8 +10,8 @@
 The labs exist to show what the analysis does without a sensor. The server makes their signal
 from generator settings, so a demonstration request carries no body reading and needs no
 biometric choice, and a reading cannot be passed off as a demonstration. The formulas are the
-ones the app used in the browser (``simulateRrInterval``, ``evsSamples`` and ``pacSignal``), so
-the labs show the same curves as before.
+ones the app used in the browser (``simulateRrInterval``, ``simulateEegFrame``, ``evsSamples`` and
+``pacSignal``), so the labs show the same curves as before.
 """
 
 from __future__ import annotations
@@ -131,3 +131,28 @@ def coupled_theta_gamma(
         gamma = math.sin(2 * math.pi * gamma_hz * t)
         samples.append(math.sin(theta_phase) + 0.5 * envelope * gamma)
     return samples
+
+
+def synthetic_eeg_frame(t: float, samples: int = 300) -> list[float]:
+    """Return one short synthetic EEG frame for the closed-loop demonstration.
+
+    An alpha-like slow sinusoid plus a fixed ripple, deterministic in ``t`` so consecutive
+    frames continue one trace.
+
+    Parameters
+    ----------
+    t : float
+        Step index of the frame.
+    samples : int
+        Samples in the frame.
+
+    Returns
+    -------
+    list[float]
+        The samples.
+    """
+    frame: list[float] = []
+    for i in range(samples):
+        phase = (t * samples + i) / 32
+        frame.append(0.4 * math.sin(2 * math.pi * 0.04 * phase) + 0.1 * math.sin(phase))
+    return frame

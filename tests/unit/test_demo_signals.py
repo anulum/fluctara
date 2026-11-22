@@ -9,7 +9,8 @@
 
 The golden values were printed by the app's own ``simulateRrInterval`` (``src/lib/closedloop.ts``)
 and ``evsSamples`` (``src/lib/evs-signal.ts``) under Node 26 at app commit ``c162ae9``, and by its
-``pacSignal`` (``src/lib/pac-signal.ts``) at ``6a3a201``. The R-R
+``pacSignal`` (``src/lib/pac-signal.ts``) at ``6a3a201`` and its ``simulateEegFrame``
+(``src/lib/closedloop.ts``) at ``e98b7ae``. The R-R
 formula multiplies a sine by 43 758.5453 before taking its fraction, so the last bits of two
 ``sin`` implementations differ by up to about 1e-9 ms; the bound below allows that and no more.
 """
@@ -23,6 +24,7 @@ from fluctara.biometrics.demo_signals import (
     coupled_theta_gamma,
     simulated_rr_interval,
     synthetic_eeg,
+    synthetic_eeg_frame,
 )
 
 APP_RR: tuple[tuple[float, float, float], ...] = (
@@ -140,3 +142,36 @@ def test_coupling_is_clamped_and_zero_coupling_keeps_the_envelope_flat() -> None
         6.0, 40.0, 1.0, 256.0, 32
     )
     assert coupled_theta_gamma(6.0, 40.0, 0.5, 256.0, 0) == []
+
+
+APP_EEG_FRAME_1_FIRST = [
+    0.2878184531047269,
+    0.28246526038081415,
+    0.2770929490313466,
+    0.2717047090621755,
+    0.2663037303252945,
+    0.26089319953179374,
+]
+APP_EEG_FRAME_7_LAST = [
+    -0.07412283864105967,
+    -0.06835351759083748,
+    -0.06253181641605476,
+    -0.05666054778756887,
+    -0.05074257206902258,
+    -0.04478079470095724,
+]
+APP_EEG_FRAME_3_OF_5 = [
+    0.09219210613230344,
+    0.098075847286142,
+    0.10390968089204669,
+    0.10969076012863509,
+    0.1154162866835059,
+]
+
+
+def test_eeg_frame_matches_the_app() -> None:
+    """The closed-loop frame equals the app's samples at its start, its end and a short frame."""
+    assert synthetic_eeg_frame(1)[:6] == pytest.approx(APP_EEG_FRAME_1_FIRST, abs=1e-12)
+    assert synthetic_eeg_frame(7)[294:] == pytest.approx(APP_EEG_FRAME_7_LAST, abs=1e-12)
+    assert synthetic_eeg_frame(3, 5) == pytest.approx(APP_EEG_FRAME_3_OF_5, abs=1e-12)
+    assert len(synthetic_eeg_frame(2)) == 300

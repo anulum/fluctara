@@ -5,7 +5,12 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Closedloop
-"""WebSocket endpoint for closed-loop adaptation events and live sensor-bus frames."""
+"""WebSocket endpoint for closed-loop adaptation events and live sensor-bus frames.
+
+A connection drives either the account's own loop or, after ``start`` with ``demo: true``, a
+separate demonstration loop fed by ``demo_ingest`` steps whose heart and brain signals the server
+makes; a demonstration loop takes no readings.
+"""
 
 from __future__ import annotations
 
@@ -15,11 +20,17 @@ from typing import Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
+from fluctara.biometrics.demo_signals import simulated_rr_interval, synthetic_eeg_frame
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
-from fluctara.closedloop.provider import get_coordinator
+from fluctara.closedloop.provider import get_coordinator, get_demo_coordinator
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
+
+DEMO_MAX_STEP = 10_000_000
+"""Largest step number a ``demo_ingest`` message may name."""
+DEMO_STEP_FIELDS = frozenset({"action", "coherence", "step"})
+"""The only keys a ``demo_ingest`` message may carry."""
 
 
 def _adjusted_frequency(action: str) -> float | None:
@@ -134,25 +145,71 @@ def _attach_kuramoto_from_msg(
     }
 
 
+async def _send_frequency_update(ws: WebSocket, event: dict[str, Any]) -> None:
+    """Tell the client the new target when an adaptation event moved it."""
+    new_hz = _adjusted_frequency(str(event["action"]))
+    if new_hz is None:
+        return
+    await ws.send_json(
+        {
+            "type": "frequency_update",
+            "target_hz": new_hz,
+            "timestamp": event.get("timestamp"),
+            "evs_score": event.get("evs_score"),
+        }
+    )
+
+
+def _demo_step_refusal(msg: dict[str, Any]) -> str | None:
+    """Return why a ``demo_ingest`` message's settings are refused, or ``None`` when valid.
+
+    Only ``coherence`` and ``step`` may accompany the action, so no reading can ride along.
+    """
+    extra = sorted(set(msg) - DEMO_STEP_FIELDS)
+    if extra:
+        return f"demo_ingest takes only coherence and step, not {', '.join(extra)}"
+    coherence = msg.get("coherence")
+    if (
+        isinstance(coherence, bool)
+        or not isinstance(coherence, int | float)
+        or not math.isfinite(coherence)
+        or not 0 <= coherence <= 1
+    ):
+        return "demo_ingest.coherence must be a number from 0 to 1"
+    step = msg.get("step")
+    if isinstance(step, bool) or not isinstance(step, int) or not 1 <= step <= DEMO_MAX_STEP:
+        return f"demo_ingest.step must be an integer from 1 to {DEMO_MAX_STEP}"
+    return None
+
+
 @router.websocket("/ws/closedloop")
 async def closedloop_stream(ws: WebSocket) -> None:
-    """Drive the caller's own closed loop; the account that opened the socket owns it.
+    """Drive the caller's own closed loop, or a demonstration loop; the account owns both.
 
     The coordinator is resolved for every message, so a withdrawn biometric choice, which
-    drops it, also stops the loop an open socket drives.
+    drops the account's own coordinator, also stops the loop an open socket drives. ``start``
+    chooses the connection's loop: with ``demo: true`` the demonstration coordinator, fed only by
+    ``demo_ingest``; otherwise the account's own, fed by ``ingest``.
     """
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return
 
+    demo = False
     try:
         while True:
             msg = await ws.receive_json()
             if not isinstance(msg, dict):
                 await ws.send_json({"type": "error", "msg": "message must be an object"})
                 continue
-            coord = get_coordinator(user_id)
             action = msg.get("action")
+            if action == "start":
+                requested = msg.get("demo", False)
+                if not isinstance(requested, bool):
+                    await ws.send_json({"type": "error", "msg": "start.demo must be true or false"})
+                    continue
+                demo = requested
+            coord = get_demo_coordinator(user_id) if demo else get_coordinator(user_id)
 
             if action == "start":
                 try:
@@ -229,6 +286,42 @@ async def closedloop_stream(ws: WebSocket) -> None:
                     continue
                 await ws.send_json({"type": "sensor_summary", "data": summary})
 
+            elif action == "demo_ingest":
+                if not demo:
+                    await ws.send_json(
+                        {
+                            "type": "error",
+                            "msg": "demo_ingest needs a demonstration loop (start with demo: true)",
+                        }
+                    )
+                    continue
+                refusal = _demo_step_refusal(msg)
+                if refusal is not None:
+                    await ws.send_json({"type": "error", "msg": refusal})
+                    continue
+                step = int(msg["step"])
+                rr_ms = simulated_rr_interval(float(msg["coherence"]), step)
+                event = coord.on_data(
+                    {"hr_rr_ms": rr_ms, "eeg_channels": [synthetic_eeg_frame(step)]}
+                )
+                if event is None:
+                    await ws.send_json(
+                        {"type": "ingested", "event": None, "source": "synthetic", "rr_ms": rr_ms}
+                    )
+                    continue
+                await ws.send_json(
+                    {"type": "adaptation", "event": event, "source": "synthetic", "rr_ms": rr_ms}
+                )
+                await _send_frequency_update(ws, event)
+
+            elif action == "ingest" and demo:
+                await ws.send_json(
+                    {
+                        "type": "error",
+                        "msg": "a demonstration loop takes no readings; start without demo",
+                    }
+                )
+
             elif action == "ingest":
                 if "frame" in msg and msg["frame"] is not None:
                     from fluctara.contracts.frames import SignalFrame
@@ -286,17 +379,7 @@ async def closedloop_stream(ws: WebSocket) -> None:
                         continue
                     await ws.send_json({"type": "adaptation", "event": event})
 
-                new_hz = _adjusted_frequency(str(event["action"]))
-                if new_hz is None:
-                    continue
-                await ws.send_json(
-                    {
-                        "type": "frequency_update",
-                        "target_hz": new_hz,
-                        "timestamp": event.get("timestamp"),
-                        "evs_score": event.get("evs_score"),
-                    }
-                )
+                await _send_frequency_update(ws, event)
 
             else:
                 await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})

@@ -44,6 +44,8 @@ Streams closed-loop adaptation events from the `ClosedLoopCoordinator`. The coor
 | Action    | Client sends                     | Server responds                                                                                                                                 |
 |-----------|----------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------|
 | `start`   | `{"action": "start"}`            | `{"type": "started"}` on success, or `{"type": "error", "msg": "Rust engine not available"}` if the native closed-loop engine cannot be loaded. |
+| `start` (demonstration) | `{"action": "start", "demo": true}` | As `start`, but the connection now drives a separate demonstration loop of the account: `demo_ingest` feeds it, `ingest` is refused, and `status`, `history` and `stop` answer for it. A later plain `start` returns the connection to the own loop (since 2026-11-22). |
+| `demo_ingest` | `{"action": "demo_ingest", "coherence": 0.8, "step": 1}` | Demonstration loops only: the server makes the step's R-R interval and a 300-sample EEG frame from `coherence` (0–1) and `step` (an integer from 1) — no other key — and answers like `ingest` data, with `source: "synthetic"` and the `rr_ms` it made. No reading is received, so no choice is needed. |
 | `stop`    | `{"action": "stop"}`             | `{"type": "stopped"}`                                                                                                                           |
 | `status`  | `{"action": "status"}`           | `{"type": "status", ...}` with coordinator state fields (running, iteration count, current parameters).                                         |
 | `history` | `{"action": "history", "n": 20}` | `{"type": "history", "events": [...]}` with the last *n* adaptation events (default 20).                                                        |
@@ -52,8 +54,9 @@ Streams closed-loop adaptation events from the `ClosedLoopCoordinator`. The coor
 | `unplug_sensor` | `{"action": "unplug_sensor", "stream_id": "ble.hr"}` | Detaches `stream_id` and zeroes bound Kuramoto observation slots (`{"type": "sensor_unplugged", ...}`). |
 | `sensor_summary` | `{"action": "sensor_summary"}` | Returns `{"type": "sensor_summary", "data": {...}}` with active streams, Tier 1/2 states and Tier-3 `PLV`/`wPLI` pairs. |
 
-A message that is not a JSON object, a `history` count outside 1–200, or ingest data that is not an object is
-answered with `{"type": "error", "msg": ...}`; the socket stays open.
+A message that is not a JSON object, a `history` count outside 1–200, ingest data that is not an object, a
+`demo` flag that is not a boolean, `demo_ingest` settings outside their ranges or outside a demonstration loop, or
+`ingest` inside one is answered with `{"type": "error", "msg": ...}`; the socket stays open.
 
 ## /ws/devices
 
