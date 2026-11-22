@@ -220,6 +220,14 @@ def test_landing_and_topic_pages_surface_audience_lanes_visual_bridge_and_cli() 
     assert "3 device integrations (Lab)" in html
     assert "unlimited device integrations (Lab)" in html
 
+    about = (SITE / "about/index.html").read_text(encoding="utf-8")
+    assert "Staying informed" in about
+    assert 'href="/feed.xml"' in about
+
+    a11y = (SITE / "accessibility.html").read_text(encoding="utf-8")
+    assert "We avoid intentional strobe effects." not in a11y
+    assert "optional visual-entrainment view in the preview player is off by default" in a11y
+
 
 def test_complete_public_site_passes_app_first_gate() -> None:
     assert validate(SITE) == []

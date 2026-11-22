@@ -863,6 +863,16 @@ ABOUT = TopicPage(
                 "reason. Corrections are recorded rather than applied silently.",
             ),
         ),
+        Section(
+            heading="Staying informed",
+            paragraphs=(
+                "This site enforces connect-src 'none' and carries no newsletter scripts, "
+                "cookies, or third-party trackers. Published Evidence Lens entries and "
+                "approved Reliability records are syndicated through a deterministic Atom 1.0 "
+                "feed at https://fluctara.com/feed.xml that any standard feed reader can "
+                "subscribe to without creating an account.",
+            ),
+        ),
     ),
     boundary=(
         "Fluctara is not a medical device and does not diagnose, treat, or replace "
@@ -870,6 +880,7 @@ ABOUT = TopicPage(
     ),
     related=(
         ("/evidence-architecture/", "How claims are separated and checked"),
+        ("/feed.xml", "Updates feed (Atom)"),
         ("/developers/", "Licensing for building on the software"),
         ("/faq/", "Common questions"),
     ),

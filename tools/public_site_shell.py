@@ -29,6 +29,7 @@ if __package__ in {None, ""}:  # pragma: no cover - direct script execution
 from tools.public_structured_data import render_block
 
 BASE_URL = "https://fluctara.com"
+ATOM_FEED_URL = f"{BASE_URL}/feed.xml"
 APP_SESSION_URL = "https://app.fluctara.com/session"
 PURCHASE_RECOVERY_URL = "https://api.fluctara.com/api/v1/public-purchases/recover"
 SOCIAL_IMAGE = f"{BASE_URL}/assets/screenshot.png"
@@ -158,6 +159,7 @@ def page_head(
   <link rel="canonical" href="{escape(canonical, quote=True)}">
   <link rel="alternate" hreflang="en-GB" href="{escape(canonical, quote=True)}">
   <link rel="alternate" hreflang="x-default" href="{escape(canonical, quote=True)}">
+  <link rel="alternate" type="application/atom+xml" title="Fluctara Updates" href="{ATOM_FEED_URL}">
   <link rel="icon" href="{prefix}assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="{prefix}css/main.css">{extra}
   <script src="{prefix}js/main.js" defer></script>{player_script}

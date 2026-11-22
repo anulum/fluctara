@@ -176,3 +176,18 @@ def test_atom_feed_refuses_to_invent_a_timestamp(tmp_path: Path) -> None:
     )
     with pytest.raises(SEOError, match="cannot derive deterministic Atom feed timestamp"):
         render_atom_feed(tmp_path)
+
+
+def test_every_indexable_route_advertises_atom_feed_autodiscovery() -> None:
+    """Every indexable HTML route exposes the Atom 1.0 auto-discovery link in its head."""
+
+    expected = (
+        '<link rel="alternate" type="application/atom+xml" '
+        'title="Fluctara Updates" href="https://fluctara.com/feed.xml">'
+    )
+    records = validate(SITE)
+    indexable = [record for record in records if record.indexable]
+    assert len(indexable) == 36
+    for record in indexable:
+        html = (SITE / record.relative).read_text(encoding="utf-8")
+        assert expected in html, f"{record.relative} missing Atom autodiscovery link"
