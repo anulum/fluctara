@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -38,6 +38,7 @@ from fluctara.db.models import (
     ProgrammeCollectionRecord,
     ProgrammeCollectionRevisionRecord,
     ProgrammeIdempotencyRecord,
+    ProgrammeRecord,
     ProgrammeVersionRecord,
     ProgrammeVersionStateRecord,
 )
@@ -525,3 +526,123 @@ def test_concurrent_expected_revision_allows_exactly_one_writer(
     assert sorted(results) == ["conflict", "created"]
     assert db.query(ProgrammeVersionRecord).count() == 1
     assert db.query(ProgrammeIdempotencyRecord).count() == 2
+
+
+def test_cross_worker_optimistic_revision_races_raise_conflict(
+    tmp_path: Path,
+    examples: dict[str, Any],
+) -> None:
+    """Concurrent cross-worker commits before optimistic UPDATEs fail with conflict."""
+
+    db_url = f"sqlite:///{tmp_path / 'programme_races.db'}"
+    engine_a = create_engine(db_url, connect_args={"check_same_thread": False})
+    engine_b = create_engine(db_url, connect_args={"check_same_thread": False})
+    try:
+        Base.metadata.create_all(engine_a)
+        session_a_maker = sessionmaker(bind=engine_a, autoflush=False, expire_on_commit=False)
+        session_b_maker = sessionmaker(bind=engine_b, autoflush=False, expire_on_commit=False)
+
+        with session_a_maker() as seed_db:
+            seed_store = _store(seed_db)
+            _create_programme(seed_store, examples)
+            version = _create_version(seed_store, examples)
+            _activate(seed_store, version.version, 2, "race.activate.1")
+            collection = seed_store.create_collection(
+                "alice",
+                "alice.operator",
+                ProgrammeCollectionCreate.model_validate(examples["collection_create"]),
+            )
+
+        # 1. Programme optimistic revision race inside _advance_programme.
+        prog_fired: list[bool] = []
+        prog_update_prefix = f"UPDATE {ProgrammeRecord.__tablename__.upper()}"
+
+        def _race_programme_update(
+            _conn: Any,
+            _cursor: Any,
+            statement: str,
+            _parameters: Any,
+            _context: Any,
+            _executemany: bool,
+        ) -> None:
+            if not prog_fired and statement.lstrip().upper().startswith(prog_update_prefix):
+                prog_fired.append(True)
+                with session_b_maker() as worker_b:
+                    _create_version(
+                        _store(worker_b),
+                        examples,
+                        key="race.programme.worker_b",
+                        version="2.0.0",
+                        expected_revision=3,
+                    )
+
+        event.listen(engine_a, "before_cursor_execute", _race_programme_update)
+        try:
+            with (
+                session_a_maker() as worker_a,
+                pytest.raises(ProgrammeConflictError, match="concurrent programme revision"),
+            ):
+                _create_version(
+                    _store(worker_a),
+                    examples,
+                    key="race.programme.worker_a",
+                    version="3.0.0",
+                    expected_revision=3,
+                )
+        finally:
+            event.remove(engine_a, "before_cursor_execute", _race_programme_update)
+        assert prog_fired == [True]
+
+        # 2. Collection optimistic revision race inside replace_collection_members.
+        coll_fired: list[bool] = []
+        coll_update_prefix = f"UPDATE {ProgrammeCollectionRecord.__tablename__.upper()}"
+        member = CollectionMember(
+            position=1,
+            programme_id="programme.alpha",
+            version=version.version,
+        )
+
+        def _race_collection_update(
+            _conn: Any,
+            _cursor: Any,
+            statement: str,
+            _parameters: Any,
+            _context: Any,
+            _executemany: bool,
+        ) -> None:
+            if not coll_fired and statement.lstrip().upper().startswith(coll_update_prefix):
+                coll_fired.append(True)
+                with session_b_maker() as worker_b:
+                    _store(worker_b).replace_collection_members(
+                        "alice",
+                        "alice.operator",
+                        collection.collection_id,
+                        CollectionMembersReplace(
+                            idempotency_key="race.collection.worker_b",
+                            expected_revision=1,
+                            members=(member,),
+                        ),
+                    )
+
+        event.listen(engine_a, "before_cursor_execute", _race_collection_update)
+        try:
+            with (
+                session_a_maker() as worker_a,
+                pytest.raises(ProgrammeConflictError, match="concurrent collection revision"),
+            ):
+                _store(worker_a).replace_collection_members(
+                    "alice",
+                    "alice.operator",
+                    collection.collection_id,
+                    CollectionMembersReplace(
+                        idempotency_key="race.collection.worker_a",
+                        expected_revision=1,
+                        members=(member,),
+                    ),
+                )
+        finally:
+            event.remove(engine_a, "before_cursor_execute", _race_collection_update)
+        assert coll_fired == [True]
+    finally:
+        engine_a.dispose()
+        engine_b.dispose()
