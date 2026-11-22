@@ -1335,3 +1335,79 @@ def test_analyticscharts_route_import_defers_engine() -> None:
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
     assert loaded == {"after": False, "before": False}
+
+
+def test_root_redirects_to_static_index() -> None:
+    """GET / redirects directly to the bundled static index page."""
+    from fluctara.server import create_app
+
+    client = TestClient(create_app())
+    response = client.get("/", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "/static/index.html"
+
+
+def test_create_app_wires_sentry_and_otel_tracing_to_loopback_collector(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    """Configured Sentry DSN and OTLP endpoint wire real telemetry and export request spans."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    import sentry_sdk
+    from opentelemetry import trace
+    from opentelemetry.sdk.trace import TracerProvider
+
+    from fluctara.server import create_app
+    from fluctara.telemetry import TracingMiddleware
+
+    received_paths: list[tuple[str, int]] = []
+
+    class _CollectorHandler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            body = self.rfile.read(length) if length > 0 else b""
+            received_paths.append((self.path, len(body)))
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, format: str, *args: object) -> None:
+            return None
+
+    collector = HTTPServer(("127.0.0.1", 0), _CollectorHandler)
+    port = collector.server_address[1]
+    thread = threading.Thread(target=collector.serve_forever, daemon=True)
+    thread.start()
+
+    monkeypatch.delenv("FLUCTARA_PRODUCTION", raising=False)
+    monkeypatch.setenv("FLUCTARA_SENTRY_DSN", "http://public@127.0.0.1:9/1")
+    monkeypatch.setenv(
+        "FLUCTARA_OTEL_EXPORTER_OTLP_ENDPOINT",
+        f"http://127.0.0.1:{port}/v1/traces",
+    )
+
+    provider: TracerProvider | None = None
+    try:
+        app = create_app()
+        sentry_client = sentry_sdk.get_client()
+        assert sentry_client.is_active()
+        assert sentry_client.options["send_default_pii"] is False
+        assert sentry_client.options["environment"] == "development"
+        assert any(m.cls is cast(Any, TracingMiddleware) for m in app.user_middleware)
+
+        client = TestClient(app)
+        assert client.get("/health").status_code == 200
+
+        active_provider = trace.get_tracer_provider()
+        assert isinstance(active_provider, TracerProvider)
+        provider = active_provider
+        assert provider.force_flush(timeout_millis=5_000)
+        assert any(path == "/v1/traces" and size > 0 for path, size in received_paths)
+    finally:
+        if provider is not None:
+            provider.shutdown()
+        sentry_sdk.get_client().close(timeout=0)
+        sentry_sdk.init()
+        collector.shutdown()
+        collector.server_close()
+        thread.join(timeout=2)
