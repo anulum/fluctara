@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -392,3 +392,178 @@ def test_recipe_target_tags_and_policy_are_validated_before_storage(
             now=lambda: datetime(2026, 8, 28, 2, tzinfo=UTC),
         ).register("alice", request)
     assert db.query(ConstraintCandidateRecord).count() == 0
+
+
+def test_list_summaries_filters_by_programme_id_and_version(
+    db: Session,
+    examples: dict[str, Any],
+) -> None:
+    """Summary listing filters by programme_id, programme_version or both."""
+    store = ConstraintCandidateStore(db)
+    base_audio = _candidate(examples, candidate_id="candidate.focus.v1")
+    focus_v2 = {
+        **_candidate(examples, candidate_id="candidate.focus.v2"),
+        "programme_version": "2.0.0",
+    }
+    calm_v1 = {
+        **_candidate(examples, candidate_id="candidate.calm.v1"),
+        "programme_id": "programme.calm",
+    }
+    for key, payload in (
+        ("key.focus.v1", base_audio),
+        ("key.focus.v2", focus_v2),
+        ("key.calm.v1", calm_v1),
+    ):
+        store.register(
+            "alice",
+            ConstraintCandidateRegistration(
+                idempotency_key=key,
+                display_name=key,
+                candidate=ConstraintCandidate.model_validate(payload),
+            ),
+        )
+
+    assert [
+        s.candidate_id for s in store.list_summaries("alice", programme_id="programme.focus")
+    ] == [
+        "candidate.focus.v1",
+        "candidate.focus.v2",
+    ]
+    assert [s.candidate_id for s in store.list_summaries("alice", programme_version="2.0.0")] == [
+        "candidate.focus.v2",
+    ]
+    assert [
+        s.candidate_id
+        for s in store.list_summaries(
+            "alice", programme_id="programme.focus", programme_version="1.0.0"
+        )
+    ] == ["candidate.focus.v1"]
+
+
+def test_playback_binding_refuses_unknown_template_absent_asset_and_wrong_media_type(
+    db: Session,
+    examples: dict[str, Any],
+) -> None:
+    """Playback registration refuses unknown templates, missing assets and wrong media types."""
+    store = ConstraintCandidateStore(db)
+    base = _playback_registration(examples)
+
+    unknown_template = base.model_copy(
+        update={
+            "idempotency_key": "candidate.playback.unknown-template",
+            "candidate": base.candidate.model_copy(
+                update={"candidate_id": "candidate.audio.unknown-template"}
+            ),
+            "playback_template_id": "template_not_in_catalogue",
+        }
+    )
+    with pytest.raises(
+        ConstraintCandidateBindingError,
+        match="playback template is not in the built-in catalogue",
+    ):
+        store.register("alice", unknown_template)
+
+    missing_asset = base.model_copy(
+        update={
+            "idempotency_key": "candidate.playback.missing-asset",
+            "candidate": base.candidate.model_copy(
+                update={"candidate_id": "candidate.audio.missing-asset"}
+            ),
+            "playback_asset_id": "template.absent",
+        }
+    )
+    with pytest.raises(
+        ConstraintCandidateBindingError,
+        match="playback asset is not present in the protocol package",
+    ):
+        store.register("alice", missing_asset)
+
+    wrong_media_pkg = deepcopy(examples["package_v1"])
+    wrong_media_pkg.pop("package_sha256", None)
+    wrong_media_pkg.pop("signature", None)
+    wrong_media_pkg["schema"] = "fluctara.protocol-package.v0"
+    wrong_media_pkg["assets"] = [
+        {
+            "asset_id": "template.instant-calm",
+            "media_type": "application/octet-stream",
+            "sha256": protocol_template_sha256("instant_calm"),
+            "size_bytes": 1,
+        }
+    ]
+    wrong_media_candidate = _candidate(examples, candidate_id="candidate.audio.wrong-media")
+    wrong_media_candidate["package"] = migrate_protocol_package_v0(
+        LegacyProtocolPackageV0.model_validate(wrong_media_pkg)
+    ).model_dump(mode="json", by_alias=True)
+    wrong_media = ConstraintCandidateRegistration(
+        idempotency_key="candidate.playback.wrong-media",
+        display_name="Wrong asset media type",
+        candidate=ConstraintCandidate.model_validate(wrong_media_candidate),
+        playback_template_id="instant_calm",
+        playback_asset_id="template.instant-calm",
+    )
+    with pytest.raises(
+        ConstraintCandidateBindingError,
+        match="playback asset does not declare the protocol-template media type",
+    ):
+        store.register("alice", wrong_media)
+    assert db.query(ConstraintCandidateRecord).count() == 0
+
+
+def test_register_surfaces_integrity_conflict_when_concurrent_worker_commits_first(
+    tmp_path: Path,
+    examples: dict[str, Any],
+) -> None:
+    """A cross-worker SQLite unique-constraint race rolls back and raises conflict."""
+    db_url = f"sqlite:///{tmp_path / 'candidate-race.db'}"
+    engine_a = create_engine(db_url, connect_args={"check_same_thread": False})
+    engine_b = create_engine(db_url, connect_args={"check_same_thread": False})
+    try:
+        with engine_a.begin() as conn:
+            conn.exec_driver_sql("PRAGMA journal_mode=WAL")
+        Base.metadata.create_all(engine_a)
+        session_factory_a = sessionmaker(bind=engine_a, autoflush=False, expire_on_commit=False)
+        session_factory_b = sessionmaker(bind=engine_b, autoflush=False, expire_on_commit=False)
+
+        winning_request = _registration(
+            examples,
+            key="candidate.race.winner",
+            candidate_id="candidate.audio.raced",
+        )
+        losing_request = _registration(
+            examples,
+            key="candidate.race.loser",
+            candidate_id="candidate.audio.raced",
+        )
+        raced = {"done": False}
+
+        def _commit_winning_worker(
+            _conn: Any,
+            _cursor: Any,
+            statement: str,
+            _parameters: Any,
+            _context: Any,
+            _executemany: bool,
+        ) -> None:
+            if not raced["done"] and statement.lstrip().upper().startswith(
+                "INSERT INTO CONSTRAINT_CANDIDATES"
+            ):
+                raced["done"] = True
+                with session_factory_b() as session_b:
+                    ConstraintCandidateStore(session_b).register("alice", winning_request)
+
+        event.listen(engine_a, "before_cursor_execute", _commit_winning_worker)
+        try:
+            with session_factory_a() as session_a:
+                store_a = ConstraintCandidateStore(session_a)
+                with pytest.raises(
+                    ConstraintCandidateConflictError,
+                    match="candidate identity or idempotency key already exists",
+                ):
+                    store_a.register("alice", losing_request)
+                summaries = store_a.list_summaries("alice")
+                assert [s.candidate_id for s in summaries] == ["candidate.audio.raced"]
+        finally:
+            event.remove(engine_a, "before_cursor_execute", _commit_winning_worker)
+    finally:
+        engine_a.dispose()
+        engine_b.dispose()
