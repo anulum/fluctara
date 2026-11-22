@@ -267,3 +267,19 @@ def test_signed_header_with_invalid_kid_type_is_rejected(
     signature = _encoded(settings.private_key.sign(f"{header}.{payload}".encode()))
 
     assert verify_payload(f"{header}.{payload}.{signature}", settings) is None
+
+
+def test_sign_payload_requires_active_key_and_verify_rejects_wrong_part_count(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Signing fails closed without an active key and verification rejects non-3-part tokens."""
+    monkeypatch.delenv("FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY", raising=False)
+    monkeypatch.delenv("FLUCTARA_TOKEN_SIGNING_KID", raising=False)
+    monkeypatch.delenv("FLUCTARA_TOKEN_VERIFY_KEYS", raising=False)
+    disabled = load_token_signing_settings()
+
+    with pytest.raises(TokenSigningConfigurationError, match="no active Ed25519 signing key"):
+        sign_payload({"sub": "user-1"}, disabled)
+
+    assert verify_payload("two.parts", disabled) is None
+    assert verify_payload("one.two.three.four", disabled) is None
