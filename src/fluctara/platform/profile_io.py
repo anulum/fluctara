@@ -13,6 +13,7 @@ import base64
 import gzip
 import hashlib
 import json
+import zlib
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -43,6 +44,10 @@ class ImportResult:
     sections_imported: list[str]
     warnings: list[str] = field(default_factory=list)
 
+
+#: The most a portable profile may hold once decompressed: the JSON body limit, so the
+#: compressed form carries no more than the plain one may.
+MAX_PROFILE_BYTES = 1_048_576
 
 SECTIONS = [
     "identity",
@@ -83,7 +88,7 @@ def import_profile(
     try:
         if fmt == ExportFormat.PORTABLE:
             compressed = base64.urlsafe_b64decode(data)
-            raw = gzip.decompress(compressed).decode()
+            raw = _inflate_within(compressed, MAX_PROFILE_BYTES).decode()
         else:
             raw = data
         parsed = json.loads(raw)
@@ -109,3 +114,20 @@ def import_profile(
         existing.update({k: parsed[k] for k in valid_sections})
 
     return ImportResult(True, mode, valid_sections, warnings)
+
+
+def _inflate_within(compressed: bytes, limit: int) -> bytes:
+    """Decompress one gzip member, refusing output beyond ``limit``, a cut stream or extra bytes.
+
+    Raises ``ValueError`` before more than ``limit + 1`` bytes are ever produced, so a small
+    payload cannot expand into memory.
+    """
+    inflater = zlib.decompressobj(wbits=zlib.MAX_WBITS | 16)
+    out = inflater.decompress(compressed, limit + 1)
+    if len(out) > limit:
+        raise ValueError(f"portable profile is larger than {limit} bytes once decompressed")
+    if not inflater.eof:
+        raise ValueError("portable profile is not a complete gzip stream")
+    if inflater.unused_data:
+        raise ValueError("portable profile has data after its gzip stream")
+    return out

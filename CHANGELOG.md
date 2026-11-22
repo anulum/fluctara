@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-22 — A portable profile import can no longer expand into the server's memory)
+
+- `POST /api/v1/profile/import` and `POST /api/v1/profiles/import` with `format: portable` ran `gzip.decompress` on
+  the caller's base64 without a bound: within the 1 MiB request limit a signed-in caller could send a document that
+  inflates to about 800 MB, decoded and parsed again after that. The document now inflates to at most 1 MiB, the same
+  limit as a plain JSON import; beyond it, for a gzip stream cut short, or with bytes after the stream, the import
+  answers `success: false` with the reason and nothing is expanded further.
+
 ### Fixed (2026-11-22 — The research export answers with its archive and keeps no copy on the server)
 
 - `POST /api/v2/research-export/export` wrote each export (data, data dictionary, zip) under

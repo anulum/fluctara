@@ -137,6 +137,20 @@ class TestImport:
         assert body["sections_imported"] == []
         assert body["warnings"] and body["warnings"][0].startswith("Parse error:")
 
+    def test_portable_bomb_is_refused_not_expanded(self) -> None:
+        """8 MiB of padding in a small portable body is refused at the inflate limit."""
+        document = b'{"preferences": {"pad": "' + b"x" * (8 * 1_048_576) + b'"}}'
+        bomb = base64.urlsafe_b64encode(gzip.compress(document)).decode()
+        body = (
+            _client()
+            .post(f"{_BASE}/import", json={"data": bomb, "format": "portable", "mode": "merge"})
+            .json()
+        )
+        assert body["success"] is False
+        assert body["warnings"] == [
+            "Parse error: portable profile is larger than 1048576 bytes once decompressed"
+        ]
+
 
 class TestSections:
     def test_lists_the_shared_section_catalogue(self) -> None:
