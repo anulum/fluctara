@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import replace
 from pathlib import Path
 
@@ -95,6 +96,42 @@ def test_configured_grant_can_bind_and_transfer_without_losing_user_id(tmp_path:
     moved = authority.read_grant("new-owner@example.test")
     assert moved is not None and moved["bound_user_id"] == "owner-1"
     assert authority.is_retired("owner@example.test")
+    assert billing.transfer_grant(
+        "owner@example.test", "new-owner@example.test", "identity-change-1"
+    )
+    assert not billing.transfer_grant(
+        "owner@example.test", "new-owner@example.test", "wrong-change-id"
+    )
     with pytest.raises(GrantConflict, match="retired"):
         authority.apply(_action("grant-owner-operation-1010"))
     billing.close()
+
+
+def test_transfer_grant_rolls_back_atomically_on_retirement_insert_failure(tmp_path: Path) -> None:
+    """A failure inserting the retirement tombstone rolls back the entire grant transfer."""
+    db_path = tmp_path / "billing.db"
+    billing = SQLiteBillingStore(str(db_path))
+    try:
+        billing.upsert_grants(
+            [
+                {
+                    "email": "rollback@example.test",
+                    "tier": "PRO",
+                    "reason": "rollback test",
+                    "expires_at": None,
+                    "created_at": "2026-09-19T00:00:00+00:00",
+                }
+            ]
+        )
+        with sqlite3.connect(db_path) as conn:
+            conn.execute(
+                "CREATE TRIGGER reject_grant_retirement "
+                "BEFORE INSERT ON grant_retirements "
+                "BEGIN SELECT RAISE(ABORT, 'retirement blocked'); END"
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="retirement blocked"):
+            billing.transfer_grant("rollback@example.test", "moved@example.test", "change-rb")
+        assert billing.get_grant("rollback@example.test") is not None
+        assert billing.get_grant("moved@example.test") is None
+    finally:
+        billing.close()
