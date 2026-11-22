@@ -16,6 +16,7 @@ from fluctara.clinicalcert.suite import (
     InsuranceCodeLibrary,
     RegulatoryPathwayManager,
     RegulatoryRegion,
+    get_suite,
 )
 from tests.unit._optional import must
 
@@ -197,3 +198,13 @@ def test_certification_manager_subengines() -> None:
     assert isinstance(mgr.regulatory, RegulatoryPathwayManager)
     assert isinstance(mgr.trials, ClinicalTrialManager)
     assert isinstance(mgr.insurance, InsuranceCodeLibrary)
+
+
+def test_get_suite_returns_shared_certification_suite() -> None:
+    """``get_suite`` lazily constructs and reuses the module-level suite."""
+
+    first = get_suite()
+    second = get_suite()
+    assert isinstance(first, ClinicalCertificationSuite)
+    assert second is first
+    assert len(first.get_certification_roadmap()["phases"]) == 5
