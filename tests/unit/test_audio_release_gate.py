@@ -458,3 +458,46 @@ def test_cli_build_verify_rollback_and_verify_rollback(tmp_path: Path) -> None:
     custody = tmp_path / "rollback" / str(rollback["custody_directory"])
     verified_rollback = invoke("verify-rollback", "--candidate", str(custody))
     assert verified_rollback == rollback
+
+
+def test_non_ascii_quality_digest_and_rollback_loader_guards(tmp_path: Path) -> None:
+    """Non-ASCII quality digests and malformed rollback custody directories fail closed."""
+
+    wav = _master()
+    request = _request(wav)
+    receipt = build_release_receipt(wav, request)
+    non_ascii_quality = dict(receipt)
+    non_ascii_quality["quality_report"] = dict(receipt["quality_report"])
+    non_ascii_quality["quality_report"]["receipt_sha256"] = "\u00e9" * 64
+    _rehash(non_ascii_quality)
+    assert not verify_release_receipt(non_ascii_quality, wav)
+
+    not_a_dir = tmp_path / "rollback-file"
+    not_a_dir.write_text("x", encoding="utf-8")
+    with pytest.raises(AudioReleaseViolation, match="regular directory"):
+        load_rollback_candidate(not_a_dir)
+
+    source = tmp_path / "source.wav"
+    source.write_bytes(wav)
+    candidate = write_release_candidate(source, request, tmp_path / "candidates")
+    rollback = rollback_release_candidate(candidate, tmp_path / "rollback")
+    custody = tmp_path / "rollback" / rollback["custody_directory"]
+
+    (custody / "extra.txt").write_text("unexpected", encoding="utf-8")
+    with pytest.raises(AudioReleaseViolation, match="missing or unexpected files"):
+        load_rollback_candidate(custody)
+    (custody / "extra.txt").unlink()
+
+    master_copy = tmp_path / "external-master.wav"
+    master_copy.write_bytes(wav)
+    (custody / MASTER_FILENAME).unlink()
+    (custody / MASTER_FILENAME).symlink_to(master_copy)
+    with pytest.raises(AudioReleaseViolation, match="regular non-symlinks"):
+        load_rollback_candidate(custody)
+    (custody / MASTER_FILENAME).unlink()
+    (custody / MASTER_FILENAME).write_bytes(wav)
+
+    renamed = custody.with_name("wrong-custody-name")
+    custody.rename(renamed)
+    with pytest.raises(AudioReleaseViolation, match="verification failed"):
+        load_rollback_candidate(renamed)
