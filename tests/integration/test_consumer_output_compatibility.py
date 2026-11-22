@@ -11,15 +11,17 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from copy import deepcopy
+from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from fluctara.contracts.consumer_output import (
+    ConsumerOutputFeedbackCorrection,
     ConsumerOutputFeedbackInput,
     ConsumerOutputObservation,
 )
@@ -28,6 +30,7 @@ from fluctara.db.models import Base, GenericStore
 from fluctara.devices.compatibility_feedback import (
     ConsumerOutputCompatibilityService,
     ConsumerOutputConflictError,
+    ConsumerOutputNotFoundError,
 )
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -500,3 +503,140 @@ def test_blocked_route_stays_blocked_across_contradictory_facts() -> None:
         "channels.unknown_or_contradictory",
         "latency.contradictory",
     }
+
+
+def test_correct_feedback_cross_worker_races_replay_conflict_and_missing(tmp_path: Path) -> None:
+    """SQLite WAL correction races replay exact input, reject conflicts, or 404 on erasure."""
+    db_url = f"sqlite:///{tmp_path / 'feedback-race.db'}"
+    engine_a = create_engine(db_url, connect_args={"check_same_thread": False})
+    engine_b = create_engine(db_url, connect_args={"check_same_thread": False})
+    try:
+        with engine_a.begin() as conn:
+            conn.exec_driver_sql("PRAGMA journal_mode=WAL")
+        Base.metadata.create_all(engine_a)
+        session_a_factory = sessionmaker(bind=engine_a, autoflush=False, expire_on_commit=False)
+        session_b_factory = sessionmaker(bind=engine_b, autoflush=False, expire_on_commit=False)
+
+        with session_a_factory() as db:
+            svc = ConsumerOutputCompatibilityService(db)
+            obs = ConsumerOutputObservation.model_validate(_observation())
+            profile = svc.record_observation("alice-race", obs)
+            fb_in = ConsumerOutputFeedbackInput.model_validate(_feedback(profile.model_dump()))
+            created = svc.create_feedback("alice-race", fb_in)
+
+        def _corr(
+            key: str, summary: str, expected_rev: int = 1
+        ) -> ConsumerOutputFeedbackCorrection:
+            repl = _feedback(
+                profile.model_dump(),
+                idempotency_key=f"repl.{key}",
+                summary=summary,
+            )
+            return ConsumerOutputFeedbackCorrection.model_validate(
+                {"idempotency_key": key, "expected_revision": expected_rev, "replacement": repl}
+            )
+
+        # Race 1: worker B commits the exact same correction after worker A reads the profile.
+        same_corr = _corr("corr.race.same", "Same correction")
+        raced_same = {"done": False}
+        won_rev: list[int] = []
+
+        def _win_same(
+            _conn: Any,
+            _cursor: Any,
+            _statement: str,
+            parameters: Any,
+            _context: Any,
+            _executemany: bool,
+        ) -> None:
+            if not raced_same["done"] and parameters and "profile" in parameters:
+                raced_same["done"] = True
+                with session_b_factory() as db_b:
+                    won = ConsumerOutputCompatibilityService(db_b).correct_feedback(
+                        "alice-race", created.feedback_id, same_corr
+                    )
+                    won_rev.append(won.current_revision)
+
+        event.listen(engine_a, "after_cursor_execute", _win_same)
+        try:
+            with session_a_factory() as db_a:
+                replayed = ConsumerOutputCompatibilityService(db_a).correct_feedback(
+                    "alice-race", created.feedback_id, same_corr
+                )
+                assert replayed.current_revision == won_rev[0] == 2
+        finally:
+            event.remove(engine_a, "after_cursor_execute", _win_same)
+
+        # Race 2: worker B commits a different correction under the same idempotency key.
+        win_div = _corr("corr.race.div", "Winner correction", expected_rev=2)
+        lose_div = _corr("corr.race.div", "Loser correction", expected_rev=2)
+        raced_div = {"done": False}
+
+        def _win_div(
+            _conn: Any,
+            _cursor: Any,
+            _statement: str,
+            parameters: Any,
+            _context: Any,
+            _executemany: bool,
+        ) -> None:
+            if not raced_div["done"] and parameters and "profile" in parameters:
+                raced_div["done"] = True
+                with session_b_factory() as db_b:
+                    ConsumerOutputCompatibilityService(db_b).correct_feedback(
+                        "alice-race", created.feedback_id, win_div
+                    )
+
+        event.listen(engine_a, "after_cursor_execute", _win_div)
+        try:
+            with (
+                session_a_factory() as db_a,
+                pytest.raises(
+                    ConsumerOutputConflictError,
+                    match="correction idempotency key was reused with different input",
+                ),
+            ):
+                ConsumerOutputCompatibilityService(db_a).correct_feedback(
+                    "alice-race", created.feedback_id, lose_div
+                )
+        finally:
+            event.remove(engine_a, "after_cursor_execute", _win_div)
+
+        # Race 3: worker B erases the feedback row before worker A mutates it.
+        erase_corr = _corr("corr.race.erased", "After erasure", expected_rev=3)
+        raced_erase = {"done": False}
+
+        def _erase_feedback(
+            _conn: Any,
+            _cursor: Any,
+            _statement: str,
+            parameters: Any,
+            _context: Any,
+            _executemany: bool,
+        ) -> None:
+            if not raced_erase["done"] and parameters and "profile" in parameters:
+                raced_erase["done"] = True
+                with session_b_factory() as db_b:
+                    db_b.query(GenericStore).filter(
+                        GenericStore.engine == "consumer_output_compatibility",
+                        GenericStore.entity_type == "feedback",
+                    ).delete()
+                    db_b.commit()
+
+        event.listen(engine_a, "after_cursor_execute", _erase_feedback)
+        try:
+            with (
+                session_a_factory() as db_a,
+                pytest.raises(
+                    ConsumerOutputNotFoundError,
+                    match="consumer output feedback not found",
+                ),
+            ):
+                ConsumerOutputCompatibilityService(db_a).correct_feedback(
+                    "alice-race", created.feedback_id, erase_corr
+                )
+        finally:
+            event.remove(engine_a, "after_cursor_execute", _erase_feedback)
+    finally:
+        engine_a.dispose()
+        engine_b.dispose()
