@@ -57,6 +57,22 @@ class TestRoundtrip:
         assert claims is not None
         assert claims["duration_s"] is None
 
+    def test_user_and_admission_round_trip_including_exact_base64_block(self) -> None:
+        """Signed tokens with user/admission claims and 4-byte-aligned payloads verify."""
+        token = _make(user_id="user-42", admission_id="adm-99")
+        claims = verify_stream_token(token, _SECRET)
+        assert claims is not None
+        assert claims["user_id"] == "user-42"
+        assert claims["admission_id"] == "adm-99"
+
+        # Exercise every base64url length mod 4, including padding == 4 (no '=' needed).
+        for pad_len in range(4):
+            aligned = _make(protocol_id="p" * (1 + pad_len), user_id="u1", admission_id=None)
+            verified = verify_stream_token(aligned, _SECRET)
+            assert verified is not None
+            assert verified["user_id"] == "u1"
+            assert verified["admission_id"] is None
+
 
 class TestRejection:
     def test_expired_token_is_rejected(self) -> None:
@@ -104,6 +120,30 @@ class TestRejection:
                 "bd": 16,
                 "amp": 1.0,
                 "exp": int(time.time()) + 60,
+            }
+        )
+        assert verify_stream_token(token, _SECRET) is None
+
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            {"uid": ""},
+            {"uid": 123},
+            {"uid": "user-1", "admission": ""},
+            {"uid": "user-1", "admission": 456},
+        ],
+    )
+    def test_invalid_uid_or_admission_is_rejected(self, extra: dict[str, object]) -> None:
+        """Empty or non-string uid and admission claims are rejected cleanly."""
+        token = _sign(
+            {
+                "pid": "x",
+                "dur": 10.0,
+                "sr": 44100,
+                "bd": 16,
+                "amp": 1.0,
+                "exp": int(time.time()) + 60,
+                **extra,
             }
         )
         assert verify_stream_token(token, _SECRET) is None
