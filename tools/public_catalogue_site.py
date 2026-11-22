@@ -595,7 +595,7 @@ def render_landing_catalogue(inputs: CatalogueInputs) -> str:
     cards: list[str] = []
     if inputs.offer_state == "on_sale" and inputs.offers:
         require_sale_preconditions(inputs.offers, inputs.skus)
-        cards.append(render_featured_downloads(inputs.offers, inputs.skus))
+        cards.append(render_featured_downloads(inputs.offers, inputs.skus, inputs.previews))
     if inputs.projection is not None:
         products = {product_key(item): item for item in inputs.projection["products"]}
         for approval in inputs.publication["programmes"]:

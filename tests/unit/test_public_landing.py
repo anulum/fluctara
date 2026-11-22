@@ -123,6 +123,51 @@ def test_landing_keeps_accessibility_and_evidence_boundaries() -> None:
     assert "neither lane automatically becomes an available product" in html.lower()
 
 
+def test_landing_surfaces_visual_player_sensor_lab_and_plans_overview() -> None:
+    """Landing exposes hero preview, visual-player/Lab sensor cards, previews, and plan grid."""
+    html, _ = parse_landing()
+
+    assert 'class="gate-signals"' in html
+    assert "Not a trial that expires" in html
+    assert "Live audio &amp; visual preview" in html
+    assert "Twelve-view signal and cymatics player" in html
+    assert "Sensor-ready biofeedback (Lab)" in html
+    assert 'class="plans-overview' in html
+    assert "9.99 CHF / mo" in html
+    assert "19.99 CHF / mo" in html
+    assert html.count("catalogue-card-preview") == 3
+    evidence_index = (SITE / "evidence/index.html").read_text(encoding="utf-8")
+    assert '<time datetime="2027-02-28T00:00:00+00:00">28 Feb 2027</time>' in evidence_index
+
+
+def test_public_copy_keeps_visual_modes_lab_sensors_and_billing_honest() -> None:
+    """Landing and FAQ match preview.js mode labels, Lab/Premium sensor gating, and CHF framing."""
+    landing = (SITE / "index.html").read_text(encoding="utf-8").lower()
+    faq = (SITE / "faq/index.html").read_text(encoding="utf-8").lower()
+    pricing = (SITE / "pricing/index.html").read_text(encoding="utf-8").lower()
+
+    developers = (SITE / "developers/index.html").read_text(encoding="utf-8").lower()
+
+    for page in (landing, faq):
+        assert "computed directly from the signal" not in page
+        assert "driven directly by the signal" not in page
+        assert "free tier forever" not in page
+        assert "and hrv resonance breath pacing are available as experimental lab" not in page
+        assert "lissajous, oscilloscope, spectrum" in page
+        assert "computed plate" in page
+        assert "flashing visual-entrainment" in page
+        assert "experimental (lab, premium)" in page
+        assert "paced breathing" in page
+        assert "available to every tier" in page
+
+    assert "paced breathing available to every tier" in developers
+    assert "0x2a37) and hrv resonance pacing" not in developers
+
+    for page in (landing, faq, pricing):
+        assert "billed in chf" not in page
+        assert "free forever" not in page
+
+
 def test_complete_public_site_passes_app_first_gate() -> None:
     assert validate(SITE) == []
 

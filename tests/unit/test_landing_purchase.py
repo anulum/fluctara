@@ -64,10 +64,12 @@ def test_generated_landing_reaches_exact_purchase_forms(tmp_path: Path, state: s
         assert "Join the first-release list" not in landing
         assert landing.count("View programme and buy") == 3
         assert landing.count("Browse direct downloads") == 2
+        assert landing.count("catalogue-card-preview") == 3
         for offer in inputs.offers[:3]:
             slug = offer["slug"]
             assert f'href="/programmes/{slug}/"' in landing
             assert escape(offer["name"]) in landing
+            assert escape(str(inputs.previews[slug]["file"]), quote=True) in landing
             for variant in inputs.skus[slug].values():
                 assert escape(variant["price_label"]) in landing
     for offer in inputs.offers:
@@ -106,3 +108,11 @@ def test_featured_labels_are_escaped() -> None:
     html = catalogue.render_landing_catalogue(inputs)
     assert "Focus &lt;study&gt; &amp; rest" in html
     assert "Focus <study>" not in html
+
+
+def test_featured_downloads_omit_preview_button_when_preview_absent() -> None:
+    """Featured cards stay valid with their purchase link when preview metadata is absent."""
+    inputs = replace(shipped_inputs(), offer_state="on_sale", previews={})
+    html = catalogue.render_landing_catalogue(inputs)
+    assert html.count("View programme and buy") == 3
+    assert "catalogue-card-preview" not in html

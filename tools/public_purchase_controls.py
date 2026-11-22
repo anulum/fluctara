@@ -16,8 +16,12 @@ from typing import Any
 PUBLIC_PURCHASE_ENDPOINT = "https://api.fluctara.com/api/v1/public-purchases/checkout"
 
 
-def render_featured_downloads(offers: list[dict[str, Any]], skus: dict[str, Any]) -> str:
-    """Link three validated on-sale offers to their full details and consent forms."""
+def render_featured_downloads(
+    offers: list[dict[str, Any]],
+    skus: dict[str, Any],
+    previews: dict[str, dict[str, Any]] | None = None,
+) -> str:
+    """Link three validated on-sale offers to their previews, details and consent forms."""
 
     cards = []
     for offer in offers[:3]:
@@ -25,6 +29,24 @@ def render_featured_downloads(offers: list[dict[str, Any]], skus: dict[str, Any]
         variants = skus[slug]
         audio = escape(str(variants["audio"]["price_label"]))
         video = escape(str(variants["audiovisual"]["price_label"]))
+        preview = previews.get(slug) if previews else None
+        preview_btn = ""
+        if preview is not None:
+            carrier = f"{float(preview['carrier_hz']):g}"
+            beat = f"{float(preview['beat_hz']):g}"
+            seconds = int(round(float(preview["seconds"])))
+            phase_name = escape(str(preview["phase_name"]), quote=True)
+            start_min = f"{float(preview['phase_starts_at_minute']):g}"
+            preview_btn = (
+                '<button type="button" class="btn btn-outline preview-trigger '
+                'catalogue-card-preview" '
+                f'data-preview-src="{escape(str(preview["file"]), quote=True)}" '
+                f'data-preview-title="{escape(str(offer["name"]), quote=True)} '
+                f'&middot; {seconds}-second excerpt" '
+                f'data-preview-meta="Rendered at the {phase_name} phase parameters '
+                f'({start_min} min in). {carrier} Hz carrier, {beat} Hz beat." '
+                f'data-preview-beat-hz="{beat}">&#9654; {seconds}s preview</button>'
+            )
         cards.append(
             '<article class="catalogue-feature-card">'
             '<span class="status-pill status-implemented">Ready-made downloads</span>'
@@ -32,8 +54,11 @@ def render_featured_downloads(offers: list[dict[str, Any]], skus: dict[str, Any]
             f"<p>{int(offer['minutes'])} minutes · "
             "Audio: WAV, FLAC and MP3. Audio + video adds 1080p MP4.</p>"
             f'<p class="catalogue-feature-price">Audio {audio} · Audio + video {video}</p>'
+            '<div class="catalogue-card-actions">'
+            f"{preview_btn}"
             f'<a class="text-link" href="/programmes/{escape(slug, quote=True)}/">'
             'View programme and buy <span aria-hidden="true">&rarr;</span></a>'
+            "</div>"
             "</article>"
         )
     return "".join(cards)

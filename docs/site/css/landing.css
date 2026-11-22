@@ -1512,3 +1512,99 @@ body.landing-page {
     display: none;
   }
 }
+
+/* ── Editorial trust signals, inline card previews, and plans overview ───── */
+.gate-signals {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 20px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+  font: 0.78rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.04em;
+}
+
+.catalogue-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.landing-page .catalogue-card-preview {
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 0.74rem;
+}
+
+.plans-overview {
+  margin-top: 44px;
+  padding-top: 36px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.plans-overview-head {
+  max-width: 66ch;
+  margin-bottom: 24px;
+}
+
+.plans-overview-head h3 {
+  margin: 0 0 8px;
+  font-size: 1.25rem;
+}
+
+.plans-overview-head p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.65;
+}
+
+.plans-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.plan-card {
+  padding: 22px 20px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+}
+
+.plan-card-featured {
+  border-color: var(--accent-cyan);
+}
+
+.plan-card > span {
+  display: inline-block;
+  margin-bottom: 8px;
+  color: var(--accent-cyan);
+  font: 0.72rem/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.plan-card h4 {
+  margin: 0 0 10px;
+  color: var(--text-primary);
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.plan-card p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.plans-footnote {
+  margin: 18px 0 0;
+}

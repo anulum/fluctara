@@ -387,6 +387,13 @@ def lens_guide() -> str:
 </section>"""
 
 
+def _render_date(iso_value: str) -> str:
+    """Format an ISO-8601 timestamp as a readable UTC date inside a semantic ``<time>`` tag."""
+    parsed = parse_time(iso_value, "timestamp")
+    label = f"{parsed.day} {parsed.strftime('%b %Y')}"
+    return f'<time datetime="{escape(iso_value, quote=True)}">{escape(label)}</time>'
+
+
 def render_index(inputs: EvidenceInputs) -> str:
     """Render the public Evidence Lens index and progressive filters."""
 
@@ -401,7 +408,7 @@ def render_index(inputs: EvidenceInputs) -> str:
   <div class="evidence-card-labels">{publication_label(claim["publication_status"])}{claim_label(claim["claim_state"])}</div>
   <h2><a href="/evidence/{escape(claim["slug"], quote=True)}/">{escape(claim["title"])}</a></h2>
   <p>{escape(claim["summary"])}</p>
-  <dl><div><dt>Evidence level</dt><dd>{escape(claim["evidence_level"].replace("_", " "))}</dd></div><div><dt>Review expires</dt><dd>{escape(claim["expires_at"])}</dd></div></dl>
+  <dl><div><dt>Evidence level</dt><dd>{escape(claim["evidence_level"].replace("_", " "))}</dd></div><div><dt>Review expires</dt><dd>{_render_date(claim["expires_at"])}</dd></div></dl>
   <a class="text-link" href="/evidence/{escape(claim["slug"], quote=True)}/">Inspect exact evidence record <span aria-hidden="true">&rarr;</span></a>
 </article>"""
         )
@@ -503,7 +510,7 @@ def render_claim(claim: dict[str, Any]) -> str:
     </div>
     <aside class="evidence-record-aside">
       <div class="source-state-panel"><h2>Source state</h2><ul>{source_items}</ul></div>
-      <div class="review-panel"><h2>Publication custody</h2><p>Claim owner: {escape(claim["claim_owner"])}</p><p>Reviewed: {escape(claim["reviewed_at"])}</p><p>Expires: {escape(claim["expires_at"])}</p><p>Graph revision: {escape(claim["source_graph_revision_digest"])}</p><p>Claim state: {escape(claim["source_claim_state_digest"])}</p></div>
+      <div class="review-panel"><h2>Publication custody</h2><p>Claim owner: {escape(claim["claim_owner"])}</p><p>Reviewed: {_render_date(claim["reviewed_at"])}</p><p>Expires: {_render_date(claim["expires_at"])}</p><p>Graph revision: {escape(claim["source_graph_revision_digest"])}</p><p>Claim state: {escape(claim["source_claim_state_digest"])}</p></div>
       <div class="catalogue-boundary evidence-causal-panel"><h2>Causal conclusion</h2><p><strong>Not inferred.</strong> This record does not prove that Fluctara caused an outcome.</p></div>
     </aside>
   </div>

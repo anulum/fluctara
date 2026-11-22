@@ -646,9 +646,24 @@ DEVELOPERS = TopicPage(
             heading="The surfaces",
             rows=(
                 Row(
-                    "HTTP API",
-                    "The application and any integration talk to the same API. Request and "
-                    "response shapes are typed contracts rather than conventions.",
+                    "HTTP and WebSocket API",
+                    "The application and external integrations share typed REST and WebSocket "
+                    "contracts rather than informal conventions.",
+                ),
+                Row(
+                    "Native Rust acceleration",
+                    "Compiled Rust crates implement the critical audio synthesis, SCPN physics, "
+                    "signal-processing, and closed-loop paths alongside a Python reference floor. "
+                    "Both are exercised by the shared automated test suite, and their agreement "
+                    "is verified rather than assumed.",
+                ),
+                Row(
+                    "Sensor-ready signal bus (Lab)",
+                    "An experimental (Lab, Premium) Bluetooth LE heart-rate path (0x2A37) and "
+                    "closed-loop HRV adaptation run atop a unified SignalFrame contract and "
+                    "deterministic SensorProjector, alongside paced breathing available to every "
+                    "tier, designed so EEG (LSL, BrainFlow) and wearable adapters plug in as each "
+                    "hardware path qualifies.",
                 ),
                 Row(
                     "Command line",
@@ -656,12 +671,6 @@ DEVELOPERS = TopicPage(
                     "service itself is run with: verified backups, restore and recovery "
                     "drills, audio routing inventory and probes, evidence migration and "
                     "export, and conformance runs.",
-                ),
-                Row(
-                    "Native acceleration",
-                    "The signal path has a compiled implementation alongside the Python one. "
-                    "Both are exercised by the same test suite, and their agreement is "
-                    "checked rather than assumed.",
                 ),
             ),
         ),
@@ -806,11 +815,18 @@ FAQ = TopicPage(
         Section(
             heading="How is this different from other binaural beat apps?",
             paragraphs=(
-                "Mainly in what is claimed. The usual pattern in this category is a headline "
-                "efficacy figure and no statement of limits. Fluctara publishes what it "
-                "generates and what it measures, separates technical facts from research "
-                "findings from personal outcomes, and enforces that separation in the "
-                "publishing process rather than relying on editorial discipline.",
+                "Five verifiable differences separate Fluctara from pre-recorded beat libraries: "
+                "real-time deterministic generation (Rust and WebAudio) from named parameters "
+                "and a seed; a twelve-view visual player that keeps three audio-derived views "
+                "(Lissajous, oscilloscope, spectrum), eight labelled computed plate and pattern "
+                "figures, and an opt-in flashing visual-entrainment view strictly distinct; an "
+                "experimental (Lab, Premium) biofeedback pipeline starting with Bluetooth LE "
+                "heart-rate (0x2A37) alongside paced breathing available to every tier; "
+                "browser-enforced zero tracking on this site (CSP connect-src 'none') alongside "
+                "sealed profile fields in the app; "
+                "and strict separation of technical measurement, research findings, cultural "
+                "traditions, and personal outcomes enforced in the publishing gate rather than "
+                "left to marketing copy.",
             ),
         ),
         Section(
@@ -818,6 +834,35 @@ FAQ = TopicPage(
             paragraphs=(
                 "Given the same parameters and seed, yes. Generation is deterministic, which "
                 "is what allows a rendered file to be checked against the description of it.",
+            ),
+        ),
+        Section(
+            heading="What does the Free tier include, and how do memberships compare to downloads?",
+            paragraphs=(
+                "The application's Free tier has no charge and is not a trial that expires: "
+                "three sessions a week of up to 20 minutes, seven days of history, and core "
+                "frequency, modulation, safety, and Lab EVS controls with no credit card "
+                "required. Premium (9.99 CHF a month or 99.99 CHF a year) and Pro (19.99 CHF "
+                "a month or 199.99 CHF a year) are the paid tiers the application carries "
+                "today, adding longer unlimited sessions, expert mode, experimental Lab "
+                "cymatics, biofeedback, device integrations, and research export; check the "
+                "application's membership page for live billing availability. Ready-made "
+                "downloads are separate one-off purchases in euro (4 to 18 EUR) with guest "
+                "checkout and no account required.",
+            ),
+        ),
+        Section(
+            heading="Can I connect heart-rate or EEG sensors?",
+            paragraphs=(
+                "Standard Bluetooth LE heart-rate sensors (GATT 0x2A37, including R-R intervals) "
+                "and closed-loop HRV adaptation are available as experimental Lab workspaces in "
+                "the application (Premium and Pro tiers; Free carries zero device integrations), "
+                "alongside a deterministic synthetic simulator for testing without hardware. "
+                "Visual paced breathing is available to every tier, including Free, and paces the "
+                "resonance pattern from your calibration passport. Additional EEG (LSL, "
+                "BrainFlow) and wearable connectors sit behind a unified SignalFrame contract "
+                "and qualification register so every hardware path states clearly whether it is "
+                "live, Lab, or awaiting hardware qualification.",
             ),
         ),
     ),
@@ -1001,33 +1046,40 @@ PRICING = TopicPage(
         Section(
             heading="Membership is a different thing entirely",
             paragraphs=(
-                "Everything above buys one file. Membership buys use of the application, "
-                "where sessions are generated and played rather than downloaded, and the two "
-                "do not substitute for one another: a membership does not include downloads, "
-                "and a download does not include the application.",
-                "These are the tiers the application carries today. Free is genuinely free "
-                "and is not a trial that expires.",
+                "Everything above buys one file in euro (with VAT settled at checkout via Polar). "
+                "Membership covers use of the application, where sessions are generated and "
+                "played interactively rather than downloaded, and the two do not substitute for "
+                "one another: a membership does not include downloads, and a download does not "
+                "include the application.",
+                "These are the tiers the application carries today, listed in Swiss francs (CHF) "
+                "for comparison rather than sold from this page; check the application's "
+                "membership page for current billing availability. Free is genuinely free, "
+                "requires no credit card, and is not a trial that expires.",
             ),
             rows=(
                 Row(
                     "Free",
                     "No charge. Three sessions a week, up to 20 minutes each, seven days of "
-                    "history, no device integrations.",
+                    "history, core frequency, modulation, safety, and Lab EVS controls, no "
+                    "device integrations.",
                 ),
                 Row(
                     "Premium — 9.99 CHF a month, or 99.99 CHF a year",
                     "Unlimited sessions up to 60 minutes, three device integrations, ninety "
-                    "days of history, expert mode.",
+                    "days of history, expert mode, analytics, and experimental Lab workspaces "
+                    "for cymatics and biofeedback.",
                 ),
                 Row(
                     "Pro — 19.99 CHF a month, or 199.99 CHF a year",
                     "Unlimited sessions up to 120 minutes, unlimited device integrations, "
-                    "unlimited history, expert mode.",
+                    "unlimited history, expert mode, experimental Lab workspaces for SCPN and "
+                    "SSGF, and research export.",
                 ),
                 Row(
                     "Enterprise",
-                    "Contact us for pricing. What it covers is agreed case by case, so there "
-                    "is no listed figure to quote.",
+                    "Contact us for pricing (protoscience@anulum.li). Commercial licence outside "
+                    "AGPLv3 and multi-tenant deployment agreed case by case, so there is no "
+                    "listed figure to quote.",
                 ),
             ),
         ),
