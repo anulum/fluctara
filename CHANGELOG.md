@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-22 — BIDS sidecars spell the product name correctly)
+
+- The custom keys of a BIDS `*_eeg.json` sidecar (`BIDSMetadata.to_json`, also written by the research export's BIDS
+  format) were spelled `FluctuaraProtocolID`, `FluctuaraProtocolName`, `FluctuaraEVSGrade` and `FluctuaraEVSAvg`; they
+  are now `FluctaraProtocolID`, `FluctaraProtocolName`, `FluctaraEVSGrade` and `FluctaraEVSAvg`. A reader of earlier
+  exports finds the old spelling there.
+
 ### Fixed (2026-11-22 — A portable profile import can no longer expand into the server's memory)
 
 - `POST /api/v1/profile/import` and `POST /api/v1/profiles/import` with `format: portable` ran `gzip.decompress` on

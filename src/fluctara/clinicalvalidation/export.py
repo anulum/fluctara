@@ -120,8 +120,8 @@ class BIDSMetadata:
     def to_json(self) -> str:
         """Return the BIDS ``*_eeg.json`` sidecar; optional fields only when set.
 
-        The custom keys are spelled ``FluctuaraProtocolID``, ``FluctuaraProtocolName``,
-        ``FluctuaraEVSGrade`` and ``FluctuaraEVSAvg``.
+        The custom keys are ``FluctaraProtocolID``, ``FluctaraProtocolName``,
+        ``FluctaraEVSGrade`` and ``FluctaraEVSAvg`` (spelled ``Fluctuara…`` before 2026-11-22).
         """
         sidecar = {
             "TaskName": self.task_name,
@@ -139,15 +139,15 @@ class BIDSMetadata:
         if self.institution_address:
             sidecar["InstitutionAddress"] = self.institution_address
         if self.protocol_id:
-            sidecar["FluctuaraProtocolID"] = self.protocol_id
+            sidecar["FluctaraProtocolID"] = self.protocol_id
         if self.protocol_name:
-            sidecar["FluctuaraProtocolName"] = self.protocol_name
+            sidecar["FluctaraProtocolName"] = self.protocol_name
         if self.session_duration_s:
             sidecar["RecordingDuration"] = self.session_duration_s
         if self.evs_grade:
-            sidecar["FluctuaraEVSGrade"] = self.evs_grade
+            sidecar["FluctaraEVSGrade"] = self.evs_grade
         if self.evs_avg is not None:
-            sidecar["FluctuaraEVSAvg"] = self.evs_avg
+            sidecar["FluctaraEVSAvg"] = self.evs_avg
         return json.dumps(sidecar, indent=2)
 
     def to_participants_row(self, participant_id: str, age: int | None = None) -> dict[str, Any]:

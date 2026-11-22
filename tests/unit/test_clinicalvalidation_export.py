@@ -84,9 +84,9 @@ class TestBIDSMetadata:
         assert parsed["TaskName"] == "entrainment"
         assert parsed["SamplingFrequency"] == 256.0
         assert "InstitutionName" not in parsed
-        assert "FluctuaraProtocolID" not in parsed
+        assert "FluctaraProtocolID" not in parsed
         assert "RecordingDuration" not in parsed
-        assert "FluctuaraEVSGrade" not in parsed
+        assert "FluctaraEVSGrade" not in parsed
 
     def test_full_json_includes_every_optional(self) -> None:
         meta = BIDSMetadata(
@@ -101,16 +101,17 @@ class TestBIDSMetadata:
         parsed = json.loads(meta.to_json())
         assert parsed["InstitutionName"] == "Anulum Clinic"
         assert parsed["InstitutionAddress"] == "Marbach SG"
-        assert parsed["FluctuaraProtocolID"] == "gamma_40hz"
-        assert parsed["FluctuaraProtocolName"] == "Gamma 40 Hz"
+        assert parsed["FluctaraProtocolID"] == "gamma_40hz"
+        assert parsed["FluctaraProtocolName"] == "Gamma 40 Hz"
         assert parsed["RecordingDuration"] == 1800.0
-        assert parsed["FluctuaraEVSGrade"] == "A"
-        assert parsed["FluctuaraEVSAvg"] == 82.5
+        assert parsed["FluctaraEVSGrade"] == "A"
+        assert parsed["FluctaraEVSAvg"] == 82.5
+        assert not [key for key in parsed if key.startswith("Fluctuara")]
 
     def test_evs_avg_zero_is_included(self) -> None:
         # 0.0 is not None, so the EVS average is still emitted.
         parsed = json.loads(BIDSMetadata(evs_avg=0.0).to_json())
-        assert parsed["FluctuaraEVSAvg"] == 0.0
+        assert parsed["FluctaraEVSAvg"] == 0.0
 
     def test_participants_row_with_age(self) -> None:
         row = BIDSMetadata().to_participants_row("sub-001", age=45)

@@ -218,7 +218,9 @@ def test_research_export_json_bids_and_audit_flow(client: TestClient) -> None:
     bids_members = _members(bids_export.content)
     assert "dataset_description.json" in bids_members
     assert "participants.tsv" in bids_members
-    assert any(name.endswith("_eeg.json") for name in bids_members)
+    sidecar = json.loads(next(v for k, v in bids_members.items() if k.endswith("_eeg.json")))
+    assert sidecar["FluctaraProtocolID"] == "session-gamma"
+    assert not [key for key in sidecar if key.startswith("Fluctuara")]
 
     audit = client.get("/api/v2/research-export/audit-log")
     assert audit.status_code == 200
