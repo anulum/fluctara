@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-22 — The research export leaves out participants whose consent is withdrawn)
+
+- `POST /api/v2/research-export/export` recorded consent per participant and study (`/consent/record`,
+  `/consent/withdraw`) but never consulted it, so a participant who had withdrawn was exported like any other. Records
+  naming a participant (by `participant_id`, `user_id` or `subject_id`) whose consent is withdrawn are now withheld
+  before de-identification: withdrawn from `study_id` when the export names one, from any study when it does not (or
+  names a blank one), since the records do not say which study they belong to; a participant key is read in any letter
+  case, as de-identification reads it, and a withdrawal recorded without a study covers every study. The response header `X-Fluctara-Export-Withheld` gives the number
+  of records withheld and the audit entry lists the participants; recording the participant's consent again lets the
+  records through.
+
 ### Fixed (2026-11-22 — A protocol shared as private is no longer listed to everyone)
 
 - The community marketplace (`/api/v1/community/marketplace/*` and the compatibility `/api/v3/community/marketplace/*`)

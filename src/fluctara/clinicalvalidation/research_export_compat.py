@@ -73,6 +73,23 @@ def _stringify_cell(value: Any) -> str:
     return str(value)
 
 
+#: Record fields that name the participant a record belongs to.
+PARTICIPANT_FIELDS = ("participant_id", "user_id", "subject_id")
+
+
+def _named_participants(record: dict[str, Any]) -> set[str]:
+    """Return the participant ids a record names, as text without surrounding spaces.
+
+    A key names a participant when its lower-case form is in :data:`PARTICIPANT_FIELDS`, the
+    reading :class:`Deidentifier` uses, so every id it would pseudonymise is seen here.
+    """
+    return {
+        str(value).strip()
+        for key, value in record.items()
+        if key.lower() in PARTICIPANT_FIELDS and value is not None
+    }
+
+
 def _default_hmac_key() -> bytes:
     key = privacy_hmac_key()
     if key:
@@ -496,6 +513,20 @@ class ConsentManager:
         participants.sort()
         return participants
 
+    def withdrawn_participants(self, study_id: str | None = None) -> set[str]:
+        """Return the participants whose consent is withdrawn: to ``study_id``, or to any study.
+
+        Ids are compared without surrounding spaces; a blank ``study_id`` counts as none, and
+        a withdrawal recorded without a study applies to every study.
+        """
+        scope = (study_id or "").strip()
+        return {
+            record.participant_id.strip()
+            for record in self._records.values()
+            if record.status is ConsentStatus.WITHDRAWN
+            and (not scope or record.study_id.strip() in ("", scope))
+        }
+
     @staticmethod
     def _key(participant_id: str, study_id: str) -> str:
         return f"{participant_id}:{study_id}"
@@ -505,8 +536,8 @@ class ResearchExportCompatibilityService:
     """An account's research export tool: de-identified exports, consent records, audit log.
 
     Exports are built from the data the caller sends and handed back as a zip archive; no
-    file outlives the call. The consent records are kept beside them and are not consulted by
-    :meth:`export_data`.
+    file outlives the call. A participant whose recorded consent is withdrawn is left out of
+    every export (see :meth:`export_data`).
     """
 
     def __init__(self, base_dir: Path | None = None) -> None:
@@ -575,7 +606,14 @@ class ResearchExportCompatibilityService:
         call, and audited under ``user_id``. The result carries the archive bytes
         (``archive``), its file name, the member names (``files``), the record counts and the
         configuration; ``compress=False`` stores the members uncompressed. The directory is
-        removed before returning, also when writing fails. Consent records are not consulted.
+        removed before returning, also when writing fails.
+
+        Records naming a participant whose consent is withdrawn are withheld before
+        de-identification: withdrawn from ``config.study_id`` when it is set, from any study
+        when it is not or is blank (the records do not say which study they belong to). A key
+        names a participant in any letter case, as for de-identification. Their number is
+        ``withheld_records`` and the audit entry lists the participants; recording the
+        participant's consent again lets the records through.
 
         Raises :class:`ResearchExportRefusal` when ``data`` has a key outside
         :data:`RECORD_TYPES`: the keys name the export's files, so nothing else may reach a path.
@@ -588,6 +626,9 @@ class ResearchExportCompatibilityService:
         filtered = self._filter_data_by_date(selected, config)
         if config.participant_ids:
             filtered = self._filter_data_by_participants(filtered, config.participant_ids)
+        filtered, withheld_records, withheld_participants = self._withhold_participants(
+            filtered, self.consent_manager.withdrawn_participants(config.study_id)
+        )
         deidentified = self._deidentify_data(filtered, config.deidentification_level)
 
         export_name = (
@@ -628,6 +669,7 @@ class ResearchExportCompatibilityService:
         del result["directory"]
         result["archive_name"] = f"{export_name}.zip"
         result["compressed"] = config.compress
+        result["withheld_records"] = withheld_records
         result["config"] = config.to_dict()
         self._log_audit(
             action="export_data",
@@ -639,6 +681,8 @@ class ResearchExportCompatibilityService:
             details={
                 "record_counts": dict(result["record_counts"]),
                 "study_id": config.study_id,
+                "withheld_records": withheld_records,
+                "withheld_participants": withheld_participants,
             },
         )
         return result
@@ -739,6 +783,32 @@ class ResearchExportCompatibilityService:
                 or record.get("subject_id") in allowed
             ]
         return filtered
+
+    @staticmethod
+    def _withhold_participants(
+        data: dict[str, list[dict[str, Any]]],
+        withheld_ids: set[str],
+    ) -> tuple[dict[str, list[dict[str, Any]]], int, list[str]]:
+        """Drop the records naming any of ``withheld_ids``.
+
+        Returns the remaining data, the number of records dropped and, sorted, the withheld
+        participants that had records.
+        """
+        if not withheld_ids:
+            return data, 0, []
+        kept: dict[str, list[dict[str, Any]]] = {}
+        dropped = 0
+        matched: set[str] = set()
+        for data_type, records in data.items():
+            kept[data_type] = []
+            for record in records:
+                named = _named_participants(record) & withheld_ids
+                if named:
+                    dropped += 1
+                    matched |= named
+                else:
+                    kept[data_type].append(record)
+        return kept, dropped, sorted(matched)
 
     def _extract_timestamp(self, record: dict[str, Any]) -> datetime | None:
         for field_name in (

@@ -273,6 +273,50 @@ def test_export_refuses_a_data_key_that_would_name_a_path(
     assert not (temp_root.parent / "escaped.csv").exists()
 
 
+def test_export_leaves_out_a_participant_whose_consent_is_withdrawn(client: TestClient) -> None:
+    """The route withholds a withdrawn participant, counts it in a header and audits it."""
+    for participant in ("participant-stays", "participant-leaves"):
+        recorded = client.post(
+            "/api/v2/research-export/consent/record",
+            json={
+                "participant_id": participant,
+                "study_id": "study-consent",
+                "consent_version": "1.0",
+                "consent_types": ["export"],
+            },
+        )
+        assert recorded.status_code == 200
+    withdrawn = client.post(
+        "/api/v2/research-export/consent/withdraw",
+        json={"participant_id": "participant-leaves", "study_id": "study-consent"},
+    )
+    assert withdrawn.status_code == 200
+
+    exported = client.post(
+        "/api/v2/research-export/export",
+        json={
+            "format": "json",
+            "deidentification_level": "none",
+            "study_id": "study-consent",
+            "include_data_dictionary": False,
+            "data": {
+                "sessions": [
+                    {"session_id": "a", "participant_id": "participant-stays"},
+                    {"session_id": "b", "participant_id": "participant-leaves"},
+                ]
+            },
+        },
+    )
+
+    assert exported.status_code == 200
+    assert exported.headers["x-fluctara-export-records"] == "1"
+    assert exported.headers["x-fluctara-export-withheld"] == "1"
+    sessions = json.loads(_members(exported.content)["data.json"])["data"]["sessions"]
+    assert [record["participant_id"] for record in sessions] == ["participant-stays"]
+    entry = client.get("/api/v2/research-export/audit-log").json()["entries"][-1]
+    assert entry["details"]["withheld_participants"] == ["participant-leaves"]
+
+
 def test_export_rejects_invalid_format(client: TestClient) -> None:
     response = client.post(
         "/api/v2/research-export/export",

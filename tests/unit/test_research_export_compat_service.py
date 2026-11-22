@@ -213,6 +213,36 @@ def test_get_consented_participants_filters_and_sorts() -> None:
     assert all_s1 == ["p-a", "p-d"]
 
 
+def test_withdrawn_participants_for_one_study_or_any() -> None:
+    """Withdrawals are found per study or across studies; consenting again clears one."""
+    manager = ConsentManager()
+    manager.record_consent("p-granted", "s1", "1.0", ["export"])
+    manager.record_consent("p-out-s1", "s1", "1.0", ["export"])
+    manager.record_consent("p-out-s2", "s2", "1.0", ["export"])
+    manager.withdraw_consent("p-out-s1", "s1")
+    manager.withdraw_consent("p-out-s2", "s2")
+
+    assert manager.withdrawn_participants("s1") == {"p-out-s1"}
+    assert manager.withdrawn_participants("s3") == set()
+    assert manager.withdrawn_participants() == {"p-out-s1", "p-out-s2"}
+    manager.record_consent("p-out-s1", "s1", "1.1", ["export"])
+    assert manager.withdrawn_participants() == {"p-out-s2"}
+
+
+def test_withdrawn_participants_read_blank_studies_and_spaces_conservatively() -> None:
+    """A blank study means any study, a study-less withdrawal covers all, spaces are ignored."""
+    manager = ConsentManager()
+    manager.record_consent(" p-spaced ", " s1 ", "1.0", ["export"])
+    manager.record_consent("p-everywhere", "", "1.0", ["export"])
+    manager.withdraw_consent(" p-spaced ", " s1 ")
+    manager.withdraw_consent("p-everywhere", "")
+
+    assert manager.withdrawn_participants("s1") == {"p-spaced", "p-everywhere"}
+    assert manager.withdrawn_participants("s9") == {"p-everywhere"}
+    for blank in ("", "   "):
+        assert manager.withdrawn_participants(blank) == {"p-spaced", "p-everywhere"}
+
+
 # ---------------------------------------------------------------------------
 # CSV / EXCEL export
 # ---------------------------------------------------------------------------
@@ -433,6 +463,130 @@ def test_export_filters_by_date_range(service: ResearchExportCompatibilityServic
     exported = json.loads(_member_text(result, "data.json"))
     ids = {record["session_id"] for record in exported["data"]["sessions"]}
     assert ids == {"mid", "undated"}
+
+
+def _consent_payload() -> dict[str, list[dict[str, Any]]]:
+    return {
+        "sessions": [
+            {"session_id": "kept", "participant_id": "p-granted"},
+            {"session_id": "by-participant", "participant_id": "p-out"},
+            {"session_id": "by-user", "user_id": "p-out"},
+            {"session_id": "by-subject", "subject_id": "p-out"},
+            {"session_id": "numeric-id", "participant_id": 7},
+            {"session_id": "other-study", "participant_id": "p-out-s2"},
+        ],
+        "biometrics": [{"participant_id": "p-out", "heart_rate": 70.0}],
+    }
+
+
+def _withdrawn_service(service: ResearchExportCompatibilityService) -> None:
+    for participant, study in (
+        ("p-granted", "s1"),
+        ("p-out", "s1"),
+        ("7", "s1"),
+        ("p-out-s2", "s2"),
+    ):
+        service.record_consent(participant, study, "1.0", ["export"])
+    for participant, study in (("p-out", "s1"), ("7", "s1"), ("p-out-s2", "s2")):
+        service.withdraw_consent(participant, study, reason="asked to leave")
+
+
+def _exported_session_ids(result: dict[str, Any]) -> set[str]:
+    exported = json.loads(_member_text(result, "data.json"))
+    return {record["session_id"] for record in exported["data"]["sessions"]}
+
+
+def test_export_withholds_participants_who_withdrew_from_the_study(
+    service: ResearchExportCompatibilityService,
+) -> None:
+    """With ``study_id``, records of a participant withdrawn from it are withheld and audited."""
+    _withdrawn_service(service)
+    config = ExportConfig(
+        format=ExportFormat.JSON,
+        deidentification_level=DeidentificationLevel.PSEUDONYMIZED,
+        study_id="s1",
+        compress=False,
+        include_data_dictionary=False,
+    )
+    result = service.export_data(config, _consent_payload(), user_id="u1")
+
+    assert _exported_session_ids(result) == {"kept", "other-study"}
+    assert json.loads(_member_text(result, "data.json"))["data"]["biometrics"] == []
+    assert result["withheld_records"] == 5
+    assert result["record_counts"] == {"sessions": 2, "biometrics": 0}
+    details = service.get_audit_log()[-1]["details"]
+    assert details["withheld_records"] == 5
+    assert details["withheld_participants"] == ["7", "p-out"]
+
+
+def test_export_without_a_study_withholds_a_withdrawal_from_any_study(
+    service: ResearchExportCompatibilityService,
+) -> None:
+    """Without ``study_id``, a withdrawal from any study withholds the participant."""
+    _withdrawn_service(service)
+    config = ExportConfig(format=ExportFormat.JSON, compress=False, include_data_dictionary=False)
+    result = service.export_data(config, _consent_payload(), user_id="u1")
+
+    assert _exported_session_ids(result) == {"kept"}
+    assert result["withheld_records"] == 6
+    assert service.get_audit_log()[-1]["details"]["withheld_participants"] == [
+        "7",
+        "p-out",
+        "p-out-s2",
+    ]
+
+
+@pytest.mark.parametrize("study_id", ["", "  "])
+def test_export_with_a_blank_study_withholds_a_withdrawal_from_any_study(
+    service: ResearchExportCompatibilityService, study_id: str
+) -> None:
+    """A blank ``study_id`` is no study, so it cannot narrow the withholding."""
+    _withdrawn_service(service)
+    config = ExportConfig(
+        format=ExportFormat.JSON, study_id=study_id, compress=False, include_data_dictionary=False
+    )
+    result = service.export_data(config, _consent_payload(), user_id="u1")
+
+    assert _exported_session_ids(result) == {"kept"}
+    assert result["withheld_records"] == 6
+
+
+def test_export_withholds_participant_keys_in_any_case(
+    service: ResearchExportCompatibilityService,
+) -> None:
+    """Keys the de-identifier reads in any case are read the same way for withholding."""
+    _withdrawn_service(service)
+    data = {
+        "sessions": [
+            {"session_id": "mixed", "Participant_ID": "p-out"},
+            {"session_id": "upper", "USER_ID": " p-out "},
+            {"session_id": "kept", "Subject_Id": "p-granted"},
+        ]
+    }
+    config = ExportConfig(
+        format=ExportFormat.JSON, study_id="s1", compress=False, include_data_dictionary=False
+    )
+    result = service.export_data(config, data, user_id="u1")
+
+    assert _exported_session_ids(result) == {"kept"}
+    assert result["withheld_records"] == 2
+
+
+def test_consent_recorded_again_lets_the_records_through(
+    service: ResearchExportCompatibilityService,
+) -> None:
+    """A participant who consents again is exported again."""
+    _withdrawn_service(service)
+    for participant in ("p-out", "7"):
+        service.record_consent(participant, "s1", "1.1", ["export"])
+    config = ExportConfig(
+        format=ExportFormat.JSON, study_id="s1", compress=False, include_data_dictionary=False
+    )
+    result = service.export_data(config, _consent_payload(), user_id="u1")
+
+    assert len(_exported_session_ids(result)) == 6
+    assert result["withheld_records"] == 0
+    assert service.get_audit_log()[-1]["details"]["withheld_participants"] == []
 
 
 def test_export_filters_by_participant(service: ResearchExportCompatibilityService) -> None:

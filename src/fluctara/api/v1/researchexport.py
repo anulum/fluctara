@@ -137,8 +137,10 @@ def export_data(
 
     The archive is the response body (``application/zip``, named in ``Content-Disposition``);
     ``X-Fluctara-Export-Format`` and ``X-Fluctara-Export-Records`` give the format and the
-    number of exported records. Nothing is kept on the server. Charges one export unit when
-    the export is produced.
+    number of exported records, ``X-Fluctara-Export-Withheld`` the number of records left out
+    because their participant's consent is withdrawn (to ``study_id``, or to any study when
+    none is given). Nothing is kept on the server. Charges one export unit when the export is
+    produced.
     """
     service = get_research_export_compat_service(user_id)
     try:
@@ -171,6 +173,7 @@ def export_data(
             "Content-Disposition": f"attachment; filename={result['archive_name']}",
             "X-Fluctara-Export-Format": str(result["format"]),
             "X-Fluctara-Export-Records": str(sum(result["record_counts"].values())),
+            "X-Fluctara-Export-Withheld": str(result["withheld_records"]),
         },
     )
 
