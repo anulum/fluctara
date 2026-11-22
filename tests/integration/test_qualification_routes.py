@@ -184,3 +184,40 @@ def test_stale_version_and_unsupported_escalation_fail_closed(
 def test_routes_require_authentication(examples: dict[str, Any]) -> None:
     client = TestClient(_app)
     assert client.post(f"{API}/claims", json=examples["create_request"]).status_code == 401
+
+
+def test_claim_create_conflict_and_missing_or_conflicting_subresources(
+    examples: dict[str, Any],
+) -> None:
+    """Duplicate claim creation returns 409; absent/foreign versions, audit and evidence fail."""
+    alice = _as("alice-qualification")
+    bob = _as("bob-qualification")
+    created = alice.post(f"{API}/claims", json=examples["create_request"])
+    assert created.status_code == 201
+    claim_id = created.json()["qualification_id"]
+
+    duplicate = alice.post(f"{API}/claims", json=examples["create_request"])
+    assert duplicate.status_code == 409
+
+    for suffix in ("versions", "audit"):
+        for path in (claim_id, "qualification.missing"):
+            missing = bob.get(f"{API}/claims/{path}/{suffix}")
+            assert (missing.status_code, missing.json()) == (
+                404,
+                {"detail": "qualification not found"},
+            )
+
+    evidence_payload = {
+        "expected_version": 1,
+        "evidence": [examples["adverse_evidence"]],
+    }
+    foreign_evidence = bob.post(f"{API}/claims/{claim_id}/evidence", json=evidence_payload)
+    assert (foreign_evidence.status_code, foreign_evidence.json()) == (
+        404,
+        {"detail": "qualification not found"},
+    )
+    stale_evidence = alice.post(
+        f"{API}/claims/{claim_id}/evidence",
+        json={"expected_version": 99, "evidence": [examples["adverse_evidence"]]},
+    )
+    assert stale_evidence.status_code == 409
