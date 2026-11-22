@@ -225,6 +225,7 @@ def test_preview_offer_page_carries_no_purchase_control(preview_site: Path) -> N
     assert "<!-- fluctara-offer-state: preview -->" in page
     assert "Nothing is on sale yet" in page
     assert 'class="purchase-form"' not in page
+    assert 'class="price-tax-note"' not in page
     assert "css/storefront.css" not in page
 
 
@@ -237,6 +238,12 @@ def test_on_sale_offer_page_sells_the_exact_unit_and_stops_saying_otherwise(
     assert "<!-- fluctara-offer-state: on_sale -->" in page
     assert "Nothing is on sale yet" not in page
     assert page.count('class="purchase-form"') == 2
+    assert (
+        page.count(
+            '<p class="price-tax-note">plus VAT where applicable, calculated at checkout</p>'
+        )
+        == 2
+    )
     assert 'href="../../css/storefront.css"' in page
     assert 'action="https://api.fluctara.com/api/v1/public-purchases/checkout"' in page
     assert 'name="sku_id" value="deep-sleep-induction-audio"' in page
@@ -366,6 +373,7 @@ def test_programmes_index_shows_exact_prices_only_when_on_sale(
     """Keep catalogue index cards priced from SKUs on sale and unpriced in preview."""
     preview_index = (preview_site / "programmes/index.html").read_text(encoding="utf-8")
     assert 'class="offer-price"' not in preview_index
+    assert 'class="offer-price-tax"' not in preview_index
     assert preview_index.count("offer-card-preview") == 15
     assert "Read the full plan" in preview_index
     assert "View programme and buy" not in preview_index
@@ -373,6 +381,9 @@ def test_programmes_index_shows_exact_prices_only_when_on_sale(
     inputs = on_sale_inputs(monkeypatch)
     on_sale_index = catalogue.expected_pages(inputs)[Path("programmes/index.html")]
     assert on_sale_index.count('class="offer-price"') == len(inputs.offers)
+    assert on_sale_index.count(
+        '<p class="offer-price-tax">plus VAT where applicable, calculated at checkout</p>'
+    ) == len(inputs.offers)
     assert on_sale_index.count("offer-card-preview") == len(inputs.offers)
     assert on_sale_index.count("View programme and buy") == len(inputs.offers)
     assert "<form" not in on_sale_index

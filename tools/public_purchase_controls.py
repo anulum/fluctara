@@ -13,6 +13,8 @@ from decimal import Decimal
 from html import escape
 from typing import Any
 
+from tools.public_topic_content import PRICE_TAX_NOTE
+
 PUBLIC_PURCHASE_ENDPOINT = "https://api.fluctara.com/api/v1/public-purchases/checkout"
 
 
@@ -69,6 +71,7 @@ def render_featured_downloads(
             f"<p>{int(offer['minutes'])} minutes · "
             "Audio: WAV, FLAC and MP3. Audio + video adds 1080p MP4.</p>"
             f'<p class="catalogue-feature-price">Audio {audio} · Audio + video {video}</p>'
+            f'<p class="catalogue-feature-tax">{escape(PRICE_TAX_NOTE)}</p>'
             '<div class="catalogue-card-actions">'
             f"{preview_btn}"
             f'<a class="text-link" href="/programmes/{escape(slug, quote=True)}/">'
@@ -99,6 +102,7 @@ itemscope itemtype="https://schema.org/Offer">
   <link itemprop="availability" href="https://schema.org/InStock">
   <h3>{label}</h3>
   <p class="programme-price">{escape(str(sku["price_label"]))}</p>
+  <p class="price-tax-note">{escape(PRICE_TAX_NOTE)}</p>
   <p>{contents}. The files are rendered in advance to the plan above, so they are \
 available immediately; Polar takes the payment and Fluctara sends a \
 one-use download link to the purchase email. No account is required.</p>

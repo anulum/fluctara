@@ -42,11 +42,18 @@
 }
 
 .programme-price {
-  margin: 8px 0 18px;
+  margin: 8px 0 4px;
   color: var(--text-primary) !important;
   font-size: clamp(2rem, 5vw, 3.2rem);
   font-weight: 760;
   letter-spacing: -0.045em;
+}
+
+.price-tax-note {
+  margin: 0 0 18px;
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  line-height: 1.45;
 }
 
 .purchase-form {

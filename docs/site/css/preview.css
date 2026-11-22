@@ -321,6 +321,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+.offer-price-tax {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
 .offer-card-actions {
   display: flex;
   flex-wrap: wrap;

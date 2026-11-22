@@ -10,7 +10,7 @@
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from tools.public_topic_content import TOPIC_PAGES
+from tools.public_topic_content import LENGTH_BANDS, PRICE_TAX_NOTE, TOPIC_PAGES
 from tools.public_topic_site import render
 
 from fluctara.commerce.purchase_policy import purchase_access_ends
@@ -90,3 +90,23 @@ def test_public_entrypoints_do_not_offer_unavailable_custom_downloads() -> None:
     assert "each programme page shows whether" in programmes
     assert "Custom duration and beat choices belong to the application" in programmes
     assert "three euro more" not in programmes
+
+
+def test_pricing_and_faq_show_vat_note_beside_every_listed_price() -> None:
+    """Keep EU/EEA VAT disclosure beside every listed price on pricing, FAQ, and landing."""
+    pricing_page = next(page for page in TOPIC_PAGES if page.slug == "pricing")
+    pricing_html = render(pricing_page)
+    for band in LENGTH_BANDS:
+        assert f"{band.audio_price} ({PRICE_TAX_NOTE})" in pricing_html
+        assert f"{band.video_price} ({PRICE_TAX_NOTE})" in pricing_html
+    assert f"9.99 CHF a month, or 99.99 CHF a year ({PRICE_TAX_NOTE})" in pricing_html
+    assert f"19.99 CHF a month, or 199.99 CHF a year ({PRICE_TAX_NOTE})" in pricing_html
+    assert pricing_html == (SITE / "pricing/index.html").read_text(encoding="utf-8")
+
+    faq_page = next(page for page in TOPIC_PAGES if page.slug == "faq")
+    faq_html = render(faq_page)
+    assert f"4 to 18 EUR, {PRICE_TAX_NOTE}" in faq_html
+    assert faq_html == (SITE / "faq/index.html").read_text(encoding="utf-8")
+
+    home = (SITE / "index.html").read_text(encoding="utf-8")
+    assert home.lower().count(PRICE_TAX_NOTE.lower()) >= 10

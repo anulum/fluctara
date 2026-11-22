@@ -108,6 +108,10 @@ LENGTH_BANDS: tuple[LengthBand, ...] = (
     LengthBand(minutes_from=46, minutes_to=60, euro_audio=9, euro_video=18),
 )
 
+#: Consumer-facing VAT disclosure shown beside every listed price (98/6/EC;
+#: 2005/29/EC Art. 7(4)(c)). Polar calculates applicable VAT at checkout.
+PRICE_TAX_NOTE = "plus VAT where applicable, calculated at checkout"
+
 
 def band_for(minutes: int) -> LengthBand:
     """Return the band that prices a session of this length, or refuse."""
@@ -949,13 +953,13 @@ FAQ = TopicPage(
                 "The application's Free tier has no charge and is not a trial that expires: "
                 "three sessions a week of up to 20 minutes, seven days of history, and core "
                 "frequency, modulation, safety, and Lab EVS controls with no credit card "
-                "required. Premium (9.99 CHF a month or 99.99 CHF a year) and Pro (19.99 CHF "
-                "a month or 199.99 CHF a year) are the paid tiers the application carries "
-                "today, adding longer unlimited sessions, expert mode, experimental Lab "
-                "cymatics, biofeedback, device integrations, and research export; check the "
-                "application's membership page for live billing availability. Ready-made "
-                "downloads are separate one-off purchases in euro (4 to 18 EUR) with guest "
-                "checkout and no account required.",
+                f"required. Premium (9.99 CHF a month or 99.99 CHF a year, {PRICE_TAX_NOTE}) "
+                f"and Pro (19.99 CHF a month or 199.99 CHF a year, {PRICE_TAX_NOTE}) are the "
+                "paid tiers the application carries today, adding longer unlimited sessions, "
+                "expert mode, experimental Lab cymatics, biofeedback, device integrations, and "
+                "research export; check the application's membership page for live billing "
+                "availability. Ready-made downloads are separate one-off purchases in euro "
+                f"(4 to 18 EUR, {PRICE_TAX_NOTE}) with guest checkout and no account required.",
             ),
         ),
         Section(
@@ -1056,11 +1060,13 @@ PRICING = TopicPage(
         Section(
             heading="The length bands",
             paragraphs=(
-                "These are the audio prices in euro. Value-added tax is settled at checkout "
-                "against the country you are buying from, so the amount you pay may differ "
-                "from the amount here.",
+                "These are the audio prices in euro, plus VAT where applicable, calculated at "
+                "checkout against the country you are buying from, so the amount you pay may "
+                "differ from the amount here.",
             ),
-            rows=tuple(Row(band.label, band.audio_price) for band in LENGTH_BANDS),
+            rows=tuple(
+                Row(band.label, f"{band.audio_price} ({PRICE_TAX_NOTE})") for band in LENGTH_BANDS
+            ),
         ),
         Section(
             heading="With video",
@@ -1075,7 +1081,9 @@ PRICING = TopicPage(
                 "Chladni plates, concentric rings, tunnels and flashing entrainment "
                 "profiles are not placed in downloaded videos.",
             ),
-            rows=tuple(Row(band.label, band.video_price) for band in LENGTH_BANDS),
+            rows=tuple(
+                Row(band.label, f"{band.video_price} ({PRICE_TAX_NOTE})") for band in LENGTH_BANDS
+            ),
         ),
         Section(
             heading="One video quality, chosen on measurement",
@@ -1153,7 +1161,7 @@ PRICING = TopicPage(
         Section(
             heading="Membership is a different thing entirely",
             paragraphs=(
-                "Everything above buys one file in euro (with VAT settled at checkout via Polar). "
+                f"Everything above buys one file in euro ({PRICE_TAX_NOTE} via Polar). "
                 "Membership covers use of the application, where sessions are generated and "
                 "played interactively rather than downloaded, and the two do not substitute for "
                 "one another: a membership does not include downloads, and a download does not "
@@ -1171,13 +1179,13 @@ PRICING = TopicPage(
                     "device integrations.",
                 ),
                 Row(
-                    "Premium — 9.99 CHF a month, or 99.99 CHF a year",
+                    f"Premium — 9.99 CHF a month, or 99.99 CHF a year ({PRICE_TAX_NOTE})",
                     "Unlimited sessions up to 60 minutes, three device integrations (Lab), "
                     "ninety days of history, expert mode, analytics, and experimental Lab "
                     "workspaces for cymatics and biofeedback.",
                 ),
                 Row(
-                    "Pro — 19.99 CHF a month, or 199.99 CHF a year",
+                    f"Pro — 19.99 CHF a month, or 199.99 CHF a year ({PRICE_TAX_NOTE})",
                     "Unlimited sessions up to 120 minutes, unlimited device integrations (Lab), "
                     "unlimited history, expert mode, experimental Lab workspaces for SCPN and "
                     "SSGF, and research export.",

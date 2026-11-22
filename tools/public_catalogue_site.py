@@ -55,6 +55,7 @@ from tools.public_purchase_controls import (
 from tools.public_site_shell import footer, navigation, page_head, preview_dialog
 from tools.public_topic_content import (
     DRAFT_VERSION_SUFFIX,
+    PRICE_TAX_NOTE,
     STATUTORY_RIGHTS_NOTICE_VERSION,
     TERMS_VERSION,
 )
@@ -733,7 +734,10 @@ def render_build_offers(
         if variants is not None:
             audio = escape(str(variants["audio"]["price_label"]))
             video = escape(str(variants["audiovisual"]["price_label"]))
-            price_line = f'<p class="offer-price">Audio {audio} &middot; Audio + video {video}</p>'
+            price_line = (
+                f'<p class="offer-price">Audio {audio} &middot; Audio + video {video}</p>'
+                f'<p class="offer-price-tax">{escape(PRICE_TAX_NOTE)}</p>'
+            )
             more_label = "View programme and buy"
         preview = previews.get(slug) if previews else None
         preview_btn = (

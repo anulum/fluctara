@@ -59,12 +59,20 @@ def test_generated_landing_reaches_exact_purchase_forms(tmp_path: Path, state: s
         assert "First release in preparation" in landing
         assert "View programme and buy" not in landing
         assert "Browse direct downloads" not in landing
+        assert 'class="catalogue-feature-tax"' not in landing
     else:
         assert "First release in preparation" not in landing
         assert "Join the first-release list" not in landing
         assert landing.count("View programme and buy") == 3
         assert landing.count("Browse direct downloads") == 2
         assert landing.count("catalogue-card-preview") == 3
+        assert (
+            landing.count(
+                '<p class="catalogue-feature-tax">'
+                "plus VAT where applicable, calculated at checkout</p>"
+            )
+            == 3
+        )
         for offer in inputs.offers[:3]:
             slug = offer["slug"]
             assert f'href="/programmes/{slug}/"' in landing
@@ -76,8 +84,16 @@ def test_generated_landing_reaches_exact_purchase_forms(tmp_path: Path, state: s
         page = (site / "programmes" / offer["slug"] / "index.html").read_text(encoding="utf-8")
         if state == "preview":
             assert PUBLIC_PURCHASE_ENDPOINT not in page
+            assert 'class="price-tax-note"' not in page
         else:
             assert page.count(f'action="{PUBLIC_PURCHASE_ENDPOINT}"') == 2
+            assert (
+                page.count(
+                    '<p class="price-tax-note">'
+                    "plus VAT where applicable, calculated at checkout</p>"
+                )
+                == 2
+            )
             for variant in inputs.skus[offer["slug"]].values():
                 assert f'name="sku_id" value="{variant["sku_id"]}"' in page
             assert page.count('name="immediate_digital_delivery_requested"') == 2
