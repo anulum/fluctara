@@ -78,7 +78,7 @@ database, authentication implementation or numerical engine is substituted.
 
 ```bash
 make preflight    # tools/preflight.py: every CI gate a checkout can run, then the suite
-make coverage     # the same, with the suite under CI's 98.30 % coverage floor
+make coverage     # the same, with the suite under CI's 99.29 % coverage floor
 python tools/preflight.py --no-tests   # the static, documentation and site gates only
 ```
 

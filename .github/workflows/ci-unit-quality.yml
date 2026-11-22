@@ -195,7 +195,7 @@ jobs:
   # cymatics, orchestrator, VIBRANA, federated/PAC kernels, intelligence, HDF5
   # research export, EVS, SCPN and SSGF surfaces. Studio's actual native renderer
   # is present in every shard; native-absent refusal probes isolate their imports.
-  # `coverage-gate` combines six files (including PostgreSQL and Studio) and enforces the 98.30 %
+  # `coverage-gate` combines six files (including PostgreSQL and Studio) and enforces the 99.29 %
   # floor on the union. No
   # xdist: the perf budgets are inline wall-clock asserts and parallel workers
   # would inflate them past even the coverage-aware multiplier. To rebalance as
@@ -242,8 +242,8 @@ jobs:
         env:
           TMPDIR: /mnt/fluctara-test-custody/tmp
         # --cov-fail-under=0 because a single shard sees only ~1/3 of the tests
-        # and would otherwise trip pyproject's fail_under=98.30; the gate enforces
-        # 98.30 % on the combined data. --timeout is 90 s: coverage tracing inflates
+        # and would otherwise trip pyproject's fail_under=99.29; the gate enforces
+        # 99.29 % on the combined data. --timeout is 90 s: coverage tracing inflates
         # the heaviest tests (a fresh create_app registers 60+ routers) past 30 s
         # without their being hung.
         run: |

@@ -66,7 +66,7 @@ Fluctara is a **research-grade engine and API**, not a cleared medical device â€
 | **Rust Engine** | <!-- metric:rust_crates -->17<!-- /metric --> crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics, stochastic computing, WASM, LLM |
 | **API Surface** | <!-- metric:rest_routers -->200+<!-- /metric --> REST routers, <!-- metric:ws_routers -->15<!-- /metric --> WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | 54 persistent domain stores over 20 SQLAlchemy models, Alembic migrations, repository pattern |
-| **Test Coverage** | <!-- metric:total_tests -->15,000+<!-- /metric --> test functions (<!-- metric:python_tests -->14,000+<!-- /metric --> Python + <!-- metric:rust_tests -->850+<!-- /metric --> Rust), <!-- metric:coverage_floor -->98.30 %<!-- /metric --> combined coverage floor in CI |
+| **Test Coverage** | <!-- metric:total_tests -->15,000+<!-- /metric --> test functions (<!-- metric:python_tests -->14,000+<!-- /metric --> Python + <!-- metric:rust_tests -->850+<!-- /metric --> Rust), <!-- metric:coverage_floor -->99.29 %<!-- /metric --> combined coverage floor in CI |
 | **Feature Reference (27)** | Heun integrator, Welch PSD, sample/permutation entropy, DFA, 1/f slope, chirped beats, ISO 226, stochastic resonance, PLV, RSA, artifact classifier, heart-brain coherence, IAF-relative, closed-loop PID, sigmoid, adverse events, ultradian BRAC, dose-response, washout, reproducibility, polyvagal, sleep debt, neural efficiency, Discovery Engine, Session Context |
 
 ## Architecture
@@ -270,7 +270,7 @@ collects more instances because many are parametrised.
 
 CI runs the unit + integration suite as a plain full-suite pass on Python 3.11
 and 3.13, and on 3.12 as a three-way sharded coverage run whose partials are
-combined and gated at <!-- metric:coverage_floor -->98.30 %<!-- /metric -->; the whole suite runs once more on 3.12 against the
+combined and gated at <!-- metric:coverage_floor -->99.29 %<!-- /metric -->; the whole suite runs once more on 3.12 against the
 maturin-built Rust extension, and Rust (fmt, clippy, test) on every push.
 
 ## Documentation
@@ -324,7 +324,7 @@ Health check: `GET /health`
 |-----|---------------|
 | `python (3.11/3.13)` | ruff lint, ruff format, plain full-suite pass (no coverage) |
 | `coverage (0/1/2)` | full suite on 3.12, sharded three ways, each writing a partial coverage file |
-| `coverage-gate` | combines the shard partials and enforces the <!-- metric:coverage_floor -->98.30 %<!-- /metric --> coverage floor on the union |
+| `coverage-gate` | combines the shard partials and enforces the <!-- metric:coverage_floor -->99.29 %<!-- /metric --> coverage floor on the union |
 | `python-with-rust` | full suite against the maturin-built Rust extension |
 | `rust` | cargo fmt, cargo clippy (zero-warnings), cargo test |
 | `mypy` | strict type checking |

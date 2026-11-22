@@ -121,7 +121,7 @@ class TestGateRoster:
     def test_coverage_gate_carries_the_ci_floor(self) -> None:
         """The coverage gate enforces the CI floor at two decimals."""
         _, cmd, _ = preflight.COVERAGE_GATE
-        assert "--cov-fail-under=98.30" in cmd
+        assert "--cov-fail-under=99.29" in cmd
         assert "--cov-precision=2" in cmd
 
 
@@ -162,8 +162,8 @@ class TestCoverageFloorAgreement:
 
         With precision 0, coverage.py rounds the total before comparing. Under the
         former 97.00 floor 96.97 % rounded up to 97 and passed locally while CI
-        rejected it; under a fractional floor such as 98.30 a total of 98.33 %
-        rounds down to 98 and fails. Some total near any floor is misjudged.
+        rejected it; under a fractional floor such as 99.29 a total of 99.32 %
+        rounds down to 99 and fails. Some total near any floor is misjudged.
         """
         report = self._project_report_config()
         floor = report["fail_under"]
@@ -333,7 +333,7 @@ class TestMain:
         assert rc == 0
         pytest_calls = [call["cmd"] for call in record if "pytest" in call["cmd"]]
         assert len(pytest_calls) == 2
-        assert "--cov-fail-under=98.30" in pytest_calls[0]
+        assert "--cov-fail-under=99.29" in pytest_calls[0]
         assert pytest_calls[1].endswith("--timeout=300")
 
     def test_cargo_present_appends_the_rust_gates(

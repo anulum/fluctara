@@ -248,10 +248,10 @@ relative_files = true
 
 [tool.coverage.report]
 # Ratchet (owner decision 2026-11-18): the floor equals the combined total the
-# last green CI measured (98.30 % in run 44295122405 at d49cf986). Raise it to the
+# last green CI measured (99.29 % in run 45002551128 at 6f22ae3f). Raise it to the
 # new measured total whenever a run exceeds it; never lower it. The goal is 100 %.
 # The same rule holds for every other coverage gate below 100 % in the workflows.
-fail_under = 98.30
+fail_under = 99.29
 # Compare the total at two decimals, as the combined CI gate does. With the
 # default precision of 0, coverage.py rounds the total before comparing, so a
 # total on the wrong side of the floor can round across it in either direction.

@@ -24,9 +24,9 @@
       "ci": "pytest tests/ --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=30",
       "reason": "CI keeps test files on its custody mount; locally the run stops at the first failure and the real-browser files, which need Playwright, run in the browser gate."
     },
-    "pytest tests/ --tb=short -q --timeout=30 --cov=src/fluctara --cov-report=term-missing --cov-fail-under=98.30 --cov-precision=2 --ignore=tests/e2e/test_panel_smoke.py --ignore=tests/e2e/test_public_site_layout.py --ignore=tests/e2e/test_public_share.py --ignore=tests/e2e/test_purchase_recovery.py --ignore=tests/e2e/test_public_journey_gate.py": {
+    "pytest tests/ --tb=short -q --timeout=30 --cov=src/fluctara --cov-report=term-missing --cov-fail-under=99.29 --cov-precision=2 --ignore=tests/e2e/test_panel_smoke.py --ignore=tests/e2e/test_public_site_layout.py --ignore=tests/e2e/test_public_share.py --ignore=tests/e2e/test_purchase_recovery.py --ignore=tests/e2e/test_public_journey_gate.py": {
       "ci": "pytest ${FILES[@]} --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=90 --cov=src/fluctara --cov-report= --cov-fail-under=0",
-      "reason": "CI shards the suite and ci-coverage-evidence.yml combines the shards against the same 98.30 floor at two decimals; locally one run applies the floor."
+      "reason": "CI shards the suite and ci-coverage-evidence.yml combines the shards against the same 99.29 floor at two decimals; locally one run applies the floor."
     }
   }
 }

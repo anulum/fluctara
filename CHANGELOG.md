@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-22 — Coverage floors follow the measured totals)
+
+- The combined coverage gate rises from 98.30 % to 99.29 %, the total run 45002551128 measured at 6f22ae3f (pyproject,
+  the coverage-evidence workflow, preflight and the documents that state it), and the `scpn/bridge.py` gate from
+  97.52 % to 98.41 %. The two integration-runtime gates measured exactly their floors (99.80 % and 99.70 %) and stay.
+
 ### Fixed (2026-11-22 — The resonance test and ARSIS context follow the biometric choice)
 
 - `POST /api/v2/breath-pacer/resonance/test/{test_id}/hrv` scored heart beats without the biometric choice (it only kept
