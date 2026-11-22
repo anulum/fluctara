@@ -81,3 +81,36 @@ def test_low_evs_recommendation() -> None:
     report = _gen().generate("u1", "P", sessions, {})
     rec_text = " ".join(report.recommendations).lower()
     assert "adjustment" in rec_text or "recalibration" in rec_text
+
+
+def test_higher_is_better_trends_single_point_and_default_continuation_plan() -> None:
+    """Higher-is-better scales, single scores, mid-band EVS grades and >=5 sessions work."""
+
+    sessions = [
+        SessionSummary("s1", "focus", 30.0, "A", 80.0, 90.0),
+        SessionSummary("s2", "focus", 30.0, "A", 81.0, 88.0),
+        SessionSummary("s3", "focus", 30.0, "B", 68.0, 75.0),
+        SessionSummary("s4", "focus", 30.0, "B", 67.0, 74.0),
+        SessionSummary("s5", "focus", 30.0, "C", 55.0, 62.0),
+    ]
+    outcomes = {
+        "WHO-5": [("2026-03-01", 40.0), ("2026-03-15", 55.0)],
+        "PSQI-WELLNESS": [("2026-03-01", 60.0), ("2026-03-15", 60.0)],
+        "SINGLE": [("2026-03-01", 10.0)],
+    }
+    report = _gen().generate("u1", "Patient E", sessions, outcomes)
+    by_instrument = {trend.instrument: trend for trend in report.outcomes}
+    assert by_instrument["WHO-5"].interpretation == "improved"
+    assert by_instrument["PSQI-WELLNESS"].interpretation == "stable"
+    assert by_instrument["SINGLE"].change is None
+    assert by_instrument["SINGLE"].interpretation == ""
+    assert report.recommendations == ["Continue current treatment plan"]
+
+    declined = _gen().generate(
+        "u1",
+        "Patient F",
+        sessions,
+        {"WHO-5": [("2026-03-01", 60.0), ("2026-03-15", 45.0)]},
+    )
+    assert declined.outcomes[0].interpretation == "worsened"
+    assert any("WHO-5" in rec for rec in declined.recommendations)
