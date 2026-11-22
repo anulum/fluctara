@@ -220,3 +220,16 @@ def test_create_token_refuses_an_oversized_ed25519_subject(
 
     with pytest.raises(ValueError, match="exceeds"):
         create_token("x" * 4096, "secret")
+
+
+def test_create_token_rejects_negative_security_epoch() -> None:
+    """Minting a token with a negative security_epoch raises ValueError."""
+    with pytest.raises(ValueError, match="security_epoch must not be negative"):
+        create_token("user-1", "secret", security_epoch=-1)
+
+
+@pytest.mark.parametrize("bad_epoch", [True, False, "0", -1])
+def test_verify_token_rejects_invalid_epoch_claim(bad_epoch: object) -> None:
+    """Signed tokens carrying boolean, non-integer, or negative epochs are rejected."""
+    token = _signed({"sub": "user-1", "exp": int(time.time()) + 3600, "epoch": bad_epoch})
+    assert verify_token(token, "secret") is None
