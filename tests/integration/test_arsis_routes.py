@@ -9,7 +9,28 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
+
+from fluctara.api.v1.privacy import reset_rights_store
+
+
+@pytest.fixture()
+def biometric_client(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[TestClient]:
+    """The suite client after it gave ``PUR-BIOMETRIC`` in a private rights store."""
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    reset_rights_store()
+    granted = client.post(
+        "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
+    )
+    assert granted.status_code == 200, granted.text
+    yield client
+    reset_rights_store()
 
 
 def test_arsis_status_v2_alias(client: TestClient) -> None:
@@ -20,8 +41,8 @@ def test_arsis_status_v2_alias(client: TestClient) -> None:
     assert "initialized" in data
 
 
-def test_arsis_recommendations_accept_biometrics(client: TestClient) -> None:
-    response = client.post(
+def test_arsis_recommendations_accept_biometrics(biometric_client: TestClient) -> None:
+    response = biometric_client.post(
         "/api/v2/arsis/recommendations",
         json={
             "user_id": "arsis_user",

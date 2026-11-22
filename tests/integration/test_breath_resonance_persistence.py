@@ -187,7 +187,7 @@ class TestRestartSurvival:
 
     def test_unmeasured_test_keeps_the_stored_frequency(self) -> None:
         """A sweep whose windows never reach 25 s has no optimum and overwrites nothing."""
-        client = _as("res_keep")
+        client = _as("res_keep", *_CHOICES)
         client.post(f"{_BASE}/resonance/user/res_keep?frequency_hz=0.075")
         test_id = client.post(
             f"{_BASE}/resonance/test/start?user_id=res_keep",
@@ -226,11 +226,32 @@ class TestRestartSurvival:
 class TestBiometricChoices:
     """A sweep's optimum is derived from heart beats.
 
-    It is kept only with the choices and dropped when the biometric choice is withdrawn.
+    Beats are refused without the biometric choice; the optimum is kept only with both choices
+    and dropped when the biometric choice is withdrawn.
     """
 
-    def test_sweep_without_the_choices_keeps_nothing(self) -> None:
-        client = _as("res_nochoice", "PUR-PERSONALISE")
+    def test_beats_without_the_biometric_choice_are_refused(self) -> None:
+        """Without ``PUR-BIOMETRIC`` a step answers 403, is not scored and stores nothing."""
+        client = _as("res_refused", "PUR-PERSONALISE")
+        test_id = client.post(
+            f"{_BASE}/resonance/test/start?user_id=res_refused",
+            json={"test_duration_per_frequency_seconds": 0.01, "baseline_duration_seconds": 0.01},
+        ).json()["test_id"]
+        state_url = f"{_BASE}/resonance/test/{test_id}"
+        before = client.get(state_url).json()
+        refused = client.post(f"{state_url}/hrv", json={"rr_intervals": rhythm(60)})
+        assert refused.status_code == 403
+        assert refused.json()["detail"]["code"] == "privacy_choice_required"
+        assert refused.json()["detail"]["purpose"] == "PUR-BIOMETRIC"
+        after = client.get(state_url).json()
+        before.pop("elapsed_seconds")
+        after.pop("elapsed_seconds")
+        assert after == before  # the refused beats were not scored
+        assert _rows() == {}
+
+    def test_sweep_without_the_personalisation_choice_keeps_nothing(self) -> None:
+        """With only ``PUR-BIOMETRIC`` the sweep runs and its optimum is forgotten."""
+        client = _as("res_nochoice", "PUR-BIOMETRIC")
         _complete_sweep(client, "res_nochoice")
         _restart()
         got = _as("res_nochoice").get(f"{_BASE}/resonance/user/res_nochoice").json()

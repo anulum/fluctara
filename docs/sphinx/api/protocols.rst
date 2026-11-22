@@ -389,8 +389,10 @@ current phase's window and returns ``phase``, ``current_coherence``,
   ``resonance_hrv`` actions need the explicit ``PUR-BIOMETRIC`` choice: the
   route answers 403 ``privacy_choice_required`` and the socket answers an
   ``error`` with code ``privacy_choice_required`` (since 2026-11-19).
-  ``POST /resonance/test/{test_id}/hrv``, which the app calls, does not check
-  it yet. Withdrawing ``PUR-BIOMETRIC`` clears the beat windows and coherence
+  ``POST /resonance/test/{test_id}/hrv`` needs it too (403
+  ``privacy_choice_required``, since 2026-11-22); with it but without the
+  personalisation choice the step is scored and its beats are forgotten.
+  Withdrawing ``PUR-BIOMETRIC`` clears the beat windows and coherence
   of the caller's sessions and tests and keeps the sessions; a finished
   session's summary then reports what a session without heart data reports.
 

@@ -178,6 +178,9 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v3/notifications/send"),
         ("POST", "/api/v3/notifications/send-template"),
         ("POST", "/api/v3/notifications/rules/{rule_id}/evaluate"),
+        ("POST", "/api/v1/arsis/recommendations"),
+        ("POST", "/api/v2/arsis/recommendations"),
+        ("POST", "/api/v2/breath-pacer/resonance/test/{test_id}/hrv"),
     }
 )
 """Operations whose endpoint checks ``PUR-BIOMETRIC`` before using the readings."""
@@ -192,8 +195,6 @@ _SOUND = "signal is a sound signal the cymatics view analyses, not a body readin
 
 PENDING: Mapping[Operation, str] = MappingProxyType(
     {
-        ("POST", "/api/v1/arsis/recommendations"): _APP,
-        ("POST", "/api/v2/arsis/recommendations"): _APP,
         ("POST", "/api/v1/biometrics/coherence"): _APP,
         ("POST", "/api/v1/biometrics/hrv/add"): _APP,
         ("POST", "/api/v1/biometrics/eeg/band_powers"): _APP,
@@ -204,7 +205,6 @@ PENDING: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v1/evs/samples"): _APP,
         ("POST", "/api/v1/evs/baseline/sample"): _APP,
         ("POST", "/api/v1/scpn/compile"): _APP,
-        ("POST", "/api/v2/breath-pacer/resonance/test/{test_id}/hrv"): _APP,
         ("POST", "/api/v3/clinical-core/validate/eeg"): _RESEARCH,
         ("POST", "/api/v3/clinical-core/validate/hrv"): _RESEARCH,
     }

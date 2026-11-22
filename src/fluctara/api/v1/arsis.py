@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 
 if TYPE_CHECKING:
     from fluctara.intelligence.arsis import ARSISService
@@ -174,9 +175,12 @@ def get_recommendations(
     dict[str, Any]
         Ranked editorial controls and reasons. confidence_kind is editorial_rank;
         readiness_score and expected_effectiveness are None. Missing context remains
-        unknown.
+        unknown. A context that supplies any value (heart, HRV, stress, recovery, sleep or
+        body battery) needs the explicit ``PUR-BIOMETRIC`` choice; an empty one needs none.
     """
     biometrics = request.biometrics.model_dump() if request.biometrics else None
+    if biometrics is not None and any(value is not None for value in biometrics.values()):
+        require_biometric_choice(user_id)
     return _lazy_service().get_recommendations(
         user_id=user_id,
         biometrics=biometrics,

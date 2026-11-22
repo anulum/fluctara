@@ -21,6 +21,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1 import clinical, intelligence
+from fluctara.api.v1.privacy import reset_rights_store
 from fluctara.clinical.outcomes import OutcomeTracker
 from fluctara.closedloop.compat import (
     BiometricSample,
@@ -111,13 +112,27 @@ def test_unknown_input_is_not_a_prediction(observation_client: TestClient, prefi
         assert recommendation["confidence_kind"] == "editorial_rank"
 
 
-def test_zero_recovery_is_retained(observation_client: TestClient) -> None:
-    """A supplied zero recovery value must not become an invented midpoint."""
-    response = observation_client.post(
-        "/api/v1/arsis/recommendations", json={"biometrics": {"recovery_score": 0.0}}
-    )
-    assert response.status_code == 200
-    assert response.json()["user_state"] == "fatigued"
+def test_zero_recovery_is_retained(
+    observation_client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A supplied zero recovery value must not become an invented midpoint.
+
+    A supplied value is biometric context, so the observer first gives ``PUR-BIOMETRIC``.
+    """
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    reset_rights_store()
+    try:
+        granted = observation_client.post(
+            "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
+        )
+        assert granted.status_code == 200, granted.text
+        response = observation_client.post(
+            "/api/v1/arsis/recommendations", json={"biometrics": {"recovery_score": 0.0}}
+        )
+        assert response.status_code == 200
+        assert response.json()["user_state"] == "fatigued"
+    finally:
+        reset_rights_store()
 
 
 @pytest.mark.parametrize("prefix", ["/api/v1/arsis", "/api/v2/arsis", "/api/v2/predictor"])

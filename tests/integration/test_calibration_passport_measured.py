@@ -162,17 +162,33 @@ def test_a_fully_measured_sweep_becomes_the_measured_breathing_anchor() -> None:
     assert passport["components"]["iaf"]["provenance"] == "measured_eeg"
 
 
-def test_a_partly_measured_sweep_or_no_choice_leaves_the_passport_alone() -> None:
+def test_a_partly_measured_sweep_or_no_personalisation_leaves_the_passport_alone() -> None:
     """A sweep with an unmeasured rate, or without PUR-PERSONALISE, writes no measured anchor."""
     alice = _as("alice-partial", "PUR-BIOMETRIC", "PUR-PERSONALISE")
     _sweep(alice, [0.08, 0.1], measure_all=False)
     assert alice.get(PASSPORT).json() == {"passport": None}
-    carol = _as("carol-nochoice")
-    _sweep(carol, [0.08, 0.1])
-    assert carol.get(PASSPORT).json() == {"passport": None}
-    dave = _as("dave-personalise-only", "PUR-PERSONALISE")
-    _sweep(dave, [0.08, 0.1])
-    assert dave.get(PASSPORT).json() == {"passport": None}  # heart-beat data needs PUR-BIOMETRIC
+    erin = _as("erin-biometric-only", "PUR-BIOMETRIC")
+    _sweep(erin, [0.08, 0.1])
+    assert erin.get(PASSPORT).json() == {"passport": None}
+
+
+@pytest.mark.parametrize(
+    ("user_id", "purposes"),
+    [("carol-nochoice", ()), ("dave-personalise-only", ("PUR-PERSONALISE",))],
+)
+def test_sweep_beats_need_the_biometric_choice(user_id: str, purposes: tuple[str, ...]) -> None:
+    """Heart beats are biometric: without PUR-BIOMETRIC a step is refused and nothing is written."""
+    client = _as(user_id, *purposes)
+    started = client.post(
+        f"{RESONANCE}/start",
+        json={"test_duration_per_frequency_seconds": 0.01, "baseline_duration_seconds": 0.01},
+    )
+    refused = client.post(
+        f"{RESONANCE}/{started.json()['test_id']}/hrv", json={"rr_intervals": rhythm(40)}
+    )
+    assert refused.status_code == 403
+    assert refused.json()["detail"]["purpose"] == "PUR-BIOMETRIC"
+    assert client.get(PASSPORT).json() == {"passport": None}
 
 
 def test_the_measured_optimum_is_only_reported_to_the_test_owner() -> None:

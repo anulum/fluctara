@@ -254,10 +254,12 @@ def update_resonance_test_hrv(
 ) -> dict[str, Any]:
     """Add heart-beat intervals to one step of the caller's resonance test.
 
-    The intervals are kept, and a completed test records the measured resonance rate, only
-    while the caller's measurement choices are given; otherwise the step is scored and
-    forgotten. A refused update answers 400.
+    Heart beats are biometric, so the update needs the explicit ``PUR-BIOMETRIC`` choice
+    (403 ``privacy_choice_required`` without it). The intervals are kept, and a completed test
+    records the measured resonance rate, only while the personalisation choice is given too;
+    otherwise the step is scored and forgotten. A refused update answers 400.
     """
+    require_biometric_choice(caller_id)
     granted = _measurement_choices_granted(caller_id)
     result = get_breath_pacer_compat_service().update_resonance_test_hrv(
         test_id, hrv_data.rr_intervals, caller_id, store, remember=granted

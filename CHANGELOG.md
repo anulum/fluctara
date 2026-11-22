@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-22 — The resonance test and ARSIS context follow the biometric choice)
+
+- `POST /api/v2/breath-pacer/resonance/test/{test_id}/hrv` scored heart beats without the biometric choice (it only kept
+  them with it); it now answers 403 `privacy_choice_required` without `PUR-BIOMETRIC`.
+- `POST /api/v1/arsis/recommendations` and `/api/v2/arsis/recommendations` took HRV, heart rate and the other context
+  values without the choice; a context that supplies any value now needs `PUR-BIOMETRIC`, and a recommendation without
+  context, or with only empty fields, needs none. (The predictor alias already checked any context it was sent.)
+
 ### Fixed (2026-11-21 — Kept free-form keys that name body readings follow the biometric choice)
 
 - `POST /api/v1/notifications/send` keeps its `context` as the notification's metadata, and the v3 routes
