@@ -73,9 +73,11 @@ Endpoints
      - ``/password-reset/confirm``
      - ``PasswordResetConfirmRequest``
      - Consume a single-use password reset token, update the password, revoke
-       stored refresh sessions, atomically rotate the passkey-registration
-       security epoch and invalidate pending registration ceremonies, queue a
-       password-changed security notice, and clear browser session cookies.
+       stored refresh sessions, atomically rotate the account session epoch
+       (invalidating active access tokens and pending MFA challenges) and the
+       passkey-registration security epoch (invalidating pending registration
+       ceremonies), queue a password-changed security notice, and clear
+       browser session cookies.
    * - GET
      - ``/me``
      - —

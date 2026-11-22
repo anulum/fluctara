@@ -230,11 +230,11 @@ class UserStore:
         return self.get_user(user_id)
 
     def update_password(self, user_id: str, password: str) -> User | None:
-        """Replace a password and revoke pending credential registrations.
+        """Replace a password and revoke active sessions and pending registrations.
 
-        The password hash, passkey security epoch, and deletion of every
-        outstanding registration challenge share one immediate SQLite
-        transaction. Any failure rolls the whole recovery boundary back.
+        The password hash, account session epoch, passkey security epoch, and
+        deletion of every outstanding registration challenge share one immediate
+        SQLite transaction. Any failure rolls the whole recovery boundary back.
         """
         password_hash = hash_password(password)
         conn = self._get_conn()
@@ -242,7 +242,8 @@ class UserStore:
         conn.execute("BEGIN IMMEDIATE")
         try:
             cur = conn.execute(
-                "UPDATE users SET password_hash = ? WHERE id = ?",
+                "UPDATE users SET password_hash = ?, security_epoch = security_epoch + 1 "
+                "WHERE id = ?",
                 (password_hash, user_id),
             )
             if cur.rowcount == 0:

@@ -207,6 +207,7 @@ def test_update_password_atomically_rotates_passkey_epoch(tmp_path: Path) -> Non
 
     assert users.verify_password(user.email, "old-pass") is None
     assert users.verify_password(user.email, "new-pass") is not None
+    assert users.session_epoch(user.id) == 1
     assert passkeys.security_epoch(user.id) == 1
     assert passkeys.consume_challenge(ceremony_token, "registration", now=101) is None
 
@@ -229,6 +230,7 @@ def test_epoch_write_failure_rolls_password_and_challenge_back(tmp_path: Path) -
 
     assert users.verify_password(user.email, "old-pass") is not None
     assert users.verify_password(user.email, "new-pass") is None
+    assert users.session_epoch(user.id) == 0
     assert passkeys.security_epoch(user.id) == 0
     assert passkeys.consume_challenge(ceremony_token, "registration", now=101) is not None
 

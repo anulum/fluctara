@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security (2026-11-22 — Password reset rotates the account session epoch)
+
+- `UserStore.update_password` now increments `users.security_epoch` inside the same `BEGIN IMMEDIATE` transaction as the
+  password hash and passkey epoch rotation, so confirming a password reset immediately invalidates pre-reset access
+  tokens and pending `fluctara_mfa` login challenges rather than waiting for their TTLs to expire.
+
 ### Added (2026-11-22 — A demonstration lab that takes no reading)
 
 - `POST /api/v1/biometrics/demo/step` makes a synthetic R-R interval and EEG window on the server from generator settings

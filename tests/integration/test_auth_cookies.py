@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -23,7 +24,13 @@ from httpx import Request, Response
 from fluctara.api.v1 import auth as auth_routes
 from fluctara.api.v1.auth import MFA_COOKIE
 from fluctara.mail.provider import reset_mail_provider
-from fluctara.platform.auth import ACCESS_COOKIE, CSRF_COOKIE, REFRESH_COOKIE
+from fluctara.platform.auth import (
+    ACCESS_COOKIE,
+    CSRF_COOKIE,
+    REFRESH_COOKIE,
+    create_token,
+    get_auth_secret,
+)
 from fluctara.platform.mfa_store import MFAStore
 from fluctara.platform.user_store_provider import get_user_store, reset_user_store
 from fluctara.server import create_app
@@ -547,3 +554,158 @@ def test_repeated_bad_passwords_lock_the_account(client: TestClient) -> None:
     # Even the CORRECT password is refused while the lock holds.
     good = {"email": "lockme@test.io", "password": "supersecret1"}
     assert client.post("/api/v1/auth/login", json=good).status_code == 429
+
+
+def test_logout_without_refresh_cookie_and_logout_all_revokes_other_devices(
+    client: TestClient,
+) -> None:
+    """Logout without a refresh cookie succeeds, and logout-all revokes every device."""
+    empty_logout = client.post("/api/v1/auth/logout")
+    assert empty_logout.status_code == 200
+    assert empty_logout.json() == {"status": "logged_out"}
+
+    _echo_csrf_like_the_app(client)
+    _login_verified(client, email="all-devices@test.io")
+
+    second_device = TestClient(create_app(), base_url="https://testserver")
+    _login(second_device, email="all-devices@test.io")
+    assert REFRESH_COOKIE in second_device.cookies
+
+    revoked = client.post("/api/v1/auth/logout-all")
+    assert revoked.status_code == 200
+    assert revoked.json() == {"status": "logged_out_all"}
+    assert ACCESS_COOKIE not in client.cookies
+    assert REFRESH_COOKIE not in client.cookies
+    assert second_device.post("/api/v1/auth/refresh").status_code == 401
+
+
+def test_mfa_enable_disable_and_verify_refuse_missing_prerequisites_and_audit(
+    client: TestClient,
+    auth_mail_db_paths: tuple[Path, Path],
+) -> None:
+    """MFA routes refuse missing challenge, missing enrollment and inactive TOTP with audits."""
+    auth_db, _mail_db = auth_mail_db_paths
+    no_challenge = client.post("/api/v1/auth/mfa/verify", json={"code": "123456"})
+    assert no_challenge.status_code == 401
+    assert no_challenge.json()["detail"] == "No or expired MFA challenge"
+
+    client.cookies.set(MFA_COOKIE, "tampered.challenge.token")
+    bad_challenge = client.post("/api/v1/auth/mfa/verify", json={"code": "123456"})
+    assert bad_challenge.status_code == 401
+    assert bad_challenge.json()["detail"] == "No or expired MFA challenge"
+    client.cookies.delete(MFA_COOKIE)
+
+    _echo_csrf_like_the_app(client)
+    _login_verified(client, email="mfa-prereq@test.io")
+
+    no_enroll = client.post("/api/v1/auth/mfa/enable", json={"code": "123456"})
+    assert no_enroll.status_code == 400
+    assert no_enroll.json()["detail"] == "No enrollment in progress"
+
+    no_mfa = client.post("/api/v1/auth/mfa/disable", json={"code": "123456"})
+    assert no_mfa.status_code == 400
+    assert no_mfa.json()["detail"] == "MFA is not enabled"
+
+    with sqlite3.connect(auth_db) as conn:
+        event_types = [
+            row[0]
+            for row in conn.execute(
+                "SELECT event_type FROM auth_audit_events ORDER BY sequence"
+            ).fetchall()
+        ]
+    assert "mfa_verify_failed" in event_types
+    assert "mfa_enable_failed" in event_types
+    assert "mfa_disable_failed" in event_types
+
+
+def test_mfa_challenge_cookie_dies_after_password_reset_epoch_rotation(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Pre-reset access tokens and MFA challenges are refused after password reset."""
+    secret, _ = _enable_mfa(client)
+    pre_reset_access = client.cookies.get(ACCESS_COOKIE)
+    assert pre_reset_access is not None
+    client.post("/api/v1/auth/logout")
+    challenged = client.post(
+        "/api/v1/auth/login",
+        json={"email": "mfa@test.io", "password": "supersecret1"},
+    )
+    assert challenged.json() == {"mfa_required": True}
+    stale_mfa_cookie = client.cookies.get(MFA_COOKIE)
+    assert stale_mfa_cookie is not None
+
+    monkeypatch.setattr(
+        "fluctara.platform.email_verification_store.secrets.token_urlsafe",
+        lambda _size: "epoch-rotation-reset-token",
+    )
+    assert (
+        client.post(
+            "/api/v1/auth/password-reset/request",
+            json={"email": "mfa@test.io"},
+        ).status_code
+        == 202
+    )
+    assert (
+        client.post(
+            "/api/v1/auth/password-reset/confirm",
+            json={
+                "email": "mfa@test.io",
+                "token": "epoch-rotation-reset-token",
+                "password": "newsupersecret2",
+            },
+        ).status_code
+        == 200
+    )
+
+    replay = TestClient(create_app(), base_url="https://testserver")
+    assert (
+        replay.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {pre_reset_access}"},
+        ).status_code
+        == 401
+    )
+    replay.cookies.set(MFA_COOKIE, stale_mfa_cookie)
+    denied = replay.post("/api/v1/auth/mfa/verify", json={"code": _totp(secret, 0)})
+    assert denied.status_code == 401
+    assert denied.json()["detail"] == "No or expired MFA challenge"
+
+
+def test_oversized_request_id_header_is_hashed_in_auth_audit(
+    client: TestClient,
+    auth_mail_db_paths: tuple[Path, Path],
+) -> None:
+    """Request IDs longer than 128 characters are stored as a SHA-256 hex digest in auth audits."""
+    auth_db, _mail_db = auth_mail_db_paths
+    long_rid = "r" * 200
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": "missing@test.io", "password": "wrongpassword"},
+        headers={"X-Request-ID": long_rid},
+    )
+    assert response.status_code == 401
+    expected_digest = hashlib.sha256(long_rid.encode("utf-8")).hexdigest()
+    with sqlite3.connect(auth_db) as conn:
+        stored_rids = [
+            row[0] for row in conn.execute("SELECT request_id FROM auth_audit_events").fetchall()
+        ]
+    assert expected_digest in stored_rids
+    assert long_rid not in stored_rids
+
+
+def test_valid_access_token_for_absent_user_returns_404_on_profile_and_mfa_routes(
+    client: TestClient,
+) -> None:
+    """Profile and MFA endpoints return 404 when a signed access token names no stored account."""
+    token = create_token("absent-account", get_auth_secret(), token_type="access")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    me = client.get("/api/v1/auth/me", headers=headers)
+    enroll = client.post("/api/v1/auth/mfa/enroll", headers=headers)
+    enable = client.post("/api/v1/auth/mfa/enable", json={"code": "123456"}, headers=headers)
+    disable = client.post("/api/v1/auth/mfa/disable", json={"code": "123456"}, headers=headers)
+
+    for response in (me, enroll, enable, disable):
+        assert response.status_code == 404
+        assert response.json()["detail"] == "User not found"
