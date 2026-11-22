@@ -853,3 +853,24 @@ def test_real_s3_compatible_export_restores_entitled_download(
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def test_recovery_verify_cli_refuses_mismatched_plan_digest(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """recovery-verify fails closed when the supplied plan digest differs from the manifest."""
+    source = tmp_path / "commerce.db"
+    entitlement = _seed_commerce(source, pending_tombstone=False)
+    plan = _plan(tmp_path, entitlement)
+    _, manifest = _create_bundle(plan, tmp_path)
+    other_plan = plan.model_copy(update={"plan_id": "different-recovery-plan"})
+    other_plan_path = tmp_path / "other-plan.json"
+    _write_plan(other_plan_path, other_plan)
+    capsys.readouterr()
+
+    ret = main(
+        ["ops", "recovery-verify", "--plan", str(other_plan_path), "--manifest", str(manifest)]
+    )
+    assert ret == 1
+    assert "recovery plan does not match the authenticated manifest" in capsys.readouterr().err
