@@ -245,3 +245,39 @@ class TestAuthContract:
         assert (
             anon.post("/api/v1/community/profiles", json={"display_name": "X"}).status_code == 401
         )
+
+
+_MP = "/api/v1/community/marketplace"
+
+
+class TestProtocolVisibility:
+    """A share is seen only where its visibility allows; elsewhere it is not found."""
+
+    @pytest.mark.parametrize("visibility", ["private", "friends"])
+    def test_a_hidden_share_is_the_creators_alone(self, app: FastAPI, visibility: str) -> None:
+        """Another account cannot list, read, download, like or rate it; the creator can."""
+        bob, alice = _as("bob"), _as("alice")
+        pid = _share(bob, name="Bob only", visibility=visibility)
+        listed = alice.post(f"{_MP}/browse", json={}).json()["protocols"]
+        assert pid not in {p["protocol_id"] for p in listed}
+        assert alice.get(f"{_MP}/{pid}").status_code == 404
+        assert alice.post(f"{_MP}/{pid}/download").status_code == 404
+        assert alice.post(f"{_MP}/{pid}/like").status_code == 404
+        assert alice.post(f"{_MP}/{pid}/rate", json={"rating": 5}).status_code == 404
+        own = bob.get(f"{_MP}/{pid}").json()
+        assert (own["downloads"], own["likes"], own["rating_count"]) == (0, 0, 0)
+        assert pid in {
+            p["protocol_id"] for p in bob.post(f"{_MP}/browse", json={}).json()["protocols"]
+        }
+
+    @pytest.mark.parametrize("visibility", ["public", "community"])
+    def test_a_shared_visibility_is_open_to_every_account(
+        self, app: FastAPI, visibility: str
+    ) -> None:
+        """Public and community shares are listed and usable by any signed-in account."""
+        bob, alice = _as("bob"), _as("alice")
+        pid = _share(bob, name="For all", visibility=visibility)
+        listed = alice.post(f"{_MP}/browse", json={}).json()["protocols"]
+        assert pid in {p["protocol_id"] for p in listed}
+        assert alice.get(f"{_MP}/{pid}").status_code == 200
+        assert alice.post(f"{_MP}/{pid}/download").json()["downloads"] == 1

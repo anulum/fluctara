@@ -57,6 +57,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id, require_operator
+from fluctara.community.suite import protocol_visible_to
 
 router = APIRouter(prefix="/api/v3/community", tags=["community"])
 
@@ -249,9 +250,10 @@ def _require_profile(user_id: str) -> dict[str, Any]:
     return profile
 
 
-def _require_protocol(protocol_id: str) -> dict[str, Any]:
+def _require_protocol(protocol_id: str, viewer: str) -> dict[str, Any]:
+    """Return the protocol when ``viewer`` may see it; 404 when absent or hidden alike."""
     protocol = _protocols.get(protocol_id)
-    if protocol is None:
+    if protocol is None or not protocol_visible_to(protocol, viewer):
         raise HTTPException(404, "Protocol not found")
     return protocol
 
@@ -271,10 +273,15 @@ def _require_challenge(challenge_id: str) -> dict[str, Any]:
 
 
 def _parse_visibility(value: str) -> ProtocolVisibility:
+    """Return the visibility named by ``value``; an unknown one (``friends`` too) is private.
+
+    It used to fall back to community, so a share asked for a narrower audience than this
+    surface knows went to every signed-in account.
+    """
     try:
         return ProtocolVisibility(value)
     except ValueError:
-        return ProtocolVisibility.COMMUNITY
+        return ProtocolVisibility.PRIVATE
 
 
 def _parse_session_mode(value: str) -> SessionMode:
@@ -553,9 +560,11 @@ def browse_marketplace(
     sort_by: str = Query("downloads", pattern="^(downloads|rating|recent|likes)$"),
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """List the shared protocols the caller may see, filtered, sorted and paged."""
     with _LOCK:
-        items = list(_protocols.values())
+        items = [p for p in _protocols.values() if protocol_visible_to(p, user_id)]
     if goal:
         items = [p for p in items if p["goal"] == goal]
     if tags:
@@ -571,9 +580,10 @@ def browse_marketplace(
 
 
 @router.get("/marketplace/protocol/{protocol_id}")
-def get_protocol(protocol_id: str) -> dict[str, Any]:
+def get_protocol(protocol_id: str, user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return a shared protocol the caller may see; 404 when absent or not visible."""
     with _LOCK:
-        protocol = _require_protocol(protocol_id)
+        protocol = _require_protocol(protocol_id, user_id)
         return _protocol_view(protocol)
 
 
@@ -583,7 +593,7 @@ def download_protocol(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     with _LOCK:
-        protocol = _require_protocol(protocol_id)
+        protocol = _require_protocol(protocol_id, user_id)
         protocol["downloads"] += 1
         library = _user_libraries.setdefault(user_id, [])
         if protocol_id not in library:
@@ -601,7 +611,7 @@ def like_protocol(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     with _LOCK:
-        protocol = _require_protocol(protocol_id)
+        protocol = _require_protocol(protocol_id, user_id)
         likes = _protocol_likes.setdefault(protocol_id, set())
         if user_id not in likes:
             likes.add(user_id)
@@ -615,9 +625,9 @@ def rate_protocol(
     request: RateProtocolRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    del user_id  # the rater is authenticated; ratings are aggregated anonymously
+    """Rate a shared protocol the caller may see; ratings are aggregated anonymously."""
     with _LOCK:
-        protocol = _require_protocol(protocol_id)
+        protocol = _require_protocol(protocol_id, user_id)
         protocol["rating_sum"] += request.rating
         protocol["rating_count"] += 1
         protocol["rating"] = protocol["rating_sum"] / protocol["rating_count"]

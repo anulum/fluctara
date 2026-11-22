@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
 from fluctara.community.orm_store import ORMCommunityStore
+from fluctara.community.suite import protocol_visible_to
 from fluctara.db.models import Base
 from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
@@ -306,3 +307,24 @@ class TestORMCommunityPerformance:
         eng.browse_protocols(goal="focus", limit=20)
         elapsed = time.perf_counter() - start
         assert elapsed < perf_budget(6.0), f"community orm too slow: {elapsed:.3f}s"
+
+
+def test_store_without_a_viewer_sees_only_shared_visibilities() -> None:
+    """With no viewer only public and community shares are listed, read or counted."""
+    eng = _engine()
+    hidden = eng.share_protocol("bob", "Bob", {"name": "h", "visibility": "private"})
+    shared = eng.share_protocol("bob", "Bob", {"name": "s", "visibility": "community"})
+    assert {p["protocol_id"] for p in eng.browse_protocols()} == {shared["protocol_id"]}
+    assert eng.get_shared_protocol(hidden["protocol_id"]) is None
+    assert eng.like_protocol(hidden["protocol_id"]) is None
+    assert eng.rate_protocol(hidden["protocol_id"], 4.0) is None
+    own = eng.get_shared_protocol(hidden["protocol_id"], viewer="bob")
+    assert own is not None and (own["likes"], own["rating_count"]) == (0, 0)
+
+
+def test_a_record_without_visibility_counts_as_public() -> None:
+    """Records stored before the field existed stay visible; a hidden one needs its creator."""
+    assert protocol_visible_to({"creator_id": "bob"}, "alice") is True
+    assert protocol_visible_to({"creator_id": "bob", "visibility": "private"}, None) is False
+    assert protocol_visible_to({"creator_id": "bob", "visibility": "friends"}, "bob") is True
+    assert protocol_visible_to({"creator_id": "", "visibility": "private"}, "") is False

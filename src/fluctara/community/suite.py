@@ -31,6 +31,25 @@ class ProtocolVisibility(StrEnum):
     PUBLIC = "public"
 
 
+#: Visibilities every signed-in account may see; ``private`` and ``friends`` are the creator's
+#: alone (no friends relation is defined yet, so ``friends`` hides rather than over-shares).
+SHARED_VISIBILITIES: frozenset[str] = frozenset(
+    {ProtocolVisibility.PUBLIC.value, ProtocolVisibility.COMMUNITY.value}
+)
+
+
+def protocol_visible_to(protocol: dict[str, Any], viewer: str | None) -> bool:
+    """Whether ``viewer`` may see a shared protocol: shared visibility, or its creator.
+
+    A record without a visibility counts as public, as :meth:`share_protocol` defaults; a
+    ``None`` or empty viewer sees only the shared visibilities.
+    """
+    visibility = str(protocol.get("visibility", ProtocolVisibility.PUBLIC.value))
+    if visibility in SHARED_VISIBILITIES:
+        return True
+    return bool(viewer) and protocol.get("creator_id") == viewer
+
+
 class ChallengeType(StrEnum):
     STREAK = "streak"
     DURATION = "duration"

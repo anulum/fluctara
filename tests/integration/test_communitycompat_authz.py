@@ -158,3 +158,49 @@ class TestLibraryAndProfileAreTokenBound:
         )
         assert alice.get("/api/v3/community/profile/alice").json()["display_name"] == "Alice"
         assert bob.get("/api/v3/community/profile/bob").json()["display_name"] == "Bob Edited"
+
+
+_CMP = "/api/v3/community/marketplace"
+
+
+def _compat_share(caller: TestClient, visibility: str) -> str:
+    """Share a protocol through the compat route with ``visibility``; return its id."""
+    r = caller.post(
+        f"{_CMP}/share",
+        json={
+            "name": "Shared protocol",
+            "description": "A protocol for the visibility tests.",
+            "goal": "relaxation",
+            "parameters": {"beat_hz": 10},
+            "visibility": visibility,
+        },
+    )
+    assert r.status_code == 200, r.text
+    return str(r.json()["protocol"]["protocol_id"])
+
+
+@pytest.mark.parametrize("visibility", ["private", "friends"])
+def test_compat_hidden_share_is_the_creators_alone(app: TestClient, visibility: str) -> None:
+    """Another account cannot list, read, download, like or rate it; the creator can."""
+    bob, alice = _as(app, "bob"), _as(app, "alice")
+    pid = _compat_share(bob, visibility)
+    listed = alice.get(f"{_CMP}/browse").json()["protocols"]
+    assert pid not in {p["protocol_id"] for p in listed}
+    assert alice.get(f"{_CMP}/protocol/{pid}").status_code == 404
+    assert alice.post(f"{_CMP}/protocol/{pid}/download").status_code == 404
+    assert alice.post(f"{_CMP}/protocol/{pid}/like").status_code == 404
+    assert alice.post(f"{_CMP}/protocol/{pid}/rate", json={"rating": 5}).status_code == 404
+    own = bob.get(f"{_CMP}/protocol/{pid}").json()
+    assert (own["downloads"], own["likes"], own["rating_count"]) == (0, 0, 0)
+    assert own["visibility"] == "private"
+
+
+@pytest.mark.parametrize("visibility", ["public", "community"])
+def test_compat_shared_visibility_is_open_to_every_account(
+    app: TestClient, visibility: str
+) -> None:
+    """Public and community shares are listed and readable by any signed-in account."""
+    bob, alice = _as(app, "bob"), _as(app, "alice")
+    pid = _compat_share(bob, visibility)
+    assert pid in {p["protocol_id"] for p in alice.get(f"{_CMP}/browse").json()["protocols"]}
+    assert alice.get(f"{_CMP}/protocol/{pid}").status_code == 200

@@ -15,6 +15,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from fluctara.community.suite import protocol_visible_to
 from fluctara.db.persistent import PersistentEngineMixin
 
 
@@ -117,43 +118,62 @@ class ORMCommunityStore(PersistentEngineMixin):
         sort_by: str = "downloads",
         limit: int = 20,
         offset: int = 0,
+        viewer: str | None = None,
     ) -> list[dict[str, Any]]:
-        all_p = self._list_entities("shared_protocol", limit=200)
+        """List the shared protocols ``viewer`` may see (only shared ones without a viewer)."""
+        all_p = [
+            p
+            for p in self._list_entities("shared_protocol", limit=200)
+            if protocol_visible_to(p, viewer)
+        ]
         if goal:
             all_p = [p for p in all_p if p.get("goal") == goal]
         if tags:
             all_p = [p for p in all_p if set(tags) & set(p.get("tags", []))]
         return all_p[offset : offset + limit]
 
-    def get_shared_protocol(self, protocol_id: str) -> dict[str, Any] | None:
-        return self._load("shared_protocol", protocol_id)
+    def get_shared_protocol(
+        self, protocol_id: str, viewer: str | None = None
+    ) -> dict[str, Any] | None:
+        """Return the shared protocol when ``viewer`` may see it, else ``None``."""
+        protocol = self._load("shared_protocol", protocol_id)
+        return protocol if protocol is not None and protocol_visible_to(protocol, viewer) else None
 
     def download_protocol(self, protocol_id: str, user_id: str) -> dict[str, Any] | None:
-        """Atomically bump the download counter; ``None`` if the protocol is absent."""
+        """Atomically bump the download counter; ``None`` if absent or not visible to the user."""
 
-        def _apply(p: dict[str, Any]) -> dict[str, Any]:
+        def _apply(p: dict[str, Any]) -> dict[str, Any] | None:
+            if not protocol_visible_to(p, user_id):
+                return None
             p["downloads"] = p.get("downloads", 0) + 1
             return p
 
         return self._mutate("shared_protocol", protocol_id, _apply)
 
-    def like_protocol(self, protocol_id: str) -> dict[str, Any] | None:
-        """Atomically bump the like counter; ``None`` if the protocol is absent."""
+    def like_protocol(self, protocol_id: str, viewer: str | None = None) -> dict[str, Any] | None:
+        """Atomically bump the like counter; ``None`` if absent or not visible to ``viewer``."""
 
-        def _apply(p: dict[str, Any]) -> dict[str, Any]:
+        def _apply(p: dict[str, Any]) -> dict[str, Any] | None:
+            if not protocol_visible_to(p, viewer):
+                return None
             p["likes"] = p.get("likes", 0) + 1
             return p
 
         return self._mutate("shared_protocol", protocol_id, _apply)
 
-    def rate_protocol(self, protocol_id: str, rating: float) -> dict[str, Any] | None:
-        """Atomically fold ``rating`` into the running average; ``None`` if absent.
+    def rate_protocol(
+        self, protocol_id: str, rating: float, viewer: str | None = None
+    ) -> dict[str, Any] | None:
+        """Atomically fold ``rating`` into the running average; ``None`` if absent or hidden.
 
         Computing the new mean and count under the per-key lock keeps the
-        derived average consistent when ratings arrive concurrently.
+        derived average consistent when ratings arrive concurrently. A protocol
+        not visible to ``viewer`` is left unrated.
         """
 
-        def _apply(p: dict[str, Any]) -> dict[str, Any]:
+        def _apply(p: dict[str, Any]) -> dict[str, Any] | None:
+            if not protocol_visible_to(p, viewer):
+                return None
             cnt = p.get("rating_count", 0)
             avg = p.get("rating", 0.0)
             new_cnt = cnt + 1

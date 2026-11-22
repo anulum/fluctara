@@ -314,7 +314,8 @@ class TestMarketplace:
         prof = client.get("/api/v3/community/profile/alice").json()
         assert prof["protocols_shared"] == 1
 
-    def test_share_invalid_visibility_falls_back(self, client: TestClient) -> None:
+    def test_share_invalid_visibility_falls_back_to_private(self, client: TestClient) -> None:
+        """An unknown visibility hides the share instead of opening it to every account."""
         r = client.post(
             "/api/v3/community/marketplace/share",
             json={
@@ -326,7 +327,7 @@ class TestMarketplace:
                 "visibility": "BOGUS",
             },
         ).json()
-        assert r["protocol"]["visibility"] == "community"
+        assert r["protocol"]["visibility"] == "private"
 
     def test_browse_default(self, client: TestClient) -> None:
         _share_protocol(client)

@@ -17,6 +17,10 @@ membership, so any authenticated user could read another circle's whole
 transcript by id and inject messages into it. Shared protocols, the expert
 directory and the active/scheduled session lists are public discovery views by
 design; the host-only ``start``/``end`` controls are enforced in the engine.
+A shared protocol is listed, read, downloaded, liked or rated only where its
+visibility allows (public and community: every signed-in account; private and
+friends: its creator); any other is answered as not found (since 2026-11-22;
+before, the visibility was stored and ignored).
 """
 
 from __future__ import annotations
@@ -216,19 +220,25 @@ def share_protocol(
 @router.post("/marketplace/browse")
 def browse_protocols(
     req: BrowseRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """List the shared protocols the caller may see, filtered by goal and tags."""
     return {
-        "protocols": eng.browse_protocols(req.goal, req.tags, req.sort_by, req.limit, req.offset)
+        "protocols": eng.browse_protocols(
+            req.goal, req.tags, req.sort_by, req.limit, req.offset, viewer=user_id
+        )
     }
 
 
 @router.get("/marketplace/{protocol_id}")
 def get_protocol(
     protocol_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
-    p = eng.get_shared_protocol(protocol_id)
+    """Return a shared protocol the caller may see; 404 when absent or not visible."""
+    p = eng.get_shared_protocol(protocol_id, viewer=user_id)
     if not p:
         raise HTTPException(404, "Protocol not found")
     return p
@@ -249,9 +259,11 @@ def download_protocol(
 @router.post("/marketplace/{protocol_id}/like")
 def like_protocol(
     protocol_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
-    result = eng.like_protocol(protocol_id)
+    """Like a shared protocol the caller may see; 404 when absent or not visible."""
+    result = eng.like_protocol(protocol_id, viewer=user_id)
     if not result:
         raise HTTPException(404, "Protocol not found")
     return result
@@ -261,9 +273,11 @@ def like_protocol(
 def rate_protocol(
     protocol_id: str,
     req: RateRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
-    result = eng.rate_protocol(protocol_id, req.rating)
+    """Rate a shared protocol the caller may see, 1–5; 404 when absent or not visible."""
+    result = eng.rate_protocol(protocol_id, req.rating, viewer=user_id)
     if not result:
         raise HTTPException(404, "Protocol not found")
     return result

@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-22 — A protocol shared as private is no longer listed to everyone)
+
+- The community marketplace (`/api/v1/community/marketplace/*` and the compatibility `/api/v3/community/marketplace/*`)
+  stored the visibility a protocol was shared with and then ignored it: browse listed every account's shares and any
+  signed-in account could read, download, like or rate a private one, with its creator's account id. Now public and
+  community shares are open to every signed-in account and private and friends shares to their creator only (no
+  friends relation is defined yet); any other request is answered as not found and changes nothing. On the
+  compatibility surface, which has no friends visibility, an unknown visibility now means private instead of community.
+
 ### Fixed (2026-11-22 — Onboarding cautions a declared pregnancy)
 
 - `POST /api/v1/onboarding/process` lists `pregnant` among its contraindications but raised a caution only for
