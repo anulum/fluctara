@@ -131,3 +131,40 @@ def test_conflict_and_path_mismatch_return_409(examples: dict[str, Any]) -> None
         409,
         {"detail": "path and event device ids must match"},
     )
+
+
+def test_missing_and_conflicting_events_and_negotiations_return_404_or_409(
+    examples: dict[str, Any],
+) -> None:
+    """Absent/foreign devices, stale revisions and missing negotiations return 404 or 409."""
+    alice = _as("alice-capability")
+    bob = _as("bob-capability")
+    assert alice.post(f"{API}/devices", json=examples["known"]).status_code == 200
+    negotiated = alice.post(f"{API}/negotiate", json=examples["requests"]["complete"])
+    assert negotiated.status_code == 200
+    negotiation_id = negotiated.json()["negotiation_id"]
+
+    event = {
+        "schema": "fluctara.capability-event.v1",
+        "event_id": "event.permission.2",
+        "device_id": "device_alpha",
+        "revision": 2,
+        "observed_at_ns": 1700000000000000002,
+        "event_type": "permission_lost",
+        "permission_id": "eeg.read",
+    }
+    assert bob.post(f"{API}/devices/device_alpha/events", json=event).status_code == 404
+    stale_event = {**event, "event_id": "event.stale.9", "revision": 9}
+    assert alice.post(f"{API}/devices/device_alpha/events", json=stale_event).status_code == 409
+
+    assert bob.post(f"{API}/negotiate", json=examples["requests"]["complete"]).status_code == 404
+    stale_neg = {
+        **examples["requests"]["complete"],
+        "request_id": "request.stale.9",
+        "descriptor_revision": 9,
+    }
+    assert alice.post(f"{API}/negotiate", json=stale_neg).status_code == 409
+
+    for missing_id in (negotiation_id, "negotiation.missing"):
+        resp = bob.get(f"{API}/negotiations/{missing_id}")
+        assert resp.status_code == 404
