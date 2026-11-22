@@ -552,3 +552,55 @@ def test_real_api_selects_only_explicit_reviewed_accessibility_alternative(
     assert body["substitutions"] == ["audio_air"]
     assert body["substitution_decisions"][0]["outcome_equivalence"] is False
     assert body["substitution_decisions"][0]["requested_preference"] == "visual"
+
+
+def test_api_maps_candidate_conflicts_binding_errors_and_stale_context_revision(
+    constraint_runtime: tuple[Any, Path, datetime, dict[str, Any]],
+    examples: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Candidate conflicts return 409, invalid playback bindings 422, and stale context 409."""
+
+    app, _, compile_at, _ = constraint_runtime
+    owner = _client(app)
+    monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", OWNER)
+    candidate = _command(examples, compile_at)["candidates"][0]
+
+    bad_binding = {
+        "idempotency_key": "constraint-candidate-bad-binding",
+        "display_name": "Unbound audio",
+        "candidate": candidate,
+        "playback_template_id": "nonexistent.template",
+        "playback_asset_id": "asset.missing",
+    }
+    binding_response = owner.post(CANDIDATE_API, json=bad_binding)
+    assert binding_response.status_code == 422
+    assert "playback template is not in the built-in catalogue" in binding_response.json()["detail"]
+
+    first = owner.post(
+        CANDIDATE_API,
+        json={
+            "idempotency_key": "constraint-candidate-conflict-1",
+            "display_name": "Calibrated audio",
+            "candidate": candidate,
+        },
+    )
+    assert first.status_code == 201, first.text
+
+    duplicate_id = owner.post(
+        CANDIDATE_API,
+        json={
+            "idempotency_key": "constraint-candidate-conflict-2",
+            "display_name": "Calibrated audio",
+            "candidate": candidate,
+        },
+    )
+    assert duplicate_id.status_code == 409
+    assert "already registered" in duplicate_id.json()["detail"]
+
+    _seed_personal_inputs(owner, compile_at)
+    stale_context = _command(examples, compile_at)
+    stale_context["context_revision"] = 99
+    stale_response = owner.post(API, json=stale_context)
+    assert stale_response.status_code == 409
+    assert "context revision" in stale_response.json()["detail"].lower()
