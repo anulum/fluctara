@@ -411,6 +411,38 @@ VISUAL = TopicPage(
             ),
         ),
         Section(
+            heading="The twelve-view browser preview player",
+            paragraphs=(
+                "Every programme preview on this site opens the same twelve-view player. "
+                "The player labels each view directly underneath the canvas so audio-derived "
+                "analysis, computed plate equations, and flashing visual entrainment are never "
+                "presented as the same kind of object.",
+            ),
+            rows=(
+                Row(
+                    "Audio-derived views (3)",
+                    "Lissajous, oscilloscope, and spectrum. Drawn directly from per-channel "
+                    "WebAudio analysers attached to the playing excerpt; for a binaural pair "
+                    "the Lissajous figure rotates at the beat frequency.",
+                ),
+                Row(
+                    "Computed plate and pattern figures (8)",
+                    "Chladni, Faraday, membrane, concentric, three spirals, and tunnel. "
+                    "Computed from equations and labelled as simulations rather than "
+                    "measurements of the playing audio; only the four screened fields "
+                    "(Faraday, membrane, single-spiral, double-spiral) are placed in "
+                    "delivered 1080p MP4 videos.",
+                ),
+                Row(
+                    "Visual entrainment stimulus (1, opt-in)",
+                    "Full-field flashing profiles (2 to 40 Hz) gated behind a per-open "
+                    "photosensitivity warning and consent checkbox, automatically disabled "
+                    "when your system requests reduced motion and disarmed on full-screen "
+                    "transitions.",
+                ),
+            ),
+        ),
+        Section(
             heading="Where this is going",
             paragraphs=(
                 "Selected programme excerpts, simulated cymatics, and visual-stimulus studies "
@@ -428,6 +460,7 @@ VISUAL = TopicPage(
     related=(
         ("/safety/", "Photosensitivity and listening safety"),
         ("/technology/", "The sound the visuals accompany"),
+        ("/programmes/", "Preview programmes in the twelve-view player"),
     ),
 )
 
@@ -667,10 +700,44 @@ DEVELOPERS = TopicPage(
                 ),
                 Row(
                     "Command line",
-                    "Session generation and calibration, plus the operational commands the "
-                    "service itself is run with: verified backups, restore and recovery "
-                    "drills, audio routing inventory and probes, evidence migration and "
-                    "export, and conformance runs.",
+                    "Session generation and synthetic baseline checks, plus the operational "
+                    "commands the service itself is run with: verified backups, restore and "
+                    "recovery drills, audio routing inventory and probes, evidence migration "
+                    "and export, and fixture conformance runs.",
+                ),
+            ),
+        ),
+        Section(
+            heading="Command-line entry points",
+            paragraphs=(
+                "The packaged fluctara command exposes the server, deterministic audio "
+                "rendering, synthetic checks, fixture conformance, and production operations "
+                "safeguards from one entry point.",
+            ),
+            rows=(
+                Row("fluctara serve", "Start the FastAPI HTTP and WebSocket server."),
+                Row(
+                    "fluctara generate",
+                    "Render a binaural WAV file from named carrier, beat, amplitude, duration, "
+                    "sample-rate, bit-depth (16, 24, or 32 bit), and optional coloured-noise "
+                    "parameters (white, pink, brown, blue, or violet).",
+                ),
+                Row(
+                    "fluctara calibrate",
+                    "Run a seeded synthetic baseline EEG band-power check at a chosen duration "
+                    "and sample rate without requiring connected hardware.",
+                ),
+                Row(
+                    "fluctara conformance and edge-sync",
+                    "Replay a device-adapter conformance suite or smartwatch edge-node sync "
+                    "fixture and emit a canonical JSON receipt.",
+                ),
+                Row(
+                    "fluctara ops",
+                    "Verified SQLite backups, restore checks, and staging migration safety "
+                    "gates; encrypted provider-neutral recovery bundles and drills; audio "
+                    "routing inventory and probes; evidence migration and export; and mail "
+                    "delivery controls.",
                 ),
             ),
         ),

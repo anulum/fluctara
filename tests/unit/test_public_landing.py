@@ -168,6 +168,40 @@ def test_public_copy_keeps_visual_modes_lab_sensors_and_billing_honest() -> None
         assert "free forever" not in page
 
 
+def test_landing_and_topic_pages_surface_audience_lanes_visual_bridge_and_cli() -> None:
+    """Landing exposes four audience lanes and 14 Hz visual bridge; topics match preview.js/cli."""
+    html, _ = parse_landing()
+
+    assert 'class="audience-overview' in html
+    assert "Four ways people use Fluctara" in html
+    assert "Everyday sessions &amp; downloads" in html
+    assert "Paced breathing &amp; Lab sensors" in html
+    assert "Visual studies &amp; cultural traditions" in html
+    assert "Reproducible audio &amp; research" in html
+    assert 'class="coherence-bridge' in html
+    assert "deep-focus-and-flow-state-main-30s.mp3" in html
+    assert "Open 14 Hz audio &amp; visual player" in html
+
+    visual = (SITE / "visual/index.html").read_text(encoding="utf-8")
+    assert "The twelve-view browser preview player" in visual
+    assert "Audio-derived views (3)" in visual
+    assert "Computed plate and pattern figures (8)" in visual
+    assert "Visual entrainment stimulus (1, opt-in)" in visual
+    assert "Faraday, membrane, single-spiral, double-spiral" in visual
+
+    developers = (SITE / "developers/index.html").read_text(encoding="utf-8")
+    assert "Command-line entry points" in developers
+    for cmd in (
+        "fluctara serve",
+        "fluctara generate",
+        "fluctara calibrate",
+        "fluctara conformance and edge-sync",
+        "fluctara ops",
+    ):
+        assert cmd in developers
+    assert "seeded synthetic baseline EEG band-power check" in developers
+
+
 def test_complete_public_site_passes_app_first_gate() -> None:
     assert validate(SITE) == []
 
