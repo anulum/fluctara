@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-22 — Chronotype post-lunch dip classification is now reachable)
+
+- `fluctara.protocols.chronotype._determine_phase` now evaluates the `POST_LUNCH_DIP` window
+  (`4 < hours_awake < 7` and `alertness < 0.5`) before the broader `hours_awake < 8`
+  `WAKE_MAINTENANCE` check, so `estimate_state` and circadian state endpoints can classify
+  midday alertness dips as `post_lunch_dip` instead of shadowing them under `wake_maintenance`.
+
 ### Changed (2026-11-22 — CI jobs pin their runner image)
 
 - The 18 CI jobs that ran on `ubuntu-latest` run on `ubuntu-26.04`, the image `ubuntu-latest` resolves to today

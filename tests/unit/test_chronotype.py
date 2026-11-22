@@ -10,14 +10,10 @@
 Covers MEQ classification across the five bands (Horne & Östberg 1976),
 profile construction from MEQ score and from sleep logs, the two-process
 state estimate (Process S sleep pressure, Process C circadian sinusoid,
-melatonin and cortisol envelopes), the reachable circadian-phase
-classifications, phase-specific frequency lookup, per-goal session
-recommendation and duration, alertness-to-intensity mapping, and an
-estimate_state timing budget.
-
-Note: _determine_phase's POST_LUNCH_DIP branch is unreachable — a
-`4 < hours_awake < 7` test sits after `hours_awake < 8`, which already
-returns. Recorded as a finding; the production ordering is unchanged here.
+melatonin and cortisol envelopes), every circadian-phase classification,
+phase-specific frequency lookup, per-goal session recommendation and
+duration, alertness-to-intensity mapping, and an estimate_state timing
+budget.
 """
 
 from __future__ import annotations
@@ -198,6 +194,18 @@ class TestChronotype:
         state = estimate_state(p, p.wake_hour + 3)
         assert state.phase == CircadianPhase.WAKE_MAINTENANCE
 
+    def test_estimate_state_reaches_post_lunch_dip_when_alertness_drops(self) -> None:
+        """Low alertness between 4 and 7 hours awake classifies as POST_LUNCH_DIP."""
+        p = profile_from_meq(50)
+        rested = estimate_state(p, p.wake_hour + 4.2, sleep_debt_h=0.0)
+        assert rested.phase == CircadianPhase.WAKE_MAINTENANCE
+        assert rested.alertness >= 0.5
+
+        fatigued = estimate_state(p, p.wake_hour + 4.2, sleep_debt_h=11.0)
+        assert fatigued.alertness < 0.5
+        assert fatigued.sleep_pressure <= 0.8
+        assert fatigued.phase == CircadianPhase.POST_LUNCH_DIP
+
     def test_determine_phase_evening(self) -> None:
         p = profile_from_meq(50)
         state = estimate_state(p, p.wake_hour + 11)
@@ -218,6 +226,7 @@ class TestDeterminePhase:
             (5.0, 0.5, 0.9, CircadianPhase.SLEEP_ONSET),
             (2.0, 0.1, 0.5, CircadianPhase.DEEP_SLEEP),
             (3.0, 0.6, 0.3, CircadianPhase.WAKE_MAINTENANCE),
+            (5.5, 0.4, 0.3, CircadianPhase.POST_LUNCH_DIP),
             (13.0, 0.3, 0.6, CircadianPhase.SLEEP_PRESSURE),
             (11.0, 0.5, 0.4, CircadianPhase.EVENING_PEAK),
             (9.0, 0.5, 0.3, CircadianPhase.WAKE_MAINTENANCE),

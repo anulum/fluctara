@@ -157,16 +157,17 @@ def estimate_state(
 
 
 def _determine_phase(hours_awake: float, alertness: float, sleep_pressure: float) -> CircadianPhase:
+    """Classify the circadian phase from hours awake, alertness, and sleep pressure."""
     if hours_awake < 0.5:
         return CircadianPhase.WAKE_TRANSITION
     if sleep_pressure > 0.8:
         return CircadianPhase.SLEEP_ONSET
     if alertness < 0.2:
         return CircadianPhase.DEEP_SLEEP
-    if hours_awake < 8:
-        return CircadianPhase.WAKE_MAINTENANCE
     if 4 < hours_awake < 7 and alertness < 0.5:
         return CircadianPhase.POST_LUNCH_DIP
+    if hours_awake < 8:
+        return CircadianPhase.WAKE_MAINTENANCE
     if hours_awake > 12 and sleep_pressure > 0.5:
         return CircadianPhase.SLEEP_PRESSURE
     if hours_awake > 10:
