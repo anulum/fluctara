@@ -237,3 +237,59 @@ def test_load_scpn_solver_adapter_restores_modules_on_failed_load(tmp_path: Path
     }
     assert after_modules == before_modules
     assert load_scpn_solver_adapter(valid).get_state()["audio_params"]["beat_hz"] == 12.5
+
+
+def test_solver_adapter_converts_numpy_audio_params_and_guards_uninitialised_state(
+    tmp_path: Path,
+) -> None:
+    """NumPy arrays/scalars in get_audio_mapping convert to JSON types and None state raises."""
+    optimizations = tmp_path / "optimizations"
+    optimizations.mkdir(parents=True)
+    (optimizations / "__init__.py").write_text("", encoding="utf-8")
+    (optimizations / "scpn_params.py").write_text(
+        "def load_omega_n():\n"
+        "    return [float(i + 1) for i in range(16)]\n"
+        "def build_knm_matrix(n_layers=16):\n"
+        "    return [[0.0 for _ in range(16)] for _ in range(16)]\n",
+        encoding="utf-8",
+    )
+    (optimizations / "vectorized_upde.py").write_text(
+        "import numpy as np\n"
+        "class VectorizedUPDESolver:\n"
+        "    def __init__(\n"
+        "        self, n_layers, knm_matrix, omega_intrinsic, dt, field_pressure, noise_amplitude\n"
+        "    ):\n"
+        "        self.n_layers = n_layers\n"
+        "        self.dt = dt\n"
+        "    def step_rk4(self, states):\n"
+        "        return states + 0.1\n"
+        "    def step_euler(self, states):\n"
+        "        return None\n"
+        "    def detect_phase_transition(self, states):\n"
+        "        return {\n"
+        "            'R_global': np.float64(0.5),\n"
+        "            'is_theurgic': np.bool_(False),\n"
+        "            'layer_coherences': np.ones(self.n_layers) * 0.25,\n"
+        "        }\n"
+        "    def get_audio_mapping(self, states):\n"
+        "        return {\n"
+        "            'array_band': np.array([0.123456, 0.5]),\n"
+        "            'scalar_r': np.float64(0.42),\n"
+        "            'mixed_list': [np.float64(1.23456), 'alpha'],\n"
+        "            'label': 'theta',\n"
+        "        }\n",
+        encoding="utf-8",
+    )
+
+    engine = load_scpn_solver_adapter(tmp_path)
+    state = engine.get_state()
+    assert state["audio_params"] == {
+        "array_band": [0.1235, 0.5],
+        "scalar_r": 0.42,
+        "mixed_list": [1.2346, "alpha"],
+        "label": "theta",
+    }
+    assert isinstance(state["audio_params"]["scalar_r"], float)
+
+    with pytest.raises(RuntimeError, match="not initialised"):
+        engine.evolve(n_steps=1, method="euler")
