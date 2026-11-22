@@ -8,7 +8,8 @@
 """The server's demonstration generators reproduce the app's browser formulas.
 
 The golden values were printed by the app's own ``simulateRrInterval`` (``src/lib/closedloop.ts``)
-and ``evsSamples`` (``src/lib/evs-signal.ts``) under Node 26 at app commit ``c162ae9``. The R-R
+and ``evsSamples`` (``src/lib/evs-signal.ts``) under Node 26 at app commit ``c162ae9``, and by its
+``pacSignal`` (``src/lib/pac-signal.ts``) at ``6a3a201``. The R-R
 formula multiplies a sine by 43 758.5453 before taking its fraction, so the last bits of two
 ``sin`` implementations differ by up to about 1e-9 ms; the bound below allows that and no more.
 """
@@ -17,7 +18,12 @@ from __future__ import annotations
 
 import pytest
 
-from fluctara.biometrics.demo_signals import EEG_BACKGROUND, simulated_rr_interval, synthetic_eeg
+from fluctara.biometrics.demo_signals import (
+    EEG_BACKGROUND,
+    coupled_theta_gamma,
+    simulated_rr_interval,
+    synthetic_eeg,
+)
 
 APP_RR: tuple[tuple[float, float, float], ...] = (
     (0, 1, 920.9364851019927),
@@ -98,3 +104,39 @@ def test_eeg_amplitude_and_background_scale_their_parts() -> None:
     bound = 8.0 * sum(weight for _hz, weight in EEG_BACKGROUND)
     assert max(abs(v) for v in floor) <= bound + 1e-9
     assert synthetic_eeg(8.0, 256.0, 0, 0) == []
+
+
+APP_PAC_6_40_C07 = [
+    0,
+    0.7126370486308533,
+    0.9399750912075675,
+    0.5689643482408562,
+    0.028774046416462973,
+    -0.07704555122742263,
+]
+APP_PAC_5_5_30_C14 = [0, 0.6417961987594283, 1.0479430884079612, 1.0475204095166188]
+APP_PAC_7_45_C0 = [0, 0.6175740393580589, 0.7384936191325425, 0.40741724784963335]
+
+
+def test_coupled_theta_gamma_matches_the_app() -> None:
+    """The coupled signal equals the app's samples, including a clamped coupling of 1.4."""
+    assert coupled_theta_gamma(6.0, 40.0, 0.7, 256.0, 6) == pytest.approx(
+        APP_PAC_6_40_C07, abs=1e-12
+    )
+    assert coupled_theta_gamma(5.5, 30.0, 1.4, 256.0, 4) == pytest.approx(
+        APP_PAC_5_5_30_C14, abs=1e-12
+    )
+    assert coupled_theta_gamma(7.0, 45.0, 0.0, 256.0, 4) == pytest.approx(
+        APP_PAC_7_45_C0, abs=1e-12
+    )
+
+
+def test_coupling_is_clamped_and_zero_coupling_keeps_the_envelope_flat() -> None:
+    """Coupling outside 0–1 acts as its nearest bound; at zero the gamma amplitude stays 0.5."""
+    assert coupled_theta_gamma(6.0, 40.0, -1.0, 256.0, 32) == coupled_theta_gamma(
+        6.0, 40.0, 0.0, 256.0, 32
+    )
+    assert coupled_theta_gamma(6.0, 40.0, 2.0, 256.0, 32) == coupled_theta_gamma(
+        6.0, 40.0, 1.0, 256.0, 32
+    )
+    assert coupled_theta_gamma(6.0, 40.0, 0.5, 256.0, 0) == []

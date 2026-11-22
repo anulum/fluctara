@@ -10,8 +10,8 @@
 The labs exist to show what the analysis does without a sensor. The server makes their signal
 from generator settings, so a demonstration request carries no body reading and needs no
 biometric choice, and a reading cannot be passed off as a demonstration. The formulas are the
-ones the app used in the browser (``simulateRrInterval`` and ``evsSamples``), so the labs show
-the same curves as before.
+ones the app used in the browser (``simulateRrInterval``, ``evsSamples`` and ``pacSignal``), so
+the labs show the same curves as before.
 """
 
 from __future__ import annotations
@@ -93,4 +93,41 @@ def synthetic_eeg(
         for hz, weight in EEG_BACKGROUND:
             value += background_level * weight * math.sin(2 * math.pi * hz * t + hz)
         samples.append(value)
+    return samples
+
+
+def coupled_theta_gamma(
+    theta_hz: float, gamma_hz: float, coupling: float, sample_rate: float, count: int
+) -> list[float]:
+    """Return ``count`` samples of a synthetic signal whose theta phase modulates its gamma.
+
+    A unit theta sine plus a gamma sine of amplitude 0.5 whose envelope rises towards the theta
+    peak by up to 90 % of its size at full coupling; at zero coupling the envelope is flat.
+
+    Parameters
+    ----------
+    theta_hz : float
+        Phase (theta) frequency.
+    gamma_hz : float
+        Amplitude (gamma) frequency.
+    coupling : float
+        Coupling strength; values outside 0–1 are clamped.
+    sample_rate : float
+        Samples per second.
+    count : int
+        Number of samples to return.
+
+    Returns
+    -------
+    list[float]
+        The samples, starting at time zero.
+    """
+    c = max(0.0, min(1.0, coupling))
+    samples: list[float] = []
+    for i in range(count):
+        t = i / sample_rate
+        theta_phase = 2 * math.pi * theta_hz * t
+        envelope = 1 + c * 0.9 * (0.5 * (1 + math.sin(theta_phase)))
+        gamma = math.sin(2 * math.pi * gamma_hz * t)
+        samples.append(math.sin(theta_phase) + 0.5 * envelope * gamma)
     return samples

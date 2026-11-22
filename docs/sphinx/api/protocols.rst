@@ -89,6 +89,16 @@ Endpoints
      - Measure phase-amplitude coupling (PAC) between theta phase and
        gamma amplitude in an EEG signal. Configurable center
        frequencies and bandwidth.
+   * - POST
+     - ``/theta-gamma/demo/pac``
+     - ``DemoPACRequest``
+     - Demonstration: the server makes four seconds of a synthetic
+       theta–gamma signal at 256 Hz from ``theta_hz`` (≤ 12), ``gamma_hz``
+       (≤ 100) and ``coupling`` (0–1) and measures it with the same
+       estimator, both bands ``theta_hz + 4`` Hz wide on either side.
+       Returns ``source: "synthetic"`` with the PAC result. Signed-in
+       callers only; takes no reading (any other field is a 422) and needs
+       no choice (since 2026-11-22).
    * - GET
      - ``/theta-gamma/modes``
      - —

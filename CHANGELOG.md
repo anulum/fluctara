@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-22 — A theta–gamma demonstration that takes no reading)
+
+- `POST /api/v1/protocols/theta-gamma/demo/pac` makes a synthetic theta–gamma signal on the server from `theta_hz`,
+  `gamma_hz` and `coupling` and measures it with the estimator of `/theta-gamma/pac`. It needs a signed-in caller but
+  no biometric choice and refuses any other field, so the app's theta–gamma page no longer sends a synthetic signal
+  through the route for real readings. The generator (`coupled_theta_gamma`) reproduces the app's former formula.
+
 ### Changed (2026-11-22 — The ledger records the app's EVS demonstration)
 
 - The API surface ledger's copy of the app consumption snapshot is the app's current one (`e9eaf78f`): the EVS
