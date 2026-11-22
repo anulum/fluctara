@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 
 from fluctara.context import policy as policy_mod
@@ -36,6 +36,7 @@ from fluctara.context.policy import (
 )
 from fluctara.context.store import (
     ContextConflictError,
+    ContextKeyUnavailable,
     ContextNotFoundError,
     ContextPolicyError,
     ContextProfileStore,
@@ -548,3 +549,183 @@ def test_selective_deletion_redacts_context_history_and_survives_replay(
                 field_ids=("CTX-UNKNOWN",),
             ),
         )
+
+
+def test_active_purposes_partial_redaction_missing_events_and_delete_key(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """active_purposes, partial redaction, unset delete key and missing events behave cleanly."""
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "context-profile-unit-key")
+    engine = create_engine(f"sqlite:///{tmp_path / 'context_edges.db'}")
+    Base.metadata.create_all(engine)
+    session = Session(engine)
+    store = ContextProfileStore(session, now=lambda: NOW)
+
+    store.append("owner", _request(key="e1", revision=0, fields=[_field()]))
+    store.append(
+        "owner",
+        _request(
+            key="e2",
+            revision=1,
+            fields=[_field("CTX-ACTIVITY", observed_at=NOW + timedelta(minutes=1))],
+        ),
+    )
+    purposes = store.active_purposes("owner")
+    assert purposes == ("PUR-SESSION",)
+
+    # Deleting CTX-ACTIVITY redacts only event 2 (event 1 did not carry CTX-ACTIVITY).
+    partial = store.delete_fields(
+        "owner",
+        ContextFieldDeletionRequest(
+            idempotency_key="del-activity-only",
+            expected_revision=2,
+            field_ids=("CTX-ACTIVITY",),
+        ),
+    )
+    assert partial.redacted_events == 1
+
+    # Unset PHI key refuses field deletion before touching storage.
+    monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY")
+    with pytest.raises(ContextKeyUnavailable, match="context encryption key is required"):
+        store.delete_fields(
+            "owner",
+            ContextFieldDeletionRequest(
+                idempotency_key="del-no-key",
+                expected_revision=3,
+                field_ids=("CTX-SELF-REPORT",),
+            ),
+        )
+
+    # After all events expire, active_purposes purges them and returns empty; delete fails closed.
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "context-profile-unit-key")
+    later = ContextProfileStore(session, now=lambda: NOW + timedelta(days=2))
+    assert later.active_purposes("owner") == ()
+    with pytest.raises(ContextNotFoundError, match="context events not found"):
+        later.delete_fields(
+            "owner",
+            ContextFieldDeletionRequest(
+                idempotency_key="del-after-expiry",
+                expected_revision=3,
+                field_ids=("CTX-SELF-REPORT",),
+            ),
+        )
+    session.close()
+    engine.dispose()
+
+
+def test_cross_worker_races_on_context_append_and_delete_roll_back_with_conflict(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Interleaved commits from a second worker raise ContextConflictError cleanly."""
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "context-profile-unit-key")
+    db_url = f"sqlite:///{tmp_path / 'context_races.db'}"
+    engine1 = create_engine(db_url)
+    engine2 = create_engine(db_url)
+    with engine1.begin() as conn:
+        conn.exec_driver_sql("PRAGMA journal_mode=WAL")
+    Base.metadata.create_all(engine1)
+
+    # Race 1: two workers create revision 1 concurrently -> IntegrityError on insert.
+    race1_fired = False
+
+    def _race_initial_insert(_conn: Any, _cursor: Any, statement: str, *_args: Any) -> None:
+        nonlocal race1_fired
+        if not race1_fired and "INSERT INTO context_profiles" in statement:
+            race1_fired = True
+            with Session(engine2) as other:
+                ContextProfileStore(other, now=lambda: NOW).append(
+                    "ctx-race-init", _request(key="other-init", revision=0)
+                )
+
+    event.listen(engine1, "before_cursor_execute", _race_initial_insert)
+    with (
+        Session(engine1) as s1,
+        pytest.raises(ContextConflictError, match="context changed concurrently"),
+    ):
+        ContextProfileStore(s1, now=lambda: NOW).append(
+            "ctx-race-init", _request(key="first-init", revision=0)
+        )
+    event.remove(engine1, "before_cursor_execute", _race_initial_insert)
+    assert race1_fired is True
+
+    # Race 2: worker 2 advances revision 1->2 before worker 1's conditional UPDATE executes.
+    with Session(engine2) as setup_s:
+        ContextProfileStore(setup_s, now=lambda: NOW).append(
+            "ctx-race-upd", _request(key="u1", revision=0)
+        )
+    race2_fired = False
+
+    def _race_conditional_update(_conn: Any, _cursor: Any, statement: str, *_args: Any) -> None:
+        nonlocal race2_fired
+        if not race2_fired and "UPDATE context_profiles SET current_revision=" in statement:
+            race2_fired = True
+            with Session(engine2) as other:
+                ContextProfileStore(other, now=lambda: NOW).append(
+                    "ctx-race-upd",
+                    _request(
+                        key="u2-other",
+                        revision=1,
+                        fields=[_field(observed_at=NOW + timedelta(minutes=1), value="unsure")],
+                    ),
+                )
+
+    event.listen(engine1, "before_cursor_execute", _race_conditional_update)
+    with (
+        Session(engine1) as s1,
+        pytest.raises(ContextConflictError, match="context changed concurrently"),
+    ):
+        ContextProfileStore(s1, now=lambda: NOW).append(
+            "ctx-race-upd",
+            _request(
+                key="u2-first",
+                revision=1,
+                fields=[_field(observed_at=NOW + timedelta(minutes=2), value="not_ready")],
+            ),
+        )
+    event.remove(engine1, "before_cursor_execute", _race_conditional_update)
+    assert race2_fired is True
+
+    # Race 3: worker 2 commits revision 2 while worker 1's delete_fields is about to write.
+    with Session(engine2) as setup_s:
+        ContextProfileStore(setup_s, now=lambda: NOW).append(
+            "ctx-race-del", _request(key="d1", revision=0)
+        )
+    race3_fired = False
+
+    def _race_delete_commit(_conn: Any, _cursor: Any, statement: str, *_args: Any) -> None:
+        nonlocal race3_fired
+        if not race3_fired and "FROM context_events" in statement:
+            race3_fired = True
+            with Session(engine2) as other:
+                ContextProfileStore(other, now=lambda: NOW).append(
+                    "ctx-race-del",
+                    _request(
+                        key="d2-other",
+                        revision=1,
+                        fields=[_field(observed_at=NOW + timedelta(minutes=1), value="unsure")],
+                    ),
+                )
+
+    event.listen(engine1, "after_cursor_execute", _race_delete_commit)
+    with (
+        Session(engine1) as s1,
+        pytest.raises(ContextConflictError, match="context changed concurrently"),
+    ):
+        ContextProfileStore(s1, now=lambda: NOW).delete_fields(
+            "ctx-race-del",
+            ContextFieldDeletionRequest(
+                idempotency_key="d2-del",
+                expected_revision=1,
+                field_ids=("CTX-SELF-REPORT",),
+            ),
+        )
+    event.remove(engine1, "after_cursor_execute", _race_delete_commit)
+    assert race3_fired is True
+
+    with Session(engine2) as check_s:
+        assert ContextProfileStore(check_s, now=lambda: NOW).snapshot("ctx-race-del").revision == 2
+
+    engine1.dispose()
+    engine2.dispose()
