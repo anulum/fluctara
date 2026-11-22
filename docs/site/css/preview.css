@@ -295,3 +295,61 @@
     flex-wrap: wrap;
   }
 }
+
+/* Catalogue index cards: keep the shared surface from main.css while
+   separating the heading link, inline preview trigger and detail link. */
+.offer-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.offer-card h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.offer-card h3 a:hover,
+.offer-card h3 a:focus-visible {
+  color: var(--accent-cyan);
+}
+
+.offer-price {
+  margin: 12px 0 0;
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.offer-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: auto;
+  padding-top: 16px;
+}
+
+.offer-card-actions .offer-more {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+  text-decoration: none;
+}
+
+.offer-card-actions .offer-more:hover,
+.offer-card-actions .offer-more:focus-visible {
+  text-decoration: underline;
+}
+
+.offer-card-preview {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.no-js .offer-card-preview {
+  display: none;
+}

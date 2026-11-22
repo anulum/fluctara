@@ -429,8 +429,8 @@ VISUAL = TopicPage(
                     "Computed plate and pattern figures (8)",
                     "Chladni, Faraday, membrane, concentric, three spirals, and tunnel. "
                     "Computed from equations and labelled as simulations rather than "
-                    "measurements of the playing audio; only the four screened fields "
-                    "(Faraday, membrane, single-spiral, double-spiral) are placed in "
+                    "measurements of the playing audio; only the five screened fields "
+                    "(Faraday, membrane, right spiral, left spiral, double spiral) are placed in "
                     "delivered 1080p MP4 videos.",
                 ),
                 Row(

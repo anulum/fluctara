@@ -1309,3 +1309,27 @@ def test_offer_pages_refuse_approved_slug_collisions_and_missing_plans() -> None
     missing = replace(base, offers=[offers[0]], plans={})
     with pytest.raises(PublicationError, match="has no exported phase plan"):
         expected_pages(missing)
+
+
+def test_programmes_index_renders_inline_previews_even_without_instant_calm() -> None:
+    """Keep the preview dialog mounted whenever any offer card exposes a preview."""
+    publication = load_json(SITE / "data/public_catalogue.json")
+    offers = validate_offers(offers_document())
+    all_previews = catalogue.validate_previews(load_json(PREVIEWS_FIXTURE))
+    only_sleep = {"deep-sleep-induction": all_previews["deep-sleep-induction"]}
+    inputs = replace(
+        validate_inputs(publication, None, AT),
+        offers=offers,
+        previews=only_sleep,
+        offer_state="preview",
+    )
+
+    html = render_index(inputs, "programmes")
+
+    assert 'id="preview-dialog"' in html
+    assert 'src="../js/preview.js"' in html
+    assert 'class="catalogue-demo"' not in html
+    assert html.count("offer-card-preview") == 1
+    assert 'class="offer-price"' not in html
+    assert "Read the full plan" in html
+    assert "View programme and buy" not in html

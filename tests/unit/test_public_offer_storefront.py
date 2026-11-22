@@ -358,3 +358,26 @@ def test_published_media_licence_version_matches_the_package() -> None:
     from fluctara.licensing.personal_use import LICENCE_VERSION
 
     assert catalogue.MEDIA_LICENCE_VERSION == LICENCE_VERSION
+
+
+def test_programmes_index_shows_exact_prices_only_when_on_sale(
+    preview_site: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Keep catalogue index cards priced from SKUs on sale and unpriced in preview."""
+    preview_index = (preview_site / "programmes/index.html").read_text(encoding="utf-8")
+    assert 'class="offer-price"' not in preview_index
+    assert preview_index.count("offer-card-preview") == 15
+    assert "Read the full plan" in preview_index
+    assert "View programme and buy" not in preview_index
+
+    inputs = on_sale_inputs(monkeypatch)
+    on_sale_index = catalogue.expected_pages(inputs)[Path("programmes/index.html")]
+    assert on_sale_index.count('class="offer-price"') == len(inputs.offers)
+    assert on_sale_index.count("offer-card-preview") == len(inputs.offers)
+    assert on_sale_index.count("View programme and buy") == len(inputs.offers)
+    assert "<form" not in on_sale_index
+    for offer in inputs.offers:
+        variants = inputs.skus[str(offer["slug"])]
+        audio = variants["audio"]["price_label"]
+        video = variants["audiovisual"]["price_label"]
+        assert f"Audio {audio} &middot; Audio + video {video}" in on_sale_index

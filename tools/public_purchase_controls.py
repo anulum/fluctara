@@ -16,6 +16,31 @@ from typing import Any
 PUBLIC_PURCHASE_ENDPOINT = "https://api.fluctara.com/api/v1/public-purchases/checkout"
 
 
+def render_preview_button(
+    offer: dict[str, Any],
+    preview: dict[str, Any],
+    *,
+    extra_class: str = "",
+) -> str:
+    """Render an inline preview trigger button for one validated offer excerpt."""
+
+    carrier = f"{float(preview['carrier_hz']):g}"
+    beat = f"{float(preview['beat_hz']):g}"
+    seconds = int(round(float(preview["seconds"])))
+    phase_name = escape(str(preview["phase_name"]), quote=True)
+    start_min = f"{float(preview['phase_starts_at_minute']):g}"
+    classes = f"btn btn-outline preview-trigger {extra_class}".strip()
+    return (
+        f'<button type="button" class="{classes}" '
+        f'data-preview-src="{escape(str(preview["file"]), quote=True)}" '
+        f'data-preview-title="{escape(str(offer["name"]), quote=True)} '
+        f'&middot; {seconds}-second excerpt" '
+        f'data-preview-meta="Rendered at the {phase_name} phase parameters '
+        f'({start_min} min in). {carrier} Hz carrier, {beat} Hz beat." '
+        f'data-preview-beat-hz="{beat}">&#9654; {seconds}s preview</button>'
+    )
+
+
 def render_featured_downloads(
     offers: list[dict[str, Any]],
     skus: dict[str, Any],
@@ -30,23 +55,11 @@ def render_featured_downloads(
         audio = escape(str(variants["audio"]["price_label"]))
         video = escape(str(variants["audiovisual"]["price_label"]))
         preview = previews.get(slug) if previews else None
-        preview_btn = ""
-        if preview is not None:
-            carrier = f"{float(preview['carrier_hz']):g}"
-            beat = f"{float(preview['beat_hz']):g}"
-            seconds = int(round(float(preview["seconds"])))
-            phase_name = escape(str(preview["phase_name"]), quote=True)
-            start_min = f"{float(preview['phase_starts_at_minute']):g}"
-            preview_btn = (
-                '<button type="button" class="btn btn-outline preview-trigger '
-                'catalogue-card-preview" '
-                f'data-preview-src="{escape(str(preview["file"]), quote=True)}" '
-                f'data-preview-title="{escape(str(offer["name"]), quote=True)} '
-                f'&middot; {seconds}-second excerpt" '
-                f'data-preview-meta="Rendered at the {phase_name} phase parameters '
-                f'({start_min} min in). {carrier} Hz carrier, {beat} Hz beat." '
-                f'data-preview-beat-hz="{beat}">&#9654; {seconds}s preview</button>'
-            )
+        preview_btn = (
+            render_preview_button(offer, preview, extra_class="catalogue-card-preview")
+            if preview is not None
+            else ""
+        )
         cards.append(
             '<article class="catalogue-feature-card">'
             '<span class="status-pill status-implemented">Ready-made downloads</span>'

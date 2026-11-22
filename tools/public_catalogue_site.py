@@ -47,6 +47,7 @@ from tools.public_offer_skus import (
 from tools.public_purchase_controls import (
     PUBLIC_PURCHASE_ENDPOINT,
     render_featured_downloads,
+    render_preview_button,
 )
 from tools.public_purchase_controls import (
     render_offer_purchase as _render_offer_purchase,
@@ -702,11 +703,18 @@ def replace_landing_ctas(html: str, fragment: str) -> str:
     return "".join(rendered)
 
 
-def render_build_offers(offers: list[dict[str, Any]]) -> str:
+def render_build_offers(
+    offers: list[dict[str, Any]],
+    *,
+    previews: dict[str, dict[str, Any]] | None = None,
+    skus: dict[str, Any] | None = None,
+    offer_state: str = "preview",
+) -> str:
     """Render the starting points a build is configured from, one card each."""
 
     cards: list[str] = []
     for offer in offers:
+        slug = str(offer["slug"])
         beat = f"{float(offer['beat_hz']):g}"
         carrier = f"{float(offer['carrier_hz']):g}"
         phases = offer["phases"]
@@ -718,17 +726,35 @@ def render_build_offers(offers: list[dict[str, Any]]) -> str:
                 escape(str(offer["difficulty"])),
             )
         )
-        href = f"/programmes/{escape(str(offer['slug']), quote=True)}/"
+        href = f"/programmes/{escape(slug, quote=True)}/"
+        variants = skus.get(slug) if offer_state == "on_sale" and skus else None
+        price_line = ""
+        more_label = "Read the full plan"
+        if variants is not None:
+            audio = escape(str(variants["audio"]["price_label"]))
+            video = escape(str(variants["audiovisual"]["price_label"]))
+            price_line = f'<p class="offer-price">Audio {audio} &middot; Audio + video {video}</p>'
+            more_label = "View programme and buy"
+        preview = previews.get(slug) if previews else None
+        preview_btn = (
+            render_preview_button(offer, preview, extra_class="offer-card-preview")
+            if preview is not None
+            else ""
+        )
         cards.append(
-            f'<a class="offer-card" href="{href}">'
+            '<article class="offer-card">'
             '<div class="offer-card-head">'
-            f"<h3>{escape(str(offer['name']))}</h3>"
+            f'<h3><a href="{href}">{escape(str(offer["name"]))}</a></h3>'
             f'<span class="offer-band">{escape(str(offer["band"]).title())}</span>'
             "</div>"
             f'<p class="offer-meta">{meta}</p>'
             f'<p class="offer-freq">{beat} Hz beat &middot; {carrier} Hz carrier</p>'
-            '<span class="offer-more">Read the full plan <span aria-hidden="true">&rarr;</span></span>'
-            "</a>"
+            f"{price_line}"
+            '<div class="offer-card-actions">'
+            f"{preview_btn}"
+            f'<a class="offer-more" href="{href}">{more_label} <span aria-hidden="true">&rarr;</span></a>'
+            "</div>"
+            "</article>"
         )
     cultural = sorted(
         {
@@ -743,7 +769,7 @@ def render_build_offers(offers: list[dict[str, Any]]) -> str:
 <header class="section-intro">
 <p class="eyebrow"><span>02</span> Starting points</p>
 <h2 id="offer-title">Fifteen ways in.</h2>
-<p>Explore the programme plans and hear their previews. A preview is not an offer for sale: each programme page shows whether an exact prepared edition is available to buy. The band and beat describe the audio construction; the duration and phase plan distinguish the programmes. Custom duration and beat choices belong to the application, not to these fixed downloads. Nothing here claims an outcome, and none of it is a medical device.</p>
+<p>Explore the programme plans and hear their 30-second previews here. A preview is not an offer for sale: each programme page shows whether an exact prepared edition is available to buy. The band and beat describe the audio construction; the duration and phase plan distinguish the programmes. Custom duration and beat choices belong to the application, not to these fixed downloads. Nothing here claims an outcome, and none of it is a medical device.</p>
 </header>
 <div class="intro-grid offer-grid">{"".join(cards)}</div>
 <p>The carrier is the pitch you hear. The binaural difference lives between the ears and is set by the beat, so the carrier is a tonal choice rather than a functional one. Several of these carriers come from tuning traditions rather than from measurement &mdash; {escape(cultural_text)} &mdash; and they are recorded here as cultural context because that is what they are.</p>
@@ -764,8 +790,9 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
     Returns
     -------
     str
-        Complete HTML; the demo and player assets appear only for programmes
-        when the Instant Calm preview is present.
+        Complete HTML; the player assets appear for programmes when any preview
+        is present, and the hero demo appears when the Instant Calm preview is
+        present.
     """
     is_programmes = kind == "programmes"
     approvals = inputs.publication["programmes" if is_programmes else "collections"]
@@ -808,7 +835,16 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
             )
     # Rendered before the grid: this page answers what a session can be built
     # from, and the shelf of approved files is the smaller half of it.
-    offers_section = render_build_offers(inputs.offers) if is_programmes and inputs.offers else ""
+    offers_section = (
+        render_build_offers(
+            inputs.offers,
+            previews=inputs.previews,
+            skus=inputs.skus,
+            offer_state=inputs.offer_state,
+        )
+        if is_programmes and inputs.offers
+        else ""
+    )
     # The empty-state card exists so a page with nothing on it says so rather
     # than looking broken. A page that leads with fifteen starting points is not
     # that page, and the notice contradicts what sits above it. The publication
@@ -839,6 +875,7 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
         )
     canonical = f"https://fluctara.com/{kind}/"
     preview = inputs.previews.get("instant-calm") if is_programmes else None
+    has_preview_player = is_programmes and bool(inputs.previews)
     demo = ""
     if preview is not None:
         seconds = f"{float(preview['seconds']):g}"
@@ -866,7 +903,7 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
             1,
             marker=MARKER,
             catalogue_forms=True,
-            preview_player=preview is not None,
+            preview_player=has_preview_player,
         )
         + navigation(f"/{kind}/")
         + f"""<main id="main-content" class="route-main catalogue-index-main">
@@ -874,7 +911,7 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
 <section class="route-hero"><div class="container"><p class="eyebrow"><span>01</span> Public catalogue</p><h1>{kind.title()}</h1><p>{escape(description)}</p>{demo}</div></section>
 {offers_section}<div class="container catalogue-grid">{"".join(cards)}</div>
 """
-        + (preview_dialog() + "\n" if preview is not None else "")
+        + (preview_dialog() + "\n" if has_preview_player else "")
         + footer(1, canonical)
     )
 

@@ -187,7 +187,10 @@ def test_landing_and_topic_pages_surface_audience_lanes_visual_bridge_and_cli() 
     assert "Audio-derived views (3)" in visual
     assert "Computed plate and pattern figures (8)" in visual
     assert "Visual entrainment stimulus (1, opt-in)" in visual
-    assert "Faraday, membrane, single-spiral, double-spiral" in visual
+    assert (
+        "five screened fields (Faraday, membrane, right spiral, left spiral, double spiral)"
+        in visual
+    )
 
     developers = (SITE / "developers/index.html").read_text(encoding="utf-8")
     assert "Command-line entry points" in developers
