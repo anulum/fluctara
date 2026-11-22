@@ -551,9 +551,12 @@ def _run_loopback_peer(
 
 def test_unreadable_role_mailbox_inventory_and_real_loopback_smtp_errors(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Missing role inventory, blank multiline chunks, TCP reset and timeout fail closed."""
+    for bad_timeout in (0.0, -1.0, float("nan"), float("inf"), True):
+        with pytest.raises(ValueError, match="positive finite"):
+            SocketTlsProbe(timeout_s=bad_timeout)
+
     report = run_webhouse_mail_readiness(
         MailReadinessConfig(role_mailbox_inventory_path=tmp_path / "missing-roles.txt"),
         resolver=Resolver(),
@@ -565,6 +568,7 @@ def test_unreadable_role_mailbox_inventory_and_real_loopback_smtp_errors(
 
     # 1. Blank multiline chunk ("\r\n") before the final 250 line exercises _smtp_response_complete.
     def _blank_then_refuse(conn: socket.socket) -> None:
+        conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         conn.sendall(b"220 ready\r\n")
         conn.recv(4096)
         conn.sendall(b"\r\n")
@@ -593,22 +597,16 @@ def test_unreadable_role_mailbox_inventory_and_real_loopback_smtp_errors(
         thread.join(timeout=2.0)
         listener.close()
 
-    # 3. Silent loopback peer triggers a kernel TimeoutError (shortened timeout via pass-through).
+    # 3. Silent loopback peer triggers a kernel TimeoutError using SocketTlsProbe(timeout_s=0.05).
     release = threading.Event()
 
     def _silent_peer(_conn: socket.socket) -> None:
         release.wait(timeout=2.0)
 
     port, thread, listener = _run_loopback_peer(_silent_peer)
-    real_create_connection = socket.create_connection
-    monkeypatch.setattr(
-        socket,
-        "create_connection",
-        lambda address, timeout=10.0: real_create_connection(address, timeout=min(timeout, 0.05)),
-    )
     try:
         with pytest.raises(MailReadinessError, match="timed out while responding"):
-            SocketTlsProbe().smtp_starttls("127.0.0.1", port)
+            SocketTlsProbe(timeout_s=0.05).smtp_starttls("127.0.0.1", port)
     finally:
         release.set()
         thread.join(timeout=2.0)

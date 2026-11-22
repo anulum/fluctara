@@ -11,6 +11,7 @@ from __future__ import annotations
 
 # subprocess is used only for fixed `dig` DNS lookups; no shell, credentials, or send path.
 import json
+import math
 import re
 import socket
 import ssl
@@ -176,10 +177,16 @@ class DigDnsResolver:
 class SocketTlsProbe:
     """TLS probe that verifies SMTP STARTTLS and IMAP TLS certificates."""
 
+    def __init__(self, *, timeout_s: float = 10.0) -> None:
+        """Initialise the probe with a positive finite socket timeout in seconds."""
+        if isinstance(timeout_s, bool) or not math.isfinite(timeout_s) or timeout_s <= 0.0:
+            raise ValueError("timeout_s must be a positive finite number")
+        self._timeout_s = timeout_s
+
     def smtp_starttls(self, host: str, port: int) -> str:
         """Verify SMTP STARTTLS with certificate validation."""
         context = ssl.create_default_context()
-        with socket.create_connection((host, port), timeout=10.0) as raw:
+        with socket.create_connection((host, port), timeout=self._timeout_s) as raw:
             _read_smtp_response(raw)
             _write_line(raw, f"EHLO {socket.getfqdn()}")
             _read_smtp_multiline(raw)
@@ -195,7 +202,7 @@ class SocketTlsProbe:
         """Verify IMAP TLS with certificate validation."""
         context = ssl.create_default_context()
         with (
-            socket.create_connection((host, port), timeout=10.0) as raw,
+            socket.create_connection((host, port), timeout=self._timeout_s) as raw,
             context.wrap_socket(raw, server_hostname=host) as tls,
         ):
             version = tls.version() or "unknown"
