@@ -607,3 +607,51 @@ class TestSamsungHealthClient:
         with pytest.raises(ProviderIntegrationUnavailable) as refusal:
             await getattr(client, operation)("2024-01-15")
         assert "approved Android app" in str(refusal.value)
+
+
+class TestWhoopCloudClient:
+    """WHOOP v2 cloud client reads recovery, cycle, sleep and workout over HTTP."""
+
+    @pytest.mark.asyncio
+    async def test_whoop_v2_endpoints_issue_authenticated_gets(self) -> None:
+        """Each WHOOP v2 read requests its exact endpoint with Bearer auth over loopback HTTP."""
+        import socket
+
+        from aiohttp import web
+
+        from fluctara.devices.wearables.whoop import WhoopCloudClient
+
+        seen: list[tuple[str, str | None]] = []
+
+        async def _handler(request: web.Request) -> web.Response:
+            seen.append((request.path, request.headers.get("Authorization")))
+            return web.json_response({"path": request.path})
+
+        app = web.Application()
+        app.router.add_get("/v2/{tail:.*}", _handler)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        site = web.SockSite(runner, sock)
+        await site.start()
+        try:
+            client = WhoopCloudClient()
+            client.API_BASE = f"http://127.0.0.1:{port}/v2/"
+            client.credentials.access_token = "whoop-session-value"
+            client.credentials.expires_at = time.time() + 3600
+
+            assert await client.get_recovery() == {"path": "/v2/recovery"}
+            assert await client.get_cycle() == {"path": "/v2/cycle"}
+            assert await client.get_sleep() == {"path": "/v2/activity/sleep"}
+            assert await client.get_workout() == {"path": "/v2/activity/workout"}
+        finally:
+            await runner.cleanup()
+
+        assert seen == [
+            ("/v2/recovery", "Bearer whoop-session-value"),
+            ("/v2/cycle", "Bearer whoop-session-value"),
+            ("/v2/activity/sleep", "Bearer whoop-session-value"),
+            ("/v2/activity/workout", "Bearer whoop-session-value"),
+        ]
