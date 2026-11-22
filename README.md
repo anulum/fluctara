@@ -330,6 +330,7 @@ Health check: `GET /health`
 | `mypy` | strict type checking |
 | `security-python` | pip-audit dependency scan, bandit medium+ gate |
 | `security-rust` | cargo-audit dependency scan |
+| `secret-scan` | gitleaks whole-history secret scan with a planted-secret negative control |
 | `pages` | OpenAPI spec generation, GitHub Pages deploy |
 
 ## Contributing

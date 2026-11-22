@@ -97,7 +97,10 @@ CI: pre-commit, ruff, mypy src-strict, bandit, pytest including the TestClient
 end-to-end files, the real-browser smoke with skips treated as failures, cargo
 fmt/clippy/test), pre-commit-audit rules (SPDX headers, no unreasoned
 suppressions, no credentials in diffs), commit-time fabrication gate for
-digests/CVEs/pins.
+digests/CVEs/pins. Secrets: hosted secret scanning runs only while the
+repository is public, so the `secret-scan` CI job scans the whole history with
+gitleaks v8.30.1 on every push and proves a planted token still fails it, and
+the tracked pre-commit hook scans each staged change with the same rules.
 
 ## Out of scope
 Frontend repo, user-device security, third-party device-cloud breaches

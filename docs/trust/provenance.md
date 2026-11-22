@@ -31,6 +31,7 @@
 | Committed `Cargo.lock` (exact Rust dependency inventory) | `fluctara-rs/Cargo.lock` |
 | Toolchain pins: `maturin==1.12.6`, `mypy==1.20.1`, `bandit==1.9.4`, ruff lockstep | `pyproject.toml`, `.pre-commit-config.yaml` |
 | Dependency auditing in CI: `pip-audit`, `cargo audit`, `bandit` medium+ gate | `ci.yml` |
+| Secret scan on every push: gitleaks v8.30.1 (pinned revision, Go checksum database) over the whole history, a planted-secret negative control; staged changes scanned by the tracked pre-commit hook | `ci-security.yml`, `.gitleaks.toml`, `.pre-commit-config.yaml` |
 | Fleet Tier-0 rule: any digest/CVE/version pin is verified at source before landing, with a `Verified:` commit trailer | commit discipline + local hook |
 
 ## Policy for the first release (activates then, not before)

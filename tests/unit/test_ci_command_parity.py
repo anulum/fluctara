@@ -70,6 +70,11 @@ def test_a_failing_audit_prints_each_violation_and_fails(
             None,
             "actionlint -shellcheck=",
         ),
+        (
+            ["$RUNNER_TEMP/gitleaks-bin/gitleaks", "git", "--redact", "."],
+            None,
+            "gitleaks git --redact .",
+        ),
         (["echo", "ready"], None, None),
         (["A=1", "B=2"], None, None),
     ],

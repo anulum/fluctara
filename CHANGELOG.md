@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security (2026-11-22 — A secret scan that runs while the repository is private)
+
+- A `secret-scan` CI job scans the whole history with gitleaks v8.30.1 (installed from a pinned revision) on every
+  push, with `.gitleaks.toml` (the default rules; only the generic high-entropy heuristic is muted under `tests/`) and
+  a reviewed `.gitleaksignore` of five findings that are not secrets, and `tools/secret_scan_negative_control.sh`
+  proves on each run that planted tokens inside and outside `tests/` and a planted key under `src/` still fail it.
+  The tracked pre-commit hook scans each staged change with the same rules. Hosted secret scanning runs only while the
+  repository is public.
+
 ### Fixed (2026-11-22 — Sessions WebSocket handles malformed and non-object frames)
 
 - `/ws/sessions` now answers malformed JSON, binary frames, and non-object JSON payloads with

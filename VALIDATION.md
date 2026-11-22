@@ -38,6 +38,7 @@ All gates must pass before merge to main.
 | cargo test | `rust` | `cargo test --all` |
 | Rust-path suite | `python-with-rust` | full pytest suite against the maturin-built extension |
 | cargo-audit | `security-rust` | Rust dependency security scan (ignoring yanked) |
+| gitleaks | `secret-scan` | whole-history secret scan (v8.30.1, `.gitleaks.toml`, reviewed `.gitleaksignore`) and a planted-secret negative control |
 
 Dependency installs in every Python job are hash-locked
 (`pip install --require-hashes -r requirements-ci-py3.1X.txt`).

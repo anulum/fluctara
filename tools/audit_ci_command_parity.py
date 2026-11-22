@@ -60,6 +60,7 @@ _GATE_PROGRAMS = frozenset(
         "pip-audit",
         "pip",
         "actionlint",
+        "gitleaks",
         "pre-commit",
         "sphinx-build",
     }

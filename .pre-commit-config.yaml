@@ -13,3 +13,8 @@ repos:
       - id: ruff-check
         args: [--fix]
       - id: ruff-format
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e  # frozen: v8.30.1, the revision CI installs
+    hooks:
+      # Scans the staged change with .gitleaks.toml and .gitleaksignore before each commit.
+      - id: gitleaks

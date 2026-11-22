@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Secret scan rules (gitleaks v8.30.1)
+
+# Every default rule applies everywhere, with one exception below.
+[extend]
+useDefault = true
+
+# The generic high-entropy heuristic matches the values tests set: its 45 findings under tests/ over the history
+# to 2026-11-22 sit on test-fixture names (commerce token secrets the tests set, idempotency keys, test access
+# tokens); their values are queued for a separate human review. Only that heuristic is muted under tests/; every
+# provider rule (GitHub, AWS, Stripe, private keys, JWTs, ...) still scans tests/, which
+# tools/secret_scan_negative_control.sh proves on every run.
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "Generic high-entropy matches under tests/ sit on test-fixture names; provider rules still apply there."
+paths = ['''^tests/''']

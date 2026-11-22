@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Reviewed secret-scan findings that are not secrets
+#
+# One fingerprint (commit:file:rule:line) per finding, reviewed 2026-11-22 with the reason above it. Add a line only
+# with a reason a reviewer has checked; a real secret is rotated, never listed here.
+
+# deploy/update.sh: runuser -u <service account>, read as curl basic auth
+6b5accf4e18a54f0014f86968bbf05d65e9009be:deploy/update.sh:curl-auth-user:115
+
+# src/fluctara/billing/offline_lease.py: a private_key: <Type> parameter annotation, not a key
+5edabf613ada872728ad474f576714bf96f40e0d:src/fluctara/billing/offline_lease.py:generic-api-key:83
+
+# src/fluctara/biometrics/observation_replay.py: a replay stream name (stream_key), not a key
+2dfdcafd53ee4c0dd110b4b379b46a2883bec3f0:src/fluctara/biometrics/observation_replay.py:generic-api-key:112
+
+# src/fluctara/platform/token_signing.py: a private_key: <Type> parameter annotation, not a key
+58ad772d2cb1f28793f2310b6df08df07d71c381:src/fluctara/platform/token_signing.py:generic-api-key:83
+
+# tools/public_seo_site.py: the Seznam site-verification token, published in a public seznam-wmt meta tag by design
+b9c5aac7fe27357b8d60c2a8c5253dbfb10acd94:tools/public_seo_site.py:generic-api-key:50

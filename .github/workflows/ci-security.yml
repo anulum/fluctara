@@ -47,3 +47,23 @@ jobs:
           toolchain: 1.98.1
       - run: cargo install --locked cargo-audit --version 0.22.2
       - run: cd fluctara-rs && cargo audit
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The scan reads every commit, not only the checked-out tree.
+          fetch-depth: 0
+      - name: Install immutable gitleaks revision
+        # v8.30.1; the Go checksum database verifies the module, as for Actionlint.
+        env:
+          GOBIN: ${{ runner.temp }}/gitleaks-bin
+        run: go install github.com/zricethezav/gitleaks/v8@83d9cd684c87d95d656c1458ef04895a7f1cbd8e
+      - name: Scan the whole history for secrets
+        # Hosted secret scanning runs only while the repository is public; this job runs on every push.
+        # .gitleaks.toml holds the rules, .gitleaksignore the reviewed findings that are not secrets.
+        run: |
+          "$RUNNER_TEMP/gitleaks-bin/gitleaks" git --no-banner --redact --exit-code 1 --config .gitleaks.toml .
+      - name: Prove a planted secret fails the scan
+        run: bash tools/secret_scan_negative_control.sh "$RUNNER_TEMP/gitleaks-bin/gitleaks" .gitleaks.toml
