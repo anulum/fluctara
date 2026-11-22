@@ -68,7 +68,14 @@ def test_more_coupling_in_the_settings_measures_as_more_coupling(client: TestCli
 
 
 def test_the_same_signal_measures_the_same_on_the_reading_route(client: TestClient) -> None:
-    """The demonstration is the reading route's estimator on the server-made signal."""
+    """The demonstration is the reading route's estimator on the server-made signal.
+
+    The reading route needs the biometric choice, so the caller gives it first.
+    """
+    given = client.post(
+        "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
+    )
+    assert given.status_code == 200, given.text
     demo = _measure(client, 0.6)
     signal = coupled_theta_gamma(6.0, 40.0, 0.6, 256.0, 1024)
     reading = client.post(

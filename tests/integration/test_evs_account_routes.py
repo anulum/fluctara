@@ -89,6 +89,12 @@ class _RecordingScorer:
         self.resets += 1
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the scorer routes; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.evs.require_biometric_choice", lambda user_id: None)
+
+
 @pytest.fixture(scope="module")
 def app_client() -> TestClient:
     """Return a client for the full application without credentials."""

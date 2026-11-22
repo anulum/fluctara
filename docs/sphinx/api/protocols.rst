@@ -87,8 +87,11 @@ Endpoints
      - ``/theta-gamma/pac``
      - ``PACRequest``
      - Measure phase-amplitude coupling (PAC) between theta phase and
-       gamma amplitude in an EEG signal. Configurable center
-       frequencies and bandwidth.
+       gamma amplitude in an EEG signal of at most 65 536 samples.
+       Configurable center frequencies and bandwidth. Signed in; the
+       signal is a reading, so it needs the explicit ``PUR-BIOMETRIC``
+       choice (403 ``privacy_choice_required`` without it, since
+       2026-11-22).
    * - POST
      - ``/theta-gamma/demo/pac``
      - ``DemoPACRequest``

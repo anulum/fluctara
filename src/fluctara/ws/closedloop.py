@@ -20,10 +20,11 @@ from typing import Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
+from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.biometrics.demo_signals import simulated_rr_interval, synthetic_eeg_frame
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.closedloop.provider import get_coordinator, get_demo_coordinator
-from fluctara.ws.auth import authenticate_ws
+from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
 
 router = APIRouter()
 
@@ -182,6 +183,14 @@ def _demo_step_refusal(msg: dict[str, Any]) -> str | None:
     return None
 
 
+def _carries_reading(msg: dict[str, Any]) -> bool:
+    """Whether an own-loop ``ingest`` carries a reading: any frame, or non-empty data."""
+    if msg.get("frame") is not None:
+        return True
+    data = msg.get("data")
+    return bool(data)
+
+
 @router.websocket("/ws/closedloop")
 async def closedloop_stream(ws: WebSocket) -> None:
     """Drive the caller's own closed loop, or a demonstration loop; the account owns both.
@@ -321,6 +330,11 @@ async def closedloop_stream(ws: WebSocket) -> None:
                         "msg": "a demonstration loop takes no readings; start without demo",
                     }
                 )
+
+            elif (
+                action == "ingest" and _carries_reading(msg) and not biometric_choice_given(user_id)
+            ):
+                await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
 
             elif action == "ingest":
                 if "frame" in msg and msg["frame"] is not None:

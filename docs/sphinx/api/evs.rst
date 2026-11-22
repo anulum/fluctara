@@ -28,6 +28,12 @@ scorer. The state is lost when the server restarts. Withdrawing
 ``PUR-BIOMETRIC`` (``POST /api/v1/privacy/consent/withdraw/PUR-BIOMETRIC``)
 drops the account's scorer with its baseline, scored windows and session clock.
 
+**Biometric choice.** ``POST /baseline/sample``, ``POST /sample`` and
+``POST /samples`` receive EEG voltages, so they need the explicit
+``PUR-BIOMETRIC`` choice: without it they answer 403
+``privacy_choice_required`` (since 2026-11-22). The ``/demo/*`` routes make
+their own synthetic signal and need no choice.
+
 REST Endpoints
 --------------
 

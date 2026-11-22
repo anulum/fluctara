@@ -181,11 +181,25 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/arsis/recommendations"),
         ("POST", "/api/v2/arsis/recommendations"),
         ("POST", "/api/v2/breath-pacer/resonance/test/{test_id}/hrv"),
+        ("POST", "/api/v1/biometrics/coherence"),
+        ("POST", "/api/v1/biometrics/hrv/add"),
+        ("POST", "/api/v1/biometrics/eeg/band_powers"),
+        ("POST", "/api/v1/biometrics/eeg/peak_frequency"),
+        ("POST", "/api/v1/biometrics/eeg/artifact_check"),
+        ("POST", "/api/v1/protocols/theta-gamma/pac"),
+        ("POST", "/api/v1/evs/sample"),
+        ("POST", "/api/v1/evs/samples"),
+        ("POST", "/api/v1/evs/baseline/sample"),
     }
 )
 """Operations whose endpoint checks ``PUR-BIOMETRIC`` before using the readings."""
 
-_APP = "Called by the app: gating needs the owner's decision and the page's 403 handling."
+_TYPED = (
+    "Its reading-like inputs are calibration numbers, not signals: the app sends only the alpha "
+    "frequency and breathing resonance the user types, and the SMR, gamma and resting heart rate "
+    "fields are numbers a caller supplies. Whether such typed values need PUR-BIOMETRIC is the "
+    "owner's and DPO's decision on typed self-reports."
+)
 _RESEARCH = (
     "Research tool whose data may belong to study participants rather than the caller; the "
     "basis is the study consent, which needs the owner's or DPO's decision."
@@ -195,16 +209,7 @@ _SOUND = "signal is a sound signal the cymatics view analyses, not a body readin
 
 PENDING: Mapping[Operation, str] = MappingProxyType(
     {
-        ("POST", "/api/v1/biometrics/coherence"): _APP,
-        ("POST", "/api/v1/biometrics/hrv/add"): _APP,
-        ("POST", "/api/v1/biometrics/eeg/band_powers"): _APP,
-        ("POST", "/api/v1/biometrics/eeg/peak_frequency"): _APP,
-        ("POST", "/api/v1/biometrics/eeg/artifact_check"): _APP,
-        ("POST", "/api/v1/protocols/theta-gamma/pac"): _APP,
-        ("POST", "/api/v1/evs/sample"): _APP,
-        ("POST", "/api/v1/evs/samples"): _APP,
-        ("POST", "/api/v1/evs/baseline/sample"): _APP,
-        ("POST", "/api/v1/scpn/compile"): _APP,
+        ("POST", "/api/v1/scpn/compile"): _TYPED,
         ("POST", "/api/v3/clinical-core/validate/eeg"): _RESEARCH,
         ("POST", "/api/v3/clinical-core/validate/hrv"): _RESEARCH,
     }

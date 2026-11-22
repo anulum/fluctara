@@ -555,9 +555,13 @@ def iaf_from_eeg(req: IAFFromEEGRequest, user_id: str = Depends(get_current_user
 # --- Theta-Gamma Coupling ---
 
 
+MAX_PAC_SAMPLES = 65536
+"""Largest signal ``POST /theta-gamma/pac`` accepts (256 s at 256 Hz)."""
+
+
 class PACRequest(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
-    signal: list[float]
+    signal: list[float] = Field(..., min_length=1, max_length=MAX_PAC_SAMPLES)
     sample_rate: float = 256.0
     theta_hz: float = 6.0
     gamma_hz: float = 40.0
@@ -565,8 +569,13 @@ class PACRequest(BaseModel):
 
 
 @router.post("/theta-gamma/pac", summary="Measure theta-gamma PAC")
-def measure_pac(req: PACRequest) -> Any:
-    """Measure theta-gamma phase-amplitude coupling."""
+def measure_pac(req: PACRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Measure theta-gamma phase-amplitude coupling of the caller's EEG signal.
+
+    The signal is a reading, so the route needs a signed-in caller with the biometric choice;
+    the demonstration lives at ``/theta-gamma/demo/pac``.
+    """
+    require_biometric_choice(user_id)
     from dataclasses import asdict
 
     import numpy as np

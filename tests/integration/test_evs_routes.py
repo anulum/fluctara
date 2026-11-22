@@ -24,6 +24,12 @@ _test_token = create_token("test", _AUTH_SECRET)
 _app = None
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the scorer routes; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.evs.require_biometric_choice", lambda user_id: None)
+
+
 def _fresh_client() -> TestClient:
     global _app
     if _app is None:

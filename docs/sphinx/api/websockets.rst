@@ -131,6 +131,12 @@ Actions
      - Returns ``{"type": "sensor_summary", "data": {...}}`` with active
        streams, Tier 1/2 states and Tier-3 ``PLV``/``wPLI`` pairs.
 
+The values of own-loop ``ingest`` ``data`` and every ``frame`` are heart or
+brain readings, so they need the explicit ``PUR-BIOMETRIC`` choice (since
+2026-11-22). Without it the socket answers the ``privacy_choice_required``
+error frame, takes nothing in, and stays open. ``ingest`` with empty ``data``
+and the demonstration loop need no choice.
+
 /ws/devices
 -----------
 

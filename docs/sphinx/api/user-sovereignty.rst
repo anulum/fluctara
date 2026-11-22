@@ -143,8 +143,9 @@ its forgetter there, and a test fails when a declared forgetter cannot be
 imported or does not take ``(user_id, db)``. Which operations receive
 biometric values is declared in ``fluctara.privacy.biometric_routes``: each is
 gated (its endpoint checks ``PUR-BIOMETRIC``), pending with the reason it is
-not gated yet (for example, the app calls it and the owner decides how the
-page handles the refusal), or explained as carrying no reading; a test scans
+not gated yet (for example, its only inputs are values the user types, which
+waits on the owner's and DPO's decision on typed self-reports), or explained
+as carrying no reading; a test scans
 every route's body and query fields for biometric names, and for generic
 reading names (``signal``, ``samples``, ``voltages``, ``readings``,
 ``audio_samples``, …) on fields that hold numbers or lists, and fails on an

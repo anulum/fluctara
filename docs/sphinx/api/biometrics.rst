@@ -18,6 +18,13 @@ another account's analysis or loop state. Withdrawing ``PUR-BIOMETRIC``
 (``POST /api/v1/privacy/consent/withdraw/PUR-BIOMETRIC``) drops both, so the
 next request starts from an empty buffer and a loop in its first state.
 
+**Biometric choice.** ``/hrv/add``, ``/eeg/band_powers``,
+``/eeg/peak_frequency``, ``/eeg/artifact_check``, ``/coherence`` and
+``/loop/adapt`` receive heart or brain readings, so they need the explicit
+``PUR-BIOMETRIC`` choice: without it they answer 403
+``privacy_choice_required`` (since 2026-11-22 for the first five).
+``/demo/step`` makes its own synthetic signal and needs no choice.
+
 Endpoints
 ---------
 

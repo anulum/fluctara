@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security (2026-11-22 — The signal reading routes need the biometric choice)
+
+- `POST /api/v1/biometrics/hrv/add`, `/eeg/band_powers`, `/eeg/peak_frequency`, `/eeg/artifact_check` and `/coherence`,
+  `POST /api/v1/evs/sample`, `/samples` and `/baseline/sample`, and `POST /api/v1/protocols/theta-gamma/pac` answer 403
+  `privacy_choice_required` without `PUR-BIOMETRIC`; the closed loop's own `ingest` with data or a frame answers the
+  socket refusal frame and takes nothing in. The PAC route now needs a signed-in caller and takes at most 65 536
+  samples. The demonstrations stay open without a choice. Only `/api/v1/scpn/compile`, whose inputs are typed calibration
+  numbers, and the two research validators remain pending in the biometric route inventory.
+
 ### Security (2026-11-22 — Plain-identifier placeholder substitution in localization)
 
 - `POST /api/v3/localization/translate` and `GET /api/v3/localization/accessibility/aria/{element}` now substitute only

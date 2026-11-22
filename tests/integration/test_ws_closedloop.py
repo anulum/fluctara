@@ -25,6 +25,12 @@ _HAS_RUST = find_spec("fluctara_engine") is not None
 _token = None
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the loop; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.ws.closedloop.biometric_choice_given", lambda user_id: True)
+
+
 def _ws_url(path: str) -> str:
     global _token
     if _token is None:

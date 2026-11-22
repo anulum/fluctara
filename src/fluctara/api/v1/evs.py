@@ -23,6 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.biometrics.demo_signals import synthetic_eeg
 from fluctara.evs.scorer import EVSScorer
 from fluctara.platform.account_state import AccountState
@@ -219,7 +220,8 @@ def start_baseline(user_id: str = Depends(get_current_user_id)) -> Any:
 
 @router.post("/baseline/sample")
 def add_baseline_samples(req: SamplesRequest, user_id: str = Depends(get_current_user_id)) -> Any:
-    """Add voltages to the baseline being collected."""
+    """Add voltages to the baseline being collected; EEG voltages need the biometric choice."""
+    require_biometric_choice(user_id)
     account = _account(user_id)
     for voltage in req.voltages:
         account.scorer.add_baseline_sample(voltage)
@@ -270,14 +272,19 @@ def get_session_summary(user_id: str = Depends(get_current_user_id)) -> Any:
 
 @router.post("/sample")
 def add_sample(req: SampleRequest, user_id: str = Depends(get_current_user_id)) -> Any:
-    """Score one voltage; the snapshot is ``null`` until a window is scored."""
+    """Score one voltage; the snapshot is ``null`` until a window is scored.
+
+    An EEG voltage is a reading, so the biometric choice is needed.
+    """
+    require_biometric_choice(user_id)
     account = _account(user_id)
     return {"snapshot": account.scorer.add_sample(req.voltage)}
 
 
 @router.post("/samples")
 def add_samples(req: SamplesRequest, user_id: str = Depends(get_current_user_id)) -> Any:
-    """Score voltages in order and return the last snapshot they produced."""
+    """Score voltages in order and return the last snapshot; they need the biometric choice."""
+    require_biometric_choice(user_id)
     account = _account(user_id)
     last = None
     for voltage in req.voltages:

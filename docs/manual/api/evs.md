@@ -10,6 +10,8 @@ For the mathematical formulation of the EVS metric (spectral SNR, grade threshol
 
 Every signed-in account has its own scorer and session clock, created on the account's first request and held in server memory. Samples, targets and baselines sent by one account never change another account's snapshots or summary. Up to 1024 accounts are held; beyond that the account used longest ago is dropped, and an account idle for 30 minutes starts again from an empty scorer. The state is lost when the server restarts. Withdrawing `PUR-BIOMETRIC` (`POST /api/v1/privacy/consent/withdraw/PUR-BIOMETRIC`) drops the account's scorer with its baseline, scored windows and session clock.
 
+**Biometric choice.** `POST /baseline/sample`, `POST /sample` and `POST /samples` receive EEG voltages, so they need the explicit `PUR-BIOMETRIC` choice: without it they answer 403 `privacy_choice_required` (since 2026-11-22). The `/demo/*` routes make their own synthetic signal and need no choice.
+
 ## REST Endpoints
 
 | Method | Path                 | Request Model    | Description                                                                                                                  |

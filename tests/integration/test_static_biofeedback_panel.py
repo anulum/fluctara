@@ -28,6 +28,12 @@ _PANEL = (_ROOT / "js" / "biofeedback.js").read_text(encoding="utf-8")
 _PAGE = (_ROOT / "biofeedback.html").read_text(encoding="utf-8")
 
 
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests exercise the panel's calls; the biometric choice has its own tests."""
+    monkeypatch.setattr("fluctara.api.v1.biometrics.require_biometric_choice", lambda user_id: None)
+
+
 @pytest.fixture
 def client() -> TestClient:
     """Return a client authenticated as one account with an empty HRV buffer."""

@@ -6,6 +6,8 @@ The biometrics API processes real-time physiological signals — HRV from R-R in
 
 Every signed-in account has its own HRV buffer and closed-loop controller, held in server memory under the same bounds as the EVS scorer (1024 accounts, 30 minutes idle); one account's R-R intervals or loop commands never change another account's analysis or loop state. Withdrawing `PUR-BIOMETRIC` (`POST /api/v1/privacy/consent/withdraw/PUR-BIOMETRIC`) drops both, so the next request starts from an empty buffer and a loop in its first state.
 
+**Biometric choice.** `/hrv/add`, `/eeg/band_powers`, `/eeg/peak_frequency`, `/eeg/artifact_check`, `/coherence` and `/loop/adapt` receive heart or brain readings, so they need the explicit `PUR-BIOMETRIC` choice: without it they answer 403 `privacy_choice_required` (since 2026-11-22 for the first five). `/demo/step` makes its own synthetic signal and needs no choice.
+
 **HRV metrics.** LF (0.04–0.15 Hz) and HF (0.15–0.40 Hz) power come from a 4 Hz tachogram of the buffered intervals that is centred and Hann-windowed over the recording and then zero-padded, so a band's power does not depend on how much padding the recording length needs. `sample_entropy` (embedding 2, tolerance 0.2 × SDNN) is always finite: when no pair of intervals matches, the ratio it is built from is undefined and the largest value the buffer could yield, ln((N−2)(N−3)/2), is reported. `dfa_alpha` is clamped to 0–2.5 and `rsa_ms` is the band-passed 0.15–0.40 Hz amplitude (0 under 20 intervals). None of these values is a clinical measurement.
 
 ## Endpoints

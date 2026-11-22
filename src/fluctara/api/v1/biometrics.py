@@ -133,7 +133,8 @@ class AdaptationRequest(BaseModel):
 
 @router.post("/hrv/add", summary="Add an RR interval")
 def add_rr_interval(req: RRIntervalRequest, user_id: str = Depends(get_current_user_id)) -> Any:
-    """Append one R-R interval (ms) to the caller's HRV buffer."""
+    """Append one R-R interval (ms) to the caller's HRV buffer; it needs the biometric choice."""
+    require_biometric_choice(user_id)
     analyzer = _analyzer(user_id)
     analyzer.add_rr_interval(req.rr_ms)
     return {"buffer_len": analyzer.hrv_buffer_len()}
@@ -183,28 +184,35 @@ def demo_step(req: DemoStepRequest, user_id: str = Depends(get_current_user_id))
 
 @router.post("/eeg/band_powers", summary="EEG band powers")
 def eeg_band_powers(req: EEGSignalRequest, user_id: str = Depends(get_current_user_id)) -> Any:
-    """Return the five band powers, the SMR sub-band and the dominant band of an EEG signal."""
+    """Return the five band powers, the SMR sub-band and the dominant band of an EEG signal.
+
+    The signal is a reading, so the biometric choice is needed.
+    """
+    require_biometric_choice(user_id)
     analyzer = _analyzer(user_id)
     return analyzer.eeg_band_powers(req.signal)
 
 
 @router.post("/eeg/peak_frequency", summary="EEG peak frequency")
 def eeg_peak_frequency(req: EEGSignalRequest, user_id: str = Depends(get_current_user_id)) -> Any:
-    """Return the dominant frequency of an EEG signal."""
+    """Return the dominant frequency of an EEG signal; it needs the biometric choice."""
+    require_biometric_choice(user_id)
     analyzer = _analyzer(user_id)
     return {"peak_hz": analyzer.eeg_peak_frequency(req.signal)}
 
 
 @router.post("/eeg/artifact_check", summary="Check EEG for artifacts")
 def eeg_artifact_check(req: EEGSignalRequest, user_id: str = Depends(get_current_user_id)) -> Any:
-    """Flag whether an EEG segment is contaminated by artifacts."""
+    """Flag whether an EEG segment is contaminated by artifacts; it needs the biometric choice."""
+    require_biometric_choice(user_id)
     analyzer = _analyzer(user_id)
     return {"has_artifact": analyzer.eeg_has_artifact(req.signal)}
 
 
 @router.post("/coherence", summary="Heart-brain coherence")
 def coherence_index(req: CoherenceRequest, user_id: str = Depends(get_current_user_id)) -> Any:
-    """Compute a coherence index between two biometric signals."""
+    """Compute a coherence index between two biometric signals; it needs the biometric choice."""
+    require_biometric_choice(user_id)
     analyzer = _analyzer(user_id)
     return {"coherence_index": analyzer.coherence_index(req.hrv_signal, req.eeg_signal)}
 

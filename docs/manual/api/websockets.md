@@ -58,6 +58,11 @@ A message that is not a JSON object, a `history` count outside 1–200, ingest d
 `demo` flag that is not a boolean, `demo_ingest` settings outside their ranges or outside a demonstration loop, or
 `ingest` inside one is answered with `{"type": "error", "msg": ...}`; the socket stays open.
 
+The values of own-loop `ingest` `data` and every `frame` are heart or brain readings, so they need the explicit
+`PUR-BIOMETRIC` choice (since 2026-11-22). Without it the socket answers `{"type": "error", "code":
+"privacy_choice_required", "purpose": "PUR-BIOMETRIC", "reason": "missing_grant"}`, takes nothing in, and stays open.
+`ingest` with empty `data` and the demonstration loop need no choice.
+
 ## /ws/devices
 
 Controls device connections (EEG headbands, HR monitors) and streams real-time data via the `DeviceOrchestrator`. Once a device is connected, the server pushes `eeg_data` frames continuously as they arrive from the device adapter.
