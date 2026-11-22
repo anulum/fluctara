@@ -31,8 +31,10 @@ All routes require authentication and derive ownership from the verified token:
 - ``GET /api/v1/delivery/receipts/{receipt_id}/integrity``
 
 Create and append operations are idempotent. Reusing a key with different
-canonical content returns a conflict. Foreign and absent receipt IDs both
-return not found.
+canonical content returns a conflict (409). Duplicate or invalid
+``expected_channel_ids``, and events targeting a ``channel_id`` absent from the
+receipt header, return unprocessable entity (422). Foreign and absent receipt
+IDs both return not found (404).
 
 Integrity and privacy
 ---------------------

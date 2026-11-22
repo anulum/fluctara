@@ -129,3 +129,77 @@ def test_delivery_route_rejects_waveform_side_channel(delivery_app: Any) -> None
         json=event,
     )
     assert response.status_code == 422
+
+
+def test_delivery_routes_reject_invalid_channels_and_absent_or_foreign_append(
+    delivery_app: Any,
+) -> None:
+    """Invalid or duplicate header channels and unknown event channels return 422, not 500."""
+    owner = _client(delivery_app, "owner")
+    attacker = _client(delivery_app, "attacker")
+
+    dup_header = {**_header(), "idempotency_key": "dup-ch", "expected_channel_ids": ["a", "a"]}
+    assert owner.post("/api/v1/delivery/receipts", json=dup_header).status_code == 422
+
+    empty_header = {**_header(), "idempotency_key": "empty-ch", "expected_channel_ids": [""]}
+    assert owner.post("/api/v1/delivery/receipts", json=empty_header).status_code == 422
+
+    receipt_id = owner.post("/api/v1/delivery/receipts", json=_header()).json()["receipt_id"]
+    unknown_channel_event = {**_fixture()["events"][0], "channel_id": "unknown-channel"}
+    unknown_resp = owner.post(
+        f"/api/v1/delivery/receipts/{receipt_id}/events",
+        json=unknown_channel_event,
+    )
+    assert (unknown_resp.status_code, unknown_resp.json()) == (
+        422,
+        {"detail": "event channel does not resolve in receipt"},
+    )
+
+    valid_event = _fixture()["events"][0]
+    foreign_resp = attacker.post(
+        f"/api/v1/delivery/receipts/{receipt_id}/events",
+        json=valid_event,
+    )
+    assert foreign_resp.status_code == 404
+    absent_resp = owner.post(
+        "/api/v1/delivery/receipts/delivery-absent/events",
+        json=valid_event,
+    )
+    assert absent_resp.status_code == 404
+
+
+def test_delivery_routes_cursor_pagination_and_store_path_rotation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """List pagination walks before_created_at and rotating DB path closes the prior store."""
+    first_db = tmp_path / "delivery-one.db"
+    second_db = tmp_path / "delivery-two.db"
+    monkeypatch.setenv("FLUCTARA_DELIVERY_DB_PATH", str(first_db))
+    reset_delivery_store()
+    try:
+        app = create_app()
+        client = _client(app, "owner")
+        r1 = client.post(
+            "/api/v1/delivery/receipts",
+            json={**_header(), "idempotency_key": "page-1"},
+        ).json()
+        r2 = client.post(
+            "/api/v1/delivery/receipts",
+            json={**_header(), "idempotency_key": "page-2"},
+        ).json()
+
+        first_page = client.get("/api/v1/delivery/receipts", params={"limit": 1}).json()
+        assert [row["receipt_id"] for row in first_page] == [r2["receipt_id"]]
+        second_page = client.get(
+            "/api/v1/delivery/receipts",
+            params={"before_created_at": first_page[0]["created_at"], "limit": 1},
+        ).json()
+        assert [row["receipt_id"] for row in second_page] == [r1["receipt_id"]]
+
+        monkeypatch.setenv("FLUCTARA_DELIVERY_DB_PATH", str(second_db))
+        rotated_list = client.get("/api/v1/delivery/receipts")
+        assert rotated_list.status_code == 200
+        assert rotated_list.json() == []
+    finally:
+        reset_delivery_store()

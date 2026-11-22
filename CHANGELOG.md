@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-22 — Delivery routes return 422 on invalid or unknown channels)
+
+- `POST /api/v1/delivery/receipts` now validates each entry of `expected_channel_ids` against the contract identifier
+  pattern and rejects duplicate channel IDs with HTTP 422 instead of raising an unhandled validation error (500).
+- `POST /api/v1/delivery/receipts/{receipt_id}/events` now translates an event targeting a channel absent from the
+  receipt header into HTTP 422 instead of returning HTTP 500.
+
 ### Added (2026-11-22 — A theta–gamma demonstration that takes no reading)
 
 - `POST /api/v1/protocols/theta-gamma/demo/pac` makes a synthetic theta–gamma signal on the server from `theta_hz`,

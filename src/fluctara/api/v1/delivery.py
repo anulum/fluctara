@@ -14,11 +14,11 @@ from dataclasses import asdict
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.config import delivery_db_path
-from fluctara.contracts.delivery import DeliveryEvent
+from fluctara.contracts.delivery import MAX_CHANNELS, DeliveryEvent, Identifier
 from fluctara.evidence.delivery import DeliveryReceiptStore, IdempotencyConflict
 
 router = APIRouter(prefix="/api/v1/delivery", tags=["delivery"])
@@ -42,7 +42,14 @@ class ReceiptCreateRequest(BaseModel):
         pattern=r"^[^\x00-\x1f\x7f-\x9f]+$",
     )
     ir_digest: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
-    expected_channel_ids: list[str] = Field(min_length=1, max_length=256)
+    expected_channel_ids: list[Identifier] = Field(min_length=1, max_length=MAX_CHANNELS)
+
+    @model_validator(mode="after")
+    def validate_unique_channels(self) -> ReceiptCreateRequest:
+        """Reject duplicate expected channel IDs at the HTTP boundary."""
+        if len(set(self.expected_channel_ids)) != len(self.expected_channel_ids):
+            raise ValueError("expected channel IDs must be unique")
+        return self
 
 
 def get_delivery_store() -> DeliveryReceiptStore:
@@ -99,6 +106,8 @@ async def append_delivery_event(
         receipt = store.append_event(user_id, receipt_id, event)
     except IdempotencyConflict as exc:
         raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     if receipt is None:
         raise HTTPException(404, "Delivery receipt not found")
     return receipt

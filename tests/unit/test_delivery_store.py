@@ -21,7 +21,12 @@ from typing import Any, cast
 import pytest
 
 from fluctara.contracts.delivery import DeliveryEvent
-from fluctara.evidence.delivery import DeliveryReceiptStore, IdempotencyConflict, _event_mac
+from fluctara.evidence.delivery import (
+    DeliveryReceiptStore,
+    IdempotencyConflict,
+    _event_mac,
+    derive_delivery_integrity_key,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_PATH = ROOT / "tests/fixtures/delivery_receipt_v1_examples.json"
@@ -321,3 +326,109 @@ def test_events_stored_before_receive_times_existed_still_verify(tmp_path: Path)
     integrity = migrated.verify_integrity("owner", receipt_id)
     assert integrity is not None
     assert integrity.valid is True
+
+
+def test_derive_delivery_integrity_key_enforces_production_policy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Explicit material derives a 32-byte key; production refuses absent or short keys."""
+    dev_default = derive_delivery_integrity_key("")
+    explicit = derive_delivery_integrity_key("a" * 32)
+    other = derive_delivery_integrity_key("b" * 32)
+    assert len(dev_default) == 32
+    assert len(explicit) == 32
+    assert explicit != dev_default
+    assert explicit != other
+
+    monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
+    monkeypatch.delenv("FLUCTARA_PRIVACY_HMAC_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="FLUCTARA_PRIVACY_HMAC_KEY must be explicit"):
+        derive_delivery_integrity_key()
+
+    monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "short-key")
+    with pytest.raises(RuntimeError, match="at least 32 bytes"):
+        derive_delivery_integrity_key()
+
+    monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "p" * 32)
+    prod_key = derive_delivery_integrity_key()
+    assert len(prod_key) == 32
+    assert prod_key != dev_default
+
+
+def test_store_rejects_short_explicit_integrity_key(tmp_path: Path) -> None:
+    """Opening a receipt store with fewer than 32 key bytes fails closed."""
+    with pytest.raises(RuntimeError, match="at least 32 bytes"):
+        DeliveryReceiptStore(tmp_path / "short-key.db", integrity_key=b"too-short")
+
+
+def test_in_memory_store_lifecycle_create_append_verify_and_close() -> None:
+    """In-memory stores share one SQLite connection across operations until closed."""
+    store = DeliveryReceiptStore(":memory:")
+    receipt_id = _create(store)["receipt_id"]
+    appended = store.append_event("owner", receipt_id, _event(0))
+    assert appended is not None
+    assert appended["event_count"] == 1
+    fetched = store.get_receipt("owner", receipt_id)
+    assert fetched is not None
+    assert fetched["event_count"] == 1
+    integrity = store.verify_integrity("owner", receipt_id)
+    assert integrity is not None
+    assert integrity.valid is True
+    store.close()
+
+
+def test_append_event_rejects_missing_foreign_and_unknown_channel(tmp_path: Path) -> None:
+    """Absent or foreign receipts return None; unknown channels raise and roll back."""
+    store = DeliveryReceiptStore(tmp_path / "delivery.db")
+    receipt_id = _create(store)["receipt_id"]
+    assert store.append_event("owner", "delivery-does-not-exist", _event(0)) is None
+    assert store.append_event("attacker", receipt_id, _event(0)) is None
+
+    bad_payload = _event(0).model_dump(mode="json")
+    bad_payload["channel_id"] = "channel-absent-from-header"
+    bad_event = DeliveryEvent.model_validate(bad_payload)
+    with pytest.raises(ValueError, match="event channel does not resolve in receipt"):
+        store.append_event("owner", receipt_id, bad_event)
+
+    receipt = store.get_receipt("owner", receipt_id)
+    assert receipt is not None
+    assert receipt["event_count"] == 0
+
+
+def test_list_receipts_bounds_and_cursor_pagination(tmp_path: Path) -> None:
+    """Limit out of 1..200 raises; before_created_at paginates newest-first per owner."""
+    clock = _Clock()
+    store = DeliveryReceiptStore(tmp_path / "delivery.db", clock=clock)
+    with pytest.raises(ValueError, match="between 1 and 200"):
+        store.list_receipts("owner", limit=0)
+    with pytest.raises(ValueError, match="between 1 and 200"):
+        store.list_receipts("owner", limit=201)
+
+    value = _fixture()
+    ids: list[str] = []
+    for index in range(3):
+        receipt = store.create_receipt(
+            "owner",
+            f"receipt-page-{index}",
+            value["ir_id"],
+            value["ir_digest"],
+            value["expected_channel_ids"],
+        )
+        ids.append(receipt["receipt_id"])
+        clock.now += timedelta(minutes=1)
+    store.create_receipt(
+        "other-owner",
+        "receipt-other",
+        value["ir_id"],
+        value["ir_digest"],
+        value["expected_channel_ids"],
+    )
+
+    first_page = store.list_receipts("owner", limit=2)
+    assert [row["receipt_id"] for row in first_page] == [ids[2], ids[1]]
+    second_page = store.list_receipts(
+        "owner",
+        before_created_at=first_page[-1]["created_at"],
+        limit=2,
+    )
+    assert [row["receipt_id"] for row in second_page] == [ids[0]]
