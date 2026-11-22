@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 
 from fluctara.db.models import Base, BodyProfileRevisionRecord, PersonalDataFieldTombstoneRecord
@@ -37,6 +37,7 @@ from fluctara.profiles.policy import (
 from fluctara.profiles.store import (
     BodyProfileStore,
     ProfileConflictError,
+    ProfileKeyUnavailable,
     ProfileNotFoundError,
     ProfilePolicyError,
 )
@@ -350,3 +351,185 @@ def test_selective_deletion_redacts_history_and_replays_without_values(
                 field_ids=("FLD-UNKNOWN",),
             ),
         )
+
+
+def test_missing_profile_revisions_key_and_partial_redaction(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Missing profiles/revisions, unset keys on deletion, and partial redaction fail or count."""
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "body-profile-unit-key")
+    db_url = f"sqlite:///{tmp_path / 'edge.db'}"
+    engine = create_engine(db_url)
+    Base.metadata.create_all(engine)
+    session = Session(engine)
+    store = BodyProfileStore(session, now=lambda: NOW)
+
+    with pytest.raises(ProfileNotFoundError, match="profile not found"):
+        store.revisions("absent")
+    with pytest.raises(ProfileNotFoundError, match="profile not found"):
+        store.delete_fields(
+            "absent",
+            ProfileFieldDeletionRequest(
+                idempotency_key="del-absent",
+                expected_revision=1,
+                field_ids=("FLD-AUD-BINAURAL",),
+            ),
+        )
+
+    # Revision 1 has only FLD-AUD-BINAURAL; revision 2 adds FLD-VIS-MOTION.
+    # Deleting FLD-VIS-MOTION should redact only 1 of the 2 retained revisions.
+    store.append("owner", _request(key="r1", revision=0, fields=[_field()]))
+    store.append(
+        "owner",
+        _request(
+            key="r2",
+            revision=1,
+            fields=[_field(field_id="FLD-VIS-MOTION", value="reduce")],
+        ),
+    )
+    partial = store.delete_fields(
+        "owner",
+        ProfileFieldDeletionRequest(
+            idempotency_key="del-motion-only",
+            expected_revision=2,
+            field_ids=("FLD-VIS-MOTION",),
+        ),
+    )
+    assert partial.redacted_revisions == 1
+
+    # Unset PHI key refuses field deletion before touching storage.
+    monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY")
+    with pytest.raises(ProfileKeyUnavailable, match="profile encryption key is required"):
+        store.delete_fields(
+            "owner",
+            ProfileFieldDeletionRequest(
+                idempotency_key="del-no-key",
+                expected_revision=3,
+                field_ids=("FLD-AUD-BINAURAL",),
+            ),
+        )
+
+    # Orphaned profile header whose revision rows were removed fails closed on read and delete.
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "body-profile-unit-key")
+    session.query(BodyProfileRevisionRecord).filter(
+        BodyProfileRevisionRecord.owner_id == "owner"
+    ).delete()
+    session.commit()
+    with pytest.raises(ProfileNotFoundError, match="profile revision not found"):
+        store.latest("owner")
+    with pytest.raises(ProfileNotFoundError, match="profile revisions not found"):
+        store.delete_fields(
+            "owner",
+            ProfileFieldDeletionRequest(
+                idempotency_key="del-orphaned",
+                expected_revision=3,
+                field_ids=("FLD-AUD-BINAURAL",),
+            ),
+        )
+    session.close()
+    engine.dispose()
+
+
+def test_cross_worker_races_on_append_and_delete_roll_back_with_conflict(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Interleaved commits from a second worker raise ProfileConflictError cleanly."""
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "body-profile-unit-key")
+    db_url = f"sqlite:///{tmp_path / 'races.db'}"
+    engine1 = create_engine(db_url)
+    engine2 = create_engine(db_url)
+    with engine1.begin() as conn:
+        conn.exec_driver_sql("PRAGMA journal_mode=WAL")
+    Base.metadata.create_all(engine1)
+
+    # Race 1: two workers create revision 1 concurrently -> IntegrityError on body_profiles insert.
+    race1_fired = False
+
+    def _race_initial_insert(_conn: Any, _cursor: Any, statement: str, *_args: Any) -> None:
+        nonlocal race1_fired
+        if not race1_fired and "INSERT INTO body_profiles" in statement:
+            race1_fired = True
+            with Session(engine2) as other:
+                BodyProfileStore(other, now=lambda: NOW).append(
+                    "race-init",
+                    _request(key="other-init", revision=0, fields=[_field(value="low")]),
+                )
+
+    event.listen(engine1, "before_cursor_execute", _race_initial_insert)
+    with (
+        Session(engine1) as s1,
+        pytest.raises(ProfileConflictError, match="profile changed concurrently"),
+    ):
+        BodyProfileStore(s1, now=lambda: NOW).append(
+            "race-init", _request(key="first-init", revision=0, fields=[_field(value="avoid")])
+        )
+    event.remove(engine1, "before_cursor_execute", _race_initial_insert)
+    assert race1_fired is True
+
+    # Race 2: worker 2 advances revision 1->2 before worker 1's conditional UPDATE executes.
+    with Session(engine2) as setup_s:
+        BodyProfileStore(setup_s, now=lambda: NOW).append(
+            "race-update", _request(key="u1", revision=0, fields=[_field(value="avoid")])
+        )
+    race2_fired = False
+
+    def _race_conditional_update(_conn: Any, _cursor: Any, statement: str, *_args: Any) -> None:
+        nonlocal race2_fired
+        if not race2_fired and "UPDATE body_profiles SET current_revision=" in statement:
+            race2_fired = True
+            with Session(engine2) as other:
+                BodyProfileStore(other, now=lambda: NOW).append(
+                    "race-update",
+                    _request(key="u2-other", revision=1, fields=[_field(value="low")]),
+                )
+
+    event.listen(engine1, "before_cursor_execute", _race_conditional_update)
+    with (
+        Session(engine1) as s1,
+        pytest.raises(ProfileConflictError, match="profile changed concurrently"),
+    ):
+        BodyProfileStore(s1, now=lambda: NOW).append(
+            "race-update", _request(key="u2-first", revision=1, fields=[_field(value="high")])
+        )
+    event.remove(engine1, "before_cursor_execute", _race_conditional_update)
+    assert race2_fired is True
+
+    # Race 3: worker 2 commits revision 2 while worker 1's delete_fields is about to commit.
+    with Session(engine2) as setup_s:
+        BodyProfileStore(setup_s, now=lambda: NOW).append(
+            "race-del", _request(key="d1", revision=0, fields=[_field(value="avoid")])
+        )
+    race3_fired = False
+
+    def _race_delete_commit(_conn: Any, _cursor: Any, statement: str, *_args: Any) -> None:
+        nonlocal race3_fired
+        if not race3_fired and "FROM body_profile_revisions" in statement:
+            race3_fired = True
+            with Session(engine2) as other:
+                BodyProfileStore(other, now=lambda: NOW).append(
+                    "race-del", _request(key="d2-other", revision=1, fields=[_field(value="low")])
+                )
+
+    event.listen(engine1, "after_cursor_execute", _race_delete_commit)
+    with (
+        Session(engine1) as s1,
+        pytest.raises(ProfileConflictError, match="profile changed concurrently"),
+    ):
+        BodyProfileStore(s1, now=lambda: NOW).delete_fields(
+            "race-del",
+            ProfileFieldDeletionRequest(
+                idempotency_key="d2-del",
+                expected_revision=1,
+                field_ids=("FLD-AUD-BINAURAL",),
+            ),
+        )
+    event.remove(engine1, "after_cursor_execute", _race_delete_commit)
+    assert race3_fired is True
+
+    with Session(engine2) as check_s:
+        assert BodyProfileStore(check_s, now=lambda: NOW).latest("race-del").revision == 2
+
+    engine1.dispose()
+    engine2.dispose()
