@@ -18,11 +18,15 @@ from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from fluctara.api.v1.commerce_unavailable import DELIVERY_UNAVAILABLE
+from fluctara.commerce.delivery import CommerceDelivery, DeliveryConflictError
+from fluctara.commerce.store import CommerceStore
+from fluctara.contracts.commerce import OrderCreate, PaymentAttemptCreate, PaymentEventApply
+from fluctara.contracts.commerce_delivery import DeliveryTicketCreate
 from fluctara.contracts.programme_catalogue import (
     AssetRole,
     ProgrammeAsset,
@@ -403,3 +407,250 @@ def test_missing_asset_root_asset_and_terminal_entitlement_fail_closed(
         db.commit()
     terminal = alice.get(f"{API}/entitlements/{entitlement_id}/assets")
     assert terminal.status_code == 410
+
+
+def test_gift_order_export_omits_recipient_claimed_assets() -> None:
+    """A gift giver's purchase export lists the order without the recipient's asset passports."""
+    alice = _as("alice")
+    order = alice.post(
+        "/api/v1/orders",
+        json={"idempotency_key": "gift.delivery.order", "sku_id": SKU, "gift": True},
+    )
+    assert order.status_code == 201
+    order_id = cast(str, order.json()["order"]["order_id"])
+    claim_token = cast(str, order.json()["claim_token"])
+    operator = _as("operator")
+    attempt = operator.post(
+        f"/api/v1/orders/{order_id}/payment-attempts",
+        json={"idempotency_key": "gift.delivery.attempt", "attempt_id": "attempt-gift-delivery"},
+    )
+    assert attempt.status_code == 201
+    for sequence, target in ((1, "pending"), (2, "captured")):
+        event_resp = operator.post(
+            f"/api/v1/orders/{order_id}/payment-attempts/attempt-gift-delivery/events",
+            json={
+                "event_id": f"gift-delivery-event-{sequence}",
+                "provider_sequence": sequence,
+                "target": target,
+                "occurred_at": (NOW + timedelta(seconds=sequence)).isoformat(),
+                "reason_code": f"test.{target}",
+            },
+        )
+        assert event_resp.status_code == 200
+
+    bob = _as("bob")
+    claimed = bob.post(
+        "/api/v1/orders/claim",
+        json={
+            "idempotency_key": "gift.delivery.claim",
+            "order_id": order_id,
+            "claim_token": claim_token,
+        },
+    )
+    assert claimed.status_code == 200
+
+    giver_export = alice.get(f"{API}/export")
+    assert giver_export.status_code == 200
+    assert len(giver_export.json()["export"]["orders"]) == 1
+    assert giver_export.json()["export"]["assets"] == []
+
+    recipient_export = bob.get(f"{API}/export")
+    assert recipient_export.status_code == 200
+    assert recipient_export.json()["export"]["assets"][0]["artifact_sha256"] == DIGEST
+
+
+def test_cross_worker_delivery_races_and_inactive_completion_guard(tmp_path: Path) -> None:
+    """Duplicate ticket insert, download revision race, and post-completion range exit cleanly."""
+    from fluctara.contracts.commerce import PaymentState
+
+    asset_root = tmp_path / "race-assets"
+    asset_path = asset_root / DIGEST[:2] / DIGEST
+    asset_path.parent.mkdir(parents=True)
+    asset_path.write_bytes(CONTENT)
+    token_key = b"delivery-race-key-material-at-least-32-bytes"
+
+    db_url = f"sqlite:///{tmp_path / 'delivery_races.db'}"
+    engine_a = create_engine(db_url, connect_args={"check_same_thread": False})
+    engine_b = create_engine(db_url, connect_args={"check_same_thread": False})
+    try:
+        Base.metadata.create_all(engine_a)
+        session_a_maker = sessionmaker(bind=engine_a, autoflush=False, expire_on_commit=False)
+        session_b_maker = sessionmaker(bind=engine_b, autoflush=False, expire_on_commit=False)
+
+        sku = ProgrammeSku(
+            sku_id=SKU,
+            programme_id="programme-offline",
+            version="1.0.0",
+            currency="CHF",
+            unit_amount_minor=4900,
+            tax_behaviour=TaxBehaviour.INCLUSIVE,
+            created_at=NOW,
+        )
+        asset = ProgrammeAsset(
+            asset_id=ASSET,
+            programme_id=sku.programme_id,
+            version=sku.version,
+            role=AssetRole.SOURCE_MASTER,
+            artifact_sha256=DIGEST,
+            media_type="audio/flac",
+            byte_length=len(CONTENT),
+            created_at=NOW,
+        )
+        with session_a_maker() as seed_db:
+            seed_db.add(
+                ProgrammeSkuRecord(
+                    owner_id=MERCHANT,
+                    sku_id=sku.sku_id,
+                    programme_id=sku.programme_id,
+                    version=sku.version,
+                    sku_json=sku.model_dump_json(),
+                    created_at=NOW,
+                )
+            )
+            seed_db.add(
+                ProgrammeVersionStateRecord(
+                    owner_id=MERCHANT,
+                    programme_id=sku.programme_id,
+                    version=sku.version,
+                    state_revision=1,
+                    lifecycle="active",
+                    reason="delivery race test",
+                    changed_at=NOW,
+                )
+            )
+            seed_db.add(
+                ProgrammeAssetRecord(
+                    owner_id=MERCHANT,
+                    asset_id=asset.asset_id,
+                    programme_id=asset.programme_id,
+                    version=asset.version,
+                    asset_json=asset.model_dump_json(),
+                    artifact_sha256=asset.artifact_sha256,
+                    created_at=NOW,
+                )
+            )
+            seed_db.commit()
+
+            seed_store = CommerceStore(seed_db, token_key=token_key, now=lambda: NOW)
+            created = seed_store.create_order(
+                MERCHANT,
+                "alice",
+                OrderCreate(idempotency_key="race.order", sku_id=SKU),
+            )
+            view = seed_store.create_payment_attempt(
+                MERCHANT,
+                "operator",
+                created.order.order_id,
+                PaymentAttemptCreate(idempotency_key="race.attempt", attempt_id="attempt-race"),
+            )
+            for seq, state in ((1, PaymentState.PENDING), (2, PaymentState.CAPTURED)):
+                view = seed_store.apply_payment_event(
+                    MERCHANT,
+                    "operator",
+                    created.order.order_id,
+                    "attempt-race",
+                    PaymentEventApply(
+                        event_id=f"race-evt-{seq}",
+                        provider_sequence=seq,
+                        target=state,
+                        occurred_at=NOW + timedelta(seconds=seq),
+                        reason_code=f"test.{state.value}",
+                    ),
+                )
+            entitlement_id = view.entitlements[0].entitlement_id
+
+        def _delivery(db: Any) -> CommerceDelivery:
+            return CommerceDelivery(
+                db,
+                store=CommerceStore(db, token_key=token_key, now=lambda: NOW),
+                token_key=token_key,
+                asset_root=asset_root,
+                now=lambda: NOW,
+            )
+
+        # 1. Cross-worker duplicate delivery insert race -> IntegrityError -> DeliveryConflictError.
+        ticket_req = DeliveryTicketCreate(
+            idempotency_key="race.ticket.insert",
+            entitlement_id=entitlement_id,
+            asset_id=ASSET,
+        )
+        insert_fired: list[bool] = []
+        insert_prefix = f"INSERT INTO {CommerceDeliveryRecord.__tablename__.upper()}"
+
+        def _race_insert(
+            _conn: Any,
+            _cursor: Any,
+            statement: str,
+            _parameters: Any,
+            _context: Any,
+            _executemany: bool,
+        ) -> None:
+            if not insert_fired and statement.lstrip().upper().startswith(insert_prefix):
+                insert_fired.append(True)
+                with session_b_maker() as worker_b:
+                    _delivery(worker_b).issue_ticket(MERCHANT, "alice", ticket_req)
+
+        event.listen(engine_a, "before_cursor_execute", _race_insert)
+        try:
+            with (
+                session_a_maker() as worker_a,
+                pytest.raises(DeliveryConflictError, match="already exists"),
+            ):
+                _delivery(worker_a).issue_ticket(MERCHANT, "alice", ticket_req)
+        finally:
+            event.remove(engine_a, "before_cursor_execute", _race_insert)
+        assert insert_fired == [True]
+
+        with session_b_maker() as reader_b:
+            issued = _delivery(reader_b).issue_ticket(MERCHANT, "alice", ticket_req)
+
+        # 2. Cross-worker optimistic revision race inside open_download.
+        update_fired: list[bool] = []
+        update_prefix = f"UPDATE {CommerceDeliveryRecord.__tablename__.upper()}"
+
+        def _race_update(
+            _conn: Any,
+            _cursor: Any,
+            statement: str,
+            _parameters: Any,
+            _context: Any,
+            _executemany: bool,
+        ) -> None:
+            if not update_fired and statement.lstrip().upper().startswith(update_prefix):
+                update_fired.append(True)
+                with session_b_maker() as worker_b:
+                    _delivery(worker_b).open_download(
+                        MERCHANT, "alice", issued.ticket.delivery_id, issued.token, "bytes=0-4"
+                    )
+
+        event.listen(engine_a, "before_cursor_execute", _race_update)
+        try:
+            with (
+                session_a_maker() as worker_a,
+                pytest.raises(DeliveryConflictError, match="raced another request"),
+            ):
+                _delivery(worker_a).open_download(
+                    MERCHANT, "alice", issued.ticket.delivery_id, issued.token, "bytes=0-9"
+                )
+        finally:
+            event.remove(engine_a, "before_cursor_execute", _race_update)
+        assert update_fired == [True]
+
+        # 3. _complete_range sees ticket already COMPLETED after a concurrent full download.
+        with session_a_maker() as worker_a, session_b_maker() as worker_b:
+            svc_a = _delivery(worker_a)
+            svc_b = _delivery(worker_b)
+            partial = svc_a.open_download(
+                MERCHANT, "alice", issued.ticket.delivery_id, issued.token, "bytes=0-9"
+            )
+            stream = svc_a.iter_bytes(partial)
+            assert next(stream) == CONTENT[:10]
+
+            full = svc_b.open_download(
+                MERCHANT, "alice", issued.ticket.delivery_id, issued.token, None
+            )
+            assert b"".join(svc_b.iter_bytes(full)) == CONTENT
+            assert list(stream) == []
+    finally:
+        engine_a.dispose()
+        engine_b.dispose()
