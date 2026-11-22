@@ -62,6 +62,18 @@ Endpoints
      - ``CoherenceRequest``
      - Compute a cross-modality coherence index between an HRV signal
        and an EEG signal. Returns ``{"coherence_index": <float>}``.
+   * - POST
+     - ``/demo/step``
+     - ``DemoStepRequest``
+     - One step of the demonstration lab: the server makes a synthetic R-R
+       interval and a 256-sample EEG window from ``coherence`` (0–1),
+       ``step`` (from 1) and ``brain_hz``, adds the interval to the caller's
+       demonstration buffer (emptied first with ``restart``), and returns
+       ``source: "synthetic"``, ``rr_ms``, ``buffer_len``, ``hrv`` (or
+       ``null`` while too short), ``band_powers``, ``peak_hz`` and
+       ``has_artifact``. It takes no reading (any other field is a 422),
+       needs no choice, and never touches the caller's own HRV buffer
+       (since 2026-11-22).
    * - GET
      - ``/loop/state``
      - —

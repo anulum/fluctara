@@ -9,6 +9,8 @@
 
 Every signed-in account has its own HRV buffer and closed-loop controller, so R-R intervals
 or loop commands sent by one account never change another account's analysis or loop state.
+The demonstration lab (``POST /demo/step``) analyses a synthetic signal the server makes from
+generator settings, in a buffer of its own, so it takes no reading and needs no choice.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
+from fluctara.biometrics.demo_signals import simulated_rr_interval, synthetic_eeg
 from fluctara.biometrics.observation_replay import ObservationReplay, replay_observation_fixture
 from fluctara.biometrics.processing import BiometricsAnalyzer, ClosedLoopController
 from fluctara.platform.account_state import AccountState
@@ -33,6 +36,13 @@ MAX_SIGNAL_SAMPLES = 65536
 
 analyzers: AccountState[BiometricsAnalyzer] = AccountState(BiometricsAnalyzer)
 loops: AccountState[ClosedLoopController] = AccountState(ClosedLoopController)
+demo_analyzers: AccountState[BiometricsAnalyzer] = AccountState(BiometricsAnalyzer)
+"""Each account's demonstration buffer: synthetic intervals only, apart from :data:`analyzers`."""
+
+DEMO_SAMPLE_RATE = 256.0
+"""Sample rate of the demonstration lab's synthetic EEG, in Hz."""
+DEMO_EEG_WINDOW = 256
+"""Samples in each step's synthetic EEG window."""
 
 
 def forget_biometric_buffers(user_id: str, db: Session) -> int:
@@ -103,6 +113,16 @@ class CoherenceRequest(BaseModel):
     eeg_signal: list[float] = Field(..., min_length=4, max_length=MAX_SIGNAL_SAMPLES)
 
 
+class DemoStepRequest(BaseModel):
+    """Generator settings for one step of the demonstration lab; it carries no reading."""
+
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+    coherence: float = Field(..., ge=0.0, le=1.0, description="Demonstration coherence")
+    step: int = Field(..., ge=1, le=10_000_000, description="Step number, from 1")
+    brain_hz: float = Field(..., gt=0.0, le=100.0, description="Dominant synthetic EEG rhythm")
+    restart: bool = Field(False, description="Empty the demonstration buffer first")
+
+
 class AdaptationRequest(BaseModel):
     """Up to 16 finite metric values and the session time they were observed at."""
 
@@ -127,6 +147,38 @@ def analyze_hrv(user_id: str = Depends(get_current_user_id)) -> Any:
     if result is None:
         return {"status": "insufficient_data", "buffer_len": analyzer.hrv_buffer_len()}
     return result
+
+
+@router.post("/demo/step", summary="One step of the synthetic demonstration lab")
+def demo_step(req: DemoStepRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Make and analyse one step of synthetic heart and brain signals.
+
+    The server makes the step's R-R interval and a 256-sample EEG window at ``brain_hz``
+    (:mod:`fluctara.biometrics.demo_signals`), adds the interval to the caller's demonstration
+    buffer, emptied first when ``restart`` is set, and answers the same analyses the reading
+    routes give, marked ``source: synthetic``. No reading is received, so no choice is needed,
+    and the caller's own HRV buffer is not touched.
+    """
+    try:
+        if req.restart:
+            demo_analyzers.discard(user_id)
+        analyzer = demo_analyzers.get(user_id)
+    except RuntimeError:
+        raise HTTPException(503, "Rust engine not available") from None
+    rr_ms = simulated_rr_interval(req.coherence, req.step)
+    analyzer.add_rr_interval(rr_ms)
+    eeg = synthetic_eeg(
+        req.brain_hz, DEMO_SAMPLE_RATE, DEMO_EEG_WINDOW, (req.step - 1) * DEMO_EEG_WINDOW
+    )
+    return {
+        "source": "synthetic",
+        "rr_ms": rr_ms,
+        "buffer_len": analyzer.hrv_buffer_len(),
+        "hrv": analyzer.analyze_hrv(),
+        "band_powers": analyzer.eeg_band_powers(eeg),
+        "peak_hz": analyzer.eeg_peak_frequency(eeg),
+        "has_artifact": analyzer.eeg_has_artifact(eeg),
+    }
 
 
 @router.post("/eeg/band_powers", summary="EEG band powers")

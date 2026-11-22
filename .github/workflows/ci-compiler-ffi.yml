@@ -93,6 +93,7 @@ jobs:
             tests/unit/test_wearables_compat_service_helpers.py \
             tests/unit/test_eeg_compat_spectrum.py \
             tests/integration/test_biometrics_routes.py \
+            tests/integration/test_biometrics_demo_lab.py \
             tests/integration/test_bio_observation_workspace_api.py \
             tests/unit/test_protocol_runner.py \
             tests/integration/test_entrainment_routes.py \

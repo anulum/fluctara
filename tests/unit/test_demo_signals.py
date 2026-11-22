@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Synthetic demonstration signals match the app's former browser generators
+"""The server's demonstration generators reproduce the app's browser formulas.
+
+The golden values were printed by the app's own ``simulateRrInterval`` (``src/lib/closedloop.ts``)
+and ``evsSamples`` (``src/lib/evs-signal.ts``) under Node 26 at app commit ``c162ae9``. The R-R
+formula multiplies a sine by 43 758.5453 before taking its fraction, so the last bits of two
+``sin`` implementations differ by up to about 1e-9 ms; the bound below allows that and no more.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from fluctara.biometrics.demo_signals import EEG_BACKGROUND, simulated_rr_interval, synthetic_eeg
+
+APP_RR: tuple[tuple[float, float, float], ...] = (
+    (0, 1, 920.9364851019927),
+    (0, 2, 1060.0214164878707),
+    (0, 7, 1083.570998752839),
+    (0, 33, 972.0021610104595),
+    (0, 500, 941.2786975502968),
+    (0.25, 1, 958.3359213952688),
+    (0.25, 2, 1073.5477578547577),
+    (0.25, 7, 1034.1465535757748),
+    (0.25, 33, 1007.5333162466993),
+    (0.25, 500, 955.9590231627227),
+    (0.5, 1, 995.7353576885448),
+    (0.5, 2, 1087.0740992216445),
+    (0.5, 7, 984.7221083987102),
+    (0.5, 33, 1043.064471482939),
+    (0.5, 500, 970.6393487751485),
+    (1, 1, 1070.534230275097),
+    (1, 2, 1114.1267819554184),
+    (1, 7, 885.8732180445816),
+    (1, 33, 1114.1267819554184),
+    (1, 500, 1000.0000000000002),
+)
+APP_EEG_10HZ_FROM_1000 = [
+    16.373009352788312,
+    17.44397051382593,
+    19.128730391127892,
+    22.04781551778135,
+    25.27974982893543,
+    27.153377219894743,
+    26.61035816037928,
+    24.011906405599827,
+]
+APP_EEG_6_5HZ_FROM_0 = [
+    3.3967146580786842,
+    7.971417594865134,
+    10.436947425791212,
+    11.283457109641867,
+]
+
+
+@pytest.mark.parametrize(("coherence", "t", "expected"), APP_RR)
+def test_rr_interval_matches_the_app(coherence: float, t: float, expected: float) -> None:
+    """Every sampled coherence and step gives the app's interval."""
+    assert simulated_rr_interval(coherence, t) == pytest.approx(expected, abs=1e-6)
+
+
+def test_coherence_is_clamped_to_its_range() -> None:
+    """Coherence below 0 acts as 0 and above 1 as 1."""
+    assert simulated_rr_interval(-0.5, 7) == simulated_rr_interval(0.0, 7)
+    assert simulated_rr_interval(1.5, 7) == simulated_rr_interval(1.0, 7)
+
+
+def test_full_coherence_is_the_pure_paced_oscillation() -> None:
+    """At coherence 1 the jitter vanishes and the interval stays within 1000 ± 120 ms."""
+    values = [simulated_rr_interval(1.0, t) for t in range(1, 101)]
+    assert all(880.0 - 1e-9 <= v <= 1120.0 + 1e-9 for v in values)
+    assert simulated_rr_interval(1.0, 5) == pytest.approx(1000.0, abs=1e-9)
+
+
+def test_eeg_matches_the_app() -> None:
+    """The EEG trace equals the app's samples for two rhythms and offsets."""
+    assert synthetic_eeg(10.0, 256.0, 8, 1000) == pytest.approx(APP_EEG_10HZ_FROM_1000, abs=1e-12)
+    assert synthetic_eeg(6.5, 256.0, 4, 0) == pytest.approx(APP_EEG_6_5HZ_FROM_0, abs=1e-12)
+
+
+def test_eeg_windows_continue_one_waveform() -> None:
+    """Two consecutive windows equal one window of twice the length."""
+    whole = synthetic_eeg(11.0, 256.0, 16, 40)
+    assert synthetic_eeg(11.0, 256.0, 8, 40) + synthetic_eeg(11.0, 256.0, 8, 48) == whole
+
+
+def test_eeg_amplitude_and_background_scale_their_parts() -> None:
+    """Without background the trace is the plain sine; without the rhythm only the background."""
+    pure = synthetic_eeg(8.0, 256.0, 32, 0, background_level=0.0)
+    assert max(abs(v) for v in pure) <= 25.0 + 1e-9
+    floor = synthetic_eeg(8.0, 256.0, 32, 0, amplitude=0.0)
+    bound = 8.0 * sum(weight for _hz, weight in EEG_BACKGROUND)
+    assert max(abs(v) for v in floor) <= bound + 1e-9
+    assert synthetic_eeg(8.0, 256.0, 0, 0) == []

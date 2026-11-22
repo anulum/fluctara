@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-22 — A demonstration lab that takes no reading)
+
+- `POST /api/v1/biometrics/demo/step` makes a synthetic R-R interval and EEG window on the server from generator settings
+  (`coherence`, `step`, `brain_hz`, `restart`) and analyses them in a demonstration buffer of the caller's own, apart
+  from the HRV buffer. It needs no biometric choice and refuses any other field, so the app's simulation lab no longer
+  sends synthetic values through the routes for real readings. The generators (`fluctara.biometrics.demo_signals`)
+  reproduce the app's former browser formulas.
+
 ### Changed (2026-11-22 — Coverage floors follow the measured totals)
 
 - The combined coverage gate rises from 98.30 % to 99.29 %, the total run 45002551128 measured at 6f22ae3f (pyproject,
