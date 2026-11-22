@@ -130,7 +130,7 @@ def test_ws_group_join_requires_room_id() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json({"action": "join", "display_name": "Alice"})
         resp = ws.receive_json()
-        assert resp == {"type": "error", "msg": "room_id required"}
+        assert resp == {"type": "error", "msg": "room_id or code required"}
 
 
 def test_ws_group_join_nonexistent_room() -> None:
@@ -266,6 +266,14 @@ def test_ws_group_chat_missing_text_key() -> None:
         resp = ws.receive_json()
         assert resp["type"] == "error"
         assert "text required" in resp["msg"]
+
+
+def test_ws_group_pause_needs_a_room() -> None:
+    """Pausing or resuming outside a room is refused."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+        for action in ("pause", "resume"):
+            ws.send_json({"action": action})
+            assert ws.receive_json() == {"type": "error", "msg": "not in a room"}
 
 
 def test_ws_group_share_needs_a_room() -> None:

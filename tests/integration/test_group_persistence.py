@@ -31,6 +31,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+import fluctara.sessions.group as group_module
 import fluctara.ws.group_session as ws_group
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.db.deps import get_db
@@ -219,6 +220,7 @@ class TestResponseSharing:
             rid = host.receive_json()["room_id"]
             for ws, name in ((room_ws, "Room"), (hst, "Hst"), (agg, "Agg")):
                 self._join(ws, rid, name)
+            self._quiet(agg)
             for ws, joins in ((host, 3), (room_ws, 2), (hst, 1)):
                 for _ in range(joins):
                     assert ws.receive_json()["type"] == "participant_joined"
@@ -311,6 +313,7 @@ class TestEndAndLeave:
             for ws, name in ((bob, "Bob"), (eve, "Eve")):
                 ws.send_json({"action": "join", "room_id": rid, "display_name": name})
                 assert ws.receive_json()["type"] == "joined"
+                self._quiet(ws)
             for ws, joins in ((host, 2), (bob, 1)):
                 for _ in range(joins):
                     assert ws.receive_json()["type"] == "participant_joined"
@@ -450,6 +453,87 @@ class TestEndAndLeave:
             }
 
 
+class TestJoinCodeAndPause:
+    """Codes join over socket and REST; the host pauses and resumes; members are told."""
+
+    def test_socket_join_by_code_and_host_pause(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A lower-case code joins; a wrong one does not; pause and resume reach both sockets."""
+        monkeypatch.setattr(group_module, "JOIN_FAILURE_LIMIT", 2)
+
+        def settle(ws: Any) -> None:
+            """A status round trip: the server has finished the sender's last action."""
+            ws.send_json({"action": "status"})
+            assert ws.receive_json()["type"] == "room_status"
+
+        with (
+            _as("jc_host").websocket_connect(_ws_url("jc_host")) as host,
+            _as("jc_guest").websocket_connect(_ws_url("jc_guest")) as guest,
+        ):
+            host.send_json({"action": "create", "display_name": "Host"})
+            created = host.receive_json()
+            code = created["join_code"]
+            for wrong in ("ZZZZZZ", "YYYYYY"):
+                guest.send_json({"action": "join", "code": wrong, "display_name": "G"})
+                assert guest.receive_json() == {"type": "error", "msg": "cannot join room"}
+            guest.send_json({"action": "join", "code": code.lower(), "display_name": "G"})
+            assert guest.receive_json() == {"type": "error", "msg": "too many attempts; try later"}
+            monkeypatch.setattr(group_module, "JOIN_FAILURE_LIMIT", 10)
+            guest.send_json({"action": "join", "code": code.lower(), "display_name": "G"})
+            assert guest.receive_json() == {"type": "joined", "room_id": created["room_id"]}
+            settle(guest)
+            assert host.receive_json()["type"] == "participant_joined"
+
+            guest.send_json({"action": "pause"})
+            assert guest.receive_json() == {
+                "type": "error",
+                "msg": "only the host can pause a running room",
+            }
+            host.send_json({"action": "start"})
+            assert host.receive_json()["type"] == "session_started"
+            settle(host)
+            assert guest.receive_json()["type"] == "session_started"
+            host.send_json({"action": "pause"})
+            for ws in (host, guest):
+                got = ws.receive_json()
+                assert got["type"] == "session_paused" and got["position_ms"] >= 0
+                if ws is host:
+                    settle(host)
+            host.send_json({"action": "resume"})
+            for ws in (host, guest):
+                got = ws.receive_json()
+                assert got["type"] == "session_resumed" and got["paused_ms"] >= 0
+                if ws is host:
+                    settle(host)
+            guest.send_json({"action": "resume"})
+            assert guest.receive_json()["msg"] == "only the host can resume a paused room"
+            guest.send_json({"action": "status"})
+            status = guest.receive_json()
+            assert status["status"] == "active" and status["position_ms"] >= 0
+            assert "join_code" not in str(status)
+
+    def test_rest_join_by_code_pause_and_resume(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """REST joins by code, refuses with 429 at the limit, and pauses for the host only."""
+        host, guest = _as("rjc_host"), _as("rjc_guest")
+        created = host.post(f"{_BASE}/rooms", json={}).json()
+        code, rid = created["join_code"], created["room_id"]
+        assert guest.get(f"{_BASE}/rooms/{rid}").json() == {"error": "Room not found"}
+        joined = guest.post(f"{_BASE}/rooms/join", json={"code": code.lower(), "display_name": "G"})
+        assert joined.json()["room_id"] == rid and "join_code" not in joined.json()
+        monkeypatch.setattr(group_module, "JOIN_FAILURE_LIMIT", 1)
+        stranger = _as("rjc_stranger")
+        miss = stranger.post(f"{_BASE}/rooms/join", json={"code": "QQQQQQ", "display_name": "S"})
+        assert miss.json() == {"error": "Room not found"}
+        locked = stranger.post(f"{_BASE}/rooms/join", json={"code": code, "display_name": "S"})
+        assert locked.status_code == 429
+
+        assert host.post(f"{_BASE}/rooms/{rid}/start").json() == {"started": True}
+        assert guest.post(f"{_BASE}/rooms/{rid}/pause").json() == {"error": "Room not found"}
+        paused = host.post(f"{_BASE}/rooms/{rid}/pause").json()
+        assert paused["status"] == "paused" and paused["join_code"] == code
+        assert host.post(f"{_BASE}/rooms/{rid}/resume").json()["status"] == "active"
+        assert host.post(f"{_BASE}/rooms/{rid}/resume").json() == {"error": "Room not found"}
+
+
 class TestUnifiedSurfaces:
     def test_ws_created_room_served_by_rest(self) -> None:
         host = _as("uni_host")
@@ -479,17 +563,21 @@ class TestUnifiedSurfaces:
 
 class TestStoreShape:
     def test_room_is_one_row_with_host_on_owner_column(self) -> None:
+        """A room is one row owned by its host, plus the host's join-code row pointing at it."""
         alice = _as("shape_alice")
         rid = _host_room(alice)
         db = _TestSession()
         try:
-            rows = db.query(GenericStore).all()
-            assert len(rows) == 1
-            row = rows[0]
+            rows = {row.entity_type: row for row in db.query(GenericStore).all()}
+            assert set(rows) == {"room", "join_code"}
+            row = rows["room"]
             assert row.engine == "group"
-            assert row.entity_type == "room"
             assert row.entity_id == rid
             assert row.user_id == "shape_alice"
+            code = rows["join_code"]
+            assert (code.engine, code.user_id) == ("group", "shape_alice")
+            room = _fresh_manager().get_room(rid)
+            assert room is not None and code.entity_id == room.join_code
         finally:
             db.close()
 

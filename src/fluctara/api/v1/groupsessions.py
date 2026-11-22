@@ -28,7 +28,10 @@ without it any authenticated account could read another circle's participant
 list by room id. Ending a room (`POST /rooms/{id}/end`) is the host's alone
 (since 2026-11-22; before, any member could end it for everyone); a participant
 leaves instead, and the host leaving ends the room. Rooms hold 2 to 10
-participants. End and leave are announced to the connected sockets. A non-member and
+participants. End and leave are announced to the connected sockets. A room's join
+code is shown to its host only; `POST /rooms/join` takes it in any letter case,
+answers unknown, ended and full codes alike, and refuses with 429 after ten failed
+codes in ten minutes. The host may pause and resume a running room. A non-member and
 a missing room are answered identically (the room's "not found" body / a null
 average), so membership is not turned into an existence oracle.
 
@@ -49,7 +52,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -86,6 +89,13 @@ class JoinRoomRequest(BaseModel):
 ShareValue = Literal["none", "aggregate", "host", "room"]
 
 
+class JoinByCodeRequest(BaseModel):
+    """A room's join code (any letter case) and the name to join under."""
+
+    code: str = Field(min_length=1, max_length=32)
+    display_name: str
+
+
 class ShareRequest(BaseModel):
     """The caller's sharing choice for their own score in the room."""
 
@@ -100,6 +110,27 @@ async def create_room(
 ) -> Any:
     room = mgr.create_room(host_user_id, req.protocol_id, req.max_participants)
     return room.view_for(host_user_id)
+
+
+@group_router.post("/rooms/join")
+async def join_by_code(
+    req: JoinByCodeRequest,
+    user_id: str = Depends(get_current_user_id),
+    mgr: GroupRoomManager = Depends(_suite),
+) -> Any:
+    """Join the room behind a join code; unknown, ended and full codes answer alike.
+
+    Ten failed codes in ten minutes answer 429 until the window moves on.
+    """
+    from fluctara.sessions.group import JoinAttemptsExceededError
+
+    try:
+        room = mgr.join_by_code(req.code, user_id, req.display_name)
+    except JoinAttemptsExceededError:
+        raise HTTPException(429, "Too many join-code attempts; try later") from None
+    if room is None:
+        return {"error": "Room not found"}
+    return room.view_for(user_id)
 
 
 @group_router.post("/rooms/{room_id}/join")
@@ -146,6 +177,38 @@ async def end_room(
 
     await announce_ended(room_id)
     return ended.view_for(user_id)
+
+
+@group_router.post("/rooms/{room_id}/pause")
+async def pause_room(
+    room_id: str,
+    user_id: str = Depends(get_current_user_id),
+    mgr: GroupRoomManager = Depends(_suite),
+) -> Any:
+    """Pause a running room (host only) and tell the sockets; else the not-found body."""
+    room = mgr.pause_room(room_id, user_id)
+    if room is None:
+        return {"error": "Room not found"}
+    from fluctara.ws.group_session import announce_pause
+
+    await announce_pause(room)
+    return room.view_for(user_id)
+
+
+@group_router.post("/rooms/{room_id}/resume")
+async def resume_room(
+    room_id: str,
+    user_id: str = Depends(get_current_user_id),
+    mgr: GroupRoomManager = Depends(_suite),
+) -> Any:
+    """Resume a paused room (host only) and tell the sockets; else the not-found body."""
+    room = mgr.resume_room(room_id, user_id)
+    if room is None:
+        return {"error": "Room not found"}
+    from fluctara.ws.group_session import announce_pause
+
+    await announce_pause(room)
+    return room.view_for(user_id)
 
 
 @group_router.post("/rooms/{room_id}/leave")

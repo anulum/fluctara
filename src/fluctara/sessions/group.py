@@ -20,9 +20,10 @@ aliases of live state: mutate through the manager, then re-read.
 
 from __future__ import annotations
 
+import secrets
 import uuid
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
@@ -52,9 +53,35 @@ MAX_PARTICIPANTS = 10
 MIN_AGGREGATE_SHARERS = 3
 
 
+#: Join-code characters: upper-case letters and digits without the look-alikes I, O, 0, 1.
+JOIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+#: Join-code length; six of 32 characters is about 30 bits.
+JOIN_CODE_LENGTH = 6
+#: Failed join-code attempts one account may make within :data:`JOIN_FAILURE_WINDOW`.
+JOIN_FAILURE_LIMIT = 10
+#: The sliding window the failures are counted in.
+JOIN_FAILURE_WINDOW = timedelta(minutes=10)
+
+
+class JoinAttemptsExceededError(Exception):
+    """An account made :data:`JOIN_FAILURE_LIMIT` failed join-code attempts in the window."""
+
+
+def normalise_join_code(code: str) -> str:
+    """Return ``code`` as stored: surrounding spaces dropped, letters upper-cased."""
+    return code.strip().upper()
+
+
+def _new_join_code() -> str:
+    return "".join(secrets.choice(JOIN_CODE_ALPHABET) for _ in range(JOIN_CODE_LENGTH))
+
+
 class RoomStatus(StrEnum):
+    """A room's stage: waiting to start, running, paused by the host, or ended."""
+
     WAITING = "waiting"
     ACTIVE = "active"
+    PAUSED = "paused"
     ENDED = "ended"
 
 
@@ -78,6 +105,9 @@ class GroupRoom:
     created_at: str = ""
     started_at: str | None = None
     ended_at: str | None = None
+    join_code: str = ""
+    paused_at: str | None = None
+    paused_ms: int = 0
 
     def has_member(self, user_id: str) -> bool:
         """True if the user hosts the room or has joined as a participant.
@@ -147,7 +177,22 @@ class GroupRoom:
         view = asdict(self)
         view["status"] = self.status.value
         view["participants"] = self.roster_for(viewer)
+        if viewer != self.host_user_id:
+            del view["join_code"]
         return view
+
+    def position_ms(self, now: datetime) -> int | None:
+        """Return how far into the session the room is, in ms; ``None`` before the start.
+
+        Counted from ``started_at`` without the paused time; while paused, up to the pause,
+        and once ended, up to the end.
+        """
+        if self.started_at is None:
+            return None
+        stop = self.paused_at or self.ended_at
+        until = datetime.fromisoformat(stop) if stop else now
+        elapsed = (until - datetime.fromisoformat(self.started_at)).total_seconds() * 1000
+        return max(0, int(elapsed) - self.paused_ms)
 
 
 def _room_from_dict(data: dict[str, Any]) -> GroupRoom:
@@ -162,6 +207,9 @@ def _room_from_dict(data: dict[str, Any]) -> GroupRoom:
         created_at=data["created_at"],
         started_at=data["started_at"],
         ended_at=data["ended_at"],
+        join_code=data.get("join_code", ""),
+        paused_at=data.get("paused_at"),
+        paused_ms=data.get("paused_ms", 0),
     )
 
 
@@ -202,12 +250,92 @@ class GroupRoomManager(PersistentEngineMixin):
             max_participants=max_participants,
             created_at=datetime.now(UTC).isoformat(),
         )
+        room.join_code = self._reserve_join_code(room.room_id, host_user_id)
         payload = asdict(room)
         # Normalise the enum to its wire value so both storage backends hold
         # the identical payload shape a JSON round-trip would produce.
         payload["status"] = room.status.value
         self._store("room", room.room_id, payload, user_id=host_user_id)
         return room
+
+    def _reserve_join_code(self, room_id: str, host_user_id: str) -> str:
+        """Claim a fresh join code for ``room_id``; a code already taken is drawn again."""
+        while True:
+            code = _new_join_code()
+            claimed = self._store_if_absent(
+                "join_code", code, {"room_id": room_id}, user_id=host_user_id
+            )
+            if claimed.get("room_id") == room_id:
+                return code
+
+    def join_by_code(self, code: str, user_id: str, display_name: str) -> GroupRoom | None:
+        """Join the room behind ``code`` (any letter case); ``None`` when it cannot be joined.
+
+        Unknown, ended and full rooms all answer ``None``, and each such answer counts as a
+        failed attempt for ``user_id``; an account already seated gets the room back, and a
+        host without a seat (a room opened over REST) takes one. Raises
+        :class:`JoinAttemptsExceededError` once the account has :data:`JOIN_FAILURE_LIMIT`
+        failures within :data:`JOIN_FAILURE_WINDOW`, before looking the code up.
+        """
+        if self._recent_join_failures(user_id) >= JOIN_FAILURE_LIMIT:
+            raise JoinAttemptsExceededError(user_id)
+        mapping = self._load("join_code", normalise_join_code(code))
+        room = self.get_room(str(mapping["room_id"])) if mapping else None
+        seated = room is not None and any(p.user_id == user_id for p in room.participants)
+        if room is not None and room.status is not RoomStatus.ENDED and seated:
+            return room
+        if room is None or not self.join_room(room.room_id, user_id, display_name):
+            self._record_join_failure(user_id)
+            return None
+        return self.get_room(room.room_id)
+
+    def _recent_join_failures(self, user_id: str) -> int:
+        stored = self._load("join_failures", user_id)
+        cutoff = datetime.now(UTC) - JOIN_FAILURE_WINDOW
+        return sum(1 for at in (stored or {}).get("at", []) if datetime.fromisoformat(at) > cutoff)
+
+    def _record_join_failure(self, user_id: str) -> None:
+        now = datetime.now(UTC)
+        cutoff = now - JOIN_FAILURE_WINDOW
+
+        def _add(data: dict[str, Any]) -> dict[str, Any]:
+            recent = [at for at in data.get("at", []) if datetime.fromisoformat(at) > cutoff]
+            data["at"] = [*recent, now.isoformat()][-JOIN_FAILURE_LIMIT:]
+            return data
+
+        self._mutate(
+            "join_failures", user_id, _add, user_id=user_id, create_default=lambda: {"at": []}
+        )
+
+    def pause_room(self, room_id: str, host_user_id: str) -> GroupRoom | None:
+        """Pause a running room; the host only. ``None`` if not the host's or not running."""
+        paused_at = datetime.now(UTC).isoformat()
+
+        def _pause(data: dict[str, Any]) -> dict[str, Any] | None:
+            if data["host_user_id"] != host_user_id or data["status"] != RoomStatus.ACTIVE:
+                return None
+            data["status"] = RoomStatus.PAUSED.value
+            data["paused_at"] = paused_at
+            return data
+
+        updated = self._mutate("room", room_id, _pause)
+        return _room_from_dict(updated) if updated is not None else None
+
+    def resume_room(self, room_id: str, host_user_id: str) -> GroupRoom | None:
+        """Resume a paused room, adding the pause to ``paused_ms``; the host only, else ``None``."""
+        resumed = datetime.now(UTC)
+
+        def _resume(data: dict[str, Any]) -> dict[str, Any] | None:
+            if data["host_user_id"] != host_user_id or data["status"] != RoomStatus.PAUSED:
+                return None
+            paused_for = resumed - datetime.fromisoformat(data["paused_at"])
+            data["paused_ms"] = data.get("paused_ms", 0) + int(paused_for.total_seconds() * 1000)
+            data["status"] = RoomStatus.ACTIVE.value
+            data["paused_at"] = None
+            return data
+
+        updated = self._mutate("room", room_id, _resume)
+        return _room_from_dict(updated) if updated is not None else None
 
     def join_room(self, room_id: str, user_id: str, display_name: str) -> bool:
         joined_at = datetime.now(UTC).isoformat()

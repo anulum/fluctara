@@ -791,6 +791,19 @@ Actions
        ended, the room ends and the others get
        ``session_ended`` with ``"reason": "host_left"``. A dropped socket
        is not a leave. Also ``POST …/rooms/{room_id}/leave``.
+   * - ``join`` by code
+     - ``{"action": "join", "code": "k7xq2m", "display_name": "Alice"}``
+     - Joins the room behind the code (any letter case). Unknown, ended
+       and full codes all answer ``cannot join room``; after ten failed
+       codes in ten minutes, ``too many attempts; try later``. Only the
+       host's ``room_created`` carries the ``join_code``. Also
+       ``POST /api/v1/sessions/group/rooms/join`` (429 when locked out).
+   * - ``pause`` / ``resume``
+     - ``{"action": "pause"}``
+     - Host only, on a running / paused room. Every member gets
+       ``session_paused`` / ``session_resumed`` with ``paused_ms`` and
+       ``position_ms`` (the paused time is not counted), which ``status``
+       also reports. Also ``POST …/rooms/{room_id}/pause`` and ``…/resume``.
 
 When a participant disconnects, ``{"type": "participant_left", "user_id": "..."}``
 is broadcast to remaining room members. That frame reports presence only: the

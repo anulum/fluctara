@@ -30,6 +30,11 @@ signal and every worker projects each member's view from the stored room. Withdr
 choice clears the account's score and choice in every room
 (:func:`fluctara.sessions.group.forget_group_evs`).
 
+A room has a join code, shown to its host only, that joins it in any letter case
+(``join`` with ``code``); unknown, ended and full codes answer alike, and ten failed
+codes in ten minutes lock an account out of joining by code. The host may ``pause``
+and ``resume`` a running room; members are told with the position.
+
 Only the host ends a room (``end``); a participant ``leave``-s instead, giving up
 the seat with its score and choice. A host who leaves ends the room for everyone
 (``session_ended`` with ``reason: "host_left"``); a dropped socket does not.
@@ -39,6 +44,7 @@ Rooms hold 2 to 10 participants.
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -51,6 +57,8 @@ from fluctara.sessions.group import (
     SHARE_SCOPES,
     GroupRoom,
     GroupRoomManager,
+    JoinAttemptsExceededError,
+    RoomStatus,
     ShareScope,
 )
 from fluctara.ws import backplane
@@ -178,6 +186,20 @@ async def _signal_room(room_id: str, signal: dict[str, Any]) -> None:
     await backplane.publish("room_view", room_id, signal)
 
 
+async def announce_pause(room: GroupRoom) -> None:
+    """Tell every member that the host paused or resumed the room, with the position."""
+    paused = room.status is RoomStatus.PAUSED
+    await _broadcast_room(
+        room.room_id,
+        {
+            "type": "session_paused" if paused else "session_resumed",
+            "room_id": room.room_id,
+            "paused_ms": room.paused_ms,
+            "position_ms": room.position_ms(datetime.now(UTC)),
+        },
+    )
+
+
 async def announce_ended(room_id: str, reason: str | None = None) -> None:
     """Tell every connected member that the room ended, each with their own average.
 
@@ -273,6 +295,7 @@ async def group_session_stream(ws: WebSocket) -> None:
                             "room_id": room_id,
                             "protocol_id": protocol_id,
                             "max_participants": max_p,
+                            "join_code": room.join_code,
                         }
                     )
 
@@ -283,10 +306,22 @@ async def group_session_stream(ws: WebSocket) -> None:
                     if requested is not None and requested != auth_user_id:
                         await ws.send_json({"type": "error", "msg": "forbidden user_id"})
                         continue
-                    if not rid:
-                        await ws.send_json({"type": "error", "msg": "room_id required"})
+                    code = msg.get("code")
+                    if rid:
+                        ok = mgr.join_room(rid, auth_user_id, display_name)
+                    elif isinstance(code, str) and code:
+                        try:
+                            by_code = mgr.join_by_code(code, auth_user_id, display_name)
+                        except JoinAttemptsExceededError:
+                            await ws.send_json(
+                                {"type": "error", "msg": "too many attempts; try later"}
+                            )
+                            continue
+                        ok = by_code is not None
+                        rid = by_code.room_id if by_code is not None else None
+                    else:
+                        await ws.send_json({"type": "error", "msg": "room_id or code required"})
                         continue
-                    ok = mgr.join_room(rid, auth_user_id, display_name)
                     if not ok:
                         await ws.send_json({"type": "error", "msg": "cannot join room"})
                         continue
@@ -381,8 +416,26 @@ async def group_session_stream(ws: WebSocket) -> None:
                             "status": status_room.status.value,
                             "participants": status_room.roster_for(user_id or ""),
                             "group_avg": status_room.shared_average_for(user_id or ""),
+                            "position_ms": status_room.position_ms(datetime.now(UTC)),
                         }
                     )
+
+                elif action in ("pause", "resume"):
+                    if not room_id or not user_id:
+                        await ws.send_json({"type": "error", "msg": "not in a room"})
+                        continue
+                    changed = (
+                        mgr.pause_room(room_id, user_id)
+                        if action == "pause"
+                        else mgr.resume_room(room_id, user_id)
+                    )
+                    if changed is None:
+                        state = "running" if action == "pause" else "paused"
+                        await ws.send_json(
+                            {"type": "error", "msg": f"only the host can {action} a {state} room"}
+                        )
+                        continue
+                    await announce_pause(changed)
 
                 elif action == "end":
                     if not room_id or not user_id:

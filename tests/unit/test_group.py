@@ -22,15 +22,20 @@ re-fetching. A wall-clock budget guards bulk room creation and joins.
 from __future__ import annotations
 
 import time
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
+import fluctara.sessions.group as group_module
 from fluctara.sessions.group import (
+    JOIN_CODE_ALPHABET,
     SHARE_SCOPES,
     GroupRoomManager,
+    JoinAttemptsExceededError,
     Participant,
     RoomStatus,
     ShareScope,
+    normalise_join_code,
 )
 from tests.unit._perf_budget import perf_budget
 
@@ -321,6 +326,111 @@ class TestSizeAndLeave:
         room, ended_now = outcome
         assert ended_now is False and room.ended_at == ended.ended_at
         assert [p.user_id for p in room.participants] == ["u1"]
+
+
+class TestJoinCode:
+    """A room is joined by its code in any case; failures are counted per account."""
+
+    def test_code_shape_and_host_only_view(self) -> None:
+        """Six characters of the alphabet, shown to the host only, normalised from any case."""
+        mgr = GroupRoomManager()
+        room = mgr.create_room("host")
+        assert len(room.join_code) == 6 and set(room.join_code) <= set(JOIN_CODE_ALPHABET)
+        assert room.view_for("host")["join_code"] == room.join_code
+        assert "join_code" not in room.view_for("guest")
+        assert normalise_join_code(f"  {room.join_code.lower()} ") == room.join_code
+
+    def test_a_drawn_code_already_taken_is_drawn_again(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Two rooms never share a code, even when the draw repeats."""
+        draws = iter("AAAAAAAAAAAABBBBBB")
+        monkeypatch.setattr(group_module.secrets, "choice", lambda _: next(draws))
+        mgr = GroupRoomManager()
+        assert mgr.create_room("h1").join_code == "AAAAAA"
+        assert mgr.create_room("h2").join_code == "BBBBBB"
+
+    def test_join_by_code_in_any_case_and_again_as_a_member(self) -> None:
+        """A code joins once; a member gets the room again; full, ended and unknown answer None."""
+        mgr = GroupRoomManager()
+        room = mgr.create_room("host", max_participants=2)
+        joined = mgr.join_by_code(room.join_code.lower(), "u1", "Alice")
+        assert joined is not None and [p.user_id for p in joined.participants] == ["u1"]
+        again = mgr.join_by_code(room.join_code, "u1", "Alice")
+        assert again is not None and len(again.participants) == 1
+        mgr.join_room(room.room_id, "u2", "Bob")
+        assert mgr.join_by_code(room.join_code, "u3", "Carol") is None
+        mgr.end_room(room.room_id)
+        assert mgr.join_by_code(room.join_code, "u4", "Dan") is None
+        assert mgr.join_by_code("NOPE22", "u4", "Dan") is None
+
+    def test_an_unseated_host_takes_a_seat_by_code(self) -> None:
+        """A room opened without a seat for its host seats the host on joining by code."""
+        mgr = GroupRoomManager()
+        room = mgr.create_room("host")
+        assert room.participants == []
+        joined = mgr.join_by_code(room.join_code, "host", "Host")
+        assert joined is not None and [p.user_id for p in joined.participants] == ["host"]
+        assert mgr.set_share(room.room_id, "host", "room") is True
+
+    def test_failures_lock_the_account_out_until_they_age(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Only failures count; at the limit the code is not even looked up."""
+        monkeypatch.setattr(group_module, "JOIN_FAILURE_LIMIT", 2)
+        mgr = GroupRoomManager()
+        room = mgr.create_room("host")
+        for _ in range(2):
+            assert mgr.join_by_code("WRONG2", "guest", "G") is None
+        with pytest.raises(JoinAttemptsExceededError):
+            mgr.join_by_code(room.join_code, "guest", "G")
+        assert mgr.join_by_code(room.join_code, "other", "O") is not None
+        monkeypatch.setattr(group_module, "JOIN_FAILURE_WINDOW", timedelta(0))
+        assert mgr.join_by_code(room.join_code, "guest", "G") is not None
+
+
+class TestPauseResume:
+    """Only the host pauses a running room and resumes a paused one; the pause is not played."""
+
+    def test_pause_and_resume_are_the_hosts_and_follow_the_state(self) -> None:
+        """Only the host pauses a running room and resumes a paused one."""
+        mgr = GroupRoomManager()
+        rid = mgr.create_room("host").room_id
+        assert mgr.pause_room(rid, "host") is None
+        mgr.start_room(rid, "host")
+        assert mgr.pause_room(rid, "guest") is None
+        paused = mgr.pause_room(rid, "host")
+        assert paused is not None and paused.status is RoomStatus.PAUSED and paused.paused_at
+        assert mgr.pause_room(rid, "host") is None
+        assert mgr.resume_room(rid, "guest") is None
+        resumed = mgr.resume_room(rid, "host")
+        assert resumed is not None and resumed.status is RoomStatus.ACTIVE
+        assert resumed.paused_at is None and resumed.paused_ms >= 0
+        assert mgr.resume_room(rid, "host") is None
+        assert mgr.pause_room("nope", "host") is None
+
+    def test_position_stops_while_paused_and_skips_the_pause(self) -> None:
+        """The position stands still while paused and leaves the paused time out afterwards."""
+        mgr = GroupRoomManager()
+        rid = mgr.create_room("host").room_id
+        room = mgr.get_room(rid)
+        assert room is not None and room.position_ms(datetime.now(UTC)) is None
+        mgr.start_room(rid, "host")
+        paused = mgr.pause_room(rid, "host")
+        assert paused is not None and paused.started_at is not None
+        later = datetime.now(UTC) + timedelta(seconds=30)
+        frozen = paused.position_ms(later)
+        assert frozen is not None and frozen < 30_000
+        assert paused.position_ms(later + timedelta(hours=1)) == frozen
+        resumed = mgr.resume_room(rid, "host")
+        assert resumed is not None
+        start = datetime.fromisoformat(resumed.started_at or "")
+        at = start + timedelta(seconds=10) + timedelta(milliseconds=resumed.paused_ms)
+        assert resumed.position_ms(at) == 10_000
+        ended = mgr.end_room(rid)
+        assert ended is not None
+        stopped = ended.position_ms(datetime.now(UTC))
+        assert ended.position_ms(datetime.now(UTC) + timedelta(minutes=5)) == stopped
 
 
 class TestForgetEvs:

@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-22 — Group rooms get a join code, and the host can pause and resume)
+
+- Every group room now has a six-character join code from an alphabet without look-alike characters, shown to its
+  host only (`room_created`, the host's REST room views). Others join with it in any letter case — `/ws/group`
+  `join` with `code`, or `POST /api/v1/sessions/group/rooms/join` — and unknown, ended and full codes answer alike;
+  ten failed codes in ten minutes lock an account out of joining by code until the window moves on (socket error,
+  REST 429). The host may pause a running room and resume it (`pause` / `resume`, `POST …/rooms/{room_id}/pause` and
+  `/resume`); every member is told, with the session position, which leaves out the paused time and which `status`
+  now reports.
+
 ### Changed (2026-11-22 — Only the host ends a group room; participants leave; rooms hold 2 to 10)
 
 - Any member could end a group room for everyone (`/ws/group` `end`, `POST /api/v1/sessions/group/rooms/{room_id}/end`).
