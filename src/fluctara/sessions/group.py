@@ -90,6 +90,12 @@ MAX_FEELING = 5
 FEELING_BAND = 0.5
 #: Longest check-in note, after surrounding spaces are dropped.
 MAX_NOTE_LENGTH = 280
+#: Ticks of each sharer's scores kept for the synchrony index (5 minutes).
+SYNC_RING_TICKS = 10
+#: Fewest ticks two sharers must have in common for their correlation to count.
+SYNC_MIN_COMMON_TICKS = 6
+#: The released synchrony index is rounded to tenths.
+SYNC_BAND = 0.1
 
 
 def server_now() -> datetime:
@@ -144,6 +150,7 @@ class ReleasedMetric:
     pending: str
     announced: str
     band: float
+    kind: str = "mean"
 
 
 #: The EVS score, shared under ``share`` (needs the biometric choice).
@@ -157,34 +164,117 @@ CALM_METRIC = ReleasedMetric(
 ALERT_METRIC = ReleasedMetric(
     "alert", "self_report_share", "alert_release", "alert_pending", "alert_announced", FEELING_BAND
 )
+#: How together the room is: the synchrony of the EVS sharers' recent scores.
+SYNC_METRIC = ReleasedMetric(
+    "evs_ring", "share", "sync_release", "sync_pending", "sync_announced", SYNC_BAND, "synchrony"
+)
 #: Every averaged response a room releases, in the order the release step runs them.
-RELEASED_METRICS = (EVS_METRIC, CALM_METRIC, ALERT_METRIC)
+RELEASED_METRICS = (EVS_METRIC, CALM_METRIC, ALERT_METRIC, SYNC_METRIC)
+
+
+def _holds(value: Any, metric: ReleasedMetric) -> bool:
+    """Say whether a participant's ``value`` of ``metric`` counts: a value, or a long ring."""
+    if metric.kind == "synchrony":
+        return isinstance(value, list) and len(value) >= SYNC_MIN_COMMON_TICKS
+    return value is not None
+
+
+def _pearson(xs: list[float], ys: list[float]) -> float | None:
+    """Return the Pearson correlation of two equal-length series; ``None`` if either is flat.
+
+    Flat is decided on the values themselves, not on a computed variance: the mean of six
+    equal decimals can miss them by one unit in the last place, and two such rounding
+    residues would otherwise correlate perfectly. A variance too small to represent counts
+    as flat too.
+    """
+    if min(xs) == max(xs) or min(ys) == max(ys):
+        return None
+    n = len(xs)
+    mean_x, mean_y = sum(xs) / n, sum(ys) / n
+    cov = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys, strict=True))
+    spread = math.sqrt(sum((x - mean_x) ** 2 for x in xs) * sum((y - mean_y) ** 2 for y in ys))
+    if spread == 0:
+        return None
+    return max(-1.0, min(1.0, cov / spread))
+
+
+def synchrony_parts(rings: dict[str, list[list[float]]]) -> tuple[float | None, set[str]]:
+    """Return the mean pairwise correlation of ``[tick, score]`` rings and who takes part.
+
+    Each pair is correlated over the ticks both have, and counts only with at least
+    :data:`SYNC_MIN_COMMON_TICKS` of them and neither series flat. The keys that take part in
+    at least one pair that counts are returned with the mean; the mean is ``None`` unless at
+    least :data:`MIN_AGGREGATE_SHARERS` take part. A sharer whose series is flat, or who went
+    silent and no longer shares enough ticks with the others, takes no part.
+    """
+    series = {key: {int(tick): float(score) for tick, score in ring} for key, ring in rings.items()}
+    keys = sorted(series)
+    correlations: list[float] = []
+    taking_part: set[str] = set()
+    for i, first in enumerate(keys):
+        for second in keys[i + 1 :]:
+            common = sorted(series[first].keys() & series[second].keys())
+            if len(common) < SYNC_MIN_COMMON_TICKS:
+                continue
+            r = _pearson([series[first][t] for t in common], [series[second][t] for t in common])
+            if r is not None:
+                correlations.append(r)
+                taking_part |= {first, second}
+    if len(taking_part) < MIN_AGGREGATE_SHARERS:
+        return None, taking_part
+    return sum(correlations) / len(correlations), taking_part
+
+
+def synchrony_index(rings: list[list[list[float]]]) -> float | None:
+    """Return the mean pairwise correlation of the rings (:func:`synchrony_parts`), or ``None``."""
+    return synchrony_parts({str(i): ring for i, ring in enumerate(rings)})[0]
+
+
+def synchrony_band(index: float) -> float:
+    """Return ``index`` rounded to tenths (halves upwards) within −1…1.
+
+    Counted in whole tenths (an integer), so the wire value is the closest float to a
+    decimal tenth and a zero is always ``0.0``, never ``-0.0``.
+    """
+    tenths = max(-10, min(10, math.floor(index * 10 + 0.5)))
+    return tenths / 10
 
 
 def _sharing_set(data: dict[str, Any], metric: ReleasedMetric) -> list[list[str]]:
     """Return a stored room's sharers of ``metric`` as sorted ``[user_id, scope]`` pairs.
 
-    A sharer has a scope other than ``none`` and a value.
+    A sharer has a scope other than ``none`` and a value; for synchrony, only those who
+    take part in a pair that counts (:func:`synchrony_parts`) — so the released set, the
+    one-hidden rule and the announcement all cover exactly who is in the index.
     """
     none = ShareScope.NONE.value
-    return sorted(
-        [p["user_id"], p.get(metric.scope, none)]
+    sharers = [
+        p
         for p in data["participants"]
-        if p.get(metric.scope, none) != none and p.get(metric.value) is not None
-    )
+        if p.get(metric.scope, none) != none and _holds(p.get(metric.value), metric)
+    ]
+    if metric.kind == "synchrony":
+        taking = synchrony_parts({p["user_id"]: p[metric.value] for p in sharers})[1]
+        sharers = [p for p in sharers if p["user_id"] in taking]
+    return sorted([p["user_id"], p.get(metric.scope, none)] for p in sharers)
 
 
 def _released(
     data: dict[str, Any], metric: ReleasedMetric, sharers: list[list[str]], tick: int
 ) -> dict[str, Any]:
-    """Return a release at ``tick`` over ``sharers``: their average's band, from 3 sharers."""
+    """Return a release at ``tick`` over ``sharers``: their band, from 3 sharers.
+
+    The band of their average, or for synchrony of :func:`synchrony_parts` over their rings.
+    """
     members = {uid for uid, _ in sharers}
-    values = [float(p[metric.value]) for p in data["participants"] if p["user_id"] in members]
-    band = (
-        average_band(sum(values) / len(values), metric.band)
-        if len(values) >= MIN_AGGREGATE_SHARERS
-        else None
-    )
+    held = {p["user_id"]: p[metric.value] for p in data["participants"] if p["user_id"] in members}
+    band: float | None = None
+    if metric.kind == "synchrony":
+        index = synchrony_parts(held)[0]
+        band = synchrony_band(index) if index is not None else None
+    elif len(held) >= MIN_AGGREGATE_SHARERS:
+        values = [float(value) for value in held.values()]
+        band = average_band(sum(values) / len(values), metric.band)
     return {"tick": tick, "band": band, "set": sharers}
 
 
@@ -243,7 +333,9 @@ def _announce(data: dict[str, Any], metric: ReleasedMetric, writer: dict[str, An
     """
     band = (data.get(metric.state) or {}).get("band")
     shares = writer.get(metric.scope, ShareScope.NONE.value) != ShareScope.NONE.value
-    holds = writer.get(metric.value) is not None
+    holds = _holds(writer.get(metric.value), metric)
+    if metric.kind == "synchrony":
+        holds = any(uid == writer["user_id"] for uid, _ in _sharing_set(data, metric))
     if not shares or not holds or band is None or band == data.get(metric.announced):
         return False
     data[metric.announced] = band
@@ -304,6 +396,7 @@ class Participant:
     alert: int | None = None
     note: str | None = None
     self_report_share: str = ShareScope.NONE.value
+    evs_ring: list[list[float]] = field(default_factory=list)
 
 
 #: The room fields that hold release state: stored, never shown in a view.
@@ -334,6 +427,8 @@ class GroupRoom:
     calm_pending: dict[str, Any] | None = None
     alert_release: dict[str, Any] | None = None
     alert_pending: dict[str, Any] | None = None
+    sync_release: dict[str, Any] | None = None
+    sync_pending: dict[str, Any] | None = None
 
     def has_member(self, user_id: str) -> bool:
         """True if the user hosts the room or has joined as a participant.
@@ -386,8 +481,11 @@ class GroupRoom:
         sharing = [
             p
             for p in self.participants
-            if getattr(p, metric.scope) != none and getattr(p, metric.value) is not None
+            if getattr(p, metric.scope) != none and _holds(getattr(p, metric.value), metric)
         ]
+        if metric.kind == "synchrony":
+            taking = synchrony_parts({p.user_id: p.evs_ring for p in sharing})[1]
+            sharing = [p for p in sharing if p.user_id in taking]
         if len(sharing) < MIN_AGGREGATE_SHARERS:
             return None
         host = self.host_user_id
@@ -426,6 +524,15 @@ class GroupRoom:
             "calm": self._released_for(CALM_METRIC, viewer),
             "alert": self._released_for(ALERT_METRIC, viewer),
         }
+
+    def shared_sync_for(self, viewer: str) -> float | None:
+        """Return the released synchrony band (tenths, −1…1) as ``viewer`` may receive it.
+
+        :meth:`shared_average_for`'s rules over the EVS sharers whose recent scores count
+        (:func:`synchrony_index`); it appears after about three to four minutes of shared
+        scores.
+        """
+        return self._released_for(SYNC_METRIC, viewer)
 
     def roster_for(self, viewer: str) -> list[dict[str, Any]]:
         """Return the participants as ``viewer`` may see them.
@@ -539,6 +646,14 @@ def _room_from_dict(data: dict[str, Any]) -> GroupRoom:
         invited=list(data.get("invited", [])),
         **{name: data.get(name) for name in _RELEASE_FIELDS},
     )
+
+
+@dataclass(frozen=True)
+class ScoreAnnounced:
+    """What a stored score tells the room: a new average band, a new synchrony band."""
+
+    average: bool
+    synchrony: bool
 
 
 class GroupRoomManager(PersistentEngineMixin):
@@ -919,29 +1034,50 @@ class GroupRoomManager(PersistentEngineMixin):
         return self.store_evs(room_id, user_id, evs_score) is not None
 
     def store_evs(self, room_id: str, user_id: str, evs_score: float) -> bool | None:
+        """Store a seated participant's score; ``None`` if not seated, else average announced.
+
+        :meth:`post_evs` with only the average's announcement.
+        """
+        posted = self.post_evs(room_id, user_id, evs_score)
+        return posted.average if posted is not None else None
+
+    def post_evs(self, room_id: str, user_id: str, evs_score: float) -> ScoreAnnounced | None:
         """Store a seated participant's score and run the release step.
 
         ``None`` when ``user_id`` is not seated; otherwise whether the room should now be
-        told of a new band: ``True`` when the participant shares (``share`` other than
-        ``none``) and the standing band differs from the last band announced to the room
-        (``announced_band``, then set to it). The band may have been released earlier by a
+        told of the average band and of the synchrony band: ``True`` when the participant
+        shares (``share`` other than ``none``) and the standing band differs from the last band
+        announced to the room (then set to it). The band may have been released earlier by a
         read, a share change or a private member's score — none of those announce, so the
         next sharer's score does; a private member's score never does (no timing leak).
+        While the participant shares, the score also enters their ring for the synchrony
+        index (one entry per tick, the last :data:`SYNC_RING_TICKS` ticks); a private
+        member's scores never do.
         """
         tick = average_tick(server_now())
-        changed = False
+        announced = ScoreAnnounced(average=False, synchrony=False)
 
         def _update(data: dict[str, Any]) -> dict[str, Any] | None:
-            nonlocal changed
+            nonlocal announced
             for p in data["participants"]:
                 if p["user_id"] == user_id:
                     p["evs_score"] = evs_score
+                    if p.get("share", ShareScope.NONE.value) != ShareScope.NONE.value:
+                        ring = [
+                            entry
+                            for entry in p.get("evs_ring", [])
+                            if tick - SYNC_RING_TICKS < entry[0] < tick
+                        ]
+                        p["evs_ring"] = [*ring, [tick, evs_score]]
                     advance_release(data, tick)
-                    changed = _announce(data, EVS_METRIC, p)
+                    announced = ScoreAnnounced(
+                        average=_announce(data, EVS_METRIC, p),
+                        synchrony=_announce(data, SYNC_METRIC, p),
+                    )
                     return data
             return None
 
-        return changed if self._mutate("room", room_id, _update) is not None else None
+        return announced if self._mutate("room", room_id, _update) is not None else None
 
     def forget_evs(self, user_id: str) -> int:
         """Clear ``user_id``'s EVS score and sharing choice in every room; returns how many changed.
@@ -956,9 +1092,11 @@ class GroupRoomManager(PersistentEngineMixin):
         def _clear(data: dict[str, Any]) -> dict[str, Any] | None:
             for p in data["participants"]:
                 shared = p.get("share", ShareScope.NONE.value) != ShareScope.NONE.value
-                if p["user_id"] == user_id and (p["evs_score"] is not None or shared):
+                held = p["evs_score"] is not None or shared or bool(p.get("evs_ring"))
+                if p["user_id"] == user_id and held:
                     p["evs_score"] = None
                     p["share"] = ShareScope.NONE.value
+                    p["evs_ring"] = []
                     advance_release(data, tick)
                     return data
             return None
@@ -972,7 +1110,8 @@ class GroupRoomManager(PersistentEngineMixin):
         """Return ``user_id``'s own places in rooms other accounts host, for a data export.
 
         Each entry has the room's id, host and status, the account's own seat (name, join
-        time, score and its choice, calm, alert, note and their choice) or ``None``, and
+        time, score and its choice, calm, alert, note and their choice, and while the score
+        is shared the ring of its recent scores for the synchrony index) or ``None``, and
         whether the account is still listed as invited — never another participant's data.
         Rooms the account hosts are its own rows and are exported whole with them.
         """
@@ -1046,7 +1185,8 @@ class GroupRoomManager(PersistentEngineMixin):
     def set_share(self, room_id: str, user_id: str, share: str) -> bool:
         """Set the participant's :class:`ShareScope`; ``False`` when they are not in the room.
 
-        Raises ``ValueError`` for a scope outside :data:`SHARE_SCOPES`.
+        Choosing ``none`` also clears the participant's synchrony ring, so a later share
+        starts from fresh scores. Raises ``ValueError`` for a scope outside :data:`SHARE_SCOPES`.
         """
         if share not in SHARE_SCOPES:
             raise ValueError(f"share must be one of: {', '.join(sorted(SHARE_SCOPES))}")
@@ -1057,6 +1197,8 @@ class GroupRoomManager(PersistentEngineMixin):
             for p in data["participants"]:
                 if p["user_id"] == user_id:
                     p["share"] = share
+                    if share == ShareScope.NONE.value:
+                        p["evs_ring"] = []
                     advance_release(data, tick)
                     return data
             return None

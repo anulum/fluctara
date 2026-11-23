@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-23 — How together a group room is: the synchrony index)
+
+- While a participant shares their score, each tick's last score enters a ring of their last ten ticks (shown to
+  nobody else, only in their own data export; cleared at once when they choose `none`, withdraw the biometric choice
+  or leave). The room's synchrony index — the mean correlation of every pair of sharers over the ticks both have, at
+  least six, neither flat; only sharers in such a pair take part — is released like the average (three taking part,
+  the one-hidden rule over them, a whole tick after a change) in tenths from −1 to 1: `group_sync` in `status` and
+  the host's responses, `group_sync` frames when announced. It shows after about three to four minutes of shared
+  scores.
+
 ### Added (2026-11-23 — The host reads a group room's responses in one place)
 
 - `GET /api/v1/sessions/group/rooms/{room_id}/responses`, for the room's host only: every participant as shared with

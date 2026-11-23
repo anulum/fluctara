@@ -47,6 +47,8 @@ from fluctara.sessions.group import (
     epoch_ms,
     normalise_join_code,
     server_now,
+    synchrony_band,
+    synchrony_index,
     valid_evs_score,
     valid_feeling,
 )
@@ -699,6 +701,171 @@ class TestSelfReport:
         with pytest.raises(ValueError, match="whole numbers"):
             mgr.check_in(rid, "a", calm=9)
         assert mgr.check_in(rid, "nobody", calm=3) is None
+
+
+def _ring(scores: list[float], start: int = 0) -> list[list[float]]:
+    """A ``[tick, score]`` ring over consecutive ticks from ``start``."""
+    return [[float(start + i), score] for i, score in enumerate(scores)]
+
+
+class TestSynchrony:
+    """How together the room is: pairwise correlation of the sharers' recent scores."""
+
+    def test_the_index_correlates_common_ticks_and_needs_three_in_valid_pairs(self) -> None:
+        rising = [50.0, 52.0, 51.0, 55.0, 57.0, 60.0]
+        assert synchrony_index([_ring(rising), _ring(rising), _ring(rising)]) == pytest.approx(1.0)
+        falling = [100 - x for x in rising]
+        mixed = synchrony_index([_ring(rising), _ring(rising), _ring(falling)])
+        assert mixed == pytest.approx(-1 / 3)
+        # Two sharers only; a flat series; fewer than six common ticks — none count.
+        assert synchrony_index([_ring(rising), _ring(rising)]) is None
+        flat = [70.0] * 6
+        assert synchrony_index([_ring(rising), _ring(rising), _ring(flat)]) is None
+        shifted = _ring(rising, start=3)
+        assert synchrony_index([_ring(rising), _ring(rising), shifted]) is None
+        # Pairs are taken over the ticks both have, wherever each ring starts.
+        long = _ring([*rising, 61.0, 63.0])
+        late = _ring([*rising[2:], 61.0, 63.0], start=2)
+        assert synchrony_index([long, late, _ring(rising)]) == pytest.approx(1.0)
+
+    def test_flat_series_never_correlate_even_through_rounding(self) -> None:
+        """Six equal decimals average one unit off; that residue must not read as ±1."""
+        assert synchrony_index([_ring([55.3] * 6), _ring([55.3] * 6), _ring([62.7] * 6)]) is None
+        rising = [50.0, 52.0, 51.0, 55.0, 57.0, 60.0]
+        assert synchrony_index([_ring(rising), _ring(rising), _ring([55.3] * 6)]) is None
+        # Values that differ but whose variance cannot be represented count as flat too.
+        tiny = [5e-324, 1e-323] * 3
+        assert synchrony_index([_ring(tiny), _ring(tiny), _ring(tiny)]) is None
+
+    @pytest.mark.parametrize(
+        ("index", "band"),
+        [
+            (1.0, 1.0),
+            (0.96, 1.0),
+            (0.25, 0.3),
+            (0.24, 0.2),
+            (-0.04, 0.0),
+            (-0.25, -0.2),
+            (-1.0, -1.0),
+        ],
+    )
+    def test_bands_are_exact_tenths_and_never_minus_zero(self, index: float, band: float) -> None:
+        released = synchrony_band(index)
+        assert released == band and str(released) == str(band)
+        assert str(synchrony_band(-0.04)) == "0.0"
+
+    def test_the_ring_keeps_ten_ticks_while_sharing_and_clears_on_none_or_withdrawal(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        clock = install_group_clock(monkeypatch)
+        mgr = GroupRoomManager()
+        rid = _scored_room(mgr, {"a": ("aggregate", None), "p": ("none", None)})
+        for k in range(12):
+            mgr.update_evs(rid, "a", 50.0 + k)
+            mgr.update_evs(rid, "a", 60.0 + k)
+            mgr.update_evs(rid, "p", 40.0 + k)
+            clock.advance_ticks(1)
+        room = mgr.get_room(rid)
+        assert room is not None
+        seats = {p.user_id: p for p in room.participants}
+        assert [score for _, score in seats["a"].evs_ring] == [60.0 + k for k in range(2, 12)]
+        assert seats["p"].evs_ring == []
+        assert all("evs_ring" not in row for row in room.roster_for("host"))
+        mgr.set_share(rid, "a", "none")
+        room = mgr.get_room(rid)
+        assert room is not None and room.participants[0].evs_ring == []
+        mgr.set_share(rid, "a", "room")
+        mgr.update_evs(rid, "a", 70.0)
+        mgr.forget_evs("a")
+        room = mgr.get_room(rid)
+        assert room is not None and room.participants[0].evs_ring == []
+
+    def test_the_index_is_released_like_an_average_and_announced_once(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Rings reach six ticks at T5; the band follows at T7 and is announced once."""
+        clock = install_group_clock(monkeypatch)
+        mgr = GroupRoomManager()
+        rid = _scored_room(
+            mgr, {"a": ("aggregate", None), "b": ("aggregate", None), "c": ("room", None)}
+        )
+        announced: list[list[bool]] = []
+        for k in range(8):
+            step = k * (1 + k % 2)
+            told = []
+            for uid, score in (("a", 50.0 + step), ("b", 60.0 + step), ("c", 90.0 - step)):
+                posted = mgr.post_evs(rid, uid, score)
+                assert posted is not None
+                told.append(posted.synchrony)
+            announced.append(told)
+            room = mgr.refresh_room(rid)
+            assert room is not None
+            # a and b rise together, c falls: (1 − 1 − 1) / 3 → the −0.3 band.
+            assert room.shared_sync_for("host") == (-0.3 if k >= 7 else None)
+            clock.advance_ticks(1)
+        # The first sharer to post once the band is out announces it; nobody else does.
+        assert announced == [[False] * 3] * 7 + [[True, False, False]]
+        assert mgr.post_evs(rid, "nobody", 50.0) is None
+        room = mgr.refresh_room(rid)
+        assert room is not None
+        # c shares with the room, a and b only into the bands: c sees one hidden pair-mate
+        # less than the host does, but two (a, b) stay hidden from c — the band stands.
+        assert room.shared_sync_for("c") == -0.3
+        assert "sync_release" not in room.view_for("host")
+
+    @pytest.mark.parametrize("quiet", ["flat", "silent"])
+    def test_a_sharer_outside_every_pair_is_not_counted_as_hidden(
+        self, monkeypatch: pytest.MonkeyPatch, quiet: str
+    ) -> None:
+        """A flat or silent fourth sharer takes no part, so c stays the one hidden contributor.
+
+        a and b share with the room, c and d only into the bands. d is either flat or stops
+        posting after six ticks; either way the index covers a, b and c alone, and a viewer
+        who sees a and b could read c off it — so it is withheld, and d is not in its set.
+        """
+        clock = install_group_clock(monkeypatch)
+        mgr = GroupRoomManager()
+        rid = _scored_room(
+            mgr,
+            {
+                "a": ("room", None),
+                "b": ("room", None),
+                "c": ("aggregate", None),
+                "d": ("aggregate", None),
+            },
+        )
+        for k in range(14):
+            step = k * (1 + k % 2)
+            for uid in ("a", "b", "c"):
+                mgr.update_evs(rid, uid, 50.0 + step)
+            if quiet == "flat":
+                posted = mgr.post_evs(rid, "d", 50.0)
+                assert posted is not None and posted.synchrony is False
+            elif k < 6:
+                mgr.update_evs(rid, "d", 50.0 + step)
+            clock.advance_ticks(1)
+        room = mgr.refresh_room(rid)
+        assert room is not None and room.sync_release is not None
+        assert room.sync_release["band"] == 1.0
+        assert [uid for uid, _ in room.sync_release["set"]] == ["a", "b", "c"]
+        assert room.shared_sync_for("a") is None
+        assert room.shared_sync_for("host") is None
+        assert room.shared_sync_for("c") == 1.0
+
+    def test_one_hidden_sharer_withholds_the_index(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        clock = install_group_clock(monkeypatch)
+        mgr = GroupRoomManager()
+        rid = _scored_room(
+            mgr, {"a": ("room", None), "b": ("room", None), "c": ("aggregate", None)}
+        )
+        for k in range(8):
+            for uid in ("a", "b", "c"):
+                mgr.update_evs(rid, uid, 50.0 + k * (1 + k % 2))
+            clock.advance_ticks(1)
+        room = mgr.refresh_room(rid)
+        assert room is not None
+        assert room.shared_sync_for("a") is None
+        assert room.shared_sync_for("host") is None
 
 
 class TestErasureAndExport:

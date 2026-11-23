@@ -361,6 +361,7 @@ class TestResponseSharing:
             host.send_json({"action": "status"})
             status = host.receive_json()
             assert (status["group_calm"], status["group_alert"]) == (None, None)
+            assert status["group_sync"] is None
             rows = {r["user_id"]: (r["calm"], r["note"]) for r in status["participants"]}
             assert rows == {"fs_host": (None, None), "fs_ann": (4, None)}
 
@@ -491,10 +492,53 @@ class TestResponseSharing:
             None,
             None,
         )
+        # One tick of scores is far from the six a synchrony index needs.
+        assert released["group_sync"] is None
         not_found = {"error": "Room not found"}
         assert _as("hr_a").get(url).json() == not_found
         assert _as("hr_stranger").get(url).json() == not_found
         assert host.get(f"{_BASE}/rooms/nope/responses").json() == not_found
+
+    def test_a_synchrony_band_is_announced_over_the_sockets(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Eight ticks of scores from three sharers: the host's socket gets ``group_sync``."""
+        clock = install_group_clock(monkeypatch)
+        users = ("sy_a", "sy_b", "sy_c")
+        for uid in users:
+            _grant_biometric(uid)
+
+        def drain(ws: Any) -> list[dict[str, Any]]:
+            """Read everything queued for ``ws`` up to the answer to a ``status``."""
+            ws.send_json({"action": "status"})
+            frames = []
+            while (frame := ws.receive_json())["type"] != "room_status":
+                frames.append(frame)
+            return frames
+
+        with (
+            _as("sy_host").websocket_connect(_ws_url("sy_host")) as host,
+            _as(users[0]).websocket_connect(_ws_url(users[0])) as a,
+            _as(users[1]).websocket_connect(_ws_url(users[1])) as b,
+            _as(users[2]).websocket_connect(_ws_url(users[2])) as c,
+        ):
+            host.send_json({"action": "create", "display_name": "Host"})
+            rid = host.receive_json()["room_id"]
+            for ws, name in ((a, "A"), (b, "B"), (c, "C")):
+                self._join(ws, rid, name)
+                ws.send_json({"action": "share", "share": "aggregate"})
+                assert ws.receive_json()["type"] == "share_set"
+            heard: list[dict[str, Any]] = []
+            for k in range(8):
+                step = k * (1 + k % 2)
+                for ws, score in ((a, 50.0 + step), (b, 60.0 + step), (c, 90.0 - step)):
+                    ws.send_json({"action": "evs_update", "evs_score": score})
+                    drain(ws)
+                heard.extend(drain(host))
+                clock.advance_ticks(1)
+            syncs = [frame for frame in heard if frame["type"] == "group_sync"]
+            # a and b rise together, c falls: (1 − 1 − 1) / 3 → −0.3, announced once.
+            assert syncs == [{"type": "group_sync", "group_sync": -0.3}]
 
     def test_sharing_needs_the_choice_and_withdrawal_resets_it(self) -> None:
         """Only ``none`` is free; a withdrawal clears the score and the scope."""

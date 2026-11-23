@@ -358,6 +358,7 @@ async def room_responses(
         "status": room.status.value,
         "participants": room.roster_for(user_id),
         "group_avg": room.shared_average_for(user_id),
+        "group_sync": room.shared_sync_for(user_id),
         **{f"group_{name}": band for name, band in room.shared_feeling_for(user_id).items()},
         **room.timing(datetime.now(UTC)),
     }

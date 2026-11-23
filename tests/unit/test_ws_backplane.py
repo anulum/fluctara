@@ -452,6 +452,47 @@ class TestDeliverLocal:
         assert [m["type"] for m in sockets["p"].sent] == ["feeling_update"]
         assert all(sockets[uid].sent == [] for uid in ("host", "r", "g", "a", "q"))
 
+    async def test_a_synchrony_band_goes_out_once_announced_by_a_sharer(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``group_sync`` to every viewer with a band; nothing unannounced or from the private."""
+        clock = install_group_clock(monkeypatch)
+        engine = create_engine(
+            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        )
+        Base.metadata.create_all(bind=engine)
+        factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+        db = factory()
+        mgr = GroupRoomManager(db=db)
+        rid = mgr.create_room("host").room_id
+        for uid, share in (("a", "aggregate"), ("b", "aggregate"), ("c", "room"), ("p", "none")):
+            mgr.join_room(rid, uid, uid)
+            mgr.set_share(rid, uid, share)
+        for k in range(8):
+            step = k * (1 + k % 2)
+            for uid, score in (("a", 50.0 + step), ("b", 60.0 + step), ("c", 90.0 - step)):
+                mgr.update_evs(rid, uid, score)
+            mgr.update_evs(rid, "p", 70.0)
+            clock.advance_ticks(1)
+        db.close()
+        sockets = {uid: _FakeSocket() for uid in ("host", "a", "b", "c", "p")}
+        monkeypatch.setattr(group_session, "_room_clients", {rid: dict(sockets)})
+        monkeypatch.setattr(group_session, "_session_factory", factory)
+
+        def sync(sender: str, band_changed: bool) -> dict[str, Any]:
+            payload = {"event": "sync", "sender_id": sender, "band_changed": band_changed}
+            return {"kind": "room_view", "target": rid, "payload": payload}
+
+        for quiet in (sync("a", False), sync("p", True), sync("ghost", True)):
+            await backplane._deliver_local(quiet)
+        assert all(sock.sent == [] for sock in sockets.values())
+        await backplane._deliver_local(sync("a", True))
+        told = [{"type": "group_sync", "group_sync": -0.3}]
+        # a and b each see c's room-shared score and one hidden pair-mate: withheld for them.
+        assert sockets["host"].sent == told and sockets["c"].sent == told
+        assert sockets["p"].sent == told
+        assert sockets["a"].sent == [] and sockets["b"].sent == []
+
     async def test_missing_or_non_string_target_is_ignored(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

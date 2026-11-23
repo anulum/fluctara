@@ -63,6 +63,12 @@ the report reaches whom that scope says (``feeling_update``), the others only an
 announced band (``group_feeling``), and ``status`` carries ``group_calm`` and
 ``group_alert``. A check-in with a note is a REST route.
 
+How together the room is — the synchrony index, the mean correlation of the
+EVS sharers' scores over their last ten ticks — is released like the average,
+in tenths from −1 to 1 (``group_sync`` in ``status``; ``group_sync`` frames when
+a sharer's score meets a band the room was not told of yet); it appears after
+about three to four minutes of shared scores.
+
 Only the host ends a room (``end``); a participant ``leave``-s instead, giving up
 the seat with its score and choice. A host who leaves ends the room for everyone
 (``session_ended`` with ``reason: "host_left"``); a dropped socket does not.
@@ -176,6 +182,12 @@ def _projection(room: GroupRoom, viewer: str, signal: dict[str, Any]) -> dict[st
     sender = next((p for p in room.participants if p.user_id == signal.get("sender_id")), None)
     if signal.get("event") == "feeling":
         return _feeling_projection(room, viewer, sender, bool(signal.get("band_changed")))
+    if signal.get("event") == "sync":
+        sync = room.shared_sync_for(viewer)
+        shares = sender is not None and sender.share != ShareScope.NONE.value
+        if not signal.get("band_changed") or not shares or sync is None:
+            return None
+        return {"type": "group_sync", "group_sync": sync}
     if sender is None or sender.evs_score is None:
         return None
     if room.score_visible_to(sender, viewer):
@@ -499,12 +511,17 @@ async def group_session_stream(ws: WebSocket) -> None:
                             {"type": "error", "msg": "evs_score must be a number from 0 to 100"}
                         )
                         continue
-                    band_changed = mgr.store_evs(room_id, user_id, score)
-                    if band_changed is not None:
+                    posted = mgr.post_evs(room_id, user_id, score)
+                    if posted is not None:
                         await _signal_room(
                             room_id,
-                            {"event": "evs", "sender_id": user_id, "band_changed": band_changed},
+                            {"event": "evs", "sender_id": user_id, "band_changed": posted.average},
                         )
+                        if posted.synchrony:
+                            await _signal_room(
+                                room_id,
+                                {"event": "sync", "sender_id": user_id, "band_changed": True},
+                            )
 
                 elif action == "share":
                     if not room_id or not user_id:
@@ -589,6 +606,7 @@ async def group_session_stream(ws: WebSocket) -> None:
                             "status": status_room.status.value,
                             "participants": status_room.roster_for(user_id or ""),
                             "group_avg": status_room.shared_average_for(user_id or ""),
+                            "group_sync": status_room.shared_sync_for(user_id or ""),
                             **{
                                 f"group_{name}": band
                                 for name, band in status_room.shared_feeling_for(

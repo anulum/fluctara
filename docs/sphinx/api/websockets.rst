@@ -733,10 +733,25 @@ sharer's report of that value meets a band the room was not told of yet; a
 check-in with only a note tells no socket that it was written. Rosters carry
 ``calm``, ``alert`` and ``note`` where visible (else ``null``), and the
 viewer's own row its ``self_report_share``. Leaving gives the self-report up
-with the seat. The host reads the room's responses in one place with
+with the seat.
+
+**Synchrony (since 2026-11-23).** How together the room is: while a
+participant shares their score (any scope but ``none``), each tick's last score
+enters a ring of their last ten ticks (shown to nobody else — only the
+participant's own data export holds it; cleared at once on
+``none``, withdrawal or leave). The synchrony index is the mean Pearson
+correlation of every pair of sharers over the ticks both have (at least six,
+neither series flat; only sharers in such a pair take part and count for the
+one-hidden rule), released like the average — from three sharers taking
+part, under the one-hidden rule, a whole tick after the set changes — in
+tenths from −1 to 1: ``group_sync`` in ``status`` and in the host's responses,
+and ``group_sync`` frames when a sharer's score meets a band the room was not
+told of yet. It appears after about three to four minutes of shared scores.
+
+The host reads the room's responses in one place with
 ``GET …/rooms/{room_id}/responses`` (host only; anyone else gets the not-found
 body): every participant as shared with the host, else ``null``, the released
-``group_avg``, ``group_calm`` and ``group_alert`` and the room's status and
+``group_avg``, ``group_sync``, ``group_calm`` and ``group_alert`` and the room's status and
 timing; the latest values only.
 
 Actions
