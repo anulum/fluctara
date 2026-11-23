@@ -10,13 +10,14 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import quote, urlencode
 
 from fluctara.devices.oauth import OAuthClient
 from fluctara.devices.provider_endpoints import PROVIDER_ENDPOINTS
 
 
 class DexcomClient(OAuthClient):
-    """Dexcom API client for the signed-in user; the dates go into the query as given."""
+    """Dexcom API client for the signed-in user; query parameters are percent-encoded."""
 
     AUTH_URL = PROVIDER_ENDPOINTS["dexcom"].authorize_url
     TOKEN_URL = PROVIDER_ENDPOINTS["dexcom"].token_url
@@ -24,12 +25,14 @@ class DexcomClient(OAuthClient):
     ENV_PREFIX = "DEXCOM"
 
     async def get_egvs(self, start: str, end: str) -> dict[str, Any]:
-        """Estimated glucose values."""
-        return await self.api_get(f"/users/self/egvs?startDate={start}&endDate={end}")
+        """Read estimated glucose values from ``start`` to ``end``."""
+        query = urlencode({"startDate": start, "endDate": end}, quote_via=quote)
+        return await self.api_get(f"/users/self/egvs?{query}")
 
     async def get_events(self, start: str, end: str) -> dict[str, Any]:
         """Read the user's logged events from ``start`` to ``end``."""
-        return await self.api_get(f"/users/self/events?startDate={start}&endDate={end}")
+        query = urlencode({"startDate": start, "endDate": end}, quote_via=quote)
+        return await self.api_get(f"/users/self/events?{query}")
 
     async def get_devices(self) -> dict[str, Any]:
         """Read the user's Dexcom devices."""

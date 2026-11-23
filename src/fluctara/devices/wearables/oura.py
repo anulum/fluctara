@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import quote, urlencode
 
 from fluctara.devices.catalog import DeviceInfo
 from fluctara.devices.oauth import OAuthClient
@@ -30,7 +31,7 @@ class OuraAdapter(WearableAdapter):
 
 
 class OuraCloudClient(OAuthClient):
-    """Oura API client; the dates go into the query as given."""
+    """Oura API client; query parameters are percent-encoded."""
 
     AUTH_URL = PROVIDER_ENDPOINTS["oura"].authorize_url
     TOKEN_URL = PROVIDER_ENDPOINTS["oura"].token_url
@@ -39,14 +40,18 @@ class OuraCloudClient(OAuthClient):
 
     async def get_readiness(self, start_date: str, end_date: str) -> dict[str, Any]:
         """Read the daily readiness from ``start_date`` to ``end_date``."""
-        return await self.api_get(f"daily_readiness?start_date={start_date}&end_date={end_date}")
+        query = urlencode({"start_date": start_date, "end_date": end_date}, quote_via=quote)
+        return await self.api_get(f"daily_readiness?{query}")
 
     async def get_sleep(self, start_date: str, end_date: str) -> dict[str, Any]:
         """Read the daily sleep from ``start_date`` to ``end_date``."""
-        return await self.api_get(f"daily_sleep?start_date={start_date}&end_date={end_date}")
+        query = urlencode({"start_date": start_date, "end_date": end_date}, quote_via=quote)
+        return await self.api_get(f"daily_sleep?{query}")
 
     async def get_heart_rate(self, start_datetime: str, end_datetime: str) -> dict[str, Any]:
         """Read the heart rate from ``start_datetime`` to ``end_datetime``."""
-        return await self.api_get(
-            f"heartrate?start_datetime={start_datetime}&end_datetime={end_datetime}"
+        query = urlencode(
+            {"start_datetime": start_datetime, "end_datetime": end_datetime},
+            quote_via=quote,
         )
+        return await self.api_get(f"heartrate?{query}")

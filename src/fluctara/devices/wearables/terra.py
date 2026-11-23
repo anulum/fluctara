@@ -16,12 +16,13 @@ from __future__ import annotations
 
 import os
 from typing import Any
+from urllib.parse import quote, urlencode
 
 
 class TerraClient:
     """Terra REST client keyed by ``TERRA_API_KEY`` and ``TERRA_DEV_ID``; no route uses it yet.
 
-    The readers put ``user_id`` and the dates into the query string as given, unencoded.
+    All query parameters are percent-encoded with ``urllib.parse.urlencode``.
     """
 
     API_BASE = "https://api.tryterra.co/v2"
@@ -62,23 +63,31 @@ class TerraClient:
             ) as resp,
         ):
             resp.raise_for_status()
-            return await resp.json()  # type: ignore[no-any-return]
+            result: dict[str, Any] = await resp.json()
+            return result
+
+    async def _query(self, path: str, user_id: str, start: str, end: str) -> dict[str, Any]:
+        query = urlencode(
+            {"user_id": user_id, "start_date": start, "end_date": end},
+            quote_via=quote,
+        )
+        return await self._get(f"{path}?{query}")
 
     async def get_activity(self, user_id: str, start: str, end: str) -> dict[str, Any]:
         """Read a Terra user's activity from ``start`` to ``end``."""
-        return await self._get(f"/activity?user_id={user_id}&start_date={start}&end_date={end}")
+        return await self._query("/activity", user_id, start, end)
 
     async def get_sleep(self, user_id: str, start: str, end: str) -> dict[str, Any]:
         """Read a Terra user's sleep from ``start`` to ``end``."""
-        return await self._get(f"/sleep?user_id={user_id}&start_date={start}&end_date={end}")
+        return await self._query("/sleep", user_id, start, end)
 
     async def get_body(self, user_id: str, start: str, end: str) -> dict[str, Any]:
         """Read a Terra user's body data from ``start`` to ``end``."""
-        return await self._get(f"/body?user_id={user_id}&start_date={start}&end_date={end}")
+        return await self._query("/body", user_id, start, end)
 
     async def get_daily(self, user_id: str, start: str, end: str) -> dict[str, Any]:
         """Read a Terra user's daily summaries from ``start`` to ``end``."""
-        return await self._get(f"/daily?user_id={user_id}&start_date={start}&end_date={end}")
+        return await self._query("/daily", user_id, start, end)
 
     async def _get(self, endpoint: str) -> dict[str, Any]:
         try:
@@ -94,4 +103,5 @@ class TerraClient:
             ) as resp,
         ):
             resp.raise_for_status()
-            return await resp.json()  # type: ignore[no-any-return]
+            result: dict[str, Any] = await resp.json()
+            return result

@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Percent-encoded query parameters in Terra, Oura, and Dexcom cloud clients)
+
+- `TerraClient` (`get_activity`, `get_sleep`, `get_body`, `get_daily`), `OuraCloudClient`
+  (`get_readiness`, `get_sleep`, `get_heart_rate`), and `DexcomClient` (`get_egvs`, `get_events`) now build
+  query strings with `urllib.parse.urlencode(..., quote_via=quote)` instead of raw f-string interpolation,
+  preventing parameter injection (`&`), fragment truncation (`#`), and `+` corruption in timezone-bearing ISO
+  timestamps.
+
 ### Fixed (2026-11-23 — Pacemaker contraindication zeroes personalised intensity and phase outputs)
 
 - `ResonanceProfileBuilder._apply_safety` previously returned early on `has_pacemaker=True`
