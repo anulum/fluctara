@@ -10,7 +10,10 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from fluctara.sessions.group import GroupRoomManager, RoomStatus
+from tests.group_clock_support import install_group_clock
 
 
 def _mgr() -> Any:
@@ -74,7 +77,9 @@ def test_update_evs() -> None:
     assert mgr.get_room(room.room_id).participants[0].evs_score == 75.0
 
 
-def test_group_evs_avg() -> None:
+def test_group_evs_avg(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Three sharers give the released band one whole tick after the set formed."""
+    clock = install_group_clock(monkeypatch)
     mgr = _mgr()
     room = mgr.create_room("host1")
     mgr.join_room(room.room_id, "u1", "A")
@@ -85,4 +90,6 @@ def test_group_evs_avg() -> None:
     assert mgr.group_evs_avg(room.room_id, "host1") is None
     for uid in ("u1", "u2", "u3"):
         mgr.set_share(room.room_id, uid, "aggregate")
+    assert mgr.group_evs_avg(room.room_id, "host1") is None
+    clock.advance_ticks(2)
     assert mgr.group_evs_avg(room.room_id, "host1") == 70.0

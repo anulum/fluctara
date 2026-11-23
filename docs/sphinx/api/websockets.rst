@@ -692,13 +692,23 @@ choice in every room it belongs to; membership and display name stay.
 ``share`` action (or ``POST /api/v1/sessions/group/rooms/{room_id}/share``)
 whom their own score goes to: ``none`` (the default — nobody else),
 ``aggregate`` (only into the group average), ``host`` or ``room`` (every
-member). Anything but ``none`` needs the same choice. An ``evs_update``
-reaches the sender and whom they share with; the other members get a
-``group_update`` with the average instead, only when the sender's score counts
-towards it and there is one for them — an update from a participant who
-shares with nobody reaches nobody else. The group average is taken over the participants who share at all and
-have a score, exists from three of them, and is withheld from a viewer for whom
-exactly one of those scores is hidden. The same rules apply to ``status``,
+member). Anything but ``none`` needs the same choice. A score is a number
+from 0 to 100 (the session EVS scale); anything else is refused and stores
+nothing. An ``evs_update`` reaches the sender and whom they share with; the
+other members get a ``group_update`` with the average instead, only when the
+sender's score counts towards it, meets a band the room was not told of yet
+(whoever released it: a read, a share change or a private member's score), and
+there is one for them — an update from a participant who shares with nobody reaches nobody
+else, and nobody is told of each update. The group average is taken over the
+participants who share at all and have a score, exists from three of them, and
+is withheld from a viewer for whom exactly one of those scores is hidden.
+Since 2026-11-23 it is never exact: it is released at most once per 30-second
+tick of the server clock, rounded to 5 points, and after any change in who
+shares or with whom one whole tick passes before the new set's first band. A
+band that covered a score no longer shared is dropped at once; it is also
+withheld while fewer than three share now, or when exactly one sharer is
+hidden from the viewer among those sharing now or in the set the band was
+released over. A read releases a band that is due. The same rules apply to ``status``,
 ``session_ended`` and the REST room read and average. Scores never cross the
 Redis backplane: other workers receive a score-free signal and read the room
 themselves.
@@ -761,9 +771,20 @@ Actions
        ``none``, ``aggregate``, ``host`` or ``room``; anything but
        ``none`` needs the ``PUR-BIOMETRIC`` choice.
    * - ``evs_update``
-     - ``{"action": "evs_update", "evs_score": 0.75}``
+     - ``{"action": "evs_update", "evs_score": 75}``
      - To the sender and whom they share with (the others get
-       ``group_update`` when they have an average):
+       ``group_update`` when it meets a band the room was not told of yet and
+       they may have it);
+       ``group_avg`` is the viewer's released band:
+
+       .. code-block:: json
+
+          {
+            "type": "evs_update",
+            "user_id": "u2",
+            "evs_score": 75,
+            "group_avg": 70
+          }
    * - ``create`` with visibility
      - ``{"action": "create", "visibility": "friends"}``
      - ``invite`` (default) or ``friends``. A ``friends`` room is listed to
@@ -781,15 +802,6 @@ Actions
        already seated in a room that has not ended sends ``join`` with
        ``room_id`` again after a dropped socket and gets ``joined`` with the
        room's ``status`` and timing.
-
-       .. code-block:: json
-
-          {
-            "type": "evs_update",
-            "user_id": "u2",
-            "evs_score": 0.75,
-            "group_avg": 0.72
-          }
    * - ``chat``
      - ``{"action": "chat", "text": "Great session!"}``
      - Broadcasts ``{"type": "chat", "user_id": "u2", "text": "Great session!"}``
@@ -803,10 +815,10 @@ Actions
             "room_id": "abc123",
             "status": "active",
             "participants": [
-              {"user_id": "host1", "display_name": "Host", "evs_score": 0.68},
-              {"user_id": "u2", "display_name": "Alice", "evs_score": 0.75}
+              {"user_id": "host1", "display_name": "Host", "evs_score": 68},
+              {"user_id": "u2", "display_name": "Alice", "evs_score": 75}
             ],
-            "group_avg": 0.72
+            "group_avg": 70
           }
    * - ``end``
      - ``{"action": "end"}``

@@ -322,7 +322,14 @@ async def group_evs(
     user_id: str = Depends(get_current_user_id),
     mgr: GroupRoomManager = Depends(_suite),
 ) -> Any:
-    room = mgr.get_room(room_id)
+    """Return the room's released average band as the caller may get it (members only).
+
+    Never the exact average: a band of 5 points, released at most once per 30-second tick
+    (the read runs the release step first), ``null`` below three sharers or when it would
+    leave exactly one hidden score to subtract. A non-member gets ``null`` like a missing
+    room.
+    """
+    room = mgr.refresh_room(room_id)
     if room is None or not room.has_member(user_id):
         return {"evs_avg": None}
     return {"evs_avg": room.shared_average_for(user_id)}

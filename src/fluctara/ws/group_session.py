@@ -21,14 +21,20 @@ An ``evs_update`` carries a score computed from EEG, so it needs the
 :data:`~fluctara.ws.auth.BIOMETRIC_CHOICE_REQUIRED` and stores and sends
 nothing. The score then goes only to whom its sender shares it with (``share``
 action: ``none`` by default, ``aggregate``, ``host``, ``room``; anything but
-``none`` also needs the choice); the other members get a ``group_update`` with
-the average, which exists only from three sharing participants and is withheld
-from a viewer who could subtract it down to one hidden score
-(:meth:`~fluctara.sessions.group.GroupRoom.shared_average_for`). No score
-crosses the Redis backplane: score and end events publish a ``room_view``
-signal and every worker projects each member's view from the stored room. Withdrawing the
-choice clears the account's score and choice in every room
-(:func:`fluctara.sessions.group.forget_group_evs`).
+``none`` also needs the choice). A score is a number from 0 to 100; anything
+else is refused and stores nothing. The average is never exact: it is released
+at most once per 30-second tick, rounded to 5 points, and after any change in
+who shares (or with whom) one whole tick passes before the new set's first
+band; it exists only from three sharing participants, is withheld from a viewer
+who could subtract it down to one hidden score
+(:meth:`~fluctara.sessions.group.GroupRoom.shared_average_for`), and is dropped
+at once when a score it covered is no longer shared. The other members get a
+``group_update`` when a sharer's score meets a band the room was not told of
+yet (whoever released it: a read, a share change, a private score); ``status`` always
+carries the current one. No score crosses the Redis backplane: score and end
+events publish a ``room_view`` signal and every worker projects each member's
+view from the stored room. Withdrawing the choice clears the account's score
+and choice in every room (:func:`fluctara.sessions.group.forget_group_evs`).
 
 The host's ``start`` takes ``lead_seconds`` (2 to 30, default 5): playback
 begins that long after, at ``starts_at_ms`` on the server's clock, which every
@@ -83,6 +89,7 @@ from fluctara.sessions.group import (
     RoomVisibility,
     ShareScope,
     epoch_ms,
+    valid_evs_score,
 )
 from fluctara.ws import backplane
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
@@ -146,11 +153,12 @@ def _projection(room: GroupRoom, viewer: str, signal: dict[str, Any]) -> dict[st
     """Build what ``viewer`` receives for a room event from the stored room; ``None`` for nothing.
 
     ``evs``: the sender's stored score where :meth:`GroupRoom.score_visible_to` allows, with
-    the viewer's average; otherwise a ``group_update`` only when the sender's score counts
-    towards an average (``share`` other than ``none``) and the viewer has one — so a private
-    sender's updates reach nobody else, not even as a moment. Nothing when the sender has no
-    stored score (left, or withdrew before this worker projected). ``ended``:
-    ``session_ended`` with the viewer's average.
+    the viewer's average band; otherwise a ``group_update`` only when the room is to be
+    told of a band (``band_changed``, see ``store_evs``), the sender's score counts towards
+    an average (``share`` other than ``none``) and the viewer has a band — so a private
+    sender's updates reach nobody else, not even as a moment, and nobody learns of each
+    update. Nothing when the sender has no stored score (left, or withdrew before this
+    worker projected). ``ended``: ``session_ended`` with the viewer's average band.
     """
     avg = room.shared_average_for(viewer)
     if signal.get("event") == "ended":
@@ -168,7 +176,7 @@ def _projection(room: GroupRoom, viewer: str, signal: dict[str, Any]) -> dict[st
             "evs_score": sender.evs_score,
             "group_avg": avg,
         }
-    if sender.share == ShareScope.NONE.value or avg is None:
+    if not signal.get("band_changed") or sender.share == ShareScope.NONE.value or avg is None:
         return None
     return {"type": "group_update", "group_avg": avg}
 
@@ -176,16 +184,17 @@ def _projection(room: GroupRoom, viewer: str, signal: dict[str, Any]) -> dict[st
 async def _project_room(room_id: str, signal: dict[str, Any]) -> None:
     """Send each of this worker's members in the room their own view of ``signal``.
 
-    The room is read fresh from the database, so a share lowered or a choice withdrawn
-    before this worker projects is honoured, and a socket whose account is no longer a
-    member receives nothing.
+    The room is read fresh from the database through
+    :meth:`~fluctara.sessions.group.GroupRoomManager.refresh_room` (a release due now
+    happens first), so a share lowered or a choice withdrawn before this worker projects
+    is honoured, and a socket whose account is no longer a member receives nothing.
     """
     clients = _room_clients.get(room_id, {})
     if not clients:
         return
     db = _session_factory()
     try:
-        room = GroupRoomManager(db=db).get_room(room_id)
+        room = GroupRoomManager(db=db).refresh_room(room_id)
     finally:
         db.close()
     if room is None:
@@ -436,12 +445,22 @@ async def group_session_stream(ws: WebSocket) -> None:
                     if not biometric_choice_given(user_id):
                         await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
                         continue
-                    score = msg.get("evs_score")
-                    if score is None:
+                    raw_score = msg.get("evs_score")
+                    if raw_score is None:
                         await ws.send_json({"type": "error", "msg": "evs_score required"})
                         continue
-                    if mgr.update_evs(room_id, user_id, float(score)):
-                        await _signal_room(room_id, {"event": "evs", "sender_id": user_id})
+                    score = valid_evs_score(raw_score)
+                    if score is None:
+                        await ws.send_json(
+                            {"type": "error", "msg": "evs_score must be a number from 0 to 100"}
+                        )
+                        continue
+                    band_changed = mgr.store_evs(room_id, user_id, score)
+                    if band_changed is not None:
+                        await _signal_room(
+                            room_id,
+                            {"event": "evs", "sender_id": user_id, "band_changed": band_changed},
+                        )
 
                 elif action == "share":
                     if not room_id or not user_id:
@@ -483,7 +502,7 @@ async def group_session_stream(ws: WebSocket) -> None:
                     if not room_id:
                         await ws.send_json({"type": "error", "msg": "not in a room"})
                         continue
-                    status_room = mgr.get_room(room_id)
+                    status_room = mgr.refresh_room(room_id)
                     if not status_room:
                         await ws.send_json({"type": "error", "msg": "room not found"})
                         continue

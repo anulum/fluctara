@@ -29,6 +29,7 @@ from fluctara.db.models import Base
 from fluctara.sessions.group import GroupRoomManager
 from fluctara.ws import backplane, group_session, notifications, sessions
 from fluctara.ws.backplane import CHANNEL, WsBackplane, make_lifespan
+from tests.group_clock_support import install_group_clock
 from tests.unit._optional import must
 
 
@@ -337,7 +338,12 @@ class TestDeliverLocal:
     async def test_a_private_or_withdrawn_sender_reaches_nobody_else(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """No ``group_update`` for an update that does not count, nor after a withdrawal."""
+        """No ``group_update`` for an update that does not count, nor after a withdrawal.
+
+        Nor for a sharer's update that released no new band: the others learn of a band
+        change, not of each score.
+        """
+        clock = install_group_clock(monkeypatch)
         engine = create_engine(
             "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
         )
@@ -352,6 +358,7 @@ class TestDeliverLocal:
             if uid != "private":
                 mgr.set_share(rid, uid, "aggregate")
         db.close()
+        clock.advance_ticks(2)
         sockets = {uid: _FakeSocket() for uid in ("host", "u1", "u2", "u3", "private")}
         monkeypatch.setattr(group_session, "_room_clients", {rid: dict(sockets)})
         monkeypatch.setattr(group_session, "_session_factory", factory)
@@ -368,6 +375,9 @@ class TestDeliverLocal:
         assert all(sockets[uid].sent == [] for uid in ("host", "u1", "u2", "u3"))
 
         await backplane._deliver_local({**private, "payload": {"event": "evs", "sender_id": "u1"}})
+        assert sockets["host"].sent == []
+        changed = {"event": "evs", "sender_id": "u1", "band_changed": True}
+        await backplane._deliver_local({**private, "payload": changed})
         assert sockets["host"].sent == [{"type": "group_update", "group_avg": 60.0}]
 
         db = factory()

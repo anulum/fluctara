@@ -16,10 +16,16 @@ while read access stays member-confined in the route/WS logic via
 :meth:`GroupRoom.has_member` (a room is a shared resource, not an owner-scoped
 one). Callers receive value snapshots reconstructed from the store, never
 aliases of live state: mutate through the manager, then re-read.
+
+A room's shared EVS average is released, never computed on the spot: in
+5-point bands, at most once per 30-second tick of :func:`server_now`, one whole
+tick after any change in who shares (:func:`advance_release`, run inside every
+mutation that can change it and on every read that shows it).
 """
 
 from __future__ import annotations
 
+import math
 import secrets
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -62,6 +68,111 @@ DEFAULT_LEAD_SECONDS = 5
 def epoch_ms(moment: datetime) -> int:
     """Return ``moment`` as integer milliseconds since the Unix epoch (the wire clock)."""
     return int(moment.timestamp() * 1000)
+
+
+#: One release tick of a room's shared average, in ms: the average a member may see
+#: changes at most once a tick (owner decision 2026-11-22).
+AVERAGE_TICK_MS = 30_000
+#: The released average is rounded to a multiple of this on the 0–100 EVS scale.
+AVERAGE_BAND = 5.0
+#: After the sharing set changes, its first band comes this many ticks after the tick of
+#: the change, so one whole tick passes without a release (owner decision 2026-11-22).
+SET_CHANGE_WAIT_TICKS = 2
+#: The range of an EVS score a member may post: the session EVS scale.
+MIN_EVS_SCORE = 0.0
+MAX_EVS_SCORE = 100.0
+
+
+def server_now() -> datetime:
+    """Return the server clock now, in UTC: the one clock the average release reads."""
+    return datetime.now(UTC)
+
+
+def average_tick(moment: datetime) -> int:
+    """Return the release tick ``moment`` falls in: whole :data:`AVERAGE_TICK_MS` since epoch."""
+    return epoch_ms(moment) // AVERAGE_TICK_MS
+
+
+def average_band(average: float) -> float:
+    """Return ``average`` rounded to the nearest :data:`AVERAGE_BAND`, halves upwards."""
+    return AVERAGE_BAND * math.floor(average / AVERAGE_BAND + 0.5)
+
+
+def valid_evs_score(value: object) -> float | None:
+    """Return ``value`` as a score when it is a real number from 0 to 100, else ``None``.
+
+    Booleans are refused although Python counts them as integers; NaN and the infinities
+    fail the range check.
+    """
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    if not MIN_EVS_SCORE <= value <= MAX_EVS_SCORE:
+        return None
+    return float(value)
+
+
+def _scope_shows(owner: str, scope: str, viewer: str, host: str) -> bool:
+    """Say whether a score ``owner`` shares under ``scope`` is shown to ``viewer``."""
+    if owner == viewer or scope == ShareScope.ROOM.value:
+        return True
+    return scope == ShareScope.HOST.value and viewer == host
+
+
+def _sharing_set(data: dict[str, Any]) -> list[list[str]]:
+    """Return a stored room's sharers as sorted ``[user_id, scope]`` pairs.
+
+    A sharer has a scope other than ``none`` and a score.
+    """
+    return sorted(
+        [p["user_id"], p.get("share", ShareScope.NONE.value)]
+        for p in data["participants"]
+        if p.get("share", ShareScope.NONE.value) != ShareScope.NONE.value
+        and p.get("evs_score") is not None
+    )
+
+
+def _released(data: dict[str, Any], sharers: list[list[str]], tick: int) -> dict[str, Any]:
+    """Return a release at ``tick`` over ``sharers``: their average's band, from 3 sharers."""
+    members = {uid for uid, _ in sharers}
+    scores = [float(p["evs_score"]) for p in data["participants"] if p["user_id"] in members]
+    band = average_band(sum(scores) / len(scores)) if len(scores) >= MIN_AGGREGATE_SHARERS else None
+    return {"tick": tick, "band": band, "set": sharers}
+
+
+def advance_release(data: dict[str, Any], tick: int) -> bool:
+    """Run the shared-average release step on a stored room at ``tick``; ``True`` if it changed.
+
+    The room keeps its last release (``release``: tick, band, the sharers it covered with
+    their scopes) and a sharing set seen since that differs from it (``pending_release``).
+    A band that covers a score no longer shared — its owner left, chose ``none`` or
+    withdrew — is dropped at once. A different sharing set waits: it is released from
+    :data:`SET_CHANGE_WAIT_TICKS` ticks after the tick it was first seen, and every further
+    change restarts the wait. An unchanged set is released once per tick. A release holds
+    the band of the sharers' average when at least :data:`MIN_AGGREGATE_SHARERS` share,
+    else no band. Runs inside the room's ``_mutate``, so every worker agrees. Once no band
+    stands, the last band announced to the room (``announced_band``, see
+    :meth:`GroupRoomManager.store_evs`) is forgotten too, so the next band is announced.
+    """
+    before = (data.get("release"), data.get("pending_release"))
+    release: dict[str, Any] = dict(data.get("release") or {"tick": None, "band": None, "set": []})
+    pending: dict[str, Any] | None = data.get("pending_release")
+    sharers = _sharing_set(data)
+    sharing = {uid for uid, _ in sharers}
+    if any(uid not in sharing for uid, _ in release["set"]):
+        release = {"tick": None, "band": None, "set": []}
+    if sharers != release["set"]:
+        if pending is None or pending["set"] != sharers:
+            pending = {"tick": tick, "set": sharers}
+        if tick >= pending["tick"] + SET_CHANGE_WAIT_TICKS:
+            release, pending = _released(data, sharers, tick), None
+    else:
+        pending = None
+        if release["tick"] is None or tick > release["tick"]:
+            release = _released(data, sharers, tick)
+    data["release"], data["pending_release"] = release, pending
+    if release["band"] is None:
+        data["announced_band"] = None
+    return (release, pending) != before
 
 
 #: Join-code characters: upper-case letters and digits without the look-alikes I, O, 0, 1.
@@ -132,6 +243,8 @@ class GroupRoom:
     paused_ms: int = 0
     visibility: str = RoomVisibility.INVITE.value
     invited: list[str] = field(default_factory=list)
+    release: dict[str, Any] | None = None
+    pending_release: dict[str, Any] | None = None
 
     def has_member(self, user_id: str) -> bool:
         """True if the user hosts the room or has joined as a participant.
@@ -153,28 +266,37 @@ class GroupRoom:
         room; every member when they share with the room. ``aggregate`` and ``none`` show the
         score to nobody else.
         """
-        if participant.user_id == viewer or participant.share == ShareScope.ROOM.value:
-            return True
-        return participant.share == ShareScope.HOST.value and viewer == self.host_user_id
+        return _scope_shows(participant.user_id, participant.share, viewer, self.host_user_id)
 
     def shared_average_for(self, viewer: str) -> float | None:
-        """Return the average of the shared scores as ``viewer`` may receive it.
+        """Return the released average band as ``viewer`` may receive it, else ``None``.
 
-        Taken over the participants who share at all (``share`` other than ``none``) and have a
-        score. ``None`` below :data:`MIN_AGGREGATE_SHARERS` of them, and ``None`` when exactly
-        one of them is hidden from ``viewer``: knowing the others, the viewer could subtract
-        and read that one score off. With two or more hidden, no single one can be.
+        The band is the room's last release (:func:`advance_release`), never the exact
+        average. ``None`` before a release with a band, while fewer than
+        :data:`MIN_AGGREGATE_SHARERS` share now, and when exactly one sharer — among those
+        sharing now, or in the released set under the scopes it was released with — is
+        hidden from ``viewer``: knowing the others, the viewer could subtract and read that
+        one score off. With two or more hidden, no single one can be.
         """
-        shared = [
+        release = self.release or {}
+        band = release.get("band")
+        if band is None:
+            return None
+        sharing = [
             p
             for p in self.participants
             if p.share != ShareScope.NONE.value and p.evs_score is not None
         ]
-        if len(shared) < MIN_AGGREGATE_SHARERS:
+        if len(sharing) < MIN_AGGREGATE_SHARERS:
             return None
-        if sum(1 for p in shared if not self.score_visible_to(p, viewer)) == 1:
+        if sum(1 for p in sharing if not self.score_visible_to(p, viewer)) == 1:
             return None
-        return float(sum(p.evs_score for p in shared if p.evs_score is not None) / len(shared))
+        hidden = sum(
+            1
+            for uid, scope in release.get("set", [])
+            if not _scope_shows(uid, scope, viewer, self.host_user_id)
+        )
+        return None if hidden == 1 else float(band)
 
     def roster_for(self, viewer: str) -> list[dict[str, Any]]:
         """Return the participants as ``viewer`` may see them.
@@ -201,6 +323,8 @@ class GroupRoom:
         view = asdict(self)
         view["status"] = self.status.value
         view["participants"] = self.roster_for(viewer)
+        del view["release"]
+        del view["pending_release"]
         if viewer != self.host_user_id:
             del view["join_code"]
             del view["invited"]
@@ -278,6 +402,8 @@ def _room_from_dict(data: dict[str, Any]) -> GroupRoom:
         paused_ms=data.get("paused_ms", 0),
         visibility=data.get("visibility", RoomVisibility.INVITE.value),
         invited=list(data.get("invited", [])),
+        release=data.get("release"),
+        pending_release=data.get("pending_release"),
     )
 
 
@@ -643,29 +769,54 @@ class GroupRoomManager(PersistentEngineMixin):
                 data["status"] = RoomStatus.ENDED.value
                 data["ended_at"] = ended_at
                 ended_now = True
+            advance_release(data, average_tick(server_now()))
             return data
 
         updated = self._mutate("room", room_id, _leave)
         return (_room_from_dict(updated), ended_now) if updated is not None else None
 
     def update_evs(self, room_id: str, user_id: str, evs_score: float) -> bool:
+        """Store a seated participant's score; ``False`` when they are not seated."""
+        return self.store_evs(room_id, user_id, evs_score) is not None
+
+    def store_evs(self, room_id: str, user_id: str, evs_score: float) -> bool | None:
+        """Store a seated participant's score and run the release step.
+
+        ``None`` when ``user_id`` is not seated; otherwise whether the room should now be
+        told of a new band: ``True`` when the participant shares (``share`` other than
+        ``none``) and the standing band differs from the last band announced to the room
+        (``announced_band``, then set to it). The band may have been released earlier by a
+        read, a share change or a private member's score — none of those announce, so the
+        next sharer's score does; a private member's score never does (no timing leak).
+        """
+        tick = average_tick(server_now())
+        changed = False
+
         def _update(data: dict[str, Any]) -> dict[str, Any] | None:
+            nonlocal changed
             for p in data["participants"]:
                 if p["user_id"] == user_id:
                     p["evs_score"] = evs_score
+                    advance_release(data, tick)
+                    band = data["release"]["band"]
+                    shares = p.get("share", ShareScope.NONE.value) != ShareScope.NONE.value
+                    changed = shares and band is not None and band != data.get("announced_band")
+                    if changed:
+                        data["announced_band"] = band
                     return data
             return None
 
-        return self._mutate("room", room_id, _update) is not None
+        return changed if self._mutate("room", room_id, _update) is not None else None
 
     def forget_evs(self, user_id: str) -> int:
         """Clear ``user_id``'s EVS score and sharing choice in every room; returns how many changed.
 
         The score is scored from EEG and may be shared with other members, so all rooms are
         scanned, not only those the account hosts. The choice returns to ``none``; membership
-        and names stay.
+        and names stay. A released average band that covered the score is dropped with it.
         """
         cleared = 0
+        tick = average_tick(server_now())
 
         def _clear(data: dict[str, Any]) -> dict[str, Any] | None:
             for p in data["participants"]:
@@ -673,6 +824,7 @@ class GroupRoomManager(PersistentEngineMixin):
                 if p["user_id"] == user_id and (p["evs_score"] is not None or shared):
                     p["evs_score"] = None
                     p["share"] = ShareScope.NONE.value
+                    advance_release(data, tick)
                     return data
             return None
 
@@ -685,9 +837,21 @@ class GroupRoomManager(PersistentEngineMixin):
         data = self._load("room", room_id)
         return _room_from_dict(data) if data is not None else None
 
+    def refresh_room(self, room_id: str) -> GroupRoom | None:
+        """Return the room after running the release step for now; ``None`` if missing.
+
+        Every surface that shows the average reads the room through this, so a release due
+        since the last write happens on a read as well (no timers; idempotent within a tick).
+        """
+        tick = average_tick(server_now())
+        updated = self._mutate(
+            "room", room_id, lambda data: data if advance_release(data, tick) else None
+        )
+        return _room_from_dict(updated) if updated is not None else self.get_room(room_id)
+
     def group_evs_avg(self, room_id: str, viewer: str) -> float | None:
-        """Return the room's average as ``viewer`` may get it; ``None`` for a missing room."""
-        room = self.get_room(room_id)
+        """Return the room's average band as ``viewer`` may get it; ``None`` for a missing room."""
+        room = self.refresh_room(room_id)
         return room.shared_average_for(viewer) if room is not None else None
 
     def set_share(self, room_id: str, user_id: str, share: str) -> bool:
@@ -698,10 +862,13 @@ class GroupRoomManager(PersistentEngineMixin):
         if share not in SHARE_SCOPES:
             raise ValueError(f"share must be one of: {', '.join(sorted(SHARE_SCOPES))}")
 
+        tick = average_tick(server_now())
+
         def _set(data: dict[str, Any]) -> dict[str, Any] | None:
             for p in data["participants"]:
                 if p["user_id"] == user_id:
                     p["share"] = share
+                    advance_release(data, tick)
                     return data
             return None
 

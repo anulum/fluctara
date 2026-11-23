@@ -30,14 +30,20 @@ import fluctara.sessions.group as group_module
 from fluctara.sessions.group import (
     JOIN_CODE_ALPHABET,
     SHARE_SCOPES,
+    GroupRoom,
     GroupRoomManager,
     JoinAttemptsExceededError,
     Participant,
     RoomStatus,
     ShareScope,
+    average_band,
+    average_tick,
     epoch_ms,
     normalise_join_code,
+    server_now,
+    valid_evs_score,
 )
+from tests.group_clock_support import START, GroupClock, install_group_clock
 from tests.unit._perf_budget import perf_budget
 
 
@@ -184,16 +190,23 @@ class TestGroupEvsAvg:
         rid = _scored_room(mgr, {"u1": ("aggregate", None)})
         assert mgr.group_evs_avg(rid, "host") is None
 
-    def test_fewer_than_three_sharers_give_no_average(self) -> None:
-        """Two shared scores and one kept private are not enough."""
+    def test_fewer_than_three_sharers_give_no_average(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Two shared scores and one kept private are not enough, however long one waits."""
+        clock = install_group_clock(monkeypatch)
         mgr = GroupRoomManager()
         rid = _scored_room(
             mgr, {"u1": ("aggregate", 60.0), "u2": ("aggregate", 80.0), "u3": ("none", 70.0)}
         )
+        clock.advance_ticks(3)
         assert mgr.group_evs_avg(rid, "host") is None
 
-    def test_average_of_three_sharers_ignores_unscored_and_private(self) -> None:
+    def test_average_of_three_sharers_ignores_unscored_and_private(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Private and unscored participants neither count nor block the average."""
+        clock = install_group_clock(monkeypatch)
         mgr = GroupRoomManager()
         rid = _scored_room(
             mgr,
@@ -205,27 +218,287 @@ class TestGroupEvsAvg:
                 "u5": ("aggregate", None),
             },
         )
+        clock.advance_ticks(2)
         assert mgr.group_evs_avg(rid, "host") == 70.0
         assert mgr.group_evs_avg(rid, "u1") == 70.0
 
-    def test_exactly_one_hidden_score_withholds_the_average(self) -> None:
+    def test_exactly_one_hidden_score_withholds_the_average(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Seeing two of three shared scores would give away the third, so no average then."""
+        clock = install_group_clock(monkeypatch)
         mgr = GroupRoomManager()
         rid = _scored_room(
             mgr, {"bob": ("room", 30.0), "carol": ("room", 30.0), "alice": ("aggregate", 90.0)}
         )
+        clock.advance_ticks(2)
         assert mgr.group_evs_avg(rid, "dave") is None
         assert mgr.group_evs_avg(rid, "bob") is None
         assert mgr.group_evs_avg(rid, "alice") == 50.0
 
-    def test_host_shares_count_as_hidden_from_other_members(self) -> None:
+    def test_host_shares_count_as_hidden_from_other_members(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Host-only scores are hidden from members, visible to the host."""
+        clock = install_group_clock(monkeypatch)
         mgr = GroupRoomManager()
         rid = _scored_room(
             mgr, {"bob": ("host", 30.0), "carol": ("host", 30.0), "alice": ("aggregate", 90.0)}
         )
+        clock.advance_ticks(2)
         assert mgr.group_evs_avg(rid, "host") is None
         assert mgr.group_evs_avg(rid, "dave") == 50.0
+
+
+class TestReleasedAverage:
+    """The average is released in 5-point bands, once a tick, a whole tick after a change."""
+
+    def _room(self, monkeypatch: pytest.MonkeyPatch) -> tuple[GroupRoomManager, str, GroupClock]:
+        """Three aggregate sharers (60, 70, 80) and one private member, all at the start tick."""
+        clock = install_group_clock(monkeypatch)
+        mgr = GroupRoomManager()
+        rid = _scored_room(
+            mgr,
+            {
+                "a": ("aggregate", 60.0),
+                "b": ("aggregate", 70.0),
+                "c": ("aggregate", 80.0),
+                "p": ("none", 5.0),
+            },
+        )
+        return mgr, rid, clock
+
+    def test_bands_round_halves_upwards_and_keep_the_scale_ends(self) -> None:
+        assert [average_band(x) for x in (0.0, 2.4, 2.5, 62.4, 62.5, 97.6, 100.0)] == [
+            0.0,
+            0.0,
+            5.0,
+            60.0,
+            65.0,
+            100.0,
+            100.0,
+        ]
+
+    def test_the_clock_is_the_real_one_unless_a_test_moves_it(self) -> None:
+        before = datetime.now(UTC)
+        assert before <= server_now() <= datetime.now(UTC)
+        assert average_tick(START) * 30_000 == epoch_ms(START)
+        assert average_tick(START + timedelta(milliseconds=29_999)) == average_tick(START)
+
+    def test_a_new_sharing_set_waits_one_whole_tick(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Seen at tick T, the set's first band comes at T + 2, not at the next boundary."""
+        mgr, rid, clock = self._room(monkeypatch)
+        assert mgr.group_evs_avg(rid, "host") is None
+        clock.advance_ticks(1)
+        assert mgr.group_evs_avg(rid, "host") is None
+        clock.advance_ticks(1)
+        assert mgr.group_evs_avg(rid, "host") == 70.0
+
+    def test_the_band_moves_at_most_once_a_tick(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A read may release the band; the next sharer's score announces it, once."""
+        mgr, rid, clock = self._room(monkeypatch)
+        clock.advance_ticks(2)
+        assert mgr.group_evs_avg(rid, "host") == 70.0
+        assert mgr.store_evs(rid, "a", 90.0) is True
+        assert mgr.store_evs(rid, "c", 80.0) is False
+        assert mgr.group_evs_avg(rid, "host") == 70.0
+        clock.advance_ticks(1)
+        assert mgr.group_evs_avg(rid, "host") == 80.0
+        assert mgr.store_evs(rid, "b", 70.0) is True
+        clock.advance_ticks(1)
+        assert mgr.store_evs(rid, "b", 71.0) is False
+        assert mgr.store_evs(rid, "nobody", 50.0) is None
+
+    def test_a_private_score_never_announces_and_never_swallows_the_announcement(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The private member's score releases the band silently; the next sharer announces it."""
+        mgr, rid, clock = self._room(monkeypatch)
+        clock.advance_ticks(2)
+        assert mgr.store_evs(rid, "p", 55.0) is False
+        assert mgr.store_evs(rid, "a", 60.0) is True
+        assert mgr.store_evs(rid, "b", 70.0) is False
+
+    def test_a_band_is_announced_again_after_it_was_dropped(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Dropped and released again at the same value, the band is still news to the room."""
+        mgr, rid, clock = self._room(monkeypatch)
+        clock.advance_ticks(2)
+        assert mgr.store_evs(rid, "a", 60.0) is True
+        mgr.set_share(rid, "a", "none")
+        mgr.set_share(rid, "a", "aggregate")
+        clock.advance_ticks(2)
+        assert mgr.store_evs(rid, "b", 70.0) is True
+
+    def test_a_read_releases_what_is_due_without_any_write(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A release due since the last write happens on a read (no timers)."""
+        mgr, rid, clock = self._room(monkeypatch)
+        clock.advance_ticks(5)
+        stored = mgr.get_room(rid)
+        assert stored is not None and (stored.release or {}).get("band") is None
+        refreshed = mgr.refresh_room(rid)
+        assert refreshed is not None and refreshed.shared_average_for("host") == 70.0
+        assert mgr.refresh_room("nope") is None
+
+    def test_a_joining_sharer_keeps_the_old_band_until_the_wait_is_over(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        mgr, rid, clock = self._room(monkeypatch)
+        clock.advance_ticks(2)
+        assert mgr.group_evs_avg(rid, "host") == 70.0
+        mgr.join_room(rid, "d", "D")
+        mgr.update_evs(rid, "d", 90.0)
+        mgr.set_share(rid, "d", "aggregate")
+        clock.advance_ticks(1)
+        assert mgr.group_evs_avg(rid, "host") == 70.0
+        mgr.set_share(rid, "d", "aggregate")
+        clock.advance_ticks(1)
+        assert mgr.group_evs_avg(rid, "host") == 75.0
+
+    def test_each_further_change_restarts_the_wait(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        mgr, rid, clock = self._room(monkeypatch)
+        clock.advance_ticks(1)
+        mgr.join_room(rid, "d", "D")
+        mgr.update_evs(rid, "d", 90.0)
+        mgr.set_share(rid, "d", "aggregate")
+        clock.advance_ticks(1)
+        assert mgr.group_evs_avg(rid, "host") is None
+        clock.advance_ticks(1)
+        assert mgr.group_evs_avg(rid, "host") == 75.0
+
+    @pytest.mark.parametrize("how", ["share none", "leave", "forget"])
+    def test_a_band_never_stands_on_a_score_no_longer_shared(
+        self, monkeypatch: pytest.MonkeyPatch, how: str
+    ) -> None:
+        """Lowering to none, leaving or withdrawing drops the band at once, ids and all."""
+        mgr, rid, clock = self._room(monkeypatch)
+        mgr.join_room(rid, "d", "D")
+        mgr.update_evs(rid, "d", 50.0)
+        mgr.set_share(rid, "d", "aggregate")
+        clock.advance_ticks(2)
+        assert mgr.group_evs_avg(rid, "host") == 65.0
+        if how == "share none":
+            mgr.set_share(rid, "a", "none")
+        elif how == "leave":
+            mgr.leave_room(rid, "a")
+        else:
+            assert mgr.forget_evs("a") == 1
+        room = mgr.get_room(rid)
+        assert room is not None and room.release is not None
+        assert room.release["band"] is None
+        assert all(uid != "a" for uid, _ in room.release["set"])
+        assert mgr.group_evs_avg(rid, "host") is None
+        clock.advance_ticks(1)
+        assert mgr.group_evs_avg(rid, "host") is None
+        clock.advance_ticks(1)
+        assert mgr.group_evs_avg(rid, "host") == 65.0
+
+    def test_dropping_below_three_sharers_withholds_at_once(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        mgr, rid, clock = self._room(monkeypatch)
+        clock.advance_ticks(2)
+        mgr.set_share(rid, "c", "none")
+        clock.advance_ticks(3)
+        assert mgr.group_evs_avg(rid, "host") is None
+
+    def test_a_scope_change_that_leaves_one_hidden_now_withholds_at_once(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Released over a, b (aggregate) and c, d (room): c sees it until b shares with all."""
+        clock = install_group_clock(monkeypatch)
+        mgr = GroupRoomManager()
+        rid = _scored_room(
+            mgr,
+            {
+                "a": ("aggregate", 60.0),
+                "b": ("aggregate", 70.0),
+                "c": ("room", 80.0),
+                "d": ("room", 70.0),
+            },
+        )
+        clock.advance_ticks(2)
+        assert mgr.group_evs_avg(rid, "c") == mgr.group_evs_avg(rid, "host") == 70.0
+        mgr.set_share(rid, "b", "room")
+        assert mgr.group_evs_avg(rid, "c") is None
+        assert mgr.group_evs_avg(rid, "host") is None
+
+    def test_the_released_set_still_counts_when_the_live_set_grew(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Released over a (aggregate), b and c (room): b may not have it while that band stands.
+
+        Once d shares too, two scores are hidden from b among those sharing now, but the
+        standing band still covers only a, b and c — b could still read a off it.
+        """
+        clock = install_group_clock(monkeypatch)
+        mgr = GroupRoomManager()
+        rid = _scored_room(
+            mgr, {"a": ("aggregate", 60.0), "b": ("room", 70.0), "c": ("room", 80.0)}
+        )
+        clock.advance_ticks(2)
+        assert mgr.group_evs_avg(rid, "a") == 70.0
+        assert mgr.group_evs_avg(rid, "b") is None
+        mgr.join_room(rid, "d", "D")
+        mgr.update_evs(rid, "d", 40.0)
+        mgr.set_share(rid, "d", "aggregate")
+        assert mgr.group_evs_avg(rid, "b") is None
+        clock.advance_ticks(2)
+        assert mgr.group_evs_avg(rid, "b") == 65.0
+
+    def test_a_standing_band_is_withheld_below_three_live_sharers(self) -> None:
+        """Defence in depth: a stored band never outlives the live three-sharer minimum.
+
+        The release step drops such a band itself; a snapshot rebuilt from a payload
+        written otherwise (an older version, a hand-made fixture) is still held to it.
+        """
+        room = GroupRoom(
+            room_id="r",
+            host_user_id="host",
+            protocol_id=None,
+            participants=[
+                Participant("a", "A", evs_score=60.0, share="aggregate"),
+                Participant("b", "B", evs_score=70.0, share="aggregate"),
+            ],
+            release={"tick": 1, "band": 65.0, "set": [["a", "aggregate"], ["b", "aggregate"]]},
+        )
+        assert room.shared_average_for("host") is None
+
+    def test_the_release_state_is_never_in_a_room_view(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        mgr, rid, clock = self._room(monkeypatch)
+        clock.advance_ticks(2)
+        room = mgr.refresh_room(rid)
+        assert room is not None and room.release is not None
+        for viewer in ("host", "a"):
+            view = room.view_for(viewer)
+            assert "release" not in view and "pending_release" not in view
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            (0, 0.0),
+            (100, 100.0),
+            (55.5, 55.5),
+            (True, None),
+            (False, None),
+            (-0.1, None),
+            (100.1, None),
+            (float("nan"), None),
+            (float("inf"), None),
+            (10**400, None),
+            ("50", None),
+            (None, None),
+        ],
+    )
+    def test_only_a_real_number_from_0_to_100_is_a_score(
+        self, value: object, expected: float | None
+    ) -> None:
+        assert valid_evs_score(value) == expected
 
 
 class TestSharing:

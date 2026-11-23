@@ -41,6 +41,7 @@ from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sessions.group import GroupRoomManager, RoomStatus
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED
+from tests.group_clock_support import install_group_clock
 
 _BASE = "/api/v1/sessions/group"
 
@@ -210,6 +211,7 @@ class TestResponseSharing:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """room → all; host → host; aggregate/none → only the sender, others the average."""
+        clock = install_group_clock(monkeypatch)
         users = ("rs_host", "rs_room", "rs_hst", "rs_agg")
         for uid in users:
             _grant_biometric(uid)
@@ -260,22 +262,71 @@ class TestResponseSharing:
                 self._quiet(ws)
 
             agg.send_json({"action": "evs_update", "evs_score": 90.0})
-            # Three sharers now: room 30 (seen by all), host-only 60, aggregate 90. Exactly one
-            # of them hidden from a viewer would be readable by subtraction, so no average then.
+            # Three sharers now, but the set formed in this tick: no band before a whole tick
+            # passed, and nobody else is told of the update.
             echoed = agg.receive_json()
             assert (echoed["evs_score"], echoed["group_avg"]) == (90.0, None)
+            self._quiet(agg)
+            for ws in (host, hst, room_ws):
+                self._quiet(ws)
+
+            clock.advance_ticks(2)
+            # The host's status read releases the band first; agg's score still announces it.
+            self._quiet(host)
+            agg.send_json({"action": "evs_update", "evs_score": 90.0})
+            # Released: room 30 (seen by all), host-only 60, aggregate 90 → 60. Exactly one of
+            # them hidden from a viewer would be readable by subtraction, so only rs_room (two
+            # hidden) gets the band.
+            assert agg.receive_json()["group_avg"] is None
             self._quiet(agg)
             for ws in (host, hst):
                 self._quiet(ws)
             assert room_ws.receive_json() == {"type": "group_update", "group_avg": 60.0}
+            # Within the same tick a further score moves no band, so nobody else hears of it.
+            agg.send_json({"action": "evs_update", "evs_score": 85.0})
+            assert agg.receive_json()["evs_score"] == 85.0
+            self._quiet(agg)
+            self._quiet(room_ws)
 
             host.send_json({"action": "status"})
             rows = {r["user_id"]: r["evs_score"] for r in host.receive_json()["participants"]}
             assert rows == {"rs_host": None, "rs_room": 30.0, "rs_hst": 60.0, "rs_agg": None}
 
         room_views = [payload for kind, payload in published if kind == "room_view"]
-        assert room_views and all(set(p) <= {"event", "sender_id"} for p in room_views)
+        assert room_views and all(
+            set(p) <= {"event", "sender_id", "band_changed"} for p in room_views
+        )
         assert all(kind != "room" or "evs_score" not in payload for kind, payload in published)
+
+    def test_scores_are_checked_and_the_rest_average_is_the_released_band(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A score is a number from 0 to 100; ``…/evs`` gives the band, released on the read."""
+        clock = install_group_clock(monkeypatch)
+        host = _as("rb_host")
+        rid = host.post(f"{_BASE}/rooms", json={}).json()["room_id"]
+        refused = {"type": "error", "msg": "evs_score must be a number from 0 to 100"}
+        for uid, score in (("rb_a", 61.0), ("rb_b", 62.0), ("rb_c", 64.0)):
+            _grant_biometric(uid)
+            with _as(uid).websocket_connect(_ws_url(uid)) as ws:
+                self._join(ws, rid, uid)
+                for bad in (True, -1, 100.5, "50", float("nan"), float("inf")):
+                    ws.send_json({"action": "evs_update", "evs_score": bad})
+                    assert ws.receive_json() == refused
+                own = _as(uid).get(f"{_BASE}/rooms/{rid}").json()["participants"]
+                assert [row["evs_score"] for row in own if row["user_id"] == uid] == [None]
+                ws.send_json({"action": "share", "share": "aggregate"})
+                assert ws.receive_json()["type"] == "share_set"
+                ws.send_json({"action": "evs_update", "evs_score": score})
+                assert ws.receive_json()["evs_score"] == score
+        assert host.get(f"{_BASE}/rooms/{rid}/evs").json() == {"evs_avg": None}
+        clock.advance_ticks(1)
+        assert host.get(f"{_BASE}/rooms/{rid}/evs").json() == {"evs_avg": None}
+        clock.advance_ticks(1)
+        # 61, 62 and 64 average 62.33: released as the 60 band, never the exact value.
+        assert host.get(f"{_BASE}/rooms/{rid}/evs").json() == {"evs_avg": 60.0}
+        assert _as("rb_a").get(f"{_BASE}/rooms/{rid}/evs").json() == {"evs_avg": 60.0}
+        assert "release" not in host.get(f"{_BASE}/rooms/{rid}").json()
 
     def test_sharing_needs_the_choice_and_withdrawal_resets_it(self) -> None:
         """Only ``none`` is free; a withdrawal clears the score and the scope."""

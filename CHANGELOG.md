@@ -14,6 +14,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-23 — A group room's average is released in bands, once a tick)
+
+- The shared EVS average of a group room is never exact any more: it is released at most once per 30-second tick of
+  the server clock, rounded to 5 points, and after any change in who shares (or with whom) one whole tick passes
+  before the new set's first band. A band that covered a score no longer shared — its owner left, chose `none` or
+  withdrew the biometric choice — is dropped at once. It is still given only from three sharers and withheld from a
+  viewer for whom exactly one sharer is hidden, now checked both among those sharing now and in the set the band was
+  released over. Every surface shows the band (`evs_update`, `group_update`, `status`, `session_ended`,
+  `GET …/rooms/{room_id}/evs`), and a read releases a band that is due. The other members get `group_update` only
+  when a sharer's score meets a band the room was not told of yet — whoever released it: a read, a share change or a
+  private member's score, which itself never announces — no longer after every score.
+- A room score must be a number from 0 to 100; anything else (a boolean, NaN, an infinity, text, out of range) is
+  refused with `evs_score must be a number from 0 to 100` and stores nothing. The socket page's examples use the
+  0–100 scale, and the friends-room row of the socket reference no longer holds the `evs_update` example.
+
 ### Added (2026-11-22 — Invite friends into a group room, and find friends' rooms)
 
 - A group room is now `invite` (default) or `friends`. The host invites a friend — the friendship both accounts asked
