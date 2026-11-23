@@ -9,92 +9,99 @@ Collaboration & Messaging
 ---------------------------
 
 **Module:** ``src/fluctara/api/v1/collab.py``
-**Prefix:** ``/api/v1/collab`` — 25 endpoints
+**Prefix:** ``/api/v1/collab`` — 28 endpoints
 
 .. list-table::
    :header-rows: 1
-   :widths: 10 35 55
+   :widths: 10 40 50
 
    * - Method
      - Path
      - Description
    * - POST
      - ``/channels``
-     - Create a new channel (``ChannelRequest``)
+     - Create a channel (``ChannelRequest``: name, ``channel_type`` public, announcement, private or direct, topic); the caller is its creator and only member
    * - GET
      - ``/channels``
-     - List all channels
+     - List the channels the caller belongs to
    * - GET
      - ``/channels/{channel_id}``
-     - Get channel details
+     - Get a channel the caller may read (open channels: anyone; private and direct: members), with its members and pending invitations
    * - POST
      - ``/channels/{channel_id}/join``
-     - Join a channel
+     - Join an open channel, or a private or direct one with a pending invitation, which joining consumes; otherwise 404
+   * - POST
+     - ``/channels/{channel_id}/invitations``
+     - A member invites ``user_id`` into a private or direct channel (a direct channel holds two people); 400 for an open channel or someone already a member or invited
+   * - DELETE
+     - ``/channels/{channel_id}/invitations/{invitee_id}``
+     - Withdraw a pending invitation; the inviter or the creator only
+   * - DELETE
+     - ``/channels/{channel_id}/members/{member_id}``
+     - The creator removes another member from a private channel; the removed member needs a new invitation to return
+   * - GET
+     - ``/invitations``
+     - The caller's pending invitations: channel id, name, type and inviter
    * - POST
      - ``/channels/{channel_id}/leave``
      - Leave a channel
    * - POST
      - ``/channels/{channel_id}/archive``
-     - Archive a channel
+     - Archive a channel; its creator only
    * - PATCH
      - ``/channels/{channel_id}/topic``
-     - Update channel topic
+     - Set the topic (``topic`` query parameter); members only
    * - POST
      - ``/messages``
-     - Send a message (``MessageRequest``)
+     - Send a message (``MessageRequest``); members only
    * - PATCH
      - ``/messages/{message_id}``
-     - Edit a message
+     - Edit a message; its author only
    * - DELETE
      - ``/messages/{message_id}``
-     - Delete a message
+     - Delete a message; its author only
    * - GET
      - ``/channels/{channel_id}/messages``
-     - The channel's newest messages first; ``limit`` 1–200 (default 50),
-       every stored message considered
+     - The channel's newest messages first; ``limit`` 1–200 (default 50), every stored message considered
    * - POST
      - ``/messages/{message_id}/reactions``
-     - Add reaction (``ReactionRequest``)
+     - Add a reaction (``ReactionRequest``)
    * - DELETE
      - ``/messages/{message_id}/reactions``
-     - Remove reaction
+     - Remove a reaction (``emoji`` query parameter)
    * - POST
      - ``/messages/{message_id}/pin``
-     - Pin a message
+     - Pin a message; members only
    * - POST
      - ``/messages/{message_id}/unpin``
-     - Unpin a message
+     - Unpin a message; members only
    * - GET
      - ``/search``
-     - Messages containing ``query`` in channels the caller may read,
-       newest first; ``limit`` 1–100 (default 20)
+     - Messages containing ``query`` in channels the caller may read, newest first; ``limit`` 1–100 (default 20)
    * - POST
      - ``/presence``
-     - Update user presence (``PresenceRequest``)
-   * - GET
-     - ``/presence/{user_id}``
-     - Get user presence status
+     - Update the caller's presence (``PresenceRequest``)
    * - GET
      - ``/presence``
-     - List all presence statuses
+     - Presence of the caller and the people sharing a channel with them, or of one ``user_id`` (offline when not shared)
    * - POST
      - ``/channels/{channel_id}/typing``
-     - Set typing indicator
+     - Set the caller's typing indicator
    * - DELETE
      - ``/channels/{channel_id}/typing``
-     - Clear typing indicator
+     - Clear the caller's typing indicator
    * - GET
      - ``/channels/{channel_id}/typing``
-     - Get typing users in channel
+     - Who is typing in a channel the caller may read
    * - POST
      - ``/notifications/prefs``
-     - Set notification preference for channel
+     - Set the caller's notification preference for a channel
    * - GET
-     - ``/notifications/prefs/{user_id}/{channel_id}``
-     - Get notification preference
+     - ``/notifications/prefs/{channel_id}``
+     - The caller's preference for one channel
    * - GET
-     - ``/notifications/prefs/{user_id}``
-     - List all notification preferences
+     - ``/notifications/prefs``
+     - The caller's notification preferences
 
 fNIRS (Functional Near-Infrared Spectroscopy)
 ----------------------------------------------

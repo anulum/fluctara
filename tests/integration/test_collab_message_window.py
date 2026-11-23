@@ -58,6 +58,7 @@ def _fresh_db() -> Iterator[None]:
 
 @pytest.fixture
 def store() -> Iterator[ORMCollabWorkspace]:
+    """The workspace store on the test database, to fill it faster than through the routes."""
     db = _Session()
     try:
         yield ORMCollabWorkspace(db=db)
@@ -79,6 +80,7 @@ def _contents(response: Any, key: str) -> list[str]:
 def test_a_quiet_channel_returns_every_message_in_a_busy_workspace(
     store: ORMCollabWorkspace,
 ) -> None:
+    """A quiet channel returns every message in a busy workspace."""
     quiet = store.create_channel("quiet", "private", "owner")["channel_id"]
     for i in range(3):
         store.send_message(quiet, "owner", f"quiet {i}")
@@ -102,6 +104,7 @@ def test_a_quiet_channel_returns_every_message_in_a_busy_workspace(
 def test_search_finds_a_match_in_an_old_channel_behind_many_others(
     store: ORMCollabWorkspace,
 ) -> None:
+    """Search finds a match in an old channel behind many others."""
     old = store.create_channel("old", "private", "owner")["channel_id"]
     store.send_message(old, "owner", "the needle is here")
     for i in range(205):
@@ -130,4 +133,5 @@ def test_search_finds_a_match_in_an_old_channel_behind_many_others(
     ],
 )
 def test_a_limit_outside_its_bounds_is_refused(path: str, params: dict[str, object]) -> None:
+    """A limit outside its bounds is refused."""
     assert _as("owner").get(f"{_BASE}{path}", params=params).status_code == 422

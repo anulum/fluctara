@@ -49,7 +49,7 @@ import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
 from threading import RLock
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -194,11 +194,21 @@ def _shares_visible_channel(caller_id: str, target_id: str) -> bool:
 # -----------------------------------------------------------------------------
 
 
+#: A user id named in a request: 1–200 characters, not blank.
+_UserId = Annotated[str, Field(min_length=1, max_length=200, pattern=r"\S")]
+
+
 class CreateChannelRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)
     channel_type: str
     description: str = ""
-    members: list[str] | None = None
+    members: list[_UserId] | None = None
+
+
+class InvitationRequest(BaseModel):
+    """The user a member invites into a private channel."""
+
+    user_id: _UserId
 
 
 class SendMessageRequest(BaseModel):
@@ -244,16 +254,23 @@ def _build_channel(
     description: str,
     members: list[str] | None,
 ) -> dict[str, Any]:
-    seed_members = list(members) if members else [created_by]
-    if created_by not in seed_members:
-        seed_members.append(created_by)
+    others = list(dict.fromkeys(m for m in (members or []) if m != created_by))
+    invited: dict[str, str] = {}
+    if channel_type is ChannelType.PRIVATE:
+        # Owner decision 2026-11-23: nobody is put into a private channel; the people named at
+        # creation are invited by the creator and join themselves.
+        invited = dict.fromkeys(others, created_by)
+        others = []
+    elif channel_type is ChannelType.DIRECT and len(others) != 1:
+        raise HTTPException(400, "A direct channel holds the creator and exactly one other person")
     return {
         "id": _new_channel_id(),
         "name": name,
         "channel_type": channel_type.value,
         "description": description,
         "created_by": created_by,
-        "members": seed_members,
+        "members": [created_by, *others],
+        "invited": invited,
         "pinned_message_ids": [],
         "archived": False,
         "created_at": _now_iso(),
@@ -390,13 +407,109 @@ def join_channel(
 ) -> dict[str, Any]:
     with _LOCK:
         ch = _require_channel(channel_id)
+        private = ch["channel_type"] == ChannelType.PRIVATE.value
+        # Only a pending invitation admits a non-member to a private channel; to anyone else it
+        # is missing, as on /api/v1/collab — checked before the archived state, which it would
+        # otherwise reveal.
+        if private and user_id not in ch["members"] and user_id not in ch["invited"]:
+            raise HTTPException(404, "Channel not found")
         if ch["archived"]:
             raise HTTPException(400, "Cannot join channel")
         if ch["channel_type"] == ChannelType.DIRECT.value:
             raise HTTPException(400, "Cannot join channel")
+        ch["invited"].pop(user_id, None)
         if user_id not in ch["members"]:
             ch["members"].append(user_id)
     return {"channel_id": channel_id, "user_id": user_id, "joined": True}
+
+
+@router.post("/channels/{channel_id}/invitations")
+def invite_member(
+    channel_id: str,
+    request: InvitationRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Invite a user into a private channel the caller belongs to.
+
+    404 for a channel the caller cannot read, 403 for a non-member of an open channel, 400 for
+    an open or a direct channel (a direct channel's two people are fixed at creation) or an
+    invitee already a member or invited.
+    """
+    with _LOCK:
+        ch = _require_channel(channel_id)
+        if not _can_read_channel(ch, user_id):
+            raise HTTPException(404, "Channel not found")
+        if user_id not in ch["members"]:
+            raise HTTPException(403, "Only a channel member can invite")
+        if ch["channel_type"] != ChannelType.PRIVATE.value:
+            raise HTTPException(400, "Only a private channel takes invitations")
+        if request.user_id in ch["members"] or request.user_id in ch["invited"]:
+            raise HTTPException(400, "That user is already a member or already invited")
+        ch["invited"][request.user_id] = user_id
+        return ch
+
+
+@router.delete("/channels/{channel_id}/invitations/{invitee_id}")
+def revoke_invitation(
+    channel_id: str,
+    invitee_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Withdraw a pending invitation; the inviter or the channel creator only (else 403)."""
+    with _LOCK:
+        ch = _channels.get(channel_id)
+        # A missing channel, a hidden one and a missing invitation answer alike (no oracle).
+        if ch is None or not _can_read_channel(ch, user_id) or invitee_id not in ch["invited"]:
+            raise HTTPException(404, "Invitation not found")
+        if user_id not in (ch["invited"][invitee_id], ch["created_by"]):
+            raise HTTPException(403, "Only the inviter or the channel creator can revoke it")
+        del ch["invited"][invitee_id]
+        return ch
+
+
+@router.delete("/channels/{channel_id}/members/{member_id}")
+def remove_member(
+    channel_id: str,
+    member_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Remove another member from a private channel; its creator only (else 403).
+
+    400 for an open or a direct channel, or for the creator themself; 404 for a channel the
+    caller cannot read or someone who is not a member.
+    """
+    with _LOCK:
+        ch = _channels.get(channel_id)
+        # A missing channel and a hidden one answer alike (no oracle).
+        if ch is None or not _can_read_channel(ch, user_id):
+            raise HTTPException(404, "Member not found")
+        if ch["created_by"] != user_id:
+            raise HTTPException(403, "Only the channel creator can remove a member")
+        if ch["channel_type"] != ChannelType.PRIVATE.value:
+            raise HTTPException(400, "Only a private channel's members can be removed")
+        if member_id == user_id:
+            raise HTTPException(400, "The creator leaves the channel instead")
+        if member_id not in ch["members"]:
+            raise HTTPException(404, "Member not found")
+        ch["members"].remove(member_id)
+        return ch
+
+
+@router.get("/invitations")
+def list_invitations(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return the caller's pending invitations: channel id, name, type and who invited them."""
+    with _LOCK:
+        invitations = [
+            {
+                "channel_id": c["id"],
+                "name": c["name"],
+                "channel_type": c["channel_type"],
+                "invited_by": c["invited"][user_id],
+            }
+            for c in _channels.values()
+            if user_id in c["invited"]
+        ]
+    return {"invitations": invitations, "count": len(invitations)}
 
 
 @router.post("/channels/{channel_id}/leave")
@@ -406,6 +519,9 @@ def leave_channel(
 ) -> dict[str, Any]:
     with _LOCK:
         ch = _require_channel(channel_id)
+        if not _can_read_channel(ch, user_id):
+            # A private or direct channel the caller is not in is missing to them.
+            raise HTTPException(404, "Channel not found")
         if user_id not in ch["members"]:
             raise HTTPException(400, "Cannot leave channel")
         ch["members"].remove(user_id)

@@ -23,6 +23,9 @@ from fluctara.db.persistent import PersistentEngineMixin
 # so both collaboration surfaces enforce the same workspace-directory model.
 _OPEN_CHANNEL_TYPES = frozenset({"public", "announcement"})
 
+#: A direct channel holds at most this many people (members and pending invitations together).
+DIRECT_CHANNEL_SIZE = 2
+
 
 class CollabForbidden(PermissionError):
     """The caller may see a channel/message but is not permitted the action.
@@ -34,6 +37,15 @@ class CollabForbidden(PermissionError):
     surfaced this way: it folds into the same empty / ``None`` result an unknown
     id returns (HTTP 404), so a private channel's existence is not leaked to a
     non-member who merely guesses its id.
+    """
+
+
+class CollabRefused(ValueError):
+    """The action does not apply to this channel or member (HTTP 400).
+
+    Raised for an invitation to an open channel, to someone already a member or already invited,
+    or past a direct channel's two people; and for removing a member from an open or a direct
+    channel, or the creator from their own channel.
     """
 
 
@@ -113,6 +125,7 @@ class ORMCollabWorkspace(PersistentEngineMixin):
             "creator_id": creator_id,
             "topic": topic,
             "members": [creator_id] if creator_id else [],
+            "invited": {},
             "archived": False,
             "created_at": datetime.now(UTC).isoformat(),
         }
@@ -131,22 +144,120 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         return channels
 
     def join_channel(self, channel_id: str, user_id: str) -> dict[str, Any] | None:
-        """Add ``user_id`` to the channel, whatever its type; ``None`` when absent.
+        """Add ``user_id`` to the channel; ``None`` when absent or closed to them.
 
-        Knowing the id is enough, so for a private or direct channel the id acts as the
-        invitation; no route removes another member or revokes it.
+        Anyone may join a public or announcement channel. A private or direct channel admits
+        only a member (no change) or someone with a pending invitation, which joining consumes;
+        to anyone else it is ``None``, as if it did not exist (owner decision 2026-11-23).
         """
         ch = self._load("channel", channel_id)
         if not ch:
             return None
+        invited: dict[str, str] = ch.setdefault("invited", {})
+        if ch.get("channel_type") not in _OPEN_CHANNEL_TYPES and user_id not in ch["members"]:
+            if user_id not in invited:
+                return None
+            del invited[user_id]
         if user_id not in ch["members"]:
             ch["members"].append(user_id)
         self._store("channel", channel_id, ch)
         return ch
 
+    def invite_member(
+        self, channel_id: str, invitee_id: str, caller_id: str
+    ) -> dict[str, Any] | None:
+        """Invite ``invitee_id`` into a private or direct channel; ``None`` if absent or hidden.
+
+        Only a member may invite (``CollabForbidden``). ``CollabRefused`` for an open channel,
+        an invitee who is already a member or already invited, or a direct channel that would
+        exceed :data:`DIRECT_CHANNEL_SIZE` people. The invitation records who sent it.
+        """
+        ch = self._visible_channel(channel_id, caller_id)
+        if ch is None:
+            return None
+        if caller_id not in ch["members"]:
+            raise CollabForbidden("Only a channel member can invite")
+        if ch.get("channel_type") in _OPEN_CHANNEL_TYPES:
+            raise CollabRefused("Anyone can join an open channel; it takes no invitation")
+        invited: dict[str, str] = ch.setdefault("invited", {})
+        if invitee_id in ch["members"] or invitee_id in invited:
+            raise CollabRefused("That user is already a member or already invited")
+        if (
+            ch.get("channel_type") == "direct"
+            and len(ch["members"]) + len(invited) >= DIRECT_CHANNEL_SIZE
+        ):
+            raise CollabRefused("A direct channel holds two people")
+        invited[invitee_id] = caller_id
+        self._store("channel", channel_id, ch)
+        return ch
+
+    def revoke_invitation(
+        self, channel_id: str, invitee_id: str, caller_id: str
+    ) -> dict[str, Any] | None:
+        """Withdraw a pending invitation; ``None`` if the channel or the invitation is not there.
+
+        Only the member who sent it or the channel creator may revoke it (``CollabForbidden``).
+        """
+        ch = self._visible_channel(channel_id, caller_id)
+        if ch is None:
+            return None
+        invited: dict[str, str] = ch.setdefault("invited", {})
+        if invitee_id not in invited:
+            return None
+        if caller_id not in (invited[invitee_id], ch.get("creator_id")):
+            raise CollabForbidden("Only the inviter or the channel creator can revoke it")
+        del invited[invitee_id]
+        self._store("channel", channel_id, ch)
+        return ch
+
+    def remove_member(
+        self, channel_id: str, member_id: str, caller_id: str
+    ) -> dict[str, Any] | None:
+        """Remove another member from a private channel; ``None`` if absent, hidden or not a member.
+
+        Only the creator may remove (``CollabForbidden``). ``CollabRefused`` for an open channel
+        (anyone may rejoin it), a direct channel (its people are fixed) or the creator themself
+        (who leaves instead). The removed member needs a new invitation to come back.
+        """
+        ch = self._visible_channel(channel_id, caller_id)
+        if ch is None:
+            return None
+        if ch.get("creator_id") != caller_id:
+            raise CollabForbidden("Only the channel creator can remove a member")
+        if ch.get("channel_type") != "private":
+            raise CollabRefused("Only a private channel's members can be removed")
+        if member_id == caller_id:
+            raise CollabRefused("The creator leaves the channel instead")
+        if member_id not in ch["members"]:
+            return None
+        ch["members"].remove(member_id)
+        self._store("channel", channel_id, ch)
+        return ch
+
+    def list_invitations(self, user_id: str) -> list[dict[str, Any]]:
+        """Return the channels inviting ``user_id``: id, name, type and inviter, newest first.
+
+        Every channel is considered (no cap). An invitee is not a member, so this is how they
+        learn a private channel's id and name before joining.
+        """
+        return [
+            {
+                "channel_id": c["channel_id"],
+                "name": c.get("name", ""),
+                "channel_type": c.get("channel_type", ""),
+                "invited_by": c["invited"][user_id],
+            }
+            for c in self._list_entities("channel", limit=None)
+            if user_id in c.get("invited", {})
+        ]
+
     def leave_channel(self, channel_id: str, user_id: str) -> dict[str, Any] | None:
-        """Remove ``user_id`` from the channel; ``None`` when absent."""
-        ch = self._load("channel", channel_id)
+        """Remove ``user_id`` from the channel; ``None`` when absent or not visible to them.
+
+        A private or direct channel the user is not in is ``None`` as if it did not exist, so
+        leaving cannot be used to read its roster or invitations.
+        """
+        ch = self._visible_channel(channel_id, user_id)
         if not ch:
             return None
         if user_id in ch["members"]:

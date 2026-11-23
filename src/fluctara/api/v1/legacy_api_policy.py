@@ -620,8 +620,8 @@ _POLICY_ROWS = (
         "fluctara.api.v1.collabmsgcompat",
         "router",
         "/api/v3/collab-msg",
-        26,
-        "a24862cd427569d5d0eb13d692a2519973f8721f8ff9f1f5260c00acf654c9d1",
+        30,
+        "7b6b5b1d501a6eecf17483722a0e3994931899b5624fdfff81a2af86f4530379",
     ),
     (
         "fluctara.api.v1.i18ncompat",

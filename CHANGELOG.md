@@ -14,6 +14,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Private collaboration channels admit members by invitation only)
+
+- `POST /api/v1/collab/channels/{id}/join` added anyone who knew a channel's id, private and direct channels included,
+  and no route removed a member or withdrew access; the `/api/v3/collab-msg` compatibility surface did the same for
+  private channels and put the people named at creation straight into them. Owner decision 2026-11-23: a member of a
+  private channel invites a user (`POST …/channels/{id}/invitations`), the invitee sees their invitations
+  (`GET …/invitations`) and joins with one, which joining consumes; the inviter or the creator can revoke a pending
+  invitation (`DELETE …/channels/{id}/invitations/{user}`); the creator can remove a member
+  (`DELETE …/channels/{id}/members/{user}`), who then needs a new invitation; anyone else trying to join a private
+  channel gets 404, as if it did not exist. A direct channel holds two people: on `/api/v1/collab` the creator
+  invites the other, on `/api/v3/collab-msg` both are set when it is created; nobody is removed from it. On the
+  compatibility surface the people named when a private channel is created are invited, not added. Open channels are
+  unchanged. The manual's collab route table was rewritten from the router (it listed paths that do not exist).
+
 ### Fixed (2026-11-23 — HeartMath adapter omits unmeasured coherence)
 
 - `HeartMathAdapter` no longer initialises `coherence` to a fabricated `0.0` or attaches `"coherence": 0.0`

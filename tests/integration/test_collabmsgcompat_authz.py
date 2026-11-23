@@ -96,14 +96,17 @@ class TestPrivateChannelReadsAreMemberOnly:
 
     def test_a_joined_member_can_read(self, app: TestClient) -> None:
         owner, guest = _as(app, "owner"), _as(app, "guest")
-        # A private channel seeded with guest as a member.
+        # A private channel naming guest invites them; guest reads only after joining.
         r = owner.post(
             "/api/v3/collab-msg/channels",
             json={"name": "team", "channel_type": "private", "members": ["guest"]},
         )
         ch = r.json()
         _send(owner, ch["id"], "hello team")
-        body = guest.get(f"/api/v3/collab-msg/channels/{ch['id']}/messages").json()
+        messages = f"/api/v3/collab-msg/channels/{ch['id']}/messages"
+        assert guest.get(messages).status_code == 404
+        assert guest.post(f"/api/v3/collab-msg/channels/{ch['id']}/join").status_code == 200
+        body = guest.get(messages).json()
         assert [m["content"] for m in body["messages"]] == ["hello team"]
 
 
@@ -121,11 +124,12 @@ class TestPresenceByIdIsChannelScoped:
     def test_channel_peer_can_read_presence(self, app: TestClient) -> None:
         owner, peer = _as(app, "owner"), _as(app, "peer")
         owner.post("/api/v3/collab-msg/presence", json={"status": "busy"})
-        # A private channel that lists the peer makes the owner's presence visible.
-        owner.post(
+        # A private channel the peer joined (by its invitation) makes the owner's presence visible.
+        ch = owner.post(
             "/api/v3/collab-msg/channels",
             json={"name": "team", "channel_type": "private", "members": ["peer"]},
-        )
+        ).json()
+        peer.post(f"/api/v3/collab-msg/channels/{ch['id']}/join")
         assert peer.get("/api/v3/collab-msg/presence/owner").json()["status"] == "busy"
 
     def test_public_channel_membership_reveals_presence(self, app: TestClient) -> None:

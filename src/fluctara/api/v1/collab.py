@@ -25,10 +25,10 @@ from contextlib import contextmanager
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.collab.orm_workspace import CollabForbidden, ORMCollabWorkspace
+from fluctara.collab.orm_workspace import CollabForbidden, CollabRefused, ORMCollabWorkspace
 from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v1/collab", tags=["collab"])
@@ -46,17 +46,27 @@ def _forbidden_as_403() -> Iterator[None]:
     but lacks the role for the mutation (not the author, creator or a member). A
     resource the caller may not see at all is never raised here — it folds to
     ``None`` and the route returns 404, so a private channel is not disclosed.
+    :class:`CollabRefused` (an action that does not apply to the channel or member,
+    such as inviting into an open channel) becomes HTTP 400.
     """
     try:
         yield
     except CollabForbidden as exc:
         raise HTTPException(403, str(exc)) from None
+    except CollabRefused as exc:
+        raise HTTPException(400, str(exc)) from None
 
 
 class ChannelRequest(BaseModel):
     name: str
     channel_type: str = "public"
     topic: str = ""
+
+
+class InvitationRequest(BaseModel):
+    """The user a member invites into a private channel."""
+
+    user_id: str = Field(..., min_length=1, max_length=200, pattern=r"\S")
 
 
 class MessageRequest(BaseModel):
@@ -129,6 +139,68 @@ def join_channel(
     if not ch:
         raise HTTPException(404, "Channel not found")
     return ch
+
+
+@router.post("/channels/{channel_id}/invitations")
+def invite_member(
+    channel_id: str,
+    req: InvitationRequest,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMCollabWorkspace = Depends(_engine),
+) -> Any:
+    """Invite a user into a private or direct channel the caller belongs to.
+
+    404 for a channel the caller cannot see, 403 for a non-member, 400 for an open channel, an
+    invitee already a member or invited, or a direct channel past two people.
+    """
+    with _forbidden_as_403():
+        ch = eng.invite_member(channel_id, req.user_id, user_id)
+    if not ch:
+        raise HTTPException(404, "Channel not found")
+    return ch
+
+
+@router.delete("/channels/{channel_id}/invitations/{invitee_id}")
+def revoke_invitation(
+    channel_id: str,
+    invitee_id: str,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMCollabWorkspace = Depends(_engine),
+) -> Any:
+    """Withdraw a pending invitation; the inviter or the channel creator only (else 403)."""
+    with _forbidden_as_403():
+        ch = eng.revoke_invitation(channel_id, invitee_id, user_id)
+    if not ch:
+        raise HTTPException(404, "Invitation not found")
+    return ch
+
+
+@router.delete("/channels/{channel_id}/members/{member_id}")
+def remove_member(
+    channel_id: str,
+    member_id: str,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMCollabWorkspace = Depends(_engine),
+) -> Any:
+    """Remove another member from a private channel; its creator only (else 403).
+
+    400 for an open or a direct channel, or for the creator themself; 404 for a channel the
+    caller cannot see or someone who is not a member.
+    """
+    with _forbidden_as_403():
+        ch = eng.remove_member(channel_id, member_id, user_id)
+    if not ch:
+        raise HTTPException(404, "Member not found")
+    return ch
+
+
+@router.get("/invitations")
+def list_invitations(
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMCollabWorkspace = Depends(_engine),
+) -> Any:
+    """Return the caller's pending invitations: channel id, name, type and who invited them."""
+    return {"invitations": eng.list_invitations(user_id)}
 
 
 @router.post("/channels/{channel_id}/leave")
