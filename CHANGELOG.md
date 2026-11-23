@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — HeartMath adapter omits unmeasured coherence)
+
+- `HeartMathAdapter` no longer initialises `coherence` to a fabricated `0.0` or attaches `"coherence": 0.0`
+  to heart-rate notifications when the HeartMath coherence GATT characteristic is not subscribed;
+  `HeartMathAdapter.coherence` now returns `None` and heart-rate notifications emit only measured heart-rate
+  data.
+
 ### Fixed (2026-11-23 — Collaboration history and search see every message of a channel)
 
 - `GET /api/v1/collab/channels/{id}/messages` looked at the newest `limit × 5` messages of the whole workspace before

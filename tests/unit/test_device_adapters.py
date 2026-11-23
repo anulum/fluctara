@@ -272,11 +272,12 @@ class TestEmotiBit:
 # ---------------------------------------------------------------------------
 class TestHeartMath:
     def test_init_state(self) -> None:
+        """Unmeasured coherence starts as None rather than a fabricated 0.0."""
         from fluctara.devices.biofeedback.heartmath import HeartMathAdapter
 
         h = HeartMathAdapter(_make_info())
         assert h.is_connected is False
-        assert h.coherence == 0.0
+        assert h.coherence is None
 
     def test_inherits_wearable(self) -> None:
         from fluctara.devices.biofeedback.heartmath import HeartMathAdapter
@@ -290,33 +291,26 @@ class TestHeartMath:
         h = HeartMathAdapter(_make_info())
         h._on_notification(None, bytes([0x00, 72]))  # should not raise
 
-    def test_on_notification_hr_only(self) -> None:
+    def test_on_notification_omits_coherence_for_hr_and_rr(self) -> None:
+        """Heart-rate and R-R payloads omit coherence instead of fabricating 0.0."""
         from fluctara.devices.biofeedback.heartmath import HeartMathAdapter
 
         h = HeartMathAdapter(_make_info())
-        cb = Mock()
-        h.start_stream(cb)
-        h._coherence = 0.85
+        received: list[dict[str, Any]] = []
+        h.start_stream(received.append)
+
+        # HR-only packet (flags=0x00, HR=72)
         h._on_notification(None, bytes([0x00, 72]))
-        cb.assert_called_once()
-        data = cb.call_args[0][0]
-        assert data["hr_bpm"] == 72
-        assert data["coherence"] == 0.85
+        assert received == [{"hr_bpm": 72}]
 
-    def test_on_notification_with_rr(self) -> None:
-        from fluctara.devices.biofeedback.heartmath import HeartMathAdapter
-
-        h = HeartMathAdapter(_make_info())
-        cb = Mock()
-        h.start_stream(cb)
-        # flags=0x10 (RR present, 8-bit HR), HR=65, RR=800 (raw ~819)
+        # HR + R-R packet (flags=0x10, HR=65, RR~800 ms)
         rr_raw = int(800 * 1024 / 1000)
         data = bytes([0x10, 65, rr_raw & 0xFF, (rr_raw >> 8) & 0xFF])
         h._on_notification(None, data)
-        cb.assert_called_once()
-        result = cb.call_args[0][0]
-        assert result["hr_bpm"] == 65
-        assert "hr_rr_ms" in result
+        assert len(received) == 2
+        assert received[1]["hr_bpm"] == 65
+        assert "hr_rr_ms" in received[1]
+        assert "coherence" not in received[1]
 
 
 # ---------------------------------------------------------------------------
@@ -1095,16 +1089,15 @@ class TestHeartRateDelivery:
         assert received == [{"hr_bpm": 64}]
 
     def test_extra_fields_ride_on_every_payload(self) -> None:
-        """A device's own reading, such as coherence, is carried on each interval."""
-        from fluctara.devices.biofeedback.heartmath import HeartMathAdapter
+        """Extra device fields passed to deliver_hr_notification ride on every interval."""
+        from fluctara.devices.wearables.base import WearableAdapter
 
-        adapter = HeartMathAdapter(_make_info())
-        adapter._coherence = 3.5
+        adapter = WearableAdapter(_make_info())
         received: list[dict[str, Any]] = []
         adapter.start_stream(received.append)
-        adapter._on_notification(None, self._packet(80, 1024, 512))
+        adapter.deliver_hr_notification(self._packet(80, 1024, 512), quality=0.9)
         assert len(received) == 2
-        assert all(payload["coherence"] == 3.5 for payload in received)
+        assert all(payload["quality"] == 0.9 for payload in received)
 
     def test_nothing_is_delivered_without_a_listener(self) -> None:
         """A notification before any stream started is dropped without error."""
