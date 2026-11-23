@@ -23,6 +23,8 @@ from fluctara.personalization.research_params import (
 
 
 class SessionIntent(StrEnum):
+    """Supported entrainment session intents."""
+
     RELAXATION = "relaxation"
     FOCUS = "focus"
     MEDITATION = "meditation"
@@ -34,6 +36,8 @@ class SessionIntent(StrEnum):
 
 
 class Dosha(StrEnum):
+    """Ayurvedic constitutional types mapped to carrier and noise preferences."""
+
     VATA = "vata"
     PITTA = "pitta"
     KAPHA = "kapha"
@@ -44,6 +48,8 @@ class Dosha(StrEnum):
 
 
 class ChronoType(StrEnum):
+    """Circadian chronotypes used to adjust carrier and beat parameters by hour."""
+
     LION = "lion"
     BEAR = "bear"
     WOLF = "wolf"
@@ -109,6 +115,8 @@ _CHRONO_MAP: dict[str, tuple[int, int, float, float]] = {
 
 @dataclass
 class SessionPhase:
+    """Single timed segment within a personalised entrainment session."""
+
     name: str
     duration_min: float
     carrier_hz: float
@@ -167,6 +175,7 @@ class ResonanceProfileBuilder:
         duration_min: float = SESSION_STANDARD,
         current_hour: int | None = None,
     ) -> ResonanceProfile:
+        """Build a safety-screened :class:`ResonanceProfile` for ``user`` and ``intent``."""
         rp = ResonanceProfile(
             user_id=user.user_id,
             intent=intent,
@@ -266,7 +275,6 @@ class ResonanceProfileBuilder:
             rp.has_contraindications = True
             rp.safety_notes.append("ABSOLUTE: cardiac pacemaker — session not recommended")
             rp.max_intensity = 0.0
-            return
         if user.has_epilepsy:
             rp.has_contraindications = True
             rp.safety_notes.append("Epilepsy: avoid photic stimulation, reduce intensity")

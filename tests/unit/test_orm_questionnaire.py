@@ -162,10 +162,23 @@ class TestStatistics:
             session_id="s1",
             user_id=user.id,
         )
+        # Booleans and non-finite floats must not skew numeric averages.
+        mgr.submit(
+            "pre_session_v1",
+            {"mood_baseline": True, "stress_baseline": float("nan")},
+            session_id="s1",
+            user_id=user.id,
+        )
+        mgr.submit(
+            "post_session_v1",
+            {"mood_post": False, "session_quality": float("inf")},
+            session_id="s1",
+            user_id=user.id,
+        )
         stats = mgr.compute_statistics(["s1"])
         assert stats["total_sessions"] == 1
-        assert stats["pre_count"] == 1
-        assert stats["post_count"] == 1
+        assert stats["pre_count"] == 2
+        assert stats["post_count"] == 2
         assert stats["changes"]["mood"] == 3.0
         assert stats["changes"]["stress"] == -4.0
         assert stats["avg_session_quality"] == 9.0

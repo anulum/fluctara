@@ -234,11 +234,8 @@ async def recommend(
             ),
         },
         {
-            # The pacemaker arm of the safety screening sets max_intensity
-            # without re-clamping rp.intensity, so the recommendation applies
-            # the cap itself — it must never recommend above the safety ceiling.
             "type": "intensity",
-            "value": round(min(rp.intensity, rp.max_intensity), 2),
+            "value": round(rp.intensity, 2),
             "reason": "scaled for experience and sound sensitivity, capped by safety screening",
         },
         {

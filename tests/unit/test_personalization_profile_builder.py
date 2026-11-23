@@ -100,11 +100,16 @@ def test_sound_sensitivity_reduces_intensity() -> None:
 
 
 def test_pacemaker_blocks_session() -> None:
-    user = UserProfile(has_pacemaker=True)
+    user = UserProfile(has_pacemaker=True, has_epilepsy=True, experience_sessions=200)
     rp = _engine().create_profile(user, "relaxation", 30.0)
     assert rp.has_contraindications is True
     assert rp.max_intensity == 0.0
+    assert rp.intensity == 0.0
+    assert rp.phases
+    assert all(p.intensity == 0.0 for p in rp.phases)
     assert any("pacemaker" in n for n in rp.safety_notes)
+    # Co-occurring contraindications are still recorded instead of suppressed.
+    assert any("Epilepsy" in n for n in rp.safety_notes)
 
 
 def test_epilepsy_reduces_gamma() -> None:

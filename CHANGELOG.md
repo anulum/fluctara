@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Pacemaker contraindication zeroes personalised intensity and phase outputs)
+
+- `ResonanceProfileBuilder._apply_safety` previously returned early on `has_pacemaker=True`
+  before clamping `rp.intensity` to `rp.max_intensity = 0.0`, leaving `POST /api/v1/personalization/personalize`
+  and all generated `SessionPhase` segments with non-zero intensity while suppressing co-occurring
+  contraindication notes; it now evaluates every contraindication flag and clamps `rp.intensity`
+  to `0.0` across the profile and all phases.
+- `ORMQuestionnaireManager.compute_statistics` now excludes boolean and non-finite (`NaN`/`±inf`)
+  response values when averaging numeric scales.
+
 ### Fixed (2026-11-23 — Private collaboration channels admit members by invitation only)
 
 - `POST /api/v1/collab/channels/{id}/join` added anyone who knew a channel's id, private and direct channels included,

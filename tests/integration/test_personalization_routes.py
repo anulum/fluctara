@@ -181,12 +181,17 @@ def test_personalize_safety() -> None:
     client = _fresh_client()
     resp = client.post(
         "/api/v1/personalization/personalize",
-        json={"intent": "focus", "has_pacemaker": True},
+        json={"intent": "focus", "has_pacemaker": True, "has_epilepsy": True},
     )
     assert resp.status_code == 200
     data = resp.json()
     assert data["has_contraindications"] is True
     assert data["max_intensity"] == 0.0
+    assert data["intensity"] == 0.0
+    assert data["phases"]
+    assert all(phase["intensity"] == 0.0 for phase in data["phases"])
+    assert any("pacemaker" in n for n in data["safety_notes"])
+    assert any("Epilepsy" in n for n in data["safety_notes"])
 
 
 def test_research_presets_list() -> None:

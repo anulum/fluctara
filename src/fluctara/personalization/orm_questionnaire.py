@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import math
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -26,13 +27,16 @@ from fluctara.personalization.questionnaire import (
 class ORMQuestionnaireManager:
     """Questionnaire manager that persists responses via SQLAlchemy."""
 
-    def __init__(self, db: Session):
+    def __init__(self, db: Session) -> None:
+        """Initialise the manager with an active SQLAlchemy session."""
         self._db = db
 
     def get_template(self, template_id: str) -> QuestionnaireTemplate | None:
+        """Return a questionnaire template by ID, or ``None`` if unknown."""
         return TEMPLATES.get(template_id)
 
     def list_templates(self) -> list[QuestionnaireTemplate]:
+        """Return all built-in questionnaire templates."""
         return list(TEMPLATES.values())
 
     def submit(
@@ -43,6 +47,7 @@ class ORMQuestionnaireManager:
         user_id: str | None = None,
         timing: Timing | None = None,
     ) -> QuestionnaireResponse:
+        """Persist a questionnaire submission and return its domain record."""
         template = TEMPLATES.get(template_id)
         if timing is None:
             timing = template.timing if template else Timing.PRE
@@ -60,10 +65,12 @@ class ORMQuestionnaireManager:
         return _row_to_response(row)
 
     def get_response(self, response_id: str) -> QuestionnaireResponse | None:
+        """Return a single persisted questionnaire response by ID, or ``None``."""
         row = self._db.get(QuestionnaireResponseRecord, response_id)
         return _row_to_response(row) if row else None
 
     def get_for_session(self, session_id: str) -> list[QuestionnaireResponse]:
+        """Return all questionnaire responses linked to ``session_id`` in submission order."""
         rows = (
             self._db.query(QuestionnaireResponseRecord)
             .filter(QuestionnaireResponseRecord.session_id == session_id)
@@ -79,6 +86,7 @@ class ORMQuestionnaireManager:
         template_id: str | None = None,
         limit: int = 100,
     ) -> list[QuestionnaireResponse]:
+        """List persisted responses filtered by session, user, or template."""
         query = self._db.query(QuestionnaireResponseRecord)
         if session_id is not None:
             query = query.filter(QuestionnaireResponseRecord.session_id == session_id)
@@ -90,6 +98,7 @@ class ORMQuestionnaireManager:
         return [_row_to_response(r) for r in rows]
 
     def get_for_user(self, user_id: str, limit: int = 100) -> list[QuestionnaireResponse]:
+        """Return up to ``limit`` newest questionnaire responses submitted by ``user_id``."""
         rows = (
             self._db.query(QuestionnaireResponseRecord)
             .filter(QuestionnaireResponseRecord.user_id == user_id)
@@ -100,6 +109,10 @@ class ORMQuestionnaireManager:
         return [_row_to_response(r) for r in rows]
 
     def compute_statistics(self, session_ids: list[str]) -> dict[str, Any]:
+        """Compute pre/post scale deltas, quality average, and repeat rate for ``session_ids``.
+
+        Excludes booleans and non-finite floats (``NaN``, ``±inf``) from numeric averages.
+        """
         rows = (
             self._db.query(QuestionnaireResponseRecord)
             .filter(QuestionnaireResponseRecord.session_id.in_(session_ids))
@@ -112,7 +125,11 @@ class ORMQuestionnaireManager:
 
         def _avg(resps: list[QuestionnaireResponse], key: str) -> float | None:
             vals = [r.responses.get(key) for r in resps if key in r.responses]
-            nums = [v for v in vals if isinstance(v, (int, float))]
+            nums = [
+                float(v)
+                for v in vals
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+            ]
             return sum(nums) / len(nums) if nums else None
 
         scale_keys = ["mood", "stress", "alertness", "focus"]
@@ -142,6 +159,7 @@ class ORMQuestionnaireManager:
     def recommend_battery(
         self, user_id: str | None = None, session_id: str | None = None
     ) -> dict[str, Any]:
+        """Recommend pre/post questionnaire templates based on recent submission history."""
         responses = self.list_responses(session_id=session_id, user_id=user_id, limit=20)
         template_ids = {response.template_id for response in responses}
 
