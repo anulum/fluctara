@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Collaboration history and search see every message of a channel)
+
+- `GET /api/v1/collab/channels/{id}/messages` looked at the newest `limit × 5` messages of the whole workspace before
+  keeping the channel's own, so a quiet channel in a busy workspace showed fewer messages than it held, or none;
+  search looked at the newest 500 messages and 200 channels. Both now consider every stored message, newest first,
+  and search checks each match's channel for the caller. `limit` is bounded: 1–200 for history (default 50), 1–100
+  for search (default 20); outside it the request is refused with 422.
+
 ### Fixed (2026-11-23 — A study's statistics and export carry its recorded data)
 
 - `GET /api/v1/research/studies/{id}/statistics` returned `{"statistics": {}}` and `/export` returned `{"data": []}`

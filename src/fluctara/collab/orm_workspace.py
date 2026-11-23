@@ -247,19 +247,24 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         thread_id: str | None = None,
         caller_id: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Return up to ``limit`` of the channel's messages (of a thread if given).
+        """Return the newest ``limit`` messages of the channel (of a thread if given), newest first.
 
-        Only ``limit × 5`` stored messages of any channel are looked at — with a database the
-        newest — so in a busy workspace a quieter channel can return fewer than it holds;
-        empty when not visible.
+        Every stored message is considered before the channel filter, so a quiet channel in a busy
+        workspace returns all it holds up to ``limit``; empty when the channel is not visible.
         """
         if caller_id is not None and self._visible_channel(channel_id, caller_id) is None:
             return []
-        all_msgs = self._list_entities("message", limit=limit * 5)
-        msgs = [m for m in all_msgs if m.get("channel_id") == channel_id]
+        msgs = [m for m in self._all_messages_newest_first() if m.get("channel_id") == channel_id]
         if thread_id is not None:
             msgs = [m for m in msgs if m.get("thread_id") == thread_id]
         return msgs[:limit]
+
+    def _all_messages_newest_first(self) -> list[dict[str, Any]]:
+        """Return every stored message, newest ``sent_at`` first (ties by id), uncapped."""
+        msgs = self._list_entities("message", limit=None)
+        msgs.sort(key=lambda m: (str(m.get("sent_at", "")), str(m.get("message_id", ""))))
+        msgs.reverse()
+        return msgs
 
     def add_reaction(
         self,
@@ -331,22 +336,26 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         limit: int = 20,
         caller_id: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Return up to ``limit`` messages containing ``query`` (any case) the caller may see.
+        """Return the newest ``limit`` messages containing ``query`` (any case) the caller may see.
 
-        Only 500 stored messages and 200 channels are looked at (the newest with a database).
+        Every stored message is considered, newest first; each match's channel is checked for the
+        caller, so a visible channel is never missed because many others exist.
         """
-        msgs = self._list_entities("message", limit=500)
+        msgs = self._all_messages_newest_first()
         if channel_id:
             msgs = [m for m in msgs if m.get("channel_id") == channel_id]
         q = query.lower()
         msgs = [m for m in msgs if q in m.get("content", "").lower()]
         if caller_id is not None:
-            visible_ids = {
-                c["channel_id"]
-                for c in self._list_entities("channel", limit=200)
-                if self._can_see(c, caller_id)
-            }
-            msgs = [m for m in msgs if m.get("channel_id") in visible_ids]
+            seen: dict[str, bool] = {}
+            visible = []
+            for m in msgs:
+                cid = str(m.get("channel_id", ""))
+                if cid not in seen:
+                    seen[cid] = self._visible_channel(cid, caller_id) is not None
+                if seen[cid]:
+                    visible.append(m)
+            msgs = visible
         return msgs[:limit]
 
     # --- Presence (ephemeral, in-memory within engine) ---

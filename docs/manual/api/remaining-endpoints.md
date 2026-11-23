@@ -18,12 +18,12 @@ This page covers API endpoints for domains not detailed in their own reference p
 | POST   | `/messages`                                   | Send a message (`MessageRequest`)        |
 | PATCH  | `/messages/{message_id}`                      | Edit a message                           |
 | DELETE | `/messages/{message_id}`                      | Delete a message                         |
-| GET    | `/channels/{channel_id}/messages`             | List messages in channel                 |
+| GET    | `/channels/{channel_id}/messages`             | The channel's newest messages first; `limit` 1–200 (default 50), every stored message considered |
 | POST   | `/messages/{message_id}/reactions`            | Add reaction (`ReactionRequest`)         |
 | DELETE | `/messages/{message_id}/reactions`            | Remove reaction                          |
 | POST   | `/messages/{message_id}/pin`                  | Pin a message                            |
 | POST   | `/messages/{message_id}/unpin`                | Unpin a message                          |
-| GET    | `/search`                                     | Search messages across channels          |
+| GET    | `/search`                                     | Messages containing `query` in channels the caller may read, newest first; `limit` 1–100 (default 20) |
 | POST   | `/presence`                                   | Update user presence (`PresenceRequest`) |
 | GET    | `/presence/{user_id}`                         | Get user presence status                 |
 | GET    | `/presence`                                   | List all presence statuses               |

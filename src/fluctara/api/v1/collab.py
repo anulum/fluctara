@@ -24,7 +24,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -218,11 +218,15 @@ def delete_message(
 @router.get("/channels/{channel_id}/messages")
 def get_messages(
     channel_id: str,
-    limit: int = 50,
+    limit: int = Query(50, ge=1, le=200),
     thread_id: str | None = None,
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Return the channel's newest ``limit`` messages (of a thread if given), newest first.
+
+    A channel the caller may not read answers with no messages.
+    """
     return {"messages": eng.get_messages(channel_id, limit, thread_id, user_id)}
 
 
@@ -282,10 +286,11 @@ def unpin_message(
 def search_messages(
     query: str,
     channel_id: str | None = None,
-    limit: int = 20,
+    limit: int = Query(20, ge=1, le=100),
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Return the newest ``limit`` messages containing ``query`` in channels the caller may read."""
     return {"results": eng.search_messages(query, channel_id, limit, user_id)}
 
 

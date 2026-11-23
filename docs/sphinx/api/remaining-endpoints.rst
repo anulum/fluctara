@@ -50,7 +50,8 @@ Collaboration & Messaging
      - Delete a message
    * - GET
      - ``/channels/{channel_id}/messages``
-     - List messages in channel
+     - The channel's newest messages first; ``limit`` 1–200 (default 50),
+       every stored message considered
    * - POST
      - ``/messages/{message_id}/reactions``
      - Add reaction (``ReactionRequest``)
@@ -65,7 +66,8 @@ Collaboration & Messaging
      - Unpin a message
    * - GET
      - ``/search``
-     - Search messages across channels
+     - Messages containing ``query`` in channels the caller may read,
+       newest first; ``limit`` 1–100 (default 20)
    * - POST
      - ``/presence``
      - Update user presence (``PresenceRequest``)
