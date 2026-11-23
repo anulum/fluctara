@@ -39,7 +39,7 @@
 <a href="/" style="display:inline-block;padding:1rem 1.5rem;color:#00d4ff;">&larr; Back to Fluctara</a>
 <article class="legal">
 <h1>Privacy Policy</h1>
-<p class="updated">Implementation-aligned draft pending legal review. Last updated: 20 November 2026</p>
+<p class="updated">Implementation-aligned draft pending legal review. Last updated: 23 November 2026</p>
 
 <h2>1. Controller</h2>
 <p>Fluctara is operated by Miroslav Šotek, Marbach SG, Switzerland (ANULUM / Fortis Studio). Privacy contact: <a href="mailto:privacy@fluctara.com">privacy@fluctara.com</a>. General contact: <a href="mailto:protoscience@anulum.li">protoscience@anulum.li</a>.</p>
@@ -52,6 +52,7 @@
   <li><strong>Billing data:</strong> subscription tier, checkout, invoice, entitlement, and payment-status metadata when paid plans are enabled.</li>
   <li><strong>Profile data:</strong> birth date (optional), chronotype, experience level, health flags (epilepsy, pacemaker — used solely for safety screening).</li>
   <li><strong>Session data:</strong> entrainment session records, EVS scores, protocol choices, duration.</li>
+  <li><strong>Collective listening rooms:</strong> room protocol and playback settings, display name, join time, optional EVS score (and, while you share it, your scores from the last ten 30-second ticks — five minutes — kept to compute the room's synchrony measure; shown to nobody else and included only in your own data export), optional 1–5 calm and alert self-reports, optional check-in note (up to 280 characters), and your separate sharing choices (<code>none</code>, <code>aggregate</code>, <code>host</code>, or <code>room</code>) for biometric EVS and self-report values. Sharing defaults to private (<code>none</code>) for both channels; another member's values appear only where they explicitly choose to share them with the host or the room, and check-in notes are visible only to the writer and — when shared with the host or room — the room host (never to other participants and never in research exports).</li>
   <li><strong>Biometric data:</strong> heart rate, HRV, and EEG-derived values when you explicitly connect a physical device and the required purpose decision is active.</li>
   <li><strong>Clinical outcomes:</strong> self-reported questionnaire scores (PHQ-9, GAD-7, ISI) — entered voluntarily.</li>
 </ul>
@@ -59,6 +60,8 @@
 <h2>3. How We Use It</h2>
 <ul>
   <li>Personalise your entrainment protocols and closed-loop feedback.</li>
+  <li>Deliver synchronised collective listening rooms and, where you explicitly opt in, compute coarse banded room summaries (5-point EVS, 0.5-point calm and alert feelings, and 0.1-step EVS synchrony) once at least three consenting members contribute, with one-hidden subtraction protection, one skipped 30-second update tick after membership or sharing changes, and immediate removal on leaving, lowering sharing to private, withdrawing the biometric purpose decision, or erasing your account.</li>
+  <li>Prepare pseudonymised operator-run research records of ended collective rooms only when the corresponding research retention rule is approved and each included participant holds an active research opt-in (plus an active biometric decision for EVS scores), omitting display names, sharing settings, and check-in notes.</li>
   <li>Compute your EVS (Entrainment Verification Score) per session.</li>
   <li>Display analytics and longitudinal trends.</li>
   <li>Safety screening (contraindication flags).</li>
@@ -77,10 +80,10 @@
 </ul>
 
 <h2>5. Data Retention</h2>
-<p>Retention is controlled by the live purpose and retention registries. Several server-side periods still require an owner and legal decision; this draft does not invent automatic 12-month biometric anonymisation or a universal 90-day log schedule. Optional browser-purpose choices expire after no more than 365 days, become stale when the notice version changes, and can be withdrawn earlier. Rendered email bodies are cleared after accepted SMTP delivery when real delivery is enabled; failed messages require separate lifecycle handling. A rights-job receipt identifies completed, retained, delayed-backup, and failed components without putting personal values in the receipt.</p>
+<p>Retention is controlled by the live purpose and retention registries. Collective listening rooms are kept until their host deletes the room, with no automatic expiry; a participant can remove their own seat from a room by leaving it. Withdrawing your biometric purpose decision immediately clears your EVS scores, EVS sharing choice, and five-minute synchrony score window across every room while leaving your self-reports and check-in notes intact. Account erasure removes your seats and invitation slots from rooms hosted by other accounts and deletes rooms you host whole, dropping any released room band that included your contribution immediately. Solo session and several other server-side periods still require an owner and legal decision; this draft does not invent automatic 12-month biometric anonymisation or a universal 90-day log schedule. Optional browser-purpose choices expire after no more than 365 days, become stale when the notice version changes, and can be withdrawn earlier. Rendered email bodies are cleared after accepted SMTP delivery when real delivery is enabled; failed messages require separate lifecycle handling. A rights-job receipt identifies completed, retained, delayed-backup, and failed components without putting personal values in the receipt.</p>
 
 <h2>6. Your Rights</h2>
-<p>Under GDPR and Swiss FADP, you have the right to access, rectify, erase, restrict processing, data portability, and object. You may also withdraw consent at any time. Contact us at <a href="mailto:privacy@fluctara.com">privacy@fluctara.com</a> or use the in-app privacy controls.</p>
+<p>Under GDPR and Swiss FADP, you have the right to access, rectify, erase, restrict processing, data portability, and object. You may also withdraw consent at any time. Data exports include your own seats and invitation slots in collective rooms hosted by others (never another participant's data) and, for rooms you host, only the host-permitted view of participants without other members' sharing choices or internal release state. Contact us at <a href="mailto:privacy@fluctara.com">privacy@fluctara.com</a> or use the in-app privacy controls.</p>
 
 <h2>7. Security</h2>
 <p>The current web application keeps access and refresh credentials in Secure httpOnly cookies, uses a separate readable CSRF value for request integrity, and verifies the server session before treating the local account shell as current; while the browser reports itself offline, the shell is shown unverified until the connection returns and the session is checked again. Production transport is configured for HTTPS and HSTS. This draft does not claim that biometric database fields are encrypted or pseudonymised at rest.</p>

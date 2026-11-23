@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-23 — Public privacy policy and site topic pages for collective sessions)
+
+- Updated `docs/site/privacy-policy.html` (Last updated: 23 November 2026) and the generated
+  `docs/site/sessions/index.html` and `docs/site/data-and-privacy/index.html` topic pages
+  (`tools/public_topic_content.py`) to describe collective listening rooms plainly: private-by-default
+  EVS and self-report scopes (`none`, `aggregate`, `host`, `room`), coarse banded room summaries
+  (5-point EVS, 0.5-point calm/alert, 0.1-step synchrony after ~3–4 minutes, `≥ 3` sharers,
+  one-hidden protection, 30-second ticks with one skipped tick after changes, immediate withdrawal),
+  writer/host-only check-in notes, host-controlled room retention (`RET-GROUP-SESSION`) with member
+  seat removal via leave, rights export/erasure rules, `Preview` readiness listing for Listen together,
+  and fail-closed opt-in operator research records.
+
 ### Added (2026-11-23 — Research records from collective sessions, with each participant's research grant)
 
 - An operator tool, `tools/group_research_records.py --out <new file>`, writes research records from ended group rooms

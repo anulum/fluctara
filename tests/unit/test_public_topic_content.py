@@ -110,3 +110,40 @@ def test_pricing_and_faq_show_vat_note_beside_every_listed_price() -> None:
 
     home = (SITE / "index.html").read_text(encoding="utf-8")
     assert home.lower().count(PRICE_TAX_NOTE.lower()) >= 10
+
+
+def test_collective_sessions_and_privacy_copy_match_shipped_rules() -> None:
+    """Keep public sessions, data-and-privacy, and policy pages aligned with collective rooms."""
+    sessions_page = next(page for page in TOPIC_PAGES if page.slug == "sessions")
+    sessions_html = render(sessions_page)
+    assert "Collective listening rooms" in sessions_html
+    assert "collective listening rooms (Listen together)" in sessions_html
+    assert "private by default" in sessions_html
+    assert "at least three consenting members" in sessions_html
+    assert sessions_html == (SITE / "sessions/index.html").read_text(encoding="utf-8")
+
+    data_page = next(page for page in TOPIC_PAGES if page.slug == "data-and-privacy")
+    data_html = render(data_page)
+    assert "Collective rooms stay private by default" in data_html
+    assert "until their host deletes the room" in data_html
+    assert "remove their own seat by leaving" in data_html
+    assert "only to the writer and — when shared with the host or room — the room host" in data_html
+    assert "last ten 30-second ticks (five minutes)" in data_html
+    assert "clears your room EVS scores, EVS sharing scope, and five-minute window" in data_html
+    assert data_html == (SITE / "data-and-privacy/index.html").read_text(encoding="utf-8")
+
+    policy_html = (SITE / "privacy-policy.html").read_text(encoding="utf-8")
+    assert "Last updated: 23 November 2026" in policy_html
+    assert "Collective listening rooms" in policy_html
+    assert "defaults to private" in policy_html
+    assert "last ten 30-second ticks — five minutes" in policy_html
+    assert "kept until their host deletes the room" in policy_html
+    assert (
+        "clears your EVS scores, EVS sharing choice, and five-minute synchrony score window"
+        in policy_html
+    )
+    assert "remove their own seat from a room by leaving it" in policy_html
+    assert (
+        "only to the writer and — when shared with the host or room — the room host" in policy_html
+    )
+    assert "pseudonymised operator-run research records" in policy_html

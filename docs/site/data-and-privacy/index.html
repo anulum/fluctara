@@ -87,10 +87,15 @@
     <h2>Profile fields are sealed, not merely stored</h2>
     <p>Personal profile values are held in sealed form rather than as readable text. A component that needs to act on a value opens it deliberately; nothing reads it by accident, and a stored record does not disclose its contents to anything that merely has the record.</p>
     <p class="eyebrow"><span>02</span></p>
+    <h2>Collective rooms stay private by default</h2>
+    <p>Every seat in a collective listening room begins with sharing set to private for both biometric EVS scores and self-reported calm or alert feelings. A participant can widen or lower either scope at any time — including offline or after a room ends — and lowering sharing to private, leaving the room, or erasing the account removes their contribution immediately. While you share EVS scores, the room also holds your scores from the last ten 30-second ticks (five minutes) to compute synchrony — shown to nobody else and included only in your own data export; withdrawing your biometric purpose decision immediately clears your room EVS scores, EVS sharing scope, and five-minute window while leaving self-reported feelings and check-in notes intact.</p>
+    <p>Released room summaries use coarse bands rather than exact group averages (5-point EVS, 0.5-point calm and alert, and 0.1-step synchrony) and are withheld whenever fewer than three consenting members contribute or when showing a band would let another member reconstruct a single hidden score. Check-in notes are shown only to the writer and — when shared with the host or room — the room host, never to other listeners and never in research exports.</p>
+    <p>Collective rooms remain in room history until their host deletes the room; a participant can remove their own seat by leaving. Operator-run pseudonymised research records for ended rooms are opt-in per participant and remain disabled while the research retention rule awaits approval.</p>
+    <p class="eyebrow"><span>03</span></p>
     <h2>This website cannot talk to a server</h2>
     <p>The public site you are reading declares a Content Security Policy with connect-src set to none. That is not a preference — it is enforced by your browser. No script on this site can open a network connection, so the pages you read here cannot be reported anywhere, and the site cannot be turned into a tracker even by someone who modifies it.</p>
     <p>The site loads no third-party scripts, no third-party stylesheets, and no third-party fonts. There is no analytics bundle, because there is no mechanism by which one could send anything.</p>
-    <p class="eyebrow"><span>03</span></p>
+    <p class="eyebrow"><span>04</span></p>
     <h2>Buying a file does not require an account</h2>
     <p>A direct purchase is handled by the payment provider, and delivery is a one-use link sent to the purchase address, authorising exactly the file that was bought. No application account is required to buy or to receive the file. An account can be linked afterwards if you want one.</p>
     <aside class="topic-boundary" aria-label="Stated limits">

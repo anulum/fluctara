@@ -312,6 +312,24 @@ SESSIONS = TopicPage(
             ),
         ),
         Section(
+            heading="Collective listening rooms",
+            paragraphs=(
+                "Listeners can also join a shared room hosted by another account and listen "
+                "to the same protocol on a synchronised countdown, with local audio kept in "
+                "step over a WebSocket clock offset and optional host-led protocol or "
+                "playback-intensity adjustments (0.5x to 1.5x within each listener's own "
+                "volume limit, never overriding mute).",
+                "Optional response sharing is private by default. Biometric EVS sharing "
+                "requires an active biometric purpose decision; 1–5 calm and alert "
+                "self-reports and short check-in notes (visible only to the writer and — "
+                "when shared with the host or room — the room host) use a separate sharing "
+                "control that works without biometric consent. Room-level bands (5-point "
+                "EVS, 0.5-point calm and alert, and 0.1-step synchrony after about three to "
+                "four minutes of shared scores) appear only when at least three consenting "
+                "members contribute and remain protected against single-person subtraction.",
+            ),
+        ),
+        Section(
             heading="Feature and hardware readiness",
             paragraphs=(
                 "The application labels every surface with its product maturity in the "
@@ -328,7 +346,8 @@ SESSIONS = TopicPage(
                 ),
                 Row(
                     "Preview",
-                    "Adaptive session player, tone studio and multichannel mixer, multi-stage "
+                    "Adaptive session player, collective listening rooms (Listen together), "
+                    "tone studio and multichannel mixer, multi-stage "
                     "plans, protocol generator, ARSIS suggestions, sleep and mood journals, "
                     "practice analytics, NOAA SWPC space weather, COSMIC observatory, and "
                     "motionless visual gallery.",
@@ -529,6 +548,33 @@ DATA = TopicPage(
                 "text. A component that needs to act on a value opens it deliberately; "
                 "nothing reads it by accident, and a stored record does not disclose its "
                 "contents to anything that merely has the record.",
+            ),
+        ),
+        Section(
+            heading="Collective rooms stay private by default",
+            paragraphs=(
+                "Every seat in a collective listening room begins with sharing set to "
+                "private for both biometric EVS scores and self-reported calm or alert "
+                "feelings. A participant can widen or lower either scope at any time — "
+                "including offline or after a room ends — and lowering sharing to private, "
+                "leaving the room, or erasing the account removes their contribution "
+                "immediately. While you share EVS scores, the room also holds your scores "
+                "from the last ten 30-second ticks (five minutes) to compute synchrony — "
+                "shown to nobody else and included only in your own data export; "
+                "withdrawing your biometric purpose decision immediately clears your room "
+                "EVS scores, EVS sharing scope, and five-minute window while leaving "
+                "self-reported feelings and check-in notes intact.",
+                "Released room summaries use coarse bands rather than exact group averages "
+                "(5-point EVS, 0.5-point calm and alert, and 0.1-step synchrony) and are "
+                "withheld whenever fewer than three consenting members contribute or when "
+                "showing a band would let another member reconstruct a single hidden score. "
+                "Check-in notes are shown only to the writer and — when shared with the "
+                "host or room — the room host, never to other listeners and never in "
+                "research exports.",
+                "Collective rooms remain in room history until their host deletes the room; "
+                "a participant can remove their own seat by leaving. Operator-run "
+                "pseudonymised research records for ended rooms are opt-in per participant "
+                "and remain disabled while the research retention rule awaits approval.",
             ),
         ),
         Section(
