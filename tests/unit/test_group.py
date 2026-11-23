@@ -26,8 +26,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 import fluctara.sessions.group as group_module
+from fluctara.db.models import Base
+from fluctara.rewards.store import RewardsStore
 from fluctara.sessions.group import (
     JOIN_CODE_ALPHABET,
     SHARE_SCOPES,
@@ -694,6 +699,92 @@ class TestSelfReport:
         with pytest.raises(ValueError, match="whole numbers"):
             mgr.check_in(rid, "a", calm=9)
         assert mgr.check_in(rid, "nobody", calm=3) is None
+
+
+class TestErasureAndExport:
+    """A member's places in rooms other accounts host are exported and erased with them."""
+
+    def _rooms(self) -> tuple[GroupRoomManager, str, str, str, str]:
+        """Over a fresh database (real friendships and invitations): a manager and four rooms.
+
+        ``seated`` and ``invited`` are hosted by others, ``own`` by the subject ``a``, and
+        ``foreign`` does not concern ``a``.
+        """
+        engine = create_engine(
+            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        )
+        Base.metadata.create_all(bind=engine)
+        db = sessionmaker(bind=engine, expire_on_commit=False)()
+        mgr = GroupRoomManager(db)
+        rewards = RewardsStore(db)
+        for first, second in (("h2", "a"), ("a", "h2"), ("h2", "c"), ("c", "h2")):
+            rewards.request_friend(first, second)
+        seated = mgr.create_room("h1").room_id
+        for uid in ("a", "b"):
+            mgr.join_room(seated, uid, uid.title())
+        mgr.update_evs(seated, "a", 70.0)
+        mgr.set_share(seated, "a", "room")
+        mgr.set_self_report_share(seated, "a", "host")
+        mgr.start_room(seated, "h1")
+        mgr.check_in(seated, "a", calm=4, note="private words")
+        mgr.check_in(seated, "b", calm=2, note="b's words")
+        invited = mgr.create_room("h2").room_id
+        assert mgr.invite(invited, "h2", "a") and mgr.invite(invited, "h2", "c")
+        own = mgr.create_room("a").room_id
+        for uid in ("a", "b"):
+            mgr.join_room(own, uid, uid.title())
+        foreign = mgr.create_room("h3").room_id
+        mgr.join_room(foreign, "b", "B")
+        return mgr, seated, invited, own, foreign
+
+    def test_an_export_lists_only_the_subjects_own_places(self) -> None:
+        mgr, seated, invited, _own, _foreign = self._rooms()
+        places = {place["room_id"]: place for place in mgr.seats_of("a")}
+        assert set(places) == {seated, invited}
+        seat = places[seated]["seat"]
+        assert (seat["evs_score"], seat["share"], seat["calm"], seat["note"]) == (
+            70.0,
+            "room",
+            4,
+            "private words",
+        )
+        assert places[seated]["host_user_id"] == "h1" and places[seated]["invited"] is False
+        assert places[invited] == {
+            "room_id": invited,
+            "host_user_id": "h2",
+            "status": "waiting",
+            "seat": None,
+            "invited": True,
+        }
+        assert "b's words" not in str(places)
+
+    def test_an_erasure_removes_seat_and_slot_and_leaves_the_rooms(self) -> None:
+        mgr, seated, invited, own, foreign = self._rooms()
+        assert mgr.erase_member("a") == 2
+        rooms = [mgr.get_room(rid) for rid in (seated, invited, own, foreign)]
+        kept = [room for room in rooms if room is not None]
+        assert len(kept) == 4
+        assert [p.user_id for p in kept[0].participants] == ["b"]
+        assert kept[1].invited == ["c"]
+        # The subject's own room is theirs: it goes whole with their rows, not seat by seat.
+        assert [p.user_id for p in kept[2].participants] == ["a", "b"]
+        assert mgr.seats_of("a") == []
+        assert mgr.erase_member("a") == 0
+
+    def test_an_erasure_drops_a_band_that_covered_the_subject(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        clock = install_group_clock(monkeypatch)
+        mgr = GroupRoomManager()
+        rid = _scored_room(
+            mgr,
+            {"a": ("aggregate", 60.0), "b": ("aggregate", 70.0), "c": ("aggregate", 80.0)},
+        )
+        clock.advance_ticks(2)
+        assert mgr.group_evs_avg(rid, "host") == 70.0
+        assert mgr.erase_member("a") == 1
+        room = mgr.get_room(rid)
+        assert room is not None and room.release is not None and room.release["band"] is None
 
 
 class TestSharing:

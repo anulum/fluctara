@@ -55,6 +55,7 @@ from fluctara.privacy.rights import (
     RightsOperation,
     validate_receipt,
 )
+from fluctara.sessions.group import GroupRoomManager
 from tests.unit.privacy_rights_support import ManualClock, open_store
 
 
@@ -644,6 +645,90 @@ def test_generic_store_adapter_never_crosses_owner_boundary(tmp_path: Path) -> N
         erased = adapter.process(RightsOperation.ERASURE, "subject-a", "job-a")
         assert erased.record_count == 1
         assert db.query(GenericStore).filter(GenericStore.user_id == "subject-b").count() == 1
+
+
+def test_generic_store_adapter_covers_the_subjects_seats_in_other_hosts_rooms(
+    tmp_path: Path,
+) -> None:
+    """A place in a room another account hosts is exported and erased with the subject.
+
+    Only the subject's own seat goes: the room stays for its host and other members, and
+    another member's note is neither exported nor touched.
+    """
+    families = next(c.families for c in COMPONENTS if c.id == "CMP-GENERIC")
+    assert "group_room_seats_in_rooms_hosted_by_others" in families
+    engine = create_engine(f"sqlite:///{tmp_path / 'app.db'}")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        mgr = GroupRoomManager(db)
+        theirs = mgr.create_room("host-b").room_id
+        for uid in ("subject-a", "subject-c"):
+            mgr.join_room(theirs, uid, uid)
+        mgr.start_room(theirs, "host-b")
+        mgr.check_in(theirs, "subject-a", calm=4, note="mine")
+        mgr.check_in(theirs, "subject-c", calm=2, note="not mine")
+        own = mgr.create_room("subject-a").room_id
+        owned = db.query(GenericStore).filter(GenericStore.user_id == "subject-a").count()
+        adapter = GenericStoreRightsAdapter(db)
+
+        exported = adapter.process(RightsOperation.ACCESS, "subject-a", "job-a")
+        seats = [row for row in exported.artifact or [] if row["entity_type"] == "room_seat"]
+        assert [row["entity_id"] for row in seats] == [theirs]
+        assert seats[0]["data"]["seat"]["note"] == "mine"
+        assert "not mine" not in str(exported.artifact)
+        assert exported.record_count == owned + 1
+
+        erased = adapter.process(RightsOperation.ERASURE, "subject-a", "job-a")
+        assert erased.record_count == owned + 1
+        room = mgr.get_room(theirs)
+        assert room is not None
+        assert [(p.user_id, p.note) for p in room.participants] == [("subject-c", "not mine")]
+        assert mgr.get_room(own) is None
+        again = adapter.process(RightsOperation.ACCESS, "subject-a", "job-b")
+        assert again.record_count == 0
+
+
+@pytest.mark.parametrize("operation", [RightsOperation.ACCESS, RightsOperation.PORTABILITY])
+def test_a_hosts_export_shows_its_rooms_only_as_the_host_may_see_them(
+    tmp_path: Path, operation: RightsOperation
+) -> None:
+    """A hosted room is exported as the host's view: no unshared values, choices or state.
+
+    ``b`` keeps everything private, ``c`` shares only into the averages, ``d`` shares the
+    score with the room and self-report with the host: only ``d``'s values may appear.
+    """
+    engine = create_engine(f"sqlite:///{tmp_path / 'app.db'}")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        mgr = GroupRoomManager(db)
+        rid = mgr.create_room("host-a").room_id
+        members = (
+            ("guest-b", "none", "none", 81.5, 1, "B PRIVATE NOTE"),
+            ("guest-c", "aggregate", "aggregate", 64.0, 3, "C AGGREGATE NOTE"),
+            ("guest-d", "room", "host", 70.0, 2, "D NOTE FOR THE HOST"),
+        )
+        for uid, share, report_share, _, _, _ in members:
+            mgr.join_room(rid, uid, uid)
+            mgr.set_share(rid, uid, share)
+            mgr.set_self_report_share(rid, uid, report_share)
+        mgr.start_room(rid, "host-a")
+        for uid, _, _, score, calm, note in members:
+            mgr.update_evs(rid, uid, score)
+            mgr.check_in(rid, uid, calm=calm, note=note)
+
+        exported = GenericStoreRightsAdapter(db).process(operation, "host-a", "job-host")
+
+    rooms = [row["data"] for row in exported.artifact or [] if row["entity_type"] == "room"]
+    assert len(rooms) == 1
+    seats = {seat["user_id"]: seat for seat in rooms[0]["participants"]}
+    assert (seats["guest-d"]["evs_score"], seats["guest-d"]["calm"]) == (70.0, 2)
+    assert seats["guest-d"]["note"] == "D NOTE FOR THE HOST"
+    for uid in ("guest-b", "guest-c"):
+        assert (seats[uid]["evs_score"], seats[uid]["calm"], seats[uid]["note"]) == (None,) * 3
+    assert all("share" not in seat and "self_report_share" not in seat for seat in seats.values())
+    text = json.dumps(exported.artifact)
+    for secret in ("81.5", "64.0", "B PRIVATE NOTE", "C AGGREGATE NOTE", "release", "announced"):
+        assert secret not in text
 
 
 def test_generic_store_access_unseals_payload_and_redacts_credentials(

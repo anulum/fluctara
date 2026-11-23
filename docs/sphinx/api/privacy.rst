@@ -184,6 +184,19 @@ in their own data (for example in a generic record) is also left out of the
 export. The application component also exports the subject's audit entries, the
 same records ``/audit`` returns; erasure retains them.
 
+A group room is stored with its host, but it holds every participant's seat.
+The generic component (``CMP-GENERIC``, component manifest ``2026-11-23.1``)
+therefore also exports the subject's places in rooms other accounts host — the
+room's id, host and status, the subject's own seat (display name, join time,
+score and its sharing choice, calm, alert, check-in note and their sharing
+choice) and whether the subject is still listed as invited, never another
+participant's data — and erasure removes that seat and invitation slot while
+the room stays for its other members; a released average that covered the
+subject is dropped with it. A room the subject hosts is exported as the host's
+own view of it — another member's score, calm, alert and note only where that
+member shares them with the host, never their sharing choices and none of the
+room's internal release state — and erased whole with the subject's rows.
+
 Erasure removes no billing row. When the account has any, the component is
 ``retained`` with ``billing.owner_decision_required`` until the owner sets
 accounting and result retention. Its count equals the rows an export returns,

@@ -333,7 +333,17 @@ class SQLAlchemyRightsAdapter:
 
 
 class GenericStoreRightsAdapter:
-    """Cover every GenericStore row through its authoritative owner column."""
+    """Cover every GenericStore row through its authoritative owner column.
+
+    One kind of row holds other subjects' data: a group room, owned by its host, holds
+    each participant's seat. A room the subject hosts is exported as the host's own view of
+    it (:func:`fluctara.sessions.group.export_hosted_room`: another member's score, calm,
+    alert and note only as shared with the host, never their sharing choices or the
+    room's release state) and erased whole. The subject's places in rooms other accounts
+    host are exported with the subject's rows and removed on erasure
+    (:func:`fluctara.sessions.group.export_group_seats` / ``erase_group_seats``); the
+    rooms stay for their other members.
+    """
 
     component_id = "CMP-GENERIC"
     manifest_version = MANIFEST_VERSION
@@ -351,22 +361,39 @@ class GenericStoreRightsAdapter:
         """Apply this adapter's privacy operation to one subject-scoped request."""
         del job_id
         if operation in _READ_OPERATIONS:
+            from fluctara.sessions.group import export_group_seats, export_hosted_room
+
             rows = self._db.execute(
                 select(GenericStore.__table__).where(GenericStore.user_id == subject_id)
             ).mappings()
-            artifact = [
+            artifact = []
+            for row in rows:
+                data = json.loads(field_seal.unseal(str(row["data_json"])))
+                if row["engine"] == "group" and row["entity_type"] == "room":
+                    # A hosted room holds other members' seats: only the host's own view.
+                    data = export_hosted_room(data, subject_id)
+                artifact.append(
+                    {
+                        "engine": row["engine"],
+                        "entity_type": row["entity_type"],
+                        "entity_id": row["entity_id"],
+                        "created_at": _json_value(row["created_at"]),
+                        "updated_at": _json_value(row["updated_at"]),
+                        "data": _value_without_secrets(data),
+                    }
+                )
+
+            artifact.extend(
                 {
-                    "engine": row["engine"],
-                    "entity_type": row["entity_type"],
-                    "entity_id": row["entity_id"],
-                    "created_at": _json_value(row["created_at"]),
-                    "updated_at": _json_value(row["updated_at"]),
-                    "data": _value_without_secrets(
-                        json.loads(field_seal.unseal(str(row["data_json"])))
-                    ),
+                    "engine": "group",
+                    "entity_type": "room_seat",
+                    "entity_id": place["room_id"],
+                    "created_at": None,
+                    "updated_at": None,
+                    "data": _value_without_secrets(place),
                 }
-                for row in rows
-            ]
+                for place in export_group_seats(subject_id, self._db)
+            )
             return AdapterResult(
                 ComponentStatus.COMPLETED,
                 "generic.exported",
@@ -374,7 +401,10 @@ class GenericStoreRightsAdapter:
                 artifact=artifact,
             )
         if operation == RightsOperation.ERASURE:
+            from fluctara.sessions.group import erase_group_seats
+
             try:
+                seats = erase_group_seats(subject_id, self._db)
                 result = cast(
                     CursorResult[Any],
                     self._db.execute(
@@ -388,7 +418,7 @@ class GenericStoreRightsAdapter:
             return AdapterResult(
                 ComponentStatus.COMPLETED,
                 "generic.erased",
-                int(result.rowcount or 0),
+                int(result.rowcount or 0) + seats,
             )
         return AdapterResult(ComponentStatus.COMPLETED, "generic.central_state_applied")
 

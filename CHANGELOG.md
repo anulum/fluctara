@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — An export and an erasure cover a member's seats in other hosts' group rooms)
+
+- A group room is stored with its host, so a subject-rights export and erasure missed a participant's seat in a room
+  another account hosts — display name, score and its choice, and since today calm, alert and the check-in note. The
+  generic component now exports the subject's own places there (never another participant's data) and erasure
+  removes the seat and invitation slot, dropping a released average that covered it; the room stays for its other
+  members. Component manifest `2026-11-23.1` lists the new family.
+- A host's export held each room it hosts as stored, so it carried every other member's score, calm, alert and note
+  and their sharing choices regardless of what they shared, and the room's internal release state. A hosted room is
+  now exported as the host's own view of it: another member's values only where shared with the host.
+
 ### Fixed (2026-11-23 — Joining a group room touches an invitation only when there is one)
 
 - Taking a seat deleted the joiner's invitation row after the room's locked step even when the joiner was never

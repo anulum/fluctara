@@ -968,6 +968,60 @@ class GroupRoomManager(PersistentEngineMixin):
                 cleared += 1
         return cleared
 
+    def seats_of(self, user_id: str) -> list[dict[str, Any]]:
+        """Return ``user_id``'s own places in rooms other accounts host, for a data export.
+
+        Each entry has the room's id, host and status, the account's own seat (name, join
+        time, score and its choice, calm, alert, note and their choice) or ``None``, and
+        whether the account is still listed as invited — never another participant's data.
+        Rooms the account hosts are its own rows and are exported whole with them.
+        """
+        places: list[dict[str, Any]] = []
+        for data in self._list_entities("room", limit=None):
+            if data["host_user_id"] == user_id:
+                continue
+            seat = next((p for p in data["participants"] if p["user_id"] == user_id), None)
+            invited = user_id in data.get("invited", [])
+            if seat is None and not invited:
+                continue
+            places.append(
+                {
+                    "room_id": data["room_id"],
+                    "host_user_id": data["host_user_id"],
+                    "status": data["status"],
+                    "seat": seat,
+                    "invited": invited,
+                }
+            )
+        return places
+
+    def erase_member(self, user_id: str) -> int:
+        """Remove ``user_id``'s seat and invitation slot from every room another account hosts.
+
+        For an erasure: the account's name, score, self-report and note go with the seat, a
+        released band that covered them is dropped (:func:`advance_release`), and the room
+        stays for the others. Returns how many rooms changed. Rooms the account hosts are
+        its own rows and are deleted with them.
+        """
+        tick = average_tick(server_now())
+
+        def _erase(data: dict[str, Any]) -> dict[str, Any] | None:
+            if data["host_user_id"] == user_id:
+                return None
+            seats = [p for p in data["participants"] if p["user_id"] != user_id]
+            invited = [uid for uid in data.get("invited", []) if uid != user_id]
+            if len(seats) == len(data["participants"]) and invited == data.get("invited", []):
+                return None
+            data["participants"], data["invited"] = seats, invited
+            advance_release(data, tick)
+            return data
+
+        erased = 0
+        for room in self._list_entities("room", limit=None):
+            if self._mutate("room", room["room_id"], _erase) is not None:
+                erased += 1
+        return erased
+
     def get_room(self, room_id: str) -> GroupRoom | None:
         data = self._load("room", room_id)
         return _room_from_dict(data) if data is not None else None
@@ -1120,6 +1174,26 @@ def _feeling_values(calm: object, alert: object) -> dict[str, int]:
             )
         values[name] = value
     return values
+
+
+def export_hosted_room(data: dict[str, Any], host_user_id: str) -> dict[str, Any]:
+    """Return a stored room as its host may receive it in a data export.
+
+    The host's own view (:meth:`GroupRoom.view_for`): other members' scores, calm, alert
+    and notes only where they share them with the host, never their sharing choices, and
+    none of the room's release state.
+    """
+    return _room_from_dict(data).view_for(host_user_id)
+
+
+def export_group_seats(user_id: str, db: Session) -> list[dict[str, Any]]:
+    """Return ``user_id``'s places in rooms other accounts host (subject-rights export)."""
+    return GroupRoomManager(db).seats_of(user_id)
+
+
+def erase_group_seats(user_id: str, db: Session) -> int:
+    """Remove ``user_id``'s places from rooms other accounts host (subject-rights erasure)."""
+    return GroupRoomManager(db).erase_member(user_id)
 
 
 def forget_group_evs(user_id: str, db: Session) -> int:

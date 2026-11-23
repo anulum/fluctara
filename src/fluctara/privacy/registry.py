@@ -15,7 +15,7 @@ from typing import Any
 
 PURPOSE_REGISTRY_VERSION = "2026-07-30.1"
 RETENTION_REGISTRY_VERSION = "2026-07-30.1"
-MANIFEST_VERSION = "2026-10-07.1"
+MANIFEST_VERSION = "2026-11-23.1"
 
 
 class ProcessingAction(StrEnum):
@@ -392,7 +392,7 @@ COMPONENTS: tuple[ComponentDefinition, ...] = (
     ComponentDefinition(
         "CMP-GENERIC",
         "declared GenericStore engine owners",
-        ("generic_store_owner_rows",),
+        ("generic_store_owner_rows", "group_room_seats_in_rooms_hosted_by_others"),
         "GenericStoreRightsAdapter",
         _STANDARD_RIGHTS - {"objection"},
     ),
