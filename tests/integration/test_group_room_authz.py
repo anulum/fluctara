@@ -77,14 +77,20 @@ def _host_room(host: TestClient, *, max_participants: int = 5) -> str:
     return str(r.json()["room_id"])
 
 
+def _join_by_code(host: TestClient, guest: TestClient, rid: str, name: str) -> Any:
+    """Join with the code the host sees: a room id alone admits only the invited."""
+    code = host.get(f"/api/v1/sessions/group/rooms/{rid}").json()["join_code"]
+    return guest.post(
+        "/api/v1/sessions/group/rooms/join", json={"code": code, "display_name": name}
+    )
+
+
 class TestRosterConfinement:
     def test_outsider_cannot_read_roster(self) -> None:
         alice, carol, bob = _as("r_alice"), _as("r_carol"), _as("r_bob")
         rid = _host_room(alice)
-        joined = carol.post(
-            f"/api/v1/sessions/group/rooms/{rid}/join", json={"display_name": "Carol"}
-        )
-        assert joined.json()["joined"] is True
+        joined = _join_by_code(alice, carol, rid, "Carol")
+        assert joined.json()["room_id"] == rid
         # Bob neither hosts nor joined — the roster (and Carol's membership) is hidden.
         r = bob.get(f"/api/v1/sessions/group/rooms/{rid}")
         assert r.status_code == 200
@@ -135,7 +141,7 @@ class TestMemberAccess:
         """A participant reads the room and may leave; ending it for everyone is the host's."""
         alice, carol = _as("m2_alice"), _as("m2_carol")
         rid = _host_room(alice)
-        carol.post(f"/api/v1/sessions/group/rooms/{rid}/join", json={"display_name": "Carol"})
+        _join_by_code(alice, carol, rid, "Carol")
         read = carol.get(f"/api/v1/sessions/group/rooms/{rid}")
         assert read.json()["room_id"] == rid
         assert any(p["user_id"] == "m2_carol" for p in read.json()["participants"])

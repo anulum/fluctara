@@ -14,6 +14,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-22 — Invite friends into a group room, and find friends' rooms)
+
+- A group room is now `invite` (default) or `friends`. The host invites a friend — the friendship both accounts asked
+  for in `/api/v1/gamification/friends` — with `POST /api/v1/sessions/group/rooms/{room_id}/invite`; the invited
+  account lists its open invitations under `GET …/rooms/invitations`. A `friends` room is also listed to the host's
+  friends under `GET …/rooms/friends`. Listings never show a join code or a roster. A room id alone no longer admits
+  anyone: joining by id (`join` with `room_id`, `POST …/rooms/{room_id}/join`) takes only members, invited current
+  friends of the host and, for a `friends` room, any current friend of the host; everyone else joins with the room's
+  code. A room takes at most as many invitations as seats; none into an ended room and none for a friend already
+  seated; taking the seat uses the invitation up at once. Ending the friendship takes back the invitations between
+  the two at once and the way in by id; whoever is already in the room stays. A member whose socket dropped attaches
+  again by id and gets `joined` with the room's status and timing; `POST …/rooms/{room_id}/join` answers
+  `{"joined": true}` for a member already seated.
+
 ### Added (2026-11-22 — Group rooms start in step on the server clock)
 
 - The host's start (`/ws/group` `start`, `POST /api/v1/sessions/group/rooms/{room_id}/start`) now takes `lead_seconds`

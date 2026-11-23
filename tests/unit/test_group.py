@@ -503,6 +503,33 @@ class TestSynchronisedStart:
         assert ended is not None and ended.timing(datetime.now(UTC))["countdown_ms"] == 0
 
 
+class TestVisibilityWithoutADatabase:
+    """Friendship lives with the database: a memory manager has no friends to invite or list."""
+
+    def test_an_unknown_visibility_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="visibility must be one of: friends, invite"):
+            GroupRoomManager().create_room("host", visibility="public")
+
+    def test_no_friends_means_no_invitations_and_no_friends_rooms(self) -> None:
+        """Invites fail, a friends room takes only its members by id, nothing is listed."""
+        mgr = GroupRoomManager()
+        room = mgr.create_room("host", visibility="friends")
+        assert mgr.invite(room.room_id, "host", "pal") is False
+        assert mgr.invitations_for("pal") == []
+        assert mgr.friends_rooms("pal") == []
+        assert mgr.may_join_by_id(room, "pal") is False
+        assert mgr.may_join_by_id(room, "host") is True
+        assert mgr.may_join_by_id(mgr.create_room("host"), "pal") is False
+        assert room.summary() == {
+            "room_id": room.room_id,
+            "host_user_id": "host",
+            "protocol_id": None,
+            "status": "waiting",
+            "visibility": "friends",
+            "seats_left": 10,
+        }
+
+
 class TestForgetEvs:
     """The ``PUR-BIOMETRIC`` forgetter's manager step."""
 

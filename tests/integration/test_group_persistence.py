@@ -114,12 +114,21 @@ def _fresh_manager() -> GroupRoomManager:
     return GroupRoomManager(db=_TestSession())
 
 
+def _code(rid: str) -> str:
+    """The room's join code — the way in for anyone not invited (a room id alone is not)."""
+    room = _fresh_manager().get_room(rid)
+    assert room is not None
+    return room.join_code
+
+
 class TestRestartSurvival:
     def test_room_and_roster_survive_restart(self) -> None:
         alice, carol = _as("gp_alice"), _as("gp_carol")
         rid = _host_room(alice, protocol_id="calm_circle")
-        joined = carol.post(f"{_BASE}/rooms/{rid}/join", json={"display_name": "Carol"})
-        assert joined.json()["joined"] is True
+        joined = carol.post(
+            f"{_BASE}/rooms/join", json={"code": _code(rid), "display_name": "Carol"}
+        )
+        assert joined.json()["room_id"] == rid
 
         room = _fresh_manager().get_room(rid)
         assert room is not None
@@ -189,7 +198,7 @@ class TestResponseSharing:
     """A score reaches only whom its owner shares it with; the average needs three sharers."""
 
     def _join(self, ws: Any, rid: str, name: str) -> None:
-        ws.send_json({"action": "join", "room_id": rid, "display_name": name})
+        ws.send_json({"action": "join", "code": _code(rid), "display_name": name})
         assert ws.receive_json()["type"] == "joined"
 
     def _quiet(self, ws: Any) -> None:
@@ -311,7 +320,7 @@ class TestEndAndLeave:
             host.send_json({"action": "create", "display_name": "Host"})
             rid = host.receive_json()["room_id"]
             for ws, name in ((bob, "Bob"), (eve, "Eve")):
-                ws.send_json({"action": "join", "room_id": rid, "display_name": name})
+                ws.send_json({"action": "join", "code": _code(rid), "display_name": name})
                 assert ws.receive_json()["type"] == "joined"
                 self._quiet(ws)
             for ws, joins in ((host, 2), (bob, 1)):
@@ -353,10 +362,10 @@ class TestEndAndLeave:
         host = _as("rl_host")
         with _as("rl_bob").websocket_connect(_ws_url("rl_bob")) as bob:
             rid = host.post(f"{_BASE}/rooms", json={}).json()["room_id"]
-            bob.send_json({"action": "join", "room_id": rid, "display_name": "Bob"})
+            bob.send_json({"action": "join", "code": _code(rid), "display_name": "Bob"})
             assert bob.receive_json()["type"] == "joined"
             carol = _as("rl_carol")
-            carol.post(f"{_BASE}/rooms/{rid}/join", json={"display_name": "Carol"})
+            carol.post(f"{_BASE}/rooms/join", json={"code": _code(rid), "display_name": "Carol"})
             assert carol.post(f"{_BASE}/rooms/{rid}/leave").json() == {
                 "left": True,
                 "status": "waiting",
@@ -380,7 +389,7 @@ class TestEndAndLeave:
             host.send_json({"action": "create", "display_name": "Host"})
             rid = host.receive_json()["room_id"]
             with _as("xr_bob").websocket_connect(_ws_url("xr_bob")) as bob:
-                bob.send_json({"action": "join", "room_id": rid, "display_name": "Bob"})
+                bob.send_json({"action": "join", "code": _code(rid), "display_name": "Bob"})
                 assert bob.receive_json()["type"] == "joined"
                 self._quiet(bob)
                 assert host.receive_json()["type"] == "participant_joined"
@@ -397,7 +406,7 @@ class TestEndAndLeave:
                 host.send_json({"action": "chat", "text": "only for members"})
                 assert host.receive_json()["type"] == "chat"
             with _as("xr_carol").websocket_connect(_ws_url("xr_carol")) as carol:
-                carol.send_json({"action": "join", "room_id": rid, "display_name": "Carol"})
+                carol.send_json({"action": "join", "code": _code(rid), "display_name": "Carol"})
                 assert carol.receive_json()["type"] == "joined"
                 self._quiet(carol)
                 assert host.receive_json()["type"] == "participant_joined"
@@ -413,7 +422,7 @@ class TestEndAndLeave:
             host.send_json({"action": "create", "display_name": "Host"})
             rid = host.receive_json()["room_id"]
             with _as("ae_bob").websocket_connect(_ws_url("ae_bob")) as bob:
-                bob.send_json({"action": "join", "room_id": rid, "display_name": "Bob"})
+                bob.send_json({"action": "join", "code": _code(rid), "display_name": "Bob"})
                 assert bob.receive_json()["type"] == "joined"
                 self._quiet(bob)
                 assert host.receive_json()["type"] == "participant_joined"
@@ -552,7 +561,7 @@ class TestSynchronisedStart:
                 assert pong["type"] == "pong" and pong["t0"] == echoed and pong["server_ms"] > 0
             host.send_json({"action": "create", "display_name": "Host"})
             rid = host.receive_json()["room_id"]
-            bob.send_json({"action": "join", "room_id": rid, "display_name": "Bob"})
+            bob.send_json({"action": "join", "code": _code(rid), "display_name": "Bob"})
             assert bob.receive_json()["starts_at_ms"] is None
             bob.send_json({"action": "status"})
             assert bob.receive_json()["type"] == "room_status"
@@ -572,7 +581,7 @@ class TestSynchronisedStart:
             assert status["starts_at_ms"] == started["starts_at_ms"]
             assert bob.receive_json()["starts_at_ms"] == started["starts_at_ms"]
             with _as("ss_late").websocket_connect(_ws_url("ss_late")) as late:
-                late.send_json({"action": "join", "room_id": rid, "display_name": "Late"})
+                late.send_json({"action": "join", "code": _code(rid), "display_name": "Late"})
                 joined = late.receive_json()
                 assert joined["starts_at_ms"] == started["starts_at_ms"]
                 assert joined["position_ms"] == 0 and joined["countdown_ms"] > 0
@@ -584,7 +593,7 @@ class TestSynchronisedStart:
             assert set(frames) == {"participant_joined", "participant_left", "session_paused"}
             assert frames["session_paused"]["paused_at_ms"] is not None
             with _as("ss_later").websocket_connect(_ws_url("ss_later")) as later:
-                later.send_json({"action": "join", "room_id": rid, "display_name": "Later"})
+                later.send_json({"action": "join", "code": _code(rid), "display_name": "Later"})
                 joined = later.receive_json()
                 assert joined["status"] == "paused" and joined["paused_at_ms"] is not None
 
@@ -592,7 +601,7 @@ class TestSynchronisedStart:
         host = _as("rs2_host")
         rid = host.post(f"{_BASE}/rooms", json={}).json()["room_id"]
         with _as("rs2_bob").websocket_connect(_ws_url("rs2_bob")) as bob:
-            bob.send_json({"action": "join", "room_id": rid, "display_name": "Bob"})
+            bob.send_json({"action": "join", "code": _code(rid), "display_name": "Bob"})
             assert bob.receive_json()["type"] == "joined"
             too_far = host.post(f"{_BASE}/rooms/{rid}/start", json={"lead_seconds": 31})
             assert too_far.status_code == 422
@@ -604,6 +613,242 @@ class TestSynchronisedStart:
                 and told["starts_at_ms"] == started["starts_at_ms"]
             )
         assert host.post(f"{_BASE}/rooms/{rid}/start").json() == {"started": False}
+
+
+_FRIENDS = "/api/v1/gamification/friends"
+
+
+def _befriend(first: str, second: str) -> None:
+    """Make the two accounts friends: each asks the other."""
+    _as(first).post(_FRIENDS, json={"friend_id": second})
+    _as(second).post(_FRIENDS, json={"friend_id": first})
+
+
+class TestInvitationsAndFriendsRooms:
+    """Hosts invite friends; friends find friends rooms; ending the friendship closes both."""
+
+    def test_invitations_go_to_friends_only_and_lapse_with_the_friendship(self) -> None:
+        """A friend is invited and listed; a stranger, a non-host and an ended room are not."""
+        host, ann, eve = _as("iv_host"), _as("iv_ann"), _as("iv_eve")
+        _befriend("iv_host", "iv_ann")
+        room = host.post(f"{_BASE}/rooms", json={"max_participants": 2}).json()
+        rid = room["room_id"]
+        assert host.post(f"{_BASE}/rooms/{rid}/invite", json={"friend_id": "iv_eve"}).json() == {
+            "error": "Room not found"
+        }
+        assert ann.post(f"{_BASE}/rooms/{rid}/invite", json={"friend_id": "iv_host"}).json() == {
+            "error": "Room not found"
+        }
+        assert host.post(f"{_BASE}/rooms/{rid}/invite", json={"friend_id": "iv_ann"}).json() == {
+            "invited": True
+        }
+        assert host.post(f"{_BASE}/rooms/{rid}/invite", json={"friend_id": "iv_ann"}).json() == {
+            "invited": True
+        }
+        listed = ann.get(f"{_BASE}/rooms/invitations").json()["invitations"]
+        assert [item["room_id"] for item in listed] == [rid]
+        assert "join_code" not in listed[0] and "participants" not in listed[0]
+        assert listed[0]["seats_left"] == 2
+        assert eve.get(f"{_BASE}/rooms/invitations").json() == {"invitations": []}
+        joined = ann.post(f"{_BASE}/rooms/{rid}/join", json={"display_name": "Ann"})
+        assert joined.json() == {"joined": True}
+        # Taking the seat used the invitation up: its slot is free again.
+        assert host.get(f"{_BASE}/rooms/{rid}").json()["invited"] == []
+        assert ann.get(f"{_BASE}/rooms/invitations").json() == {"invitations": []}
+        assert "invited" not in ann.get(f"{_BASE}/rooms/{rid}").json()
+        # Already seated: the friend is not invited again, and joining again keeps the seat.
+        assert host.post(f"{_BASE}/rooms/{rid}/invite", json={"friend_id": "iv_ann"}).json() == {
+            "error": "Room not found"
+        }
+        again = ann.post(f"{_BASE}/rooms/{rid}/join", json={"display_name": "Ann"})
+        assert again.json() == {"joined": True}
+        assert [p["user_id"] for p in host.get(f"{_BASE}/rooms/{rid}").json()["participants"]] == [
+            "iv_ann"
+        ]
+
+        second = host.post(f"{_BASE}/rooms", json={}).json()["room_id"]
+        host.post(f"{_BASE}/rooms/{second}/invite", json={"friend_id": "iv_ann"})
+        host.delete(f"{_FRIENDS}/iv_ann")
+        assert ann.get(f"{_BASE}/rooms/invitations").json() == {"invitations": []}
+        host.post(f"{_BASE}/rooms/{second}/end")
+        _befriend("iv_host", "iv_ann")
+        assert host.post(f"{_BASE}/rooms/{second}/invite", json={"friend_id": "iv_ann"}).json() == {
+            "error": "Room not found"
+        }
+
+    def test_taking_the_seat_uses_the_invitation_up_before_any_listing(self) -> None:
+        """Joining frees the slot at once; after leaving, the invitation does not come back."""
+        host, ann = _as("tu_host"), _as("tu_ann")
+        for friend in ("tu_ann", "tu_bob", "tu_carol"):
+            _befriend("tu_host", friend)
+        rid = host.post(f"{_BASE}/rooms", json={"max_participants": 2}).json()["room_id"]
+        for friend in ("tu_ann", "tu_bob"):
+            host.post(f"{_BASE}/rooms/{rid}/invite", json={"friend_id": friend})
+        assert ann.post(f"{_BASE}/rooms/{rid}/join", json={"display_name": "A"}).json() == {
+            "joined": True
+        }
+        assert host.get(f"{_BASE}/rooms/{rid}").json()["invited"] == ["tu_bob"]
+        assert host.post(f"{_BASE}/rooms/{rid}/invite", json={"friend_id": "tu_carol"}).json() == {
+            "invited": True
+        }
+        assert ann.post(f"{_BASE}/rooms/{rid}/leave").json()["left"] is True
+        assert ann.get(f"{_BASE}/rooms/invitations").json() == {"invitations": []}
+        assert ann.post(f"{_BASE}/rooms/{rid}/join", json={"display_name": "A"}).json() == {
+            "joined": False
+        }
+        with _as("tu_ann").websocket_connect(_ws_url("tu_ann")) as ws:
+            ws.send_json({"action": "join", "room_id": rid, "display_name": "A"})
+            assert ws.receive_json() == {"type": "error", "msg": "cannot join room"}
+        # An invitation to a room that then ended is not listed, and its row goes.
+        assert _as("tu_bob").get(f"{_BASE}/rooms/invitations").json()["invitations"] != []
+        host.post(f"{_BASE}/rooms/{rid}/end")
+        assert _as("tu_bob").get(f"{_BASE}/rooms/invitations").json() == {"invitations": []}
+        assert host.get(f"{_BASE}/rooms/{rid}").json()["invited"] == ["tu_carol"]
+
+    def test_a_seated_member_whose_socket_dropped_attaches_again_by_id(self) -> None:
+        """Guest and host reconnect by room id after a drop and get the room's state back."""
+        host = _as("ra_host")
+        with _as("ra_host").websocket_connect(_ws_url("ra_host")) as host_ws:
+            host_ws.send_json({"action": "create", "display_name": "Host"})
+            created = host_ws.receive_json()
+            rid = created["room_id"]
+            with _as("ra_guest").websocket_connect(_ws_url("ra_guest")) as guest_ws:
+                guest_ws.send_json(
+                    {"action": "join", "code": created["join_code"], "display_name": "G"}
+                )
+                assert guest_ws.receive_json()["type"] == "joined"
+            assert host.post(f"{_BASE}/rooms/{rid}/start", json={"lead_seconds": 5}).json()[
+                "started"
+            ]
+            with _as("ra_guest").websocket_connect(_ws_url("ra_guest")) as again:
+                again.send_json({"action": "join", "room_id": rid, "display_name": "G"})
+                rejoined = again.receive_json()
+                assert rejoined["type"] == "joined" and rejoined["room_id"] == rid
+                assert rejoined["status"] == "active" and rejoined["starts_at_ms"] is not None
+        with _as("ra_host").websocket_connect(_ws_url("ra_host")) as host_again:
+            host_again.send_json({"action": "join", "room_id": rid, "display_name": "Host"})
+            back = host_again.receive_json()
+            assert back["type"] == "joined" and back["status"] == "active"
+        seated = host.get(f"{_BASE}/rooms/{rid}").json()["participants"]
+        assert sorted(p["user_id"] for p in seated) == ["ra_guest", "ra_host"]
+
+    def test_a_room_id_admits_only_the_invited_and_ending_a_friendship_revokes(self) -> None:
+        """By id: invited current friends only; unfriending revokes for good and frees the slot."""
+        host, ann, eve = _as("rv_host"), _as("rv_ann"), _as("rv_eve")
+        _befriend("rv_host", "rv_ann")
+        created = host.post(f"{_BASE}/rooms", json={"max_participants": 2}).json()
+        rid, code = created["room_id"], created["join_code"]
+        assert eve.post(f"{_BASE}/rooms/{rid}/join", json={"display_name": "E"}).json() == {
+            "joined": False
+        }
+        with _as("rv_eve").websocket_connect(_ws_url("rv_eve")) as ws:
+            ws.send_json({"action": "join", "room_id": rid, "display_name": "E"})
+            assert ws.receive_json() == {"type": "error", "msg": "cannot join room"}
+        assert ann.post(f"{_BASE}/rooms/{rid}/join", json={"display_name": "A"}).json() == {
+            "joined": False
+        }
+        host.post(f"{_BASE}/rooms/{rid}/invite", json={"friend_id": "rv_ann"})
+        host.delete(f"{_FRIENDS}/rv_ann")
+        assert host.get(f"{_BASE}/rooms/{rid}").json()["invited"] == []
+        assert ann.post(f"{_BASE}/rooms/{rid}/join", json={"display_name": "A"}).json() == {
+            "joined": False
+        }
+        with _as("rv_ann").websocket_connect(_ws_url("rv_ann")) as ws:
+            ws.send_json({"action": "join", "room_id": rid, "display_name": "A"})
+            assert ws.receive_json() == {"type": "error", "msg": "cannot join room"}
+        _befriend("rv_host", "rv_ann")
+        assert ann.get(f"{_BASE}/rooms/invitations").json() == {"invitations": []}
+        assert ann.post(f"{_BASE}/rooms/{rid}/join", json={"display_name": "A"}).json() == {
+            "joined": False
+        }
+        by_code = eve.post(f"{_BASE}/rooms/join", json={"code": code, "display_name": "E"})
+        assert by_code.json()["room_id"] == rid
+
+    def test_ending_one_friendship_keeps_invitations_from_other_hosts(self) -> None:
+        """Only the invitations between the two who stop being friends are taken back."""
+        first, second = _as("mh_first"), _as("mh_second")
+        for host in ("mh_first", "mh_second"):
+            _befriend(host, "mh_guest")
+        rooms = {}
+        for name, host in (("mh_first", first), ("mh_second", second)):
+            rid = host.post(f"{_BASE}/rooms", json={}).json()["room_id"]
+            host.post(f"{_BASE}/rooms/{rid}/invite", json={"friend_id": "mh_guest"})
+            rooms[name] = rid
+        first.delete(f"{_FRIENDS}/mh_guest")
+        listed = _as("mh_guest").get(f"{_BASE}/rooms/invitations").json()["invitations"]
+        assert [item["room_id"] for item in listed] == [rooms["mh_second"]]
+
+    def test_unfriending_frees_the_invitation_slot(self) -> None:
+        """A room at its invitation bound takes a new one once a friendship ended."""
+        host = _as("fs_host")
+        rid = host.post(f"{_BASE}/rooms", json={"max_participants": 2}).json()["room_id"]
+        for friend in ("fs_a", "fs_b", "fs_c"):
+            _befriend("fs_host", friend)
+        for friend in ("fs_a", "fs_b"):
+            host.post(f"{_BASE}/rooms/{rid}/invite", json={"friend_id": friend})
+        full = host.post(f"{_BASE}/rooms/{rid}/invite", json={"friend_id": "fs_c"})
+        assert full.json() == {"error": "Room not found"}
+        host.delete(f"{_FRIENDS}/fs_a")
+        assert host.post(f"{_BASE}/rooms/{rid}/invite", json={"friend_id": "fs_c"}).json() == {
+            "invited": True
+        }
+        assert host.get(f"{_BASE}/rooms/{rid}").json()["invited"] == ["fs_b", "fs_c"]
+
+    def test_a_room_holds_at_most_its_capacity_in_invitations(self) -> None:
+        host = _as("cap2_host")
+        rid = host.post(f"{_BASE}/rooms", json={"max_participants": 2}).json()["room_id"]
+        for friend in ("cap2_a", "cap2_b", "cap2_c"):
+            _befriend("cap2_host", friend)
+        answers = [
+            host.post(f"{_BASE}/rooms/{rid}/invite", json={"friend_id": f}).json()
+            for f in ("cap2_a", "cap2_b", "cap2_c")
+        ]
+        assert answers == [{"invited": True}, {"invited": True}, {"error": "Room not found"}]
+
+    def test_friends_rooms_are_listed_to_and_joined_by_friends_only(self) -> None:
+        """Listing shows no code or roster; by id only friends get in; the code still works."""
+        host, ann, eve = _as("fr_host"), _as("fr_ann"), _as("fr_eve")
+        _befriend("fr_host", "fr_ann")
+        created = host.post(f"{_BASE}/rooms", json={"visibility": "friends"}).json()
+        rid, code = created["room_id"], created["join_code"]
+        hidden = host.post(f"{_BASE}/rooms", json={}).json()["room_id"]
+        listed = ann.get(f"{_BASE}/rooms/friends").json()["rooms"]
+        assert [r["room_id"] for r in listed] == [rid] and hidden != rid
+        assert set(listed[0]) == {
+            "room_id",
+            "host_user_id",
+            "protocol_id",
+            "status",
+            "visibility",
+            "seats_left",
+        }
+        assert eve.get(f"{_BASE}/rooms/friends").json() == {"rooms": []}
+        assert eve.post(f"{_BASE}/rooms/{rid}/join", json={"display_name": "E"}).json() == {
+            "joined": False
+        }
+        with _as("fr_eve").websocket_connect(_ws_url("fr_eve")) as ws:
+            ws.send_json({"action": "join", "room_id": rid, "display_name": "E"})
+            assert ws.receive_json() == {"type": "error", "msg": "cannot join room"}
+        assert ann.post(f"{_BASE}/rooms/{rid}/join", json={"display_name": "A"}).json() == {
+            "joined": True
+        }
+        by_code = eve.post(f"{_BASE}/rooms/join", json={"code": code, "display_name": "E"})
+        assert by_code.json()["room_id"] == rid
+        host.delete(f"{_FRIENDS}/fr_ann")
+        assert ann.get(f"{_BASE}/rooms/friends").json() == {"rooms": []}
+        assert host.post(f"{_BASE}/rooms", json={"visibility": "public"}).status_code == 422
+
+    def test_socket_create_takes_a_visibility(self) -> None:
+        with _as("vis_host").websocket_connect(_ws_url("vis_host")) as ws:
+            ws.send_json({"action": "create", "visibility": "everyone"})
+            assert ws.receive_json() == {
+                "type": "error",
+                "msg": "visibility must be one of: friends, invite",
+            }
+            ws.send_json({"action": "create", "visibility": "friends"})
+            rid = ws.receive_json()["room_id"]
+        room = _fresh_manager().get_room(rid)
+        assert room is not None and room.visibility == "friends"
 
 
 class TestUnifiedSurfaces:
@@ -626,7 +871,7 @@ class TestUnifiedSurfaces:
         alice, guest = _as("uni2_alice"), _as("uni2_guest")
         rid = _host_room(alice)
         with guest.websocket_connect(_ws_url("uni2_guest")) as ws:
-            ws.send_json({"action": "join", "room_id": rid, "display_name": "Guest"})
+            ws.send_json({"action": "join", "code": _code(rid), "display_name": "Guest"})
             joined = ws.receive_json()
             assert (joined["type"], joined["room_id"]) == ("joined", rid)
 

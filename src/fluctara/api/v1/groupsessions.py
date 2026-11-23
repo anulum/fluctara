@@ -29,7 +29,12 @@ list by room id. Ending a room (`POST /rooms/{id}/end`) is the host's alone
 (since 2026-11-22; before, any member could end it for everyone); a participant
 leaves instead, and the host leaving ends the room. Rooms hold 2 to 10
 participants. End and leave are announced to the connected sockets. A room's join
-code is shown to its host only; `POST /rooms/join` takes it in any letter case,
+code is shown to its host only; a `friends` room is listed to the host's friends
+(`GET /rooms/friends`); the host invites friends (`POST /rooms/{id}/invite`, listed
+under `GET /rooms/invitations`). Joining by id admits only members, invited current
+friends of the host and, for a `friends` room, any current friend of the host; it uses
+the invitation up, and a member already seated is answered `joined` again.
+`POST /rooms/join` takes a code in any letter case,
 answers unknown, ended and full codes alike, and refuses with 429 after ten failed
 codes in ten minutes. The host may pause and resume a running room. A non-member and
 a missing room are answered identically (the room's "not found" body / a null
@@ -78,6 +83,13 @@ class CreateRoomRequest(BaseModel):
 
     protocol_id: str | None = None
     max_participants: int = Field(default=10, ge=2, le=10)
+    visibility: Literal["invite", "friends"] = "invite"
+
+
+class InviteRequest(BaseModel):
+    """The friend of the host to invite."""
+
+    friend_id: str = Field(min_length=1, max_length=128)
 
 
 class StartRoomRequest(BaseModel):
@@ -114,7 +126,7 @@ async def create_room(
     host_user_id: str = Depends(get_current_user_id),
     mgr: GroupRoomManager = Depends(_suite),
 ) -> Any:
-    room = mgr.create_room(host_user_id, req.protocol_id, req.max_participants)
+    room = mgr.create_room(host_user_id, req.protocol_id, req.max_participants, req.visibility)
     return room.view_for(host_user_id)
 
 
@@ -146,8 +158,12 @@ async def join_room(
     user_id: str = Depends(get_current_user_id),
     mgr: GroupRoomManager = Depends(_suite),
 ) -> Any:
-    ok = mgr.join_room(room_id, user_id, req.display_name)
-    return {"joined": ok}
+    """Take a seat by room id (members, invited friends, friends of a friends room's host).
+
+    ``joined`` is ``true`` as well for an account already seated in a room that has not
+    ended; everyone else joins with the room's code (``POST /rooms/join``).
+    """
+    return {"joined": mgr.join_by_id(room_id, user_id, req.display_name) is not None}
 
 
 @group_router.post("/rooms/{room_id}/start")
@@ -251,6 +267,41 @@ async def leave_room(
 
     await announce_leave(room, user_id, ended_now)
     return {"left": True, "status": room.status.value}
+
+
+@group_router.get("/rooms/invitations")
+async def list_invitations(
+    user_id: str = Depends(get_current_user_id),
+    mgr: GroupRoomManager = Depends(_suite),
+) -> Any:
+    """List the rooms the caller is invited to and may still join (no codes, no rosters)."""
+    return {"invitations": mgr.invitations_for(user_id)}
+
+
+@group_router.get("/rooms/friends")
+async def list_friends_rooms(
+    user_id: str = Depends(get_current_user_id),
+    mgr: GroupRoomManager = Depends(_suite),
+) -> Any:
+    """List the open ``friends`` rooms hosted by the caller's friends (no codes, no rosters)."""
+    return {"rooms": mgr.friends_rooms(user_id)}
+
+
+@group_router.post("/rooms/{room_id}/invite")
+async def invite_friend(
+    room_id: str,
+    req: InviteRequest,
+    user_id: str = Depends(get_current_user_id),
+    mgr: GroupRoomManager = Depends(_suite),
+) -> Any:
+    """Invite a friend of the host; anything else answers the room's not-found body.
+
+    The host only, a current friend only (``/api/v1/gamification/friends``), a room that
+    has not ended, at most ``max_participants`` invitations.
+    """
+    if not mgr.invite(room_id, user_id, req.friend_id):
+        return {"error": "Room not found"}
+    return {"invited": True}
 
 
 @group_router.get("/rooms/{room_id}")

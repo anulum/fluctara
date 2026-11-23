@@ -540,9 +540,17 @@ class RewardsStore(PersistentEngineMixin):
         return {"friend_id": friend_id, "status": "friends" if answered else "requested"}
 
     def remove_friend(self, user_id: str, friend_id: str) -> dict[str, list[str]]:
-        """End a friendship, withdraw a request or decline one, then return :meth:`friends`."""
+        """End a friendship, withdraw a request or decline one, then return :meth:`friends`.
+
+        Ending a friendship also takes back the group-room invitations between the two.
+        """
         self._delete_owned("friend_request", _pair_key(user_id, friend_id), user_id)
         self._delete_owned("friend_request_received", _pair_key(friend_id, user_id), friend_id)
         self._delete_owned("friend_request", _pair_key(friend_id, user_id), friend_id)
         self._delete_owned("friend_request_received", _pair_key(user_id, friend_id), user_id)
+        if self._db is not None:
+            # Ending a friendship takes back the group-room invitations between the two.
+            from fluctara.sessions.group import GroupRoomManager
+
+            GroupRoomManager(self._db).revoke_invitations_between(user_id, friend_id)
         return self.friends(user_id)

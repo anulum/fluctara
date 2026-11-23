@@ -37,6 +37,15 @@ frames together with ``server_ms``, ``countdown_ms`` and ``position_ms``; a
 ``ping`` with the client's ``t0`` answers ``pong`` with ``server_ms`` so a
 client can measure its offset. A late joiner starts at ``position_ms``.
 
+A room's ``visibility`` (``create``) is ``invite`` (default) or ``friends``: then
+the host's friends also find it in ``GET /api/v1/sessions/group/rooms/friends``.
+A room id alone is not a key: ``join`` by id admits only members, invited
+current friends of the host and, for a ``friends`` room, any current friend of
+the host; the code is the way in for anyone the host gives it to. Taking the
+seat uses the invitation up. A member already seated in a room that has not
+ended attaches again by id after a dropped socket and gets ``joined`` with the
+room's status and timing.
+
 A room has a join code, shown to its host only, that joins it in any letter case
 (``join`` with ``code``); unknown, ended and full codes answer alike, and ten failed
 codes in ten minutes lock an account out of joining by code. The host may ``pause``
@@ -65,11 +74,13 @@ from fluctara.sessions.group import (
     MAX_PARTICIPANTS,
     MIN_LEAD_SECONDS,
     MIN_PARTICIPANTS,
+    ROOM_VISIBILITIES,
     SHARE_SCOPES,
     GroupRoom,
     GroupRoomManager,
     JoinAttemptsExceededError,
     RoomStatus,
+    RoomVisibility,
     ShareScope,
     epoch_ms,
 )
@@ -323,7 +334,14 @@ async def group_session_stream(ws: WebSocket) -> None:
                             {"type": "error", "msg": f"max_participants must be {bounds}"}
                         )
                         continue
-                    room = mgr.create_room(user_id, protocol_id, max_p)
+                    visibility = msg.get("visibility", RoomVisibility.INVITE.value)
+                    if visibility not in ROOM_VISIBILITIES:
+                        allowed = ", ".join(sorted(ROOM_VISIBILITIES))
+                        await ws.send_json(
+                            {"type": "error", "msg": f"visibility must be one of: {allowed}"}
+                        )
+                        continue
+                    room = mgr.create_room(user_id, protocol_id, max_p, visibility)
                     room_id = room.room_id
                     mgr.join_room(room_id, user_id, msg.get("display_name", "Host"))
                     _room_clients.setdefault(room_id, {})[user_id] = ws
@@ -347,8 +365,8 @@ async def group_session_stream(ws: WebSocket) -> None:
                     code = msg.get("code")
                     snapshot: GroupRoom | None = None
                     if rid:
-                        ok = mgr.join_room(rid, auth_user_id, display_name)
-                        snapshot = mgr.get_room(rid) if ok else None
+                        snapshot = mgr.join_by_id(rid, auth_user_id, display_name)
+                        ok = snapshot is not None
                     elif isinstance(code, str) and code:
                         try:
                             by_code = mgr.join_by_code(code, auth_user_id, display_name)

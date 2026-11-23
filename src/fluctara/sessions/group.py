@@ -87,6 +87,17 @@ def _new_join_code() -> str:
     return "".join(secrets.choice(JOIN_CODE_ALPHABET) for _ in range(JOIN_CODE_LENGTH))
 
 
+class RoomVisibility(StrEnum):
+    """Who may find and join a room by its id: the invited, or also the host's friends."""
+
+    INVITE = "invite"
+    FRIENDS = "friends"
+
+
+#: The visibilities a host may choose, as their wire values.
+ROOM_VISIBILITIES: frozenset[str] = frozenset(v.value for v in RoomVisibility)
+
+
 class RoomStatus(StrEnum):
     """A room's stage: waiting to start, running, paused by the host, or ended."""
 
@@ -119,6 +130,8 @@ class GroupRoom:
     join_code: str = ""
     paused_at: str | None = None
     paused_ms: int = 0
+    visibility: str = RoomVisibility.INVITE.value
+    invited: list[str] = field(default_factory=list)
 
     def has_member(self, user_id: str) -> bool:
         """True if the user hosts the room or has joined as a participant.
@@ -190,7 +203,23 @@ class GroupRoom:
         view["participants"] = self.roster_for(viewer)
         if viewer != self.host_user_id:
             del view["join_code"]
+            del view["invited"]
         return view
+
+    def seats_left(self) -> int:
+        """Return how many more participants the room takes."""
+        return max(0, self.max_participants - len(self.participants))
+
+    def summary(self) -> dict[str, Any]:
+        """Return what a listing shows of the room: never its code, roster or invitations."""
+        return {
+            "room_id": self.room_id,
+            "host_user_id": self.host_user_id,
+            "protocol_id": self.protocol_id,
+            "status": self.status.value,
+            "visibility": self.visibility,
+            "seats_left": self.seats_left(),
+        }
 
     def timing(self, now: datetime) -> dict[str, int | None]:
         """Return what a client needs to play in step, all in epoch / plain milliseconds.
@@ -247,6 +276,8 @@ def _room_from_dict(data: dict[str, Any]) -> GroupRoom:
         join_code=data.get("join_code", ""),
         paused_at=data.get("paused_at"),
         paused_ms=data.get("paused_ms", 0),
+        visibility=data.get("visibility", RoomVisibility.INVITE.value),
+        invited=list(data.get("invited", [])),
     )
 
 
@@ -272,20 +303,25 @@ class GroupRoomManager(PersistentEngineMixin):
         host_user_id: str,
         protocol_id: str | None = None,
         max_participants: int = MAX_PARTICIPANTS,
+        visibility: str = RoomVisibility.INVITE.value,
     ) -> GroupRoom:
         """Open a waiting room hosted by ``host_user_id`` for 2 to 10 participants.
 
-        Raises ``ValueError`` for a capacity outside :data:`MIN_PARTICIPANTS` to
-        :data:`MAX_PARTICIPANTS`.
+        ``visibility`` ``friends`` also lists the room to the host's friends. Raises
+        ``ValueError`` for a capacity outside :data:`MIN_PARTICIPANTS` to
+        :data:`MAX_PARTICIPANTS` or an unknown visibility.
         """
         if not MIN_PARTICIPANTS <= max_participants <= MAX_PARTICIPANTS:
             raise ValueError(f"max_participants must be {MIN_PARTICIPANTS} to {MAX_PARTICIPANTS}")
+        if visibility not in ROOM_VISIBILITIES:
+            raise ValueError(f"visibility must be one of: {', '.join(sorted(ROOM_VISIBILITIES))}")
         room = GroupRoom(
             room_id=uuid.uuid4().hex[:16],
             host_user_id=host_user_id,
             protocol_id=protocol_id,
             max_participants=max_participants,
             created_at=datetime.now(UTC).isoformat(),
+            visibility=visibility,
         )
         room.join_code = self._reserve_join_code(room.room_id, host_user_id)
         payload = asdict(room)
@@ -304,6 +340,126 @@ class GroupRoomManager(PersistentEngineMixin):
             )
             if claimed.get("room_id") == room_id:
                 return code
+
+    def _are_friends(self, first: str, second: str) -> bool:
+        """Whether the two accounts are friends in the rewards store; never without a database."""
+        if self._db is None:
+            return False
+        from fluctara.rewards.store import RewardsStore
+
+        return RewardsStore(self._db).are_friends(first, second)
+
+    def may_join_by_id(self, room: GroupRoom, user_id: str) -> bool:
+        """Whether ``user_id`` may join ``room`` knowing only its id.
+
+        By id come only members already in the room, and current friends of the host who
+        were invited — or, for a ``friends`` room, any current friend of the host. The id
+        is handed out in invitations and friends' listings, so it is not a key of its own;
+        the room's join code is the way in for anyone the host gives it to.
+        """
+        if room.has_member(user_id):
+            return True
+        if not self._are_friends(room.host_user_id, user_id):
+            return False
+        return room.visibility == RoomVisibility.FRIENDS.value or user_id in room.invited
+
+    def invite(self, room_id: str, host_user_id: str, friend_id: str) -> bool:
+        """Invite a friend of the host into a room that has not ended; ``False`` otherwise.
+
+        Only the host invites, only a current friend not already seated, at most
+        ``max_participants`` invitations per room; inviting again changes nothing. The invited
+        account lists it under :meth:`invitations_for`.
+        """
+        if friend_id == host_user_id or not self._are_friends(host_user_id, friend_id):
+            return False
+
+        def _invite(data: dict[str, Any]) -> dict[str, Any] | None:
+            invited = data.setdefault("invited", [])
+            if data["host_user_id"] != host_user_id or data["status"] == RoomStatus.ENDED:
+                return None
+            if any(p["user_id"] == friend_id for p in data["participants"]):
+                return None
+            if friend_id not in invited and len(invited) >= data["max_participants"]:
+                return None
+            if friend_id not in invited:
+                invited.append(friend_id)
+            return data
+
+        if self._mutate("room", room_id, _invite) is None:
+            return False
+        self._store(
+            "invitation",
+            f"{room_id}:{friend_id}",
+            {"room_id": room_id, "invited_at": datetime.now(UTC).isoformat()},
+            user_id=friend_id,
+        )
+        return True
+
+    def invitations_for(self, user_id: str) -> list[dict[str, Any]]:
+        """Return the rooms ``user_id`` is invited to and may still join, as summaries.
+
+        An invitation counts while the room has not ended, still lists the account, the
+        account is not seated, and host and account are still friends; one that no longer
+        does is deleted when found.
+        """
+        rooms: list[dict[str, Any]] = []
+        for row in self._list_entities("invitation", user_id=user_id, limit=None):
+            room = self.get_room(str(row["room_id"]))
+            valid = (
+                room is not None
+                and room.status is not RoomStatus.ENDED
+                and user_id in room.invited
+                and all(p.user_id != user_id for p in room.participants)
+                and self._are_friends(room.host_user_id, user_id)
+            )
+            if room is not None and valid:
+                rooms.append({**room.summary(), "invited_at": row["invited_at"]})
+            else:
+                self._drop_invitation(str(row["room_id"]), user_id)
+        return rooms
+
+    def _drop_invitation(self, room_id: str, user_id: str) -> None:
+        """Delete the invitation row and free the room's invitation slot."""
+        self._delete("invitation", f"{room_id}:{user_id}")
+
+        def _free(data: dict[str, Any]) -> dict[str, Any]:
+            data["invited"] = [uid for uid in data.get("invited", []) if uid != user_id]
+            return data
+
+        self._mutate("room", room_id, _free)
+
+    def revoke_invitations_between(self, first: str, second: str) -> int:
+        """Take back every invitation either account gave the other; returns how many.
+
+        Called when a friendship ends, so a later friendship does not bring them back and
+        the rooms' invitation slots are free again.
+        """
+        revoked = 0
+        for host, invitee in ((first, second), (second, first)):
+            for row in self._list_entities("invitation", user_id=invitee, limit=None):
+                room = self.get_room(str(row["room_id"]))
+                if room is None or room.host_user_id == host:
+                    self._drop_invitation(str(row["room_id"]), invitee)
+                    revoked += 1
+        return revoked
+
+    def friends_rooms(self, user_id: str) -> list[dict[str, Any]]:
+        """Return the open ``friends`` rooms hosted by ``user_id``'s friends, as summaries."""
+        if self._db is None:
+            return []
+        from fluctara.rewards.store import RewardsStore
+
+        rooms: list[dict[str, Any]] = []
+        for friend in RewardsStore(self._db).friends(user_id)["friends"]:
+            for data in self._list_entities("room", user_id=friend, limit=50):
+                room = _room_from_dict(data)
+                if (
+                    room.host_user_id == friend
+                    and room.visibility == RoomVisibility.FRIENDS.value
+                    and room.status is not RoomStatus.ENDED
+                ):
+                    rooms.append(room.summary())
+        return rooms
 
     def join_by_code(self, code: str, user_id: str, display_name: str) -> GroupRoom | None:
         """Join the room behind ``code`` (any letter case); ``None`` when it cannot be joined.
@@ -386,7 +542,31 @@ class GroupRoomManager(PersistentEngineMixin):
         updated = self._mutate("room", room_id, _resume)
         return _room_from_dict(updated) if updated is not None else None
 
+    def join_by_id(self, room_id: str, user_id: str, display_name: str) -> GroupRoom | None:
+        """Join, or rejoin, the room by its id; ``None`` when ``user_id`` may not.
+
+        An account already seated in a room that has not ended gets the room back, so a
+        socket that dropped can attach again. Anyone else needs :meth:`may_join_by_id` and a
+        free seat (:meth:`join_room`). Ended, unknown and refused rooms all answer ``None``.
+        """
+        room = self.get_room(room_id)
+        if room is None or room.status is RoomStatus.ENDED:
+            return None
+        if any(p.user_id == user_id for p in room.participants):
+            return room
+        if not self.may_join_by_id(room, user_id):
+            return None
+        return self.get_room(room_id) if self.join_room(room_id, user_id, display_name) else None
+
     def join_room(self, room_id: str, user_id: str, display_name: str) -> bool:
+        """Seat ``user_id`` in a room that has not ended and has a free seat.
+
+        ``False`` for an unknown, ended or full room and for an account already seated.
+        Taking the seat uses the account's invitation to the room up: the room's invitation
+        slot is freed and the invitation row deleted in the same step, so leaving later does
+        not bring it back. Who may join is the caller's check (:meth:`join_by_id`,
+        :meth:`join_by_code`).
+        """
         joined_at = datetime.now(UTC).isoformat()
 
         def _join(data: dict[str, Any]) -> dict[str, Any] | None:
@@ -397,9 +577,13 @@ class GroupRoomManager(PersistentEngineMixin):
             if any(p["user_id"] == user_id for p in data["participants"]):
                 return None
             data["participants"].append(asdict(Participant(user_id, display_name, joined_at)))
+            data["invited"] = [uid for uid in data.get("invited", []) if uid != user_id]
             return data
 
-        return self._mutate("room", room_id, _join) is not None
+        if self._mutate("room", room_id, _join) is None:
+            return False
+        self._delete("invitation", f"{room_id}:{user_id}")
+        return True
 
     def start_room(
         self, room_id: str, host_user_id: str, lead_seconds: int = DEFAULT_LEAD_SECONDS

@@ -764,6 +764,23 @@ Actions
      - ``{"action": "evs_update", "evs_score": 0.75}``
      - To the sender and whom they share with (the others get
        ``group_update`` when they have an average):
+   * - ``create`` with visibility
+     - ``{"action": "create", "visibility": "friends"}``
+     - ``invite`` (default) or ``friends``. A ``friends`` room is listed to
+       the host's friends (``/api/v1/gamification/friends``) under
+       ``GET /api/v1/sessions/group/rooms/friends`` — never with its code
+       or roster. The host invites a friend with
+       ``POST …/rooms/{room_id}/invite`` (current friends, a room that has
+       not ended, at most ``max_participants``), listed to them under
+       ``GET …/rooms/invitations``. A room id alone is not a key: by id
+       come only members, invited current friends of the host and, for a
+       ``friends`` room, any current friend of the host; anyone else uses
+       the join code. Ending the friendship takes back the invitations
+       between the two at once and the way in by id. Taking the seat uses
+       the invitation up; a friend already seated is not invited. A member
+       already seated in a room that has not ended sends ``join`` with
+       ``room_id`` again after a dropped socket and gets ``joined`` with the
+       room's ``status`` and timing.
 
        .. code-block:: json
 
