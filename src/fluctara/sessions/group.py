@@ -483,12 +483,11 @@ class GroupRoom:
         shared = participant.self_report_share in (ShareScope.HOST.value, ShareScope.ROOM.value)
         return shared and viewer == self.host_user_id
 
-    def _released_for(self, metric: ReleasedMetric, viewer: str) -> float | None:
-        """Return ``metric``'s released band as ``viewer`` may receive it, else ``None``."""
-        release = getattr(self, metric.state) or {}
-        band = release.get("band")
-        if band is None:
-            return None
+    def sharing(self, metric: ReleasedMetric) -> list[Participant]:
+        """Return the participants whose ``metric`` counts now: shared and held.
+
+        For synchrony, only those taking part in a pair that counts (:func:`synchrony_parts`).
+        """
         none = ShareScope.NONE.value
         sharing = [
             p
@@ -498,6 +497,15 @@ class GroupRoom:
         if metric.kind == "synchrony":
             taking = synchrony_parts({p.user_id: p.evs_ring for p in sharing})[1]
             sharing = [p for p in sharing if p.user_id in taking]
+        return sharing
+
+    def _released_for(self, metric: ReleasedMetric, viewer: str) -> float | None:
+        """Return ``metric``'s released band as ``viewer`` may receive it, else ``None``."""
+        release = getattr(self, metric.state) or {}
+        band = release.get("band")
+        if band is None:
+            return None
+        sharing = self.sharing(metric)
         if len(sharing) < MIN_AGGREGATE_SHARERS:
             return None
         host = self.host_user_id
@@ -1177,17 +1185,11 @@ class GroupRoomManager(PersistentEngineMixin):
         values. Rooms stay until their host deletes them (owner decision 2026-11-23); a
         member who leaves an ended room drops out of its history.
         """
-        tick = average_tick(server_now())
         rooms: list[dict[str, Any]] = []
-        for data in self._list_entities("room", limit=None):
-            if data["status"] != RoomStatus.ENDED.value:
+        for room in self.ended_rooms():
+            seated = any(p.user_id == user_id for p in room.participants)
+            if room.host_user_id != user_id and not seated:
                 continue
-            seated = any(p["user_id"] == user_id for p in data["participants"])
-            if data["host_user_id"] != user_id and not seated:
-                continue
-            # The release step a read would run, on this copy only: a listing writes nothing.
-            advance_release(data, tick)
-            room = _room_from_dict(data)
             own = next((row for row in room.roster_for(user_id) if row["user_id"] == user_id), None)
             rooms.append(
                 {
@@ -1208,6 +1210,21 @@ class GroupRoomManager(PersistentEngineMixin):
                 }
             )
         return sorted(rooms, key=lambda row: row["created_at"], reverse=True)
+
+    def ended_rooms(self) -> list[GroupRoom]:
+        """Return every ended room as a read would show it now; nothing is written.
+
+        The release step a read would run is applied to each listed copy only, so the bands
+        are those a refresh at this tick would give.
+        """
+        tick = average_tick(server_now())
+        rooms: list[GroupRoom] = []
+        for data in self._list_entities("room", limit=None):
+            if data["status"] != RoomStatus.ENDED.value:
+                continue
+            advance_release(data, tick)
+            rooms.append(_room_from_dict(data))
+        return rooms
 
     def delete_room(self, room_id: str, host_user_id: str) -> bool:
         """Delete a waiting or ended room whole with its join code and invitations; host only.

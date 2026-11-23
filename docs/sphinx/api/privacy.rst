@@ -200,6 +200,21 @@ own view of it — another member's score, calm, alert and note only where that
 member shares them with the host, never their sharing choices and none of the
 room's internal release state — and erased whole with the subject's rows.
 
+**Research records from collective sessions (since 2026-11-23).** An operator
+tool, ``tools/group_research_records.py --out <new file>``, writes research
+records from ended group rooms; no HTTP route offers them. A participant is
+included only when the processing gate allows exporting their data for
+``PUR-RESEARCH``; while the research retention profile is not approved the gate
+refuses everyone, so the file is empty until the owner decides it. Each record
+carries pseudonyms for the participant and the room (HMAC-SHA256 under a fresh
+32-byte salt per run, never written or printed), the protocol, start and end to
+the minute, the member count, the participant's own calm and alert, their own
+score only while their ``PUR-BIOMETRIC`` choice allows its export, and a room
+band only where every participant it covers is itself in the file with that
+value — never a note, a display name or a sharing choice. Start, end and member
+count remain quasi-identifiers. The file is created new and readable by its
+owner only.
+
 Erasure removes no billing row. When the account has any, the component is
 ``retained`` with ``billing.owner_decision_required`` until the owner sets
 accounting and result retention. Its count equals the rows an export returns,

@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-23 — Research records from collective sessions, with each participant's research grant)
+
+- An operator tool, `tools/group_research_records.py --out <new file>`, writes research records from ended group rooms
+  (owner decision 2026-11-23); no HTTP route offers them. Only participants whose `PUR-RESEARCH` grant the processing
+  gate allows for export are included — and the gate refuses everyone while the research retention profile awaits the
+  owner's approval. Records carry salted pseudonyms (a fresh secret salt per run), the protocol, start and end to the
+  minute, the member count, the participant's own calm and alert, their score only with an allowing biometric choice,
+  and a room band only where everyone it covers is in the file with that value; never a note, a name or a sharing
+  choice. The file is created new, owner-readable only.
+
 ### Added (2026-11-23 — Group room history, kept until the host deletes the room)
 
 - `GET /api/v1/sessions/group/history` lists the ended rooms the caller hosted or sits in, newest first, with the
