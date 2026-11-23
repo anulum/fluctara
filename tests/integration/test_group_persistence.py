@@ -1065,19 +1065,26 @@ class TestStoreShape:
 
 class TestJoinRaceAtomicity:
     def test_concurrent_joins_cannot_overfill_the_room(self) -> None:
-        room = _fresh_manager().create_room("race_host", max_participants=3)
+        """Eight racers, three seats, ten rounds: never more than three, never an error.
 
-        def _join(i: int) -> bool:
-            return _fresh_manager().join_room(room.room_id, f"racer_{i}", f"R{i}")
+        The rounds also pin that a join outside the room's lock touches nothing shared: an
+        uninvited joiner used to delete its (absent) invitation row after the locked step,
+        which raced the other threads on the test's one shared connection.
+        """
+        for round_no in range(10):
+            room = _fresh_manager().create_room(f"race_host_{round_no}", max_participants=3)
 
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            outcomes = list(pool.map(_join, range(8)))
+            def _join(i: int, rid: str = room.room_id) -> bool:
+                return _fresh_manager().join_room(rid, f"racer_{i}", f"R{i}")
 
-        assert sum(outcomes) == 3
-        final = _fresh_manager().get_room(room.room_id)
-        assert final is not None
-        assert len(final.participants) == 3
-        assert len({p.user_id for p in final.participants}) == 3
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                outcomes = list(pool.map(_join, range(8)))
+
+            assert sum(outcomes) == 3
+            final = _fresh_manager().get_room(room.room_id)
+            assert final is not None
+            assert len(final.participants) == 3
+            assert len({p.user_id for p in final.participants}) == 3
 
 
 class TestEndReturnsPostState:

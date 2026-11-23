@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Joining a group room touches an invitation only when there is one)
+
+- Taking a seat deleted the joiner's invitation row after the room's locked step even when the joiner was never
+  invited. That extra unlocked query raced other joins on a shared database connection (the concurrent-join test
+  failed about one run in ten, once with a crash of the database driver). The row is now deleted only for an
+  account the room listed as invited — exactly when the row exists.
+
 ### Added (2026-11-23 — Say how you feel in a group room, and check in after it)
 
 - A group room participant may report `calm` and `alert` (whole numbers 1–5) during the session over `/ws/group`

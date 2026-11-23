@@ -823,13 +823,16 @@ class GroupRoomManager(PersistentEngineMixin):
 
         ``False`` for an unknown, ended or full room and for an account already seated.
         Taking the seat uses the account's invitation to the room up: the room's invitation
-        slot is freed and the invitation row deleted in the same step, so leaving later does
-        not bring it back. Who may join is the caller's check (:meth:`join_by_id`,
-        :meth:`join_by_code`).
+        slot is freed in the same step and the invitation row deleted, so leaving later does
+        not bring it back. An account that was not invited touches no invitation row (the
+        row exists exactly while the room lists the account). Who may join is the caller's
+        check (:meth:`join_by_id`, :meth:`join_by_code`).
         """
         joined_at = datetime.now(UTC).isoformat()
+        was_invited = False
 
         def _join(data: dict[str, Any]) -> dict[str, Any] | None:
+            nonlocal was_invited
             if data["status"] == RoomStatus.ENDED:
                 return None
             if len(data["participants"]) >= data["max_participants"]:
@@ -837,12 +840,14 @@ class GroupRoomManager(PersistentEngineMixin):
             if any(p["user_id"] == user_id for p in data["participants"]):
                 return None
             data["participants"].append(asdict(Participant(user_id, display_name, joined_at)))
+            was_invited = user_id in data.get("invited", [])
             data["invited"] = [uid for uid in data.get("invited", []) if uid != user_id]
             return data
 
         if self._mutate("room", room_id, _join) is None:
             return False
-        self._delete("invitation", f"{room_id}:{user_id}")
+        if was_invited:
+            self._delete("invitation", f"{room_id}:{user_id}")
         return True
 
     def start_room(
