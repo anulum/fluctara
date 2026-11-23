@@ -733,7 +733,11 @@ sharer's report of that value meets a band the room was not told of yet; a
 check-in with only a note tells no socket that it was written. Rosters carry
 ``calm``, ``alert`` and ``note`` where visible (else ``null``), and the
 viewer's own row its ``self_report_share``. Leaving gives the self-report up
-with the seat.
+with the seat. The host reads the room's responses in one place with
+``GET …/rooms/{room_id}/responses`` (host only; anyone else gets the not-found
+body): every participant as shared with the host, else ``null``, the released
+``group_avg``, ``group_calm`` and ``group_alert`` and the room's status and
+timing; the latest values only.
 
 Actions
 ~~~~~~~

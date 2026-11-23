@@ -40,7 +40,8 @@ codes in ten minutes. The host may pause and resume a running room. A seated
 participant chooses whom self-report goes to (`POST /rooms/{id}/self-report-share`)
 and checks in while the room runs, is paused or after it ended (`POST
 /rooms/{id}/checkin`: calm and alert 1–5, a note of at most 280 characters that
-reaches only the host). A non-member and
+reaches only the host). The host reads every response as shared with the host, with
+the released bands, at `GET /rooms/{id}/responses`. A non-member and
 a missing room are answered identically (the room's "not found" body / a null
 average), so membership is not turned into an existence oracle.
 
@@ -330,6 +331,36 @@ async def get_room(
     if room is None or not room.has_member(user_id):
         return {"error": "Room not found"}
     return room.view_for(user_id)
+
+
+@group_router.get("/rooms/{room_id}/responses")
+async def room_responses(
+    room_id: str,
+    user_id: str = Depends(get_current_user_id),
+    mgr: GroupRoomManager = Depends(_suite),
+) -> Any:
+    """Show the host how the room responds: each member as shared with the host, and bands.
+
+    Only the room's host; anyone else gets the room's not-found body. Each participant
+    carries what the host may see — the score under ``share`` ``host`` or ``room``, calm and
+    alert under ``self_report_share`` ``host`` or ``room``, and the check-in note under the
+    same — and ``null`` otherwise; the bands are the released ones (the read runs the
+    release step first) under the same rules as for any viewer. The latest values only; no
+    history. Also the room's status and timing.
+    """
+    from datetime import UTC, datetime
+
+    room = mgr.refresh_room(room_id)
+    if room is None or room.host_user_id != user_id:
+        return {"error": "Room not found"}
+    return {
+        "room_id": room.room_id,
+        "status": room.status.value,
+        "participants": room.roster_for(user_id),
+        "group_avg": room.shared_average_for(user_id),
+        **{f"group_{name}": band for name, band in room.shared_feeling_for(user_id).items()},
+        **room.timing(datetime.now(UTC)),
+    }
 
 
 @group_router.get("/rooms/{room_id}/evs")

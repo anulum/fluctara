@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-23 — The host reads a group room's responses in one place)
+
+- `GET /api/v1/sessions/group/rooms/{room_id}/responses`, for the room's host only: every participant as shared with
+  the host (score, calm, alert and check-in note where the host may see them, else `null`), the released
+  `group_avg`, `group_calm` and `group_alert` under the same rules as for any member, and the room's status and
+  timing. The latest values only; anyone else gets the room's not-found body.
+
 ### Fixed (2026-11-23 — An export and an erasure cover a member's seats in other hosts' group rooms)
 
 - A group room is stored with its host, so a subject-rights export and erasure missed a participant's seat in a room

@@ -440,6 +440,62 @@ class TestResponseSharing:
         host.post(f"{_BASE}/rooms/{rid}/end")
         assert ann.post(checkin, json={"alert": 2}).json() == {"checked_in": True}
 
+    def test_the_host_reads_each_response_as_shared_with_the_host_and_the_bands(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``…/responses``: the host only; values as shared with the host; released bands."""
+        clock = install_group_clock(monkeypatch)
+        host = _as("hr_host")
+        created = host.post(f"{_BASE}/rooms", json={}).json()
+        rid = created["room_id"]
+        members = (("hr_a", "room", "host", 60.0, 4), ("hr_b", "aggregate", "room", 70.0, 2))
+        members += (("hr_c", "aggregate", "aggregate", 80.0, 5),)
+        for uid, share, report_share, score, calm in members:
+            _grant_biometric(uid)
+            with _as(uid).websocket_connect(_ws_url(uid)) as ws:
+                self._join(ws, rid, uid)
+                ws.send_json({"action": "share", "share": share})
+                assert ws.receive_json()["type"] == "share_set"
+                ws.send_json({"action": "self_report_share", "share": report_share})
+                assert ws.receive_json()["type"] == "self_report_share_set"
+                ws.send_json({"action": "evs_update", "evs_score": score})
+                assert ws.receive_json()["evs_score"] == score
+                ws.send_json({"action": "feeling", "calm": calm})
+                assert ws.receive_json()["type"] == "feeling_update"
+        assert host.post(f"{_BASE}/rooms/{rid}/start", json={"lead_seconds": 2}).json()["started"]
+        note = _as("hr_a").post(f"{_BASE}/rooms/{rid}/checkin", json={"note": "for the host"})
+        assert note.json() == {"checked_in": True}
+        url = f"{_BASE}/rooms/{rid}/responses"
+
+        forming = host.get(url).json()
+        assert (forming["status"], forming["group_avg"], forming["group_calm"]) == (
+            "active",
+            None,
+            None,
+        )
+        rows = {
+            r["user_id"]: (r["evs_score"], r["calm"], r["note"]) for r in forming["participants"]
+        }
+        assert rows == {
+            "hr_a": (60.0, 4, "for the host"),
+            "hr_b": (None, 2, None),
+            "hr_c": (None, None, None),
+        }
+        assert forming["starts_at_ms"] is not None
+        clock.advance_ticks(2)
+        released = host.get(url).json()
+        # Score: only hr_a's is the host's to see, two hidden → the 70 band. Calm: hr_c's alone
+        # is hidden from the host, so its band is withheld.
+        assert (released["group_avg"], released["group_calm"], released["group_alert"]) == (
+            70.0,
+            None,
+            None,
+        )
+        not_found = {"error": "Room not found"}
+        assert _as("hr_a").get(url).json() == not_found
+        assert _as("hr_stranger").get(url).json() == not_found
+        assert host.get(f"{_BASE}/rooms/nope/responses").json() == not_found
+
     def test_sharing_needs_the_choice_and_withdrawal_resets_it(self) -> None:
         """Only ``none`` is free; a withdrawal clears the score and the scope."""
         member = _as("rs_member")
