@@ -63,7 +63,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field, StrictInt
+from pydantic import BaseModel, Field, StrictFloat, StrictInt
 from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -95,6 +95,14 @@ class InviteRequest(BaseModel):
     """The friend of the host to invite."""
 
     friend_id: str = Field(min_length=1, max_length=128)
+
+
+class AdaptRoomRequest(BaseModel):
+    """A new protocol (restarts playback after ``lead_seconds``) and / or an intensity 0.5–1.5."""
+
+    protocol_id: str | None = Field(default=None, min_length=1, max_length=128)
+    intensity: StrictFloat | StrictInt | None = Field(default=None, ge=0.5, le=1.5)
+    lead_seconds: StrictInt = Field(default=5, ge=2, le=30)
 
 
 class StartRoomRequest(BaseModel):
@@ -206,6 +214,42 @@ async def start_room(
 
     await announce_started(room)
     return {"started": True, **room.timing(datetime.now(UTC))}
+
+
+@group_router.post("/rooms/{room_id}/adapt")
+async def adapt_room(
+    room_id: str,
+    req: AdaptRoomRequest,
+    host_user_id: str = Depends(get_current_user_id),
+    mgr: GroupRoomManager = Depends(_suite),
+) -> Any:
+    """Change a running or paused room's protocol or intensity; the host only.
+
+    A new protocol restarts playback from its beginning ``lead_seconds`` from now (a paused
+    room stays paused); an intensity alone keeps it going. Answers ``{"adapted": true}`` with
+    the protocol, intensity and timing and tells the sockets; ``{"adapted": false}`` for a
+    caller who is not the host or a room that neither runs nor is paused; 422 when neither
+    is given.
+    """
+    try:
+        room = mgr.adapt_room(
+            room_id, host_user_id, req.protocol_id, req.intensity, req.lead_seconds
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    if room is None:
+        return {"adapted": False}
+    from datetime import UTC, datetime
+
+    from fluctara.ws.group_session import announce_adapted
+
+    await announce_adapted(room)
+    return {
+        "adapted": True,
+        "protocol_id": room.protocol_id,
+        "intensity": room.intensity,
+        **room.timing(datetime.now(UTC)),
+    }
 
 
 @group_router.post("/rooms/{room_id}/end")

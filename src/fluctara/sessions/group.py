@@ -90,6 +90,10 @@ MAX_FEELING = 5
 FEELING_BAND = 0.5
 #: Longest check-in note, after surrounding spaces are dropped.
 MAX_NOTE_LENGTH = 280
+#: Bounds of the playback intensity a host may set for everyone (1.0 is as made).
+MIN_INTENSITY = 0.5
+MAX_INTENSITY = 1.5
+DEFAULT_INTENSITY = 1.0
 #: Ticks of each sharer's scores kept for the synchrony index (5 minutes).
 SYNC_RING_TICKS = 10
 #: Fewest ticks two sharers must have in common for their correlation to count.
@@ -124,6 +128,13 @@ def valid_evs_score(value: object) -> float | None:
     if not MIN_EVS_SCORE <= value <= MAX_EVS_SCORE:
         return None
     return float(value)
+
+
+def valid_intensity(value: object) -> float | None:
+    """Return ``value`` when it is a real number from 0.5 to 1.5 (not a boolean), else ``None``."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value) if MIN_INTENSITY <= value <= MAX_INTENSITY else None
 
 
 def valid_feeling(value: object) -> int | None:
@@ -429,6 +440,7 @@ class GroupRoom:
     alert_pending: dict[str, Any] | None = None
     sync_release: dict[str, Any] | None = None
     sync_pending: dict[str, Any] | None = None
+    intensity: float = DEFAULT_INTENSITY
 
     def has_member(self, user_id: str) -> bool:
         """True if the user hosts the room or has joined as a participant.
@@ -643,6 +655,7 @@ def _room_from_dict(data: dict[str, Any]) -> GroupRoom:
         paused_at=data.get("paused_at"),
         paused_ms=data.get("paused_ms", 0),
         visibility=data.get("visibility", RoomVisibility.INVITE.value),
+        intensity=data.get("intensity", DEFAULT_INTENSITY),
         invited=list(data.get("invited", [])),
         **{name: data.get(name) for name in _RELEASE_FIELDS},
     )
@@ -915,6 +928,52 @@ class GroupRoomManager(PersistentEngineMixin):
             return data
 
         updated = self._mutate("room", room_id, _resume)
+        return _room_from_dict(updated) if updated is not None else None
+
+    def adapt_room(
+        self,
+        room_id: str,
+        host_user_id: str,
+        protocol_id: object = None,
+        intensity: object = None,
+        lead_seconds: int = DEFAULT_LEAD_SECONDS,
+    ) -> GroupRoom | None:
+        """Change a running or paused room's protocol or intensity; the host only.
+
+        ``intensity`` (0.5–1.5) alone keeps playback where it is. A new ``protocol_id``
+        restarts it from the beginning ``lead_seconds`` (2–30) from now, with no paused time
+        carried over; a paused room stays paused and counts down from ``lead_seconds`` once
+        resumed. ``None`` when ``host_user_id`` is not the host or the room neither runs nor
+        is paused. Raises ``ValueError`` when neither is given, the intensity is out of
+        range or not a number, the protocol is not a non-empty string, or the lead is out of
+        range.
+        """
+        if protocol_id is None and intensity is None:
+            raise ValueError("protocol_id or intensity required")
+        level = None if intensity is None else valid_intensity(intensity)
+        if intensity is not None and level is None:
+            raise ValueError(f"intensity must be a number from {MIN_INTENSITY} to {MAX_INTENSITY}")
+        if protocol_id is not None and (not isinstance(protocol_id, str) or not protocol_id):
+            raise ValueError("protocol_id must be a non-empty string")
+        if not MIN_LEAD_SECONDS <= lead_seconds <= MAX_LEAD_SECONDS:
+            raise ValueError(f"lead_seconds must be {MIN_LEAD_SECONDS} to {MAX_LEAD_SECONDS}")
+        now = datetime.now(UTC)
+        running = (RoomStatus.ACTIVE.value, RoomStatus.PAUSED.value)
+
+        def _adapt(data: dict[str, Any]) -> dict[str, Any] | None:
+            if data["host_user_id"] != host_user_id or data["status"] not in running:
+                return None
+            if level is not None:
+                data["intensity"] = level
+            if protocol_id is not None:
+                data["protocol_id"] = protocol_id
+                data["started_at"] = (now + timedelta(seconds=lead_seconds)).isoformat()
+                data["paused_ms"] = 0
+                if data["status"] == RoomStatus.PAUSED.value:
+                    data["paused_at"] = now.isoformat()
+            return data
+
+        updated = self._mutate("room", room_id, _adapt)
         return _room_from_dict(updated) if updated is not None else None
 
     def join_by_id(self, room_id: str, user_id: str, display_name: str) -> GroupRoom | None:

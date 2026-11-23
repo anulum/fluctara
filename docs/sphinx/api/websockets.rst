@@ -816,6 +816,15 @@ Actions
      - ``{"type": "self_report_share_set", "share": "host"}`` to the caller.
        ``none``, ``aggregate``, ``host`` or ``room``; no biometric choice
        needed.
+   * - ``adapt``
+     - ``{"action": "adapt", "protocol_id": "focus", "intensity": 0.9}``
+     - Host only, while the room runs or is paused; ``protocol_id``
+       (non-empty) and / or ``intensity`` (0.5–1.5). A new protocol restarts
+       playback from its beginning ``lead_seconds`` (2–30, default 5) from
+       now — a paused room stays paused and counts down once resumed; an
+       intensity alone keeps playback going. Every member gets
+       ``session_adapted`` with both and fresh timing; ``joined`` and
+       ``status`` carry them. Also ``POST …/rooms/{room_id}/adapt``.
    * - ``feeling``
      - ``{"action": "feeling", "calm": 4, "alert": 2}``
      - Either may be left out; whole numbers from 1 to 5. ``feeling_update``

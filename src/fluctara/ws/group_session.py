@@ -36,6 +36,12 @@ events publish a ``room_view`` signal and every worker projects each member's
 view from the stored room. Withdrawing the choice clears the account's score
 and choice in every room (:func:`fluctara.sessions.group.forget_group_evs`).
 
+The host may ``adapt`` a running or paused room: a new ``protocol_id`` restarts
+playback from its beginning after ``lead_seconds`` (a paused room stays paused),
+an ``intensity`` from 0.5 to 1.5 alone keeps it going; every member gets
+``session_adapted`` with both and fresh timing, and ``joined`` and ``status``
+carry them for late joiners.
+
 The host's ``start`` takes ``lead_seconds`` (2 to 30, default 5): playback
 begins that long after, at ``starts_at_ms`` on the server's clock, which every
 member receives in ``session_started``, ``joined``, ``status`` and the pause
@@ -287,6 +293,21 @@ async def announce_pause(room: GroupRoom) -> None:
     )
 
 
+async def announce_adapted(room: GroupRoom) -> None:
+    """Tell every member the host changed the protocol or intensity, with fresh timing."""
+    await _broadcast_room(
+        room.room_id,
+        {
+            "type": "session_adapted",
+            "room_id": room.room_id,
+            "status": room.status.value,
+            "protocol_id": room.protocol_id,
+            "intensity": room.intensity,
+            **room.timing(datetime.now(UTC)),
+        },
+    )
+
+
 async def announce_started(room: GroupRoom) -> None:
     """Tell every member when playback begins, with the server clock to align to."""
     await _broadcast_room(
@@ -457,6 +478,8 @@ async def group_session_stream(ws: WebSocket) -> None:
                             "type": "joined",
                             "room_id": room_id,
                             "status": snapshot.status.value,
+                            "protocol_id": snapshot.protocol_id,
+                            "intensity": snapshot.intensity,
                             **snapshot.timing(datetime.now(UTC)),
                         }
                     )
@@ -604,6 +627,8 @@ async def group_session_stream(ws: WebSocket) -> None:
                             "type": "room_status",
                             "room_id": room_id,
                             "status": status_room.status.value,
+                            "protocol_id": status_room.protocol_id,
+                            "intensity": status_room.intensity,
                             "participants": status_room.roster_for(user_id or ""),
                             "group_avg": status_room.shared_average_for(user_id or ""),
                             "group_sync": status_room.shared_sync_for(user_id or ""),
@@ -616,6 +641,30 @@ async def group_session_stream(ws: WebSocket) -> None:
                             **status_room.timing(datetime.now(UTC)),
                         }
                     )
+
+                elif action == "adapt":
+                    if not room_id or not user_id:
+                        await ws.send_json({"type": "error", "msg": "not in a room"})
+                        continue
+                    lead = msg.get("lead_seconds", DEFAULT_LEAD_SECONDS)
+                    if isinstance(lead, bool) or not isinstance(lead, int):
+                        await ws.send_json(
+                            {"type": "error", "msg": "lead_seconds must be a whole number"}
+                        )
+                        continue
+                    try:
+                        adapted = mgr.adapt_room(
+                            room_id, user_id, msg.get("protocol_id"), msg.get("intensity"), lead
+                        )
+                    except ValueError as exc:
+                        await ws.send_json({"type": "error", "msg": str(exc)})
+                        continue
+                    if adapted is None:
+                        await ws.send_json(
+                            {"type": "error", "msg": "only the host can adapt a running room"}
+                        )
+                        continue
+                    await announce_adapted(adapted)
 
                 elif action in ("pause", "resume"):
                     if not room_id or not user_id:

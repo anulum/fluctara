@@ -878,6 +878,72 @@ class TestSynchronisedStart:
         assert host.post(f"{_BASE}/rooms/{rid}/start").json() == {"started": False}
 
 
+class TestHostAdapt:
+    """The host changes protocol or intensity for everyone, over the socket and REST."""
+
+    def _quiet(self, ws: Any) -> None:
+        """Assert no message is pending: the next one is the answer to a ``status``."""
+        ws.send_json({"action": "status"})
+        assert ws.receive_json()["type"] == "room_status"
+
+    def test_the_host_adapts_over_the_socket_and_everyone_hears_it(self) -> None:
+        with (
+            _as("ad_host").websocket_connect(_ws_url("ad_host")) as host,
+            _as("ad_guest").websocket_connect(_ws_url("ad_guest")) as guest,
+        ):
+            host.send_json({"action": "adapt", "intensity": 1.2})
+            assert host.receive_json() == {"type": "error", "msg": "not in a room"}
+            host.send_json({"action": "create", "protocol_id": "calm", "display_name": "Host"})
+            rid = host.receive_json()["room_id"]
+            guest.send_json({"action": "join", "code": _code(rid), "display_name": "Guest"})
+            joined = guest.receive_json()
+            assert (joined["protocol_id"], joined["intensity"]) == ("calm", 1.0)
+            self._quiet(guest)
+            assert host.receive_json()["type"] == "participant_joined"
+            host.send_json({"action": "adapt", "intensity": 1.2})
+            assert host.receive_json()["msg"] == "only the host can adapt a running room"
+            host.send_json({"action": "start", "lead_seconds": 2})
+            assert host.receive_json()["type"] == "session_started"
+            for bad in ({"intensity": 3}, {"lead_seconds": 2.5, "intensity": 1.1}, {}):
+                host.send_json({"action": "adapt", **bad})
+                assert host.receive_json()["type"] == "error"
+            guest.send_json({"action": "adapt", "intensity": 0.7})
+            assert guest.receive_json()["type"] == "session_started"
+            assert guest.receive_json()["msg"] == "only the host can adapt a running room"
+            host.send_json({"action": "adapt", "protocol_id": "focus", "intensity": 0.9})
+            told = host.receive_json()
+            assert told["type"] == "session_adapted"
+            assert (told["protocol_id"], told["intensity"], told["position_ms"]) == (
+                "focus",
+                0.9,
+                0,
+            )
+            self._quiet(host)
+            assert guest.receive_json() == told
+            guest.send_json({"action": "status"})
+            status = guest.receive_json()
+            assert (status["protocol_id"], status["intensity"]) == ("focus", 0.9)
+
+    def test_the_rest_twin_refuses_bad_bodies_and_strangers(self) -> None:
+        host, guest = _as("ar_host"), _as("ar_guest")
+        created = host.post(f"{_BASE}/rooms", json={"protocol_id": "calm"}).json()
+        rid = created["room_id"]
+        guest.post(f"{_BASE}/rooms/join", json={"code": created["join_code"], "display_name": "G"})
+        url = f"{_BASE}/rooms/{rid}/adapt"
+        assert host.post(url, json={"intensity": 1.1}).json() == {"adapted": False}
+        host.post(f"{_BASE}/rooms/{rid}/start", json={"lead_seconds": 2})
+        for bad in ({}, {"intensity": True}, {"intensity": 1.6}, {"protocol_id": ""}):
+            assert host.post(url, json=bad).status_code == 422
+        assert guest.post(url, json={"intensity": 1.1}).json() == {"adapted": False}
+        adapted = host.post(url, json={"intensity": 1.1}).json()
+        assert (adapted["adapted"], adapted["protocol_id"], adapted["intensity"]) == (
+            True,
+            "calm",
+            1.1,
+        )
+        assert host.get(f"{_BASE}/rooms/{rid}").json()["intensity"] == 1.1
+
+
 _FRIENDS = "/api/v1/gamification/friends"
 
 

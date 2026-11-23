@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-23 — The host adapts a group room's protocol or intensity)
+
+- The host of a running or paused room may switch the protocol or set an intensity from 0.5 to 1.5 for everyone
+  (socket `adapt`, `POST /api/v1/sessions/group/rooms/{room_id}/adapt`). A new protocol restarts playback from its
+  beginning after a 2–30 second lead with no paused time carried over (a paused room stays paused); an intensity
+  alone keeps playback going. Every member gets `session_adapted`; `joined` and `status` carry the protocol and
+  intensity for late joiners, and a room's view carries its intensity.
+
 ### Added (2026-11-23 — How together a group room is: the synchrony index)
 
 - While a participant shares their score, each tick's last score enters a ring of their last ten ticks (shown to

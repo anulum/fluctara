@@ -51,6 +51,7 @@ from fluctara.sessions.group import (
     synchrony_index,
     valid_evs_score,
     valid_feeling,
+    valid_intensity,
 )
 from tests.group_clock_support import START, GroupClock, install_group_clock
 from tests.unit._perf_budget import perf_budget
@@ -1158,6 +1159,81 @@ class TestPauseResume:
         assert ended is not None
         stopped = ended.position_ms(datetime.now(UTC))
         assert ended.position_ms(datetime.now(UTC) + timedelta(minutes=5)) == stopped
+
+
+class TestAdapt:
+    """The host changes a running room's protocol (restart) or intensity (no restart)."""
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [(0.5, 0.5), (1, 1.0), (1.5, 1.5), (0.49, None), (1.51, None), (True, None), ("1", None)],
+    )
+    def test_an_intensity_is_a_number_from_half_to_one_and_a_half(
+        self, value: object, expected: float | None
+    ) -> None:
+        assert valid_intensity(value) == expected
+
+    def test_only_the_host_adapts_a_running_or_paused_room_with_something_valid(self) -> None:
+        mgr = GroupRoomManager()
+        rid = mgr.create_room("host", "calm").room_id
+        assert mgr.adapt_room(rid, "host", intensity=1.2) is None
+        mgr.start_room(rid, "host")
+        assert mgr.adapt_room(rid, "guest", intensity=1.2) is None
+        cases: list[tuple[dict[str, Any], str]] = [
+            ({}, "protocol_id or intensity required"),
+            ({"intensity": 2.0}, "intensity must be"),
+            ({"intensity": True}, "intensity must be"),
+            ({"protocol_id": ""}, "protocol_id must be a non-empty string"),
+            ({"protocol_id": 7}, "protocol_id must be a non-empty string"),
+            ({"protocol_id": "focus", "lead_seconds": 31}, "lead_seconds must be 2 to 30"),
+        ]
+        for bad, message in cases:
+            with pytest.raises(ValueError, match=message):
+                mgr.adapt_room(rid, "host", **bad)
+        mgr.end_room(rid)
+        assert mgr.adapt_room(rid, "host", intensity=1.2) is None
+        assert mgr.adapt_room("nope", "host", intensity=1.2) is None
+
+    def test_an_intensity_alone_keeps_playback_where_it_is(self) -> None:
+        mgr = GroupRoomManager()
+        rid = mgr.create_room("host", "calm").room_id
+        mgr.start_room(rid, "host", 2)
+        before = mgr.get_room(rid)
+        adapted = mgr.adapt_room(rid, "host", intensity=0.8)
+        assert before is not None and adapted is not None
+        assert (adapted.intensity, adapted.protocol_id) == (0.8, "calm")
+        assert (adapted.started_at, adapted.paused_ms) == (before.started_at, before.paused_ms)
+        assert adapted.view_for("guest")["intensity"] == 0.8
+
+    def test_a_new_protocol_restarts_from_the_beginning_after_the_lead(self) -> None:
+        mgr = GroupRoomManager()
+        rid = mgr.create_room("host", "calm").room_id
+        mgr.start_room(rid, "host", 2)
+        time.sleep(2.1)
+        mgr.pause_room(rid, "host")
+        time.sleep(0.05)
+        resumed = mgr.resume_room(rid, "host")
+        assert resumed is not None and resumed.paused_ms >= 50
+        adapted = mgr.adapt_room(rid, "host", protocol_id="focus", lead_seconds=10)
+        assert adapted is not None and adapted.protocol_id == "focus"
+        assert adapted.paused_ms == 0 and adapted.status is RoomStatus.ACTIVE
+        timing = adapted.timing(datetime.now(UTC))
+        assert 9_000 < (timing["countdown_ms"] or 0) <= 10_000 and timing["position_ms"] == 0
+
+    def test_a_new_protocol_in_a_paused_room_stays_paused_and_counts_down_on_resume(self) -> None:
+        mgr = GroupRoomManager()
+        rid = mgr.create_room("host", "calm").room_id
+        mgr.start_room(rid, "host", 2)
+        mgr.pause_room(rid, "host")
+        adapted = mgr.adapt_room(rid, "host", protocol_id="focus", lead_seconds=10)
+        assert adapted is not None and adapted.status is RoomStatus.PAUSED
+        later = datetime.now(UTC) + timedelta(minutes=2)
+        held = adapted.timing(later)
+        assert 9_000 < (held["countdown_ms"] or 0) <= 10_000 and held["position_ms"] == 0
+        resumed = mgr.resume_room(rid, "host")
+        assert resumed is not None
+        running = resumed.timing(datetime.now(UTC))
+        assert 9_000 < (running["countdown_ms"] or 0) <= 10_000
 
 
 class TestSynchronisedStart:
