@@ -748,6 +748,16 @@ tenths from −1 to 1: ``group_sync`` in ``status`` and in the host's responses,
 and ``group_sync`` frames when a sharer's score meets a band the room was not
 told of yet. It appears after about three to four minutes of shared scores.
 
+**History and deletion (since 2026-11-23).**
+``GET /api/v1/sessions/group/history`` lists the ended rooms the caller hosted or
+sits in, newest first: protocol, start, end, member count, the caller's own seat
+(or ``null`` for a host without one) and the bands the caller may receive now —
+never another member's values. Rooms stay until their host deletes them (owner
+decision 2026-11-23): ``DELETE …/rooms/{room_id}`` (host only; a waiting or
+ended room) removes it whole with its join code and invitations and tells
+connected members ``room_deleted``. A member removes their own part of an ended
+room with ``POST …/rooms/{room_id}/leave``.
+
 The host reads the room's responses in one place with
 ``GET …/rooms/{room_id}/responses`` (host only; anyone else gets the not-found
 body): every participant as shared with the host, else ``null``, the released
@@ -816,6 +826,11 @@ Actions
      - ``{"type": "self_report_share_set", "share": "host"}`` to the caller.
        ``none``, ``aggregate``, ``host`` or ``room``; no biometric choice
        needed.
+   * - ``delete``
+     - ``{"action": "delete"}``
+     - Host only, a waiting or ended room: deletes it whole with its join
+       code and invitations. Every connected member gets ``room_deleted``
+       and no socket stays in the room. Also ``DELETE …/rooms/{room_id}``.
    * - ``adapt``
      - ``{"action": "adapt", "protocol_id": "focus", "intensity": 0.9}``
      - Host only, while the room runs or is paused; ``protocol_id``

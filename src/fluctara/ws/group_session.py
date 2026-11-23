@@ -151,6 +151,9 @@ async def _local_broadcast_room(
             dead.append(uid)
     for uid in dead:
         clients.pop(uid, None)
+    if payload.get("type") == "room_deleted":
+        # Deleted: no socket on this worker stays in the room.
+        _room_clients.pop(room_id, None)
 
 
 async def _broadcast_room(
@@ -291,6 +294,15 @@ async def announce_pause(room: GroupRoom) -> None:
             **room.timing(datetime.now(UTC)),
         },
     )
+
+
+async def announce_deleted(room_id: str) -> None:
+    """Tell the room's connected members that its host deleted it; no socket stays in it.
+
+    Every worker drops the room's sockets once it has delivered the frame
+    (:func:`_local_broadcast_room`), the one the deletion ran on and the backplane's others.
+    """
+    await _broadcast_room(room_id, {"type": "room_deleted", "room_id": room_id})
 
 
 async def announce_adapted(room: GroupRoom) -> None:
@@ -641,6 +653,21 @@ async def group_session_stream(ws: WebSocket) -> None:
                             **status_room.timing(datetime.now(UTC)),
                         }
                     )
+
+                elif action == "delete":
+                    if not room_id or not user_id:
+                        await ws.send_json({"type": "error", "msg": "not in a room"})
+                        continue
+                    if not mgr.delete_room(room_id, user_id):
+                        await ws.send_json(
+                            {
+                                "type": "error",
+                                "msg": "only the host can delete a waiting or ended room",
+                            }
+                        )
+                        continue
+                    await announce_deleted(room_id)
+                    room_id = None
 
                 elif action == "adapt":
                     if not room_id or not user_id:

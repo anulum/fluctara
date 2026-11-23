@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-23 — Group room history, kept until the host deletes the room)
+
+- `GET /api/v1/sessions/group/history` lists the ended rooms the caller hosted or sits in, newest first, with the
+  caller's own seat and the bands the caller may receive now (from the room's live state, so a later withdrawal, a
+  leave or a post-session check-in shows) — never another member's values. Rooms are kept until their host deletes
+  them (owner decision 2026-11-23): `DELETE /api/v1/sessions/group/rooms/{room_id}` or the socket `delete` (host
+  only; a waiting or ended room) removes it whole with its join code and invitations and tells connected members
+  `room_deleted`, after which no socket on any worker stays in the room. A member removes their own part of an ended
+  room by leaving it. The privacy registry records the rule as the approved retention profile `RET-GROUP-SESSION`
+  (retention registry `2026-11-23.1`); solo-session retention stays an open owner decision.
+
 ### Added (2026-11-23 — The host adapts a group room's protocol or intensity)
 
 - The host of a running or paused room may switch the protocol or set an intensity from 0.5 to 1.5 for everyone

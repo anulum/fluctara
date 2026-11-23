@@ -192,7 +192,10 @@ score and its sharing choice, calm, alert, check-in note and their sharing
 choice) and whether the subject is still listed as invited, never another
 participant's data — and erasure removes that seat and invitation slot while
 the room stays for its other members; a released average that covered the
-subject is dropped with it. A room the subject hosts is exported as the host's
+subject is dropped with it. Collective rooms are kept until their host deletes
+them (``RET-GROUP-SESSION``, owner decision 2026-11-23; retention registry
+``2026-11-23.1``); a member removes their own seat by leaving. A room the
+subject hosts is exported as the host's
 own view of it — another member's score, calm, alert and note only where that
 member shares them with the host, never their sharing choices and none of the
 room's internal release state — and erased whole with the subject's rows.

@@ -14,7 +14,7 @@ from enum import StrEnum
 from typing import Any
 
 PURPOSE_REGISTRY_VERSION = "2026-07-30.1"
-RETENTION_REGISTRY_VERSION = "2026-07-30.1"
+RETENTION_REGISTRY_VERSION = "2026-11-23.1"
 MANIFEST_VERSION = "2026-11-23.1"
 
 
@@ -255,6 +255,17 @@ RETENTION_PROFILES: dict[str, RetentionDefinition] = {
             "session_end_or_account_closure",
             "owner_decision_required",
             "owner_decision_required",
+        ),
+        # Owner decision 2026-11-23: a collective (group) room — seats, scores, self-report,
+        # notes, bands — is kept until its host deletes it, with no automatic expiry; a member
+        # removes their own seat by leaving; an erasure removes the subject's seats in other
+        # hosts' rooms and deletes the rooms the subject hosts. Solo sessions stay undecided.
+        _retention(
+            "RET-GROUP-SESSION",
+            "host_deletion_member_leave_or_account_closure",
+            "delete",
+            "kept_until_the_host_deletes_the_room",
+            approved=True,
         ),
         _retention(
             "RET-PERSONALISE",

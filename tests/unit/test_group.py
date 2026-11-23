@@ -31,7 +31,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import fluctara.sessions.group as group_module
-from fluctara.db.models import Base
+from fluctara.db.models import Base, GenericStore
 from fluctara.rewards.store import RewardsStore
 from fluctara.sessions.group import (
     JOIN_CODE_ALPHABET,
@@ -1185,6 +1185,8 @@ class TestAdapt:
             ({"intensity": True}, "intensity must be"),
             ({"protocol_id": ""}, "protocol_id must be a non-empty string"),
             ({"protocol_id": 7}, "protocol_id must be a non-empty string"),
+            ({"protocol_id": "   "}, "protocol_id must be a non-empty string"),
+            ({"protocol_id": "p" * 129}, "at most 128 characters"),
             ({"protocol_id": "focus", "lead_seconds": 31}, "lead_seconds must be 2 to 30"),
         ]
         for bad, message in cases:
@@ -1234,6 +1236,70 @@ class TestAdapt:
         assert resumed is not None
         running = resumed.timing(datetime.now(UTC))
         assert 9_000 < (running["countdown_ms"] or 0) <= 10_000
+
+
+class TestHistoryAndDeletion:
+    """Ended rooms stay until their host deletes them; each member sees only their own part."""
+
+    def test_history_lists_ended_rooms_hosted_or_sat_in_newest_first(self) -> None:
+        mgr = GroupRoomManager()
+        first = mgr.create_room("h", "calm").room_id
+        for uid in ("a", "b"):
+            mgr.join_room(first, uid, uid.title())
+        mgr.start_room(first, "h")
+        mgr.check_in(first, "a", calm=4, note="mine")
+        mgr.check_in(first, "b", calm=2, note="not mine")
+        mgr.end_room(first)
+        time.sleep(0.01)
+        second = mgr.create_room("a", "focus").room_id
+        mgr.join_room(second, "b", "B")
+        mgr.start_room(second, "a")
+        mgr.end_room(second)
+        running = mgr.create_room("h").room_id
+        mgr.join_room(running, "a", "A")
+        mgr.start_room(running, "h")
+        elsewhere = mgr.create_room("z").room_id
+        mgr.end_room(elsewhere)
+
+        history = mgr.history_for("a")
+        assert [row["room_id"] for row in history] == [second, first]
+        hosted, sat = history
+        assert (hosted["seat"], hosted["members"], hosted["protocol_id"]) == (None, 1, "focus")
+        assert (sat["seat"]["calm"], sat["seat"]["note"], sat["members"]) == (4, "mine", 2)
+        assert "not mine" not in str(history) and sat["group_avg"] is None
+        assert [row["room_id"] for row in mgr.history_for("h")] == [first]
+        mgr.leave_room(first, "a")
+        assert [row["room_id"] for row in mgr.history_for("a")] == [second]
+
+    def test_only_the_host_deletes_a_waiting_or_ended_room_and_nothing_is_left(self) -> None:
+        engine = create_engine(
+            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        )
+        Base.metadata.create_all(bind=engine)
+        db = sessionmaker(bind=engine, expire_on_commit=False)()
+        mgr = GroupRoomManager(db)
+        rewards = RewardsStore(db)
+        for first, second in (("h", "f"), ("f", "h")):
+            rewards.request_friend(first, second)
+        room = mgr.create_room("h")
+        assert mgr.invite(room.room_id, "h", "f")
+        mgr.join_room(room.room_id, "m", "M")
+        mgr.start_room(room.room_id, "h")
+        assert mgr.delete_room(room.room_id, "h") is False
+        mgr.end_room(room.room_id)
+        assert mgr.delete_room(room.room_id, "m") is False
+        assert mgr.delete_room(room.room_id, "h") is True
+        assert mgr.get_room(room.room_id) is None
+        left = db.query(GenericStore).filter(
+            GenericStore.engine == "group",
+            GenericStore.entity_type.in_(["room", "join_code", "invitation"]),
+        )
+        assert left.count() == 0
+        assert mgr.invitations_for("f") == []
+        assert mgr.join_by_code(room.join_code, "x", "X") is None
+        assert mgr.delete_room(room.room_id, "h") is False
+        waiting = mgr.create_room("h")
+        assert mgr.delete_room(waiting.room_id, "h") is True
 
 
 class TestSynchronisedStart:

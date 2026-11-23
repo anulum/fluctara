@@ -953,8 +953,10 @@ class GroupRoomManager(PersistentEngineMixin):
         level = None if intensity is None else valid_intensity(intensity)
         if intensity is not None and level is None:
             raise ValueError(f"intensity must be a number from {MIN_INTENSITY} to {MAX_INTENSITY}")
-        if protocol_id is not None and (not isinstance(protocol_id, str) or not protocol_id):
-            raise ValueError("protocol_id must be a non-empty string")
+        if protocol_id is not None and (
+            not isinstance(protocol_id, str) or not protocol_id.strip() or len(protocol_id) > 128
+        ):
+            raise ValueError("protocol_id must be a non-empty string of at most 128 characters")
         if not MIN_LEAD_SECONDS <= lead_seconds <= MAX_LEAD_SECONDS:
             raise ValueError(f"lead_seconds must be {MIN_LEAD_SECONDS} to {MAX_LEAD_SECONDS}")
         now = datetime.now(UTC)
@@ -1164,6 +1166,63 @@ class GroupRoomManager(PersistentEngineMixin):
             if self._mutate("room", room["room_id"], _clear) is not None:
                 cleared += 1
         return cleared
+
+    def history_for(self, user_id: str) -> list[dict[str, Any]]:
+        """Return the ended rooms ``user_id`` hosted or sits in, newest first, as they may see them.
+
+        Each has the room's id, host, protocol, start, end and member count, the account's
+        own seat (or ``None`` for a host without one) and the bands as that account may
+        receive them now — from the room's live release state, so a later withdrawal, a
+        leave or a post-session check-in is already reflected; never another member's
+        values. Rooms stay until their host deletes them (owner decision 2026-11-23); a
+        member who leaves an ended room drops out of its history.
+        """
+        tick = average_tick(server_now())
+        rooms: list[dict[str, Any]] = []
+        for data in self._list_entities("room", limit=None):
+            if data["status"] != RoomStatus.ENDED.value:
+                continue
+            seated = any(p["user_id"] == user_id for p in data["participants"])
+            if data["host_user_id"] != user_id and not seated:
+                continue
+            # The release step a read would run, on this copy only: a listing writes nothing.
+            advance_release(data, tick)
+            room = _room_from_dict(data)
+            own = next((row for row in room.roster_for(user_id) if row["user_id"] == user_id), None)
+            rooms.append(
+                {
+                    "room_id": room.room_id,
+                    "host_user_id": room.host_user_id,
+                    "protocol_id": room.protocol_id,
+                    "created_at": room.created_at,
+                    "started_at": room.started_at,
+                    "ended_at": room.ended_at,
+                    "members": len(room.participants),
+                    "seat": own,
+                    "group_avg": room.shared_average_for(user_id),
+                    "group_sync": room.shared_sync_for(user_id),
+                    **{
+                        f"group_{name}": band
+                        for name, band in room.shared_feeling_for(user_id).items()
+                    },
+                }
+            )
+        return sorted(rooms, key=lambda row: row["created_at"], reverse=True)
+
+    def delete_room(self, room_id: str, host_user_id: str) -> bool:
+        """Delete a waiting or ended room whole with its join code and invitations; host only.
+
+        ``False`` for anyone else, an unknown room, and a room that runs or is paused (end it
+        first). Seats, scores, self-report and notes go with it; nothing is kept.
+        """
+        room = self.get_room(room_id)
+        deletable = (RoomStatus.WAITING, RoomStatus.ENDED)
+        if room is None or room.host_user_id != host_user_id or room.status not in deletable:
+            return False
+        for invitee in room.invited:
+            self._delete("invitation", f"{room_id}:{invitee}")
+        self._delete("join_code", room.join_code)
+        return self._delete("room", room_id)
 
     def seats_of(self, user_id: str) -> list[dict[str, Any]]:
         """Return ``user_id``'s own places in rooms other accounts host, for a data export.

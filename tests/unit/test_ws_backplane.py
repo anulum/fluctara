@@ -272,6 +272,18 @@ class TestDeliverLocal:
         await backplane._deliver_local({"kind": "room", "target": "r1", "payload": left})
         assert "u2" not in clients and leaver.sent == [presence] and stays.sent[-1] == left
 
+    async def test_a_deleted_room_is_dropped_on_every_worker_after_the_frame(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``room_deleted`` reaches each socket here, then the room has none on this worker."""
+        first, second = _FakeSocket(), _FakeSocket()
+        registry = {"r1": {"u1": first, "u2": second}, "r2": {"u1": _FakeSocket()}}
+        monkeypatch.setattr(group_session, "_room_clients", registry)
+        deleted = {"type": "room_deleted", "room_id": "r1"}
+        await backplane._deliver_local({"kind": "room", "target": "r1", "payload": deleted})
+        assert first.sent == [deleted] and second.sent == [deleted]
+        assert set(registry) == {"r2"}
+
     async def test_room_kind_with_non_string_exclude_sends_to_all(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

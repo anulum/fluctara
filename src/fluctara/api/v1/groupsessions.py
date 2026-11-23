@@ -216,6 +216,39 @@ async def start_room(
     return {"started": True, **room.timing(datetime.now(UTC))}
 
 
+@group_router.get("/history")
+async def room_history(
+    user_id: str = Depends(get_current_user_id),
+    mgr: GroupRoomManager = Depends(_suite),
+) -> Any:
+    """List the ended rooms the caller hosted or sits in, newest first, as the caller sees them.
+
+    Each with protocol, start, end, member count, the caller's own seat and the bands the
+    caller may receive now (from the room's live release state); never another member's
+    values. Rooms stay until their host deletes them; leaving an ended room drops it here.
+    """
+    return {"rooms": mgr.history_for(user_id)}
+
+
+@group_router.delete("/rooms/{room_id}")
+async def delete_room(
+    room_id: str,
+    user_id: str = Depends(get_current_user_id),
+    mgr: GroupRoomManager = Depends(_suite),
+) -> Any:
+    """Delete a waiting or ended room whole — seats, scores, self-report, notes; host only.
+
+    ``{"deleted": false}`` for anyone else, an unknown room, or a room that runs or is
+    paused (end it first). Connected members are told (``room_deleted``).
+    """
+    if not mgr.delete_room(room_id, user_id):
+        return {"deleted": False}
+    from fluctara.ws.group_session import announce_deleted
+
+    await announce_deleted(room_id)
+    return {"deleted": True}
+
+
 @group_router.post("/rooms/{room_id}/adapt")
 async def adapt_room(
     room_id: str,

@@ -125,6 +125,15 @@ def test_registry_is_closed_and_privacy_copy_is_generated_from_it() -> None:
     assert copy["effective_versions"]["purposes"] == PURPOSE_REGISTRY_VERSION
 
 
+def test_the_collective_room_retention_decision_is_recorded_and_approved() -> None:
+    """Owner decision 2026-11-23: kept until the host deletes; solo sessions stay undecided."""
+    group = RETENTION_PROFILES["RET-GROUP-SESSION"]
+    assert group.approved and group.action == "delete"
+    assert group.period == "kept_until_the_host_deletes_the_room"
+    assert RETENTION_PROFILES["RET-SESSION"].approved is False
+    assert registry_projection()["retention_registry_version"] == "2026-11-23.1"
+
+
 def test_production_rights_authority_requires_explicit_hmac_key(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

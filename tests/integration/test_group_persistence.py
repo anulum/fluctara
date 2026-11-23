@@ -944,6 +944,74 @@ class TestHostAdapt:
         assert host.get(f"{_BASE}/rooms/{rid}").json()["intensity"] == 1.1
 
 
+class TestHistoryAndDeletion:
+    """Ended rooms are listed to their members until the host deletes them."""
+
+    def test_history_then_the_host_deletes_and_a_connected_member_is_told(self) -> None:
+        host, guest = _as("hd_host"), _as("hd_guest")
+        created = host.post(f"{_BASE}/rooms", json={"protocol_id": "calm"}).json()
+        rid = created["room_id"]
+        guest.post(f"{_BASE}/rooms/join", json={"code": created["join_code"], "display_name": "G"})
+        host.post(f"{_BASE}/rooms/{rid}/start", json={"lead_seconds": 2})
+        guest.post(f"{_BASE}/rooms/{rid}/checkin", json={"calm": 3, "note": "felt calm"})
+        assert host.get(f"{_BASE}/history").json() == {"rooms": []}
+        assert host.delete(f"{_BASE}/rooms/{rid}").json() == {"deleted": False}
+        host.post(f"{_BASE}/rooms/{rid}/end")
+        mine = guest.get(f"{_BASE}/history").json()["rooms"]
+        assert [(r["room_id"], r["members"], r["seat"]["note"]) for r in mine] == [
+            (rid, 1, "felt calm")
+        ]
+        theirs = host.get(f"{_BASE}/history").json()["rooms"]
+        assert theirs[0]["seat"] is None and "felt calm" not in str(theirs)
+        assert guest.delete(f"{_BASE}/rooms/{rid}").json() == {"deleted": False}
+        with _as("hd_guest").websocket_connect(_ws_url("hd_guest")) as ws:
+            ws.send_json({"action": "join", "room_id": rid, "display_name": "G"})
+            assert ws.receive_json() == {"type": "error", "msg": "cannot join room"}
+        assert host.delete(f"{_BASE}/rooms/{rid}").json() == {"deleted": True}
+        assert guest.get(f"{_BASE}/history").json() == {"rooms": []}
+        assert host.get(f"{_BASE}/rooms/{rid}").json() == {"error": "Room not found"}
+
+    def test_the_host_deletes_over_the_socket_once_the_room_is_waiting_or_ended(self) -> None:
+        """The socket ``delete``: host only, never a running room; members are told."""
+        refused = {"type": "error", "msg": "only the host can delete a waiting or ended room"}
+        with (
+            _as("sd_host").websocket_connect(_ws_url("sd_host")) as host,
+            _as("sd_guest").websocket_connect(_ws_url("sd_guest")) as guest,
+        ):
+            host.send_json({"action": "delete"})
+            assert host.receive_json() == {"type": "error", "msg": "not in a room"}
+            host.send_json({"action": "create", "display_name": "Host"})
+            rid = host.receive_json()["room_id"]
+            guest.send_json({"action": "join", "code": _code(rid), "display_name": "G"})
+            assert guest.receive_json()["type"] == "joined"
+            guest.send_json({"action": "delete"})
+            assert guest.receive_json() == refused
+            assert host.receive_json()["type"] == "participant_joined"
+            host.send_json({"action": "start", "lead_seconds": 2})
+            assert host.receive_json()["type"] == "session_started"
+            host.send_json({"action": "delete"})
+            assert host.receive_json() == refused
+            host.send_json({"action": "end"})
+            assert host.receive_json()["type"] == "session_ended"
+            host.send_json({"action": "delete"})
+            assert host.receive_json() == {"type": "room_deleted", "room_id": rid}
+            host.send_json({"action": "status"})
+            assert host.receive_json() == {"type": "error", "msg": "not in a room"}
+            frames = [guest.receive_json()["type"] for _ in range(3)]
+            assert frames == ["session_started", "session_ended", "room_deleted"]
+        assert _as("sd_host").get(f"{_BASE}/rooms/{rid}").json() == {"error": "Room not found"}
+
+    def test_deleting_a_waiting_room_tells_its_connected_members(self) -> None:
+        host = _as("hw_host")
+        with _as("hw_host").websocket_connect(_ws_url("hw_host")) as host_ws:
+            host_ws.send_json({"action": "create", "display_name": "Host"})
+            rid = host_ws.receive_json()["room_id"]
+            assert host.delete(f"{_BASE}/rooms/{rid}").json() == {"deleted": True}
+            assert host_ws.receive_json() == {"type": "room_deleted", "room_id": rid}
+            host_ws.send_json({"action": "status"})
+            assert host_ws.receive_json() == {"type": "error", "msg": "room not found"}
+
+
 _FRIENDS = "/api/v1/gamification/friends"
 
 
