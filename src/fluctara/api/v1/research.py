@@ -34,9 +34,9 @@ study's data with a second party is the concern of the ``researchcollab`` surfac
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -301,19 +301,30 @@ def study_stats(
     user_id: str = Depends(get_current_user_id),
     eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
+    """Return the study's participant counts and each metric's descriptive statistics."""
     _require_study(eng, study_id, user_id)
-    return eng.get_study_statistics(study_id)
+    return eng.get_study_statistics(study_id, user_id=user_id)
+
+
+#: The media type of each export format the route offers.
+_EXPORT_MEDIA_TYPES = {"json": "application/json", "csv": "text/csv; charset=utf-8"}
 
 
 @router.get("/studies/{study_id}/export")
 def export_data(
     study_id: str,
-    format: str = "json",
+    format: Literal["json", "csv"] = Query("json"),
     user_id: str = Depends(get_current_user_id),
     eng: ORMResearchStore = Depends(_engine),
-) -> Any:
+) -> Response:
+    """Download every data point of the study as a JSON or CSV file (another format is a 422)."""
     _require_study(eng, study_id, user_id)
-    return eng.export_study_data(study_id, format)
+    result = eng.export_study_data(study_id, format, user_id=user_id)
+    return Response(
+        content=result.content,
+        media_type=_EXPORT_MEDIA_TYPES[format],
+        headers={"Content-Disposition": f'attachment; filename="{result.filename}"'},
+    )
 
 
 @router.post("/studies/{study_id}/publications")

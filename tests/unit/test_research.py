@@ -172,7 +172,14 @@ def test_study_statistics() -> None:
     stats = eng.get_study_statistics(study.study_id)
     assert stats is not None
     assert stats["total_participants"] == 1
-    assert stats["metrics"]["evs"]["mean"] == 75.0
+    assert stats["metrics"]["evs"] == {
+        "count": 2,
+        "participants": 1,
+        "mean": 75.0,
+        "std": 7.0711,
+        "min": 70.0,
+        "max": 80.0,
+    }
     assert eng.get_study_statistics("bad") is None
 
 

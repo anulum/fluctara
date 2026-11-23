@@ -15,6 +15,8 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+from fluctara.research.summary import summarise_metric
+
 
 class StudyStatus(StrEnum):
     """Stage of a study; moves follow ``VALID_STATUS_TRANSITIONS``."""
@@ -458,7 +460,11 @@ class ResearchSuite:
     # --- Statistics ---
 
     def get_study_statistics(self, study_id: str) -> dict[str, Any] | None:
-        """Return participant and event counts and per-metric count, mean, min, max, or ``None``."""
+        """Return participant and event counts and each metric's summary, or ``None``.
+
+        Each metric is summarised by :func:`~fluctara.research.summary.summarise_metric`, as the ORM
+        store behind the routes does.
+        """
         if study_id not in self._studies:
             return None
         participants = [p for p in self._participants.values() if p.study_id == study_id]
@@ -467,18 +473,13 @@ class ResearchSuite:
         withdrawn = sum(1 for p in participants if p.status == "withdrawn")
         adverse = sum(len(p.adverse_events) for p in participants)
         metrics: dict[str, list[float]] = {}
+        people: dict[str, set[str]] = {}
         for dp in datapoints:
             metrics.setdefault(dp.metric, []).append(dp.value)
-        metric_summaries = {}
-        for m, vals in metrics.items():
-            n = len(vals)
-            mean = sum(vals) / n
-            metric_summaries[m] = {
-                "count": n,
-                "mean": round(mean, 4),
-                "min": round(min(vals), 4),
-                "max": round(max(vals), 4),
-            }
+            people.setdefault(dp.metric, set()).add(dp.participant_id)
+        metric_summaries = {
+            m: summarise_metric(vals, len(people[m])) for m, vals in sorted(metrics.items())
+        }
         return {
             "study_id": study_id,
             "total_participants": len(participants),

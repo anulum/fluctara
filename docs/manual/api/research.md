@@ -42,8 +42,8 @@ All endpoints are ORM-backed via `ORMResearchStore`.
 |--------|----------------------------------|--------------------|------------------------------------------------------------------------------------------------------------------------------------------|
 | POST   | `/studies/{study_id}/data`       | `DataPointRequest` | Record a data point for a study. Accepts participant ID, metric name, numeric value, and optional quality score (0.0--1.0, default 1.0). |
 | GET    | `/studies/{study_id}/data`       | ---                | Retrieve collected data for a study. Accepts optional `metric` query parameter to filter by metric name.                                 |
-| GET    | `/studies/{study_id}/statistics` | ---                | Compute descriptive statistics for a study's data (means, standard deviations, participant counts, effect sizes).                        |
-| GET    | `/studies/{study_id}/export`     | ---                | Export study data. Accepts `format` query parameter (`json` or `csv`, default `json`).                                                   |
+| GET    | `/studies/{study_id}/statistics` | ---                | Count the study's participants (enrolled, withdrawn), adverse events and data points, and summarise each metric: count, distinct participants, mean, sample standard deviation (`null` for one value), minimum, maximum. Every recorded data point counts. |
+| GET    | `/studies/{study_id}/export`     | ---                | Download every data point of the study, oldest first, as a file named after the study. `format` is `json` (default) or `csv`; any other value is refused with 422. CSV columns: `datapoint_id, study_id, participant_id, metric, value, recorded_at`. |
 
 ### Publications & Templates
 

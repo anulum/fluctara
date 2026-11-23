@@ -16,6 +16,11 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from fluctara.db.persistent import PersistentEngineMixin
+from fluctara.research.export import ExportResult, ResearchExporter
+from fluctara.research.summary import summarise_metric
+
+#: The columns of a study export, in order: every data point carries exactly these keys.
+EXPORT_FIELDS = ("datapoint_id", "study_id", "participant_id", "metric", "value", "recorded_at")
 
 
 class ORMResearchStore(PersistentEngineMixin):
@@ -263,13 +268,57 @@ class ORMResearchStore(PersistentEngineMixin):
             dps = [d for d in dps if d.get("metric") == metric]
         return dps
 
-    def get_study_statistics(self, study_id: str) -> dict[str, Any]:
-        """Return an empty statistics record; no statistics are computed here yet."""
-        return {"study_id": study_id, "statistics": {}}
+    def _records_of_study(
+        self, entity_type: str, study_id: str, user_id: str | None
+    ) -> list[dict[str, Any]]:
+        """Return every stored ``entity_type`` record of ``study_id``, ``user_id``'s when given.
 
-    def export_study_data(self, study_id: str, format: str = "json") -> dict[str, Any]:
-        """Return an empty export record in ``format``; no data is exported here yet."""
-        return {"study_id": study_id, "format": format, "data": []}
+        Unbounded: a statistic or an export over a capped sample would silently drop rows.
+        """
+        records = self._list_entities(entity_type, user_id=user_id, limit=None)
+        return [r for r in records if r.get("study_id") == study_id]
+
+    def get_study_statistics(self, study_id: str, user_id: str | None = None) -> dict[str, Any]:
+        """Return a study's participant, adverse-event and data-point counts and metric summaries.
+
+        Every stored record of the study counts, only ``user_id``'s when given. A participant is
+        enrolled until withdrawn. Each metric is summarised by
+        :func:`~fluctara.research.summary.summarise_metric` (count, distinct participants, mean,
+        sample standard deviation, minimum, maximum), as
+        :class:`~fluctara.research.suite.ResearchSuite` does.
+        """
+        participants = self._records_of_study("participant", study_id, user_id)
+        withdrawn = sum(1 for p in participants if p.get("status") == "withdrawn")
+        datapoints = self._records_of_study("datapoint", study_id, user_id)
+        values: dict[str, list[float]] = {}
+        people: dict[str, set[str]] = {}
+        for dp in datapoints:
+            metric = str(dp["metric"])
+            values.setdefault(metric, []).append(float(dp["value"]))
+            people.setdefault(metric, set()).add(str(dp["participant_id"]))
+        return {
+            "study_id": study_id,
+            "total_participants": len(participants),
+            "enrolled": len(participants) - withdrawn,
+            "withdrawn": withdrawn,
+            "adverse_events": len(self._records_of_study("adverse_event", study_id, user_id)),
+            "datapoint_count": len(datapoints),
+            "metrics": {m: summarise_metric(v, len(people[m])) for m, v in sorted(values.items())},
+        }
+
+    def export_study_data(
+        self, study_id: str, format: str = "json", user_id: str | None = None
+    ) -> ExportResult:
+        """Export every data point of a study, ``user_id``'s when given, oldest first.
+
+        Each record holds exactly :data:`EXPORT_FIELDS`; ``format`` is passed to
+        :meth:`ResearchExporter.export` (``json``, ``csv`` or ``hdf5``; the route admits json and
+        csv).
+        """
+        datapoints = self._records_of_study("datapoint", study_id, user_id)
+        datapoints.sort(key=lambda d: (str(d["recorded_at"]), str(d["datapoint_id"])))
+        records = [{key: d[key] for key in EXPORT_FIELDS} for d in datapoints]
+        return ResearchExporter().export(records, fmt=format, study_id=study_id)
 
     def create_publication(
         self,

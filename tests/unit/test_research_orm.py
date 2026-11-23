@@ -94,8 +94,9 @@ class TestORMResearchData:
         eng.record_datapoint(sid, "p1", "hrv", 50.0)
         assert len(eng.get_study_data(sid)) == 2
         assert len(eng.get_study_data(sid, metric="hr")) == 1
-        assert "statistics" in eng.get_study_statistics(sid)
-        assert eng.export_study_data(sid, format="csv")["format"] == "csv"
+        assert eng.get_study_statistics(sid)["metrics"]["hr"]["mean"] == 72.0
+        export = eng.export_study_data(sid, format="csv")
+        assert (export.format, export.record_count) == ("csv", 2)
 
     def test_publications_with_filter(self) -> None:
         eng = _engine()

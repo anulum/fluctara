@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — A study's statistics and export carry its recorded data)
+
+- `GET /api/v1/research/studies/{id}/statistics` returned `{"statistics": {}}` and `/export` returned `{"data": []}`
+  for every study, while the manual described computed statistics and a JSON or CSV export; the export also accepted
+  any `format`. The statistics now count the study's participants (enrolled, withdrawn), adverse events and data
+  points, and summarise each metric: count, distinct participants, mean, sample standard deviation (none for a single
+  value), minimum and maximum. The in-memory research suite summarises metrics with the same function. The export
+  downloads every data point of the study, oldest first, as a JSON or CSV file named after the study (columns
+  `datapoint_id, study_id, participant_id, metric, value, recorded_at`); another format is refused with 422. Both
+  read every stored record of the study instead of the newest 500 the data listing looks at.
+
 ### Fixed (2026-11-23 — Withings sleep summary date formatting)
 
 - `WithingsClient.get_sleep` now formats `startdateymd` and `enddateymd` as strict UTC `YYYY-MM-DD` dates

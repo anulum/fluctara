@@ -136,13 +136,17 @@ Data Collection & Analysis
    * - GET
      - ``/studies/{study_id}/statistics``
      - ---
-     - Compute descriptive statistics for a study's data (means,
-       standard deviations, participant counts, effect sizes).
+     - Count the study's participants (enrolled, withdrawn), adverse
+       events and data points, and summarise each metric: count, distinct
+       participants, mean, sample standard deviation (``null`` for one
+       value), minimum, maximum. Every recorded data point counts.
    * - GET
      - ``/studies/{study_id}/export``
      - ---
-     - Export study data. Accepts ``format`` query parameter
-       (``json`` or ``csv``, default ``json``).
+     - Download every data point of the study, oldest first, as a file
+       named after the study. ``format`` is ``json`` (default) or ``csv``;
+       any other value is refused with 422. CSV columns: ``datapoint_id,
+       study_id, participant_id, metric, value, recorded_at``.
 
 Publications & Templates
 ~~~~~~~~~~~~~~~~~~~~~~~~
