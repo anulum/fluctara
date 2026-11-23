@@ -200,6 +200,11 @@ class PageRecord:
     indexable: bool
 
 
+#: The licence tag of the generated feed's header, assembled so that licence scanners read
+#: this module's own header only and not a string it writes into the feed.
+_SPDX_TAG = "SPDX-" + "License-Identifier"
+
+
 def public_path(relative: str) -> str:
     """Map a deploy-tree HTML path to its public URL path."""
 
@@ -508,7 +513,7 @@ def render_atom_feed(site: Path) -> str:
     entries_block = f"\n{rendered_entries}\n" if rendered_entries else "\n"
     return (
         "<!--\n"
-        "SPDX-License-Identifier: AGPL-3.0-or-later\n"
+        f"{_SPDX_TAG}: AGPL-3.0-or-later\n"
         "Commercial license available\n"
         "© Concepts 1996–2026 Miroslav Šotek. All rights reserved.\n"
         "© Code 2020–2026 Miroslav Šotek. All rights reserved.\n"

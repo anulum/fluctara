@@ -21,6 +21,7 @@ re-fetching. A wall-clock budget guards bulk room creation and joins.
 
 from __future__ import annotations
 
+import secrets
 import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -1073,7 +1074,7 @@ class TestJoinCode:
     ) -> None:
         """Two rooms never share a code, even when the draw repeats."""
         draws = iter("AAAAAAAAAAAABBBBBB")
-        monkeypatch.setattr(group_module.secrets, "choice", lambda _: next(draws))
+        monkeypatch.setattr(secrets, "choice", lambda _: next(draws))
         mgr = GroupRoomManager()
         assert mgr.create_room("h1").join_code == "AAAAAA"
         assert mgr.create_room("h2").join_code == "BBBBBB"

@@ -40,6 +40,7 @@ from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sessions.group import GroupRoomManager, RoomStatus
+from fluctara.ws import backplane
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED
 from tests.group_clock_support import install_group_clock
 
@@ -220,7 +221,7 @@ class TestResponseSharing:
         async def _record(kind: str, target: Any, payload: Any, **_: Any) -> None:
             published.append((kind, payload))
 
-        monkeypatch.setattr(ws_group.backplane, "publish", _record)
+        monkeypatch.setattr(backplane, "publish", _record)
         with (
             _as(users[0]).websocket_connect(_ws_url(users[0])) as host,
             _as(users[1]).websocket_connect(_ws_url(users[1])) as room_ws,
@@ -449,8 +450,11 @@ class TestResponseSharing:
         host = _as("hr_host")
         created = host.post(f"{_BASE}/rooms", json={}).json()
         rid = created["room_id"]
-        members = (("hr_a", "room", "host", 60.0, 4), ("hr_b", "aggregate", "room", 70.0, 2))
-        members += (("hr_c", "aggregate", "aggregate", 80.0, 5),)
+        members = (
+            ("hr_a", "room", "host", 60.0, 4),
+            ("hr_b", "aggregate", "room", 70.0, 2),
+            ("hr_c", "aggregate", "aggregate", 80.0, 5),
+        )
         for uid, share, report_share, score, calm in members:
             _grant_biometric(uid)
             with _as(uid).websocket_connect(_ws_url(uid)) as ws:
