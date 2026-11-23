@@ -225,7 +225,11 @@ def test_real_registration_list_and_owner_scoped_delete() -> None:
 
 
 def test_password_reset_revokes_started_real_registration_ceremony(tmp_path: Path) -> None:
-    """A pre-reset P-256 ceremony cannot establish durable post-reset access."""
+    """A pre-reset P-256 ceremony cannot establish durable post-reset access.
+
+    Neither through the pre-reset session (its epoch is rotated) nor through a fresh
+    post-reset one (the passkey epoch is rotated too).
+    """
     user_id = _verified_user()
     client = TestClient(create_app(), base_url="https://localhost")
     compromised_access = _login(client)
@@ -256,14 +260,29 @@ def test_password_reset_revokes_started_real_registration_ceremony(tmp_path: Pat
         },
     )
     assert reset.status_code == 200, reset.text
-    rejected = client.post(
+    ceremony = {
+        "ceremony_token": started.json()["ceremony_token"],
+        "credential": credential,
+        "label": "Attacker credential",
+    }
+    # The reset rotates the session epoch: the pre-reset access token no longer authenticates.
+    stale = client.post(
         "/api/v1/auth/passkeys/registration/verify",
         headers={"Authorization": f"Bearer {compromised_access}"},
-        json={
-            "ceremony_token": started.json()["ceremony_token"],
-            "credential": credential,
-            "label": "Attacker credential",
-        },
+        json=ceremony,
+    )
+    assert stale.status_code == 401
+    # It also rotates the passkey epoch: even a fresh post-reset session cannot finish the
+    # ceremony started before the reset.
+    fresh = client.post(
+        "/api/v1/auth/login",
+        json={"email": "alice@example.test", "password": "new-secret-456"},
+    )
+    assert fresh.status_code == 200, fresh.text
+    rejected = client.post(
+        "/api/v1/auth/passkeys/registration/verify",
+        headers={"Authorization": f"Bearer {fresh.json()['token']}"},
+        json=ceremony,
     )
 
     assert rejected.status_code == 400
