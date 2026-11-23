@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Withings sleep summary date formatting)
+
+- `WithingsClient.get_sleep` now formats `startdateymd` and `enddateymd` as strict UTC `YYYY-MM-DD` dates
+  (accepting Unix timestamps in seconds, `date`/`datetime` values, or validated `YYYY-MM-DD` strings),
+  encodes query parameters with `urllib.parse.urlencode`, and refuses booleans, malformed/non-calendar strings,
+  out-of-range timestamps, and reversed date or measure windows before making HTTP requests.
+
 ### Changed (2026-11-23 — Public privacy policy and site topic pages for collective sessions)
 
 - Updated `docs/site/privacy-policy.html` (Last updated: 23 November 2026) and the generated

@@ -514,33 +514,181 @@ class TestFitbitClient:
 
 
 class TestWithingsClient:
-    @pytest.mark.asyncio
-    async def test_get_measure(self) -> None:
-        from fluctara.devices.wearables.withings import WithingsClient
-
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"body": {"measuregrps": []}})
-
-        c = WithingsClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
-
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_measure(1700000000, 1700086400, meas_type=1)
-        assert result == {"body": {"measuregrps": []}}
+    """Withings OAuth client formats sleep dates as YYYY-MM-DD and validates measure ranges."""
 
     @pytest.mark.asyncio
-    async def test_get_sleep(self) -> None:
+    async def test_get_measure_and_get_sleep_over_loopback_http(self) -> None:
+        """Loopback HTTP requests carry encoded measure times and YYYY-MM-DD sleep days."""
+        import socket
+        from datetime import UTC, date, datetime, timedelta, timezone
+
+        from aiohttp import web
+
         from fluctara.devices.wearables.withings import WithingsClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"body": {"series": []}})
+        seen: list[tuple[str, dict[str, str], str | None]] = []
+
+        async def _handler(request: web.Request) -> web.Response:
+            seen.append((request.path, dict(request.query), request.headers.get("Authorization")))
+            return web.json_response({"body": {"path": request.path}})
+
+        app = web.Application()
+        app.router.add_get("/{tail:.*}", _handler)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        site = web.SockSite(runner, sock)
+        await site.start()
+        try:
+            c = WithingsClient()
+            c.API_BASE = f"http://127.0.0.1:{port}"
+            c.credentials.access_token = "tok"
+            c.credentials.expires_at = time.time() + 3600
+
+            assert await c.get_measure(1700000000, 1700086400, meas_type=1) == {
+                "body": {"path": "/measure"}
+            }
+            # Unix seconds convert to UTC YYYY-MM-DD (1700000000 = 2023-11-14T22:13:20Z)
+            assert await c.get_sleep(1700000000, 1700086400) == {"body": {"path": "/v2/sleep"}}
+            # date, naive datetime, aware datetime (shifted across UTC midnight), and ISO strings
+            assert await c.get_sleep(date(2026, 11, 22), date(2026, 11, 23)) == {
+                "body": {"path": "/v2/sleep"}
+            }
+            plus_two = timezone(timedelta(hours=2))
+            assert await c.get_sleep(
+                datetime(2026, 11, 22, 1, 0, tzinfo=plus_two),
+                datetime(2026, 11, 22, 12, 0),
+            ) == {"body": {"path": "/v2/sleep"}}
+            assert await c.get_sleep("2026-11-20", "2026-11-23") == {"body": {"path": "/v2/sleep"}}
+            assert await c.get_sleep(datetime(2026, 11, 22, 0, 0, tzinfo=UTC), "2026-11-22") == {
+                "body": {"path": "/v2/sleep"}
+            }
+        finally:
+            await runner.cleanup()
+
+        assert seen == [
+            (
+                "/measure",
+                {
+                    "action": "getmeas",
+                    "startdate": "1700000000",
+                    "enddate": "1700086400",
+                    "meastype": "1",
+                },
+                "Bearer tok",
+            ),
+            (
+                "/v2/sleep",
+                {
+                    "action": "getsummary",
+                    "startdateymd": "2023-11-14",
+                    "enddateymd": "2023-11-15",
+                },
+                "Bearer tok",
+            ),
+            (
+                "/v2/sleep",
+                {
+                    "action": "getsummary",
+                    "startdateymd": "2026-11-22",
+                    "enddateymd": "2026-11-23",
+                },
+                "Bearer tok",
+            ),
+            (
+                "/v2/sleep",
+                {
+                    "action": "getsummary",
+                    "startdateymd": "2026-11-21",
+                    "enddateymd": "2026-11-22",
+                },
+                "Bearer tok",
+            ),
+            (
+                "/v2/sleep",
+                {
+                    "action": "getsummary",
+                    "startdateymd": "2026-11-20",
+                    "enddateymd": "2026-11-23",
+                },
+                "Bearer tok",
+            ),
+            (
+                "/v2/sleep",
+                {
+                    "action": "getsummary",
+                    "startdateymd": "2026-11-22",
+                    "enddateymd": "2026-11-22",
+                },
+                "Bearer tok",
+            ),
+        ]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("start", "end"),
+        [
+            (True, 1700086400),
+            (1700000000, False),
+            (1700000000.0, 1700086400.0),
+            (None, "2026-11-22"),
+            (10**20, 10**20),
+            ("2026-11-22&action=other", "2026-11-23"),
+            ("2026-13-40", "2026-11-23"),
+            ("2026-W01-1", "2026-11-23"),
+            ("2026-11-24", "2026-11-23"),
+        ],
+    )
+    async def test_get_sleep_refuses_invalid_dates_before_http(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        start: Any,
+        end: Any,
+    ) -> None:
+        """Invalid dates, floats, None, booleans, injections, and reversed ranges fail closed."""
+        from fluctara.devices.wearables.withings import WithingsClient
+
+        async def _no_http(path: str) -> dict[str, Any]:
+            raise AssertionError(f"unexpected HTTP call: {path}")
 
         c = WithingsClient()
-        c.credentials.access_token = "tok"
-        c.credentials.expires_at = time.time() + 3600
+        monkeypatch.setattr(c, "api_get", _no_http)
+        with pytest.raises(ValueError):
+            await c.get_sleep(start, end)
 
-        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
-            result = await c.get_sleep(1700000000, 1700086400)
-        assert result == {"body": {"series": []}}
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("start", "end", "meas_type"),
+        [
+            (True, 10, 1),
+            (10, False, 1),
+            (10, 20, True),
+            ("10", "20", 1),
+            (10.5, 20, 1),
+            (10, 20, "1"),
+            (None, 20, 1),
+            (20, 10, 1),
+        ],
+    )
+    async def test_get_measure_refuses_non_integers_and_reversed_ranges(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        start: Any,
+        end: Any,
+        meas_type: Any,
+    ) -> None:
+        """Measure requests refuse booleans, strings, floats, None, and reversed windows."""
+        from fluctara.devices.wearables.withings import WithingsClient
+
+        async def _no_http(path: str) -> dict[str, Any]:
+            raise AssertionError(f"unexpected HTTP call: {path}")
+
+        c = WithingsClient()
+        monkeypatch.setattr(c, "api_get", _no_http)
+        with pytest.raises(ValueError):
+            await c.get_measure(start, end, meas_type=meas_type)
 
 
 # ===================================================================
