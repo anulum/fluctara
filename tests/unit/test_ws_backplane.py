@@ -387,6 +387,71 @@ class TestDeliverLocal:
         await backplane._deliver_local(private)
         assert {uid: len(sock.sent) for uid, sock in sockets.items()} == before
 
+    async def test_feelings_reach_whom_their_scope_says_and_bands_only_when_announced(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``feeling_update`` where visible; ``group_feeling`` only for an announced band."""
+        clock = install_group_clock(monkeypatch)
+        engine = create_engine(
+            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        )
+        Base.metadata.create_all(bind=engine)
+        factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+        db = factory()
+        mgr = GroupRoomManager(db=db)
+        rid = mgr.create_room("host").room_id
+        for uid, scope, calm, alert in (
+            ("r", "room", 4, 3),
+            ("g", "aggregate", 5, 1),
+            ("a", "aggregate", 2, 4),
+            ("p", "none", 1, 1),
+            ("q", "room", None, None),
+        ):
+            mgr.join_room(rid, uid, uid)
+            mgr.set_self_report_share(rid, uid, scope)
+            if calm is not None:
+                mgr.store_feeling(rid, uid, calm, alert)
+        db.close()
+        clock.advance_ticks(2)
+        sockets = {uid: _FakeSocket() for uid in ("host", "r", "g", "a", "p", "q")}
+        monkeypatch.setattr(group_session, "_room_clients", {rid: dict(sockets)})
+        monkeypatch.setattr(group_session, "_session_factory", factory)
+
+        def feeling(sender: str, band_changed: bool) -> dict[str, Any]:
+            payload = {"event": "feeling", "sender_id": sender, "band_changed": band_changed}
+            return {"kind": "room_view", "target": rid, "payload": payload}
+
+        await backplane._deliver_local(feeling("r", False))
+        # 4, 5, 2 → 3.5 and 3, 1, 4 → 2.5; g and a each see exactly one hidden value.
+        assert sockets["host"].sent == [
+            {
+                "type": "feeling_update",
+                "user_id": "r",
+                "calm": 4,
+                "alert": 3,
+                "group_calm": 3.5,
+                "group_alert": 2.5,
+            }
+        ]
+        assert sockets["g"].sent[0]["group_calm"] is None
+        for sock in sockets.values():
+            sock.sent.clear()
+
+        await backplane._deliver_local(feeling("g", False))
+        assert [m["type"] for m in sockets["g"].sent] == ["feeling_update"]
+        assert all(sockets[uid].sent == [] for uid in ("host", "r", "a", "p", "q"))
+        await backplane._deliver_local(feeling("g", True))
+        told = {"type": "group_feeling", "group_calm": 3.5, "group_alert": 2.5}
+        assert sockets["host"].sent == [told] and sockets["r"].sent == [told]
+        assert sockets["a"].sent == []
+        for sock in sockets.values():
+            sock.sent.clear()
+
+        for sender in ("p", "q", "ghost"):
+            await backplane._deliver_local(feeling(sender, True))
+        assert [m["type"] for m in sockets["p"].sent] == ["feeling_update"]
+        assert all(sockets[uid].sent == [] for uid in ("host", "r", "g", "a", "q"))
+
     async def test_missing_or_non_string_target_is_ignored(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

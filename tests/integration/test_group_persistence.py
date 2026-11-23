@@ -328,6 +328,118 @@ class TestResponseSharing:
         assert _as("rb_a").get(f"{_BASE}/rooms/{rid}/evs").json() == {"evs_avg": 60.0}
         assert "release" not in host.get(f"{_BASE}/rooms/{rid}").json()
 
+    def test_feelings_go_where_their_scope_says_without_the_biometric_choice(self) -> None:
+        """Self-report over the socket: its own scope, validated, and refused after the end."""
+        with (
+            _as("fs_host").websocket_connect(_ws_url("fs_host")) as host,
+            _as("fs_ann").websocket_connect(_ws_url("fs_ann")) as ann,
+        ):
+            host.send_json({"action": "create", "display_name": "Host"})
+            rid = host.receive_json()["room_id"]
+            self._join(ann, rid, "Ann")
+            self._quiet(ann)
+            assert host.receive_json()["type"] == "participant_joined"
+            ann.send_json({"action": "self_report_share", "share": "everyone"})
+            assert "share must be one of" in ann.receive_json()["msg"]
+            ann.send_json({"action": "self_report_share", "share": "host"})
+            assert ann.receive_json() == {"type": "self_report_share_set", "share": "host"}
+            for bad in ({}, {"calm": 9}, {"calm": True}, {"alert": "3"}):
+                ann.send_json({"action": "feeling", **bad})
+                assert ann.receive_json()["type"] == "error"
+            ann.send_json({"action": "feeling", "calm": 4})
+            mine = {
+                "type": "feeling_update",
+                "user_id": "fs_ann",
+                "calm": 4,
+                "alert": None,
+                "group_calm": None,
+                "group_alert": None,
+            }
+            assert ann.receive_json() == mine
+            self._quiet(ann)
+            assert host.receive_json() == mine
+            host.send_json({"action": "status"})
+            status = host.receive_json()
+            assert (status["group_calm"], status["group_alert"]) == (None, None)
+            rows = {r["user_id"]: (r["calm"], r["note"]) for r in status["participants"]}
+            assert rows == {"fs_host": (None, None), "fs_ann": (4, None)}
+
+            host.send_json({"action": "end"})
+            assert host.receive_json()["type"] == "session_ended"
+            self._quiet(host)
+            assert ann.receive_json()["type"] == "session_ended"
+            ann.send_json({"action": "feeling", "alert": 2})
+            assert ann.receive_json() == {"type": "error", "msg": "the room has ended"}
+
+    def test_a_note_alone_tells_no_socket_that_it_was_written(self) -> None:
+        """A room-shared member's note-only check-in pushes nothing to the others."""
+        with (
+            _as("nb_host").websocket_connect(_ws_url("nb_host")) as host,
+            _as("nb_r").websocket_connect(_ws_url("nb_r")) as room_ws,
+            _as("nb_b").websocket_connect(_ws_url("nb_b")) as other,
+        ):
+            host.send_json({"action": "create", "display_name": "Host"})
+            rid = host.receive_json()["room_id"]
+            for ws, name in ((room_ws, "R"), (other, "B")):
+                self._join(ws, rid, name)
+                self._quiet(ws)
+            for ws, joins in ((host, 2), (room_ws, 1)):
+                for _ in range(joins):
+                    assert ws.receive_json()["type"] == "participant_joined"
+            room_ws.send_json({"action": "self_report_share", "share": "room"})
+            assert room_ws.receive_json()["type"] == "self_report_share_set"
+            room_ws.send_json({"action": "feeling", "calm": 4})
+            assert room_ws.receive_json()["type"] == "feeling_update"
+            self._quiet(room_ws)
+            for ws in (host, other):
+                assert ws.receive_json()["type"] == "feeling_update"
+            host.send_json({"action": "start", "lead_seconds": 2})
+            assert host.receive_json()["type"] == "session_started"
+            self._quiet(host)
+            for ws in (room_ws, other):
+                assert ws.receive_json()["type"] == "session_started"
+            checkin = f"{_BASE}/rooms/{rid}/checkin"
+            note_only = _as("nb_r").post(checkin, json={"note": "host only reflection"})
+            assert note_only.json() == {"checked_in": True}
+            for ws in (host, room_ws, other):
+                self._quiet(ws)
+
+    def test_a_check_in_over_rest_is_checked_and_its_note_reaches_only_the_host(self) -> None:
+        host, ann, eve = _as("ci_host"), _as("ci_ann"), _as("ci_eve")
+        created = host.post(f"{_BASE}/rooms", json={}).json()
+        rid = created["room_id"]
+        joined = ann.post(
+            f"{_BASE}/rooms/join", json={"code": created["join_code"], "display_name": "A"}
+        )
+        assert joined.json()["room_id"] == rid
+        checkin = f"{_BASE}/rooms/{rid}/checkin"
+        assert eve.post(checkin, json={"calm": 3}).json() == {"error": "Room not found"}
+        assert ann.post(checkin, json={"calm": 3}).json() == {"checked_in": False}
+        assert host.post(f"{_BASE}/rooms/{rid}/start", json={"lead_seconds": 2}).json()["started"]
+        for bad in (
+            {"calm": True},
+            {"calm": "3"},
+            {"calm": 3.0},
+            {"alert": 6},
+            {"note": "x" * 2001},
+        ):
+            assert ann.post(checkin, json=bad).status_code == 422
+        for bad in ({}, {"note": " " + "x" * 281}):
+            refused = ann.post(checkin, json=bad)
+            assert refused.status_code == 422
+        scope = f"{_BASE}/rooms/{rid}/self-report-share"
+        assert eve.post(scope, json={"share": "host"}).json() == {"error": "Room not found"}
+        assert ann.post(scope, json={"share": "host"}).json() == {"self_report_share": "host"}
+        assert ann.post(checkin, json={"calm": 4, "note": "  tired  "}).json() == {
+            "checked_in": True
+        }
+        seen = {r["user_id"]: r for r in host.get(f"{_BASE}/rooms/{rid}").json()["participants"]}
+        assert (seen["ci_ann"]["calm"], seen["ci_ann"]["note"]) == (4, "tired")
+        own = ann.get(f"{_BASE}/rooms/{rid}").json()["participants"]
+        assert [(r["note"], r["self_report_share"]) for r in own] == [("tired", "host")]
+        host.post(f"{_BASE}/rooms/{rid}/end")
+        assert ann.post(checkin, json={"alert": 2}).json() == {"checked_in": True}
+
     def test_sharing_needs_the_choice_and_withdrawal_resets_it(self) -> None:
         """Only ``none`` is free; a withdrawal clears the score and the scope."""
         member = _as("rs_member")
@@ -1024,3 +1136,21 @@ class TestExternalPurge:
             ws.send_json({"action": "evs_update", "evs_score": 10.0})
             ws.send_json({"action": "status"})
             assert ws.receive_json() == {"type": "error", "msg": "room not found"}
+
+    def test_ws_self_report_outside_a_room_or_after_purge_changes_nothing(self) -> None:
+        """Before a room, and in a purged one, self-report is refused and nothing is sent."""
+        host = _as("purge4_host")
+        with host.websocket_connect(_ws_url("purge4_host")) as ws:
+            for action in (
+                {"action": "self_report_share", "share": "room"},
+                {"action": "feeling", "calm": 3},
+            ):
+                ws.send_json(action)
+                assert ws.receive_json() == {"type": "error", "msg": "not in a room"}
+            ws.send_json({"action": "create"})
+            rid = ws.receive_json()["room_id"]
+            _purge_room(rid)
+            ws.send_json({"action": "self_report_share", "share": "room"})
+            assert ws.receive_json() == {"type": "error", "msg": "not in a room"}
+            ws.send_json({"action": "feeling", "calm": 3})
+            assert ws.receive_json() == {"type": "error", "msg": "the room has ended"}

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import time
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 
@@ -42,6 +43,7 @@ from fluctara.sessions.group import (
     normalise_join_code,
     server_now,
     valid_evs_score,
+    valid_feeling,
 )
 from tests.group_clock_support import START, GroupClock, install_group_clock
 from tests.unit._perf_budget import perf_budget
@@ -499,6 +501,199 @@ class TestReleasedAverage:
         self, value: object, expected: float | None
     ) -> None:
         assert valid_evs_score(value) == expected
+
+
+def _reporting_room(
+    mgr: GroupRoomManager, reports: dict[str, tuple[str, int | None, int | None]]
+) -> str:
+    """A room hosted by ``host`` whose participants report ``(self_report_share, calm, alert)``."""
+    room = mgr.create_room("host")
+    for uid, (scope, calm, alert) in reports.items():
+        mgr.join_room(room.room_id, uid, uid.title())
+        mgr.set_self_report_share(room.room_id, uid, scope)
+        if calm is not None or alert is not None:
+            mgr.store_feeling(room.room_id, uid, calm, alert)
+    return room.room_id
+
+
+class TestSelfReport:
+    """Calm, alert and the check-in note: shared under their own scope, banded like the score."""
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [(1, 1), (3, 3), (5, 5), (0, None), (6, None), (True, None), (3.0, None), ("3", None)],
+    )
+    def test_a_feeling_is_a_whole_number_from_1_to_5(
+        self, value: object, expected: int | None
+    ) -> None:
+        assert valid_feeling(value) == expected
+
+    def test_feelings_are_stored_one_or_both_at_a_time(self) -> None:
+        mgr = GroupRoomManager()
+        rid = _reporting_room(mgr, {"a": ("none", None, None)})
+        assert mgr.store_feeling(rid, "a", calm=2) is False
+        assert mgr.store_feeling(rid, "a", alert=4) is False
+        room = mgr.get_room(rid)
+        assert room is not None and (room.participants[0].calm, room.participants[0].alert) == (
+            2,
+            4,
+        )
+        assert mgr.store_feeling(rid, "nobody", calm=3) is None
+        for bad in ({}, {"calm": 0}, {"alert": True}, {"calm": 2.5}):
+            with pytest.raises(ValueError, match="calm"):
+                mgr.store_feeling(rid, "a", **bad)
+
+    def test_no_feeling_after_the_end(self) -> None:
+        mgr = GroupRoomManager()
+        rid = _reporting_room(mgr, {"a": ("room", None, None)})
+        mgr.end_room(rid)
+        assert mgr.store_feeling(rid, "a", calm=3) is None
+
+    def test_the_scope_is_its_own_and_survives_a_biometric_withdrawal(self) -> None:
+        """Self-report needs no biometric choice, and forgetting the score leaves it alone."""
+        mgr = GroupRoomManager()
+        rid = _reporting_room(mgr, {"a": ("room", 4, 2)})
+        mgr.update_evs(rid, "a", 70.0)
+        mgr.set_share(rid, "a", "room")
+        mgr.forget_evs("a")
+        room = mgr.get_room(rid)
+        assert room is not None
+        seat = room.participants[0]
+        assert (seat.evs_score, seat.share) == (None, "none")
+        assert (seat.calm, seat.alert, seat.self_report_share) == (4, 2, "room")
+        with pytest.raises(ValueError, match="share must be one of"):
+            mgr.set_self_report_share(rid, "a", "everyone")
+        assert mgr.set_self_report_share(rid, "nobody", "room") is False
+
+    def test_who_sees_calm_alert_and_the_note(self) -> None:
+        """Calm / alert follow the scope; the note goes to its writer and at most the host."""
+        mgr = GroupRoomManager()
+        rid = _reporting_room(
+            mgr,
+            {
+                "r": ("room", 4, 3),
+                "h": ("host", 2, 2),
+                "g": ("aggregate", 5, 1),
+                "n": ("none", 3, 3),
+            },
+        )
+        mgr.start_room(rid, "host")
+        for uid in ("r", "h", "g", "n"):
+            assert mgr.check_in(rid, uid, note=f"  note of {uid}  ") is not None
+        room = mgr.get_room(rid)
+        assert room is not None
+
+        def seen(viewer: str) -> dict[str, tuple[Any, Any, Any]]:
+            return {
+                row["user_id"]: (row["calm"], row["alert"], row["note"])
+                for row in room.roster_for(viewer)
+            }
+
+        assert seen("host") == {
+            "r": (4, 3, "note of r"),
+            "h": (2, 2, "note of h"),
+            "g": (None, None, None),
+            "n": (None, None, None),
+        }
+        assert seen("g") == {
+            "r": (4, 3, None),
+            "h": (None, None, None),
+            "g": (5, 1, "note of g"),
+            "n": (None, None, None),
+        }
+        own = next(row for row in room.roster_for("n") if row["user_id"] == "n")
+        assert own["self_report_share"] == "none" and own["note"] == "note of n"
+        assert "self_report_share" not in next(
+            row for row in room.roster_for("n") if row["user_id"] == "r"
+        )
+
+    def test_calm_and_alert_are_released_in_half_point_bands(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """2, 3, 5 → 3.33 → 3.5 and 4, 4, 5 → 4.33 → 4.5, a whole tick after the set formed."""
+        clock = install_group_clock(monkeypatch)
+        mgr = GroupRoomManager()
+        rid = _reporting_room(
+            mgr, {"a": ("aggregate", 2, 4), "b": ("aggregate", 3, 4), "c": ("aggregate", 5, 5)}
+        )
+        forming = mgr.refresh_room(rid)
+        assert forming is not None
+        assert forming.shared_feeling_for("host") == {"calm": None, "alert": None}
+        clock.advance_ticks(2)
+        room = mgr.refresh_room(rid)
+        assert room is not None and room.shared_feeling_for("host") == {"calm": 3.5, "alert": 4.5}
+        assert room.shared_feeling_for("a") == {"calm": 3.5, "alert": 4.5}
+        assert room.shared_average_for("host") is None
+        for viewer in ("host", "a"):
+            view = room.view_for(viewer)
+            assert not {"calm_release", "calm_pending", "alert_release", "alert_pending"} & set(
+                view
+            )
+
+    def test_a_feeling_announces_a_band_once_and_a_private_one_never(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        clock = install_group_clock(monkeypatch)
+        mgr = GroupRoomManager()
+        rid = _reporting_room(
+            mgr,
+            {
+                "a": ("aggregate", 2, 4),
+                "b": ("aggregate", 3, 4),
+                "c": ("aggregate", 5, 5),
+                "p": ("none", 1, 1),
+            },
+        )
+        clock.advance_ticks(2)
+        assert mgr.store_feeling(rid, "p", calm=1) is False
+        assert mgr.store_feeling(rid, "a", calm=2) is True
+        assert mgr.store_feeling(rid, "b", calm=3) is False
+
+    def test_only_a_written_value_the_writer_holds_announces_a_band(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A note alone, or the other metric, never uses up the announcement of a band."""
+        clock = install_group_clock(monkeypatch)
+        mgr = GroupRoomManager()
+        rid = _reporting_room(
+            mgr,
+            {
+                "a": ("aggregate", 3, None),
+                "b": ("aggregate", 4, None),
+                "c": ("aggregate", 5, None),
+                "d": ("aggregate", None, None),
+                "e": ("aggregate", None, 2),
+            },
+        )
+        mgr.start_room(rid, "host")
+        clock.advance_ticks(2)
+        noted = mgr.check_in(rid, "d", note="just a note")
+        assert noted is not None and noted[1] is False
+        assert mgr.store_feeling(rid, "e", alert=3) is False
+        assert mgr.store_feeling(rid, "a", calm=3) is True
+        assert mgr.store_feeling(rid, "b", calm=4) is False
+
+    def test_a_check_in_runs_while_active_paused_or_ended_and_keeps_notes_short(self) -> None:
+        mgr = GroupRoomManager()
+        rid = _reporting_room(mgr, {"a": ("host", None, None)})
+        assert mgr.check_in(rid, "a", calm=3) is None
+        mgr.start_room(rid, "host")
+        outcome = mgr.check_in(rid, "a", calm=3, note="  fine  ")
+        assert outcome is not None and outcome[0].participants[0].note == "fine"
+        assert outcome[1] is False
+        mgr.end_room(rid)
+        ended = mgr.check_in(rid, "a", alert=5, note="   ")
+        assert ended is not None
+        seat = ended[0].participants[0]
+        assert (seat.calm, seat.alert, seat.note) == (3, 5, None)
+        assert mgr.check_in(rid, "a", note="x" * 280) is not None
+        with pytest.raises(ValueError, match="at most 280"):
+            mgr.check_in(rid, "a", note=" " + "x" * 281)
+        with pytest.raises(ValueError, match="needs calm, alert or a note"):
+            mgr.check_in(rid, "a")
+        with pytest.raises(ValueError, match="whole numbers"):
+            mgr.check_in(rid, "a", calm=9)
+        assert mgr.check_in(rid, "nobody", calm=3) is None
 
 
 class TestSharing:

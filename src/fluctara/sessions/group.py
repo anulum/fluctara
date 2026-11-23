@@ -20,7 +20,9 @@ aliases of live state: mutate through the manager, then re-read.
 A room's shared EVS average is released, never computed on the spot: in
 5-point bands, at most once per 30-second tick of :func:`server_now`, one whole
 tick after any change in who shares (:func:`advance_release`, run inside every
-mutation that can change it and on every read that shows it).
+mutation that can change it and on every read that shows it). Self-reported calm
+and alert (1–5) are released the same way in 0.5-point bands under their own
+scope, ``self_report_share``; a check-in note goes at most to the host.
 """
 
 from __future__ import annotations
@@ -81,6 +83,13 @@ SET_CHANGE_WAIT_TICKS = 2
 #: The range of an EVS score a member may post: the session EVS scale.
 MIN_EVS_SCORE = 0.0
 MAX_EVS_SCORE = 100.0
+#: The self-report scale for calm and alert: whole numbers from 1 to 5.
+MIN_FEELING = 1
+MAX_FEELING = 5
+#: Released calm and alert averages are rounded to a multiple of this.
+FEELING_BAND = 0.5
+#: Longest check-in note, after surrounding spaces are dropped.
+MAX_NOTE_LENGTH = 280
 
 
 def server_now() -> datetime:
@@ -93,9 +102,9 @@ def average_tick(moment: datetime) -> int:
     return epoch_ms(moment) // AVERAGE_TICK_MS
 
 
-def average_band(average: float) -> float:
-    """Return ``average`` rounded to the nearest :data:`AVERAGE_BAND`, halves upwards."""
-    return AVERAGE_BAND * math.floor(average / AVERAGE_BAND + 0.5)
+def average_band(average: float, band: float = AVERAGE_BAND) -> float:
+    """Return ``average`` rounded to the nearest multiple of ``band``, halves upwards."""
+    return band * math.floor(average / band + 0.5)
 
 
 def valid_evs_score(value: object) -> float | None:
@@ -111,6 +120,13 @@ def valid_evs_score(value: object) -> float | None:
     return float(value)
 
 
+def valid_feeling(value: object) -> int | None:
+    """Return ``value`` when it is a whole number from 1 to 5 (not a boolean), else ``None``."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value if MIN_FEELING <= value <= MAX_FEELING else None
+
+
 def _scope_shows(owner: str, scope: str, viewer: str, host: str) -> bool:
     """Say whether a score ``owner`` shares under ``scope`` is shown to ``viewer``."""
     if owner == viewer or scope == ShareScope.ROOM.value:
@@ -118,45 +134,68 @@ def _scope_shows(owner: str, scope: str, viewer: str, host: str) -> bool:
     return scope == ShareScope.HOST.value and viewer == host
 
 
-def _sharing_set(data: dict[str, Any]) -> list[list[str]]:
-    """Return a stored room's sharers as sorted ``[user_id, scope]`` pairs.
+@dataclass(frozen=True)
+class ReleasedMetric:
+    """One averaged response of a room: the participant field, its scope and its stored state."""
 
-    A sharer has a scope other than ``none`` and a score.
+    value: str
+    scope: str
+    state: str
+    pending: str
+    announced: str
+    band: float
+
+
+#: The EVS score, shared under ``share`` (needs the biometric choice).
+EVS_METRIC = ReleasedMetric(
+    "evs_score", "share", "release", "pending_release", "announced_band", AVERAGE_BAND
+)
+#: Self-reported calm and alert, shared under ``self_report_share`` (not biometric).
+CALM_METRIC = ReleasedMetric(
+    "calm", "self_report_share", "calm_release", "calm_pending", "calm_announced", FEELING_BAND
+)
+ALERT_METRIC = ReleasedMetric(
+    "alert", "self_report_share", "alert_release", "alert_pending", "alert_announced", FEELING_BAND
+)
+#: Every averaged response a room releases, in the order the release step runs them.
+RELEASED_METRICS = (EVS_METRIC, CALM_METRIC, ALERT_METRIC)
+
+
+def _sharing_set(data: dict[str, Any], metric: ReleasedMetric) -> list[list[str]]:
+    """Return a stored room's sharers of ``metric`` as sorted ``[user_id, scope]`` pairs.
+
+    A sharer has a scope other than ``none`` and a value.
     """
+    none = ShareScope.NONE.value
     return sorted(
-        [p["user_id"], p.get("share", ShareScope.NONE.value)]
+        [p["user_id"], p.get(metric.scope, none)]
         for p in data["participants"]
-        if p.get("share", ShareScope.NONE.value) != ShareScope.NONE.value
-        and p.get("evs_score") is not None
+        if p.get(metric.scope, none) != none and p.get(metric.value) is not None
     )
 
 
-def _released(data: dict[str, Any], sharers: list[list[str]], tick: int) -> dict[str, Any]:
+def _released(
+    data: dict[str, Any], metric: ReleasedMetric, sharers: list[list[str]], tick: int
+) -> dict[str, Any]:
     """Return a release at ``tick`` over ``sharers``: their average's band, from 3 sharers."""
     members = {uid for uid, _ in sharers}
-    scores = [float(p["evs_score"]) for p in data["participants"] if p["user_id"] in members]
-    band = average_band(sum(scores) / len(scores)) if len(scores) >= MIN_AGGREGATE_SHARERS else None
+    values = [float(p[metric.value]) for p in data["participants"] if p["user_id"] in members]
+    band = (
+        average_band(sum(values) / len(values), metric.band)
+        if len(values) >= MIN_AGGREGATE_SHARERS
+        else None
+    )
     return {"tick": tick, "band": band, "set": sharers}
 
 
-def advance_release(data: dict[str, Any], tick: int) -> bool:
-    """Run the shared-average release step on a stored room at ``tick``; ``True`` if it changed.
-
-    The room keeps its last release (``release``: tick, band, the sharers it covered with
-    their scopes) and a sharing set seen since that differs from it (``pending_release``).
-    A band that covers a score no longer shared — its owner left, chose ``none`` or
-    withdrew — is dropped at once. A different sharing set waits: it is released from
-    :data:`SET_CHANGE_WAIT_TICKS` ticks after the tick it was first seen, and every further
-    change restarts the wait. An unchanged set is released once per tick. A release holds
-    the band of the sharers' average when at least :data:`MIN_AGGREGATE_SHARERS` share,
-    else no band. Runs inside the room's ``_mutate``, so every worker agrees. Once no band
-    stands, the last band announced to the room (``announced_band``, see
-    :meth:`GroupRoomManager.store_evs`) is forgotten too, so the next band is announced.
-    """
-    before = (data.get("release"), data.get("pending_release"))
-    release: dict[str, Any] = dict(data.get("release") or {"tick": None, "band": None, "set": []})
-    pending: dict[str, Any] | None = data.get("pending_release")
-    sharers = _sharing_set(data)
+def _advance_metric(data: dict[str, Any], metric: ReleasedMetric, tick: int) -> bool:
+    """Run the release step for one ``metric``; ``True`` when it changed the stored state."""
+    before = (data.get(metric.state), data.get(metric.pending))
+    release: dict[str, Any] = dict(
+        data.get(metric.state) or {"tick": None, "band": None, "set": []}
+    )
+    pending: dict[str, Any] | None = data.get(metric.pending)
+    sharers = _sharing_set(data, metric)
     sharing = {uid for uid, _ in sharers}
     if any(uid not in sharing for uid, _ in release["set"]):
         release = {"tick": None, "band": None, "set": []}
@@ -164,15 +203,51 @@ def advance_release(data: dict[str, Any], tick: int) -> bool:
         if pending is None or pending["set"] != sharers:
             pending = {"tick": tick, "set": sharers}
         if tick >= pending["tick"] + SET_CHANGE_WAIT_TICKS:
-            release, pending = _released(data, sharers, tick), None
+            release, pending = _released(data, metric, sharers, tick), None
     else:
         pending = None
         if release["tick"] is None or tick > release["tick"]:
-            release = _released(data, sharers, tick)
-    data["release"], data["pending_release"] = release, pending
+            release = _released(data, metric, sharers, tick)
+    data[metric.state], data[metric.pending] = release, pending
     if release["band"] is None:
-        data["announced_band"] = None
+        data[metric.announced] = None
     return (release, pending) != before
+
+
+def advance_release(data: dict[str, Any], tick: int) -> bool:
+    """Run the release step for every averaged response on a stored room; ``True`` if it changed.
+
+    For each of :data:`RELEASED_METRICS` the room keeps its last release (tick, band, the
+    sharers it covered with their scopes) and a sharing set seen since that differs from it.
+    A band that covers a value no longer shared — its owner left, chose ``none`` or
+    withdrew — is dropped at once. A different sharing set waits: it is released from
+    :data:`SET_CHANGE_WAIT_TICKS` ticks after the tick it was first seen, and every further
+    change restarts the wait. An unchanged set is released once per tick. A release holds
+    the band of the sharers' average when at least :data:`MIN_AGGREGATE_SHARERS` share,
+    else no band. Runs inside the room's ``_mutate``, so every worker agrees. Once no band
+    stands, the last band announced to the room (``announced_band`` and the like, see
+    :func:`_announce`) is forgotten too, so the next band is announced.
+    """
+    changed = [_advance_metric(data, metric, tick) for metric in RELEASED_METRICS]
+    return any(changed)
+
+
+def _announce(data: dict[str, Any], metric: ReleasedMetric, writer: dict[str, Any]) -> bool:
+    """Say whether ``writer``'s new value should tell the room of ``metric``'s band; mark it told.
+
+    ``True`` when the writer shares the metric (scope other than ``none``) and holds a value
+    for it, a band stands, and it differs from the last band announced. The band may have
+    been released earlier by a read, a share change or a private member's value — none of
+    those announce, so the next sharer's value does; a private member's value never does
+    (no timing leak), and an account without a value for ``metric`` never uses it up.
+    """
+    band = (data.get(metric.state) or {}).get("band")
+    shares = writer.get(metric.scope, ShareScope.NONE.value) != ShareScope.NONE.value
+    holds = writer.get(metric.value) is not None
+    if not shares or not holds or band is None or band == data.get(metric.announced):
+        return False
+    data[metric.announced] = band
+    return True
 
 
 #: Join-code characters: upper-case letters and digits without the look-alikes I, O, 0, 1.
@@ -225,6 +300,16 @@ class Participant:
     joined_at: str = ""
     evs_score: float | None = None
     share: str = ShareScope.NONE.value
+    calm: int | None = None
+    alert: int | None = None
+    note: str | None = None
+    self_report_share: str = ShareScope.NONE.value
+
+
+#: The room fields that hold release state: stored, never shown in a view.
+_RELEASE_FIELDS = tuple(
+    name for metric in RELEASED_METRICS for name in (metric.state, metric.pending)
+)
 
 
 @dataclass
@@ -245,6 +330,10 @@ class GroupRoom:
     invited: list[str] = field(default_factory=list)
     release: dict[str, Any] | None = None
     pending_release: dict[str, Any] | None = None
+    calm_release: dict[str, Any] | None = None
+    calm_pending: dict[str, Any] | None = None
+    alert_release: dict[str, Any] | None = None
+    alert_pending: dict[str, Any] | None = None
 
     def has_member(self, user_id: str) -> bool:
         """True if the user hosts the room or has joined as a participant.
@@ -268,6 +357,54 @@ class GroupRoom:
         """
         return _scope_shows(participant.user_id, participant.share, viewer, self.host_user_id)
 
+    def feeling_visible_to(self, participant: Participant, viewer: str) -> bool:
+        """Say whether ``viewer`` may see ``participant``'s self-reported calm and alert.
+
+        The same rule as the score, under the participant's ``self_report_share``.
+        """
+        scope = participant.self_report_share
+        return _scope_shows(participant.user_id, scope, viewer, self.host_user_id)
+
+    def note_visible_to(self, participant: Participant, viewer: str) -> bool:
+        """Say whether ``viewer`` may read ``participant``'s check-in note.
+
+        Only its writer, and the host when the participant shares self-report with the host
+        or the room; never other members (owner decision via review 2026-11-23).
+        """
+        if participant.user_id == viewer:
+            return True
+        shared = participant.self_report_share in (ShareScope.HOST.value, ShareScope.ROOM.value)
+        return shared and viewer == self.host_user_id
+
+    def _released_for(self, metric: ReleasedMetric, viewer: str) -> float | None:
+        """Return ``metric``'s released band as ``viewer`` may receive it, else ``None``."""
+        release = getattr(self, metric.state) or {}
+        band = release.get("band")
+        if band is None:
+            return None
+        none = ShareScope.NONE.value
+        sharing = [
+            p
+            for p in self.participants
+            if getattr(p, metric.scope) != none and getattr(p, metric.value) is not None
+        ]
+        if len(sharing) < MIN_AGGREGATE_SHARERS:
+            return None
+        host = self.host_user_id
+        if (
+            sum(
+                1
+                for p in sharing
+                if not _scope_shows(p.user_id, getattr(p, metric.scope), viewer, host)
+            )
+            == 1
+        ):
+            return None
+        hidden = sum(
+            1 for uid, scope in release.get("set", []) if not _scope_shows(uid, scope, viewer, host)
+        )
+        return None if hidden == 1 else float(band)
+
     def shared_average_for(self, viewer: str) -> float | None:
         """Return the released average band as ``viewer`` may receive it, else ``None``.
 
@@ -278,43 +415,41 @@ class GroupRoom:
         hidden from ``viewer``: knowing the others, the viewer could subtract and read that
         one score off. With two or more hidden, no single one can be.
         """
-        release = self.release or {}
-        band = release.get("band")
-        if band is None:
-            return None
-        sharing = [
-            p
-            for p in self.participants
-            if p.share != ShareScope.NONE.value and p.evs_score is not None
-        ]
-        if len(sharing) < MIN_AGGREGATE_SHARERS:
-            return None
-        if sum(1 for p in sharing if not self.score_visible_to(p, viewer)) == 1:
-            return None
-        hidden = sum(
-            1
-            for uid, scope in release.get("set", [])
-            if not _scope_shows(uid, scope, viewer, self.host_user_id)
-        )
-        return None if hidden == 1 else float(band)
+        return self._released_for(EVS_METRIC, viewer)
+
+    def shared_feeling_for(self, viewer: str) -> dict[str, float | None]:
+        """Return the released calm and alert bands as ``viewer`` may receive them.
+
+        Each follows :meth:`shared_average_for`'s rules on its own, in 0.5-point bands.
+        """
+        return {
+            "calm": self._released_for(CALM_METRIC, viewer),
+            "alert": self._released_for(ALERT_METRIC, viewer),
+        }
 
     def roster_for(self, viewer: str) -> list[dict[str, Any]]:
         """Return the participants as ``viewer`` may see them.
 
         Every row has the account id, display name and join time; ``evs_score`` is the score
-        only where :meth:`score_visible_to` allows (else ``None``), and only the viewer's own
-        row carries ``share``.
+        only where :meth:`score_visible_to` allows, ``calm`` and ``alert`` only where
+        :meth:`feeling_visible_to` allows, ``note`` only where :meth:`note_visible_to` allows
+        (else ``None``); only the viewer's own row carries ``share`` and ``self_report_share``.
         """
         rows: list[dict[str, Any]] = []
         for p in self.participants:
+            feeling = self.feeling_visible_to(p, viewer)
             row: dict[str, Any] = {
                 "user_id": p.user_id,
                 "display_name": p.display_name,
                 "joined_at": p.joined_at,
                 "evs_score": p.evs_score if self.score_visible_to(p, viewer) else None,
+                "calm": p.calm if feeling else None,
+                "alert": p.alert if feeling else None,
+                "note": p.note if self.note_visible_to(p, viewer) else None,
             }
             if p.user_id == viewer:
                 row["share"] = p.share
+                row["self_report_share"] = p.self_report_share
             rows.append(row)
         return rows
 
@@ -323,8 +458,8 @@ class GroupRoom:
         view = asdict(self)
         view["status"] = self.status.value
         view["participants"] = self.roster_for(viewer)
-        del view["release"]
-        del view["pending_release"]
+        for name in _RELEASE_FIELDS:
+            del view[name]
         if viewer != self.host_user_id:
             del view["join_code"]
             del view["invited"]
@@ -402,8 +537,7 @@ def _room_from_dict(data: dict[str, Any]) -> GroupRoom:
         paused_ms=data.get("paused_ms", 0),
         visibility=data.get("visibility", RoomVisibility.INVITE.value),
         invited=list(data.get("invited", [])),
-        release=data.get("release"),
-        pending_release=data.get("pending_release"),
+        **{name: data.get(name) for name in _RELEASE_FIELDS},
     )
 
 
@@ -798,11 +932,7 @@ class GroupRoomManager(PersistentEngineMixin):
                 if p["user_id"] == user_id:
                     p["evs_score"] = evs_score
                     advance_release(data, tick)
-                    band = data["release"]["band"]
-                    shares = p.get("share", ShareScope.NONE.value) != ShareScope.NONE.value
-                    changed = shares and band is not None and band != data.get("announced_band")
-                    if changed:
-                        data["announced_band"] = band
+                    changed = _announce(data, EVS_METRIC, p)
                     return data
             return None
 
@@ -873,6 +1003,118 @@ class GroupRoomManager(PersistentEngineMixin):
             return None
 
         return self._mutate("room", room_id, _set) is not None
+
+    def set_self_report_share(self, room_id: str, user_id: str, share: str) -> bool:
+        """Set with whom the participant shares self-report; ``False`` when not seated.
+
+        Self-report (calm, alert, the check-in note) is not scored from a body signal, so it
+        needs no biometric choice and a withdrawal of that choice leaves it alone. Raises
+        ``ValueError`` for a scope outside :data:`SHARE_SCOPES`.
+        """
+        if share not in SHARE_SCOPES:
+            raise ValueError(f"share must be one of: {', '.join(sorted(SHARE_SCOPES))}")
+        tick = average_tick(server_now())
+
+        def _set(data: dict[str, Any]) -> dict[str, Any] | None:
+            for p in data["participants"]:
+                if p["user_id"] == user_id:
+                    p["self_report_share"] = share
+                    advance_release(data, tick)
+                    return data
+            return None
+
+        return self._mutate("room", room_id, _set) is not None
+
+    def store_feeling(
+        self, room_id: str, user_id: str, calm: object = None, alert: object = None
+    ) -> bool | None:
+        """Store a seated participant's calm and alert (1–5, either may be left out).
+
+        Only while the room has not ended. ``None`` when ``user_id`` is not seated or the room
+        ended; otherwise whether a released calm or alert band changed with it. Raises
+        ``ValueError`` when neither is given or one is not a whole number from 1 to 5.
+        """
+        values = _feeling_values(calm, alert)
+        changed = self._report(room_id, user_id, values, frozenset(_REPORTING_STATUSES))
+        return None if changed is None else changed[1]
+
+    def check_in(
+        self,
+        room_id: str,
+        user_id: str,
+        calm: object = None,
+        alert: object = None,
+        note: str | None = None,
+    ) -> tuple[GroupRoom, bool] | None:
+        """Record a seated participant's check-in while the room runs, is paused or has ended.
+
+        ``calm`` and ``alert`` as :meth:`store_feeling`; ``note`` up to
+        :data:`MAX_NOTE_LENGTH` characters once its surrounding spaces are dropped (an empty
+        note clears it). Returns the room and whether a released band changed, or ``None``
+        when ``user_id`` is not seated or the room is still waiting; only the calm / alert
+        written here can announce a band (a note alone never does). Raises ``ValueError``
+        for an invalid value, a note too long, or nothing to record.
+        """
+        values: dict[str, Any] = {}
+        if calm is not None or alert is not None:
+            values = _feeling_values(calm, alert)
+        if note is not None:
+            text = note.strip()
+            if len(text) > MAX_NOTE_LENGTH:
+                raise ValueError(f"note must be at most {MAX_NOTE_LENGTH} characters")
+            values["note"] = text or None
+        if not values:
+            raise ValueError("a check-in needs calm, alert or a note")
+        changed = self._report(room_id, user_id, values, frozenset(_CHECK_IN_STATUSES))
+        if changed is None:
+            return None
+        return _room_from_dict(changed[0]), changed[1]
+
+    def _report(
+        self, room_id: str, user_id: str, values: dict[str, Any], statuses: frozenset[str]
+    ) -> tuple[dict[str, Any], bool] | None:
+        """Write self-report ``values`` onto a seat when the room's status is in ``statuses``."""
+        tick = average_tick(server_now())
+        changed = False
+
+        def _write(data: dict[str, Any]) -> dict[str, Any] | None:
+            nonlocal changed
+            if data["status"] not in statuses:
+                return None
+            for p in data["participants"]:
+                if p["user_id"] == user_id:
+                    p.update(values)
+                    advance_release(data, tick)
+                    written = [m for m in (CALM_METRIC, ALERT_METRIC) if m.value in values]
+                    told = [_announce(data, metric, p) for metric in written]
+                    changed = any(told)
+                    return data
+            return None
+
+        updated = self._mutate("room", room_id, _write)
+        return (updated, changed) if updated is not None else None
+
+
+#: Statuses in which a participant may report how they feel, and check in.
+_REPORTING_STATUSES = (RoomStatus.WAITING.value, RoomStatus.ACTIVE.value, RoomStatus.PAUSED.value)
+_CHECK_IN_STATUSES = (RoomStatus.ACTIVE.value, RoomStatus.PAUSED.value, RoomStatus.ENDED.value)
+
+
+def _feeling_values(calm: object, alert: object) -> dict[str, int]:
+    """Return the given calm / alert as stored values; ``ValueError`` if none or one is invalid."""
+    if calm is None and alert is None:
+        raise ValueError("calm or alert required")
+    values: dict[str, int] = {}
+    for name, raw in (("calm", calm), ("alert", alert)):
+        if raw is None:
+            continue
+        value = valid_feeling(raw)
+        if value is None:
+            raise ValueError(
+                f"calm and alert must be whole numbers from {MIN_FEELING} to {MAX_FEELING}"
+            )
+        values[name] = value
+    return values
 
 
 def forget_group_evs(user_id: str, db: Session) -> int:

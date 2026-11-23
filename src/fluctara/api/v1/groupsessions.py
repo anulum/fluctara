@@ -36,7 +36,11 @@ friends of the host and, for a `friends` room, any current friend of the host; i
 the invitation up, and a member already seated is answered `joined` again.
 `POST /rooms/join` takes a code in any letter case,
 answers unknown, ended and full codes alike, and refuses with 429 after ten failed
-codes in ten minutes. The host may pause and resume a running room. A non-member and
+codes in ten minutes. The host may pause and resume a running room. A seated
+participant chooses whom self-report goes to (`POST /rooms/{id}/self-report-share`)
+and checks in while the room runs, is paused or after it ended (`POST
+/rooms/{id}/checkin`: calm and alert 1–5, a note of at most 280 characters that
+reaches only the host). A non-member and
 a missing room are answered identically (the room's "not found" body / a null
 average), so membership is not turned into an existence oracle.
 
@@ -58,7 +62,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -118,6 +122,18 @@ class ShareRequest(BaseModel):
     """The caller's sharing choice for their own score in the room."""
 
     share: ShareValue
+
+
+class CheckInRequest(BaseModel):
+    """A check-in: calm and alert 1–5 (whole numbers, not booleans) and a short note.
+
+    The note's limit (280 characters once trimmed) is the engine's; this bound only keeps
+    the body small.
+    """
+
+    calm: StrictInt | None = Field(default=None, ge=1, le=5)
+    alert: StrictInt | None = Field(default=None, ge=1, le=5)
+    note: str | None = Field(default=None, max_length=2000)
 
 
 @group_router.post("/rooms")
@@ -355,3 +371,51 @@ async def set_share(
     if not mgr.set_share(room_id, user_id, req.share):
         return {"error": "Room not found"}
     return {"share": req.share}
+
+
+@group_router.post("/rooms/{room_id}/self-report-share")
+async def set_self_report_share(
+    room_id: str,
+    req: ShareRequest,
+    user_id: str = Depends(get_current_user_id),
+    mgr: GroupRoomManager = Depends(_suite),
+) -> Any:
+    """Choose who may see the caller's calm, alert and note: the same four scopes.
+
+    Self-report is not scored from a body signal, so no biometric choice is needed. The
+    note goes at most to the host, never to other members. A caller who is not a
+    participant gets the room's not-found body.
+    """
+    if not mgr.set_self_report_share(room_id, user_id, req.share):
+        return {"error": "Room not found"}
+    return {"self_report_share": req.share}
+
+
+@group_router.post("/rooms/{room_id}/checkin")
+async def check_in(
+    room_id: str,
+    req: CheckInRequest,
+    user_id: str = Depends(get_current_user_id),
+    mgr: GroupRoomManager = Depends(_suite),
+) -> Any:
+    """Record the caller's check-in while the room runs, is paused, or after it ended.
+
+    ``checked_in`` is ``false`` for a waiting room; a caller who is not a participant gets
+    the room's not-found body; a note over 280 characters or an empty check-in is a 422.
+    The connected sockets are told only when calm or alert came with it (never the note,
+    and a note alone tells nobody that it was written).
+    """
+    room = mgr.get_room(room_id)
+    if room is None or all(p.user_id != user_id for p in room.participants):
+        return {"error": "Room not found"}
+    try:
+        outcome = mgr.check_in(room_id, user_id, req.calm, req.alert, req.note)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    if outcome is None:
+        return {"checked_in": False}
+    if req.calm is not None or req.alert is not None:
+        from fluctara.ws.group_session import announce_feeling
+
+        await announce_feeling(room_id, user_id, outcome[1])
+    return {"checked_in": True}

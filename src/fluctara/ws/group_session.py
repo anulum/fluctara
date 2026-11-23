@@ -57,6 +57,12 @@ A room has a join code, shown to its host only, that joins it in any letter case
 codes in ten minutes lock an account out of joining by code. The host may ``pause``
 and ``resume`` a running room; members are told with the position.
 
+A participant may say how they feel (``feeling``: ``calm`` and ``alert``, 1 to 5)
+under its own scope (``self_report_share``), which needs no biometric choice;
+the report reaches whom that scope says (``feeling_update``), the others only an
+announced band (``group_feeling``), and ``status`` carries ``group_calm`` and
+``group_alert``. A check-in with a note is a REST route.
+
 Only the host ends a room (``end``); a participant ``leave``-s instead, giving up
 the seat with its score and choice. A host who leaves ends the room for everyone
 (``session_ended`` with ``reason: "host_left"``); a dropped socket does not.
@@ -85,6 +91,7 @@ from fluctara.sessions.group import (
     GroupRoom,
     GroupRoomManager,
     JoinAttemptsExceededError,
+    Participant,
     RoomStatus,
     RoomVisibility,
     ShareScope,
@@ -167,6 +174,8 @@ def _projection(room: GroupRoom, viewer: str, signal: dict[str, Any]) -> dict[st
             ended["reason"] = signal["reason"]
         return ended
     sender = next((p for p in room.participants if p.user_id == signal.get("sender_id")), None)
+    if signal.get("event") == "feeling":
+        return _feeling_projection(room, viewer, sender, bool(signal.get("band_changed")))
     if sender is None or sender.evs_score is None:
         return None
     if room.score_visible_to(sender, viewer):
@@ -179,6 +188,41 @@ def _projection(room: GroupRoom, viewer: str, signal: dict[str, Any]) -> dict[st
     if not signal.get("band_changed") or sender.share == ShareScope.NONE.value or avg is None:
         return None
     return {"type": "group_update", "group_avg": avg}
+
+
+def _feeling_projection(
+    room: GroupRoom, viewer: str, sender: Participant | None, band_changed: bool
+) -> dict[str, Any] | None:
+    """Build what ``viewer`` receives when ``sender`` reported calm / alert.
+
+    The sender's values where :meth:`GroupRoom.feeling_visible_to` allows, with the viewer's
+    bands (``feeling_update``); otherwise ``group_feeling`` only when the report released a
+    new band, the sender shares self-report at all, and the viewer has a band. Nothing for
+    a sender without a report. The note is never pushed.
+    """
+    if sender is None or (sender.calm is None and sender.alert is None):
+        return None
+    bands = room.shared_feeling_for(viewer)
+    if room.feeling_visible_to(sender, viewer):
+        return {
+            "type": "feeling_update",
+            "user_id": sender.user_id,
+            "calm": sender.calm,
+            "alert": sender.alert,
+            "group_calm": bands["calm"],
+            "group_alert": bands["alert"],
+        }
+    shares = sender.self_report_share != ShareScope.NONE.value
+    if not band_changed or not shares or (bands["calm"] is None and bands["alert"] is None):
+        return None
+    return {"type": "group_feeling", "group_calm": bands["calm"], "group_alert": bands["alert"]}
+
+
+async def announce_feeling(room_id: str, user_id: str, band_changed: bool) -> None:
+    """Project ``user_id``'s new calm / alert report to the room (socket and REST check-in)."""
+    await _signal_room(
+        room_id, {"event": "feeling", "sender_id": user_id, "band_changed": band_changed}
+    )
 
 
 async def _project_room(room_id: str, signal: dict[str, Any]) -> None:
@@ -481,6 +525,38 @@ async def group_session_stream(ws: WebSocket) -> None:
                         continue
                     await ws.send_json({"type": "share_set", "share": scope})
 
+                elif action == "self_report_share":
+                    if not room_id or not user_id:
+                        await ws.send_json({"type": "error", "msg": "not in a room"})
+                        continue
+                    scope = msg.get("share")
+                    if scope not in SHARE_SCOPES:
+                        allowed = ", ".join(sorted(SHARE_SCOPES))
+                        await ws.send_json(
+                            {"type": "error", "msg": f"share must be one of: {allowed}"}
+                        )
+                        continue
+                    if not mgr.set_self_report_share(room_id, user_id, scope):
+                        await ws.send_json({"type": "error", "msg": "not in a room"})
+                        continue
+                    await ws.send_json({"type": "self_report_share_set", "share": scope})
+
+                elif action == "feeling":
+                    if not room_id or not user_id:
+                        await ws.send_json({"type": "error", "msg": "not in a room"})
+                        continue
+                    try:
+                        feeling_changed = mgr.store_feeling(
+                            room_id, user_id, msg.get("calm"), msg.get("alert")
+                        )
+                    except ValueError as exc:
+                        await ws.send_json({"type": "error", "msg": str(exc)})
+                        continue
+                    if feeling_changed is None:
+                        await ws.send_json({"type": "error", "msg": "the room has ended"})
+                        continue
+                    await announce_feeling(room_id, user_id, feeling_changed)
+
                 elif action == "chat":
                     if not room_id or not user_id:
                         await ws.send_json({"type": "error", "msg": "not in a room"})
@@ -513,6 +589,12 @@ async def group_session_stream(ws: WebSocket) -> None:
                             "status": status_room.status.value,
                             "participants": status_room.roster_for(user_id or ""),
                             "group_avg": status_room.shared_average_for(user_id or ""),
+                            **{
+                                f"group_{name}": band
+                                for name, band in status_room.shared_feeling_for(
+                                    user_id or ""
+                                ).items()
+                            },
                             **status_room.timing(datetime.now(UTC)),
                         }
                     )

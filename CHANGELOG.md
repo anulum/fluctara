@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-23 — Say how you feel in a group room, and check in after it)
+
+- A group room participant may report `calm` and `alert` (whole numbers 1–5) during the session over `/ws/group`
+  (`feeling`) and check in while the room runs, is paused or after it ended
+  (`POST /api/v1/sessions/group/rooms/{room_id}/checkin`, with a note of at most 280 characters). Self-report has its
+  own sharing choice, `self_report_share` (`none` by default; `POST …/rooms/{room_id}/self-report-share` or the
+  socket action), needs no biometric choice and is left alone when that choice is withdrawn. Calm and alert reach whom
+  the choice says; the note reaches only its writer and at most the host. Their room averages are released like the
+  score's — from three sharers, once a 30-second tick, a whole tick after any change — in 0.5-point bands
+  (`group_calm`, `group_alert` in `status`; `feeling_update` / `group_feeling` frames). Only a calm or alert just
+  reported can announce its band, and a check-in with only a note tells no socket that it was written.
+
 ### Changed (2026-11-23 — A group room's average is released in bands, once a tick)
 
 - The shared EVS average of a group room is never exact any more: it is released at most once per 30-second tick of

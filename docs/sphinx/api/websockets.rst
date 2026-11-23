@@ -713,6 +713,28 @@ released over. A read releases a band that is due. The same rules apply to ``sta
 Redis backplane: other workers receive a score-free signal and read the room
 themselves.
 
+**Self-report (since 2026-11-23).** A participant may also say how they feel:
+``calm`` and ``alert``, whole numbers from 1 to 5, during the session
+(``feeling``, not after the end) and in a check-in
+(``POST /api/v1/sessions/group/rooms/{room_id}/checkin`` with ``calm``,
+``alert`` and a ``note`` of at most 280 characters once trimmed; while the room
+runs, is paused or after it ended; a waiting room answers
+``{"checked_in": false}``). It needs no biometric choice and a withdrawal of
+that choice leaves it alone. It has its own scope, ``self_report_share``
+(``none`` by default, ``aggregate``, ``host``, ``room``; socket action
+``self_report_share`` or ``POST …/rooms/{room_id}/self-report-share``): calm and
+alert reach whom it says, like a score; the note reaches only its writer and,
+under ``host`` or ``room``, the host — never other members, never an
+aggregate. Calm and alert averages follow the score's rules in 0.5-point bands:
+``status`` carries ``group_calm`` and ``group_alert``; a report reaches whom it
+is shared with as ``feeling_update`` (``user_id``, ``calm``, ``alert``,
+``group_calm``, ``group_alert``), the others get ``group_feeling`` only when a
+sharer's report of that value meets a band the room was not told of yet; a
+check-in with only a note tells no socket that it was written. Rosters carry
+``calm``, ``alert`` and ``note`` where visible (else ``null``), and the
+viewer's own row its ``self_report_share``. Leaving gives the self-report up
+with the seat.
+
 Actions
 ~~~~~~~
 
@@ -770,6 +792,17 @@ Actions
      - ``{"type": "share_set", "share": "aggregate"}`` to the caller.
        ``none``, ``aggregate``, ``host`` or ``room``; anything but
        ``none`` needs the ``PUR-BIOMETRIC`` choice.
+   * - ``self_report_share``
+     - ``{"action": "self_report_share", "share": "host"}``
+     - ``{"type": "self_report_share_set", "share": "host"}`` to the caller.
+       ``none``, ``aggregate``, ``host`` or ``room``; no biometric choice
+       needed.
+   * - ``feeling``
+     - ``{"action": "feeling", "calm": 4, "alert": 2}``
+     - Either may be left out; whole numbers from 1 to 5. ``feeling_update``
+       to the sender and whom they share self-report with, ``group_feeling``
+       to the others when a band is announced. After the end:
+       ``{"type": "error", "msg": "the room has ended"}``.
    * - ``evs_update``
      - ``{"action": "evs_update", "evs_score": 75}``
      - To the sender and whom they share with (the others get
