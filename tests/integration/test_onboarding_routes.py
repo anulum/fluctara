@@ -127,7 +127,7 @@ class TestProcess:
         assert "Gamma protocol replaced due to epilepsy risk" in body["warnings"]
 
     def test_declared_pregnancy_is_cautioned(self, onboarding_app: Any) -> None:
-        """A declared pregnancy gets the caution; before, it got none."""
+        """A declared pregnancy gets the caution; pacemaker persists and invalid inputs are 422."""
         body = (
             _client(onboarding_app, "dana")
             .post(
@@ -140,6 +140,40 @@ class TestProcess:
         assert body["warnings"] == [
             "Limited safety data in pregnancy; consult provider before using entrainment"
         ]
+
+        # Pacemaker is an absolute contraindication: withhold preset and persist has_pacemaker.
+        pm_resp = _client(onboarding_app, "erin").post(
+            f"{_BASE}/process",
+            json={
+                "goals": ["focus"],
+                "contraindications": ["pacemaker"],
+                "accepts_terms": True,
+            },
+        )
+        assert pm_resp.status_code == 200
+        pm_body = pm_resp.json()
+        assert pm_body["completed"] is True
+        assert pm_body["recommended_preset"] == ""
+        assert any("pacemaker" in w.lower() for w in pm_body["warnings"])
+        db = engine_mod.get_session()
+        try:
+            row = db.query(Profile).filter(Profile.user_id == "erin").first()
+            assert row is not None
+            assert row.has_pacemaker is True
+        finally:
+            db.close()
+
+        # Unknown experience level or out-of-range age is refused with 422 (never HTTP 500).
+        bad_exp = _client(onboarding_app, "dana").post(
+            f"{_BASE}/process",
+            json={"experience": "wizard", "accepts_terms": True},
+        )
+        assert bad_exp.status_code == 422
+        bad_age = _client(onboarding_app, "dana").post(
+            f"{_BASE}/process",
+            json={"age": -5, "accepts_terms": True},
+        )
+        assert bad_age.status_code == 422
 
 
 class TestReferenceData:
@@ -162,6 +196,7 @@ class TestReferenceData:
         assert body["contraindications"] == [
             "epilepsy",
             "heart_condition",
+            "pacemaker",
             "pregnant",
             "psychiatric_medication",
         ]

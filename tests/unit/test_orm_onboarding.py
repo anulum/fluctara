@@ -47,12 +47,17 @@ class TestORMOnboarding:
     def test_persists_with_all_contraindications(self) -> None:
         db = _db()
         result = process_and_persist_onboarding(
-            _profile(["psychiatric_medication", "epilepsy", "heart_condition", "pregnant"]), db
+            _profile(
+                ["psychiatric_medication", "epilepsy", "heart_condition", "pacemaker", "pregnant"]
+            ),
+            db,
         )
         assert result.completed
+        assert result.recommended_preset == ""
         row = db.query(Profile).filter(Profile.user_id == "u1").first()
         assert must(row).has_epilepsy is True
         assert must(row).has_heart_condition is True
+        assert must(row).has_pacemaker is True
         assert must(row).is_pregnant is True
         assert must(row).has_psychiatric_condition is True
         assert must(row).onboarding_completed is True
@@ -77,6 +82,7 @@ class TestORMOnboarding:
         row = db.query(Profile).filter(Profile.user_id == "u1").one()
         assert row.has_epilepsy is True
         assert row.has_heart_condition is False
+        assert row.has_pacemaker is False
         assert row.is_pregnant is False
         assert row.has_psychiatric_condition is False
 

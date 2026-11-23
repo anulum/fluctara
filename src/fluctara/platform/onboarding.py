@@ -45,9 +45,17 @@ GOAL_PRESETS: dict[UserGoal, str] = {
 #: research parameters and the clinical protocols also say.
 PREGNANCY_CAUTION = "Limited safety data in pregnancy; consult provider before using entrainment"
 
+#: The caution for a cardiac pacemaker or implanted defibrillator: absolute contraindication
+#: matching :data:`fluctara.personalization.research_params.ABSOLUTE_CONTRAINDICATIONS`.
+PACEMAKER_CAUTION = (
+    "Cardiac pacemaker or implanted defibrillator: absolute contraindication — "
+    "consult cardiologist before using entrainment"
+)
+
 CONTRAINDICATIONS = [
     "epilepsy",
     "heart_condition",
+    "pacemaker",
     "pregnant",
     "psychiatric_medication",
 ]
@@ -80,19 +88,23 @@ def process_onboarding(profile: OnboardingProfile) -> OnboardingResult:
     """Recommend a preset from the first goal and raise cautions for the contraindications.
 
     Without accepted terms onboarding does not complete. Without a goal the relaxation preset
-    is recommended. Each known contraindication raises a caution (``pregnant`` the
-    :data:`PREGNANCY_CAUTION`), and epilepsy swaps the 40 Hz gamma preset (the performance
-    goal's) for deep relaxation.
+    is recommended. Each known contraindication raises a caution once (``pregnant`` the
+    :data:`PREGNANCY_CAUTION`, ``pacemaker`` the :data:`PACEMAKER_CAUTION`), a declared
+    pacemaker withholds any automated preset recommendation (``""``), and epilepsy swaps the
+    40 Hz gamma preset (the performance goal's) for deep relaxation.
     """
-    warnings = []
+    warnings: list[str] = []
     if not profile.accepts_terms:
         return OnboardingResult(False, "", ["Must accept terms"], profile)
 
-    for c in profile.contraindications:
+    seen_contraindications = tuple(dict.fromkeys(profile.contraindications))
+    for c in seen_contraindications:
         if c == "epilepsy":
             warnings.append("Avoid photic/visual stimulation protocols")
         elif c == "heart_condition":
             warnings.append("Monitor heart rate during sessions")
+        elif c == "pacemaker":
+            warnings.append(PACEMAKER_CAUTION)
         elif c == "psychiatric_medication":
             warnings.append("Consult provider before using entrainment")
         elif c == "pregnant":
@@ -101,7 +113,9 @@ def process_onboarding(profile: OnboardingProfile) -> OnboardingResult:
     primary_goal = profile.goals[0] if profile.goals else UserGoal.RELAXATION
     preset = GOAL_PRESETS.get(primary_goal, "instant_calm")
 
-    if "epilepsy" in profile.contraindications and preset == "gamma_40hz":
+    if "pacemaker" in seen_contraindications:
+        preset = ""
+    elif "epilepsy" in seen_contraindications and preset == "gamma_40hz":
         preset = "deep_relaxation"
         warnings.append("Gamma protocol replaced due to epilepsy risk")
 

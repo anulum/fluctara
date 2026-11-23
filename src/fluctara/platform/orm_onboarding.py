@@ -40,6 +40,8 @@ def process_and_persist_onboarding(
             db_profile.has_epilepsy = True
         elif c == "heart_condition":
             db_profile.has_heart_condition = True
+        elif c == "pacemaker":
+            db_profile.has_pacemaker = True
         elif c == "pregnant":
             db_profile.is_pregnant = True
         elif c == "psychiatric_medication":

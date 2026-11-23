@@ -17,6 +17,8 @@ separately in test_orm_onboarding.py.
 from __future__ import annotations
 
 from fluctara.platform.onboarding import (
+    CONTRAINDICATIONS,
+    PACEMAKER_CAUTION,
     PREGNANCY_CAUTION,
     OnboardingProfile,
     UserGoal,
@@ -52,6 +54,20 @@ def test_onboarding_epilepsy_safety() -> None:
     assert result.completed
     assert result.recommended_preset != "gamma_40hz"
     assert any("epilepsy" in w.lower() for w in result.warnings)
+
+    # A cardiac pacemaker is an absolute contraindication: warn once and withhold
+    # any automated preset recommendation.
+    assert "pacemaker" in CONTRAINDICATIONS
+    pm = OnboardingProfile(
+        user_id="u2",
+        goals=[UserGoal.PERFORMANCE],
+        contraindications=["pacemaker", "pacemaker"],
+        accepts_terms=True,
+    )
+    pm_result = process_onboarding(pm)
+    assert pm_result.completed
+    assert pm_result.recommended_preset == ""
+    assert pm_result.warnings == [PACEMAKER_CAUTION]
 
 
 def test_onboarding_pregnancy_caution() -> None:

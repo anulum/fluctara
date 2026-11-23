@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Onboarding pacemaker contraindication safety and request validation)
+
+- Added `pacemaker` to `CONTRAINDICATIONS` (and `GET /api/v1/onboarding/contraindications`) with
+  `PACEMAKER_CAUTION`: declaring a cardiac pacemaker or implanted defibrillator now emits an
+  absolute-contraindication warning, withholds automated preset recommendations (`""`), deduplicates
+  repeated contraindication warnings, and persists `Profile.has_pacemaker = True` in
+  `process_and_persist_onboarding`.
+- `POST /api/v1/onboarding/process` now validates `experience` as `ExperienceLevel` and bounds
+  `age` to `0..150` at the Pydantic request boundary (HTTP 422 instead of an unhandled `ValueError`
+  HTTP 500 on unknown experience strings).
+
 ### Fixed (2026-11-23 — Percent-encoded query parameters in Terra, Oura, and Dexcom cloud clients)
 
 - `TerraClient` (`get_activity`, `get_sleep`, `get_body`, `get_daily`), `OuraCloudClient`

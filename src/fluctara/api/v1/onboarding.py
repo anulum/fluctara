@@ -13,7 +13,7 @@ from dataclasses import asdict
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
@@ -31,12 +31,16 @@ router = APIRouter(prefix="/api/v1/onboarding", tags=["onboarding"])
 
 
 class OnboardingRequest(BaseModel):
-    goals: list[str] = []
-    experience: str = "beginner"
-    contraindications: list[str] = []
+    """Payload for processing and persisting a caller's onboarding choices."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    goals: list[str] = Field(default_factory=list)
+    experience: ExperienceLevel = ExperienceLevel.BEGINNER
+    contraindications: list[str] = Field(default_factory=list)
     uses_headphones: bool = True
     accepts_terms: bool = False
-    age: int | None = None
+    age: int | None = Field(default=None, ge=0, le=150)
 
 
 @router.post("/process")
@@ -45,13 +49,14 @@ def process(
     db: Session = Depends(get_db),
     uid: str = Depends(get_current_user_id),
 ) -> Any:
+    """Process onboarding choices, persist safety flags to the profile, and return cautions."""
     # Anchor the auth-store user in the ORM database so the profile's foreign key
     # resolves (credentials stay in the separate auth store).
     ensure_orm_user(db, uid)
     profile = OnboardingProfile(
         user_id=uid,
         goals=[UserGoal(g) for g in req.goals if g in {goal.value for goal in UserGoal}],
-        experience=ExperienceLevel(req.experience),
+        experience=req.experience,
         contraindications=req.contraindications,
         uses_headphones=req.uses_headphones,
         accepts_terms=req.accepts_terms,
@@ -63,14 +68,17 @@ def process(
 
 @router.get("/goals")
 def available_goals() -> Any:
+    """Return the supported onboarding goals mapped to default presets."""
     return {"goals": {g.value: GOAL_PRESETS[g] for g in UserGoal}}
 
 
 @router.get("/contraindications")
 def known_contraindications() -> Any:
+    """Return the list of recognised clinical contraindication keys."""
     return {"contraindications": CONTRAINDICATIONS}
 
 
 @router.get("/experience-levels")
 def experience_levels() -> Any:
+    """Return the valid onboarding experience-level identifiers."""
     return {"levels": [e.value for e in ExperienceLevel]}
