@@ -30,16 +30,23 @@ def _db() -> Session:
 
 
 def _record(
-    eng: ORMSessionAnalytics, session_id: str, duration_seconds: int, *, completed: bool = True
+    eng: ORMSessionAnalytics,
+    session_id: str,
+    duration_seconds: int,
+    *,
+    completed: bool = True,
+    started_at: str = "2026-03-25T10:00:00Z",
+    post_rating: int | None = None,
 ) -> None:
     eng.record_session(
         SessionRecord(
             session_id=session_id,
             user_id="u1",
             protocol_type="focus",
-            started_at="2026-03-25T10:00:00Z",
+            started_at=started_at,
             duration_seconds=duration_seconds,
             completed=completed,
+            post_rating=post_rating,
         )
     )
 
@@ -86,8 +93,13 @@ def test_analytics_delete_goal() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
     goal = eng.create_goal("u1", "sleep", 7.0)
-    assert eng.delete_goal(goal["goal_id"]) is True
-    assert eng.delete_goal(goal["goal_id"]) is False
+    # Foreign user cannot delete another account's goal when owner-scoped.
+    assert eng.delete_goal(goal["goal_id"], user_id="intruder") is False
+    assert eng.delete_goal(goal["goal_id"], user_id="u1") is True
+    assert eng.delete_goal(goal["goal_id"], user_id="u1") is False
+    goal2 = eng.create_goal("u1", "focus", 5.0)
+    assert eng.delete_goal(goal2["goal_id"]) is True
+    assert eng.delete_goal(goal2["goal_id"]) is False
     db.close()
 
 
@@ -147,22 +159,52 @@ def test_analytics_get_trends_insufficient() -> None:
 def test_analytics_get_trends_improving() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
-    for i, dur in enumerate((60, 120, 900, 1800)):
-        _record(eng, f"s{i}", dur)
-    trends = eng.get_trends("u1")
-    assert trends["direction"] in ("improving", "declining")
-    assert trends["data_points"] == 4
+    mem = ORMSessionAnalytics(db=None)
+    samples = (
+        (60, False, 3),
+        (120, False, 4),
+        (900, True, 8),
+        (1800, True, 9),
+    )
+    for i, (dur, completed, rating) in enumerate(samples):
+        ts = f"2026-03-25T10:0{i}:00Z"
+        _record(eng, f"s{i}", dur, completed=completed, started_at=ts, post_rating=rating)
+        _record(mem, f"s{i}", dur, completed=completed, started_at=ts, post_rating=rating)
+    for store in (eng, mem):
+        dur_trend = store.get_trends("u1")
+        assert dur_trend == {"metric": "duration", "direction": "improving", "data_points": 4}
+        comp_trend = store.get_trends("u1", metric="completion_rate")
+        assert comp_trend == {
+            "metric": "completion_rate",
+            "direction": "improving",
+            "data_points": 4,
+        }
+        rate_trend = store.get_trends("u1", metric="rating")
+        assert rate_trend == {"metric": "rating", "direction": "improving", "data_points": 4}
     db.close()
 
 
 def test_analytics_get_trends_declining() -> None:
     db = _db()
     eng = ORMSessionAnalytics(db=db)
-    for i, dur in enumerate((1800, 900, 120, 60)):
-        _record(eng, f"s{i}", dur)
-    trends = eng.get_trends("u1")
-    assert trends["direction"] in ("improving", "declining")
-    assert trends["data_points"] == 4
+    mem = ORMSessionAnalytics(db=None)
+    samples = (
+        (1800, True, 9),
+        (900, True, 8),
+        (120, False, 4),
+        (60, False, 2),
+    )
+    for i, (dur, completed, rating) in enumerate(samples):
+        ts = f"2026-03-25T10:0{i}:00Z"
+        _record(eng, f"s{i}", dur, completed=completed, started_at=ts, post_rating=rating)
+        _record(mem, f"s{i}", dur, completed=completed, started_at=ts, post_rating=rating)
+    for store in (eng, mem):
+        dur_trend = store.get_trends("u1")
+        assert dur_trend == {"metric": "duration", "direction": "declining", "data_points": 4}
+        comp_trend = store.get_trends("u1", metric="completion")
+        assert comp_trend == {"metric": "completion", "direction": "declining", "data_points": 4}
+        rate_trend = store.get_trends("u1", metric="post_rating")
+        assert rate_trend == {"metric": "post_rating", "direction": "declining", "data_points": 4}
     db.close()
 
 

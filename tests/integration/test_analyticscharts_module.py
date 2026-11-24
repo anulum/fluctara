@@ -9,15 +9,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
+from fluctara.db.deps import get_db
+from fluctara.db.orm.base import Base
 from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET
+from fluctara.server import _AUTH_SECRET, create_app
 
 
 def _session_payload(user_id: str = "dash_user") -> dict[str, Any]:
@@ -71,7 +77,7 @@ def test_charts_available(client: Any) -> None:
     assert "session_count" in body["metrics"]
 
 
-def test_user_aliases(client: Any) -> None:
+def test_user_aliases(client: Any, tmp_path: Path) -> None:
     client.post("/api/v1/analytics/sessions/record", json=_session_payload())
     metrics = client.get("/api/v1/analytics/users/dash_user/metrics")
     goals = client.get("/api/v1/analytics/users/dash_user/goals")
@@ -84,6 +90,43 @@ def test_user_aliases(client: Any) -> None:
     assert sessions.status_code == 200
     assert stats.status_code == 200
     assert freq.status_code == 200
+
+    # Each charts/alias request must bind a fresh request-scoped DB session rather
+    # than pinning the first request's closed SQLAlchemy session in a module global.
+    account = f"iso_{uuid4().hex[:8]}"
+    db_a = create_engine(f"sqlite:///{tmp_path / 'a.db'}")
+    db_b = create_engine(f"sqlite:///{tmp_path / 'b.db'}")
+    Base.metadata.create_all(db_a)
+    Base.metadata.create_all(db_b)
+    try:
+
+        def _make_client(eng_db: Any) -> TestClient:
+            app = create_app()
+
+            def _req_db() -> Iterator[Session]:
+                with Session(eng_db) as s:
+                    yield s
+
+            app.dependency_overrides[get_db] = _req_db
+            c = TestClient(app)
+            c.headers["Authorization"] = f"Bearer {create_token(account, _AUTH_SECRET)}"
+            return c
+
+        client_a = _make_client(db_a)
+        assert (
+            client_a.post(
+                "/api/v1/analytics/sessions/record",
+                json={"protocol_type": "instant_calm", "duration_seconds": 600},
+            ).status_code
+            == 200
+        )
+        assert client_a.get(f"/api/v1/analytics/users/{account}/sessions").json()["count"] == 1
+
+        client_b = _make_client(db_b)
+        assert client_b.get(f"/api/v1/analytics/users/{account}/sessions").json()["count"] == 0
+    finally:
+        db_a.dispose()
+        db_b.dispose()
 
 
 def _as(client: Any, user_id: str) -> TestClient:

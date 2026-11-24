@@ -14,6 +14,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Analytics charts bind per-request DB sessions and trends follow chronological order)
+
+- Removed the module-global `_engine` cache in `src/fluctara/api/v1/analyticscharts.py` so every
+  request to `/api/v1/analytics/charts` and `/api/v1/analytics/users/{id}/*` constructs a
+  request-scoped `ORMSessionAnalytics` bound to its own SQLAlchemy session instead of reusing the
+  first request's closed session.
+- Fixed `ORMSessionAnalytics.get_trends` to fetch sessions unbounded and order them chronologically
+  (oldest first) before comparing older vs newer halves, eliminating inverted trend directions on
+  database-backed deployments, and added support for `completion`/`completion_rate` and
+  `rating`/`post_rating`/`effectiveness` trend metrics.
+- Rejected non-finite `current` query values on `PATCH /api/v1/analytics/goals/{goal_id}` with
+  HTTP 422 (`allow_inf_nan=False`), added optional `user_id` owner scoping to
+  `ORMSessionAnalytics.delete_goal`, and documented public symbols across the touched modules.
+
 ### Fixed (2026-11-23 — Reporting suite tenant-scoped dashboard metrics, validation, and docs)
 
 - Hardened `fluctara.reporting.suite.ReportingSuite`: scoped `dashboard_metrics(tenant_id=...)` `pending_submissions` and `active_schedules` to the requested tenant instead of counting across all tenants, fixed `list_reports(limit<=0)` returning items on negative limits, validated report types, schedule frequencies, and submission statuses via `ReportingValidationError`, preserved `submitted_at` on idempotent `submit()` calls, removed the duplicate `NOT_EVALUATED_REASON` definition, defensively copied report metadata, and added native docstrings to all 22 previously undocumented public symbols.

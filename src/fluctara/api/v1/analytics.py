@@ -13,7 +13,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
@@ -30,6 +30,8 @@ def _engine(db: Session = Depends(get_db)) -> ORMSessionAnalytics:
 
 
 class RecordSessionRequest(BaseModel):
+    """Payload for recording one completed or partial session."""
+
     protocol_type: str = "instant_calm"
     protocol_id: str | None = None
     duration_seconds: int = Field(300, gt=0)
@@ -42,6 +44,8 @@ class RecordSessionRequest(BaseModel):
 
 
 class CreateGoalRequest(BaseModel):
+    """Payload for creating one user practice goal."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     goal_type: str = "meditation"
     target_value: float = 10.0
@@ -130,7 +134,7 @@ def get_goals(
 @router.patch("/goals/{goal_id}", summary="Update a goal")
 def update_goal(
     goal_id: str,
-    current: float = 0.0,
+    current: float = Query(0.0, allow_inf_nan=False),
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:

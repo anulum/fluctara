@@ -29,10 +29,12 @@ class ORMSessionAnalytics(PersistentEngineMixin):
 
     _engine_name = "analytics"
 
-    def __init__(self, db: Session | None = None):
+    def __init__(self, db: Session | None = None) -> None:
+        """Initialise the analytics store with an optional SQLAlchemy session."""
         self._init_persistent(db)
 
     def record_session(self, rec: SessionRecord) -> dict[str, Any]:
+        """Persist one session record and generate any triggered insights."""
         data = asdict(rec)
         self._store("session", rec.session_id, data, user_id=rec.user_id)
         self._generate_insights(rec)
@@ -62,7 +64,7 @@ class ORMSessionAnalytics(PersistentEngineMixin):
             # insertion-order in the in-memory fallback — sort on the
             # server-stamped started_at so "most recent three" is
             # deterministic on both paths.
-            sessions = self._list_entities("session", user_id=rec.user_id, limit=1000)
+            sessions = self._list_entities("session", user_id=rec.user_id, limit=None)
             recent = sorted(sessions, key=lambda s: s.get("started_at") or "", reverse=True)[:3]
             if all(not s.get("completed") for s in recent):
                 self._store_insight(
@@ -109,6 +111,7 @@ class ORMSessionAnalytics(PersistentEngineMixin):
         return changed
 
     def get_sessions(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        """List up to ``limit`` session records owned by ``user_id``."""
         return self._list_entities("session", user_id=user_id, limit=limit)
 
     def create_goal(
@@ -118,6 +121,7 @@ class ORMSessionAnalytics(PersistentEngineMixin):
         target_value: float,
         unit: str = "sessions",
     ) -> dict[str, Any]:
+        """Persist a new practice goal owned by ``user_id``."""
         gid = uuid.uuid4().hex[:16]
         goal = Goal(
             goal_id=gid,
@@ -131,18 +135,25 @@ class ORMSessionAnalytics(PersistentEngineMixin):
         return data
 
     def get_goals(self, user_id: str) -> list[dict[str, Any]]:
+        """List up to 100 stored practice goals owned by ``user_id``."""
         return self._list_entities("goal", user_id=user_id)
 
-    def delete_goal(self, goal_id: str) -> bool:
+    def delete_goal(self, goal_id: str, user_id: str | None = None) -> bool:
+        """Delete a goal by ID, scoped to ``user_id`` when provided."""
+        if user_id is not None:
+            return self._delete_owned("goal", goal_id, user_id)
         return self._delete("goal", goal_id)
 
     def session_count(self, user_id: str) -> int:
+        """Count all stored session records owned by ``user_id``."""
         return self._count_entities("session", user_id=user_id)
 
     def get_history(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        """Return up to ``limit`` recent session records for ``user_id``."""
         return self._list_entities("session", user_id=user_id, limit=limit)
 
     def get_metrics(self, user_id: str, time_range: str = "month") -> dict[str, Any]:
+        """Summarise up to 100 recent session records owned by ``user_id``."""
         sessions = self._list_entities("session", user_id=user_id)
         if not sessions:
             return {
@@ -168,12 +179,29 @@ class ORMSessionAnalytics(PersistentEngineMixin):
         }
 
     def get_trends(self, user_id: str, metric: str = "duration") -> dict[str, Any]:
-        sessions = self._list_entities("session", user_id=user_id)
-        values = [s.get("duration_seconds", 0) for s in sessions]
+        """Compare the older and newer halves of ``user_id``'s chronological sessions.
+
+        Sessions are fetched without a silent cap and ordered chronologically
+        (oldest first) by ``started_at`` so both the SQLAlchemy backend (which
+        queries newest-first) and the in-memory fallback report consistent
+        trend directions. Supported ``metric`` values are ``"duration"``
+        (default), ``"completion"`` / ``"completion_rate"``, and
+        ``"rating"`` / ``"post_rating"`` / ``"effectiveness"``.
+        """
+        sessions = self._list_entities("session", user_id=user_id, limit=None)
+        chronological = list(reversed(sessions)) if self._db is not None else list(sessions)
+        ordered = sorted(chronological, key=lambda s: str(s.get("started_at") or ""))
+        if metric in ("completion", "completion_rate"):
+            values = [1.0 if s.get("completed") else 0.0 for s in ordered]
+        elif metric in ("rating", "post_rating", "effectiveness"):
+            values = [float(s["post_rating"]) for s in ordered if s.get("post_rating") is not None]
+        else:
+            values = [float(s.get("duration_seconds", 0)) for s in ordered]
         if len(values) < 2:
             return {"metric": metric, "direction": "stable", "data_points": len(values)}
-        avg_first = sum(values[: len(values) // 2]) / max(1, len(values) // 2)
-        avg_second = sum(values[len(values) // 2 :]) / max(1, len(values) - len(values) // 2)
+        half = len(values) // 2
+        avg_first = sum(values[:half]) / half
+        avg_second = sum(values[half:]) / (len(values) - half)
         if avg_second > avg_first:
             direction = "improving"
         elif avg_second < avg_first:
@@ -185,6 +213,7 @@ class ORMSessionAnalytics(PersistentEngineMixin):
     def update_goal(
         self, user_id: str, goal_id: str, current_value: float
     ) -> dict[str, Any] | None:
+        """Update progress on ``user_id``'s goal, returning ``None`` if absent or foreign."""
         # Owner-scoped: a foreign or unknown goal_id is indistinguishable
         # (None -> 404 at the route), never a cross-account write.
         goal = self._load_owned("goal", goal_id, user_id)
@@ -196,9 +225,11 @@ class ORMSessionAnalytics(PersistentEngineMixin):
         return goal
 
     def get_insights(self, user_id: str, limit: int = 10) -> list[dict[str, Any]]:
+        """Return up to ``limit`` persisted insights owned by ``user_id``."""
         return self._list_entities("insight", user_id=user_id, limit=limit)
 
     def dismiss_insight(self, user_id: str, insight_id: str) -> bool:
+        """Delete one insight owned by ``user_id``, returning ``False`` if absent or foreign."""
         # Owner-scoped: dismissing a foreign insight id returns False (404),
         # identical to a nonexistent one.
         return self._delete_owned("insight", insight_id, user_id)

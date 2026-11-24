@@ -24,19 +24,17 @@ if TYPE_CHECKING:
 
 router = APIRouter(prefix="/api/v1/analytics", tags=["analytics"])
 
-_engine: ORMSessionAnalytics | None = None
-
 
 def _lazy_engine(db: Session = Depends(get_db)) -> ORMSessionAnalytics:
+    """Build a request-scoped analytics store bound to the current DB session."""
     from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
 
-    global _engine
-    if _engine is None:
-        _engine = ORMSessionAnalytics(db=db)
-    return _engine
+    return ORMSessionAnalytics(db=db)
 
 
 class ChartDataRequest(BaseModel):
+    """Request parameters for generating time-bucketed session chart data."""
+
     chart_type: str = Field("line", pattern="^(line|bar|area)$")
     metric: str = Field(
         "session_count",
@@ -131,6 +129,7 @@ def generate_chart_data(
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> Any:
+    """Generate date-bucketed chart data for the caller's session history."""
     sessions = eng.get_history(user_id, limit=500)
     filtered = _filter_sessions(sessions, request.time_range)
     return _chart_from_sessions(filtered, request.metric, request.chart_type, request.time_range)
@@ -138,6 +137,7 @@ def generate_chart_data(
 
 @router.get("/charts/available")
 def get_available_charts() -> dict[str, Any]:
+    """List supported chart types, metrics, and time ranges."""
     return {
         "chart_types": ["line", "bar", "area"],
         "metrics": [
@@ -161,6 +161,7 @@ def user_metrics_alias(
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> dict[str, Any]:
+    """Return aggregate metrics for the authenticated caller."""
     del path_user_id
     return {"metrics": eng.get_metrics(user_id, time_range)}
 
@@ -171,6 +172,7 @@ def user_goals_alias(
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> dict[str, Any]:
+    """List practice goals for the authenticated caller."""
     del path_user_id
     goals = eng.get_goals(user_id)
     return {"user_id": user_id, "count": len(goals), "goals": goals}
@@ -183,6 +185,7 @@ def user_insights_alias(
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> dict[str, Any]:
+    """List generated insights for the authenticated caller."""
     del path_user_id
     insights = eng.get_insights(user_id, limit)
     return {"user_id": user_id, "count": len(insights), "insights": insights}
@@ -195,6 +198,7 @@ def user_sessions_alias(
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> dict[str, Any]:
+    """List recent sessions for the authenticated caller."""
     del path_user_id
     sessions = eng.get_history(user_id, limit)
     return {"user_id": user_id, "count": len(sessions), "sessions": sessions}
@@ -208,6 +212,7 @@ def user_export_alias(
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> dict[str, Any]:
+    """Export metrics, sessions, goals, and insights for the authenticated caller."""
     del path_user_id
     sessions = eng.get_history(user_id, limit=500)
     return {
@@ -228,6 +233,7 @@ def user_statistics_alias(
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> dict[str, Any]:
+    """Return aggregate metrics and chronological trends for the authenticated caller."""
     del path_user_id
     metrics = eng.get_metrics(user_id, time_range)
     trends = eng.get_trends(user_id)
@@ -240,6 +246,7 @@ def user_frequency_distribution(
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> dict[str, Any]:
+    """Return daily and weekly session frequency averages for the authenticated caller."""
     del path_user_id
     sessions = eng.get_history(user_id, limit=500)
     total = len(sessions)

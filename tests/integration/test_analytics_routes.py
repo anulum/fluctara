@@ -67,6 +67,33 @@ def test_get_trends(client: TestClient) -> None:
     assert r.status_code == 200
     assert "direction" in r.json()
 
+    # Chronological trend direction must match the actual progression on SQLite ORM.
+    rising = _as(client, f"trend_up_{uuid4().hex[:8]}")
+    for dur in (60, 120, 900, 1800):
+        assert (
+            rising.post(
+                "/api/v1/analytics/sessions/record",
+                json={"protocol_type": "focus", "duration_seconds": dur, "completed": True},
+            ).status_code
+            == 200
+        )
+    up_resp = rising.get("/api/v1/analytics/trends")
+    assert up_resp.status_code == 200
+    assert up_resp.json() == {"metric": "duration", "direction": "improving", "data_points": 4}
+
+    falling = _as(client, f"trend_down_{uuid4().hex[:8]}")
+    for dur in (1800, 900, 120, 60):
+        assert (
+            falling.post(
+                "/api/v1/analytics/sessions/record",
+                json={"protocol_type": "focus", "duration_seconds": dur, "completed": True},
+            ).status_code
+            == 200
+        )
+    down_resp = falling.get("/api/v1/analytics/trends")
+    assert down_resp.status_code == 200
+    assert down_resp.json() == {"metric": "duration", "direction": "declining", "data_points": 4}
+
 
 def test_create_goal(client: TestClient) -> None:
     r = client.post(
@@ -133,6 +160,12 @@ def test_update_goal_marks_progress_and_achievement(client: TestClient) -> None:
     body = r.json()
     assert body["current_value"] == 10.0
     assert body["achieved"] is True
+
+    # Non-finite goal progress query values must be refused with 422.
+    for bad in ("nan", "inf", "-inf"):
+        bad_resp = client.patch(f"/api/v1/analytics/goals/{goal_id}", params={"current": bad})
+        assert bad_resp.status_code == 422
+        assert any(err["type"] == "finite_number" for err in bad_resp.json()["detail"])
 
 
 def test_update_unknown_goal_is_404(client: TestClient) -> None:
