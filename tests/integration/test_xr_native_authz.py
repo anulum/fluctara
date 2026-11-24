@@ -356,24 +356,41 @@ class TestWebXRMappingNative:
 
 
 class TestWebXRRoomsShared:
+    """Rooms are shared, but an account joins or leaves them only with its own session."""
+
+    def _room(self, client: TestClient) -> str:
+        """Create a room as alice and return its id."""
+        rid: str = client.post(
+            "/api/v1/webxr/rooms", json={"room_name": "Hall"}, headers=ALICE
+        ).json()["room_id"]
+        return rid
+
+    def _session(self, client: TestClient, headers: dict[str, str]) -> str:
+        """Create a WebXR session for the caller and return its id."""
+        sid: str = client.post("/api/v1/webxr/sessions", headers=headers).json()["session_id"]
+        return sid
+
     def test_room_lifecycle_is_shared(self, client: TestClient) -> None:
-        rid = client.post("/api/v1/webxr/rooms", json={"room_name": "Hall"}, headers=ALICE).json()[
-            "room_id"
-        ]
-        # any authenticated account may read + join + leave the shared room
+        """Any account reads the room and joins and leaves it with its own session."""
+        rid = self._room(client)
+        mallory_sid = self._session(client, MALLORY)
         assert client.get("/api/v1/webxr/rooms", headers=MALLORY).status_code == 200
         assert client.get(f"/api/v1/webxr/rooms/{rid}/state", headers=MALLORY).status_code == 200
         j = client.post(
-            f"/api/v1/webxr/rooms/{rid}/join", json={"session_id": "s-m"}, headers=MALLORY
+            f"/api/v1/webxr/rooms/{rid}/join", json={"session_id": mallory_sid}, headers=MALLORY
         )
         assert j.status_code == 200
         assert client.get(f"/api/v1/webxr/rooms/{rid}/state", headers=ALICE).json()[
             "participants"
-        ] == ["s-m"]
+        ] == [mallory_sid]
         lv = client.post(
-            f"/api/v1/webxr/rooms/{rid}/leave", json={"session_id": "s-m"}, headers=MALLORY
+            f"/api/v1/webxr/rooms/{rid}/leave", json={"session_id": mallory_sid}, headers=MALLORY
         )
         assert lv.status_code == 200
+        assert (
+            client.get(f"/api/v1/webxr/rooms/{rid}/state", headers=ALICE).json()["participants"]
+            == []
+        )
         assert (
             client.post("/api/v1/webxr/rooms", json={"room_name": "   "}, headers=ALICE).status_code
             == 422
@@ -395,23 +412,67 @@ class TestWebXRRoomsShared:
             == 422
         )
 
+    def test_another_accounts_session_cannot_be_joined_or_taken_out(
+        self, client: TestClient
+    ) -> None:
+        """Mallory can neither put alice's session in a room nor take it out: both are 404."""
+        rid = self._room(client)
+        alice_sid = self._session(client, ALICE)
+        joined = client.post(
+            f"/api/v1/webxr/rooms/{rid}/join", json={"session_id": alice_sid}, headers=MALLORY
+        )
+        assert joined.status_code == 404
+        assert joined.json()["detail"] == "Session not found"
+        assert (
+            client.get(f"/api/v1/webxr/rooms/{rid}/state", headers=ALICE).json()["participants"]
+            == []
+        )
+        assert (
+            client.post(
+                f"/api/v1/webxr/rooms/{rid}/join", json={"session_id": alice_sid}, headers=ALICE
+            ).status_code
+            == 200
+        )
+        taken_out = client.post(
+            f"/api/v1/webxr/rooms/{rid}/leave", json={"session_id": alice_sid}, headers=MALLORY
+        )
+        assert taken_out.status_code == 404
+        assert taken_out.json()["detail"] == "Session not found"
+        assert client.get(f"/api/v1/webxr/rooms/{rid}/state", headers=ALICE).json()[
+            "participants"
+        ] == [alice_sid]
+
+    def test_an_unknown_session_is_the_same_404(self, client: TestClient) -> None:
+        """A session id nobody owns answers exactly like another account's session."""
+        rid = self._room(client)
+        for action in ("join", "leave"):
+            r = client.post(
+                f"/api/v1/webxr/rooms/{rid}/{action}", json={"session_id": "s-m"}, headers=MALLORY
+            )
+            assert (r.status_code, r.json()["detail"]) == (404, "Session not found")
+
     def test_leave_non_member_is_noop(self, client: TestClient) -> None:
-        rid = client.post("/api/v1/webxr/rooms", json={"room_name": "Hall"}, headers=ALICE).json()[
-            "room_id"
-        ]
+        """Leaving a room the caller's session is not in changes nothing."""
+        rid = self._room(client)
+        sid = self._session(client, ALICE)
         lv = client.post(
-            f"/api/v1/webxr/rooms/{rid}/leave", json={"session_id": "not-in"}, headers=ALICE
+            f"/api/v1/webxr/rooms/{rid}/leave", json={"session_id": sid}, headers=ALICE
         )
         assert lv.status_code == 200
         assert lv.json()["left"] is True
 
     def test_room_state_missing_404(self, client: TestClient) -> None:
+        """Reading a missing room's state is 404."""
         assert client.get("/api/v1/webxr/rooms/nope/state", headers=ALICE).status_code == 404
 
     def test_join_missing_404(self, client: TestClient) -> None:
-        r = client.post("/api/v1/webxr/rooms/nope/join", json={"session_id": "s1"}, headers=ALICE)
-        assert r.status_code == 404
+        """Joining a missing room with the caller's own session is 404 ``Room not found``."""
+        sid = self._session(client, ALICE)
+        r = client.post("/api/v1/webxr/rooms/nope/join", json={"session_id": sid}, headers=ALICE)
+        assert (r.status_code, r.json()["detail"]) == (404, "Room not found")
 
     def test_leave_missing_404(self, client: TestClient) -> None:
-        r = client.post("/api/v1/webxr/rooms/nope/leave", json={"session_id": "s1"}, headers=ALICE)
-        assert r.status_code == 404
+        """Leaving a missing room with the caller's own session is 404 ``Room not found``."""
+        sid = self._session(client, ALICE)
+        r = client.post("/api/v1/webxr/rooms/nope/leave", json={"session_id": sid}, headers=ALICE)
+        assert (r.status_code, r.json()["detail"]) == (404, "Room not found")

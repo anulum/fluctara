@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — WebXR rooms are joined and left only with the caller's own session)
+
+- `POST /api/v1/webxr/rooms/{room_id}/join` and `…/leave` took any `session_id`, while `GET …/rooms/{room_id}/state` lists the participants' session ids. Any account could therefore put another account's session in a room or take it out. Both routes now require a session the caller owns: another account's session id, like an unknown one, is the same 404 `Session not found` the session routes give, and a missing room stays 404 `Room not found`. Rooms stay shared: any account may create, list, read, join and leave them with its own session.
+
 ### Fixed (2026-11-24 — Multi-protocol biofeedback needs the biometric choice and keeps bounded sources)
 
 - `POST /api/v2/phase14/biofeedback` received a body reading (a bare number under a caller-named source such as `hrv` or `eeg`) without the `PUR-BIOMETRIC` choice; the field scan of `fluctara.privacy.biometric_routes` could not see it. It now needs the choice (403 `privacy_choice_required` otherwise) and is listed as gated. Withdrawing the choice forgets the session's readings and the scores derived from them (`forget_session_biofeedback` in `BIOMETRIC_FORGETTERS`); the running protocol stays.

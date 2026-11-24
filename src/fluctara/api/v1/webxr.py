@@ -21,7 +21,10 @@ session holds only the caller's own configuration (type / status), not sensitive
 data, so the exposure closed here is cross-caller session enumeration, read and
 end (tamper/DoS). Rooms are, by contrast, an intentionally shared primitive: any
 account may create a room and any account holding the opaque ``room_id`` may
-join, leave or read its state.
+read its state and join or leave it with a session it owns. Another account's
+session id, like an unknown one, is the same 404 as on the session routes, so
+nobody can put another account's session in a room or take it out (since
+2026-11-24; before, join and leave took any session id).
 
 Persistence: sessions and rooms live in the ORM ``GenericStore`` behind
 ``Depends(get_db)`` (``ORMXRSessionStore``) — they survive a process restart.
@@ -263,9 +266,17 @@ async def get_room_state(room_id: str, store: ORMXRSessionStore = Depends(_store
 
 @router.post("/rooms/{room_id}/join")
 async def join_room(
-    room_id: str, req: RoomAction, store: ORMXRSessionStore = Depends(_store)
+    room_id: str,
+    req: RoomAction,
+    user_id: str = Depends(get_current_user_id),
+    store: ORMXRSessionStore = Depends(_store),
 ) -> Any:
-    """Join a session to a shared WebXR room or raise 404 if missing."""
+    """Join the caller's own session to a shared WebXR room.
+
+    A session the caller does not own (or that does not exist) is 404 ``Session not
+    found``; a missing room is 404 ``Room not found``.
+    """
+    _owned_session(store, req.session_id, user_id)
     if store.join_room(room_id, req.session_id) is None:
         raise HTTPException(404, "Room not found")
     return {"joined": True, "room_id": room_id}
@@ -273,9 +284,18 @@ async def join_room(
 
 @router.post("/rooms/{room_id}/leave")
 async def leave_room(
-    room_id: str, req: RoomAction, store: ORMXRSessionStore = Depends(_store)
+    room_id: str,
+    req: RoomAction,
+    user_id: str = Depends(get_current_user_id),
+    store: ORMXRSessionStore = Depends(_store),
 ) -> Any:
-    """Remove a session from a shared WebXR room or raise 404 if missing."""
+    """Take the caller's own session out of a shared WebXR room.
+
+    A session the caller does not own (or that does not exist) is 404 ``Session not
+    found``; a missing room is 404 ``Room not found``; leaving a room the session is not
+    in changes nothing.
+    """
+    _owned_session(store, req.session_id, user_id)
     if store.leave_room(room_id, req.session_id) is None:
         raise HTTPException(404, "Room not found")
     return {"left": True, "room_id": room_id}
