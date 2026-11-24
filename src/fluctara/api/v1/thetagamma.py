@@ -14,17 +14,29 @@ state are implemented locally so importing the module stays light.
 
 from __future__ import annotations
 
+import secrets
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from statistics import pstdev
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
+
+from fluctara.api.v1.deps import get_current_user_id
+
+MAX_ACTIVE_SESSIONS = 1024
+MAX_ACTIVE_SESSIONS_PER_OWNER = 8
+
+
+class SessionCapacityError(RuntimeError):
+    """Raised when global active theta-gamma session capacity is full."""
 
 
 class CouplingMode(StrEnum):
+    """Cross-frequency coupling topologies supported by the theta-gamma surface."""
+
     THETA_GAMMA_PAC = "theta_gamma_pac"
     THETA_GAMMA_NESTED = "theta_gamma_nested"
     ALPHA_GAMMA = "alpha_gamma"
@@ -33,6 +45,8 @@ class CouplingMode(StrEnum):
 
 
 class CognitiveTarget(StrEnum):
+    """Cognitive goals used to look up theta-gamma protocol presets."""
+
     MEMORY_ENCODING = "memory_encoding"
     MEMORY_RETRIEVAL = "memory_retrieval"
     WORKING_MEMORY = "working_memory"
@@ -44,6 +58,8 @@ class CognitiveTarget(StrEnum):
 
 
 class CouplingPhase(StrEnum):
+    """Theta phase window targeted for gamma burst nesting."""
+
     THETA_PEAK = "theta_peak"
     THETA_TROUGH = "theta_trough"
     ASCENDING = "ascending"
@@ -53,6 +69,8 @@ class CouplingPhase(StrEnum):
 
 @dataclass
 class CouplingParameters:
+    """Oscillator frequencies, amplitudes and phase-coupling settings."""
+
     theta_frequency: float = 6.0
     gamma_frequency: float = 40.0
     theta_amplitude: float = 0.7
@@ -64,6 +82,7 @@ class CouplingParameters:
     gamma_carrier: float = 340.0
 
     def to_dict(self) -> dict[str, Any]:
+        """Serialise coupling parameters with rounded display precision."""
         return {
             "theta_frequency": round(self.theta_frequency, 2),
             "gamma_frequency": round(self.gamma_frequency, 2),
@@ -78,6 +97,8 @@ class CouplingParameters:
 
 @dataclass
 class CognitiveProtocol:
+    """Declarative multi-phase theta-gamma entrainment protocol specification."""
+
     name: str
     target: CognitiveTarget
     coupling_mode: CouplingMode
@@ -90,6 +111,7 @@ class CognitiveProtocol:
     contraindications: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
+        """Serialise the protocol metadata, baseline parameters and phase schedule."""
         return {
             "name": self.name,
             "target": self.target.value,
@@ -106,9 +128,12 @@ class CognitiveProtocol:
 
 @dataclass
 class CouplingSession:
+    """In-memory runtime state for an active owner-scoped coupling session."""
+
     session_id: str
     protocol: CognitiveProtocol
     started_at: datetime
+    owner_id: str | None = None
     current_phase_index: int = 0
     elapsed_seconds: float = 0.0
     current_parameters: CouplingParameters | None = None
@@ -117,6 +142,7 @@ class CouplingSession:
     current_coupling: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
+        """Serialise public session metadata and current parameters."""
         return {
             "session_id": self.session_id,
             "protocol_name": self.protocol.name,
@@ -133,6 +159,8 @@ class CouplingSession:
 
 @dataclass
 class IAFPersonalization:
+    """Individual alpha frequency (IAF) derived theta and gamma band anchors."""
+
     iaf_hz: float
     personalized_theta: tuple[float, float]
     personalized_low_gamma: float
@@ -140,6 +168,7 @@ class IAFPersonalization:
     coupling_ratio: float
 
     def to_dict(self) -> dict[str, Any]:
+        """Serialise the personalised frequency bands and gamma-to-theta ratio."""
         return {
             "iaf_hz": round(self.iaf_hz, 2),
             "personalized_theta": (
@@ -395,8 +424,11 @@ PROTOCOL_REGISTRY: dict[CognitiveTarget, CognitiveProtocol] = {
 
 
 class IAFPersonalizer:
+    """Compute IAF-scaled theta and gamma bands and adapt protocol parameters."""
+
     @staticmethod
     def personalise(iaf_hz: float) -> IAFPersonalization:
+        """Derive theta and gamma band anchors from an individual alpha frequency."""
         iaf_hz = max(7.5, min(13.0, iaf_hz))
         theta_low = max(4.0, iaf_hz * 0.5)
         theta_high = iaf_hz * 0.8
@@ -415,6 +447,7 @@ class IAFPersonalizer:
 
     @staticmethod
     def adjust_protocol_for_iaf(protocol: CognitiveProtocol, iaf_hz: float) -> CouplingParameters:
+        """Return protocol parameters shifted to align with the caller's IAF."""
         personalisation = IAFPersonalizer.personalise(iaf_hz)
         base_params = protocol.parameters
         theta_range = personalisation.personalized_theta
@@ -435,20 +468,43 @@ class IAFPersonalizer:
 
 
 class ThetaGammaCouplingManager:
-    def __init__(self) -> None:
+    """Bounded in-memory manager for owner-scoped theta-gamma coupling sessions."""
+
+    def __init__(
+        self,
+        max_active_sessions: int = MAX_ACTIVE_SESSIONS,
+        max_sessions_per_owner: int = MAX_ACTIVE_SESSIONS_PER_OWNER,
+    ) -> None:
         self.active_sessions: dict[str, CouplingSession] = {}
         self.personaliser = IAFPersonalizer()
+        self._max_active_sessions = max(1, max_active_sessions)
+        self._max_sessions_per_owner = max(1, max_sessions_per_owner)
+
+    def _resolve_session(
+        self,
+        session_id: str,
+        owner_id: str | None = None,
+    ) -> CouplingSession | None:
+        session = self.active_sessions.get(session_id)
+        if session is None:
+            return None
+        if owner_id is not None and session.owner_id != owner_id:
+            return None
+        return session
 
     def get_available_protocols(self) -> list[dict[str, Any]]:
+        """Return serialised descriptors for every registered cognitive protocol."""
         return [protocol.to_dict() for protocol in PROTOCOL_REGISTRY.values()]
 
     def create_session(
         self,
         target: CognitiveTarget,
         iaf_hz: float | None = None,
+        owner_id: str | None = None,
     ) -> CouplingSession:
+        """Start and register a new session with an unguessable CSPRNG identifier."""
         protocol = PROTOCOL_REGISTRY.get(target, MEMORY_ENCODING_PROTOCOL)
-        session_id = f"tgc_{int(datetime.now().timestamp() * 1000)}"
+        session_id = f"tgc_{secrets.token_hex(12)}"
         if iaf_hz is not None:
             current_params = self.personaliser.adjust_protocol_for_iaf(protocol, iaf_hz)
         else:
@@ -463,10 +519,18 @@ class ThetaGammaCouplingManager:
                 theta_carrier=protocol.parameters.theta_carrier,
                 gamma_carrier=protocol.parameters.gamma_carrier,
             )
+        owner_session_ids = [
+            sid for sid, existing in self.active_sessions.items() if existing.owner_id == owner_id
+        ]
+        while len(owner_session_ids) >= self._max_sessions_per_owner:
+            self.active_sessions.pop(owner_session_ids.pop(0), None)
+        if len(self.active_sessions) >= self._max_active_sessions:
+            raise SessionCapacityError("Active theta-gamma session capacity reached")
         session = CouplingSession(
             session_id=session_id,
             protocol=protocol,
-            started_at=datetime.now(),
+            started_at=datetime.now(UTC),
+            owner_id=owner_id,
             current_parameters=current_params,
         )
         self.active_sessions[session_id] = session
@@ -476,8 +540,10 @@ class ThetaGammaCouplingManager:
         self,
         session_id: str,
         elapsed_seconds: float,
+        owner_id: str | None = None,
     ) -> CouplingParameters | None:
-        session = self.active_sessions.get(session_id)
+        """Advance a session to ``elapsed_seconds`` and return its phase parameters."""
+        session = self._resolve_session(session_id, owner_id=owner_id)
         if not session or not session.current_parameters:
             return None
 
@@ -506,8 +572,14 @@ class ThetaGammaCouplingManager:
 
         return session.current_parameters
 
-    def adjust_coupling_strength(self, session_id: str, delta: float) -> float | None:
-        session = self.active_sessions.get(session_id)
+    def adjust_coupling_strength(
+        self,
+        session_id: str,
+        delta: float,
+        owner_id: str | None = None,
+    ) -> float | None:
+        """Apply a bounded coupling-strength adjustment and record it in history."""
+        session = self._resolve_session(session_id, owner_id=owner_id)
         if not session or not session.current_parameters:
             return None
 
@@ -516,10 +588,16 @@ class ThetaGammaCouplingManager:
         session.coupling_strength_history.append(new_strength)
         return new_strength
 
-    def complete_session(self, session_id: str) -> dict[str, Any] | None:
-        session = self.active_sessions.pop(session_id, None)
+    def complete_session(
+        self,
+        session_id: str,
+        owner_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Remove an owned active session and return its completion summary."""
+        session = self._resolve_session(session_id, owner_id=owner_id)
         if not session:
             return None
+        self.active_sessions.pop(session_id, None)
 
         stability = 0.0
         if len(session.coupling_strength_history) > 1:
@@ -539,19 +617,28 @@ class ThetaGammaCouplingManager:
             "strength_adjustments": len(session.coupling_strength_history),
         }
 
-    def get_session(self, session_id: str) -> CouplingSession | None:
-        return self.active_sessions.get(session_id)
+    def get_session(
+        self,
+        session_id: str,
+        owner_id: str | None = None,
+    ) -> CouplingSession | None:
+        """Return an active session by ID when visible to ``owner_id``."""
+        return self._resolve_session(session_id, owner_id=owner_id)
 
 
 class ThetaGammaCouplingService:
+    """High-level façade over the theta-gamma protocol catalogue and session manager."""
+
     def __init__(self) -> None:
         self.manager = ThetaGammaCouplingManager()
         self.personaliser = IAFPersonalizer()
 
     def get_protocols(self) -> list[dict[str, Any]]:
+        """Return all registered theta-gamma protocols."""
         return self.manager.get_available_protocols()
 
     def get_protocol_for_goal(self, goal: str) -> dict[str, Any] | None:
+        """Look up a protocol by natural-language goal alias, or return ``None``."""
         goal_mapping: dict[str, CognitiveTarget] = {
             "memory": CognitiveTarget.MEMORY_ENCODING,
             "memorize": CognitiveTarget.MEMORY_ENCODING,
@@ -580,6 +667,7 @@ class ThetaGammaCouplingService:
         protocol_target: CognitiveTarget,
         iaf_hz: float,
     ) -> dict[str, Any]:
+        """Return original and IAF-adjusted parameters with explanatory notes."""
         protocol = PROTOCOL_REGISTRY.get(protocol_target, MEMORY_ENCODING_PROTOCOL)
         adjusted_params = self.personaliser.adjust_protocol_for_iaf(protocol, iaf_hz)
         personalisation = self.personaliser.personalise(iaf_hz)
@@ -631,8 +719,14 @@ class ThetaGammaCouplingService:
 
         return notes if notes else ["Parameters match your individual profile."]
 
-    def start_session(self, target: CognitiveTarget, iaf_hz: float | None = None) -> dict[str, Any]:
-        session = self.manager.create_session(target, iaf_hz)
+    def start_session(
+        self,
+        target: CognitiveTarget,
+        iaf_hz: float | None = None,
+        owner_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Start an owner-scoped session and return its initial schedule summary."""
+        session = self.manager.create_session(target, iaf_hz, owner_id=owner_id)
         return {
             "session_id": session.session_id,
             "protocol_name": session.protocol.name,
@@ -645,9 +739,15 @@ class ThetaGammaCouplingService:
             "personalized_for_iaf": iaf_hz is not None,
         }
 
-    def get_session_state(self, session_id: str, elapsed_seconds: float) -> dict[str, Any] | None:
-        params = self.manager.get_current_parameters(session_id, elapsed_seconds)
-        session = self.manager.get_session(session_id)
+    def get_session_state(
+        self,
+        session_id: str,
+        elapsed_seconds: float,
+        owner_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Advance an owned session to ``elapsed_seconds`` and return its status."""
+        params = self.manager.get_current_parameters(session_id, elapsed_seconds, owner_id=owner_id)
+        session = self.manager.get_session(session_id, owner_id=owner_id)
         if session is None:
             return None
         current_phase = session.protocol.phases[session.current_phase_index]
@@ -660,14 +760,20 @@ class ThetaGammaCouplingService:
             "remaining_seconds": max(0.0, session.protocol.duration_minutes * 60 - elapsed_seconds),
         }
 
-    def end_session(self, session_id: str) -> dict[str, Any] | None:
-        return self.manager.complete_session(session_id)
+    def end_session(
+        self,
+        session_id: str,
+        owner_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Complete an owned session and return its summary, or ``None``."""
+        return self.manager.complete_session(session_id, owner_id=owner_id)
 
 
 theta_gamma_service = ThetaGammaCouplingService()
 
 
 def get_coupling_info(coupling_mode: str) -> dict[str, Any] | None:
+    """Return reference metadata for a coupling mode, or ``None`` if unknown."""
     try:
         mode = CouplingMode(coupling_mode)
     except ValueError:
@@ -703,11 +809,13 @@ def get_coupling_info(coupling_mode: str) -> dict[str, Any] | None:
 
 
 def calculate_optimal_gamma(theta_freq: float, items: int = 7) -> float:
+    """Compute a clamped 30–80 Hz gamma frequency nesting ``items`` cycles per theta cycle."""
     gamma = theta_freq * items
     return max(30.0, min(80.0, gamma))
 
 
 def get_cognitive_target_info(target: str) -> dict[str, Any] | None:
+    """Return reference metadata for a cognitive target, or ``None`` if unmapped."""
     try:
         t = CognitiveTarget(target)
     except ValueError:
@@ -730,18 +838,24 @@ theta_gamma_router = APIRouter(prefix="/api/v1/theta-gamma", tags=["theta_gamma"
 
 
 class ThetaGammaTargetRequest(BaseModel):
+    """Request payload specifying a cognitive target and positive finite IAF."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     target: str
     iaf_hz: float = Field(gt=0)
 
 
 class ThetaGammaStateRequest(BaseModel):
+    """Request payload querying an active session at a non-negative elapsed time."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     session_id: str
     elapsed_seconds: float = Field(ge=0)
 
 
 class ThetaGammaAdjustRequest(BaseModel):
+    """Request payload adjusting coupling strength on an owned active session."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     session_id: str
     delta: float
@@ -749,6 +863,7 @@ class ThetaGammaAdjustRequest(BaseModel):
 
 @theta_gamma_router.get("/protocols", summary="Get all theta-gamma protocols")
 async def get_theta_gamma_protocols() -> dict[str, Any]:
+    """Return all registered theta-gamma protocols and the catalogue count."""
     return {
         "protocols": theta_gamma_service.get_protocols(),
         "total_count": len(PROTOCOL_REGISTRY),
@@ -757,13 +872,13 @@ async def get_theta_gamma_protocols() -> dict[str, Any]:
 
 @theta_gamma_router.get("/protocols/{target}", summary="Get protocol for cognitive goal")
 async def get_theta_gamma_protocol_for_goal(target: str) -> dict[str, Any]:
+    """Return the protocol matching a cognitive goal alias, or HTTP 404."""
     protocol = theta_gamma_service.get_protocol_for_goal(target)
     if protocol is None:
         raise HTTPException(
             status_code=404,
             detail=(
-                f"No protocol found for goal: {target}. Valid targets: "
-                f"{[t.value for t in CognitiveTarget]}"
+                f"No protocol found for goal. Valid targets: {[t.value for t in CognitiveTarget]}"
             ),
         )
     return protocol
@@ -771,50 +886,68 @@ async def get_theta_gamma_protocol_for_goal(target: str) -> dict[str, Any]:
 
 @theta_gamma_router.post("/personalize", summary="Personalise protocol for IAF")
 async def personalise_theta_gamma_protocol(request: ThetaGammaTargetRequest) -> dict[str, Any]:
+    """Personalise a target protocol's frequencies for the caller's IAF."""
     try:
         target = CognitiveTarget(request.target)
     except ValueError as exc:
         raise HTTPException(
             status_code=400,
-            detail=(
-                f"Invalid target: {request.target}. Valid targets: "
-                f"{[t.value for t in CognitiveTarget]}"
-            ),
+            detail=f"Invalid target. Valid targets: {[t.value for t in CognitiveTarget]}",
         ) from exc
     return theta_gamma_service.personalise_for_iaf(target, request.iaf_hz)
 
 
 @theta_gamma_router.post("/session/start", summary="Start theta-gamma session")
-async def start_theta_gamma_session(request: ThetaGammaTargetRequest) -> dict[str, Any]:
+async def start_theta_gamma_session(
+    request: ThetaGammaTargetRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Start an owner-scoped theta-gamma session for the authenticated caller."""
     try:
         target = CognitiveTarget(request.target)
     except ValueError as exc:
         raise HTTPException(
             status_code=400,
-            detail=(
-                f"Invalid target: {request.target}. Valid targets: "
-                f"{[t.value for t in CognitiveTarget]}"
-            ),
+            detail=f"Invalid target. Valid targets: {[t.value for t in CognitiveTarget]}",
         ) from exc
-    return theta_gamma_service.start_session(target, request.iaf_hz)
+    try:
+        return theta_gamma_service.start_session(target, request.iaf_hz, owner_id=user_id)
+    except SessionCapacityError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail="Active session capacity reached",
+        ) from exc
 
 
 @theta_gamma_router.post("/session/state", summary="Get current session state")
-async def get_theta_gamma_session_state(request: ThetaGammaStateRequest) -> dict[str, Any]:
-    result = theta_gamma_service.get_session_state(request.session_id, request.elapsed_seconds)
+async def get_theta_gamma_session_state(
+    request: ThetaGammaStateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Return current phase and parameters for a caller-owned session, or HTTP 404."""
+    result = theta_gamma_service.get_session_state(
+        request.session_id,
+        request.elapsed_seconds,
+        owner_id=user_id,
+    )
     if result is None:
-        raise HTTPException(status_code=404, detail=f"Session not found: {request.session_id}")
+        raise HTTPException(status_code=404, detail="Session not found")
     return result
 
 
 @theta_gamma_router.post("/session/adjust", summary="Adjust coupling strength")
-async def adjust_theta_gamma_coupling(request: ThetaGammaAdjustRequest) -> dict[str, Any]:
+async def adjust_theta_gamma_coupling(
+    request: ThetaGammaAdjustRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Adjust coupling strength on a caller-owned session, or return HTTP 404."""
     new_strength = theta_gamma_service.manager.adjust_coupling_strength(
         request.session_id,
         request.delta,
+        owner_id=user_id,
     )
     if new_strength is None:
-        raise HTTPException(status_code=404, detail=f"Session not found: {request.session_id}")
+        raise HTTPException(status_code=404, detail="Session not found")
     return {
         "session_id": request.session_id,
         "new_coupling_strength": new_strength,
@@ -823,15 +956,20 @@ async def adjust_theta_gamma_coupling(request: ThetaGammaAdjustRequest) -> dict[
 
 
 @theta_gamma_router.post("/session/{session_id}/end", summary="End theta-gamma session")
-async def end_theta_gamma_session(session_id: str) -> dict[str, Any]:
-    summary = theta_gamma_service.end_session(session_id)
+async def end_theta_gamma_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Complete a caller-owned session and return its summary, or HTTP 404."""
+    summary = theta_gamma_service.end_session(session_id, owner_id=user_id)
     if summary is None:
-        raise HTTPException(status_code=404, detail=f"Session not found: {session_id}")
+        raise HTTPException(status_code=404, detail="Session not found")
     return summary
 
 
 @theta_gamma_router.get("/coupling-modes", summary="Get coupling mode info")
 async def get_coupling_modes() -> dict[str, Any]:
+    """Return reference metadata for all supported cross-frequency coupling modes."""
     return {
         "modes": [
             {
@@ -845,6 +983,7 @@ async def get_coupling_modes() -> dict[str, Any]:
 
 @theta_gamma_router.get("/cognitive-targets", summary="Get cognitive target info")
 async def get_cognitive_targets() -> dict[str, Any]:
+    """Return reference metadata for all defined cognitive targets."""
     return {
         "targets": [
             {
@@ -858,9 +997,12 @@ async def get_cognitive_targets() -> dict[str, Any]:
 
 @theta_gamma_router.get("/calculate-gamma", summary="Calculate optimal gamma frequency")
 async def calc_optimal_gamma(
-    theta_freq: float = Query(..., ge=4.0, le=8.0, description="Theta frequency in Hz"),
+    theta_freq: float = Query(
+        ..., ge=4.0, le=8.0, allow_inf_nan=False, description="Theta frequency in Hz"
+    ),
     items: int = Query(7, ge=3, le=12, description="Number of memory items"),
 ) -> dict[str, Any]:
+    """Calculate the optimal nested gamma frequency for a theta rhythm and item count."""
     gamma = calculate_optimal_gamma(theta_freq, items)
     return {
         "theta_frequency": theta_freq,

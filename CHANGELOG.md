@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Theta-gamma session owner isolation and CSPRNG identifiers)
+
+- Scoped `/api/v1/theta-gamma/session/{start,state,adjust,{session_id}/end}` to the
+  authenticated caller via `get_current_user_id` so foreign accounts receive an
+  indistinguishable HTTP 404 (`"Session not found"`) and cannot read, adjust, or terminate
+  another user's active session.
+- Replaced colliding millisecond-timestamp session IDs with 96-bit CSPRNG identifiers
+  (`tgc_<24 hex>`), timezone-aware UTC `started_at` timestamps, per-owner session bounds
+  (`MAX_ACTIVE_SESSIONS_PER_OWNER = 8`) with HTTP 429 refusal at the global ceiling
+  (`MAX_ACTIVE_SESSIONS = 1024`) so one account can never evict another user's session, and fixed
+  refusal messages without echoing caller input.
+
 ### Fixed (2026-11-23 — Analytics charts bind per-request DB sessions and trends follow chronological order)
 
 - Removed the module-global `_engine` cache in `src/fluctara/api/v1/analyticscharts.py` so every
