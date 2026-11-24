@@ -247,3 +247,52 @@ def test_ws_start_with_an_invalid_field_answers_an_error_and_keeps_the_socket(
     assert rejected == {"type": "error", "msg": message}
     assert status["state"] == "idle"
     assert status["session_id"] is None
+
+
+@pytest.mark.parametrize("n", ["5", None, True, 0, -1, 201, 2.5])
+def test_ws_telemetry_refuses_an_n_off_1_to_200_and_stays_open(n: object) -> None:
+    """A telemetry ``n`` that is not an integer from 1 to 200 answers an error frame."""
+    client = _fresh_client()
+    with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
+        ws.send_json({"action": "telemetry", "n": n})
+        assert ws.receive_json() == {
+            "type": "error",
+            "msg": "telemetry.n must be an integer from 1 to 200",
+        }
+        ws.send_json({"action": "status"})
+        assert ws.receive_json()["type"] == "status"
+
+
+def test_ws_telemetry_takes_both_bounds() -> None:
+    """``n`` 1 and 200 answer telemetry frames with at most that many events."""
+    client = _fresh_client()
+    with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
+        for n in (1, 200):
+            ws.send_json({"action": "telemetry", "n": n})
+            frame = ws.receive_json()
+            assert frame["type"] == "telemetry"
+            assert len(frame["events"]) <= n
+
+
+@pytest.mark.parametrize("frame", [[1, 2], "telemetry", 3])
+def test_ws_a_frame_that_is_not_an_object_is_refused(frame: object) -> None:
+    """A frame that is not a JSON object answers an error frame and the socket stays open."""
+    client = _fresh_client()
+    with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
+        ws.send_json(frame)
+        assert ws.receive_json() == {"type": "error", "msg": "message must be an object"}
+        ws.send_json({"action": "status"})
+        assert ws.receive_json()["type"] == "status"
+
+
+@pytest.mark.parametrize("data", [[1, 2], None, "eeg", 3])
+def test_ws_tick_data_that_is_not_an_object_is_refused(data: object) -> None:
+    """A tick whose ``data`` is not an object answers an error frame; the socket stays open."""
+    client = _fresh_client()
+    with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
+        ws.send_json({"action": "start", "goal": "relax", "baseline_duration_s": 10})
+        assert ws.receive_json()["type"] == "session_started"
+        ws.send_json({"action": "tick", "data": data})
+        assert ws.receive_json() == {"type": "error", "msg": "tick.data must be an object"}
+        ws.send_json({"action": "abort"})
+        assert ws.receive_json()["type"] == "session_aborted"

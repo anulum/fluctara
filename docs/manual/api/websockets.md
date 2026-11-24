@@ -164,8 +164,8 @@ The autonomous session orchestrator manages the full lifecycle of an entrainment
 | `start` | <div id="cb1" class="sourceCode"><br>``` sourceCode<br>{<br>  "action": "start",<br>  "goal": "focus",<br>  "protocol_id": "gamma_40hz",<br>  "device_type": "synthetic_eeg",<br>  "baseline_duration_s": 30.0,<br>  "target_duration_s": 600.0,<br>  "cooldown_s": 30.0<br>}<br></div> | `{"type": "session_started", ...}` with session ID, resolved protocol, and initial state. Returns `{"type": "error", "msg": "..."}` if configuration is invalid. |
 | `abort` | `{"action": "abort"}` | `{"type": "session_aborted", ...}` with partial session summary. |
 | `status` | `{"action": "status"}` | `{"type": "status", ...}` with current orchestrator state (`idle`, `baseline`, `running`, `cooldown`, `complete`), progress, and active phase. |
-| `telemetry` | `{"action": "telemetry", "n": 50}` | `{"type": "telemetry", "events": [...]}` with the last *n* orchestrator events (phase transitions, adaptation events, biometric summaries). |
-| `tick` | `{"action": "tick", "data": {...}}` | `{"type": "tick_result", ...}` with the event produced by advancing the orchestrator one step. The `data` field carries biometric readings for closed-loop processing, so a tick with data needs the `PUR-BIOMETRIC` choice (the `privacy_choice_required` error frame without it). If no event is produced, returns `{"type": "tick_result", "state": "<current_state>"}`. |
+| `telemetry` | `{"action": "telemetry", "n": 50}` | `{"type": "telemetry", "events": [...]}` with the last *n* orchestrator events (phase transitions, adaptation events, biometric summaries). `n` is an integer from 1 to 200 (default 50); anything else answers an error frame. |
+| `tick` | `{"action": "tick", "data": {...}}` | `{"type": "tick_result", ...}` with the event produced by advancing the orchestrator one step. The `data` field carries biometric readings for closed-loop processing, so a tick with data needs the `PUR-BIOMETRIC` choice (the `privacy_choice_required` error frame without it). If no event is produced, returns `{"type": "tick_result", "state": "<current_state>"}`. A `data` that is not an object answers an error frame. |
 
 Supported `goal` values: `relax`, `focus`, `sleep`, `meditate`, `create`, `flow`.
 
@@ -285,7 +285,7 @@ The `NotificationCenter` manages templates, alert rules, escalation policies, an
 | Action | Client sends | Server responds |
 |---|---|---|
 | `subscribe` | `{"action": "subscribe", "user_id": "u1"}` | `{"type": "subscribed", "user_id": "u1", "unread_count": 3}`. Registers this connection to receive push notifications for the given user. Required before any other action. |
-| `list` | `{"action": "list", "limit": 50, "status": "delivered"}` | `{"type": "notifications", "items": [...]}`. Returns up to `limit` notifications, optionally filtered by status (`delivered`, `read`, `dismissed`). |
+| `list` | `{"action": "list", "limit": 50, "status": "delivered"}` | `{"type": "notifications", "items": [...]}`. Returns up to `limit` notifications (an integer from 1 to 200, default 50), optionally filtered by status (`delivered`, `read`, `dismissed`); another `limit`, or a `status` that is not a string, answers an error frame. |
 | `send` | ``` text<br>{<br>  "action": "send",<br>  "template_id": "system_alert",<br>  "target_user_id": "u2",<br>  "context": {"alert_title": "Test", "alert_body": "Hello"}<br>} | Broadcasts `{"type": "notification", "data": {...}}` to all connections for the target user, then returns `{"type": "sent", "notification_id": "abc123"}` to the sender. If `target_user_id` is omitted, sends to the subscribed user. |
 | `mark_read` | `{"action": "mark_read", "notification_id": "abc123"}` | `{"type": "marked_read", "ok": true}` |
 | `mark_all_read` | `{"action": "mark_all_read"}` | `{"type": "all_read", "count": 5}` with the number of notifications transitioned from `delivered` to `read`. |

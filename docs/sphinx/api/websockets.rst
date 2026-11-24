@@ -415,7 +415,8 @@ Actions
      - ``{"action": "telemetry", "n": 50}``
      - ``{"type": "telemetry", "events": [...]}`` with the last *n*
        orchestrator events (phase transitions, adaptation events,
-       biometric summaries).
+       biometric summaries). ``n`` is an integer from 1 to 200 (default
+       50); anything else answers an error frame.
    * - ``tick``
      - ``{"action": "tick", "data": {...}}``
      - ``{"type": "tick_result", ...}`` with the event produced by
@@ -423,7 +424,8 @@ Actions
        biometric readings for closed-loop processing, so a tick with data
        needs the ``PUR-BIOMETRIC`` choice (the ``privacy_choice_required``
        error frame without it). If no event is produced, returns
-       ``{"type": "tick_result", "state": "<current_state>"}``.
+       ``{"type": "tick_result", "state": "<current_state>"}``. A ``data``
+       that is not an object answers an error frame.
 
 Supported ``goal`` values: ``relax``, ``focus``, ``sleep``, ``meditate``,
 ``create``, ``flow``.
@@ -632,8 +634,10 @@ Actions
    * - ``list``
      - ``{"action": "list", "limit": 50, "status": "delivered"}``
      - ``{"type": "notifications", "items": [...]}``.
-       Returns up to ``limit`` notifications, optionally filtered by
-       status (``delivered``, ``read``, ``dismissed``).
+       Returns up to ``limit`` notifications (an integer from 1 to 200,
+       default 50), optionally filtered by status (``delivered``,
+       ``read``, ``dismissed``); another ``limit``, or a ``status`` that is
+       not a string, answers an error frame.
    * - ``send``
      - .. code-block:: text
 

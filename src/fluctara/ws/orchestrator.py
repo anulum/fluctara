@@ -14,6 +14,7 @@ import logging
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
+from fluctara.api.v1.deps import MAX_LIST_LIMIT
 from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.sessions.models import SessionGoal, StartSessionRequest
@@ -38,8 +39,10 @@ async def orchestrator_stream(ws: WebSocket) -> None:
 
     The session belongs to the account that opened the socket; no other account can see or
     abort it. An invalid start field or an unknown goal answers an error frame and keeps the
-    socket open. The orchestrator is resolved for every message, so a withdrawn biometric
-    choice, which drops it, also ends the session an open socket drives. A tick with data
+    socket open; so do a frame that is not a JSON object, a telemetry ``n`` that is not an
+    integer from 1 to 200 and a tick ``data`` that is not an object (since 2026-11-24; before,
+    they ended the socket). The orchestrator is resolved for every message, so a withdrawn
+    biometric choice, which drops it, also ends the session an open socket drives. A tick with data
     carries the caller's readings and needs the ``PUR-BIOMETRIC`` choice; without it the
     socket answers the shared ``biometric_choice_required`` frame and stays open.
     """
@@ -50,6 +53,9 @@ async def orchestrator_stream(ws: WebSocket) -> None:
     try:
         while True:
             msg = await ws.receive_json()
+            if not isinstance(msg, dict):
+                await ws.send_json({"type": "error", "msg": "message must be an object"})
+                continue
             orch = orchestrator_for(user_id)
             action = msg.get("action")
 
@@ -92,10 +98,21 @@ async def orchestrator_stream(ws: WebSocket) -> None:
 
             elif action == "telemetry":
                 n = msg.get("n", 50)
+                if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= MAX_LIST_LIMIT:
+                    await ws.send_json(
+                        {
+                            "type": "error",
+                            "msg": f"telemetry.n must be an integer from 1 to {MAX_LIST_LIMIT}",
+                        }
+                    )
+                    continue
                 await ws.send_json({"type": "telemetry", "events": orch.telemetry(n)})
 
             elif action == "tick":
                 data = msg.get("data", {})
+                if not isinstance(data, dict):
+                    await ws.send_json({"type": "error", "msg": "tick.data must be an object"})
+                    continue
                 if data and not biometric_choice_given(user_id):
                     await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
                     continue

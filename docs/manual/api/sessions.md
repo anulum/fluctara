@@ -100,8 +100,8 @@ wss://host/ws/orchestrator?token=<access token>
 | `start` | `goal`, `protocol_id`, `device_type`, `baseline_duration_s`, `target_duration_s`, `cooldown_s` (all optional; durations must be above 0) | `{"type": "session_started", "session_id", "state", "signal_source"}`. An error frame `{"type": "error", "msg"}` for an unknown goal, an invalid field (`"device_type: Value error, Unknown device type: muse"`) or a running session; the socket stays open. |
 | `abort` | --- | `{"type": "session_aborted", ...}` with the summary described for REST `/abort`. |
 | `status` | --- | `{"type": "status", ...}` with the REST `/status` fields. |
-| `telemetry` | `n` (default 50) | `{"type": "telemetry", "events": [...]}` |
-| `tick` | `data`: `eeg_channels` (list of channels, each a list of voltages; the first channel is scored), `hr_rr_ms` (one R-R interval), `cgm_readings` (list of `{value_mg_dl, timestamp, device}`) | `{"type": "tick_result", ...}` with the telemetry event for the tick, the summary when cooldown ends, or `{"type": "tick_result", "state": "idle"}` without a session. A tick with data needs the `PUR-BIOMETRIC` choice; without it the socket answers `{"type": "error", "code": "privacy_choice_required", "purpose": "PUR-BIOMETRIC", "reason": "missing_grant"}` and stays open. |
+| `telemetry` | `n` (integer 1–200, default 50; anything else answers an error frame) | `{"type": "telemetry", "events": [...]}` |
+| `tick` | `data`: `eeg_channels` (list of channels, each a list of voltages; the first channel is scored), `hr_rr_ms` (one R-R interval), `cgm_readings` (list of `{value_mg_dl, timestamp, device}`); a `data` that is not an object answers an error frame | `{"type": "tick_result", ...}` with the telemetry event for the tick, the summary when cooldown ends, or `{"type": "tick_result", "state": "idle"}` without a session. A tick with data needs the `PUR-BIOMETRIC` choice; without it the socket answers `{"type": "error", "code": "privacy_choice_required", "purpose": "PUR-BIOMETRIC", "reason": "missing_grant"}` and stays open. |
 
 ### Example Session
 

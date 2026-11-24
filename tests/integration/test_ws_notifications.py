@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token
@@ -190,3 +191,46 @@ def test_ws_notifications_dismiss_requires_notification_id() -> None:
         resp = ws.receive_json()
         assert resp["type"] == "error"
         assert "notification_id" in resp["msg"]
+
+
+@pytest.mark.parametrize("limit", ["5", None, True, 0, -1, 201, 2.5])
+def test_ws_notifications_list_refuses_a_limit_off_1_to_200(limit: object) -> None:
+    """A ``list.limit`` that is not an integer from 1 to 200 answers an error frame."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
+        ws.send_json({"action": "list", "limit": limit})
+        assert ws.receive_json() == {
+            "type": "error",
+            "msg": "list.limit must be an integer from 1 to 200",
+        }
+        ws.send_json({"action": "stats"})
+        assert ws.receive_json()["type"] == "stats"
+
+
+@pytest.mark.parametrize("status", [["unread"], {"x": 1}, 3])
+def test_ws_notifications_list_refuses_a_status_that_is_not_text(status: object) -> None:
+    """A ``list.status`` that is not a string answers an error frame; the socket stays open."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
+        ws.send_json({"action": "list", "status": status})
+        assert ws.receive_json() == {"type": "error", "msg": "list.status must be a string"}
+        ws.send_json({"action": "stats"})
+        assert ws.receive_json()["type"] == "stats"
+
+
+def test_ws_notifications_list_takes_both_bounds() -> None:
+    """``limit`` 1 and 200 answer notification lists with at most that many items."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
+        for limit in (1, 200):
+            ws.send_json({"action": "list", "limit": limit})
+            frame = ws.receive_json()
+            assert frame["type"] == "notifications"
+            assert len(frame["items"]) <= limit
+
+
+@pytest.mark.parametrize("frame", [[1, 2], "list", 3])
+def test_ws_notifications_a_frame_that_is_not_an_object_is_refused(frame: object) -> None:
+    """A frame that is not a JSON object answers an error frame and the socket stays open."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
+        ws.send_json(frame)
+        assert ws.receive_json() == {"type": "error", "msg": "message must be an object"}
+        ws.send_json({"action": "stats"})
+        assert ws.receive_json()["type"] == "stats"

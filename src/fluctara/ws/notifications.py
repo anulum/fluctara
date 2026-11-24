@@ -13,6 +13,7 @@ from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from fluctara.api.v1.deps import MAX_LIST_LIMIT
 from fluctara.db.engine import get_session
 from fluctara.notifications.center import NotificationCenter
 from fluctara.notifications.orm_preferences import ORMNotificationPreferenceStore, apply_preferences
@@ -65,6 +66,12 @@ async def broadcast_to_user(user_id: str, payload: dict[str, Any]) -> int:
 
 @router.websocket("/ws/notifications")
 async def notifications_stream(ws: WebSocket) -> None:
+    """The caller's notification socket: subscribe, list, send, mark, dismiss, stats and rules.
+
+    A frame that is not a JSON object, a ``list.limit`` that is not an integer from 1 to 200
+    and a ``list.status`` that is not a string answer an error frame and keep the socket
+    open (since 2026-11-24; before, they ended the socket, and ``limit: -1`` read every row).
+    """
     auth_user_id = await authenticate_ws(ws)
     if auth_user_id is None:
         return
@@ -73,6 +80,9 @@ async def notifications_stream(ws: WebSocket) -> None:
     try:
         while True:
             msg = await ws.receive_json()
+            if not isinstance(msg, dict):
+                await ws.send_json({"type": "error", "msg": "message must be an object"})
+                continue
             action = msg.get("action")
 
             if action == "subscribe":
@@ -99,7 +109,22 @@ async def notifications_stream(ws: WebSocket) -> None:
             elif action == "list":
                 limit = msg.get("limit", 50)
                 status = msg.get("status")
-                items = _list_notifications(user_id, limit=int(limit), status=status)
+                if (
+                    isinstance(limit, bool)
+                    or not isinstance(limit, int)
+                    or not 1 <= limit <= MAX_LIST_LIMIT
+                ):
+                    await ws.send_json(
+                        {
+                            "type": "error",
+                            "msg": f"list.limit must be an integer from 1 to {MAX_LIST_LIMIT}",
+                        }
+                    )
+                    continue
+                if status is not None and not isinstance(status, str):
+                    await ws.send_json({"type": "error", "msg": "list.status must be a string"})
+                    continue
+                items = _list_notifications(user_id, limit=limit, status=status)
                 await ws.send_json({"type": "notifications", "items": items})
 
             elif action == "send":

@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — Orchestrator and notification sockets refuse bad frames instead of closing)
+
+- `/ws/orchestrator` `telemetry` read `n` unchecked and `/ws/notifications` `list` passed `int(limit)` and any `status` to the store. A string, `null` or a non-string status raised inside the socket loop, which catches only a disconnect, so the socket closed; `n: 0` returned every kept event, and `limit: -1` read every row. Both now take an integer from 1 to 200 (the REST list bound; defaults unchanged) and a string status, and answer an error frame otherwise, keeping the socket open.
+- Both sockets now answer a frame that is not a JSON object with `{"type": "error", "msg": "message must be an object"}`, as the closed-loop, devices, entrainment and SCPN sockets already did, instead of closing on `msg.get`.
+- `/ws/orchestrator` `tick` with a `data` that is not an object (a list, `null`, text) failed inside the state handlers and closed the socket; it now answers `tick.data must be an object`.
+
 ### Fixed (2026-11-24 — Account erasure clears process-memory compatibility and sync stores)
 
 - Account erasure (`DELETE /api/v1/privacy/data`, `POST /api/v1/privacy/rights/jobs`) previously cleared persistent stores and biometric forgetters but left non-biometric personal records behind in process-memory compatibility modules and `/api/v1/sync` (favourites, playlists, play history, ratings, community profiles and social links, cloud backups, collaboration messages and presence, AI chat and birth dates, push tokens, preferences, and owned compat records) until worker restart.
