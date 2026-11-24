@@ -9,8 +9,10 @@
 
 ``get_messages`` used to look at the newest ``limit × 5`` messages of the whole workspace before
 keeping the channel's own, and search at the newest 500 messages and 200 channels, so a quiet
-channel in a busy workspace showed fewer messages than it held, or none. These tests fill the
-workspace past those windows through the store's public methods and read through the routes.
+channel in a busy workspace showed fewer messages than it held, or none. The channel list,
+presence and typing likewise read only the newest 200 channels, presences or typing marks.
+These tests fill the workspace past those windows through the store's public methods and read
+through the routes.
 """
 
 from __future__ import annotations
@@ -121,6 +123,45 @@ def test_search_finds_a_match_in_an_old_channel_behind_many_others(
     }
     newest = _as("outsider").get(f"{_BASE}/search", params={"query": "chatter", "limit": 3})
     assert _contents(newest, "results") == ["chatter 509", "chatter 508", "chatter 507"]
+
+
+def test_an_old_shared_channel_still_lists_and_shows_presence(
+    store: ORMCollabWorkspace,
+) -> None:
+    """Past 200 newer channels and presences, an old shared channel still lists and links peers."""
+    old = store.create_channel("old", "private", "owner")["channel_id"]
+    assert store.invite_member(old, "peer", "owner") is not None
+    assert store.join_channel(old, "peer") is not None
+    store.update_presence("peer", "online")
+    for i in range(205):
+        store.create_channel(f"filler {i}", "public", "someone")
+        store.update_presence(f"filler-user-{i}", "away")
+
+    owner = _as("owner")
+    listed = owner.get(f"{_BASE}/channels")
+    assert listed.status_code == 200
+    assert [c["channel_id"] for c in listed.json()["channels"]] == [old]
+    peer = owner.get(f"{_BASE}/presence", params={"user_id": "peer"})
+    assert (peer.json()["user_id"], peer.json()["status"]) == ("peer", "online")
+    everyone = owner.get(f"{_BASE}/presence").json()["presence"]
+    assert [(p["user_id"], p["status"]) for p in everyone] == [("peer", "online")]
+    stranger = _as("stranger").get(f"{_BASE}/presence", params={"user_id": "peer"}).json()
+    assert stranger["status"] == "offline"
+
+
+def test_typing_in_a_channel_is_seen_behind_many_other_typing_marks(
+    store: ORMCollabWorkspace,
+) -> None:
+    """A typing mark is seen even when more than 200 newer marks sit in other channels."""
+    quiet = store.create_channel("quiet", "private", "owner")["channel_id"]
+    store.set_typing(quiet, "owner")
+    busy = store.create_channel("busy", "public", "someone")["channel_id"]
+    for i in range(205):
+        store.set_typing(busy, f"typist-{i}")
+
+    typing = _as("owner").get(f"{_BASE}/channels/{quiet}/typing")
+    assert typing.status_code == 200
+    assert [t["user_id"] for t in typing.json()["users"]] == ["owner"]
 
 
 @pytest.mark.parametrize(

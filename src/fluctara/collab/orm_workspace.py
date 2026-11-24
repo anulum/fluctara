@@ -98,10 +98,10 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         return self._visible_channel(msg.get("channel_id", ""), caller_id) is not None
 
     def _shares_channel(self, target: str, caller: str) -> bool:
-        """Whether ``caller`` and ``target`` are members of a common channel."""
+        """Whether ``caller`` and ``target`` are members of a common channel, among all channels."""
         if target == caller:
             return True
-        for c in self._list_entities("channel", limit=200):
+        for c in self._list_entities("channel", limit=None):
             members = c.get("members", [])
             if caller in members and target in members:
                 return True
@@ -137,8 +137,8 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         return self._visible_channel(channel_id, caller_id)
 
     def list_channels(self, user_id: str | None = None) -> list[dict[str, Any]]:
-        """Return the channels ``user_id`` belongs to (or all) among 200, newest with a database."""
-        channels = self._list_entities("channel", limit=200)
+        """Return every channel ``user_id`` belongs to (or every one), newest with a database."""
+        channels = self._list_entities("channel", limit=None)
         if user_id:
             channels = [c for c in channels if user_id in c.get("members", [])]
         return channels
@@ -490,14 +490,15 @@ class ORMCollabWorkspace(PersistentEngineMixin):
     def list_presence(self, caller_id: str | None = None) -> list[dict[str, Any]]:
         """Return the presence of the caller and everyone sharing a channel with them.
 
-        Reads 200 presences and 200 channels (the newest with a database); with ``caller_id``
-        ``None``, those 200 presences unfiltered.
+        Every channel and every presence is read (the newest first with a database), so a
+        peer whose shared channel or presence is older than the newest 200 is still seen
+        (since 2026-11-24; before, 200 of each). With ``caller_id`` ``None``, every presence.
         """
-        all_p = self._list_entities("presence", limit=200)
+        all_p = self._list_entities("presence", limit=None)
         if caller_id is None:
             return all_p
         visible = {caller_id}
-        for c in self._list_entities("channel", limit=200):
+        for c in self._list_entities("channel", limit=None):
             members = c.get("members", [])
             if caller_id in members:
                 visible.update(members)
@@ -531,10 +532,10 @@ class ORMCollabWorkspace(PersistentEngineMixin):
         return {"cleared": True}
 
     def get_typing(self, channel_id: str, caller_id: str | None = None) -> dict[str, Any]:
-        """Return who is typing in the channel, among 200 typing marks; nobody when hidden."""
+        """Return who is typing in the channel, among every typing mark; nobody when hidden."""
         if caller_id is not None and self._visible_channel(channel_id, caller_id) is None:
             return {"channel_id": channel_id, "users": []}
-        all_t = self._list_entities("typing", limit=200)
+        all_t = self._list_entities("typing", limit=None)
         users = [t for t in all_t if t.get("channel_id") == channel_id]
         return {"channel_id": channel_id, "users": users}
 
