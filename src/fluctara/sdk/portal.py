@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import secrets
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -147,10 +148,10 @@ class DeveloperPortal:
         return True
 
     def validate_key(self, raw_key: str) -> APIKey | None:
-        """Validate a raw API key against stored hashes."""
-        h = hashlib.sha256(raw_key.encode()).hexdigest()
+        """Validate a raw API key in constant time against stored active SHA-256 hashes."""
+        h = hashlib.sha256(raw_key.encode()).hexdigest().encode("utf-8")
         for k in self._keys.values():
-            if k.key_hash == h and k.status == "active":
+            if k.status == "active" and hmac.compare_digest(k.key_hash.encode("utf-8"), h):
                 k.last_used_at = datetime.now(UTC).isoformat()
                 return k
         return None

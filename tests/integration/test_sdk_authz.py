@@ -300,13 +300,37 @@ class TestPatientIsolation:
         assert r.status_code == 404
 
     def test_add_patient_bad_clinician_returns_400(self, client: TestClient) -> None:
-        t = _build(client, ALICE)
+        alice = _build(client, ALICE)
+        mallory = _build(client, MALLORY)
+        # Missing clinician id -> 400
         r = client.post(
-            f"/api/v1/sdk/organizations/{t['org_id']}/patients",
+            f"/api/v1/sdk/organizations/{alice['org_id']}/patients",
             json={"clinician_id": "bogus", "identifier": "MRN-X"},
             headers=ALICE,
         )
         assert r.status_code == 400
+        # Foreign clinician id cannot be bound inside Mallory's org (closes cross-tenant oracle).
+        cross = client.post(
+            f"/api/v1/sdk/organizations/{mallory['org_id']}/patients",
+            json={"clinician_id": alice["clinician_id"], "identifier": "MRN-CROSS"},
+            headers=MALLORY,
+        )
+        assert cross.status_code == 400
+        mallory_pts = client.get(
+            f"/api/v1/sdk/organizations/{mallory['org_id']}/patients", headers=MALLORY
+        ).json()["patients"]
+        assert all(p["identifier"] != "MRN-CROSS" for p in mallory_pts)
+        # Deactivated clinician in the same org cannot accept further patients.
+        deact = client.post(
+            f"/api/v1/sdk/clinicians/{alice['clinician_id']}/deactivate", headers=ALICE
+        )
+        assert deact.status_code == 200
+        after_deact = client.post(
+            f"/api/v1/sdk/organizations/{alice['org_id']}/patients",
+            json={"clinician_id": alice["clinician_id"], "identifier": "MRN-AFTER-DEACT"},
+            headers=ALICE,
+        )
+        assert after_deact.status_code == 400
 
 
 class TestUsageIsolation:
@@ -389,6 +413,19 @@ class TestWidgetIsolation:
         embed = client.get(f"/api/v1/sdk/widgets/{t['widget_id']}/embed", headers=ALICE)
         assert embed.status_code == 200
         assert t["api_key"] in embed.json()["html"]
+        # Caller-controlled widget_type quotes cannot break out into extra HTML attributes.
+        injected = client.post(
+            f"/api/v1/sdk/organizations/{t['org_id']}/widgets",
+            json={"widget_type": 'session_player" data-evil="1'},
+            headers=ALICE,
+        )
+        assert injected.status_code == 200
+        wid = injected.json()["widget_id"]
+        escaped = client.get(f"/api/v1/sdk/widgets/{wid}/embed", headers=ALICE)
+        assert escaped.status_code == 200
+        html_out = escaped.json()["html"]
+        assert 'data-evil="1"' not in html_out
+        assert 'data-type="session_player&quot; data-evil=&quot;1"' in html_out
 
     def test_unknown_widget_is_404(self, client: TestClient) -> None:
         assert client.get("/api/v1/sdk/widgets/nope/embed", headers=ALICE).status_code == 404
@@ -406,9 +443,11 @@ class TestValidateIsCapabilityNotOwnership:
         assert body["org_id"] == t["org_id"]
 
     def test_validate_rejects_bad_key(self, client: TestClient) -> None:
-        r = client.post("/api/v1/sdk/validate-key", json={"api_key": "sdk_bogus"}, headers=MALLORY)
-        assert r.status_code == 200
-        assert r.json()["valid"] is False
+        _build(client, ALICE)
+        for bad_key in ("sdk_bogus", "sdk_é"):
+            r = client.post("/api/v1/sdk/validate-key", json={"api_key": bad_key}, headers=MALLORY)
+            assert r.status_code == 200
+            assert r.json()["valid"] is False
 
 
 class TestStaticReferenceData:

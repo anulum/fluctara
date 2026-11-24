@@ -217,18 +217,25 @@ def test_list_protocols() -> None:
     eng = SDKSuite()
     protocols = eng.list_protocols()
     assert len(protocols) == 6
-    result = eng.get_protocol("proto-focus")
-    assert result is not None
+    protocols[0]["name"] = "TAMPERED"
+    result = must(eng.get_protocol("proto-focus"))
+    assert result["name"] == "Focus Enhancement"
+    result["name"] = "TAMPERED_AGAIN"
+    assert must(eng.get_protocol("proto-focus"))["name"] == "Focus Enhancement"
     assert eng.get_protocol("nonexistent") is None
 
 
 def test_patient_limit_duplicate_protocol_and_missing_clinician_deactivate() -> None:
-    """Patient cap blocks overflow, protocols deduplicate, and unknown clinician is None."""
+    """Patient cap, protocol dedup, clinician org/active checks, key rotation, and HTML escaping."""
     eng = SDKSuite()
     assert eng.deactivate_clinician("missing-clinician") is None
 
     org = eng.register_organization("Cap Clinic", "cap@example.test", tier="trial")
+    other_org = eng.register_organization("Other Clinic", "other@example.test", tier="basic")
     clinician = must(eng.add_clinician(org.org_id, "Dr. Cap", "dr@example.test"))
+    # Foreign-org clinician is refused.
+    assert eng.add_patient(other_org.org_id, clinician.clinician_id, "PT-CROSS") is None
+
     lic = must(eng.get_license(org.org_id))
     max_patients = int(lic["features"]["max_patients"])
 
@@ -241,3 +248,18 @@ def test_patient_limit_duplicate_protocol_and_missing_clinician_deactivate() -> 
     assigned_twice = must(eng.assign_protocol(first_patient.patient_id, "proto-focus"))
     assert assigned_once.protocol_ids == ["proto-focus"]
     assert assigned_twice.protocol_ids == ["proto-focus"]
+
+    # Deactivating a clinician prevents adding new patients even under an upgraded limit.
+    old_key = lic["api_key"]
+    new_lic = must(eng.upgrade_license(org.org_id, "enterprise"))
+    assert eng.validate_api_key(old_key) == {"valid": False}
+    assert eng.validate_api_key("sdk_é") == {"valid": False}
+    assert eng.validate_api_key(new_lic.api_key)["valid"] is True
+    eng.deactivate_clinician(clinician.clinician_id)
+    assert eng.add_patient(org.org_id, clinician.clinician_id, "PT-INACTIVE") is None
+
+    # Embed HTML escapes untrusted widget_type markup.
+    evil_widget = must(eng.create_widget(org.org_id, '"><script>alert(1)</script>'))
+    embed = must(eng.generate_embed_code(evil_widget.widget_id))
+    assert "<script>alert(1)</script>" not in embed["html"]
+    assert 'data-type="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"' in embed["html"]

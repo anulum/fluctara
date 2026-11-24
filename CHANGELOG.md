@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security (2026-11-23 — SDK cross-tenant clinician isolation and embed HTML escaping)
+
+- Enforced that `SDKSuite.add_patient` only binds an active clinician belonging to the target
+  organisation (`clinician.org_id == org_id and clinician.active`), closing a cross-tenant
+  clinician ID oracle and attachment bug on `POST /api/v1/sdk/organizations/{org_id}/patients`.
+- Escaped `widget_id`, `widget_type`, and `api_key` with `html.escape(..., quote=True)` and
+  URL-encoded iframe query parameters in `SDKSuite.generate_embed_code`, closing HTML attribute
+  breakout injection via caller-controlled widget types.
+- Generated SDK licence API keys with `secrets.token_hex(16)` instead of `uuid4`, compared API
+  keys as UTF-8 bytes with `hmac.compare_digest` in `SDKSuite.validate_api_key` and
+  `DeveloperPortal.validate_key`, and returned defensive shallow copies from `list_protocols` /
+  `get_protocol`.
+
 ### Fixed (2026-11-23 — Data-collection GDPR erasure deletes records and revokes all active grants)
 
 - Implemented actual owner-scoped erasure in `ORMDataCollectionStore.delete_user_data` so

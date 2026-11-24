@@ -9,11 +9,15 @@
 
 from __future__ import annotations
 
+import hmac
+import html
+import secrets
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
+from urllib.parse import quote, urlencode
 
 
 class LicenseTier(StrEnum):
@@ -224,7 +228,7 @@ class SDKSuite:
 
     def _create_license(self, org_id: str, tier: str) -> SDKLicense:
         lid = uuid.uuid4().hex[:12]
-        api_key = f"sdk_{uuid.uuid4().hex}"
+        api_key = f"sdk_{secrets.token_hex(16)}"
         features = TIER_FEATURES.get(tier, TIER_FEATURES["trial"])
         lic = SDKLicense(
             license_id=lid,
@@ -255,9 +259,11 @@ class SDKSuite:
         o.license_id = new_lic.license_id
         return new_lic
 
-    def validate_api_key(self, api_key: str) -> dict[str, Any] | None:
+    def validate_api_key(self, api_key: str) -> dict[str, Any]:
+        """Validate ``api_key`` in constant time against active organisation licences."""
+        candidate = api_key.encode("utf-8")
         for lic in self._licenses.values():
-            if lic.api_key == api_key and lic.active:
+            if lic.active and hmac.compare_digest(lic.api_key.encode("utf-8"), candidate):
                 org = self._organizations.get(lic.org_id)
                 return {
                     "valid": True,
@@ -314,7 +320,15 @@ class SDKSuite:
     def add_patient(
         self, org_id: str, clinician_id: str, identifier: str, protocol_ids: list[str] | None = None
     ) -> Patient | None:
-        if org_id not in self._organizations or clinician_id not in self._clinicians:
+        """Enrol a patient under an active clinician belonging to ``org_id``, within tier limits.
+
+        Returns ``None`` if the organisation does not exist, the clinician is unknown, belongs to
+        another organisation, or is deactivated, or the licence patient cap has been reached.
+        """
+        if org_id not in self._organizations:
+            return None
+        clinician = self._clinicians.get(clinician_id)
+        if clinician is None or clinician.org_id != org_id or not clinician.active:
             return None
         lic = self.get_license(org_id)
         if lic:
@@ -327,7 +341,7 @@ class SDKSuite:
             org_id=org_id,
             clinician_id=clinician_id,
             identifier=identifier,
-            protocol_ids=protocol_ids or [],
+            protocol_ids=list(protocol_ids) if protocol_ids else [],
             created_at=datetime.now(UTC).isoformat(),
         )
         self._patients[pid] = p
@@ -422,6 +436,12 @@ class SDKSuite:
         return [{"type": wt.value, "name": wt.value.replace("_", " ").title()} for wt in WidgetType]
 
     def generate_embed_code(self, widget_id: str) -> dict[str, Any] | None:
+        """Build HTML and iframe embed snippets for ``widget_id``, escaping attribute values.
+
+        Returns ``None`` when ``widget_id`` is unknown. Attribute values are HTML-escaped and the
+        iframe query string is percent-encoded so caller-controlled widget fields cannot break out
+        of HTML attributes or URLs.
+        """
         w = self._widgets.get(widget_id)
         if not w:
             return None
@@ -430,27 +450,36 @@ class SDKSuite:
         if org:
             lic = self._licenses.get(org.license_id)
             api_key = lic.api_key if lic else ""
+        safe_wid = html.escape(widget_id, quote=True)
+        safe_type = html.escape(w.widget_type, quote=True)
+        safe_key = html.escape(api_key, quote=True)
+        iframe_src = html.escape(
+            f"https://sdk.fluctara.com/v1/embed/{quote(widget_id, safe='')}"
+            f"?{urlencode({'key': api_key}, quote_via=quote)}",
+            quote=True,
+        )
         return {
             "widget_id": widget_id,
             "html": (
-                f'<div id="fluctara-widget-{widget_id}" '
-                f'data-type="{w.widget_type}" '
-                f'data-key="{api_key}"></div>\n'
+                f'<div id="fluctara-widget-{safe_wid}" '
+                f'data-type="{safe_type}" '
+                f'data-key="{safe_key}"></div>\n'
                 f'<script src="https://sdk.fluctara.com/v1/widget.js"></script>'
             ),
             "iframe": (
-                f'<iframe src="https://sdk.fluctara.com/v1/embed/{widget_id}'
-                f'?key={api_key}" width="400" height="300" frameborder="0"></iframe>'
+                f'<iframe src="{iframe_src}" width="400" height="300" frameborder="0"></iframe>'
             ),
         }
 
     # --- Protocols ---
 
     def list_protocols(self) -> list[dict[str, Any]]:
-        return list(_DEFAULT_PROTOCOLS)
+        """Return shallow copies of the built-in SDK protocol summaries."""
+        return [dict(p) for p in _DEFAULT_PROTOCOLS]
 
     def get_protocol(self, protocol_id: str) -> dict[str, Any] | None:
+        """Return a copy of the built-in protocol matching ``protocol_id``, or ``None``."""
         for p in _DEFAULT_PROTOCOLS:
             if p["id"] == protocol_id:
-                return p
+                return dict(p)
         return None
