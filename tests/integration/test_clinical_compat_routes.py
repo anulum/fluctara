@@ -50,6 +50,12 @@ class TestStudies:
     def test_create(self, client: TestClient) -> None:
         sid = self._create(client)
         assert sid.startswith("cs_")
+        for bad_field in ({"target_enrollment": True}, {"study_duration_weeks": False}):
+            bad = client.post(
+                "/api/v3/clinical/studies/create",
+                json={"name": "Bool Study", "description": "d", **bad_field},
+            )
+            assert bad.status_code == 422
 
     def test_create_invalid_blinding(self, client: TestClient) -> None:
         r = client.post(
@@ -109,8 +115,27 @@ class TestStudies:
 
     def test_analyze_study(self, client: TestClient) -> None:
         sid = self._create(client)
+        enroll = client.post(
+            "/api/v3/clinical/participants/enroll",
+            json={"study_id": sid, "demographics": {}, "baseline_assessments": {}},
+        )
+        pid = enroll.json()["enrollment"]["participant_id"]
+        client.post(
+            "/api/v3/clinical/adverse-events/report",
+            json={
+                "participant_id": pid,
+                "description": "mild fatigue",
+                "severity": "mild",
+                "seriousness": "non-serious",
+                "relatedness": "possible",
+                "reporter": "Dr A",
+            },
+        )
         r = client.get(f"/api/v3/clinical/studies/{sid}/analysis")
-        assert r.json()["study_id"] == sid
+        body = r.json()
+        assert body["study_id"] == sid
+        assert body["participant_count"] == 1
+        assert body["adverse_events"] == 1
 
     def test_analyze_unknown(self, client: TestClient) -> None:
         r = client.get("/api/v3/clinical/studies/nonexistent/analysis")
@@ -165,6 +190,15 @@ class TestParticipants:
             },
         )
         assert r.json()["success"] is True
+        bad = client.post(
+            "/api/v3/clinical/participants/enroll",
+            json={
+                "study_id": sid,
+                "demographics": {},
+                "baseline_assessments": {"PHQ9": True},
+            },
+        )
+        assert bad.status_code == 422
 
     def test_enroll_unknown_study(self, client: TestClient) -> None:
         r = client.post(
@@ -298,6 +332,11 @@ class TestInstruments:
         )
         assert r.status_code == 422
         assert r.json() == {"detail": "PHQ-9 needs 9 answers, got 3"}
+        bool_resp = client.post(
+            "/api/v3/clinical/instruments/PHQ9/score",
+            json=[True] * 9,
+        )
+        assert bool_resp.status_code == 422
 
 
 class TestAssessmentsAndAdverseEvents:
@@ -339,6 +378,11 @@ class TestAssessmentsAndAdverseEvents:
             json={"participant_id": pid, "instrument_id": "PHQ9", "responses": [1]},
         )
         assert unfit.status_code == 422
+        bool_unfit = client.post(
+            "/api/v3/clinical/assessments/record",
+            json={"participant_id": pid, "instrument_id": "PHQ9", "responses": [True] * 9},
+        )
+        assert bool_unfit.status_code == 422
 
     def test_record_unknown_participant(self, client: TestClient) -> None:
         r = client.post(
@@ -480,6 +524,11 @@ class TestStatistics:
         body = r.json()
         assert body["cohens_d"] > 0
         assert body["interpretation"] in ("large", "medium", "small")
+        bool_resp = client.post(
+            "/api/v3/clinical/statistics/effect-size",
+            json={"treatment_scores": [True, False], "control_scores": [1.0, 2.0]},
+        )
+        assert bool_resp.status_code == 422
 
     def test_effect_size_zero_pooled_sd_is_refused(self, client: TestClient) -> None:
         """Zero pooled SD leaves d undefined: refused, never reported as a negligible 0."""
@@ -525,6 +574,11 @@ class TestStatistics:
         )
         body = r.json()
         assert body["significant"] is True
+        bool_resp = client.post(
+            "/api/v3/clinical/statistics/t-test",
+            json={"group1": [True, False], "group2": [1.0, 2.0]},
+        )
+        assert bool_resp.status_code == 422
 
     def test_paired_t_test(self, client: TestClient) -> None:
         r = client.post(
@@ -625,6 +679,11 @@ class TestStatistics:
         body = r.json()
         assert body["total"] == 4
         assert body["responders"] >= 1
+        bool_resp = client.post(
+            "/api/v3/clinical/statistics/responder-rate",
+            json={"baseline_scores": [True], "endpoint_scores": [False], "mcid": True},
+        )
+        assert bool_resp.status_code == 422
 
     def test_responder_rate_unequal(self, client: TestClient) -> None:
         r = client.post(
@@ -645,6 +704,11 @@ class TestStatistics:
         body = r.json()
         assert body["n_per_group"] > 0
         assert body["total_n"] >= body["n_per_group"]
+        bool_resp = client.post(
+            "/api/v3/clinical/statistics/sample-size",
+            json={"effect_size": True},
+        )
+        assert bool_resp.status_code == 422
 
 
 class TestRandomizationAndDashboard:
@@ -657,6 +721,8 @@ class TestRandomizationAndDashboard:
         r = client.get("/api/v3/clinical/dashboard/overview")
         body = r.json()
         assert body["summary"]["total_studies"] == 0
+        # Only licensed available instruments (PHQ-9 and GAD-7); PSQI is unlicensed.
+        assert body["instruments_available"] == 2
 
     def test_dashboard_overview_with_data(self, client: TestClient) -> None:
         client.post(

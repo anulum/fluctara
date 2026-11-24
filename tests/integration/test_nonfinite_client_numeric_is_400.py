@@ -425,7 +425,7 @@ class TestClinicalCompatNonFinite:
     """Clinical compatibility statistics refuse non-finite inputs with 422."""
 
     def test_statistical_analysis_non_finite_scores_is_422(self, client: TestClient) -> None:
-        """A non-finite score in a statistical analysis is 422."""
+        """Non-finite scores in clinical compatibility statistics and enrolment are 422."""
         resp = _post_nonfinite(
             client,
             "/api/v3/clinical/statistics/effect-size",
@@ -433,13 +433,92 @@ class TestClinicalCompatNonFinite:
         )
         _assert_finite_422(resp)
 
+        for payload in (
+            {"group1": [NAN, 2.0], "group2": [1.0, 2.0]},
+            {"group1": [INF, 2.0], "group2": [1.0, 2.0]},
+            {"group1": [NAN, 2.0], "group2": [1.0, 2.0], "paired": True},
+        ):
+            _assert_finite_422(
+                _post_nonfinite(client, "/api/v3/clinical/statistics/t-test", payload)
+            )
+
+        for payload in (
+            {"baseline_scores": [NAN], "endpoint_scores": [1.0], "mcid": 5.0},
+            {"baseline_scores": [10.0], "endpoint_scores": [5.0], "mcid": INF},
+            {
+                "baseline_scores": [10.0],
+                "endpoint_scores": [5.0],
+                "mcid": 5.0,
+                "response_threshold": INF,
+            },
+        ):
+            _assert_finite_422(
+                _post_nonfinite(client, "/api/v3/clinical/statistics/responder-rate", payload)
+            )
+
+        _assert_finite_422(
+            _post_nonfinite(
+                client,
+                "/api/v3/clinical/participants/enroll",
+                {
+                    "study_id": "cs_any",
+                    "demographics": {},
+                    "baseline_assessments": {"PHQ9": NAN},
+                },
+            )
+        )
+
     def test_sample_size_positive_infinity_passes_gt_but_is_422(self, client: TestClient) -> None:
-        # gt=0.0 alone admits +inf; the model config closes that gap.
-        """Positive infinity satisfies the lower bound yet is 422."""
+        # gt=0.0 alone admits +inf; the model config closes that gap, and
+        # extreme finite inputs that overflow float64 arithmetic are refused 422.
+        """Positive infinity and arithmetic-overflowing finite inputs are 422."""
         resp = _post_nonfinite(
             client, "/api/v3/clinical/statistics/sample-size", {"effect_size": INF}
         )
         _assert_finite_422(resp)
+
+        for url, payload in (
+            ("/api/v3/clinical/statistics/sample-size", {"effect_size": 1e-200}),
+            ("/api/v3/clinical/statistics/sample-size", {"effect_size": 1e200}),
+            ("/api/v3/clinical/statistics/sample-size", {"effect_size": 0.5, "alpha": 1e-300}),
+            (
+                "/api/v3/clinical/statistics/sample-size",
+                {"effect_size": 0.5, "allocation_ratio": 1e308},
+            ),
+            (
+                "/api/v3/clinical/statistics/effect-size",
+                {"treatment_scores": [1e308, -1e308], "control_scores": [0.0, 1.0]},
+            ),
+            (
+                "/api/v3/clinical/statistics/effect-size",
+                {"treatment_scores": [1e308, 1e308], "control_scores": [0.0, 1.0]},
+            ),
+            (
+                "/api/v3/clinical/statistics/t-test",
+                {"group1": [1e308, -1e308], "group2": [0.0, 1.0]},
+            ),
+            (
+                "/api/v3/clinical/statistics/t-test",
+                {"group1": [1e308, -1e308], "group2": [-1e308, 1e308], "paired": True},
+            ),
+            (
+                "/api/v3/clinical/statistics/responder-rate",
+                {
+                    "baseline_scores": [10.0],
+                    "endpoint_scores": [5.0],
+                    "mcid": 1e308,
+                    "response_threshold": 10.0,
+                },
+            ),
+            (
+                "/api/v3/clinical/statistics/responder-rate",
+                {"baseline_scores": [1e308], "endpoint_scores": [-1e308], "mcid": 5.0},
+            ),
+        ):
+            overflow_resp = client.post(url, json=payload)
+            assert overflow_resp.status_code == 422, (
+                f"{url} {payload} -> {overflow_resp.status_code}"
+            )
 
 
 class TestBiometricsNonFinite:

@@ -14,6 +14,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Clinical compatibility numeric guards, lock consistency and dashboard count)
+
+- `POST /api/v3/clinical/statistics/t-test`, `/statistics/responder-rate` and
+  `/participants/enroll` now reject non-finite (`NaN`/`Infinity`) values with 422
+  instead of returning `null` statistics or storing `NaN` baselines; all numeric
+  fields across `/api/v3/clinical/*` also refuse JSON booleans (`true`/`false`),
+  and float64 overflow/underflow in effect-size, t-test, responder-rate and
+  sample-size calculators returns 422 instead of 500 or silent `null` results.
+- `GET /api/v3/clinical/studies/{study_id}/analysis` and study/participant/compliance
+  read routes now snapshot shared in-memory state under `_LOCK`, and
+  `GET /api/v3/clinical/dashboard/overview` counts only licensed available
+  instruments (`instruments_available`) rather than including the unlicensed PSQI.
+- Added docstrings to all public models, enums and route handlers in
+  `src/fluctara/api/v1/clinicalcompat.py`.
+
 ### Fixed (2026-11-23 — V3 marketplace discovery filtering, canonical slugs, input guards, and API docs)
 
 - Suspended plugins are now excluded from `GET /api/v3/marketplace/plugins`, `/plugins/featured`, and

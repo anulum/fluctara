@@ -42,15 +42,16 @@ and dashboard.
 from __future__ import annotations
 
 import math
+import statistics
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from enum import StrEnum
 from threading import RLock
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from fluctara import stats
 from fluctara.api.v1.deps import get_current_user_id
@@ -71,6 +72,8 @@ router = APIRouter(prefix="/api/v3/clinical", tags=["clinical-v3"])
 
 
 class BlindingType(StrEnum):
+    """Supported clinical study blinding levels."""
+
     OPEN_LABEL = "open_label"
     SINGLE_BLIND = "single_blind"
     DOUBLE_BLIND = "double_blind"
@@ -80,8 +83,10 @@ class BlindingType(StrEnum):
 # Contract-locked: enum class name and `MINIMIZATION = "minimization"` value
 # match the standalone /studies/{id}/randomization-strategies JSON contract.
 # Human-readable name/description fields use British spelling — see catalogue
-# below in get_randomization_strategies().
+# below in get_randomization_methods().
 class RandomizationType(StrEnum):
+    """Supported clinical study randomisation allocation strategies."""
+
     SIMPLE = "simple"
     BLOCK = "block"
     STRATIFIED = "stratified"
@@ -161,34 +166,61 @@ def _require_available_instrument(wire_id: str) -> dict[str, Any]:
     return instrument
 
 
+def _reject_bool_float(value: Any) -> Any:
+    """Refuse JSON booleans before float parsing."""
+    if isinstance(value, bool):
+        raise ValueError("Boolean value is not a valid number")
+    return value
+
+
+def _reject_bool_int(value: Any) -> Any:
+    """Refuse JSON booleans before integer parsing."""
+    if isinstance(value, bool):
+        raise ValueError("Boolean value is not a valid integer")
+    return value
+
+
+_NonBoolFloat = Annotated[float, BeforeValidator(_reject_bool_float)]
+_NonBoolInt = Annotated[int, BeforeValidator(_reject_bool_int)]
+
+
 class StudyCreateRequest(BaseModel):
+    """Request payload for creating an investigator-owned clinical study."""
+
     name: str
     description: str
     study_type: str = "RCT"
     arms: list[dict[str, Any]] | None = None
     primary_outcome: str = "PHQ9"
     secondary_outcomes: list[str] | None = None
-    target_enrollment: int = Field(100, ge=1, le=100000)
-    study_duration_weeks: int = Field(12, ge=1, le=520)
+    target_enrollment: _NonBoolInt = Field(100, ge=1, le=100000)
+    study_duration_weeks: _NonBoolInt = Field(12, ge=1, le=520)
     blinding: str = "single_blind"
     randomization: str = "block"
 
 
 class ParticipantEnrollRequest(BaseModel):
+    """Request payload for enrolling a participant into an owned study."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
     study_id: str
     demographics: dict[str, Any]
-    baseline_assessments: dict[str, float]
+    baseline_assessments: dict[str, _NonBoolFloat]
     strata: dict[str, str] | None = None
 
 
 class AssessmentRecordRequest(BaseModel):
+    """Request payload for recording a scored outcome assessment visit."""
+
     participant_id: str
     instrument_id: str
-    responses: list[int]
+    responses: list[_NonBoolInt]
     visit: str = "baseline"
 
 
 class AdverseEventRequest(BaseModel):
+    """Request payload for reporting an adverse event against an enrolled participant."""
+
     participant_id: str
     description: str
     severity: str
@@ -198,6 +230,8 @@ class AdverseEventRequest(BaseModel):
 
 
 class ComplianceUpdateRequest(BaseModel):
+    """Request payload for updating a regulatory compliance requirement status."""
+
     study_id: str
     requirement: str
     status: str
@@ -205,19 +239,42 @@ class ComplianceUpdateRequest(BaseModel):
 
 
 class StatisticalAnalysisRequest(BaseModel):
+    """Request payload for two-group Cohen's d effect-size calculation."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    treatment_scores: list[float] = Field(..., min_length=2)
-    control_scores: list[float] = Field(..., min_length=2)
+    treatment_scores: list[_NonBoolFloat] = Field(..., min_length=2)
+    control_scores: list[_NonBoolFloat] = Field(..., min_length=2)
     analysis_type: str = "effect_size"
-    mcid: float | None = None
+    mcid: _NonBoolFloat | None = None
+
+
+class TTestRequest(BaseModel):
+    """Request payload for independent or paired Student's t-test calculation."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+    group1: list[_NonBoolFloat] = Field(..., min_length=2)
+    group2: list[_NonBoolFloat] = Field(..., min_length=2)
+    paired: bool = False
+
+
+class ResponderRateRequest(BaseModel):
+    """Request payload for minimal clinically important difference responder rate."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+    baseline_scores: list[_NonBoolFloat]
+    endpoint_scores: list[_NonBoolFloat]
+    mcid: _NonBoolFloat
+    response_threshold: _NonBoolFloat = 0.5
 
 
 class SampleSizeRequest(BaseModel):
+    """Request payload for two-arm normal-approximation sample-size estimation."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    effect_size: float = Field(..., gt=0.0)
-    alpha: float = Field(0.05, gt=0.0, lt=1.0)
-    power: float = Field(0.80, gt=0.0, lt=1.0)
-    allocation_ratio: float = Field(1.0, gt=0.0)
+    effect_size: _NonBoolFloat = Field(..., gt=0.0)
+    alpha: _NonBoolFloat = Field(0.05, gt=0.0, lt=1.0)
+    power: _NonBoolFloat = Field(0.80, gt=0.0, lt=1.0)
+    allocation_ratio: _NonBoolFloat = Field(1.0, gt=0.0)
 
 
 _LOCK = RLock()
@@ -270,27 +327,33 @@ def _honest(check: Callable[[], None]) -> None:
         check()
     except StatisticsInputError as refused:
         raise HTTPException(422, str(refused)) from None
+    except OverflowError:
+        raise HTTPException(422, "Statistical calculation exceeds finite numeric range") from None
+
+
+def _require_finite(value: float) -> float:
+    """Refuse an intermediate statistical value that overflowed finite precision."""
+    if not math.isfinite(value):
+        raise HTTPException(422, "Statistical calculation exceeds finite numeric range")
+    return value
 
 
 def _mean(values: list[float]) -> float:
-    return sum(values) / len(values) if values else 0.0
-
-
-def _variance(values: list[float], mean: float) -> float:
-    # Callers (statistical helpers) guarantee len >= 2 via pydantic min_length.
-    return sum((v - mean) ** 2 for v in values) / (len(values) - 1)
+    return _require_finite(sum(values) / len(values))
 
 
 def _cohens_d(treatment: list[float], control: list[float]) -> dict[str, Any]:
     _honest(lambda: require_group_spread(treatment, control, NO_GROUP_SPREAD_D))
     m_t = _mean(treatment)
     m_c = _mean(control)
-    var_t = _variance(treatment, m_t)
-    var_c = _variance(control, m_c)
+    var_t = statistics.variance(treatment)
+    var_c = statistics.variance(control)
     n_t = len(treatment)
     n_c = len(control)
-    pooled_sd = math.sqrt(((n_t - 1) * var_t + (n_c - 1) * var_c) / max(n_t + n_c - 2, 1))
-    d = (m_t - m_c) / pooled_sd
+    pooled_sd = math.sqrt(
+        _require_finite(((n_t - 1) * var_t + (n_c - 1) * var_c) / max(n_t + n_c - 2, 1))
+    )
+    d = _require_finite((m_t - m_c) / pooled_sd)
     return {
         "cohens_d": round(d, 4),
         "mean_treatment": round(m_t, 4),
@@ -311,10 +374,10 @@ def _cohens_d(treatment: list[float], control: list[float]) -> dict[str, Any]:
 def _independent_t_test(g1: list[float], g2: list[float]) -> dict[str, Any]:
     _honest(lambda: require_group_spread(g1, g2, NO_GROUP_SPREAD_T))
     m1, m2 = _mean(g1), _mean(g2)
-    v1, v2 = _variance(g1, m1), _variance(g2, m2)
+    v1, v2 = statistics.variance(g1), statistics.variance(g2)
     n1, n2 = len(g1), len(g2)
-    se = math.sqrt(v1 / n1 + v2 / n2)
-    t_stat = (m1 - m2) / se
+    se = math.sqrt(_require_finite(v1 / n1 + v2 / n2))
+    t_stat = _require_finite((m1 - m2) / se)
     df = n1 + n2 - 2
     p_value = stats.student_t_two_tailed_p(t_stat, df)
     return {
@@ -328,12 +391,12 @@ def _independent_t_test(g1: list[float], g2: list[float]) -> dict[str, Any]:
 def _paired_t_test(g1: list[float], g2: list[float]) -> dict[str, Any]:
     if len(g1) != len(g2):
         raise HTTPException(400, "Paired t-test requires equal-length groups")
+    diffs = [_require_finite(g1[i] - g2[i]) for i in range(len(g1))]
     _honest(lambda: require_difference_spread(g1, g2))
-    diffs = [g1[i] - g2[i] for i in range(len(g1))]
     mean_diff = _mean(diffs)
-    var_diff = _variance(diffs, mean_diff)
+    var_diff = statistics.variance(diffs)
     n = len(diffs)
-    t_stat = mean_diff / math.sqrt(var_diff / n)
+    t_stat = _require_finite(mean_diff / math.sqrt(var_diff / n))
     df = n - 1
     p_value = stats.student_t_two_tailed_p(t_stat, df)
     return {
@@ -355,6 +418,7 @@ def create_study(
     request: StudyCreateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Create an investigator-owned clinical study after validating outcomes and design."""
     try:
         blinding = BlindingType(request.blinding.lower())
     except ValueError as exc:
@@ -395,8 +459,11 @@ def list_studies(
     status: str | None = Query(None),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """List clinical studies owned by the authenticated caller, optionally filtered by status."""
     with _LOCK:
-        studies = [s for s in _studies.values() if _study_owners.get(s["study_id"]) == user_id]
+        studies = [
+            dict(s) for s in _studies.values() if _study_owners.get(s["study_id"]) == user_id
+        ]
     if status is not None:
         studies = [s for s in studies if s["status"] == status]
     return {"count": len(studies), "studies": studies}
@@ -407,11 +474,12 @@ def get_study(
     study_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return one clinical study owned by the caller, or 404 if absent or unowned."""
     with _LOCK:
         study = _owned_study(study_id, user_id)
-    if study is None:
-        raise HTTPException(404, "Study not found")
-    return study
+        if study is None:
+            raise HTTPException(404, "Study not found")
+        return dict(study)
 
 
 @router.get("/studies/{study_id}/analysis")
@@ -419,19 +487,23 @@ def analyse_study(
     study_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return a lock-consistent enrolment and adverse-event summary for an owned study."""
     with _LOCK:
         study = _owned_study(study_id, user_id)
         if study is None:
             raise HTTPException(404, "Study not found")
-        participants = [p for p in _participants.values() if p["study_id"] == study_id]
+        name = study["name"]
+        target_enrollment = study["target_enrollment"]
+        participant_count = sum(1 for p in _participants.values() if p["study_id"] == study_id)
+        adverse_events = sum(1 for ae in _adverse_events if ae["study_id"] == study_id)
     return {
         "study_id": study_id,
-        "name": study["name"],
-        "participant_count": len(participants),
-        "enrollment_rate_percent": round(len(participants) / study["target_enrollment"] * 100.0, 2)
-        if study["target_enrollment"] > 0
+        "name": name,
+        "participant_count": participant_count,
+        "enrollment_rate_percent": round(participant_count / target_enrollment * 100.0, 2)
+        if target_enrollment > 0
         else 0.0,
-        "adverse_events": sum(1 for ae in _adverse_events if ae["study_id"] == study_id),
+        "adverse_events": adverse_events,
     }
 
 
@@ -445,6 +517,7 @@ def enroll_participant(
     request: ParticipantEnrollRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Enrol a participant into an owned study and assign a study arm."""
     with _LOCK:
         study = _owned_study(request.study_id, user_id)
         if study is None:
@@ -483,22 +556,23 @@ def get_participant(
     participant_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return one participant belonging to a caller-owned study."""
     with _LOCK:
         participant = _owned_participant(participant_id, user_id)
-    if participant is None:
-        raise HTTPException(404, "Participant not found")
-    return {
-        "participant_id": participant["participant_id"],
-        "study_id": participant["study_id"],
-        "arm_id": participant["arm_id"],
-        "enrolled_at": participant["enrolled_at"],
-        "demographics": participant["demographics"],
-        "baseline_assessments": participant["baseline_assessments"],
-        "status": participant["current_status"],
-        "visits_completed": participant["visits_completed"],
-        "adverse_events_count": len(participant["adverse_events"]),
-        "withdrawn": participant["withdrawn"],
-    }
+        if participant is None:
+            raise HTTPException(404, "Participant not found")
+        return {
+            "participant_id": participant["participant_id"],
+            "study_id": participant["study_id"],
+            "arm_id": participant["arm_id"],
+            "enrolled_at": participant["enrolled_at"],
+            "demographics": dict(participant["demographics"]),
+            "baseline_assessments": dict(participant["baseline_assessments"]),
+            "status": participant["current_status"],
+            "visits_completed": participant["visits_completed"],
+            "adverse_events_count": len(participant["adverse_events"]),
+            "withdrawn": participant["withdrawn"],
+        }
 
 
 @router.get("/studies/{study_id}/participants")
@@ -506,14 +580,11 @@ def get_study_participants(
     study_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """List enrolled participants for an owned study."""
     with _LOCK:
         if _owned_study(study_id, user_id) is None:
             raise HTTPException(404, "Study not found")
-        participants = [p for p in _participants.values() if p["study_id"] == study_id]
-    return {
-        "study_id": study_id,
-        "participant_count": len(participants),
-        "participants": [
+        participants = [
             {
                 "participant_id": p["participant_id"],
                 "arm_id": p["arm_id"],
@@ -521,8 +592,13 @@ def get_study_participants(
                 "status": p["current_status"],
                 "withdrawn": p["withdrawn"],
             }
-            for p in participants
-        ],
+            for p in _participants.values()
+            if p["study_id"] == study_id
+        ]
+    return {
+        "study_id": study_id,
+        "participant_count": len(participants),
+        "participants": participants,
     }
 
 
@@ -536,6 +612,7 @@ def record_assessment(
     request: AssessmentRecordRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Score and record an outcome assessment visit for an owned participant."""
     with _LOCK:
         participant = _owned_participant(request.participant_id, user_id)
     if participant is None:
@@ -563,6 +640,7 @@ def list_instruments(
     domain: str | None = Query(None),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """List clinical instruments in the catalogue, optionally filtered by domain."""
     instruments = list(_INSTRUMENTS.values())
     if domain is not None:
         instruments = [i for i in instruments if i["domain"] == domain]
@@ -574,6 +652,7 @@ def get_instrument(
     instrument_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return metadata, bands and licence terms for one catalogued instrument."""
     instrument = _INSTRUMENTS.get(instrument_id)
     if instrument is None:
         raise HTTPException(404, "Instrument not found")
@@ -583,9 +662,10 @@ def get_instrument(
 @router.post("/instruments/{instrument_id}/score")
 def score_instrument(
     instrument_id: str,
-    responses: list[int] = Body(...),
+    responses: list[_NonBoolInt] = Body(...),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Score raw item responses for an available clinical instrument."""
     _require_available_instrument(instrument_id)
     scored = _scored(instrument_id, responses)
     result: dict[str, Any] = {
@@ -610,6 +690,7 @@ def report_adverse_event(
     request: AdverseEventRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record an adverse event for a participant in a caller-owned study."""
     with _LOCK:
         participant = _owned_participant(request.participant_id, user_id)
         if participant is None:
@@ -641,6 +722,7 @@ def get_study_adverse_events(
     study_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """List adverse events reported against an owned study."""
     with _LOCK:
         if _owned_study(study_id, user_id) is None:
             raise HTTPException(404, "Study not found")
@@ -664,6 +746,7 @@ def register_study_compliance(
     device_classification: str = Body("Class II"),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Register or reset a caller-scoped regulatory compliance tracking record."""
     with _LOCK:
         # The record is scoped to the caller under (user_id, study_id): a caller
         # only ever registers into their own namespace, so another caller cannot
@@ -695,6 +778,7 @@ def update_compliance_status(
     request: ComplianceUpdateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Update a requirement status in the caller's compliance record and audit trail."""
     with _LOCK:
         record = _compliance_records.get((user_id, request.study_id))
         if record is None:
@@ -714,7 +798,8 @@ def update_compliance_status(
                 "timestamp": _now_iso(),
             }
         )
-    return {"success": True, "updated_record": record}
+        updated_record = {**record, "requirements": dict(record["requirements"])}
+    return {"success": True, "updated_record": updated_record}
 
 
 @router.get("/compliance/{study_id}/report")
@@ -722,11 +807,12 @@ def get_compliance_report(
     study_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the caller's regulatory compliance record for ``study_id``."""
     with _LOCK:
         record = _compliance_records.get((user_id, study_id))
-    if record is None:
-        raise HTTPException(404, "Compliance record not found")
-    return record
+        if record is None:
+            raise HTTPException(404, "Compliance record not found")
+        return {**record, "requirements": dict(record["requirements"])}
 
 
 @router.get("/compliance/{study_id}/audit-trail")
@@ -734,6 +820,7 @@ def get_audit_trail(
     study_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the compliance audit trail entries for the caller's ``study_id``."""
     with _LOCK:
         if (user_id, study_id) not in _compliance_records:
             raise HTTPException(404, "Compliance record not found")
@@ -755,46 +842,45 @@ def calculate_effect_size(
     request: StatisticalAnalysisRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Compute closed-form Cohen's d between treatment and control score groups."""
     return _cohens_d(request.treatment_scores, request.control_scores)
 
 
 @router.post("/statistics/t-test")
 def perform_t_test(
-    group1: list[float] = Body(..., min_length=2),
-    group2: list[float] = Body(..., min_length=2),
-    paired: bool = Body(False),
+    request: TTestRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    if paired:
-        return _paired_t_test(group1, group2)
-    return _independent_t_test(group1, group2)
+    """Compute an independent or paired two-tailed Student's t-test."""
+    if request.paired:
+        return _paired_t_test(request.group1, request.group2)
+    return _independent_t_test(request.group1, request.group2)
 
 
 @router.post("/statistics/responder-rate")
 def calculate_responder_rate(
-    baseline_scores: list[float] = Body(...),
-    endpoint_scores: list[float] = Body(...),
-    mcid: float = Body(...),
-    response_threshold: float = Body(0.5),
+    request: ResponderRateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    if len(baseline_scores) != len(endpoint_scores):
+    """Compute the proportion of participants reaching the MCID improvement threshold."""
+    if len(request.baseline_scores) != len(request.endpoint_scores):
         raise HTTPException(400, "baseline and endpoint scores must match length")
-    if not baseline_scores:
+    if not request.baseline_scores:
         raise HTTPException(422, NEEDS_A_PAIR)
-    _honest(lambda: require_positive_threshold(mcid * response_threshold))
+    cutoff = _require_finite(request.mcid * request.response_threshold)
+    _honest(lambda: require_positive_threshold(cutoff))
     responders = 0
-    for i in range(len(baseline_scores)):
-        change = baseline_scores[i] - endpoint_scores[i]
-        if change >= mcid * response_threshold:
+    for i in range(len(request.baseline_scores)):
+        change = _require_finite(request.baseline_scores[i] - request.endpoint_scores[i])
+        if change >= cutoff:
             responders += 1
-    total = len(baseline_scores)
+    total = len(request.baseline_scores)
     return {
         "total": total,
         "responders": responders,
         "responder_rate": round(responders / total, 4),
-        "mcid": mcid,
-        "threshold": response_threshold,
+        "mcid": request.mcid,
+        "threshold": request.response_threshold,
     }
 
 
@@ -803,13 +889,17 @@ def calculate_sample_size(
     request: SampleSizeRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Estimate per-group and total sample size using a two-sided normal approximation."""
     # Normal-approximation sample size: n = (z_alpha/2 + z_beta)^2 * 2 / d^2.
     # The critical values come from the exact inverse normal for the requested
     # two-sided alpha and power, which the former hardcoded 1.96/0.84 ignored.
-    z_alpha = stats.normal_ppf(1.0 - request.alpha / 2.0)
-    z_beta = stats.normal_ppf(request.power)
-    per_group = math.ceil(((z_alpha + z_beta) ** 2) * 2 / (request.effect_size**2))
-    total = int(per_group * (1 + request.allocation_ratio))
+    try:
+        z_alpha = stats.normal_ppf(1.0 - request.alpha / 2.0)
+        z_beta = stats.normal_ppf(request.power)
+        per_group = math.ceil(((z_alpha + z_beta) ** 2) * 2 / (request.effect_size**2))
+        total = int(per_group * (1 + request.allocation_ratio))
+    except (OverflowError, ValueError, ZeroDivisionError):
+        raise HTTPException(422, "Statistical calculation exceeds finite numeric range") from None
     return {
         "effect_size": request.effect_size,
         "alpha": request.alpha,
@@ -826,6 +916,7 @@ def calculate_sample_size(
 
 @router.get("/randomization/methods")
 def get_randomization_methods(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return descriptive metadata for the supported randomisation methods."""
     return {
         "methods": [
             {
@@ -856,9 +947,10 @@ def get_randomization_methods(user_id: str = Depends(get_current_user_id)) -> di
 def get_clinical_dashboard(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return a caller-scoped overview of studies, enrolment, adverse events and compliance."""
     with _LOCK:
         owned_ids = _owned_study_ids(user_id)
-        studies = [s for s in _studies.values() if s["study_id"] in owned_ids]
+        studies = [dict(s) for s in _studies.values() if s["study_id"] in owned_ids]
         active_studies = [s for s in studies if s["status"] == "active"]
         total_enrollment = sum(s["current_enrollment"] for s in studies)
         participants = [p for p in _participants.values() if p["study_id"] in owned_ids]
@@ -875,7 +967,7 @@ def get_clinical_dashboard(
             "adverse_events": total_aes,
             "serious_adverse_events": serious_aes,
         },
-        "instruments_available": len(_INSTRUMENTS),
+        "instruments_available": sum(1 for i in _INSTRUMENTS.values() if i["available"]),
         "recent_studies": active_studies[:5],
         "compliance_overview": {
             "registered_studies": registered,
@@ -887,6 +979,7 @@ def get_clinical_dashboard(
 def get_evidence_summary(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return a caller-scoped summary of completed studies, participants and submissions."""
     with _LOCK:
         owned_ids = _owned_study_ids(user_id)
         studies = [s for s in _studies.values() if s["study_id"] in owned_ids]
