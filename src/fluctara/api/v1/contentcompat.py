@@ -37,10 +37,10 @@ import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
 from threading import RLock
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 
@@ -53,6 +53,8 @@ router = APIRouter(prefix="/api/v3/content", tags=["content-library"])
 
 
 class ContentCategory(StrEnum):
+    """Supported content library category identifiers."""
+
     SLEEP = "sleep"
     FOCUS = "focus"
     RELAXATION = "relaxation"
@@ -70,6 +72,8 @@ class ContentCategory(StrEnum):
 
 
 class ContentDifficulty(StrEnum):
+    """Supported experience-level tags for content items."""
+
     BEGINNER = "beginner"
     INTERMEDIATE = "intermediate"
     ADVANCED = "advanced"
@@ -77,6 +81,8 @@ class ContentDifficulty(StrEnum):
 
 
 class ContentFormat(StrEnum):
+    """Supported audio delivery formats for content items."""
+
     PURE_AUDIO = "pure_audio"
     GUIDED = "guided"
     MIXED = "mixed"
@@ -204,7 +210,16 @@ def _parse_enum(value: str, enum_cls: type[StrEnum], field_name: str) -> Any:
     try:
         return enum_cls(value)
     except ValueError as exc:
-        raise HTTPException(400, f"Invalid {field_name}: {value}") from exc
+        raise HTTPException(400, f"Invalid {field_name}") from exc
+
+
+def _reject_bool(value: Any) -> Any:
+    if isinstance(value, bool):
+        raise ValueError("Boolean values are not valid integer inputs")
+    return value
+
+
+_NonBoolInt = Annotated[int, BeforeValidator(_reject_bool)]
 
 
 def _summarise(item: dict[str, Any]) -> dict[str, Any]:
@@ -229,13 +244,17 @@ def _summarise(item: dict[str, Any]) -> dict[str, Any]:
 
 
 class PlayRecordRequest(BaseModel):
+    """Request body for recording a content playback event and optional rating."""
+
     content_id: str = Field(..., min_length=1)
     completed: bool = True
-    duration_listened: int = Field(0, ge=0)
-    rating: int | None = Field(None, ge=1, le=5)
+    duration_listened: _NonBoolInt = Field(0, ge=0)
+    rating: _NonBoolInt | None = Field(None, ge=1, le=5)
 
 
 class CreatePlaylistRequest(BaseModel):
+    """Request body for creating a caller-owned content playlist."""
+
     title: str = Field(..., min_length=1, max_length=200)
     description: str = ""
     content_ids: list[str] = Field(default_factory=list)
@@ -251,14 +270,16 @@ class CreatePlaylistRequest(BaseModel):
 def content_status(_operator: str = Depends(require_operator)) -> dict[str, Any]:
     """Report catalogue size, plays and playlists across the platform; operators only."""
     with _LOCK:
+        total_items = len(_CATALOGUE)
         total_plays = sum(item["play_count"] for item in _CATALOGUE.values())
+        total_playlists = sum(len(p) for p in _playlists.values())
     return {
         "status": "healthy",
         "engine": "Content Library",
         "version": "1.0.0",
-        "total_items": len(_CATALOGUE),
+        "total_items": total_items,
         "total_plays": total_plays,
-        "total_playlists": sum(len(p) for p in _playlists.values()),
+        "total_playlists": total_playlists,
     }
 
 
@@ -304,18 +325,21 @@ def browse_content(
     format: str | None = Query(None),
     featured: bool = Query(False),
     premium: bool | None = Query(None),
-    min_rating: float = Query(0.0, ge=0.0, le=5.0),
+    min_rating: float = Query(0.0, ge=0.0, le=5.0, allow_inf_nan=False),
     max_duration: int | None = Query(None, ge=1),
     tags: str | None = Query(None),
     search: str | None = Query(None),
     sort_by: str = Query("rating"),
     limit: int = Query(50, ge=1, le=200),
 ) -> dict[str, Any]:
-    cat = _parse_enum(category, ContentCategory, "category") if category else None
-    diff = _parse_enum(difficulty, ContentDifficulty, "difficulty") if difficulty else None
-    fmt = _parse_enum(format, ContentFormat, "format") if format else None
+    """Filter, sort, and paginate items from the content library catalogue."""
+    cat = _parse_enum(category, ContentCategory, "category") if category is not None else None
+    diff = (
+        _parse_enum(difficulty, ContentDifficulty, "difficulty") if difficulty is not None else None
+    )
+    fmt = _parse_enum(format, ContentFormat, "format") if format is not None else None
     if sort_by not in {"rating", "plays", "duration", "title"}:
-        raise HTTPException(400, f"Invalid sort_by: {sort_by}")
+        raise HTTPException(400, "Invalid sort_by")
     tag_list = [t.strip() for t in tags.split(",")] if tags else None
     with _LOCK:
         items = [
@@ -347,6 +371,7 @@ def browse_content(
 
 @router.get("/featured")
 def get_featured() -> dict[str, Any]:
+    """Return featured items from the content library catalogue."""
     with _LOCK:
         items = [
             {
@@ -362,6 +387,7 @@ def get_featured() -> dict[str, Any]:
 
 @router.get("/categories")
 def get_categories() -> dict[str, Any]:
+    """Return all supported content category identifiers."""
     return {"categories": [c.value for c in ContentCategory]}
 
 
@@ -371,52 +397,52 @@ def get_recommendations(
     limit: int = Query(10, ge=1, le=50),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return highest-rated unplayed content items for the authenticated caller."""
     # Recommendations are derived from the token user's own play history.
     del path_user_id
     with _LOCK:
         played = {entry["content_id"] for entry in _play_history.get(user_id, [])}
-        candidates = [item for item in _CATALOGUE.values() if item["content_id"] not in played]
+        candidates = [
+            {
+                "content_id": item["content_id"],
+                "title": item["title"],
+                "category": item["category"],
+                "rating": item["rating"],
+            }
+            for item in _CATALOGUE.values()
+            if item["content_id"] not in played
+        ]
     candidates.sort(key=lambda i: i["rating"], reverse=True)
     page = candidates[:limit]
-    return {
-        "count": len(page),
-        "recommendations": [
-            {
-                "content_id": i["content_id"],
-                "title": i["title"],
-                "category": i["category"],
-                "rating": i["rating"],
-            }
-            for i in page
-        ],
-    }
+    return {"count": len(page), "recommendations": page}
 
 
 @router.get("/item/{content_id}")
 def get_content_item(content_id: str) -> dict[str, Any]:
+    """Return full metadata for a single content library item."""
     with _LOCK:
         item = _CATALOGUE.get(content_id)
-    if item is None:
-        raise HTTPException(404, "Content not found")
-    return {
-        "content_id": item["content_id"],
-        "title": item["title"],
-        "description": item["description"],
-        "category": item["category"],
-        "difficulty": item["difficulty"],
-        "format": item["format"],
-        "duration_minutes": item["duration_minutes"],
-        "scpn_layers": list(item["scpn_layers"]),
-        "base_frequency": item["base_frequency"],
-        "beat_frequency": item["beat_frequency"],
-        "tags": list(item["tags"]),
-        "author": item["author"],
-        "rating": item["rating"],
-        "rating_count": item["rating_count"],
-        "play_count": item["play_count"],
-        "premium": item["premium"],
-        "audio_params": dict(item["audio_params"]),
-    }
+        if item is None:
+            raise HTTPException(404, "Content not found")
+        return {
+            "content_id": item["content_id"],
+            "title": item["title"],
+            "description": item["description"],
+            "category": item["category"],
+            "difficulty": item["difficulty"],
+            "format": item["format"],
+            "duration_minutes": item["duration_minutes"],
+            "scpn_layers": list(item["scpn_layers"]),
+            "base_frequency": item["base_frequency"],
+            "beat_frequency": item["beat_frequency"],
+            "tags": list(item["tags"]),
+            "author": item["author"],
+            "rating": item["rating"],
+            "rating_count": item["rating_count"],
+            "play_count": item["play_count"],
+            "premium": item["premium"],
+            "audio_params": dict(item["audio_params"]),
+        }
 
 
 # -----------------------------------------------------------------------------
@@ -429,11 +455,13 @@ def record_play(
     request: PlayRecordRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record a playback event and optional rating for the authenticated caller."""
     with _LOCK:
         item = _CATALOGUE.get(request.content_id)
         if item is None:
             raise HTTPException(404, "Content not found")
         item["play_count"] += 1
+        play_count = item["play_count"]
         history = _play_history.setdefault(user_id, [])
         history.append(
             {
@@ -454,7 +482,7 @@ def record_play(
     return {
         "recorded": True,
         "content_id": request.content_id,
-        "play_count": item["play_count"],
+        "play_count": play_count,
     }
 
 
@@ -464,6 +492,7 @@ def add_favorite(
     content_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Add a content item to the authenticated caller's favourites."""
     # A user can only favourite content into their own (token) collection.
     del path_user_id
     with _LOCK:
@@ -479,6 +508,7 @@ def remove_favorite(
     content_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Remove a content item from the authenticated caller's favourites."""
     del path_user_id
     with _LOCK:
         favs = _favourites.get(user_id, set())
@@ -504,6 +534,7 @@ def get_favorites(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """List the authenticated caller's favourite content items."""
     # A user's favourites are private; serve the token user's own.
     del path_user_id
     return _favorites_payload(user_id)
@@ -514,6 +545,7 @@ def create_playlist(
     request: CreatePlaylistRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Create a new content playlist owned by the authenticated caller."""
     playlist_id = f"pl_{uuid.uuid4().hex[:12]}"
     record = {
         "playlist_id": playlist_id,
@@ -547,6 +579,7 @@ def get_user_playlists(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """List the authenticated caller's playlists."""
     # A user's playlists are private; serve the token user's own.
     del path_user_id
     return _playlists_payload(user_id)
@@ -584,6 +617,7 @@ def user_favorites_alias(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Compatibility alias returning the authenticated caller's favourites."""
     del path_user_id
     return _favorites_payload(user_id)
 
@@ -593,5 +627,6 @@ def user_playlists_alias(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Compatibility alias returning the authenticated caller's playlists."""
     del path_user_id
     return _playlists_payload(user_id)

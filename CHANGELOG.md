@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Content library compat lock safety, filter validation, and API docs)
+
+- Hardened `/api/v3/content/*` (`fluctara.api.v1.contentcompat`): guarded all catalogue/playlist reads and snapshots under `_LOCK` across `content_status`, `get_recommendations`, `get_content_item`, and `record_play`; rejected empty enum query filters (`?category=`, `?difficulty=`, `?format=`), non-finite `min_rating` (`nan`/`inf`), and JSON booleans on `PlayRecordRequest`; replaced caller-echoing 400 error details with fixed sentences; and added native docstrings to all 18 previously undocumented public symbols.
+
 ### Fixed (2026-11-23 — Multi-protocol entrainment score overflow, harmonics bounds, and fixed error text)
 
 - Hardened `/api/v2/phase14/*` (`fluctara.api.v1.multiprotocolentrainmentcompat`): biofeedback score aggregation now uses overflow-safe `math.fsum` clamped to `[0.0, 1.0]`, `GET /sync/harmonics` bounds `base_freq` to finite `(0, 20000]` Hz instead of raising HTTP 500 on `nan`/`inf`/`1e308`, numeric request bodies reject JSON booleans and non-finite floats, template responses detach copied phase lists, 404/400 error details no longer echo caller input, and all 23 public API symbols carry native docstrings.

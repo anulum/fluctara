@@ -113,18 +113,27 @@ class TestBrowse:
     def test_browse_invalid_category(self, client: TestClient) -> None:
         r = client.get("/api/v3/content/browse", params={"category": "telepathy"})
         assert r.status_code == 400
+        assert r.json()["detail"] == "Invalid category"
+        empty = client.get("/api/v3/content/browse", params={"category": ""})
+        assert empty.status_code == 400
+        assert empty.json()["detail"] == "Invalid category"
 
     def test_browse_invalid_difficulty(self, client: TestClient) -> None:
         r = client.get("/api/v3/content/browse", params={"difficulty": "wizard"})
         assert r.status_code == 400
+        assert r.json()["detail"] == "Invalid difficulty"
+        assert client.get("/api/v3/content/browse", params={"difficulty": ""}).status_code == 400
 
     def test_browse_invalid_format(self, client: TestClient) -> None:
         r = client.get("/api/v3/content/browse", params={"format": "vinyl"})
         assert r.status_code == 400
+        assert r.json()["detail"] == "Invalid format"
+        assert client.get("/api/v3/content/browse", params={"format": ""}).status_code == 400
 
     def test_browse_invalid_sort(self, client: TestClient) -> None:
         r = client.get("/api/v3/content/browse", params={"sort_by": "votes"})
         assert r.status_code == 400
+        assert r.json()["detail"] == "Invalid sort_by"
 
     def test_browse_sort_plays(self, client: TestClient) -> None:
         body = client.get("/api/v3/content/browse", params={"sort_by": "plays"}).json()
@@ -148,6 +157,8 @@ class TestBrowse:
     def test_browse_invalid_min_rating(self, client: TestClient) -> None:
         r = client.get("/api/v3/content/browse", params={"min_rating": 6.0})
         assert r.status_code == 422
+        assert client.get("/api/v3/content/browse?min_rating=nan").status_code == 422
+        assert client.get("/api/v3/content/browse?min_rating=inf").status_code == 422
 
 
 class TestFeaturedAndCategories:
@@ -236,6 +247,11 @@ class TestPlay:
             },
         )
         assert r.status_code == 422
+        bool_rating = client.post(
+            "/api/v3/content/play",
+            json={"content_id": "sleep_deep_01", "rating": True},
+        )
+        assert bool_rating.status_code == 422
 
     def test_record_play_negative_duration(self, client: TestClient) -> None:
         r = client.post(
@@ -247,6 +263,11 @@ class TestPlay:
             },
         )
         assert r.status_code == 422
+        bool_dur = client.post(
+            "/api/v3/content/play",
+            json={"content_id": "sleep_deep_01", "duration_listened": True},
+        )
+        assert bool_dur.status_code == 422
 
 
 class TestFavourites:
