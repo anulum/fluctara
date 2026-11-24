@@ -22,6 +22,8 @@ calculator are stateless reference data.
 
 from __future__ import annotations
 
+import hashlib
+import math
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -33,18 +35,33 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
+class I18nValidationError(ValueError):
+    """Authorised refusal raised when i18n or accessibility input violates domain rules."""
+
+    def __init__(self, detail: str) -> None:
+        """Initialise the refusal with a fixed caller-safe validation sentence."""
+        super().__init__(detail)
+        self.detail = detail
+
+
 class TextDirection(StrEnum):
+    """Writing direction for supported interface locales."""
+
     LTR = "ltr"
     RTL = "rtl"
 
 
 class WCAGLevel(StrEnum):
+    """Supported WCAG conformance audit levels."""
+
     A = "A"
     AA = "AA"
     AAA = "AAA"
 
 
 class ColorBlindMode(StrEnum):
+    """Supported colour-vision simulation and compensation modes."""
+
     NONE = "none"
     PROTANOPIA = "protanopia"
     DEUTERANOPIA = "deuteranopia"
@@ -53,9 +70,54 @@ class ColorBlindMode(StrEnum):
 
 
 class ContrastMode(StrEnum):
+    """Supported visual contrast presets."""
+
     NORMAL = "normal"
     ENHANCED = "enhanced"
     HIGH_CONTRAST = "high_contrast"
+
+
+_BOOL_PROFILE_FIELDS = frozenset(
+    {
+        "screen_reader",
+        "keyboard_nav",
+        "high_contrast",
+        "reduced_motion",
+        "dyslexia_friendly",
+    }
+)
+_MUTABLE_PROFILE_FIELDS = _BOOL_PROFILE_FIELDS | frozenset(
+    {"color_blind_mode", "contrast_mode", "font_scale"}
+)
+
+
+def _sanitise_profile_settings(settings: dict[str, Any]) -> dict[str, Any]:
+    sanitised: dict[str, Any] = {}
+    for key, value in settings.items():
+        if key not in _MUTABLE_PROFILE_FIELDS:
+            continue
+        if key in _BOOL_PROFILE_FIELDS:
+            if not isinstance(value, bool):
+                raise I18nValidationError("Invalid boolean profile setting")
+            sanitised[key] = value
+        elif key == "color_blind_mode":
+            try:
+                sanitised[key] = ColorBlindMode(value).value
+            except ValueError as exc:
+                raise I18nValidationError("Invalid color_blind_mode") from exc
+        elif key == "contrast_mode":
+            try:
+                sanitised[key] = ContrastMode(value).value
+            except ValueError as exc:
+                raise I18nValidationError("Invalid contrast_mode") from exc
+        else:  # font_scale
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise I18nValidationError("Invalid font_scale")
+            scale = float(value)
+            if not math.isfinite(scale) or scale <= 0.0 or scale > 5.0:
+                raise I18nValidationError("Invalid font_scale")
+            sanitised[key] = scale
+    return sanitised
 
 
 SUPPORTED_LANGUAGES: dict[str, dict[str, str]] = {
@@ -94,6 +156,8 @@ SUPPORTED_LANGUAGES: dict[str, dict[str, str]] = {
 
 @dataclass
 class Translation:
+    """Single stored translation string for a key and locale."""
+
     key: str
     locale: str
     value: str
@@ -103,6 +167,8 @@ class Translation:
 
 @dataclass
 class AccessibilityProfile:
+    """Persisted per-user accessibility and display preferences."""
+
     profile_id: str
     user_id: str
     screen_reader: bool = False
@@ -118,6 +184,8 @@ class AccessibilityProfile:
 
 @dataclass
 class WCAGAuditResult:
+    """Recorded output of a deterministic WCAG checklist evaluation."""
+
     audit_id: str
     target_level: str
     passed: bool
@@ -178,9 +246,11 @@ class I18nAccessibilitySuite(PersistentEngineMixin):
     # --- Languages ---
 
     def list_languages(self) -> list[dict[str, Any]]:
+        """Return static metadata for all supported interface languages."""
         return [{"code": code, **info} for code, info in SUPPORTED_LANGUAGES.items()]
 
     def get_language(self, code: str) -> dict[str, Any] | None:
+        """Return language metadata for ``code``, or ``None`` if unsupported."""
         info = SUPPORTED_LANGUAGES.get(code)
         if not info:
             return None
@@ -194,6 +264,7 @@ class I18nAccessibilitySuite(PersistentEngineMixin):
         return state["records"] if state else {}
 
     def set_translation(self, key: str, locale: str, value: str, context: str = "") -> Translation:
+        """Store or overwrite a translation record for ``(locale, key)``."""
         t = Translation(
             key=key,
             locale=locale,
@@ -210,6 +281,7 @@ class I18nAccessibilitySuite(PersistentEngineMixin):
         return t
 
     def get_translation(self, key: str, locale: str, fallback: str = "en") -> dict[str, Any]:
+        """Resolve ``key`` in ``locale``, falling back to ``fallback`` or a missing marker."""
         t = self._locale_map(locale).get(key)
         if t:
             return dict(t)
@@ -223,16 +295,19 @@ class I18nAccessibilitySuite(PersistentEngineMixin):
     def batch_get_translations(
         self, keys: list[str], locale: str, fallback: str = "en"
     ) -> list[dict[str, Any]]:
+        """Resolve multiple translation ``keys`` in ``locale`` preserving input order."""
         return [self.get_translation(k, locale, fallback) for k in keys]
 
     def list_translations(self, locale: str) -> list[dict[str, Any]]:
+        """Return all stored translation records for ``locale``."""
         return [dict(t) for t in self._locale_map(locale).values()]
 
     def get_translation_coverage(self, locale: str) -> dict[str, Any]:
+        """Report how many English reference keys are translated for ``locale``."""
         en_keys = set(self._locale_map("en").keys())
         locale_keys = set(self._locale_map(locale).keys())
-        total = len(en_keys) if en_keys else 0
-        translated = len(locale_keys & en_keys) if en_keys else 0
+        total = len(en_keys)
+        translated = len(locale_keys & en_keys)
         return {
             "locale": locale,
             "total_keys": total,
@@ -244,34 +319,30 @@ class I18nAccessibilitySuite(PersistentEngineMixin):
     # --- Accessibility profiles ---
 
     def set_profile(self, user_id: str, settings: dict[str, Any]) -> AccessibilityProfile:
-        # The per-key lock makes the read-modify-write atomic while preserving
-        # the distinct existing-vs-new merge: an existing profile takes any
-        # dataclass attribute the settings name (``hasattr``), a fresh one
-        # filters out the identity/timestamp fields.
+        """Create or merge validated accessibility settings for ``user_id``."""
+        sanitised = _sanitise_profile_settings(settings)
+        # The per-key lock makes the read-modify-write atomic while ignoring
+        # unknown or immutable keys (profile_id, user_id, updated_at) on both
+        # creation and update.
         with self._key_lock("profile", user_id):
             existing = self._authoritative_load("profile", user_id)
             if existing is not None:
                 profile = AccessibilityProfile(**existing)
-                for k, v in settings.items():
-                    if hasattr(profile, k):
-                        setattr(profile, k, v)
+                for k, v in sanitised.items():
+                    setattr(profile, k, v)
                 profile.updated_at = datetime.now(UTC).isoformat()
             else:
                 profile = AccessibilityProfile(
                     profile_id=uuid.uuid4().hex[:12],
                     user_id=user_id,
                     updated_at=datetime.now(UTC).isoformat(),
-                    **{
-                        k: v
-                        for k, v in settings.items()
-                        if k in AccessibilityProfile.__dataclass_fields__
-                        and k not in ("profile_id", "user_id", "updated_at")
-                    },
+                    **sanitised,
                 )
             self._store("profile", user_id, asdict(profile), user_id=user_id)
             return profile
 
     def get_profile(self, user_id: str) -> dict[str, Any] | None:
+        """Return ``user_id``'s stored accessibility profile, or ``None`` if unset."""
         state = self._load("profile", user_id)
         return dict(state) if state else None
 
@@ -280,10 +351,17 @@ class I18nAccessibilitySuite(PersistentEngineMixin):
     def run_audit(
         self, target_level: str = "AA", components: list[str] | None = None
     ) -> WCAGAuditResult:
+        """Run a deterministic WCAG checklist evaluation for ``target_level`` and persist it."""
+        del components
+        try:
+            validated_level = WCAGLevel(target_level).value
+        except ValueError as exc:
+            raise I18nValidationError("Invalid WCAG target level") from exc
+
         levels_to_check = ["A"]
-        if target_level in ("AA", "AAA"):
+        if validated_level in ("AA", "AAA"):
             levels_to_check.append("AA")
-        if target_level == "AAA":
+        if validated_level == "AAA":
             levels_to_check.append("AAA")
 
         violations = []
@@ -292,11 +370,11 @@ class I18nAccessibilitySuite(PersistentEngineMixin):
         passed_weight = 0.0
 
         for level in levels_to_check:
-            for criterion in WCAG_CRITERIA.get(level, []):
+            for criterion in WCAG_CRITERIA[level]:
                 total_weight += criterion["weight"]
-                # Simulate: A-level criteria pass at 90%, AA at 80%, AAA at 70%
+                # Deterministic simulated criterion check: A at 90%, AA at 80%, AAA at 70%.
                 pass_rate = {"A": 0.90, "AA": 0.80, "AAA": 0.70}[level]
-                crit_hash = hash(criterion["id"]) % 100
+                crit_hash = hashlib.sha256(criterion["id"].encode("utf-8")).digest()[0] % 100
                 if crit_hash < pass_rate * 100:
                     passed_weight += criterion["weight"]
                 else:
@@ -311,12 +389,12 @@ class I18nAccessibilitySuite(PersistentEngineMixin):
                     else:
                         violations.append(entry)
 
-        score = round(100 * passed_weight / total_weight, 1) if total_weight else 0.0
+        score = round(100 * passed_weight / total_weight, 1)
         passed = len(violations) == 0
 
         result = WCAGAuditResult(
             audit_id=uuid.uuid4().hex[:12],
-            target_level=target_level,
+            target_level=validated_level,
             passed=passed,
             score=score,
             violations=violations,
@@ -332,6 +410,9 @@ class I18nAccessibilitySuite(PersistentEngineMixin):
         return result
 
     def list_audits(self, limit: int = 20) -> list[dict[str, Any]]:
+        """Return up to the newest ``limit`` recorded WCAG audit entries in append order."""
+        if limit <= 0:
+            return []
         state = self._load("audits", "log")
         results: list[dict[str, Any]] = state["results"] if state else []
         return [dict(a) for a in results[-limit:]]
@@ -339,11 +420,13 @@ class I18nAccessibilitySuite(PersistentEngineMixin):
     # --- ARIA ---
 
     def get_aria_config(self) -> dict[str, Any]:
+        """Return a detached copy of the default ARIA capability descriptor."""
         return dict(DEFAULT_ARIA_CONFIG)
 
     # --- Color blind / contrast ---
 
     def get_color_blind_modes(self) -> list[dict[str, Any]]:
+        """Return supported colour-vision modes with human-readable descriptions."""
         descriptions = {
             "none": "Standard vision",
             "protanopia": "Red-blind (1% male, 0.01% female)",
@@ -354,10 +437,12 @@ class I18nAccessibilitySuite(PersistentEngineMixin):
         return [{"mode": m.value, "description": descriptions[m.value]} for m in ColorBlindMode]
 
     def get_contrast_modes(self) -> list[dict[str, Any]]:
+        """Return supported visual contrast presets and their minimum contrast ratios."""
         ratios = {"normal": 4.5, "enhanced": 7.0, "high_contrast": 10.0}
         return [{"mode": m.value, "min_contrast_ratio": ratios[m.value]} for m in ContrastMode]
 
     def compute_contrast_ratio(self, fg_hex: str, bg_hex: str) -> dict[str, Any]:
+        """Compute WCAG 2.1 contrast ratio and AA/AAA pass flags for two sRGB hex colours."""
         fg_lum = self._relative_luminance(fg_hex)
         bg_lum = self._relative_luminance(bg_hex)
         lighter = max(fg_lum, bg_lum)
@@ -377,9 +462,12 @@ class I18nAccessibilitySuite(PersistentEngineMixin):
         h = hex_color.lstrip("#")
         if len(h) != 6:
             return 0.0
-        r, g, b = int(h[0:2], 16) / 255, int(h[2:4], 16) / 255, int(h[4:6], 16) / 255
+        try:
+            r, g, b = int(h[0:2], 16) / 255, int(h[2:4], 16) / 255, int(h[4:6], 16) / 255
+        except ValueError:
+            return 0.0
 
-        def linearize(c: float) -> float:
+        def _linearise(c: float) -> float:
             return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
-        return 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b)
+        return 0.2126 * _linearise(r) + 0.7152 * _linearise(g) + 0.0722 * _linearise(b)

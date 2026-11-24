@@ -71,6 +71,9 @@ def test_list_translations() -> None:
 
 def test_translation_coverage() -> None:
     eng = I18nAccessibilitySuite()
+    empty = eng.get_translation_coverage("de")
+    assert empty["total_keys"] == 0
+    assert empty["coverage_pct"] == 0.0
     eng.set_translation("a", "en", "A")
     eng.set_translation("b", "en", "B")
     eng.set_translation("a", "de", "A-de")
@@ -126,10 +129,13 @@ def test_run_wcag_audit() -> None:
 
 def test_list_audits() -> None:
     eng = I18nAccessibilitySuite()
+    assert eng.list_audits() == []
     eng.run_audit("A")
     eng.run_audit("AA")
     audits = eng.list_audits()
     assert len(audits) == 2
+    assert eng.list_audits(limit=0) == []
+    assert eng.list_audits(limit=-3) == []
 
 
 def test_get_aria_config() -> None:

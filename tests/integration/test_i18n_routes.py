@@ -184,17 +184,56 @@ class TestAccessibilityProfile:
     def test_set_then_read_profile(self, client: TestClient) -> None:
         setter = client.post(
             f"{_BASE}/profiles",
-            json={"settings": {"high_contrast": True, "font_scale": 1.5}},
+            json={
+                "settings": {
+                    "high_contrast": True,
+                    "font_scale": 1.5,
+                    "color_blind_mode": "protanopia",
+                    "contrast_mode": "enhanced",
+                }
+            },
         )
         assert setter.status_code == 200
+        original_pid = setter.json()["profile_id"]
         assert setter.json()["high_contrast"] is True
+
+        # Updating an existing profile must NEVER overwrite immutable identity fields.
+        hijack = client.post(
+            f"{_BASE}/profiles",
+            json={
+                "settings": {
+                    "user_id": "victim-user",
+                    "profile_id": "hijacked-id",
+                    "reduced_motion": True,
+                }
+            },
+        )
+        assert hijack.status_code == 200
+        assert hijack.json()["user_id"] == "i18n-user"
+        assert hijack.json()["profile_id"] == original_pid
+        assert hijack.json()["reduced_motion"] is True
+
+        # Invalid field types / enum values / font scales must be rejected with HTTP 400.
+        for bad_settings, expected in [
+            ({"high_contrast": "yes"}, "Invalid boolean profile setting"),
+            ({"color_blind_mode": "infrared"}, "Invalid color_blind_mode"),
+            ({"contrast_mode": "blinding"}, "Invalid contrast_mode"),
+            ({"font_scale": True}, "Invalid font_scale"),
+            ({"font_scale": "big"}, "Invalid font_scale"),
+            ({"font_scale": 0.0}, "Invalid font_scale"),
+            ({"font_scale": 10.0}, "Invalid font_scale"),
+        ]:
+            bad = client.post(f"{_BASE}/profiles", json={"settings": bad_settings})
+            assert bad.status_code == 400
+            assert bad.json()["detail"] == expected
 
         stored = client.get(f"{_BASE}/profiles")
         assert stored.status_code == 200
         body = stored.json()
         assert body["high_contrast"] is True
         assert body["font_scale"] == 1.5
-        assert body["profile_id"] != ""
+        assert body["profile_id"] == original_pid
+        assert body["user_id"] == "i18n-user"
 
 
 class TestAudit:
@@ -206,8 +245,20 @@ class TestAudit:
         assert 0.0 <= body["score"] <= 100.0
         assert isinstance(body["violations"], list)
 
+        aaa = client.post(f"{_BASE}/audit", json={"target_level": "AAA"})
+        assert aaa.status_code == 200
+        assert aaa.json()["target_level"] == "AAA"
+        aaa_repeat = client.post(f"{_BASE}/audit", json={"target_level": "AAA"})
+        assert aaa.json()["score"] == aaa_repeat.json()["score"]
+
+        bad_level = client.post(f"{_BASE}/audit", json={"target_level": "AAAA"})
+        assert bad_level.status_code == 400
+        assert bad_level.json()["detail"] == "Invalid WCAG target level"
+
+        assert client.get(f"{_BASE}/audits?limit=0").status_code == 422
+
         audits = client.get(f"{_BASE}/audits").json()["audits"]
-        assert len(audits) == 1
+        assert len(audits) == 3
         assert audits[0]["audit_id"] == body["audit_id"]
 
 
@@ -236,6 +287,14 @@ class TestAccessibilityDescriptors:
         assert body["ratio"] == 21.0
         assert body["passes_aa"] is True
         assert body["passes_aaa"] is True
+
+        # Non-hex 6-character string must degrade to black luminance instead of HTTP 500.
+        malformed = client.post(
+            f"{_BASE}/contrast-check",
+            json={"foreground": "#GGGGGG", "background": "#ffffff"},
+        )
+        assert malformed.status_code == 200
+        assert malformed.json()["ratio"] == 21.0
 
 
 class TestUnauthenticated:

@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — i18n profile mass-assignment hardening, contrast-check hex guard, deterministic WCAG audits and API docstrings)
+
+- `I18nAccessibilitySuite.set_profile` previously applied any existing `AccessibilityProfile` attribute on profile updates via `hasattr`/`setattr`, allowing callers to overwrite immutable identity fields (`user_id`, `profile_id`, `updated_at`) and store invalid types; profile updates now restrict writes to an explicit mutable allowlist and validate boolean flags, `color_blind_mode`, `contrast_mode`, and positive finite `font_scale` (`<= 5.0`), mapping `I18nValidationError` to fixed caller-safe HTTP 400 responses.
+- `POST /api/v1/i18n/contrast-check` previously crashed with HTTP 500 `ValueError` on 6-character non-hex colour strings (such as `#GGGGGG`); `_relative_luminance` now degrades non-hex inputs to `0.0` consistently with malformed lengths.
+- `run_audit` now validates `target_level` against `WCAGLevel` (`A`/`AA`/`AAA`, refusing unknown levels with HTTP 400) and replaces process-randomised `hash()` with deterministic SHA-256 criterion hashing; `list_audits(limit<=0)` now returns `[]` instead of slicing `[-0:]`, `GET /api/v1/i18n/audits` bounds `limit` to `1..200`, and all 42 previously undocumented public symbols across `src/fluctara/i18n/suite.py` (22) and `src/fluctara/api/v1/i18n.py` (20) now carry NumPy-style docstrings.
+
 ### Fixed (2026-11-23 — Mobile platform refusal types, OAuth masking, empty platform filters, and API docs)
 
 - Hardened `/api/v1/mobile/*` (`fluctara.mobile.suite` and `fluctara.api.v1.mobile`): replaced bare `ValueError` HTTP translation with explicit `MobileError` / `MobileValidationError` / `MobileNotFoundError` refusals carrying fixed `"Device not found"` (no echoed `device_id`), rejected empty Google Fit OAuth tokens (400) and fully masked short tokens (`< 8` chars) to `"****"`, respected explicit empty `platforms=[]` notification filters and validated platform names, validated string `device_info` fields, and added native docstrings to all 33 previously undocumented public symbols.
