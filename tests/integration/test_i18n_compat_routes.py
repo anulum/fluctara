@@ -360,6 +360,17 @@ class TestProfiles:
         prof = _create_profile(client)
         r = client.patch(f"/api/v3/i18n/accessibility/profiles/{prof['id']}", json={})
         assert r.status_code == 200
+        # PATCH must enforce the same [0.5, 3.0] font_size_scale bounds as POST.
+        too_small = client.patch(
+            f"/api/v3/i18n/accessibility/profiles/{prof['id']}",
+            json={"font_size_scale": 0.1},
+        )
+        too_large = client.patch(
+            f"/api/v3/i18n/accessibility/profiles/{prof['id']}",
+            json={"font_size_scale": 10.0},
+        )
+        assert too_small.status_code == 422
+        assert too_large.status_code == 422
 
     def test_update_invalid_contrast_400(self, client: TestClient) -> None:
         prof = _create_profile(client)
@@ -739,6 +750,12 @@ class TestFormatNumber:
             params={"number": 1234.5, "language": "en"},
         ).json()
         assert body["formatted"] == "1,234.50"
+        # Rounding across an integer boundary carries cleanly instead of dropping a unit.
+        carried = client.get(
+            "/api/v3/i18n/format/number",
+            params={"number": 999.999, "language": "en"},
+        ).json()
+        assert carried["formatted"] == "1,000.00"
 
     def test_format_decimal_de(self, client: TestClient) -> None:
         # German number_format pattern is "1.234,56" → dot thousands, comma decimal
@@ -785,6 +802,17 @@ class TestFormatNumber:
             params={"number": -1234.5, "language": "en"},
         ).json()
         assert body["formatted"] == "-1,234.50"
+        # Negative fractions in (-1, 0) retain their minus sign; tiny negatives avoid "-0.00".
+        neg_frac = client.get(
+            "/api/v3/i18n/format/number",
+            params={"number": -0.5, "language": "en"},
+        ).json()
+        assert neg_frac["formatted"] == "-0.50"
+        tiny_neg = client.get(
+            "/api/v3/i18n/format/number",
+            params={"number": -0.001, "language": "en"},
+        ).json()
+        assert tiny_neg["formatted"] == "0.00"
 
     def test_format_unsupported_language_400(self, client: TestClient) -> None:
         r = client.get(

@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — i18n compat number rounding/sign and profile font-scale bounds)
+
+- Fixed `GET /api/v3/i18n/format/number` dropping the negative sign on fractions in `(-1, 0)`
+  (e.g. `-0.5` formatted as `"0.50"`), losing integer carry on `.995+` rounding (e.g. `999.999`
+  formatted as `"999.00"`), and emitting `"-0.00"` for tiny negative values.
+- Enforced `[0.5, 3.0]` `font_size_scale` bounds on `PATCH /api/v3/i18n/accessibility/profiles/{id}`
+  to match `POST`, and added `allow_inf_nan=False` to `AccessibilityProfileRequest`.
+
 ### Fixed (2026-11-23 — Research collaboration ORM pre-filter truncation, atomicity and review notes)
 
 - `ORMCollaborationStore` filtered queries (`list_dsas`, `list_access_requests`, `list_comments`,

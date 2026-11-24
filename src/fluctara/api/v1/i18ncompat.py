@@ -66,11 +66,15 @@ router = APIRouter(prefix="/api/v3/i18n", tags=["i18n-accessibility"])
 
 
 class TextDirection(StrEnum):
+    """Script reading direction for a locale (left-to-right or right-to-left)."""
+
     LTR = "ltr"
     RTL = "rtl"
 
 
 class WCAGLevel(StrEnum):
+    """WCAG conformance tiers supported by the static criteria reference."""
+
     A = "A"
     AA = "AA"
     AAA = "AAA"
@@ -79,6 +83,8 @@ class WCAGLevel(StrEnum):
 # Contract-locked: American "color_blind_mode" comes from the standalone
 # AccessibilityFeature enum and is part of the public wire contract.
 class AccessibilityFeature(StrEnum):
+    """Named accessibility feature flags exposed by the compatibility surface."""
+
     SCREEN_READER = "screen_reader"
     KEYBOARD_NAV = "keyboard_navigation"
     HIGH_CONTRAST = "high_contrast"
@@ -96,6 +102,8 @@ class AccessibilityFeature(StrEnum):
 
 # Contract-locked: standalone uses American "ColorBlindMode" / "color_blind_mode".
 class ColorBlindMode(StrEnum):
+    """Colour-vision deficiency filter modes (American spelling contract-locked)."""
+
     NONE = "none"
     PROTANOPIA = "protanopia"
     DEUTERANOPIA = "deuteranopia"
@@ -104,6 +112,8 @@ class ColorBlindMode(StrEnum):
 
 
 class ContrastMode(StrEnum):
+    """Display contrast presets supported on accessibility profiles."""
+
     NORMAL = "normal"
     HIGH = "high"
     VERY_HIGH = "very_high"
@@ -462,6 +472,8 @@ def _wcag_checks_for(level: WCAGLevel) -> list[dict[str, str]]:
 
 
 class TranslationRequest(BaseModel):
+    """Payload for resolving a single translation key with optional interpolation."""
+
     key: str = Field(..., min_length=1)
     language: str = "en"
     variables: dict[str, str] | None = None
@@ -469,11 +481,15 @@ class TranslationRequest(BaseModel):
 
 
 class TranslationBatchRequest(BaseModel):
+    """Payload for resolving a non-empty list of translation keys for one locale."""
+
     keys: list[str] = Field(..., min_length=1)
     language: str = "en"
 
 
 class AddTranslationRequest(BaseModel):
+    """Payload for storing a translation entry and optional plural forms."""
+
     key: str = Field(..., min_length=1)
     language: str
     value: str = Field(..., min_length=1)
@@ -485,6 +501,9 @@ class AddTranslationRequest(BaseModel):
 # Contract-locked American spellings: focus_highlight_color +
 # color_blind_mode are part of the standalone wire contract.
 class AccessibilityProfileRequest(BaseModel):
+    """Payload for creating an owner-scoped accessibility profile."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
     name: str = Field(..., min_length=1)
     features: dict[str, bool] | None = None
     contrast_mode: str | None = "normal"
@@ -498,12 +517,14 @@ class AccessibilityProfileRequest(BaseModel):
 
 
 class AccessibilityProfileUpdateRequest(BaseModel):
+    """Payload for partially updating an owned accessibility profile."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     name: str | None = None
     features: dict[str, bool] | None = None
     contrast_mode: str | None = None
     color_blind_mode: str | None = None
-    font_size_scale: float | None = None
+    font_size_scale: float | None = Field(None, ge=0.5, le=3.0)
     reduced_motion: bool | None = None
     screen_reader_optimized: bool | None = None
     keyboard_only: bool | None = None
@@ -512,11 +533,15 @@ class AccessibilityProfileUpdateRequest(BaseModel):
 
 
 class WCAGAuditRequest(BaseModel):
+    """Payload for the unimplemented WCAG audit endpoint (always returns HTTP 501)."""
+
     page_url: str = Field(..., min_length=1)
     level: str = "AA"
 
 
 class ARIAConfigRequest(BaseModel):
+    """Payload describing ARIA attributes for a UI element identifier."""
+
     element_id: str = Field(..., min_length=1)
     role: str = Field(..., min_length=1)
     label: str | None = None
@@ -533,6 +558,8 @@ class ARIAConfigRequest(BaseModel):
 
 
 class UserPreferencesRequest(BaseModel):
+    """Payload for saving a caller's locale, timezone and formatting preferences."""
+
     language: str = Field(..., min_length=1)
     timezone: str = "UTC"
     date_format: str | None = None
@@ -542,6 +569,8 @@ class UserPreferencesRequest(BaseModel):
 
 
 class KeyboardShortcutUpdateRequest(BaseModel):
+    """Payload for customising a mutable keyboard shortcut binding."""
+
     key: str | None = None
     modifiers: list[str] | None = None
     enabled: bool | None = None
@@ -574,6 +603,7 @@ def get_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
 
 @router.get("/languages")
 def get_languages() -> dict[str, Any]:
+    """Return every language in the seeded compatibility catalogue."""
     with _LOCK:
         languages = [dict(lang) for lang in _languages.values()]
     return {"languages": languages, "total": len(languages)}
@@ -585,6 +615,7 @@ def get_languages() -> dict[str, Any]:
 # upstream — we deliberately diverge to honour the contract intent.
 @router.get("/languages/rtl")
 def get_rtl_languages() -> dict[str, Any]:
+    """Return all right-to-left locales registered in the catalogue."""
     with _LOCK:
         rtl_languages = [
             {"code": lang["code"], "name": lang["name"], "native_name": lang["native_name"]}
@@ -596,6 +627,7 @@ def get_rtl_languages() -> dict[str, Any]:
 
 @router.get("/languages/{code}")
 def get_language(code: str) -> dict[str, Any]:
+    """Return metadata and translation completion stats for one locale, or HTTP 404."""
     with _LOCK:
         lang = _require_language(code)
         completion = _language_completion(code)
@@ -609,6 +641,7 @@ def get_language(code: str) -> dict[str, Any]:
 
 @router.post("/translate")
 def translate(request: TranslationRequest) -> dict[str, Any]:
+    """Resolve one translation key with variable interpolation and plural forms."""
     with _LOCK:
         bucket = _translations.get(request.language, {})
         entry = bucket.get(request.key)
@@ -631,6 +664,7 @@ def translate(request: TranslationRequest) -> dict[str, Any]:
 
 @router.post("/translate/batch")
 def translate_batch(request: TranslationBatchRequest) -> dict[str, Any]:
+    """Resolve a batch of translation keys for one locale, echoing unknown keys."""
     translations: dict[str, str] = {}
     with _LOCK:
         bucket = _translations.get(request.language, {})
@@ -646,6 +680,7 @@ def translate_batch(request: TranslationBatchRequest) -> dict[str, Any]:
 
 @router.get("/translations/{language}")
 def get_translations(language: str, namespace: str | None = Query(None)) -> dict[str, Any]:
+    """List stored translations for ``language``, optionally filtered by ``namespace``."""
     with _LOCK:
         bucket = _translations.get(language, {})
         if namespace:
@@ -664,6 +699,7 @@ def get_translations(language: str, namespace: str | None = Query(None)) -> dict
 
 @router.post("/translations")
 def add_translation(request: AddTranslationRequest) -> dict[str, Any]:
+    """Store a translation string for a supported catalogue language."""
     with _LOCK:
         if request.language not in _languages:
             raise HTTPException(400, "Unsupported language")
@@ -689,6 +725,7 @@ def add_translation(request: AddTranslationRequest) -> dict[str, Any]:
 
 @router.get("/namespaces")
 def get_namespaces() -> dict[str, Any]:
+    """Return the seeded translation namespaces."""
     with _LOCK:
         namespaces = [dict(ns) for ns in _namespaces]
     return {"namespaces": namespaces, "total": len(namespaces)}
@@ -696,6 +733,7 @@ def get_namespaces() -> dict[str, Any]:
 
 @router.get("/completion")
 def get_completion_stats() -> dict[str, Any]:
+    """Return per-language translation completion statistics sorted descending."""
     with _LOCK:
         stats = [_language_completion(code) for code in _languages]
     stats.sort(key=lambda x: float(x["completion_percent"]), reverse=True)
@@ -717,6 +755,7 @@ def create_accessibility_profile(
     request: AccessibilityProfileRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Create an owner-scoped accessibility profile for the authenticated caller."""
     contrast = _parse_contrast_mode(request.contrast_mode)
     color_blind = _parse_color_blind_mode(request.color_blind_mode)
     profile_id = f"prof_{uuid.uuid4().hex[:12]}"
@@ -751,6 +790,7 @@ def get_accessibility_profile(
     profile_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return one accessibility profile owned by the caller, or HTTP 404."""
     with _LOCK:
         profile = _owned_profile(profile_id, user_id)
         return _serialise_profile(profile)
@@ -788,6 +828,7 @@ def update_accessibility_profile(
     request: AccessibilityProfileUpdateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Partially update an accessibility profile owned by the caller."""
     with _LOCK:
         profile = _owned_profile(profile_id, user_id)
         _apply_profile_updates(profile, request)
@@ -800,6 +841,7 @@ def get_accessibility_css(
     profile_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Render nominal CSS rules derived from a caller-owned accessibility profile."""
     with _LOCK:
         profile = _owned_profile(profile_id, user_id)
         rules = [
@@ -815,6 +857,7 @@ def get_accessibility_css(
 
 @router.get("/accessibility/features")
 def get_accessibility_features() -> dict[str, Any]:
+    """List all named accessibility feature identifiers."""
     features = [
         {"id": f.value, "name": f.name.replace("_", " ").title()} for f in AccessibilityFeature
     ]
@@ -823,6 +866,7 @@ def get_accessibility_features() -> dict[str, Any]:
 
 @router.get("/accessibility/contrast-modes")
 def get_contrast_modes() -> dict[str, Any]:
+    """List all supported display contrast mode presets."""
     modes = [{"id": m.value, "name": m.name.replace("_", " ").title()} for m in ContrastMode]
     return {"modes": modes}
 
@@ -831,6 +875,7 @@ def get_contrast_modes() -> dict[str, Any]:
 # the standalone wire path. Do not rename to /colour-blind-modes.
 @router.get("/accessibility/color-blind-modes")
 def get_color_blind_modes() -> dict[str, Any]:
+    """List colour-vision deficiency modes with human-readable descriptions."""
     modes = [
         {
             "id": m.value,
@@ -879,6 +924,7 @@ def get_wcag_audit(audit_id: str) -> dict[str, Any]:
 
 @router.get("/accessibility/wcag/criteria")
 def get_wcag_criteria(level: str = Query("AA")) -> dict[str, Any]:
+    """Return the reference WCAG success criteria up to conformance ``level``."""
     parsed = _parse_wcag_level(level)
     criteria = _wcag_checks_for(parsed)
     return {"level": level, "criteria": criteria, "total": len(criteria)}
@@ -916,6 +962,7 @@ def _build_aria_attrs(config: dict[str, Any]) -> dict[str, str]:
 
 @router.post("/accessibility/aria")
 def set_aria_config(request: ARIAConfigRequest) -> dict[str, Any]:
+    """Store an in-memory ARIA attribute configuration for ``element_id``."""
     config = request.model_dump()
     with _LOCK:
         _aria_configs[request.element_id] = config
@@ -928,6 +975,7 @@ def set_aria_config(request: ARIAConfigRequest) -> dict[str, Any]:
 
 @router.get("/accessibility/aria/{element_id}")
 def get_aria_config(element_id: str) -> dict[str, Any]:
+    """Return stored ARIA config and HTML attributes for ``element_id``, or HTTP 404."""
     with _LOCK:
         config = _aria_configs.get(element_id)
         if config is None:
@@ -960,6 +1008,7 @@ def get_aria_config(element_id: str) -> dict[str, Any]:
 
 @router.get("/accessibility/shortcuts")
 def get_keyboard_shortcuts(category: str | None = Query(None)) -> dict[str, Any]:
+    """Return configured keyboard shortcuts, optionally filtered by ``category``."""
     with _LOCK:
         items = list(_shortcuts.values())
     if category:
@@ -979,6 +1028,7 @@ def get_keyboard_shortcuts(category: str | None = Query(None)) -> dict[str, Any]
 def update_keyboard_shortcut(
     shortcut_id: str, request: KeyboardShortcutUpdateRequest
 ) -> dict[str, Any]:
+    """Update key binding, modifiers or enabled state of a customisable shortcut."""
     with _LOCK:
         shortcut = _shortcuts.get(shortcut_id)
         if shortcut is None or not shortcut["customizable"]:
@@ -1008,6 +1058,7 @@ def set_user_preferences(
     request: UserPreferencesRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Save locale and formatting preferences for the authenticated caller."""
     with _LOCK:
         if request.language not in _languages:
             raise HTTPException(400, "Unsupported language")
@@ -1036,6 +1087,7 @@ def get_user_preferences(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the authenticated caller's locale preferences (ignoring ``path_user_id``)."""
     # User preferences are private; serve the token user's own.
     del path_user_id
     with _LOCK:
@@ -1077,6 +1129,7 @@ _UNICODE_BLOCKS: list[tuple[str, str, str, float, str]] = [
 
 @router.get("/detect-language")
 def detect_language(text: str = Query(..., min_length=1)) -> dict[str, Any]:
+    """Guess a language code from Unicode script blocks present in ``text``."""
     for low, high, code, confidence, name in _UNICODE_BLOCKS:
         if any(low <= c <= high for c in text):
             return {"detected": code, "confidence": confidence, "name": name}
@@ -1092,6 +1145,7 @@ def format_date(
     date: str = Query(..., min_length=1),
     language: str = Query("en"),
 ) -> dict[str, Any]:
+    """Format an ISO-8601 date string according to ``language``'s catalogue pattern."""
     with _LOCK:
         lang_config = _languages.get(language)
     if lang_config is None:
@@ -1127,6 +1181,7 @@ def format_number(
     language: str = Query("en"),
     currency: bool = Query(False),
 ) -> dict[str, Any]:
+    """Format a finite number using ``language``'s grouping and decimal separators."""
     # A plain float query accepts inf/nan; int(inf) raises OverflowError and
     # int(nan) raises ValueError, so reject a non-finite value as a 400 rather
     # than letting it surface as an unhandled 500.
@@ -1137,14 +1192,13 @@ def format_number(
     if lang_config is None:
         raise HTTPException(400, "Unsupported language")
     thousands_sep, decimal_sep = _separators_for_pattern(lang_config["number_format"])
-    int_part = int(number)
-    dec_part = abs(number - int_part)
-    int_str = f"{int_part:,}".replace(",", thousands_sep)
-    if dec_part > 0:
-        dec_str = f"{dec_part:.2f}"[2:]
-        formatted = f"{int_str}{decimal_sep}{dec_str}"
+    if number.is_integer():
+        formatted = f"{int(number):,}".replace(",", thousands_sep)
     else:
-        formatted = int_str
+        raw_int, dec_str = f"{abs(number):,.2f}".split(".")
+        sign = "-" if number < 0 and (raw_int != "0" or dec_str != "00") else ""
+        int_str = raw_int.replace(",", thousands_sep)
+        formatted = f"{sign}{int_str}{decimal_sep}{dec_str}"
     if currency:
         formatted = f"{lang_config['currency_symbol']}{formatted}"
     return {
