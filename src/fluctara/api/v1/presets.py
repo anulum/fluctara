@@ -29,26 +29,27 @@ def _mgr(db: Session = Depends(get_db)) -> ORMPresetLibrary:
 
 
 class CreatePresetRequest(BaseModel):
+    """Payload for saving a user-owned entrainment preset."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     name: str
     beat_frequency: float = Field(gt=0)
     carrier_frequency: float = Field(gt=0)
     duration_min: int = Field(gt=0)
-    category: str = "custom"
+    category: PresetCategory = PresetCategory.CUSTOM
     description: str = ""
-    modulation_depth: float = 0.8
-    tags: list[str] = []
+    modulation_depth: float = Field(0.8, ge=0.0, le=1.0)
+    tags: list[str] = Field(default_factory=list)
 
 
 @router.get("/", summary="List the caller's presets")
 def list_presets(
-    category: str | None = None,
+    category: PresetCategory | None = None,
     mgr: ORMPresetLibrary = Depends(_mgr),
     uid: str = Depends(get_current_user_id),
 ) -> Any:
     """Return every preset owned by the caller."""
-    cat = PresetCategory(category) if category else None
-    return {"presets": [asdict(p) for p in mgr.list_all(cat, user_id=uid)]}
+    return {"presets": [asdict(p) for p in mgr.list_all(category, user_id=uid)]}
 
 
 @router.get("/builtin", summary="List built-in presets")
@@ -86,7 +87,7 @@ def create_preset(
         beat_frequency=req.beat_frequency,
         carrier_frequency=req.carrier_frequency,
         duration_min=req.duration_min,
-        category=req.category,
+        category=req.category.value,
         user_id=uid,
         description=req.description,
         modulation_depth=req.modulation_depth,

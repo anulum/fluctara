@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import time
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -47,6 +48,11 @@ class TestORMPresetLibrary:
 
     def test_create_lookup_delete_user_preset(self) -> None:
         mgr = _manager()
+        # Unknown categories fail before persisting, leaving zero poisoned rows.
+        with pytest.raises(ValueError):
+            mgr.create_user_preset("Poison", 10.0, 200.0, 30, "u1", category="bogus")
+        assert [p for p in mgr.list_all(user_id="u1") if p.created_by == "u1"] == []
+
         p = mgr.create_user_preset("My Preset", 10.0, 200.0, 30, "u1", category="custom")
         assert p.name == "My Preset"
         assert mgr.get_preset(p.preset_id) is not None
@@ -105,7 +111,8 @@ class TestORMPresetLibrary:
         assert fetched.tags == ["work", "concentration"]
 
     def test_corrupt_params_json_falls_back_to_custom(self) -> None:
-        # A row with malformed params_json exercises both JSON-decode fallbacks.
+        # Rows with malformed JSON or legacy unknown category strings fall back
+        # cleanly to PresetCategory.CUSTOM instead of crashing listing/reads.
         from fluctara.db.models import Preset as PresetModel
 
         db = _db()
@@ -113,14 +120,25 @@ class TestORMPresetLibrary:
         row = PresetModel(
             user_id="u1", name="Broken", carrier_hz=200.0, beat_hz=10.0, params_json="{invalid"
         )
-        db.add(row)
+        legacy = PresetModel(
+            user_id="u1",
+            name="LegacyCat",
+            carrier_hz=200.0,
+            beat_hz=10.0,
+            params_json='{"category": "bogus"}',
+        )
+        db.add_all([row, legacy])
         db.commit()
         db.refresh(row)
+        db.refresh(legacy)
         preset = mgr.get_preset(row.id)
         assert preset is not None
         assert preset.category == PresetCategory.CUSTOM
+        legacy_preset = mgr.get_preset(legacy.id)
+        assert legacy_preset is not None
+        assert legacy_preset.category == PresetCategory.CUSTOM
         custom = mgr.list_all(category=PresetCategory.CUSTOM)
-        assert any(p.preset_id == row.id for p in custom)
+        assert {row.id, legacy.id}.issubset({p.preset_id for p in custom})
 
 
 class TestORMPresetPerformance:

@@ -76,10 +76,14 @@ class ORMPresetLibrary:
         carrier_frequency: float,
         duration_min: int,
         user_id: str,
-        category: str = "custom",
+        category: str | PresetCategory = "custom",
         **kwargs: Any,
     ) -> Preset:
-        """Store a preset owned by ``user_id``; the optional fields come from ``kwargs``."""
+        """Store a preset owned by ``user_id``; the optional fields come from ``kwargs``.
+
+        Raises ``ValueError`` for an unknown category before writing to the database.
+        """
+        validated_category = PresetCategory(category)
         row = PresetModel(
             user_id=user_id,
             name=name,
@@ -91,7 +95,7 @@ class ORMPresetLibrary:
             params_json=json.dumps(
                 {
                     "duration_min": duration_min,
-                    "category": category,
+                    "category": validated_category.value,
                     "modulation_depth": kwargs.get("modulation_depth", 0.8),
                     "fade_in_s": kwargs.get("fade_in_s", 10.0),
                     "fade_out_s": kwargs.get("fade_out_s", 10.0),
@@ -130,11 +134,18 @@ class ORMPresetLibrary:
         ]
 
 
+def _safe_category(raw: Any) -> PresetCategory:
+    """Resolve ``raw`` to a :class:`PresetCategory`, falling back to ``CUSTOM``."""
+    try:
+        return PresetCategory(raw)
+    except ValueError:
+        return PresetCategory.CUSTOM
+
+
 def _extract_category(row: PresetModel) -> str:
     try:
         params = json.loads(row.params_json or "{}")
-        result: str = params.get("category", "custom")
-        return result
+        return _safe_category(params.get("category", "custom")).value
     except (json.JSONDecodeError, TypeError):
         return "custom"
 
@@ -149,7 +160,7 @@ def _row_to_preset(row: PresetModel) -> Preset:
         preset_id=row.id,
         name=row.name,
         description=row.description or "",
-        category=PresetCategory(params.get("category", "custom")),
+        category=_safe_category(params.get("category", "custom")),
         beat_frequency=row.beat_hz or 0.0,
         carrier_frequency=row.carrier_hz or 0.0,
         duration_min=params.get("duration_min", 30),

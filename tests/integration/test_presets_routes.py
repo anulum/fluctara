@@ -60,6 +60,20 @@ def _user_presets(client: TestClient) -> list[dict[str, Any]]:
 
 class TestPresetCrud:
     def test_create_persists_a_user_preset(self, client: TestClient) -> None:
+        # Invalid category or out-of-range modulation depth is refused (422), never
+        # 500 or poisoning subsequent GET /api/v1/presets/ calls.
+        assert (
+            client.post("/api/v1/presets/", json={**PRESET, "category": "bogus"}).status_code == 422
+        )
+        assert _user_presets(client) == []
+        for bad_depth in (-0.1, 1.5):
+            assert (
+                client.post(
+                    "/api/v1/presets/", json={**PRESET, "modulation_depth": bad_depth}
+                ).status_code
+                == 422
+            )
+
         resp = client.post("/api/v1/presets/", json=PRESET)
         assert resp.status_code == 200, resp.text
         body = resp.json()
@@ -71,6 +85,10 @@ class TestPresetCrud:
         client.post("/api/v1/presets/", json=PRESET)
         mine = _user_presets(client)
         assert [p["name"] for p in mine] == ["Deep Work"]
+        focused = client.get("/api/v1/presets/?category=focus")
+        assert focused.status_code == 200
+        assert "Deep Work" in [p["name"] for p in focused.json()["presets"]]
+        assert client.get("/api/v1/presets/?category=bogus").status_code == 422
 
     def test_builtin_presets_are_always_present(self, client: TestClient) -> None:
         resp = client.get("/api/v1/presets/")

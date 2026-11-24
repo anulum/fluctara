@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Preset category validation, legacy fallback and modulation bounds)
+
+- `GET /api/v1/presets/` and `POST /api/v1/presets/` now validate `category` as `PresetCategory`
+  and bound `modulation_depth` to `0.0..1.0` at the Pydantic boundary (HTTP 422 instead of
+  unhandled `ValueError` HTTP 500).
+- `ORMPresetLibrary.create_user_preset` now validates `PresetCategory(category)` before committing
+  a row to the database (preventing unreadable rows from permanently breaking a user's preset
+  listing, matching `PresetLibrary`), and `_extract_category` / `_row_to_preset` gracefully fall
+  back to `PresetCategory.CUSTOM` on any pre-existing legacy row with an unrecognised category.
+
 ### Fixed (2026-11-23 — Multi-tenant member pre-filter truncation, cascade delete and bounds)
 
 - `ORMTenantStore.list_members` and `ORMTenantStore.list_tenants_visible_to` no longer truncate
