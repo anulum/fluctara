@@ -116,6 +116,83 @@ class TestSignalAnalysis:
         assert isinstance(body["correlations"], list)
 
 
+class TestInputBounds:
+    """Every size-setting input is bounded; outside the bounds the route answers 422."""
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"n_points": 0},
+            {"n_points": -1},
+            {"n_points": 1001},
+            {"horizon_s": 30 * 86_400.0 + 1},
+            {"horizon_s": 1e308},
+        ],
+    )
+    def test_predict_refuses_points_or_horizon_out_of_bounds(self, body: dict[str, float]) -> None:
+        """``n_points`` off 1–1000 or a horizon beyond 30 days is 422 (``-1`` used to be 500)."""
+        cm = _as()
+        _ingest_series(cm, "focus")
+        r = cm.post(f"{_BASE}/predict", json={"channel": "focus", **body})
+        assert r.status_code == 422
+
+    def test_predict_at_the_bounds_returns_finite_values(self) -> None:
+        """1000 points over 30 days come back, every value a finite number."""
+        cm = _as()
+        _ingest_series(cm, "focus")
+        body = {"channel": "focus", "n_points": 1000, "horizon_s": 30 * 86_400.0}
+        prediction = cm.post(f"{_BASE}/predict", json=body).json()
+        assert len(prediction["values"]) == 1000
+        assert all(isinstance(v, float) and math.isfinite(v) for v in prediction["values"])
+
+    @pytest.mark.parametrize("days", [0, -1, 31])
+    def test_forecast_refuses_days_off_1_to_30(self, days: int) -> None:
+        """``days`` off 1–30 is 422 (``-1`` used to be 500)."""
+        cm = _as()
+        _ingest_series(cm, "focus")
+        assert cm.get(f"{_BASE}/forecast", params={"days": days}).status_code == 422
+
+    def test_forecast_of_30_days_has_four_points_a_day(self) -> None:
+        """The longest forecast returns 120 points."""
+        cm = _as()
+        _ingest_series(cm, "focus")
+        forecast = cm.get(f"{_BASE}/forecast", params={"days": 30}).json()
+        assert forecast["days"] == 30
+        assert len(forecast["values"]) == 120
+
+    @pytest.mark.parametrize("max_lag", [-1, 5001])
+    def test_correlate_refuses_a_lag_off_0_to_5000(self, max_lag: int) -> None:
+        """``max_lag`` off 0–5000 is 422 (``-1`` used to be 500)."""
+        r = _as().post(
+            f"{_BASE}/correlate", json={"channels": ["focus", "load"], "max_lag": max_lag}
+        )
+        assert r.status_code == 422
+
+    def test_correlate_takes_at_most_16_channels(self) -> None:
+        """16 channels at the largest lag are correlated; 17 are refused."""
+        cm = _as()
+        _ingest_series(cm, "focus", n=60)
+        _ingest_series(cm, "load", n=60)
+        channels = ["focus", "load"] + [f"none{i}" for i in range(14)]
+        ok = cm.post(f"{_BASE}/correlate", json={"channels": channels, "max_lag": 5000})
+        assert ok.status_code == 200
+        assert [(c["source"], c["target"]) for c in ok.json()["correlations"]] == [
+            ("focus", "load")
+        ]
+        r = cm.post(f"{_BASE}/correlate", json={"channels": [*channels, "one_more"]})
+        assert r.status_code == 422
+
+    @pytest.mark.parametrize(
+        "params",
+        [{"min_freq": "nan"}, {"min_freq": "-0.1"}, {"max_freq": "inf"}, {"max_freq": "0"}],
+    )
+    def test_cycles_refuse_non_finite_or_negative_bounds(self, params: dict[str, str]) -> None:
+        """A non-finite, negative (or zero upper) frequency bound is 422, not silently ignored."""
+        cm = _as()
+        _ingest_series(cm, "focus", n=80)
+        assert cm.get(f"{_BASE}/cycles/focus", params=params).status_code == 422
+
+
 class TestEventsNear:
     def test_valid_date_returns_events(self) -> None:
         body = _as().get(f"{_BASE}/events/near", params={"date": "2025-06-01"}).json()

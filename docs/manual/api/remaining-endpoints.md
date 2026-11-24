@@ -286,6 +286,12 @@ states which:
 - **`/api/v1/temporal`** analyses time series per channel in one namespace shared by every signed-in account. A
   channel named like a body reading (`heart_rate`, `HeartRate`, `hr`, … in any capitals or separators) is refused with
   422, because every account can read a channel (since 2026-11-21); personal readings do not belong there.
+  Every input that sets the size of an answer is bounded, and outside the bounds the route answers 422 (since
+  2026-11-24; before, one request could ask for billions of points, and a negative value was a 500): `/predict` takes
+  `n_points` 1–1000 and `horizon_s` up to 30 days, `/forecast` takes `days` 1–30 and returns four points a day,
+  `/correlate` takes at most 16 channels and `max_lag` 0–5000 samples (a channel keeps its newest 10000), and
+  `/cycles/{channel}` takes finite frequency bounds, `min_freq` ≥ 0 and `max_freq` > 0. `/forecast` reads the first
+  channel of the shared namespace, not a channel of the caller's.
 - **`/api/v5/ai-content`** assembles scripts from a written template library (`method: template_library`). The
   state labels (`stressed`, `flow`, …) are threshold rules over the values the client reports, published with
   `state_basis`, and an adaptation answer says `applied: false` because the client applies it.

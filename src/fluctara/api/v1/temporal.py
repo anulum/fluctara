@@ -38,7 +38,7 @@ import time
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -51,12 +51,23 @@ if TYPE_CHECKING:
 
 router = APIRouter(prefix="/api/v1/temporal", tags=["temporal"])
 
+#: The most points ``/predict`` returns, and its longest horizon (30 days, in seconds).
+MAX_PREDICTION_POINTS = 1000
+MAX_HORIZON_S = 30 * 86_400.0
+#: The longest ``/forecast``; it returns four points a day.
+MAX_FORECAST_DAYS = 30
+#: A channel keeps its newest 10000 samples, so no lag beyond half of them is searched.
+MAX_CORRELATION_LAG = 5000
+#: ``/correlate`` pairs every two channels and hydrates each, so their number is bounded.
+MAX_CORRELATED_CHANNELS = 16
+
 
 _inmem: TemporalAnalyzer | None = None
 _stream: PersistedTemporalStream | None = None
 
 
 def _get_inmem() -> TemporalAnalyzer:
+    """The process's analyzer, made on first use."""
     global _inmem
     if _inmem is None:
         from fluctara.temporal.analyzer import TemporalAnalyzer
@@ -66,6 +77,7 @@ def _get_inmem() -> TemporalAnalyzer:
 
 
 def _get_stream() -> PersistedTemporalStream:
+    """The write-behind stream over the analyzer, made on first use."""
     global _stream
     if _stream is None:
         from fluctara.temporal.segments import PersistedTemporalStream
@@ -101,19 +113,28 @@ class IngestRequest(BaseModel):
 
 
 class PredictRequest(BaseModel):
+    """A prediction of one channel: 1–1000 points over a horizon of at most 30 days.
+
+    Until 2026-11-24 neither was bounded: ``n_points`` sized the arrays and the answer, so
+    one request could ask for billions of points, and ``-1`` was a 500.
+    """
+
     model_config = ConfigDict(allow_inf_nan=False)
     channel: str = "default"
-    horizon_s: float = Field(10.0, gt=0)
-    n_points: int = 50
+    horizon_s: float = Field(10.0, gt=0, le=MAX_HORIZON_S)
+    n_points: int = Field(50, ge=1, le=MAX_PREDICTION_POINTS)
 
 
 class CorrelateRequest(BaseModel):
-    channels: list[str]
-    max_lag: int = 100
+    """At most 16 channels to correlate pairwise, searching lags of 0–5000 samples."""
+
+    channels: list[str] = Field(max_length=MAX_CORRELATED_CHANNELS)
+    max_lag: int = Field(100, ge=0, le=MAX_CORRELATION_LAG)
 
 
 @router.post("/ingest")
 def ingest(req: IngestRequest, store: TemporalSegmentStore = Depends(_store)) -> Any:
+    """Append one value to a channel of the shared namespace."""
     ts = req.timestamp or time.time()
     _get_stream().ingest(req.channel, req.value, ts, store)
     return {"status": "ok", "channel": req.channel}
@@ -121,6 +142,7 @@ def ingest(req: IngestRequest, store: TemporalSegmentStore = Depends(_store)) ->
 
 @router.post("/ingest/batch")
 def ingest_batch(items: list[IngestRequest], store: TemporalSegmentStore = Depends(_store)) -> Any:
+    """Append several values, each to its channel; the count is returned."""
     stream = _get_stream()
     now = time.time()
     for item in items:
@@ -131,28 +153,32 @@ def ingest_batch(items: list[IngestRequest], store: TemporalSegmentStore = Depen
 @router.get("/cycles/{channel}")
 def detect_cycles(
     channel: str,
-    min_freq: float = 0.001,
-    max_freq: float = 1.0,
+    min_freq: float = Query(0.001, ge=0, allow_inf_nan=False),
+    max_freq: float = Query(1.0, gt=0, allow_inf_nan=False),
     store: TemporalSegmentStore = Depends(_store),
 ) -> Any:
+    """Cycles of a channel between finite, non-negative frequency bounds (Hz)."""
     _get_stream().ensure_hydrated(channel, store)
     return {"cycles": _get_inmem().detect_cycles(channel, min_freq, max_freq)}
 
 
 @router.get("/trend/{channel}")
 def detect_trend(channel: str, store: TemporalSegmentStore = Depends(_store)) -> Any:
+    """The trend of a channel."""
     _get_stream().ensure_hydrated(channel, store)
     return _get_inmem().detect_trend(channel)
 
 
 @router.post("/predict")
 def predict(req: PredictRequest, store: TemporalSegmentStore = Depends(_store)) -> Any:
+    """Predict a channel: ``n_points`` (1–1000) over ``horizon_s`` (at most 30 days)."""
     _get_stream().ensure_hydrated(req.channel, store)
     return _get_inmem().predict(req.channel, req.horizon_s, req.n_points)
 
 
 @router.post("/correlate")
 def correlate(req: CorrelateRequest, store: TemporalSegmentStore = Depends(_store)) -> Any:
+    """Cross-correlate every two of at most 16 channels, with lags up to ``max_lag``."""
     stream = _get_stream()
     for channel in req.channels:
         stream.ensure_hydrated(channel, store)
@@ -163,12 +189,14 @@ def correlate(req: CorrelateRequest, store: TemporalSegmentStore = Depends(_stor
 def match_templates(
     channel: str, threshold: float = 0.7, store: TemporalSegmentStore = Depends(_store)
 ) -> Any:
+    """Canonical waveforms that match a channel at ``threshold`` or above."""
     _get_stream().ensure_hydrated(channel, store)
     return {"matches": _get_inmem().match_templates(channel, threshold)}
 
 
 @router.get("/events/near")
 def events_near(date: str, window_days: int = 30) -> Any:
+    """Historical events within ``window_days`` of an ISO-8601 date, or on its anniversary."""
     try:
         dt = datetime.fromisoformat(date)
     except ValueError as exc:
@@ -231,10 +259,14 @@ def get_optimal(
 @router.get("/forecast")
 def get_forecast(
     user_id: str = Depends(get_current_user_id),
-    days: int = 7,
+    days: int = Query(7, ge=1, le=MAX_FORECAST_DAYS),
     store: TemporalSegmentStore = Depends(_store),
 ) -> Any:
-    """Forecast future values for user's primary signal."""
+    """Forecast the first channel of the shared namespace over ``days`` (1–30), four points a day.
+
+    Until 2026-11-24 ``days`` was not bounded: it set the number of points, so one request
+    could ask for billions of them, and ``-1`` was a 500.
+    """
     _get_stream().ensure_all_hydrated(store)
     eng = _get_inmem()
     channels = eng.channels()

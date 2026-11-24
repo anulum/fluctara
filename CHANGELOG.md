@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — Temporal analysis inputs are bounded)
+
+- `POST /api/v1/temporal/predict` took any `n_points` and `GET /api/v1/temporal/forecast` any `days` (four points a day), and each sized the arrays and the answer, so one signed-in request could ask for billions of points and exhaust the server's memory; a negative value was a 500. `n_points` is now 1–1000, `horizon_s` at most 30 days (a horizon of `1e308` returned `null` values), and `days` 1–30.
+- `POST /api/v1/temporal/correlate` answered 500 for a negative `max_lag` and paired any number of channels, each hydrated from the database. It now takes at most 16 channels and `max_lag` 0–5000 samples.
+- `GET /api/v1/temporal/cycles/{channel}` took `nan` and infinite frequency bounds (`nan` ignored the bound); they are now finite, `min_freq` ≥ 0 and `max_freq` > 0.
+- Outside these bounds each route answers 422.
+
 ### Fixed (2026-11-24 — Global-expansion documents take a known document type)
 
 - `POST /api/v1/globalexp/documents` stored any `doc_type` text, and the list's `doc_type` filter matched any text, although `fluctara.globalexp.suite.DocumentType` names the categories (`dpa`, `consent`, `baa`, `privacy_notice`, `terms`). Both now take only those values; anything else, the empty string included, is 400 `Invalid document type`, as an unknown region already is. Documents stored before 2026-11-24 with another type are still listed without a filter. The v3 `/api/v3/global/documents` routes keep their own vocabulary.
