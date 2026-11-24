@@ -163,6 +163,12 @@ class TestMetrics:
         body = r.json()
         assert body["category"] == "hrv"
         assert body["value"] == 55.0
+        for bad_val in (True, False):
+            bad = client.post(
+                "/api/v3/health-analytics/metrics",
+                json={"category": "hrv", "value": bad_val},
+            )
+            assert bad.status_code == 422
 
     def test_record_metric_invalid_category(self, client: TestClient) -> None:
         r = client.post(
@@ -224,6 +230,13 @@ class TestMetrics:
             )
         r = client.get("/api/v3/health-analytics/metrics/u/trend/hrv")
         assert r.json()["direction"] == "stable"
+        for _ in range(2):
+            client.post(
+                "/api/v3/health-analytics/metrics",
+                json={"category": "stress", "value": 1e308},
+            )
+        big_trend = client.get("/api/v3/health-analytics/metrics/u/trend/stress").json()
+        assert big_trend["mean"] == pytest.approx(1e308)
 
 
 class TestRisk:
@@ -238,6 +251,14 @@ class TestRisk:
         body = r.json()
         assert body["level"] == "low"
         assert body["score"] == 0.0
+        big_user = _client_as(client, "big_stress_user")
+        for _ in range(2):
+            big_user.post(
+                "/api/v3/health-analytics/metrics",
+                json={"category": "stress", "value": 1e308},
+            )
+        big_risk = big_user.post("/api/v3/health-analytics/risk/x/assess").json()
+        assert big_risk["metric_averages"]["stress"] == pytest.approx(1e308)
 
     def test_assess_critical_risk(self, client: TestClient) -> None:
         # All risk factors triggered
@@ -325,6 +346,16 @@ class TestCohorts:
         )
         assert r.status_code == 200
         assert r.json()["name"] == "My Cohort"
+        dedup = client.post(
+            "/api/v3/health-analytics/cohorts",
+            json={
+                "name": "Dedup Cohort",
+                "cohort_type": "research",
+                "member_ids": ["alice", "bob", "alice"],
+            },
+        )
+        assert dedup.status_code == 200
+        assert dedup.json()["member_ids"] == ["alice", "bob"]
 
     def test_create_cohort_invalid_type(self, client: TestClient) -> None:
         r = client.post(
@@ -458,6 +489,16 @@ class TestInterventions:
         )
         assert r.status_code == 200
         assert r.json()["status"] == "active"
+        dedup = client.post(
+            "/api/v3/health-analytics/interventions",
+            json={
+                "name": "Dedup Intv",
+                "protocol_type": "alpha_relax",
+                "user_ids": ["alice", "alice"],
+            },
+        )
+        assert dedup.status_code == 200
+        assert dedup.json()["user_ids"] == ["alice"]
 
     def test_list_interventions(self, client: TestClient) -> None:
         client.post(
@@ -539,6 +580,22 @@ class TestInterventions:
         intv_id = create.json()["intervention_id"]
         r = client.get(f"/api/v3/health-analytics/interventions/{intv_id}/effectiveness")
         assert r.json()["mean_focus_improvement"] == 30.0
+        for uid in ("big_u1", "big_u2"):
+            uc_big = _client_as(client, uid)
+            uc_big.post(
+                "/api/v3/health-analytics/metrics",
+                json={"category": "focus", "value": 0.0},
+            )
+            uc_big.post(
+                "/api/v3/health-analytics/metrics",
+                json={"category": "focus", "value": 1e308},
+            )
+        big_intv = client.post(
+            "/api/v3/health-analytics/interventions",
+            json={"name": "Big", "protocol_type": "x", "user_ids": ["big_u1", "big_u2"]},
+        ).json()["intervention_id"]
+        big_eff = client.get(f"/api/v3/health-analytics/interventions/{big_intv}/effectiveness")
+        assert big_eff.json()["mean_focus_improvement"] == pytest.approx(1e308)
 
     def test_effectiveness_unknown(self, client: TestClient) -> None:
         r = client.get("/api/v3/health-analytics/interventions/nonexistent/effectiveness")
@@ -608,6 +665,11 @@ class TestForecasting:
             json={"user_id": "u", "category": "BOGUS"},
         )
         assert r.status_code == 400
+        bool_horizon = client.post(
+            "/api/v3/health-analytics/forecasts",
+            json={"category": "hrv", "horizon_days": True},
+        )
+        assert bool_horizon.status_code == 422
 
     def test_get_forecasts(self, client: TestClient) -> None:
         """A generated forecast is listed back to the account that asked for it."""

@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Health-analytics compatibility boolean guards, overflow-safe means, deduplication and docs)
+
+- `POST /api/v3/health-analytics/metrics` and `/forecasts` now refuse JSON booleans in `value`
+  and `horizon_days` with 422 instead of coercing `true`/`false` to `1`/`0`.
+- Risk assessment, metric trends and intervention effectiveness now compute averages with
+  overflow-safe `math.fsum` scaling so extreme finite readings do not overflow intermediate
+  sums to `inf`/`null`.
+- `POST /api/v3/health-analytics/cohorts` and `/interventions` deduplicate `member_ids` and
+  `user_ids` in insertion order so duplicate entries cannot skew cohort or effectiveness counts.
+- Added docstrings to all public enums, request models and route handlers in
+  `src/fluctara/api/v1/healthanalyticscompat.py`.
+
 ### Fixed (2026-11-23 — Federated compatibility finite guards, small-epsilon budget accounting, dropped-node checks and docs)
 
 - `SubmitUpdateRequest` and `CreateExperimentRequest` on `/api/v3/federated/*` now enforce

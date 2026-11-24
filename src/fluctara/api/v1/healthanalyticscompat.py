@@ -41,14 +41,15 @@ Platform-wide aggregates (``/status`` counts, ``/risk/distribution``,
 
 from __future__ import annotations
 
+import math
 import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
 from threading import RLock
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from fluctara.analytics.metric_categories import (
     RISK_BASIS,
@@ -91,7 +92,27 @@ class MetricCategory(StrEnum):
     OXYGEN_SATURATION = "oxygen_saturation"
 
 
+def _reject_bool_float(value: Any) -> Any:
+    """Refuse JSON booleans before float parsing."""
+    if isinstance(value, bool):
+        raise ValueError("Boolean value is not a valid number")
+    return value
+
+
+def _reject_bool_int(value: Any) -> Any:
+    """Refuse JSON booleans before integer parsing."""
+    if isinstance(value, bool):
+        raise ValueError("Boolean value is not a valid integer")
+    return value
+
+
+_NonBoolFloat = Annotated[float, BeforeValidator(_reject_bool_float)]
+_NonBoolInt = Annotated[int, BeforeValidator(_reject_bool_int)]
+
+
 class CohortType(StrEnum):
+    """Supported cohort classifications."""
+
     RESEARCH = "research"
     CLINICAL = "clinical"
     WELLNESS = "wellness"
@@ -99,6 +120,8 @@ class CohortType(StrEnum):
 
 
 class InterventionStatus(StrEnum):
+    """Lifecycle states for a tracked intervention."""
+
     ACTIVE = "active"
     COMPLETED = "completed"
     PAUSED = "paused"
@@ -106,6 +129,8 @@ class InterventionStatus(StrEnum):
 
 
 class RiskLevel(StrEnum):
+    """Rule-based risk level buckets."""
+
     LOW = "low"
     MODERATE = "moderate"
     HIGH = "high"
@@ -113,13 +138,17 @@ class RiskLevel(StrEnum):
 
 
 class RecordMetricRequest(BaseModel):
+    """Request payload for recording a finite health metric reading."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     category: str
-    value: float
+    value: _NonBoolFloat
     unit: str = ""
 
 
 class CreateCohortRequest(BaseModel):
+    """Request payload for creating an owner-scoped cohort."""
+
     name: str
     cohort_type: str
     criteria: dict[str, Any] = Field(default_factory=dict)
@@ -127,18 +156,24 @@ class CreateCohortRequest(BaseModel):
 
 
 class AddCohortMemberRequest(BaseModel):
+    """Request payload for adding one member identifier to a cohort."""
+
     user_id: str
 
 
 class CreateInterventionRequest(BaseModel):
+    """Request payload for creating an owner-scoped protocol intervention."""
+
     name: str
     protocol_type: str
     user_ids: list[str] = Field(default_factory=list)
 
 
 class GenerateForecastRequest(BaseModel):
+    """Request payload for generating a time-based metric forecast."""
+
     category: str
-    horizon_days: int = Field(30, ge=1, le=365)
+    horizon_days: _NonBoolInt = Field(30, ge=1, le=365)
 
 
 # Metric / risk / cohort / intervention / forecast state now lives in the sealed
@@ -191,7 +226,9 @@ def _classify_risk(store: ORMHealthAnalyticsCompatStore, user_id: str) -> dict[s
     by_category: dict[str, list[float]] = {}
     for m in user_metrics:
         by_category.setdefault(m["category"], []).append(float(m["value"]))
-    avg: dict[str, float] = {k: sum(v) / len(v) for k, v in by_category.items() if v}
+    avg: dict[str, float] = {
+        k: math.fsum(x / len(v) for x in v) for k, v in by_category.items() if v
+    }
     risk_factors: list[str] = []
     if _HAS_RUST:
         # Build parallel weight/feature vectors for the Rust linear predictor.
@@ -273,6 +310,7 @@ def record_metric(
     user_id: str = Depends(get_current_user_id),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Record one finite health metric reading for the authenticated caller."""
     category = _parse_category(request.category)
     metric_id = f"hm_{uuid.uuid4().hex[:12]}"
     entry = {
@@ -297,6 +335,7 @@ def get_user_metrics(
     user_id: str = Depends(get_current_user_id),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Return the caller's newest metrics, optionally filtered by category."""
     # The path segment is ignored; a caller only ever reads their own metrics.
     del path_user_id
     parsed = _parse_category(category) if category else None
@@ -315,6 +354,7 @@ def get_metric_trend(
     user_id: str = Depends(get_current_user_id),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Compute direction-aware trend summary and overflow-safe mean for one metric category."""
     # The path segment is ignored; a caller only ever reads their own trend.
     del path_user_id
     parsed = _parse_category(category)
@@ -322,11 +362,12 @@ def get_metric_trend(
         metrics = [m for m in store.list_metrics(user_id) if m["category"] == parsed.value]
     values = [float(m["value"]) for m in metrics]
     summary = trend_summary(category_definition(parsed.value), values)
+    mean_val = round(math.fsum(x / len(values) for x in values), 2) if values else 0.0
     return {
         "user_id": user_id,
         "category": parsed.value,
         "sample_count": len(values),
-        "mean": round(sum(values) / len(values), 2) if values else 0.0,
+        "mean": mean_val,
         "slope": summary["slope"],
         "change_pct": summary["change_pct"],
         "metric_direction": summary["direction"],
@@ -345,6 +386,7 @@ def assess_risk(
     user_id: str = Depends(get_current_user_id),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Evaluate and persist the caller's rule-based risk profile from recorded metrics."""
     # The path segment is ignored; a caller only ever assesses their own risk.
     del path_user_id
     with _LOCK:
@@ -374,6 +416,7 @@ def get_risk_profile(
     user_id: str = Depends(get_current_user_id),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Return the caller's stored risk profile, or 404 if none has been assessed."""
     # The path segment is ignored; a caller only ever reads their own profile.
     del path_user_id
     with _LOCK:
@@ -394,6 +437,7 @@ def create_cohort(
     user_id: str = Depends(get_current_user_id),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Create an owner-scoped cohort with deduplicated member identifiers."""
     cohort_type = _parse_cohort_type(request.cohort_type)
     cohort_id = f"coh_{uuid.uuid4().hex[:12]}"
     cohort = {
@@ -401,7 +445,7 @@ def create_cohort(
         "name": request.name,
         "cohort_type": cohort_type.value,
         "criteria": dict(request.criteria),
-        "member_ids": list(request.member_ids),
+        "member_ids": list(dict.fromkeys(request.member_ids)),
         "created_at": datetime.now(UTC).isoformat(),
     }
     with _LOCK:
@@ -416,6 +460,7 @@ def list_cohorts(
     user_id: str = Depends(get_current_user_id),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """List cohorts owned by the authenticated caller, optionally filtered by type."""
     parsed = _parse_cohort_type(cohort_type) if cohort_type else None
     with _LOCK:
         cohorts = store.list_cohorts(user_id)
@@ -430,6 +475,7 @@ def get_cohort(
     user_id: str = Depends(get_current_user_id),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Return one cohort owned by the caller, or 404 if absent or unowned."""
     with _LOCK:
         cohort = store.get_owned_cohort(cohort_id, user_id)
     if cohort is None:
@@ -444,6 +490,7 @@ def add_cohort_member(
     user_id: str = Depends(get_current_user_id),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Idempotently add a member identifier to an owned cohort."""
     with _LOCK:
         cohort = store.get_owned_cohort(cohort_id, user_id)
         if cohort is None:
@@ -461,6 +508,7 @@ def cohort_summary(
     user_id: str = Depends(get_current_user_id),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Return member count and risk-level distribution for an owned cohort."""
     with _LOCK:
         cohort = store.get_owned_cohort(cohort_id, user_id)
     if cohort is None:
@@ -493,12 +541,13 @@ def create_intervention(
     user_id: str = Depends(get_current_user_id),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Create an owner-scoped active intervention with deduplicated participant ids."""
     intv_id = f"intv_{uuid.uuid4().hex[:12]}"
     intervention = {
         "intervention_id": intv_id,
         "name": request.name,
         "protocol_type": request.protocol_type,
-        "user_ids": list(request.user_ids),
+        "user_ids": list(dict.fromkeys(request.user_ids)),
         "status": InterventionStatus.ACTIVE.value,
         "created_at": datetime.now(UTC).isoformat(),
         "completed_at": None,
@@ -515,6 +564,7 @@ def list_interventions(
     user_id: str = Depends(get_current_user_id),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """List interventions owned by the caller, optionally filtered by status."""
     parsed = _parse_intervention_status(status) if status else None
     with _LOCK:
         interventions = store.list_interventions(user_id)
@@ -529,6 +579,7 @@ def get_intervention(
     user_id: str = Depends(get_current_user_id),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Return one intervention owned by the caller, or 404 if absent or unowned."""
     with _LOCK:
         intervention = store.get_owned_intervention(intv_id, user_id)
     if intervention is None:
@@ -542,6 +593,7 @@ def complete_intervention(
     user_id: str = Depends(get_current_user_id),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Mark an active caller-owned intervention as completed."""
     with _LOCK:
         intervention = store.get_owned_intervention(intv_id, user_id)
         if intervention is None or intervention["status"] != InterventionStatus.ACTIVE.value:
@@ -559,6 +611,7 @@ def intervention_effectiveness(
     user_id: str = Depends(get_current_user_id),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Compute overflow-safe mean focus improvement across an owned intervention's participants."""
     with _LOCK:
         intervention = store.get_owned_intervention(intv_id, user_id)
     if intervention is None:
@@ -574,7 +627,9 @@ def intervention_effectiveness(
         focus = [float(m["value"]) for m in user_metrics if m["category"] == "focus"]
         if len(focus) >= 2:
             improvements.append(focus[-1] - focus[0])
-    mean_improvement = sum(improvements) / len(improvements) if improvements else 0.0
+    mean_improvement = (
+        math.fsum(x / len(improvements) for x in improvements) if improvements else 0.0
+    )
     return {
         "intervention_id": intv_id,
         "name": intervention["name"],
@@ -595,6 +650,7 @@ def generate_forecast(
     user_id: str = Depends(get_current_user_id),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Generate and persist a day-extrapolated forecast for the caller's metric series."""
     category = _parse_category(request.category)
     with _LOCK:
         user_metrics = [m for m in store.list_metrics(user_id) if m["category"] == category.value]
@@ -638,6 +694,7 @@ def get_user_forecasts(
     user_id: str = Depends(get_current_user_id),
     store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Return previously generated forecasts for the authenticated caller."""
     # The path segment is ignored; a caller only ever reads their own forecasts.
     del path_user_id
     with _LOCK:
