@@ -98,6 +98,23 @@ class TestWebXRCompat:
             json={"hrv_rmssd": 45.0, "heart_rate": 65.0, "coherence": 0.7},
         )
         assert r6.status_code == 200
+        # JSON booleans are refused across numeric sample fields.
+        for path, bad_body in (
+            (
+                f"/api/v3/webxr/session/{sid}/pose",
+                {"position": [True, 0.0, 0.0], "orientation": [0.0, 0.0, 0.0, 1.0]},
+            ),
+            (
+                f"/api/v3/webxr/session/{sid}/hand",
+                {"hand": "left", "joints": [[False, 0.0, 0.0]]},
+            ),
+            (
+                f"/api/v3/webxr/session/{sid}/eye",
+                {"gaze_origin": [0.0, 0.0, 0.0], "gaze_direction": [0.0, True, -1.0]},
+            ),
+            (f"/api/v3/webxr/session/{sid}/biometrics", {"heart_rate": True}),
+        ):
+            assert client.post(path, json=bad_body).status_code == 422
         # visualization
         r7 = client.get(f"/api/v3/webxr/session/{sid}/visualization")
         assert r7.status_code == 200
@@ -120,6 +137,7 @@ class TestWebXRCompat:
             json={"user_id": "u1", "environment": "BOGUS", "mode": "immersive_vr"},
         )
         assert r.status_code == 400
+        assert r.json() == {"detail": "Unknown environment"}
 
     def test_session_unknown(self, client: TestClient) -> None:
         r = client.get("/api/v3/webxr/session/nonexistent")
@@ -224,11 +242,22 @@ class TestWebXRRoomEdgeCases:
         assert r2.json()["participants"].count("test_user") == 1
 
     def test_room_join_room_full(self, client: TestClient) -> None:
+        assert (
+            client.post(
+                "/api/v3/webxr/room/create",
+                json={"name": "BoolRoom", "max_participants": True},
+            ).status_code
+            == 422
+        )
         r = client.post(
             "/api/v3/webxr/room/create",
             json={"name": "Tiny", "max_participants": 1},
         )
         room_id = r.json()["room_id"]
+        # Re-joining as an existing member (host) of a full room must stay idempotent 200.
+        rejoin = client.post("/api/v3/webxr/room/join", json={"room_id": room_id})
+        assert rejoin.status_code == 200
+        assert rejoin.json()["participants"] == ["test_user"]
         r2 = _as("guest").post("/api/v3/webxr/room/join", json={"room_id": room_id})
         assert r2.status_code == 409
 

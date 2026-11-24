@@ -42,10 +42,10 @@ from __future__ import annotations
 import time
 import uuid
 from threading import RLock
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.api.v1.privacy import require_biometric_choice
@@ -65,50 +65,84 @@ _ENVIRONMENTS = [
 ]
 
 
+def _reject_bool_float(value: Any) -> Any:
+    """Refuse JSON booleans before float parsing."""
+    if isinstance(value, bool):
+        raise ValueError("Boolean value is not a valid number")
+    return value
+
+
+def _reject_bool_int(value: Any) -> Any:
+    """Refuse JSON booleans before integer parsing."""
+    if isinstance(value, bool):
+        raise ValueError("Boolean value is not a valid integer")
+    return value
+
+
+_NonBoolFloat = Annotated[float, BeforeValidator(_reject_bool_float)]
+_NonBoolInt = Annotated[int, BeforeValidator(_reject_bool_int)]
+
+
 class WebXRSessionCreateRequest(BaseModel):
+    """Request payload for creating an owned WebXR session."""
+
     environment: str = "calm_room"
     mode: str = Field("immersive_vr", pattern="^(immersive_vr|immersive_ar|inline)$")
 
 
 class PoseSample(BaseModel):
+    """Finite 6-DoF head pose sample (position and quaternion orientation)."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    position: list[float] = Field(..., min_length=3, max_length=3)
-    orientation: list[float] = Field(..., min_length=4, max_length=4)
-    timestamp: float | None = None
+    position: list[_NonBoolFloat] = Field(..., min_length=3, max_length=3)
+    orientation: list[_NonBoolFloat] = Field(..., min_length=4, max_length=4)
+    timestamp: _NonBoolFloat | None = None
 
 
 class HandSample(BaseModel):
+    """Finite hand-tracking joint coordinates for one hand."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     hand: str = Field(..., pattern="^(left|right)$")
-    joints: list[list[float]] = Field(default_factory=list)
-    timestamp: float | None = None
+    joints: list[list[_NonBoolFloat]] = Field(default_factory=list)
+    timestamp: _NonBoolFloat | None = None
 
 
 class EyeSample(BaseModel):
+    """Finite gaze origin and direction vector sample."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    gaze_origin: list[float] = Field(..., min_length=3, max_length=3)
-    gaze_direction: list[float] = Field(..., min_length=3, max_length=3)
-    timestamp: float | None = None
+    gaze_origin: list[_NonBoolFloat] = Field(..., min_length=3, max_length=3)
+    gaze_direction: list[_NonBoolFloat] = Field(..., min_length=3, max_length=3)
+    timestamp: _NonBoolFloat | None = None
 
 
 class BiometricSample(BaseModel):
+    """Finite physiological telemetry sample recorded during a WebXR session."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    hrv_rmssd: float | None = None
-    heart_rate: float | None = None
-    coherence: float | None = None
-    timestamp: float | None = None
+    hrv_rmssd: _NonBoolFloat | None = None
+    heart_rate: _NonBoolFloat | None = None
+    coherence: _NonBoolFloat | None = None
+    timestamp: _NonBoolFloat | None = None
 
 
 class WebXRRoomCreateRequest(BaseModel):
+    """Request payload for creating a shared WebXR room."""
+
     name: str
-    max_participants: int = Field(8, ge=1, le=64)
+    max_participants: _NonBoolInt = Field(8, ge=1, le=64)
 
 
 class WebXRRoomJoinRequest(BaseModel):
+    """Request payload for joining a shared WebXR room by identifier."""
+
     room_id: str
 
 
 class WebXRRoomLeaveRequest(BaseModel):
+    """Request payload for leaving a shared WebXR room by identifier."""
+
     room_id: str
 
 
@@ -161,6 +195,7 @@ def webxr_status(_operator: str = Depends(require_operator)) -> dict[str, Any]:
 
 @router.get("/environments")
 def list_environments() -> dict[str, Any]:
+    """Return the static catalogue of supported WebXR environments."""
     return {"environments": _ENVIRONMENTS}
 
 
@@ -169,12 +204,13 @@ def create_webxr_session(
     request: WebXRSessionCreateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Create a caller-owned WebXR session in a known environment."""
     if not any(env["env_id"] == request.environment for env in _ENVIRONMENTS):
-        raise HTTPException(400, f"Unknown environment: {request.environment}")
+        raise HTTPException(400, "Unknown environment")
     session = _new_session(user_id, request.environment, request.mode)
     with _LOCK:
         _sessions[session["session_id"]] = session
-    return session
+        return dict(session)
 
 
 @router.post("/session/{session_id}/start")
@@ -182,10 +218,11 @@ def start_webxr_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Mark a caller-owned WebXR session as started and return a snapshot."""
     with _LOCK:
         session = _owned_session(session_id, user_id)
         session["started_at"] = time.time()
-    return session
+        return dict(session)
 
 
 @router.post("/session/{session_id}/stop")
@@ -193,12 +230,13 @@ def stop_webxr_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Mark a caller-owned WebXR session as stopped and record elapsed duration."""
     with _LOCK:
         session = _owned_session(session_id, user_id)
         session["stopped_at"] = time.time()
         if session["started_at"] is not None:
             session["duration_seconds"] = session["stopped_at"] - session["started_at"]
-    return session
+        return dict(session)
 
 
 @router.get("/session/{session_id}")
@@ -206,9 +244,9 @@ def get_webxr_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return a lock-consistent snapshot of one caller-owned WebXR session."""
     with _LOCK:
-        session = _owned_session(session_id, user_id)
-    return session
+        return dict(_owned_session(session_id, user_id))
 
 
 @router.delete("/session/{session_id}")
@@ -216,6 +254,7 @@ def delete_webxr_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Delete a caller-owned WebXR session."""
     with _LOCK:
         _owned_session(session_id, user_id)
         _sessions.pop(session_id, None)
@@ -228,10 +267,12 @@ def record_pose(
     sample: PoseSample,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Count a finite pose sample on the caller's WebXR session."""
     with _LOCK:
         session = _owned_session(session_id, user_id)
-        session["pose_samples"] = int(session["pose_samples"]) + 1
-    return {"recorded": True, "total_pose_samples": session["pose_samples"]}
+        total = int(session["pose_samples"]) + 1
+        session["pose_samples"] = total
+    return {"recorded": True, "total_pose_samples": total}
 
 
 @router.post("/session/{session_id}/hand")
@@ -240,10 +281,12 @@ def record_hand(
     sample: HandSample,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Count a finite hand-tracking sample on the caller's WebXR session."""
     with _LOCK:
         session = _owned_session(session_id, user_id)
-        session["hand_samples"] = int(session["hand_samples"]) + 1
-    return {"recorded": True, "hand": sample.hand, "total_hand_samples": session["hand_samples"]}
+        total = int(session["hand_samples"]) + 1
+        session["hand_samples"] = total
+    return {"recorded": True, "hand": sample.hand, "total_hand_samples": total}
 
 
 @router.post("/session/{session_id}/eye")
@@ -256,8 +299,9 @@ def record_eye(
     require_biometric_choice(user_id)
     with _LOCK:
         session = _owned_session(session_id, user_id)
-        session["eye_samples"] = int(session["eye_samples"]) + 1
-    return {"recorded": True, "total_eye_samples": session["eye_samples"]}
+        total = int(session["eye_samples"]) + 1
+        session["eye_samples"] = total
+    return {"recorded": True, "total_eye_samples": total}
 
 
 @router.post("/session/{session_id}/biometrics")
@@ -270,10 +314,11 @@ def record_biometrics(
     require_biometric_choice(user_id)
     with _LOCK:
         session = _owned_session(session_id, user_id)
-        session["biometric_samples"] = int(session["biometric_samples"]) + 1
+        total = int(session["biometric_samples"]) + 1
+        session["biometric_samples"] = total
     return {
         "recorded": True,
-        "total_biometric_samples": session["biometric_samples"],
+        "total_biometric_samples": total,
     }
 
 
@@ -282,6 +327,7 @@ def get_session_visualization(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return environment and sample counters for a caller-owned WebXR session."""
     with _LOCK:
         session = _owned_session(session_id, user_id)
         return {
@@ -294,14 +340,20 @@ def get_session_visualization(
         }
 
 
+def _room_snapshot(room: dict[str, Any]) -> dict[str, Any]:
+    """Return a shallow snapshot of ``room`` with a copied participant list."""
+    return {**room, "participants": list(room["participants"])}
+
+
 @router.post("/room/create")
 def create_webxr_room(
     request: WebXRRoomCreateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Create a shared WebXR room hosted by the authenticated caller."""
     room_id = f"wxr_{uuid.uuid4().hex[:10]}"
     with _LOCK:
-        _rooms[room_id] = {
+        room = {
             "room_id": room_id,
             "name": request.name,
             "host_user_id": user_id,
@@ -309,7 +361,8 @@ def create_webxr_room(
             "participants": [user_id],
             "created_at": time.time(),
         }
-    return _rooms[room_id]
+        _rooms[room_id] = room
+        return _room_snapshot(room)
 
 
 @router.post("/room/join")
@@ -317,15 +370,16 @@ def join_webxr_room(
     request: WebXRRoomJoinRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Idempotently join a shared WebXR room, refusing new callers when full."""
     with _LOCK:
         room = _rooms.get(request.room_id)
         if room is None:
             raise HTTPException(404, "Room not found")
-        if len(room["participants"]) >= room["max_participants"]:
-            raise HTTPException(409, "Room full")
         if user_id not in room["participants"]:
+            if len(room["participants"]) >= room["max_participants"]:
+                raise HTTPException(409, "Room full")
             room["participants"].append(user_id)
-    return room
+        return _room_snapshot(room)
 
 
 @router.post("/room/leave")
@@ -333,19 +387,21 @@ def leave_webxr_room(
     request: WebXRRoomLeaveRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Remove the authenticated caller from a shared WebXR room if present."""
     with _LOCK:
         room = _rooms.get(request.room_id)
         if room is None:
             raise HTTPException(404, "Room not found")
         if user_id in room["participants"]:
             room["participants"].remove(user_id)
-    return room
+        return _room_snapshot(room)
 
 
 @router.get("/room/{room_id}")
 def get_webxr_room(room_id: str) -> dict[str, Any]:
+    """Return a lock-consistent snapshot of a shared WebXR room by identifier."""
     with _LOCK:
         room = _rooms.get(room_id)
-    if room is None:
-        raise HTTPException(404, "Room not found")
-    return room
+        if room is None:
+            raise HTTPException(404, "Room not found")
+        return _room_snapshot(room)

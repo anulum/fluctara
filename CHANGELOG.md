@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — WebXR compatibility full-room idempotent join, boolean guards, snapshots and docs)
+
+- `POST /api/v3/webxr/room/join` now treats an existing room participant re-joining a full room
+  as idempotent (HTTP 200) instead of failing with HTTP 409 Room full, while continuing to refuse
+  new callers when the room is at capacity.
+- WebXR pose, hand, eye, biometric sample and room-creation models now reject JSON booleans
+  across all numeric fields with HTTP 422, `POST /api/v3/webxr/session/create` returns a fixed
+  `"Unknown environment"` refusal without echoing caller input, and session/room read and update
+  routes return lock-consistent snapshots.
+- Added docstrings to all public models and route handlers in
+  `src/fluctara/api/v1/webxrcompat.py`.
+
 ### Fixed (2026-11-23 — Health-analytics compatibility boolean guards, overflow-safe means, deduplication and docs)
 
 - `POST /api/v3/health-analytics/metrics` and `/forecasts` now refuse JSON booleans in `value`
