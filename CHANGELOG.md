@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — Deep-body tests and docs state the JSON decoder's depth limit)
+
+- The deep-payload tests expected a `422` for a depth-5000 body on every interpreter, so the Python 3.11 CI job failed: CPython 3.11's `json` decoder counts each nesting level against the recursion limit and refuses beyond about 990 levels, and FastAPI's body parser then answers a fixed `400` (`There was an error parsing the body`) before validation. Python 3.12 and later, which production runs, decode about 10000 levels. No interpreter answered `500`.
+- The tests now take their depths from `tests/json_depth_support.py`: depth 100 everywhere and 5000 from 3.12 check the bounded `422` echo on every route body shape, and depths beyond the decoder (5000 on 3.11, 20000 everywhere) check the fixed `400`. A further test pins the decoder premise per interpreter. The middleware and profile-io pages state the limit.
+
 ### Fixed (2026-11-24 — Protocols IAF/PAC Rust panic and EEG input bounds)
 
 - `POST /api/v1/protocols/iaf/from-eeg` accepted unbounded `signal` arrays and unbounded `sample_rate` values: a huge `sample_rate` (e.g. `1e20` or `1e308`) overflowed `next_power_of_two()` to `0` in `fluctara-protocols/src/iaf.rs` and panicked Rust (`PanicException: FFT size must be power of 2`, HTTP 500), while `sample_rate <= 0` crashed the NumPy fallback (`iaf._detect_iaf_python`) and `theta_gamma.measure_pac` with `ZeroDivisionError`.

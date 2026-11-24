@@ -51,6 +51,11 @@ from fluctara.middleware.validation_errors import (
     lone_surrogate_validation_errors,
     validation_error_response,
 )
+from tests.json_depth_support import (
+    DECODED_DEPTHS,
+    REFUSED_DEPTHS,
+    assert_parse_refusal,
+)
 
 NAN = float("nan")
 INF = float("inf")
@@ -284,11 +289,12 @@ class TestHandlerEndToEnd:
         assert missing.status_code == 422
         assert missing.json()["detail"][0]["input"] == {f"x{REPLACEMENT}": 1}
 
-    def test_deep_nested_and_wide_and_non_utf8_bodies_are_422_not_500(
-        self, client: TestClient
+    @pytest.mark.parametrize("depth", DECODED_DEPTHS)
+    def test_a_deep_body_the_decoder_takes_is_a_bounded_422(
+        self, client: TestClient, depth: int
     ) -> None:
-        """Return bounded 422 JSON for depth-5000 objects, huge arrays, and non-UTF-8 bytes."""
-        deep_body = ('{"name":' + '{"a":' * 5000 + "1" + "}" * 5000 + "}").encode("ascii")
+        """A decoded deep object is a 422 whose echo is cut at ``MAX_ECHO_DEPTH``, not a 500."""
+        deep_body = ('{"name":' + '{"a":' * depth + "1" + "}" * depth + "}").encode("ascii")
         deep_res = client.post(
             "/named",
             content=deep_body,
@@ -299,6 +305,26 @@ class TestHandlerEndToEnd:
         assert deep_detail[0]["loc"] == ["body", "name"]
         assert MAX_DEPTH_MARKER in json.dumps(deep_detail[0]["input"])
 
+    @pytest.mark.parametrize("depth", REFUSED_DEPTHS)
+    def test_a_body_deeper_than_the_decoder_takes_is_a_fixed_400(
+        self, client: TestClient, depth: int
+    ) -> None:
+        """A body beyond this interpreter's ``json`` decoder gets FastAPI's fixed 400, not a 500."""
+        deep_body = ('{"name":' + '{"a":' * depth + "1" + "}" * depth + "}").encode("ascii")
+        assert_parse_refusal(
+            client.post("/named", content=deep_body, headers={"content-type": "application/json"})
+        )
+
+    def test_the_decoder_depth_premise_holds_on_this_interpreter(self) -> None:
+        """This interpreter's decoder takes every ``DECODED_DEPTHS`` and refuses every other."""
+        for depth in DECODED_DEPTHS:
+            json.loads("[" * depth + "]" * depth)
+        for depth in REFUSED_DEPTHS:
+            with pytest.raises(RecursionError):
+                json.loads("[" * depth + "]" * depth)
+
+    def test_wide_and_non_utf8_bodies_are_422_not_500(self, client: TestClient) -> None:
+        """Return bounded 422 JSON for huge arrays and non-UTF-8 bytes."""
         wide_body = json.dumps({"extra": list(range(MAX_ECHO_NODES + 50))}).encode("ascii")
         wide_res = client.post(
             "/named",

@@ -26,6 +26,8 @@ Starlette processes middleware bottom-to-top (last added = outermost), so the re
 - Circular references become `CYCLE_MARKER` (`"<circular reference>"`); shared non-cyclic siblings are preserved.
 - Non-finite floats (`NaN`, `Infinity`, `-Infinity`) become strings, lone UTF-16 surrogates in strings and keys become `U+FFFD`, and raw byte buffers decode as UTF-8 with `U+FFFD` replacement.
 
+These bounds apply to bodies the interpreter's `json` decoder takes. It refuses deeper nesting: beyond about 990 levels on Python 3.11, which counts each level against the recursion limit, and about 10000 on 3.12 and later, which production runs. FastAPI's body parser answers such a body with a fixed `400` (`{"detail": "There was an error parsing the body"}`) before validation, so it never reaches the `422` handler and never becomes a `500`.
+
 ## Configuration
 
 Middleware parameters are configured via `create_app()` arguments or environment variables:

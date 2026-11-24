@@ -71,6 +71,7 @@ from fluctara.middleware.validation_errors import (
 from fluctara.platform.auth import create_token
 from fluctara.platform.user_store_provider import get_user_store, reset_user_store
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.json_depth_support import DECODED_DEPTHS, REFUSED_DEPTHS, assert_parse_refusal
 
 JSON_HIGH_SURROGATE = chr(92) + "ud800"
 JSON_LOW_SURROGATE = chr(92) + "udfff"
@@ -585,18 +586,24 @@ def _assert_bounded_422(response: httpx.Response, expected_marker: str) -> None:
     assert expected_marker in json.dumps(detail, ensure_ascii=False)
 
 
+@pytest.mark.parametrize("depth", DECODED_DEPTHS)
 def test_deep_nested_and_wide_and_binary_422_across_route_body_shapes(
     boundary_env: dict[str, Any],
+    depth: int,
 ) -> None:
-    """Return bounded 422 (never 500) on depth-5000 payloads across every route body shape."""
+    """Return bounded 422 (never 500) on deep payloads across every route body shape.
+
+    Depth 100 is decoded on every supported interpreter and 5000 from CPython 3.12
+    (``tests.json_depth_support``); deeper bodies are the parse-refusal test's.
+    """
     client = TestClient(boundary_env["app"], raise_server_exceptions=False)
     token = create_token("depth-probe-user", _AUTH_SECRET)
     auth_json = {
         "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
     }
-    deep_obj = _deep_json_object(5000)
-    deep_arr = _deep_json_list(5000)
+    deep_obj = _deep_json_object(depth)
+    deep_arr = _deep_json_list(depth)
 
     # 1. Scalar-field BaseModel body (exact community profile route): deep object on str field,
     # missing required field echoing whole body with a deep extra sibling, wide list, and raw bytes.
@@ -678,7 +685,7 @@ def test_deep_nested_and_wide_and_binary_422_across_route_body_shapes(
 
     # 6. Deep lone-surrogate payload handled by JsonUnicodeBoundaryMiddleware + 422 handler.
     deep_surrogate = (
-        '{"display_name":' + '{"a":' * 1500 + '"' + JSON_HIGH_SURROGATE + '"' + "}" * 1500 + "}"
+        '{"display_name":' + '{"a":' * depth + '"' + JSON_HIGH_SURROGATE + '"' + "}" * depth + "}"
     ).encode("ascii")
     surrogate_res = client.post(
         "/api/v1/community/profiles",
@@ -687,4 +694,45 @@ def test_deep_nested_and_wide_and_binary_422_across_route_body_shapes(
     )
     _assert_bounded_422(surrogate_res, REPLACEMENT)
     assert surrogate_res.json()["detail"][0]["type"] == "string_unicode"
-    assert len(surrogate_res.json()["detail"][0]["loc"]) == 1502
+    assert len(surrogate_res.json()["detail"][0]["loc"]) == depth + 2
+
+
+@pytest.mark.parametrize("depth", REFUSED_DEPTHS)
+def test_a_body_beyond_the_decoder_is_a_fixed_400_across_route_body_shapes(
+    boundary_env: dict[str, Any],
+    depth: int,
+) -> None:
+    """A body deeper than this interpreter's decoder takes is a fixed 400 on every body shape.
+
+    FastAPI's body parser refuses it before validation, with or without a lone surrogate,
+    and the response is never a 500.
+    """
+    client = TestClient(boundary_env["app"], raise_server_exceptions=False)
+    token = create_token("depth-probe-user", _AUTH_SECRET)
+    auth_json = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+    }
+    deep_obj = _deep_json_object(depth)
+    deep_arr = _deep_json_list(depth)
+    deep_surrogate = '{"a":' * depth + '"' + JSON_HIGH_SURROGATE + '"' + "}" * depth
+    for method, path, body in (
+        ("POST", "/api/v1/community/profiles", '{"display_name":' + deep_obj + "}"),
+        ("POST", "/api/v3/clinical/instruments/phq9/score", deep_arr),
+        ("PUT", "/api/v3/localization/accessibility/profile/me", deep_arr),
+        (
+            "POST",
+            "/api/v2/gamma/safety-check",
+            '{"preset_id":' + deep_obj + ',"user_conditions":' + deep_arr + "}",
+        ),
+        (
+            "POST",
+            "/api/v1/clinicalvalidation/studies/create",
+            '{"title":"Study","arms":[{"name":' + deep_obj + '}],"primary_endpoints":["phq9"]}',
+        ),
+        ("POST", "/api/v1/profiles/export", '{"profile_data":' + deep_obj + ',"format":"bogus"}'),
+        ("POST", "/api/v1/community/profiles", '{"display_name":' + deep_surrogate + "}"),
+    ):
+        response = client.request(method, path, content=body.encode("ascii"), headers=auth_json)
+        assert_parse_refusal(response)
+        assert response.headers.get("x-content-type-options") == "nosniff"

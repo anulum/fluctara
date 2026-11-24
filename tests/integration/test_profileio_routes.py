@@ -45,6 +45,7 @@ from fluctara.platform.profile_io import SECTIONS, ExportFormat, export_profile
 from fluctara.privacy.adapters import GenericStoreRightsAdapter
 from fluctara.privacy.rights import RightsOperation
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.json_depth_support import DECODED_DEPTHS, REFUSED_DEPTHS, assert_parse_refusal
 
 _engine = create_engine(
     "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
@@ -130,7 +131,11 @@ class TestExportOfADocument:
         assert _stored(ada, base) == {}
 
     def test_a_deep_or_non_finite_document_is_422(self, base: str) -> None:
-        """A client document nested too deep (even 5000 levels) or holding NaN is a fixed 422."""
+        """A decoded document nested too deep (33 up to 5000 levels) or holding NaN is a fixed 422.
+
+        A body the interpreter's ``json`` decoder refuses (5000 levels on CPython 3.11,
+        20000 on every interpreter) gets the body parser's fixed 400 instead, never a 500.
+        """
         ada = _as("ada")
         deep: object = 1
         for _ in range(33):
@@ -138,12 +143,20 @@ class TestExportOfADocument:
         refused = ada.post(f"{base}/export", json={"profile_data": deep})
         assert refused.status_code == 422
         assert refused.json() == {"detail": "profile_data nested deeper than 32 levels"}
-        very_deep = '{"profile_data": ' + '{"a": ' * 5000 + "1" + "}" * 5000 + "}"
-        answered = ada.post(
-            f"{base}/export", content=very_deep, headers={"Content-Type": "application/json"}
-        )
-        assert answered.status_code == 422
-        assert answered.json() == {"detail": "profile_data nested deeper than 32 levels"}
+        for depth in DECODED_DEPTHS:
+            very_deep = '{"profile_data": ' + '{"a": ' * depth + "1" + "}" * depth + "}"
+            answered = ada.post(
+                f"{base}/export", content=very_deep, headers={"Content-Type": "application/json"}
+            )
+            assert answered.status_code == 422
+            assert answered.json() == {"detail": "profile_data nested deeper than 32 levels"}
+        for depth in REFUSED_DEPTHS:
+            too_deep = '{"profile_data": ' + '{"a": ' * depth + "1" + "}" * depth + "}"
+            assert_parse_refusal(
+                ada.post(
+                    f"{base}/export", content=too_deep, headers={"Content-Type": "application/json"}
+                )
+            )
         nan = ada.post(
             f"{base}/export",
             content='{"profile_data": {"goals": NaN}}',

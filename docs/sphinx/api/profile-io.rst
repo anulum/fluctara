@@ -40,7 +40,9 @@ Endpoints
        checksum of the sorted JSON). Nothing is read from or written to
        storage. Documents nested deeper than 32 levels or holding non-finite
        floats (``NaN``, ``Infinity``) return ``422`` with a fixed detail
-       message.
+       message; a body nested beyond the JSON decoder's limit (about 990
+       levels on Python 3.11, 10000 on 3.12+) is refused with a fixed ``400``
+       before validation.
    * - GET
      - ``/export``
      - ---

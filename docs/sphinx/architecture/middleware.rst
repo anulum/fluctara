@@ -87,6 +87,14 @@ deeply nested or oversized client payloads never turn a ``422`` into a
   ``U+FFFD``, and raw byte buffers decode as UTF-8 with ``U+FFFD``
   replacement.
 
+These bounds apply to bodies the interpreter's ``json`` decoder takes. It
+refuses deeper nesting: beyond about 990 levels on Python 3.11, which counts
+each level against the recursion limit, and about 10000 on 3.12 and later,
+which production runs. FastAPI's body parser answers such a body with a fixed
+``400`` (``{"detail": "There was an error parsing the body"}``) before
+validation, so it never reaches the ``422`` handler and never becomes a
+``500``.
+
 Configuration
 --------------
 
