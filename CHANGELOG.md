@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Data-collection GDPR erasure deletes records and revokes all active grants)
+
+- Implemented actual owner-scoped erasure in `ORMDataCollectionStore.delete_user_data` so
+  `DELETE /api/v1/data/user` removes all persisted consents, data points, outcomes, and
+  self-reports owned by the caller instead of returning `{"deleted": True}` without deleting rows.
+- Updated `ORMDataCollectionStore.revoke_consent_by_purpose` to revoke every active grant for
+  `(user_id, purpose)` without a silent cap so repeated grants cannot keep `has_consent` true.
+- Made `ORMDataCollectionStore.export_user_data` unbounded across consents, outcomes, reports,
+  and data points, added optional `user_id` owner scoping to `revoke_consent` and
+  `delete_data_point`, and documented all public methods.
+
 ### Fixed (2026-11-23 — Onboarding pacemaker contraindication safety and request validation)
 
 - Added `pacemaker` to `CONTRAINDICATIONS` (and `GET /api/v1/onboarding/contraindications`) with

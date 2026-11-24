@@ -73,11 +73,16 @@ class TestConsent:
 
     def test_revoke_active_consent_reports_true_and_clears_the_check(self, data_app: Any) -> None:
         client = _client(data_app, "alice")
+        # Granting the same purpose twice and revoking once must revoke EVERY active grant.
+        client.post(f"{_BASE}/consent/grant", json={"purpose": "research"})
         client.post(f"{_BASE}/consent/grant", json={"purpose": "research"})
         revoked = client.post(f"{_BASE}/consent/revoke", json={"purpose": "research"})
         assert revoked.status_code == 200
         assert revoked.json() == {"revoked": True}
         assert client.get(f"{_BASE}/consent/check/research").json() == {"has_consent": False}
+        assert (
+            client.post(f"{_BASE}/consent/revoke", json={"purpose": "research"}).status_code == 404
+        )
 
     def test_revoke_without_an_active_consent_is_404(self, data_app: Any) -> None:
         client = _client(data_app, "alice")
@@ -141,10 +146,32 @@ class TestExportAndDelete:
         assert client.get(f"{_BASE}/export?fmt=csv").json()["format"] == "csv"
 
     def test_delete_user_reports_erasure(self, data_app: Any) -> None:
-        client = _client(data_app, "alice")
-        deleted = client.request("DELETE", f"{_BASE}/user")
+        alice = _client(data_app, "alice")
+        bob = _client(data_app, "bob")
+        # Seed records for both alice and bob before erasing alice.
+        alice.post(f"{_BASE}/consent/grant", json={"purpose": "research"})
+        alice.post(f"{_BASE}/outcomes", json={"session_id": "s1", "protocol_id": "p1"})
+        alice.post(f"{_BASE}/reports", json={"mood": 6, "notes": "alice note"})
+        bob.post(f"{_BASE}/consent/grant", json={"purpose": "research"})
+        bob.post(f"{_BASE}/outcomes", json={"session_id": "s2", "protocol_id": "p2"})
+        bob.post(f"{_BASE}/reports", json={"mood": 8, "notes": "bob note"})
+
+        deleted = alice.request("DELETE", f"{_BASE}/user")
         assert deleted.status_code == 200
         assert deleted.json() == {"deleted": True, "user_id": "alice"}
+
+        # Every record of alice is gone while bob's records remain untouched.
+        alice_export = alice.get(f"{_BASE}/export").json()
+        assert alice_export["consents"] == []
+        assert alice_export["outcomes"] == []
+        assert alice_export["reports"] == []
+        assert alice_export["data_points"] == []
+        assert alice.get(f"{_BASE}/consent/check/research").json() == {"has_consent": False}
+
+        bob_export = bob.get(f"{_BASE}/export").json()
+        assert len(bob_export["consents"]) == 1
+        assert len(bob_export["outcomes"]) == 1
+        assert len(bob_export["reports"]) == 1
 
 
 class TestIsolationAndAuth:

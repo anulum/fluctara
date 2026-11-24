@@ -43,17 +43,22 @@ class TestORMDataCollectionConsent:
         eng = _engine()
         c = eng.record_consent("u1", "s1", scope="partial")
         assert c["scope"] == "partial"
-        revoked = eng.revoke_consent(c["consent_id"])
+        # Foreign user cannot revoke another user's consent when owner-scoped.
+        assert eng.revoke_consent(c["consent_id"], user_id="u2") is None
+        revoked = eng.revoke_consent(c["consent_id"], user_id="u1")
         assert must(revoked)["granted"] is False
         assert len(eng.list_consents(user_id="u1")) == 1
+        c2 = eng.record_consent("u1", "s2")
+        assert must(eng.revoke_consent(c2["consent_id"]))["granted"] is False
 
     def test_grant_and_revoke_by_purpose(self) -> None:
         eng = _engine()
         eng.grant_consent("u1", "research", ip_address="1.2.3.4")
+        eng.grant_consent("u1", "research", ip_address="1.2.3.5")
         assert eng.has_consent("u1", "research") is True
         assert eng.revoke_consent_by_purpose("u1", "research") is True
         assert eng.has_consent("u1", "research") is False
-        assert len(eng.get_consents("u1")) == 1
+        assert len(eng.get_consents("u1")) == 2
 
     def test_revoke_by_purpose_no_match(self) -> None:
         eng = _engine()
@@ -70,8 +75,11 @@ class TestORMDataCollectionData:
         dp = eng.store_data_point("u1", "hr", 72.0, tags={"context": "rest"})
         assert dp["metric"] == "hr"
         assert len(eng.list_data_points("u1")) == 1
-        assert eng.delete_data_point(dp["data_point_id"]) is True
+        assert eng.delete_data_point(dp["data_point_id"], user_id="u2") is False
+        assert eng.delete_data_point(dp["data_point_id"], user_id="u1") is True
         assert len(eng.list_data_points("u1")) == 0
+        dp2 = eng.store_data_point("u1", "hr", 70.0)
+        assert eng.delete_data_point(dp2["data_point_id"]) is True
 
     def test_outcomes_and_reports(self) -> None:
         eng = _engine()
@@ -86,11 +94,26 @@ class TestORMDataCollectionData:
         eng = _engine()
         eng.grant_consent("u1", "research")
         eng.record_outcome("u1", "s1", "p1", 5.0, 8.0, {})
+        eng.submit_report("u1", "s1", 7, 3, 5, 8, 2, "u1")
+        eng.store_data_point("u1", "hr", 68.0)
+        eng.grant_consent("u2", "research")
+        eng.store_data_point("u2", "hr", 75.0)
         bundle = eng.export_user_data("u1", fmt="csv")
         assert bundle["format"] == "csv"
         assert len(bundle["consents"]) == 1
         assert len(bundle["outcomes"]) == 1
-        assert eng.delete_user_data("u1")["deleted"] is True
+        assert len(bundle["reports"]) == 1
+        assert len(bundle["data_points"]) == 1
+        assert eng.delete_user_data("u1") == {"deleted": True, "user_id": "u1"}
+        erased = eng.export_user_data("u1")
+        assert erased["consents"] == []
+        assert erased["outcomes"] == []
+        assert erased["reports"] == []
+        assert erased["data_points"] == []
+        # u2's data is unaffected by u1's erasure.
+        u2_bundle = eng.export_user_data("u2")
+        assert len(u2_bundle["consents"]) == 1
+        assert len(u2_bundle["data_points"]) == 1
 
 
 class TestORMDataCollectionPerformance:
