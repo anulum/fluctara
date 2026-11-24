@@ -27,6 +27,7 @@ class ORMCollaborationStore(PersistentEngineMixin):
         self._init_persistent(db)
 
     def create_collaboration(self, title: str, owner_id: str, study_id: str = "") -> dict[str, Any]:
+        """Create and persist a research collaboration owned by ``owner_id``."""
         cid = uuid.uuid4().hex[:16]
         data = {
             "collab_id": cid,
@@ -40,25 +41,31 @@ class ORMCollaborationStore(PersistentEngineMixin):
         return data
 
     def get_collaboration(self, collab_id: str) -> dict[str, Any] | None:
+        """Return a collaboration by ID, or ``None`` if absent."""
         return self._load("collaboration", collab_id)
 
     def add_member(self, collab_id: str, user_id: str) -> dict[str, Any] | None:
-        c = self._load("collaboration", collab_id)
-        if not c:
-            return None
-        if user_id not in c["members"]:
-            c["members"].append(user_id)
-        self._store("collaboration", collab_id, c)
-        return c
+        """Atomically append ``user_id`` to a collaboration's member roster if absent."""
+
+        def _add(collab: dict[str, Any]) -> dict[str, Any]:
+            members: list[str] = list(collab.get("members", []))
+            if user_id not in members:
+                members.append(user_id)
+            collab["members"] = members
+            return collab
+
+        return self._mutate("collaboration", collab_id, _add)
 
     def list_collaborations(
         self, user_id: str | None = None, limit: int = 50
     ) -> list[dict[str, Any]]:
+        """List up to ``limit`` collaborations, optionally scoped to ``user_id``."""
         return self._list_entities("collaboration", user_id=user_id, limit=limit)
 
     def share_data(
         self, collab_id: str, user_id: str, label: str, payload: dict[str, Any]
     ) -> dict[str, Any]:
+        """Persist a shared-data record associated with ``collab_id`` and ``user_id``."""
         did = uuid.uuid4().hex[:16]
         data = {
             "share_id": did,
@@ -74,6 +81,7 @@ class ORMCollaborationStore(PersistentEngineMixin):
     def list_shared_data(
         self, user_id: str | None = None, limit: int = 100
     ) -> list[dict[str, Any]]:
+        """List up to ``limit`` shared-data records, optionally scoped to ``user_id``."""
         return self._list_entities("shared_data", user_id=user_id, limit=limit)
 
     def create_dsa(
@@ -85,6 +93,7 @@ class ORMCollaborationStore(PersistentEngineMixin):
         purpose: str = "",
         expires_at: str | None = None,
     ) -> dict[str, Any]:
+        """Create a draft data-sharing agreement (DSA) for ``study_id``."""
         did = uuid.uuid4().hex[:16]
         data = {
             "dsa_id": did,
@@ -100,33 +109,40 @@ class ORMCollaborationStore(PersistentEngineMixin):
         self._store("dsa", did, data)
         return data
 
-    def list_dsas(self, study_id: str | None = None) -> list[dict[str, Any]]:
-        dsas = self._list_entities("dsa", limit=100)
-        if study_id:
-            dsas = [d for d in dsas if d.get("study_id") == study_id]
-        return dsas
+    def list_dsas(
+        self, study_id: str | None = None, limit: int | None = 100
+    ) -> list[dict[str, Any]]:
+        """List DSAs, filtering by ``study_id`` before applying ``limit``."""
+        if study_id is None:
+            return self._list_entities("dsa", limit=limit)
+        dsas = self._list_entities("dsa", limit=None)
+        return [d for d in dsas if d.get("study_id") == study_id][:limit]
 
     def get_dsa(self, dsa_id: str) -> dict[str, Any] | None:
+        """Return one DSA by ID, or ``None`` if absent."""
         return self._load("dsa", dsa_id)
 
     def activate_dsa(self, dsa_id: str) -> dict[str, Any] | None:
-        d = self._load("dsa", dsa_id)
-        if not d:
-            return None
-        d["status"] = "active"
-        self._store("dsa", dsa_id, d)
-        return d
+        """Atomically transition a DSA's status to ``active``."""
+
+        def _activate(dsa: dict[str, Any]) -> dict[str, Any]:
+            dsa["status"] = "active"
+            return dsa
+
+        return self._mutate("dsa", dsa_id, _activate)
 
     def revoke_dsa(self, dsa_id: str, actor: str = "system") -> dict[str, Any] | None:
-        d = self._load("dsa", dsa_id)
-        if not d:
-            return None
-        d["status"] = "revoked"
-        d["revoked_by"] = actor
-        self._store("dsa", dsa_id, d)
-        return d
+        """Atomically mark a DSA as ``revoked`` and record ``actor``."""
+
+        def _revoke(dsa: dict[str, Any]) -> dict[str, Any]:
+            dsa["status"] = "revoked"
+            dsa["revoked_by"] = actor
+            return dsa
+
+        return self._mutate("dsa", dsa_id, _revoke)
 
     def request_access(self, dsa_id: str, requester: str, justification: str) -> dict[str, Any]:
+        """Create a pending access request referencing ``dsa_id``."""
         rid = uuid.uuid4().hex[:16]
         data = {
             "request_id": rid,
@@ -146,19 +162,27 @@ class ORMCollaborationStore(PersistentEngineMixin):
         reviewer: str = "admin",
         note: str = "",
     ) -> dict[str, Any]:
-        r = self._load("access_request", request_id)
-        if not r:
-            return {"request_id": request_id, "status": "not_found"}
-        r["status"] = "approved" if approved else "denied"
-        r["reviewer"] = reviewer
-        self._store("access_request", request_id, r)
-        return r
+        """Atomically approve or deny an access request, recording reviewer and note."""
 
-    def list_access_requests(self, dsa_id: str | None = None) -> list[dict[str, Any]]:
-        reqs = self._list_entities("access_request", limit=200)
-        if dsa_id:
-            reqs = [r for r in reqs if r.get("dsa_id") == dsa_id]
-        return reqs
+        def _review(req: dict[str, Any]) -> dict[str, Any]:
+            req["status"] = "approved" if approved else "denied"
+            req["reviewer"] = reviewer
+            req["note"] = note
+            return req
+
+        updated = self._mutate("access_request", request_id, _review)
+        if updated is None:
+            return {"request_id": request_id, "status": "not_found"}
+        return updated
+
+    def list_access_requests(
+        self, dsa_id: str | None = None, limit: int | None = 200
+    ) -> list[dict[str, Any]]:
+        """List access requests, filtering by ``dsa_id`` before applying ``limit``."""
+        if dsa_id is None:
+            return self._list_entities("access_request", limit=limit)
+        reqs = self._list_entities("access_request", limit=None)
+        return [r for r in reqs if r.get("dsa_id") == dsa_id][:limit]
 
     def add_comment(
         self,
@@ -167,6 +191,7 @@ class ORMCollaborationStore(PersistentEngineMixin):
         body: str,
         parent_id: str | None = None,
     ) -> dict[str, Any]:
+        """Persist a study comment or threaded reply authored by ``author``."""
         cid = uuid.uuid4().hex[:16]
         data = {
             "comment_id": cid,
@@ -179,15 +204,18 @@ class ORMCollaborationStore(PersistentEngineMixin):
         self._store("comment", cid, data)
         return data
 
-    def list_comments(self, study_id: str) -> list[dict[str, Any]]:
-        comments = self._list_entities("comment", limit=200)
-        return [c for c in comments if c.get("study_id") == study_id]
+    def list_comments(self, study_id: str, limit: int | None = 200) -> list[dict[str, Any]]:
+        """List comments for ``study_id``, filtering before applying ``limit``."""
+        comments = self._list_entities("comment", limit=None)
+        return [c for c in comments if c.get("study_id") == study_id][:limit]
 
     def get_thread(self, study_id: str, parent_id: str) -> list[dict[str, Any]]:
-        comments = self.list_comments(study_id)
+        """Return all replies in ``study_id`` matching ``parent_id``."""
+        comments = self.list_comments(study_id, limit=None)
         return [c for c in comments if c.get("parent_id") == parent_id]
 
     def publish_version(self, dataset_id: str, version_tag: str) -> dict[str, Any]:
+        """Publish and persist a tagged dataset version record."""
         vid = uuid.uuid4().hex[:16]
         data = {
             "version_id": vid,
@@ -198,12 +226,14 @@ class ORMCollaborationStore(PersistentEngineMixin):
         self._store("dataset_version", vid, data)
         return data
 
-    def list_versions(self, dataset_id: str) -> list[dict[str, Any]]:
-        versions = self._list_entities("dataset_version", limit=100)
-        return [v for v in versions if v.get("dataset_id") == dataset_id]
+    def list_versions(self, dataset_id: str, limit: int | None = 100) -> list[dict[str, Any]]:
+        """List versions for ``dataset_id``, filtering before applying ``limit``."""
+        versions = self._list_entities("dataset_version", limit=None)
+        return [v for v in versions if v.get("dataset_id") == dataset_id][:limit]
 
     def get_version(self, dataset_id: str, version_tag: str) -> dict[str, Any] | None:
-        versions = self.list_versions(dataset_id)
+        """Return the dataset version matching ``dataset_id`` and ``version_tag``."""
+        versions = self.list_versions(dataset_id, limit=None)
         return next((v for v in versions if v.get("version_tag") == version_tag), None)
 
     def add_site(
@@ -214,6 +244,7 @@ class ORMCollaborationStore(PersistentEngineMixin):
         pi_name: str = "",
         target_enrollment: int = 0,
     ) -> dict[str, Any]:
+        """Register a participating research site for ``study_id``."""
         sid = uuid.uuid4().hex[:16]
         data = {
             "site_id": sid,
@@ -228,32 +259,39 @@ class ORMCollaborationStore(PersistentEngineMixin):
         self._store("site", sid, data)
         return data
 
-    def list_sites(self, study_id: str | None = None) -> list[dict[str, Any]]:
-        sites = self._list_entities("site", limit=200)
-        if study_id:
-            sites = [s for s in sites if s.get("study_id") == study_id]
-        return sites
+    def list_sites(
+        self, study_id: str | None = None, limit: int | None = 200
+    ) -> list[dict[str, Any]]:
+        """List research sites, filtering by ``study_id`` before applying ``limit``."""
+        if study_id is None:
+            return self._list_entities("site", limit=limit)
+        sites = self._list_entities("site", limit=None)
+        return [s for s in sites if s.get("study_id") == study_id][:limit]
 
     def get_site(self, site_id: str) -> dict[str, Any] | None:
+        """Return one research site by ID, or ``None`` if absent."""
         return self._load("site", site_id)
 
     def update_site_status(self, site_id: str, status: str) -> dict[str, Any] | None:
-        s = self._load("site", site_id)
-        if not s:
-            return None
-        s["status"] = status
-        self._store("site", site_id, s)
-        return s
+        """Atomically update a research site's status."""
+
+        def _set_status(site: dict[str, Any]) -> dict[str, Any]:
+            site["status"] = status
+            return site
+
+        return self._mutate("site", site_id, _set_status)
 
     def update_enrollment(self, site_id: str, count: int) -> dict[str, Any] | None:
-        s = self._load("site", site_id)
-        if not s:
-            return None
-        s["current_enrollment"] = count
-        self._store("site", site_id, s)
-        return s
+        """Atomically update a research site's current enrolment count."""
+
+        def _set_enrollment(site: dict[str, Any]) -> dict[str, Any]:
+            site["current_enrollment"] = count
+            return site
+
+        return self._mutate("site", site_id, _set_enrollment)
 
     def get_activity_feed(
         self, study_id: str | None = None, limit: int = 50
     ) -> list[dict[str, Any]]:
+        """Return the empty activity feed stub (event aggregation is not implemented)."""
         return []

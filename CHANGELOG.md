@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Research collaboration ORM pre-filter truncation, atomicity and review notes)
+
+- `ORMCollaborationStore` filtered queries (`list_dsas`, `list_access_requests`, `list_comments`,
+  `get_thread`, `list_versions`, `get_version`, `list_sites`) now filter by study/DSA/dataset
+  before applying row limits so earlier records are never hidden behind newer rows in other
+  studies or datasets.
+- Converted `add_member`, `activate_dsa`, `revoke_dsa`, `review_access`, `update_site_status` and
+  `update_enrollment` to atomic `_mutate` updates and persisted `note` in `review_access` and
+  `POST /api/v1/researchcollab/access/{request_id}/review`.
+
 ### Fixed (2026-11-23 — Clinical certification ORM integrity, atomicity and code filtering)
 
 - `ORMCertificationStore.enroll_participant` and `report_adverse_event` now place server-owned

@@ -143,9 +143,13 @@ class TestAccessRequests:
         req_id = cm.post(f"{_BASE}/access", json={"dsa_id": did, "justification": "j"}).json()[
             "request_id"
         ]
-        reviewed = cm.post(f"{_BASE}/access/{req_id}/review", json={"approved": False})
+        reviewed = cm.post(
+            f"{_BASE}/access/{req_id}/review",
+            json={"approved": False, "note": "Missing ethics approval"},
+        )
         assert reviewed.status_code == 200
         assert reviewed.json()["status"] == "denied"
+        assert reviewed.json()["note"] == "Missing ethics approval"
 
 
 class TestComments:

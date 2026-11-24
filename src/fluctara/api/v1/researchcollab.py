@@ -46,6 +46,8 @@ def _engine(db: Session = Depends(get_db)) -> ORMCollaborationStore:
 
 
 class CreateDSARequest(BaseModel):
+    """Payload for creating a draft data-sharing agreement."""
+
     study_id: str
     title: str
     parties: list[str]
@@ -55,24 +57,32 @@ class CreateDSARequest(BaseModel):
 
 
 class AccessRequestBody(BaseModel):
+    """Payload for filing an access request against an agreement."""
+
     # The requester is the authenticated caller — never a client-supplied field.
     dsa_id: str
     justification: str
 
 
 class ReviewBody(BaseModel):
+    """Payload for recording an operator approval or denial and review note."""
+
     # The reviewer is the authenticated caller — never a client-supplied field.
     approved: bool
     note: str = ""
 
 
 class CommentBody(BaseModel):
+    """Payload for posting a study comment or reply."""
+
     # The author is the authenticated caller — never a client-supplied field.
     body: str
     parent_id: str | None = None
 
 
 class DatasetPublishBody(BaseModel):
+    """Payload for publishing a tagged dataset version."""
+
     version_tag: str
     record_count: int = 0
     size_bytes: int = 0
@@ -80,6 +90,8 @@ class DatasetPublishBody(BaseModel):
 
 
 class AddSiteBody(BaseModel):
+    """Payload for registering a participating study site."""
+
     study_id: str
     name: str
     institution: str
@@ -153,8 +165,8 @@ def review_access(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollaborationStore = Depends(_engine),
 ) -> Any:
-    """Record approval or denial with the operator as reviewer."""
-    return eng.review_access(request_id, req.approved, user_id)
+    """Record approval or denial with the operator as reviewer and persist the review note."""
+    return eng.review_access(request_id, req.approved, user_id, note=req.note)
 
 
 @router.get("/access", dependencies=[Depends(require_operator)])

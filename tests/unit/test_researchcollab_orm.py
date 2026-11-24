@@ -62,26 +62,38 @@ class TestORMResearchCollab:
         assert must(eng.activate_dsa(did))["status"] == "active"
         req = eng.request_access(did, "u3", "need data")
         assert req["status"] == "pending"
+        # Earlier access request remains visible behind >200 newer requests for other DSAs.
+        for idx in range(205):
+            eng.request_access(f"other-dsa-{idx}", "u4", "bulk")
         reqs = eng.list_access_requests(dsa_id=did)
-        assert len(reqs) == 1
-        reviewed = eng.review_access(reqs[0]["request_id"], approved=True)
+        assert [r["request_id"] for r in reqs] == [req["request_id"]]
+        reviewed = eng.review_access(
+            reqs[0]["request_id"], approved=True, reviewer="lead", note="IRB verified"
+        )
         assert reviewed["status"] == "approved"
+        assert reviewed["note"] == "IRB verified"
         assert must(eng.revoke_dsa(did, actor="admin"))["status"] == "revoked"
 
     def test_access_review_denied(self) -> None:
         eng = _engine()
         dsa = eng.create_dsa("s1", "DSA", ["u1"])
         req = eng.request_access(dsa["dsa_id"], "u3", "j")
-        assert eng.review_access(req["request_id"], approved=False)["status"] == "denied"
+        reviewed = eng.review_access(req["request_id"], approved=False, note="Incomplete protocol")
+        assert reviewed["status"] == "denied"
+        assert reviewed["note"] == "Incomplete protocol"
 
     def test_comments_and_versions(self) -> None:
         eng = _engine()
         parent = eng.add_comment("s1", "u1", "hello")
         eng.add_comment("s1", "u2", "reply", parent_id=parent["comment_id"])
+        for idx in range(205):
+            eng.add_comment("other-study", "u9", f"noise-{idx}")
         assert len(eng.list_comments("s1")) == 2
         thread = eng.get_thread("s1", parent["comment_id"])
         assert len(thread) == 1
         eng.publish_version("ds1", "v1.0")
+        for idx in range(105):
+            eng.publish_version("other-ds", f"v0.{idx}")
         assert len(eng.list_versions("ds1")) == 1
         assert must(eng.get_version("ds1", "v1.0"))["version_tag"] == "v1.0"
         assert eng.get_version("ds1", "v9.9") is None
@@ -91,6 +103,8 @@ class TestORMResearchCollab:
         site = eng.add_site("s1", "Site A", "MIT", pi_name="Dr X", target_enrollment=100)
         sid = site["site_id"]
         assert site["status"] == "active"
+        for idx in range(205):
+            eng.add_site("other-study", f"Other {idx}", "Inst")
         assert [s["site_id"] for s in eng.list_sites(study_id="s1")] == [sid]
         assert must(eng.get_site(sid))["institution"] == "MIT"
         assert must(eng.update_site_status(sid, "paused"))["status"] == "paused"
@@ -111,10 +125,11 @@ class TestORMResearchCollab:
 
     def test_list_filters_by_study(self) -> None:
         eng = _engine()
-        eng.create_dsa("s1", "A", ["u1"])
-        eng.create_dsa("s2", "B", ["u1"])
-        assert len(eng.list_dsas(study_id="s1")) == 1
-        assert len(eng.list_dsas()) == 2
+        d1 = eng.create_dsa("s1", "A", ["u1"])
+        for idx in range(105):
+            eng.create_dsa("s2", f"B-{idx}", ["u1"])
+        assert [d["dsa_id"] for d in eng.list_dsas(study_id="s1")] == [d1["dsa_id"]]
+        assert len(eng.list_dsas()) == 100
 
     def test_unfiltered_lists_and_idempotent_member(self) -> None:
         eng = _engine()
