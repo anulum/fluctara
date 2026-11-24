@@ -61,7 +61,11 @@ class AIVoiceCompatService:
         self._profiles: dict[str, TwinProfile] = {}
 
     def erase_user(self, user_id: str) -> int:
-        """Erase ``user_id``'s digital-twin profiles and in-memory twin states."""
+        """Erase ``user_id``'s digital-twin profiles and in-memory twin states.
+
+        Every engine twin is created with its profile (:meth:`create_twin`), so deleting the
+        matching profiles' twins removes all of them.
+        """
         removed = 0
         prefix = f"{user_id}\x1f"
         with self._lock:
@@ -73,8 +77,6 @@ class AIVoiceCompatService:
             for key in keys:
                 del self._profiles[key]
                 self._engine.delete_twin(key)
-                removed += 1
-            if self._engine.delete_twin(user_id):
                 removed += 1
         return removed
 

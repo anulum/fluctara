@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — Process-memory erasers fully covered)
+
+- The coverage gate (100% per file group) failed on main for two lines of the process-memory erasers added with `CMP-COMPAT-MEMORY`: no test erased a stored coach profile (`fluctara.api.v1.coachcompat.state.erase_user_data`), and `AIVoiceCompatService.erase_user` counted an engine twin kept under the bare account id, which no code path creates (every twin in the service's private engine is created with its profile, and the profile loop already deletes it).
+- A route test now stores a coach profile, two sessions and a rating, erases them (count 4) and shows another account's profile stays; the unreachable branch is removed. What erasure removes and counts is unchanged.
+
 ### Fixed (2026-11-24 — Deep-body tests and docs state the JSON decoder's depth limit)
 
 - The deep-payload tests expected a `422` for a depth-5000 body on every interpreter, so the Python 3.11 CI job failed: CPython 3.11's `json` decoder counts each nesting level against the recursion limit and refuses beyond about 990 levels, and FastAPI's body parser then answers a fixed `400` (`There was an error parsing the body`) before validation. Python 3.12 and later, which production runs, decode about 10000 levels. No interpreter answered `500`.

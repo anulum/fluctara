@@ -1066,3 +1066,40 @@ class TestStoredFieldBounds:
     ) -> None:
         """A value exactly at its bound is accepted."""
         assert client.post(path, json=body).status_code == 200
+
+
+class TestCoachErasure:
+    """Account erasure removes the caller's coach profile and records, and counts each."""
+
+    def test_erasure_removes_the_profile_sessions_and_rating_only(self, client: TestClient) -> None:
+        """A stored profile, two sessions and a rating count 4; another account keeps its own."""
+        assert (
+            client.post(
+                "/api/v2/coach/preferences/update",
+                json={"user_id": USER, "preferred_goals": ["focus"]},
+            ).status_code
+            == 200
+        )
+        for _ in range(2):
+            assert (
+                client.post("/api/v2/coach/session/record", json=_v2_session()).status_code == 200
+            )
+        rated = client.post(
+            "/api/v2/coach/session/rate",
+            json={"user_id": USER, "goal_or_protocol": "focus", "rating": 5},
+        )
+        assert rated.status_code == 200
+        other = "coach-erasure-other"
+        kept = client.post(
+            "/api/v2/coach/preferences/update",
+            json={"user_id": other, "preferred_goals": ["meditation"]},
+            headers=_bearer(other),
+        )
+        assert kept.status_code == 200
+
+        assert coach_state.erase_user_data(USER) == 4
+
+        assert client.get(f"/api/v2/coach/stats/{USER}").json()["total_sessions"] == 0
+        assert client.get(f"/api/v2/coach/preferences/{USER}").json()["preferred_goals"] == []
+        theirs = client.get(f"/api/v2/coach/preferences/{other}", headers=_bearer(other))
+        assert theirs.json()["preferred_goals"] == ["meditation"]
