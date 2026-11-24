@@ -12,11 +12,11 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, StrictFloat, StrictInt
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.platform.cloud_sync import CloudSynchronizer
+from fluctara.platform.cloud_sync import CloudSynchronizer, PrivacyLevel, protocol_listing
 
 router = APIRouter(prefix="/api/v1/sync", tags=["sync"])
 
@@ -24,22 +24,39 @@ _engine: CloudSynchronizer | None = None
 
 
 def _lazy() -> CloudSynchronizer:
+    """The process's synchronizer, made on first use."""
     global _engine
     if _engine is None:
         _engine = CloudSynchronizer()
     return _engine
 
 
+def erase_user_data(user_id: str) -> int:
+    """Forget the account's sync data held in this process; how many records went.
+
+    The entry point for account erasure of in-memory data: the engine is made on first
+    use, so before it nothing is held and the answer is 0.
+    """
+    return 0 if _engine is None else _engine.forget_account(user_id)
+
+
 class BackupRequest(BaseModel):
+    """A session's data to keep as the caller's backup of it."""
+
     session_id: str
     data: dict[str, Any]
 
 
 class ShareRequest(BaseModel):
+    """A protocol to share: ``private``, ``anonymous`` (listed without its author) or ``public``.
+
+    An unknown ``privacy`` is 422; until 2026-11-24 it reached the engine and was a 500.
+    """
+
     name: str
     description: str = ""
     parameters: dict[str, Any] = {}
-    privacy: str = "anonymous"
+    privacy: PrivacyLevel = PrivacyLevel.ANONYMOUS
     tags: list[str] = []
 
 
@@ -55,12 +72,16 @@ def backup_session(
     req: BackupRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Keep the session's data as the caller's backup and return the record."""
     result = _lazy().backup_session(user_id, req.session_id, req.data)
     return asdict(result)
 
 
 @router.get("/backups")
-def get_backups(user_id: str = Depends(get_current_user_id), limit: int = 50) -> Any:
+def get_backups(
+    user_id: str = Depends(get_current_user_id), limit: int = Query(50, ge=1, le=200)
+) -> Any:
+    """The caller's backups, newest first; ``limit`` 1–200 (default 50)."""
     return {"backups": [asdict(b) for b in _lazy().get_backups(user_id, limit)]}
 
 
@@ -69,6 +90,7 @@ def restore_backup(
     backup_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """The data of one of the caller's backups; another account's backup is 404."""
     # Scope the restore to the caller: a backup id alone must not disclose
     # another user's session data.
     data = _lazy().restore_backup(backup_id, user_id)
@@ -82,6 +104,7 @@ def share_protocol(
     req: ShareRequest,
     author_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Share a protocol as the caller and return the whole record, the caller's own."""
     result = _lazy().share_protocol(
         author_id=author_id,
         name=req.name,
@@ -94,13 +117,18 @@ def share_protocol(
 
 
 @router.get("/browse")
-def browse_protocols(tag: str | None = None, limit: int = 20) -> Any:
+def browse_protocols(tag: str | None = None, limit: int = Query(20, ge=1, le=100)) -> Any:
+    """Listed protocols (with ``tag``), best rated first; ``limit`` 1–100 (default 20).
+
+    An anonymous share is listed with ``author_id`` ``None``; a private one is not listed.
+    """
     items = _lazy().browse_protocols(tag, limit)
-    return {"protocols": [asdict(p) for p in items]}
+    return {"protocols": [protocol_listing(p) for p in items]}
 
 
 @router.get("/download/{protocol_id}")
 def download_protocol(protocol_id: str) -> Any:
+    """A listed protocol's name, description, parameters and tags; a private one is 404."""
     result = _lazy().download_protocol(protocol_id)
     if result is None:
         raise HTTPException(404, "Protocol not found or private")

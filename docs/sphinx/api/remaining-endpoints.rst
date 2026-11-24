@@ -858,7 +858,11 @@ standard engine pattern with full CRUD operations:
      - Third-party SDK integration, API keys, webhooks
    * - Sync
      - 7
-     - Cross-device session synchronisation
+     - Session backups the caller restores alone; protocol sharing as
+       ``private``, ``anonymous`` or ``public`` (another value is 422); browse
+       (``limit`` 1–100) lists an anonymous share with ``author_id`` ``null``
+       (since 2026-11-24; it used to carry the author's account); one rating
+       per account, private protocols rated only by their author
    * - Voice / VoiceAI
      - 13
      - Voice analysis, synthesis, AI voice features;

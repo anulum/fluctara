@@ -386,7 +386,7 @@ The following domains also expose REST endpoints. Each follows the standard engi
 | Profile I/O      | 5     | Portable profile export, stored import, delete and sections — see [Profile Export and Import](profile-io.md) |
 | Protocol Gen     | 12    | Dynamic protocol synthesis and optimisation                        |
 | SDK              | 21    | Third-party SDK integration, API keys, webhooks                    |
-| Sync             | 7     | Cross-device session synchronisation                               |
+| Sync             | 7     | Session backups the caller restores alone; protocol sharing as `private`, `anonymous` or `public` (another value is 422); browse (`limit` 1–100) lists an anonymous share with `author_id` `null` (since 2026-11-24; it used to carry the author's account); one rating per account, private protocols rated only by their author |
 | Voice / VoiceAI  | 13    | Voice analysis, synthesis, AI voice features; `POST /api/v1/voiceai/voice/analyze` keeps the measured voice biomarkers, so it needs the explicit `PUR-BIOMETRIC` choice (since 2026-11-21), and withdrawing the choice deletes that history |
 | WebXR            | 17    | VR/AR/MR session management, spatial audio, environments           |
 | WellnessAI       | 18    | Wellness recommendations, activity tracking, coaching              |

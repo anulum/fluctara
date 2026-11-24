@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — Cloud-sync browse keeps anonymous shares anonymous)
+
+- `GET /api/v1/sync/browse` returned each shared protocol whole, so a protocol shared as `anonymous` (the default) named its author's account to every caller. An anonymous share is now listed with `author_id` `null`; a public share still names its author, and the share reply still gives the author their own record.
+- `POST /api/v1/sync/share` answered 500 for an unknown `privacy`; it is now 422 naming the allowed values (`private`, `anonymous`, `public`).
+- `limit` on `GET /api/v1/sync/browse` (1–100, default 20) and `GET /api/v1/sync/backups` (1–200, default 50) is bounded; a negative value used to drop the last item instead of being refused.
+- `CloudSynchronizer.forget_account` and `fluctara.api.v1.sync.erase_user_data` drop one account's backups, shared protocols and ratings held in the process, and recompute the means its ratings were part of, for the account-erasure step that clears in-memory data.
+- The cloud synchroniser's backups, shared protocols and ratings are now read and changed under one lock. Listing backups or browsing could fail with `RuntimeError: dictionary changed size during iteration` while another request added or erased records.
+
 ### Fixed (2026-11-24 — Cloud-sync protocol ratings count one per account)
 
 - `POST /api/v1/sync/rate` (`CloudSynchronizer.rate_protocol`) blended every call into an exponential moving average with no rater, so one account could move a shared protocol's rating (and the best-rated browse order) by repeating, and any account could rate a private protocol by id. Each account now has one rating per protocol (a repeat replaces it), the protocol's `rating` is the mean of its accounts' ratings, and a private protocol is rated only by its author (404 for anyone else). A JSON boolean rating is refused with 422. `cloudcompat` already kept one rating per account.
