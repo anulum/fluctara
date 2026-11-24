@@ -10,11 +10,14 @@
 Covers session backup with checksum and per-user listing, restore with the
 not-found return, protocol sharing, browsing that excludes private protocols
 with a tag filter, download of public protocols with the private and
-not-found guards, and the rating moving average with the not-found return.
+not-found guards, and the one-rating-per-account mean with the private,
+not-found and scale guards.
 The engine is pure in-memory state with no Rust path.
 """
 
 from __future__ import annotations
+
+import pytest
 
 from fluctara.platform.cloud_sync import CloudSynchronizer
 from tests.unit._optional import must
@@ -72,9 +75,27 @@ class TestProtocols:
         assert eng.download_protocol(private.protocol_id) is None
         assert eng.download_protocol("bad") is None
 
-    def test_rate_protocol(self) -> None:
+    def test_rate_protocol_keeps_one_rating_per_account(self) -> None:
+        """A repeat replaces the account's rating; the protocol shows the accounts' mean."""
         eng = CloudSynchronizer()
         p = eng.share_protocol("u1", "P", "d", {}, privacy="public")
-        assert eng.rate_protocol(p.protocol_id, 5.0) is True
-        assert eng._protocols[p.protocol_id].rating > 0
-        assert eng.rate_protocol("bad", 5.0) is False
+        assert eng.rate_protocol(p.protocol_id, 5.0, "u2") is True
+        assert eng.rate_protocol(p.protocol_id, 2.0, "u2") is True
+        assert eng.rate_protocol(p.protocol_id, 4.0, "u3") is True
+        assert [x.rating for x in eng.browse_protocols()] == [3.0]
+        assert eng.rate_protocol("bad", 5.0, "u2") is False
+
+    def test_a_private_protocol_is_rated_only_by_its_author(self) -> None:
+        """Another account cannot rate a private protocol; its author can."""
+        eng = CloudSynchronizer()
+        p = eng.share_protocol("u1", "P", "d", {}, privacy="private")
+        assert eng.rate_protocol(p.protocol_id, 1.0, "u2") is False
+        assert eng.rate_protocol(p.protocol_id, 4.0, "u1") is True
+
+    @pytest.mark.parametrize(("rating", "rater"), [(4.0, ""), (0.5, "u2"), (5.5, "u2")])
+    def test_a_rating_needs_an_account_and_the_scale(self, rating: float, rater: str) -> None:
+        """An empty account or a rating off the 1–5 scale is refused."""
+        eng = CloudSynchronizer()
+        p = eng.share_protocol("u1", "P", "d", {}, privacy="public")
+        with pytest.raises(ValueError):
+            eng.rate_protocol(p.protocol_id, rating, rater)

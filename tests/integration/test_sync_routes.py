@@ -126,7 +126,10 @@ class TestShareBrowseDownload:
 
 
 class TestRate:
+    """``POST /api/v1/sync/rate``: one rating per account, shown as the accounts' mean."""
+
     def test_rate_updates_visible_rating(self) -> None:
+        """Browse shows the rating; a repeat replaces it and another account's is averaged in."""
         c = _client("sync_rate")
         pid = c.post(
             "/api/v1/sync/share",
@@ -137,10 +140,46 @@ class TestRate:
         assert r.status_code == 200
         assert r.json()["status"] == "ok"
 
-        listed = c.get("/api/v1/sync/browse", params={"tag": "rate-me"}).json()["protocols"]
-        rated = next(p for p in listed if p["protocol_id"] == pid)
-        # exponential moving average from 0.0 toward 5.0 -> strictly positive
-        assert rated["rating"] > 0.0
+        def rating() -> float:
+            """The protocol's rating as browse lists it."""
+            listed = c.get("/api/v1/sync/browse", params={"tag": "rate-me"}).json()["protocols"]
+            return float(next(p for p in listed if p["protocol_id"] == pid)["rating"])
+
+        assert rating() == 5.0
+        # One rating per account: a repeat replaces it; another account's rating is averaged in.
+        assert (
+            c.post("/api/v1/sync/rate", json={"protocol_id": pid, "rating": 1}).status_code == 200
+        )
+        assert rating() == 1.0
+        other = _client("sync_rate_other")
+        assert (
+            other.post("/api/v1/sync/rate", json={"protocol_id": pid, "rating": 4.0}).status_code
+            == 200
+        )
+        assert rating() == 2.5
+
+    def test_a_private_protocol_is_rated_only_by_its_author(self) -> None:
+        """Another account gets 404 for a private protocol, as if it did not exist."""
+        author = _client("sync_rate_private_author")
+        pid = author.post("/api/v1/sync/share", json={"name": "Mine", "privacy": "private"}).json()[
+            "protocol_id"
+        ]
+        stranger = _client("sync_rate_private_stranger")
+        assert (
+            stranger.post("/api/v1/sync/rate", json={"protocol_id": pid, "rating": 1.0}).status_code
+            == 404
+        )
+        assert (
+            author.post("/api/v1/sync/rate", json={"protocol_id": pid, "rating": 4.0}).status_code
+            == 200
+        )
+
+    def test_a_boolean_rating_is_422(self) -> None:
+        """A JSON boolean is refused, not read as a rating of 1."""
+        r = _client("sync_rate_bool").post(
+            "/api/v1/sync/rate", json={"protocol_id": "x", "rating": True}
+        )
+        assert r.status_code == 422
 
     def test_rate_unknown_protocol_is_404(self) -> None:
         r = _client("sync_rate_missing").post(

@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import threading
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -67,9 +69,11 @@ class CloudSynchronizer:
     """Session backups, protocol sharing and community insights sync."""
 
     def __init__(self) -> None:
-        """Start with no backups and no shared protocols, held in memory."""
+        """Start with no backups, shared protocols or ratings, held in memory."""
         self._backups: dict[str, SessionBackup] = {}
         self._protocols: dict[str, SharedProtocol] = {}
+        self._ratings: dict[str, dict[str, float]] = {}
+        self._ratings_lock = threading.Lock()
 
     def backup_session(self, user_id: str, session_id: str, data: dict[str, Any]) -> SessionBackup:
         """Keep ``data`` as the user's backup of the session and return it, marked synced."""
@@ -147,11 +151,23 @@ class CloudSynchronizer:
             "tags": p.tags,
         }
 
-    def rate_protocol(self, protocol_id: str, rating: float) -> bool:
-        """Blend a 0–5 rating into the protocol's (10 % weight); ``False`` when unknown."""
+    def rate_protocol(self, protocol_id: str, rating: float, rater_id: str) -> bool:
+        """Keep ``rater_id``'s 1–5 rating of a protocol; ``False`` when unknown or hidden.
+
+        Each account has one rating per protocol: a repeat replaces it, and the protocol's
+        ``rating`` is the mean of its accounts' ratings (since 2026-11-24; before, every call
+        was blended in with a 10 % weight, so one account could move it by repeating). A
+        private protocol can be rated only by its author, as only the author sees it.
+        """
+        if not rater_id:
+            raise ValueError("a rating needs the rating account")
+        if not 1.0 <= rating <= 5.0:
+            raise ValueError("rating must be between 1 and 5")
         p = self._protocols.get(protocol_id)
-        if not p:
+        if not p or (p.privacy == PrivacyLevel.PRIVATE and p.author_id != rater_id):
             return False
-        # Exponential moving average
-        p.rating = p.rating * 0.9 + max(0, min(5, rating)) * 0.1
+        with self._ratings_lock:
+            ratings = self._ratings.setdefault(protocol_id, {})
+            ratings[rater_id] = float(rating)
+            p.rating = math.fsum(ratings.values()) / len(ratings)
         return True

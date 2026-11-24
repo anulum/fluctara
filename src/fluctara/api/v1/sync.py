@@ -13,7 +13,7 @@ from dataclasses import asdict
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictFloat, StrictInt
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.platform.cloud_sync import CloudSynchronizer
@@ -44,8 +44,10 @@ class ShareRequest(BaseModel):
 
 
 class RateRequest(BaseModel):
+    """A 1–5 rating of a shared protocol; a JSON boolean is refused, not read as 1 or 0."""
+
     protocol_id: str
-    rating: float = Field(ge=1.0, le=5.0)
+    rating: StrictFloat | StrictInt = Field(ge=1.0, le=5.0)
 
 
 @router.post("/backup")
@@ -106,7 +108,11 @@ def download_protocol(protocol_id: str) -> Any:
 
 
 @router.post("/rate")
-def rate_protocol(req: RateRequest) -> Any:
-    if not _lazy().rate_protocol(req.protocol_id, req.rating):
+def rate_protocol(req: RateRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Keep the caller's rating of a protocol they may see; a repeat replaces it.
+
+    A missing protocol, and a private one the caller did not author, is 404.
+    """
+    if not _lazy().rate_protocol(req.protocol_id, float(req.rating), user_id):
         raise HTTPException(404, "Protocol not found")
     return {"status": "ok"}

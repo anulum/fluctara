@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — Cloud-sync protocol ratings count one per account)
+
+- `POST /api/v1/sync/rate` (`CloudSynchronizer.rate_protocol`) blended every call into an exponential moving average with no rater, so one account could move a shared protocol's rating (and the best-rated browse order) by repeating, and any account could rate a private protocol by id. Each account now has one rating per protocol (a repeat replaces it), the protocol's `rating` is the mean of its accounts' ratings, and a private protocol is rated only by its author (404 for anyone else). A JSON boolean rating is refused with 422. `cloudcompat` already kept one rating per account.
+
 ### Fixed (2026-11-24 — Temporal analysis inputs are bounded)
 
 - `POST /api/v1/temporal/predict` took any `n_points` and `GET /api/v1/temporal/forecast` any `days` (four points a day), and each sized the arrays and the answer, so one signed-in request could ask for billions of points and exhaust the server's memory; a negative value was a 500. `n_points` is now 1–1000, `horizon_s` at most 30 days (a horizon of `1e308` returned `null` values), and `days` 1–30.
