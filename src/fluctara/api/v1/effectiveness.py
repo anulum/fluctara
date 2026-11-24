@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.effectiveness_compat import (
@@ -34,16 +34,19 @@ router = APIRouter(prefix="/api/v2/effectiveness", tags=["Objective Effectivenes
 
 @router.get("/metrics")
 def list_effectiveness_metrics() -> dict[str, Any]:
+    """Return the static catalogue of objective-effectiveness metric definitions."""
     return {"metrics": _get_effectiveness_service().get_metric_definitions()}
 
 
 @router.get("/levels")
 def list_effectiveness_levels() -> dict[str, Any]:
+    """Return the ordered score bands and metadata for effectiveness levels."""
     return {"levels": _get_effectiveness_service().get_effectiveness_levels()}
 
 
 @router.get("/goals")
 def list_session_goals() -> dict[str, Any]:
+    """Return the selectable session goals used for metric weighting."""
     return {"goals": _get_effectiveness_service().get_goal_options()}
 
 
@@ -76,6 +79,7 @@ def get_user_baseline(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the caller's stored biometric baseline, ignoring the path user segment."""
     # The path segment is ignored; a caller only ever reads their own baseline.
     del path_user_id
     baseline = _get_effectiveness_service().get_baseline(user_id)
@@ -106,14 +110,13 @@ def get_session_effectiveness(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the caller's stored effectiveness score for ``session_id``."""
     # A caller only ever reads a score under their own (owner, session_id) key; a
     # foreign session_id is simply absent from their keyspace and 404s the same
     # as a missing one (no ownership oracle).
     score = _get_effectiveness_service().get_session_score(user_id, session_id)
     if score is None:
-        from fastapi import HTTPException
-
-        raise HTTPException(status_code=404, detail=f"No score found for session: {session_id}")
+        raise HTTPException(status_code=404, detail="Session score not found")
     return score.to_dict()
 
 
@@ -123,6 +126,7 @@ def get_effectiveness_statistics(
     limit: int = Query(default=10, ge=1, le=100),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return aggregate session effectiveness statistics and trend for the caller."""
     # The path segment is ignored; a caller only ever reads their own statistics.
     del path_user_id
     return _get_effectiveness_service().get_user_statistics(user_id, limit)

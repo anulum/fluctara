@@ -163,9 +163,49 @@ def test_effectiveness_baseline_and_stats_flow(client: TestClient) -> None:
     assert session.status_code == 200
     assert session.json()["session_id"] == "eff_session_1"
 
+    missing = client.get("/api/v2/effectiveness/session/secret_id_404")
+    assert missing.status_code == 404
+    assert missing.json()["detail"] == "Session score not found"
+    assert "secret_id_404" not in missing.json()["detail"]
+
     stats = client.get("/api/v2/effectiveness/statistics/eff_user")
     assert stats.status_code == 200
     assert stats.json()["session_count"] >= 1
+
+    # Reject JSON boolean on BaselineRequest numeric fields (HTTP 422).
+    bool_baseline = client.post(
+        "/api/v2/effectiveness/baseline",
+        json={"user_id": "eff_user", "hrv_rmssd": True},
+    )
+    assert bool_baseline.status_code == 422
+
+    # Reject JSON booleans, negative durations/pauses and overflowing duration_minutes (HTTP 400).
+    for bad_payload in [
+        {"session_id": "bad_b1", "user_id": "u", "measurements": [{"hrv_rmssd": True}]},
+        {"session_id": "bad_b2", "user_id": "u", "session_data": {"pause_count": True}},
+        {"session_id": "bad_n1", "user_id": "u", "session_data": {"duration_s": -10}},
+        {"session_id": "bad_n2", "user_id": "u", "session_data": {"pause_count": -1}},
+        {"session_id": "bad_ov", "user_id": "u", "session_data": {"duration_minutes": 1e308}},
+    ]:
+        bad_resp = client.post("/api/v2/effectiveness/calculate", json=bad_payload)
+        assert bad_resp.status_code == 400
+
+    # Large finite measurements must not overflow _mean or change_percent into HTTP 500.
+    client.post(
+        "/api/v2/effectiveness/baseline",
+        json={"user_id": "eff_user", "hrv_rmssd": 1e-10},
+    )
+    huge = client.post(
+        "/api/v2/effectiveness/calculate",
+        json={
+            "session_id": "eff_huge",
+            "user_id": "eff_user",
+            "measurements": [{"hrv_rmssd": 1e308}, {"hrv_rmssd": 1e308}],
+            "session_data": {"duration_s": 600, "target_duration_s": 600, "completed": True},
+        },
+    )
+    assert huge.status_code == 200
+    assert huge.json()["metrics"]["hrv_improvement"]["change_percent"] is None
 
 
 def test_gamma_static_catalogues(client: TestClient) -> None:
@@ -273,6 +313,21 @@ def test_effectiveness_trend_over_multiple_sessions(client: TestClient) -> None:
     assert stats["session_count"] == 4
     assert stats["trend"] in {"improving", "declining", "stable"}
     assert "level_distribution" in stats
+
+    # Re-calculating an existing session_id must update in place without inflating session_count.
+    recalc = client.post(
+        "/api/v2/effectiveness/calculate",
+        json={
+            "session_id": "trend_0",
+            "user_id": "ignored",
+            "goal": "relaxation",
+            "measurements": [{"hrv_rmssd": 55.0, "stress_index": 35.0, "entrainment_ratio": 0.9}],
+            "session_data": {"duration_s": 600, "target_duration_s": 600, "completed": True},
+        },
+    )
+    assert recalc.status_code == 200
+    after_recalc = client.get("/api/v2/effectiveness/statistics/whoever").json()
+    assert after_recalc["session_count"] == 4
 
 
 def test_gamma_pause_resume_edge_cases(client: TestClient) -> None:
@@ -389,6 +444,10 @@ def test_effectiveness_statistics_trend_branches() -> None:
     assert _stats_for([50.0, 50.0, 50.0])["trend"] == "stable"
     assert _stats_for([50.0, 50.0])["trend"] == "insufficient_data"
     assert _stats_for([])["trend"] == "unknown"
+    svc = effectiveness_compat.EffectivenessCompatibilityService()
+    svc.calculate_session_effectiveness("s0", "trend_u", [{"hrv_rmssd": 55.0}], {"duration_s": 600})
+    assert svc.get_user_statistics("trend_u", limit=0)["session_count"] == 0
+    assert svc.get_user_statistics("trend_u", limit=1)["session_count"] == 1
 
 
 def test_effectiveness_set_baseline_preserves_existing_timestamp() -> None:

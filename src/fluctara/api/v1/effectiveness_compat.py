@@ -22,10 +22,10 @@ import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from threading import RLock
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from fluctara.intelligence.effectiveness import (
     DEFAULT_WEIGHTS,
@@ -49,7 +49,19 @@ def _now() -> datetime:
 
 
 def _mean(values: list[float]) -> float:
-    return sum(values) / len(values) if values else 0.0
+    if not values:
+        return 0.0
+    count = len(values)
+    return math.fsum(value / count for value in values)
+
+
+def _reject_bool_float(value: Any) -> Any:
+    if isinstance(value, bool):
+        raise ValueError("Boolean is not a valid number")
+    return value
+
+
+_NonBoolFloat = Annotated[float, BeforeValidator(_reject_bool_float)]
 
 
 def _client_float(value: Any, label: str) -> float:
@@ -58,10 +70,12 @@ def _client_float(value: Any, label: str) -> float:
     ``measurements``/``session_data`` are ``dict[str, Any]`` so their values are
     not coerced by Pydantic; a non-numeric value used to reach ``float(...)``
     unguarded and surface as a 500. ``float()`` accepts JSON ``NaN``/``Infinity``
-    (and ``"nan"``/``"inf"`` strings) without raising, so the except guard alone
-    fails open — a non-finite value would poison every mean/std aggregate it
-    reaches.
+    (and ``"nan"``/``"inf"`` strings) and booleans without raising, so the except
+    guard alone fails open — a non-finite value would poison every mean/std
+    aggregate it reaches.
     """
+    if isinstance(value, bool):
+        raise HTTPException(400, f"{label} must be numeric")
     try:
         result = float(value)
     except (TypeError, ValueError) as exc:
@@ -71,20 +85,38 @@ def _client_float(value: Any, label: str) -> float:
     return result
 
 
+def _client_non_negative_float(value: Any, label: str) -> float:
+    result = _client_float(value, label)
+    if result < 0.0:
+        raise HTTPException(400, f"{label} must be non-negative")
+    return result
+
+
 def _client_int(value: Any, label: str) -> int:
     """Coerce a client-supplied value to int, answering 400 on a bad value.
 
     ``int(float("inf"))`` raises ``OverflowError``, not ``ValueError`` — a JSON
     ``Infinity`` used to escape the guard and surface as a 500.
     """
+    if isinstance(value, bool):
+        raise HTTPException(400, f"{label} must be an integer")
     try:
         return int(value)
     except (TypeError, ValueError, OverflowError) as exc:
         raise HTTPException(400, f"{label} must be an integer") from exc
 
 
+def _client_non_negative_int(value: Any, label: str) -> int:
+    result = _client_int(value, label)
+    if result < 0:
+        raise HTTPException(400, f"{label} must be non-negative")
+    return result
+
+
 @dataclass
 class StoredBaseline:
+    """Per-user biometric baseline stored in process memory for effectiveness scoring."""
+
     heart_rate_avg: float = 70.0
     heart_rate_std: float = 10.0
     hrv_rmssd: float = 40.0
@@ -99,6 +131,7 @@ class StoredBaseline:
     timestamp: datetime | None = None
 
     def to_dict(self) -> dict[str, Any]:
+        """Serialise the stored baseline to a JSON-compatible dictionary."""
         return {
             "heart_rate_avg": self.heart_rate_avg,
             "heart_rate_std": self.heart_rate_std,
@@ -117,6 +150,8 @@ class StoredBaseline:
 
 @dataclass
 class StoredMetricScore:
+    """Single objective-effectiveness metric component and its baseline delta."""
+
     metric_type: str
     score: float
     confidence: float
@@ -127,6 +162,7 @@ class StoredMetricScore:
     data_points: int = 0
 
     def to_dict(self) -> dict[str, Any]:
+        """Serialise the metric score with rounded display values."""
         return {
             "metric_type": self.metric_type,
             "score": round(self.score, 1),
@@ -143,6 +179,8 @@ class StoredMetricScore:
 
 @dataclass
 class StoredEffectivenessScore:
+    """Computed composite session effectiveness record stored per account and session."""
+
     session_id: str
     user_id: str
     overall_score: float
@@ -155,20 +193,23 @@ class StoredEffectivenessScore:
     recommendations: list[str]
 
     def to_dict(self) -> dict[str, Any]:
+        """Serialise the composite session effectiveness score to a detached dictionary."""
         return {
             "session_id": self.session_id,
             "overall_score": round(self.overall_score, 1),
             "level": self.level,
             "confidence": round(self.confidence, 2),
             "metrics": {key: value.to_dict() for key, value in self.metrics.items()},
-            "weights_used": self.weights_used,
+            "weights_used": dict(self.weights_used),
             "calculation_time": self.calculation_time.isoformat(),
             "data_quality": self.data_quality,
-            "recommendations": self.recommendations,
+            "recommendations": list(self.recommendations),
         }
 
 
 class EffectivenessCompatibilityService:
+    """Thread-safe in-process service for baselines, session scores and user trends."""
+
     def __init__(self) -> None:
         self._lock = RLock()
         self._user_baselines: dict[str, StoredBaseline] = {}
@@ -179,6 +220,7 @@ class EffectivenessCompatibilityService:
         self._user_sessions: dict[str, list[str]] = {}
 
     def set_baseline(self, user_id: str, baseline: StoredBaseline) -> None:
+        """Store or replace ``user_id``'s biometric baseline."""
         with self._lock:
             if baseline.timestamp is None:
                 baseline.timestamp = _now()
@@ -195,7 +237,9 @@ class EffectivenessCompatibilityService:
             return forgotten
 
     def get_baseline(self, user_id: str) -> StoredBaseline | None:
-        return self._user_baselines.get(user_id)
+        """Return ``user_id``'s stored baseline, or ``None`` if unset."""
+        with self._lock:
+            return self._user_baselines.get(user_id)
 
     def calculate_session_effectiveness(
         self,
@@ -205,6 +249,7 @@ class EffectivenessCompatibilityService:
         session_data: dict[str, Any],
         goal: str | None = None,
     ) -> StoredEffectivenessScore:
+        """Aggregate measurements, compute a session score and persist it under ``user_id``."""
         with self._lock:
             baseline = self._user_baselines.get(user_id, StoredBaseline())
             goal_key = self._goal_key(goal)
@@ -236,19 +281,25 @@ class EffectivenessCompatibilityService:
                 recommendations=list(score.recommendations),
             )
             self._session_scores[(user_id, session_id)] = stored
-            self._user_sessions.setdefault(user_id, []).append(session_id)
+            user_sessions = self._user_sessions.setdefault(user_id, [])
+            if session_id not in user_sessions:
+                user_sessions.append(session_id)
             return stored
 
     def get_session_score(self, user_id: str, session_id: str) -> StoredEffectivenessScore | None:
-        return self._session_scores.get((user_id, session_id))
+        """Return the stored score for ``(user_id, session_id)``, or ``None`` if absent."""
+        with self._lock:
+            return self._session_scores.get((user_id, session_id))
 
     def get_user_statistics(self, user_id: str, limit: int = 10) -> dict[str, Any]:
-        session_ids = self._user_sessions.get(user_id, [])[-limit:]
-        scores = [
-            self._session_scores[(user_id, sid)]
-            for sid in session_ids
-            if (user_id, sid) in self._session_scores
-        ]
+        """Compute aggregate counts, averages, trend and level distribution for ``user_id``."""
+        with self._lock:
+            session_ids = self._user_sessions.get(user_id, [])[-limit:] if limit > 0 else []
+            scores = [
+                self._session_scores[(user_id, sid)]
+                for sid in session_ids
+                if (user_id, sid) in self._session_scores
+            ]
         if not scores:
             return {
                 "user_id": user_id,
@@ -282,6 +333,7 @@ class EffectivenessCompatibilityService:
 
     @staticmethod
     def get_metric_definitions() -> list[dict[str, Any]]:
+        """Return static descriptions and units for the six effectiveness metrics."""
         return [
             {
                 "id": "hrv_improvement",
@@ -331,6 +383,7 @@ class EffectivenessCompatibilityService:
 
     @staticmethod
     def get_effectiveness_levels() -> list[dict[str, Any]]:
+        """Return the ordered score bands and display metadata for effectiveness levels."""
         return [
             {"id": "exceptional", "name": "Exceptional", "range": "90-100", "color": "#22c55e"},
             {"id": "excellent", "name": "Excellent", "range": "80-89", "color": "#84cc16"},
@@ -342,6 +395,7 @@ class EffectivenessCompatibilityService:
 
     @staticmethod
     def get_goal_options() -> list[dict[str, str]]:
+        """Return the selectable session goals used to weight effectiveness metrics."""
         return [
             {"id": "relaxation", "name": "Relaxation", "description": "Stress relief and calm"},
             {"id": "focus", "name": "Focus", "description": "Concentration and attention"},
@@ -370,42 +424,55 @@ class EffectivenessCompatibilityService:
     def _aggregate_measurements(
         measurements: list[dict[str, Any]], session_data: dict[str, Any]
     ) -> SessionMeasurements:
-        def values(key: str) -> list[float]:
+        def _values(key: str) -> list[float]:
             return [
                 _client_float(item[key], f"measurements[].{key}")
                 for item in measurements
                 if item.get(key) is not None
             ]
 
-        entrainment_ratios = values("entrainment_ratio")
-        coherence_values = values("coherence_ratio")
+        entrainment_ratios = _values("entrainment_ratio")
+        coherence_values = _values("coherence_ratio")
         entrained_count = sum(1 for item in measurements if item.get("is_entrained"))
         measurement_count = len(measurements) or 1
         raw_seconds = session_data.get("duration_s")
         raw_minutes = session_data.get("duration_minutes")
-        seconds = _client_float(raw_seconds, "session_data['duration_s']") if raw_seconds else 0.0
-        minutes = (
-            _client_float(raw_minutes, "session_data['duration_minutes']") if raw_minutes else 0.0
+        seconds = (
+            _client_non_negative_float(raw_seconds, "session_data['duration_s']")
+            if raw_seconds is not None
+            else 0.0
         )
-        duration_s = seconds or (minutes * 60) or float(measurement_count * 5)
+        minutes = (
+            _client_non_negative_float(raw_minutes, "session_data['duration_minutes']")
+            if raw_minutes is not None
+            else 0.0
+        )
+        minutes_in_seconds = minutes * 60.0
+        if not math.isfinite(minutes_in_seconds):
+            raise HTTPException(400, "session_data['duration_minutes'] must be finite")
+        duration_s = seconds or minutes_in_seconds or float(measurement_count * 5)
         raw_target = session_data.get("target_duration_s")
         target = (
-            _client_float(raw_target, "session_data['target_duration_s']") if raw_target else 0.0
+            _client_non_negative_float(raw_target, "session_data['target_duration_s']")
+            if raw_target is not None
+            else 0.0
         )
         target_duration_s = target or duration_s or 1.0
         completed = bool(session_data.get("completed", True))
         completion_pct = min(1.0, duration_s / target_duration_s) if target_duration_s else 1.0
         if not completed:
             completion_pct *= 0.8
-        pause_count = _client_int(session_data.get("pause_count", 0), "session_data['pause_count']")
+        pause_count = _client_non_negative_int(
+            session_data.get("pause_count", 0), "session_data['pause_count']"
+        )
         return SessionMeasurements(
-            hrv_rmssd_avg=_mean(values("hrv_rmssd")),
-            hrv_sdnn_avg=_mean(values("hrv_sdnn")),
-            stress_index_avg=_mean(values("stress_index")),
+            hrv_rmssd_avg=_mean(_values("hrv_rmssd")),
+            hrv_sdnn_avg=_mean(_values("hrv_sdnn")),
+            stress_index_avg=_mean(_values("stress_index")),
             coherence_ratio_avg=_mean(coherence_values),
             coherence_peak=max(coherence_values) if coherence_values else 0.0,
-            alpha_power_avg=_mean(values("alpha_power")),
-            theta_power_avg=_mean(values("theta_power")),
+            alpha_power_avg=_mean(_values("alpha_power")),
+            theta_power_avg=_mean(_values("theta_power")),
             entrainment_ratio_avg=_mean(entrainment_ratios),
             entrained_pct=(entrained_count / measurement_count) * 100.0,
             completion_pct=completion_pct,
@@ -462,7 +529,9 @@ class EffectivenessCompatibilityService:
             )
             change_percent = None
             if baseline_value is not None and baseline_value != 0 and current_value is not None:
-                change_percent = ((current_value - baseline_value) / baseline_value) * 100.0
+                candidate = ((current_value - baseline_value) / baseline_value) * 100.0
+                if math.isfinite(candidate):
+                    change_percent = candidate
             built[metric_name] = StoredMetricScore(
                 metric_type=metric_name,
                 score=metric_score,
@@ -477,22 +546,26 @@ class EffectivenessCompatibilityService:
 
 
 class BaselineRequest(BaseModel):
+    """Request payload for storing a caller's pre-session biometric baseline."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     user_id: str
-    heart_rate_avg: float = 70.0
-    heart_rate_std: float = 10.0
-    hrv_rmssd: float = 40.0
-    hrv_sdnn: float = 50.0
-    stress_index: float = 50.0
-    coherence_ratio: float = 0.3
-    alpha_power: float = 0.0
-    theta_power: float = 0.0
-    beta_power: float = 0.0
-    gamma_power: float = 0.0
+    heart_rate_avg: _NonBoolFloat = 70.0
+    heart_rate_std: _NonBoolFloat = 10.0
+    hrv_rmssd: _NonBoolFloat = 40.0
+    hrv_sdnn: _NonBoolFloat = 50.0
+    stress_index: _NonBoolFloat = 50.0
+    coherence_ratio: _NonBoolFloat = 0.3
+    alpha_power: _NonBoolFloat = 0.0
+    theta_power: _NonBoolFloat = 0.0
+    beta_power: _NonBoolFloat = 0.0
+    gamma_power: _NonBoolFloat = 0.0
     dominant_band: str | None = None
 
 
 class EffectivenessCalculateRequest(BaseModel):
+    """Request payload for scoring a session from raw biometric measurements."""
+
     session_id: str
     user_id: str
     measurements: list[dict[str, Any]] = Field(default_factory=list)
@@ -500,14 +573,16 @@ class EffectivenessCalculateRequest(BaseModel):
     goal: str | None = Field(default=None, description="Session goal")
 
 
+_SERVICE_LOCK = RLock()
 _effectiveness_service: EffectivenessCompatibilityService | None = None
 
 
 def _get_effectiveness_service() -> EffectivenessCompatibilityService:
     global _effectiveness_service
-    if _effectiveness_service is None:
-        _effectiveness_service = EffectivenessCompatibilityService()
-    return _effectiveness_service
+    with _SERVICE_LOCK:
+        if _effectiveness_service is None:
+            _effectiveness_service = EffectivenessCompatibilityService()
+        return _effectiveness_service
 
 
 def forget_effectiveness(user_id: str, db: Session) -> int:
