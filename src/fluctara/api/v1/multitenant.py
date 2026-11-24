@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -58,7 +58,7 @@ def _effective_role(eng: ORMTenantStore, tenant: dict[str, Any], user_id: str) -
     """
     if tenant.get("owner_id") == user_id:
         return "owner"
-    for member in eng.list_members(str(tenant["tenant_id"]), limit=10_000):
+    for member in eng.list_members(str(tenant["tenant_id"]), limit=None):
         if member.get("user_id") == user_id:
             return str(member.get("role") or "member")
     return None
@@ -86,6 +86,8 @@ def _authorize_tenant(
 
 
 class CreateTenantRequest(BaseModel):
+    """Payload for creating a new tenant owned by the authenticated caller."""
+
     name: str
     slug: str
     plan: str = "free"
@@ -97,6 +99,8 @@ class CreateTenantRequest(BaseModel):
 
 
 class UpdateTenantRequest(BaseModel):
+    """Payload for patching mutable tenant metadata."""
+
     name: str | None = None
     plan: str | None = None
     branding: dict[str, Any] | None = None
@@ -104,6 +108,8 @@ class UpdateTenantRequest(BaseModel):
 
 
 class AddMemberRequest(BaseModel):
+    """Payload for adding a member with an assigned role to a tenant."""
+
     user_id: str
     role: str = "member"
 
@@ -114,6 +120,7 @@ def create_tenant(
     user_id: str = Depends(get_current_user_id),
     eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
+    """Create a tenant owned by the authenticated caller."""
     # The creator owns the tenant; req.owner_user_id is deliberately ignored.
     return eng.create_tenant(req.name, user_id)
 
@@ -123,6 +130,7 @@ def list_tenants(
     user_id: str = Depends(get_current_user_id),
     eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
+    """List tenants the authenticated caller owns or belongs to."""
     # Only tenants the caller owns or belongs to — never the whole table.
     return {"tenants": eng.list_tenants_visible_to(user_id)}
 
@@ -133,6 +141,7 @@ def get_tenant(
     user_id: str = Depends(get_current_user_id),
     eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
+    """Return one tenant visible to the caller, or HTTP 404."""
     return _authorize_tenant(eng, tenant_id, user_id)
 
 
@@ -143,6 +152,7 @@ def update_tenant(
     user_id: str = Depends(get_current_user_id),
     eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
+    """Update mutable settings on a tenant where the caller is an owner or admin."""
     _authorize_tenant(eng, tenant_id, user_id, require_admin=True)
     updates = {k: v for k, v in req.model_dump().items() if v is not None}
     tenant = eng.update_tenant(tenant_id, updates)
@@ -157,6 +167,7 @@ def delete_tenant(
     user_id: str = Depends(get_current_user_id),
     eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
+    """Delete a tenant (and its member/config rows) where the caller is an owner or admin."""
     _authorize_tenant(eng, tenant_id, user_id, require_admin=True)
     if not eng.delete_tenant(tenant_id):
         raise HTTPException(404, "Tenant not found")
@@ -170,6 +181,7 @@ def add_member(
     user_id: str = Depends(get_current_user_id),
     eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
+    """Add a member to a tenant where the caller is an owner or admin."""
     _authorize_tenant(eng, tenant_id, user_id, require_admin=True)
     return eng.add_member(tenant_id, req.user_id, req.role)
 
@@ -180,6 +192,7 @@ def list_members(
     user_id: str = Depends(get_current_user_id),
     eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
+    """List members of a tenant visible to the caller."""
     _authorize_tenant(eng, tenant_id, user_id)
     return {"members": eng.list_members(tenant_id)}
 
@@ -191,6 +204,7 @@ def remove_member(
     user_id: str = Depends(get_current_user_id),
     eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
+    """Remove a member from a tenant where the caller is an owner or admin."""
     _authorize_tenant(eng, tenant_id, user_id, require_admin=True)
     if not eng.remove_member(tenant_id, member_id):
         raise HTTPException(404, "Member not found")
@@ -205,6 +219,7 @@ def update_role(
     user_id: str = Depends(get_current_user_id),
     eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
+    """Update a tenant member's role where the caller is an owner or admin."""
     _authorize_tenant(eng, tenant_id, user_id, require_admin=True)
     member = eng.update_member_role(tenant_id, member_id, role)
     if member is None:
@@ -218,6 +233,7 @@ def get_usage(
     user_id: str = Depends(get_current_user_id),
     eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
+    """Return metered usage for a tenant visible to the caller."""
     _authorize_tenant(eng, tenant_id, user_id)
     return _get_inmem().get_usage(tenant_id)
 
@@ -226,10 +242,11 @@ def get_usage(
 def record_usage(
     tenant_id: str,
     metric: str,
-    value: float = 1.0,
+    value: float = Query(1.0, allow_inf_nan=False),
     user_id: str = Depends(get_current_user_id),
     eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
+    """Record a finite metered usage increment on a tenant where the caller is owner/admin."""
     _authorize_tenant(eng, tenant_id, user_id, require_admin=True)
     return _get_inmem().record_usage(tenant_id, metric, value)
 
@@ -237,9 +254,10 @@ def record_usage(
 @router.get("/{tenant_id}/audit")
 def audit_log(
     tenant_id: str,
-    limit: int = 50,
+    limit: int = Query(50, ge=1, le=500),
     user_id: str = Depends(get_current_user_id),
     eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
+    """Return up to ``limit`` (1..500) audit log entries for a tenant visible to the caller."""
     _authorize_tenant(eng, tenant_id, user_id)
     return {"entries": _get_inmem().get_audit_log(tenant_id, limit)}

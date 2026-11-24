@@ -46,6 +46,14 @@ class TestVisibility:
         # A tenant alice neither owns nor belongs to is not visible.
         assert _other not in visible
 
+        # Memberships beyond the default 100-row entity cap remain visible.
+        for idx in range(105):
+            extra = eng.create_tenant(f"Extra-{idx}", "bob")["tenant_id"]
+            eng.add_member(extra, "alice", role="member")
+        all_visible = eng.list_tenants_visible_to("alice", limit=200)
+        assert len(all_visible) == 107
+        assert extra in {t["tenant_id"] for t in all_visible}
+
     def test_visible_to_is_empty_for_an_unrelated_user(self) -> None:
         eng = _eng()
         eng.create_tenant("Owned", "alice")
@@ -59,28 +67,49 @@ class TestVisibility:
         assert [t["tenant_id"] for t in visible] == [tid]
 
     def test_visible_to_skips_an_orphan_member_row(self) -> None:
-        # A membership pointing at a since-deleted tenant is silently dropped, not
-        # surfaced as a phantom entry.
+        # Deleting a tenant cascades its member rows and config; an orphan
+        # membership row pointing at a missing tenant is also skipped safely.
         eng = _eng()
         tid = eng.create_tenant("Doomed", "bob")["tenant_id"]
-        eng.add_member(tid, "alice", role="member")
+        mid = eng.add_member(tid, "alice", role="member")["member_id"]
+        eng.set_tenant_config(tid, {"theme": "dark"})
         assert eng.delete_tenant(tid) is True
+        assert eng.get_member(mid) is None
+        assert eng.get_tenant_config(tid) is None
+        eng.add_member("ghost-tenant", "alice", role="member")
         assert eng.list_tenants_visible_to("alice") == []
 
 
 class TestTenantUpdateDelete:
     def test_update_tenant_persists_the_merge(self) -> None:
         eng = _eng()
-        tid = eng.create_tenant("Acme", "owner1")["tenant_id"]
-        updated = eng.update_tenant(tid, {"name": "Acme Renamed", "plan": "pro"})
+        created = eng.create_tenant("Acme", "owner1")
+        tid = created["tenant_id"]
+        created_at = created["created_at"]
+        updated = eng.update_tenant(
+            tid,
+            {
+                "name": "Acme Renamed",
+                "plan": "pro",
+                "tenant_id": "tampered",
+                "created_at": "1999-01-01T00:00:00+00:00",
+                "owner_id": "",
+            },
+        )
         assert updated is not None
         assert updated["name"] == "Acme Renamed"
-        # The change is durable, not just returned.
-        reloaded = eng.get_tenant(tid)
-        assert must(reloaded)["name"] == "Acme Renamed"
-        assert must(reloaded)["plan"] == "pro"
-        # The owner scope survives the update.
-        assert must(reloaded)["owner_id"] == "owner1"
+        # The change is durable, not just returned, and immutable fields survive.
+        reloaded = must(eng.get_tenant(tid))
+        assert reloaded["name"] == "Acme Renamed"
+        assert reloaded["plan"] == "pro"
+        assert reloaded["tenant_id"] == tid
+        assert reloaded["created_at"] == created_at
+        assert reloaded["owner_id"] == "owner1"
+        # Valid ownership transfer syncs both payload and visibility scope.
+        transferred = must(eng.update_tenant(tid, {"owner_id": "owner2"}))
+        assert transferred["owner_id"] == "owner2"
+        assert eng.list_tenants_visible_to("owner1") == []
+        assert [t["tenant_id"] for t in eng.list_tenants_visible_to("owner2")] == [tid]
 
     def test_update_missing_tenant_returns_none(self) -> None:
         assert _eng().update_tenant("nope", {"name": "x"}) is None
@@ -97,10 +126,15 @@ class TestMembers:
     def test_add_and_list(self) -> None:
         eng = _eng()
         tenant = eng.create_tenant("Acme", "owner1")
+        other = eng.create_tenant("Busy", "owner2")
+        for idx in range(105):
+            eng.add_member(other["tenant_id"], f"other-{idx}", role="member")
         member = eng.add_member(tenant["tenant_id"], "u2", role="admin")
         assert member["role"] == "admin"
+        # Filtering happens before limit so busy sibling tenants cannot hide members.
         members = eng.list_members(tenant["tenant_id"])
-        assert len(members) == 1
+        assert [m["member_id"] for m in members] == [member["member_id"]]
+        assert len(eng.list_members(other["tenant_id"], limit=None)) == 105
         # A different tenant sees none of this tenant's members.
         assert eng.list_members("other-tenant") == []
 

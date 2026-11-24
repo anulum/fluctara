@@ -224,10 +224,29 @@ class TestOwnerHappyPath:
         assert owner.post(f"/api/v1/tenants/{tid}/usage?metric=sessions&value=1").status_code == 200
         assert owner.get(f"/api/v1/tenants/{tid}/usage").status_code == 200
         assert owner.get(f"/api/v1/tenants/{tid}/audit").status_code == 200
+        for bad_value in ("nan", "inf", "-inf"):
+            assert (
+                owner.post(
+                    f"/api/v1/tenants/{tid}/usage?metric=sessions&value={bad_value}"
+                ).status_code
+                == 422
+            )
+        for bad_limit in (0, -1, 501):
+            assert owner.get(f"/api/v1/tenants/{tid}/audit?limit={bad_limit}").status_code == 422
 
     def test_owner_can_delete(self, app_clients: dict[str, TestClient]) -> None:
-        owner = app_clients["owner"]
+        owner, member = app_clients["owner"], app_clients["member"]
         tid = _make_tenant(owner)
+        assert (
+            owner.post(
+                f"/api/v1/tenants/{tid}/members",
+                json={"user_id": "member-user", "role": "member"},
+            ).status_code
+            == 200
+        )
+        assert tid in {t["tenant_id"] for t in member.get("/api/v1/tenants/").json()["tenants"]}
         assert owner.delete(f"/api/v1/tenants/{tid}").status_code == 200
-        # Gone — even for the owner.
+        # Gone — for both the owner and previously attached members.
         assert owner.get(f"/api/v1/tenants/{tid}").status_code == 404
+        assert member.get(f"/api/v1/tenants/{tid}").status_code == 404
+        assert tid not in {t["tenant_id"] for t in member.get("/api/v1/tenants/").json()["tenants"]}

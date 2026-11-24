@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Multi-tenant member pre-filter truncation, cascade delete and bounds)
+
+- `ORMTenantStore.list_members` and `ORMTenantStore.list_tenants_visible_to` no longer truncate
+  stored rows before tenant scoping (and `_effective_role` checks unbounded tenant membership so
+  authorisation cannot silently miss members beyond a sibling-tenant cap). `ORMTenantStore.delete_tenant`
+  now cascades deletion to the tenant's member and configuration rows, `update_tenant` and
+  `update_member_role` run atomically via `_mutate` while protecting immutable identity fields,
+  `POST /api/v1/tenants/{tenant_id}/usage` rejects non-finite `value` (`NaN`/`Infinity`, HTTP 422),
+  and `GET /api/v1/tenants/{tenant_id}/audit` bounds `limit` to `1..500` (HTTP 422).
+
 ### Fixed (2026-11-23 — Marketplace ORM version roster, install deduplication, and rating aggregates)
 
 - Implemented `ORMPluginStore.list_versions` and recorded the initial published version on
