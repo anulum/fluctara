@@ -17,9 +17,15 @@ defaults; user data uses the in-memory backend (db=None); no Rust path.
 
 from __future__ import annotations
 
+import json
 from typing import Any, cast
 
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
 from fluctara.content.orm_library import ORMContentLibrary
+from fluctara.db.models import Base, GenericStore
 from tests.unit._optional import must
 
 
@@ -67,10 +73,33 @@ class TestCatalog:
 
     def test_rate_content_and_missing(self) -> None:
         eng = _eng()
-        sample = _first_content(eng)
-        result = eng.rate_content(sample["content_id"], 5)
-        assert must(result)["count"] >= 1
-        assert eng.rate_content("nope", 5) is None
+        items = eng.list_content()
+        # Pick the item with the smallest seed rating_count so a 5 -> 1 update shifts the average.
+        sample = min(items, key=lambda i: i["rating_count"])
+        cid = sample["content_id"]
+        for bad in (0, 6, True, False):
+            with pytest.raises(ValueError, match="rating"):
+                eng.rate_content(cid, bad, user_id="u1")
+        with pytest.raises(ValueError, match="user_id"):
+            eng.rate_content(cid, 5, user_id="   ")
+        # Repeated ratings by the same user never inflate rating_count.
+        for _ in range(9):
+            res_spam = must(eng.rate_content(cid, 5, user_id="spammer"))
+        assert res_spam["count"] == sample["rating_count"] + 1
+        stats_after_five = must(eng._load("content_stats", cid))
+        # Updating the same user's rating replaces their earlier score without changing count.
+        res_replaced = must(eng.rate_content(cid, 1, user_id="spammer"))
+        assert res_replaced["count"] == sample["rating_count"] + 1
+        assert res_replaced["rating"] < res_spam["rating"]
+        stats_after_one = must(eng._load("content_stats", cid))
+        assert stats_after_five["rating_sum"] - stats_after_one["rating_sum"] == pytest.approx(4.0)
+        # A second user increments rating_count by one; ratings for another item stay isolated.
+        other = next(i for i in items if i["content_id"] != cid)
+        other_res = must(eng.rate_content(other["content_id"], 3, user_id="u2"))
+        assert other_res["count"] == other["rating_count"] + 1
+        res_second = must(eng.rate_content(cid, 4, user_id="u2"))
+        assert res_second["count"] == sample["rating_count"] + 2
+        assert eng.rate_content("nope", 5, user_id="u1") is None
 
 
 class TestRecommendations:
@@ -128,7 +157,10 @@ class TestPlaylists:
     def test_delete(self) -> None:
         eng = _eng()
         pl = eng.create_playlist("u1", "Temp")
-        assert eng.delete_playlist(pl["playlist_id"]) is True
+        assert eng.delete_playlist(pl["playlist_id"], owner="u2") is False
+        assert eng.delete_playlist(pl["playlist_id"], owner="u1") is True
+        pl2 = eng.create_playlist("u1", "Unscoped")
+        assert eng.delete_playlist(pl2["playlist_id"]) is True
 
     def test_get_playlist_owner_scoped(self) -> None:
         # A private playlist reads for its owner but folds a foreign owner into
@@ -151,7 +183,10 @@ class TestHistoryAndFavorites:
         assert len(eng.get_history("u1")) == 1
 
     def test_toggle_favorite_on_and_off(self) -> None:
-        eng = _eng()
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(engine)
+        db = sessionmaker(bind=engine)()
+        eng = ORMContentLibrary(db=db)
         cid = _first_content(eng)["content_id"]
         on = eng.toggle_favorite("u1", cid)
         assert on["favorited"] is True
@@ -159,3 +194,18 @@ class TestHistoryAndFavorites:
         off = eng.toggle_favorite("u1", cid)
         assert off["favorited"] is False
         assert eng.get_favorites("u1") == []
+        # Legacy underscore-keyed row owned by u1 still toggles off cleanly without
+        # allowing a colliding ("u1_x", "y") vs ("u1", "x_y") cross-account delete.
+        db.add(
+            GenericStore(
+                engine="content",
+                entity_type="favorite",
+                entity_id="a_b_c",
+                user_id="a",
+                data_json=json.dumps({"user_id": "a", "content_id": "b_c"}),
+            )
+        )
+        db.commit()
+        assert eng.toggle_favorite("a_b", "c")["favorited"] is True
+        assert eng.toggle_favorite("a", "b_c")["favorited"] is False
+        assert [f["content_id"] for f in eng.get_favorites("a_b")] == ["c"]

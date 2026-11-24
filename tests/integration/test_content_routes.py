@@ -104,14 +104,33 @@ class TestCatalogue:
 
 class TestRating:
     def test_rate_known_content(self) -> None:
-        c = _as()
-        cid = _first_content_id(c)
-        r = c.post(f"{_BASE}/items/{cid}/rate", json={"rating": 5})
-        assert r.status_code == 200
-        body = r.json()
-        assert body["content_id"] == cid
-        assert body["count"] >= 1
-        assert 1.0 <= body["rating"] <= 5.0
+        alice = _as("alice-content")
+        bob = _as("bob-content")
+        items = alice.get(f"{_BASE}/items").json()["items"]
+        target = min(items, key=lambda i: i["rating_count"])
+        cid = str(target["content_id"])
+        before = alice.get(f"{_BASE}/items/{cid}").json()
+        r1 = alice.post(f"{_BASE}/items/{cid}/rate", json={"rating": 5})
+        assert r1.status_code == 200
+        body1 = r1.json()
+        assert body1["content_id"] == cid
+        assert body1["count"] == before["rating_count"] + 1
+        assert 1.0 <= body1["rating"] <= 5.0
+        # Rating persists across requests and repeats by the same caller replace their score.
+        after1 = alice.get(f"{_BASE}/items/{cid}").json()
+        assert after1["rating_count"] == before["rating_count"] + 1
+        assert after1["rating"] == body1["rating"]
+        r_repeat = alice.post(f"{_BASE}/items/{cid}/rate", json={"rating": 1})
+        assert r_repeat.status_code == 200
+        assert r_repeat.json()["count"] == before["rating_count"] + 1
+        assert r_repeat.json()["rating"] < body1["rating"]
+        # A second user adds a distinct rating and increments rating_count by one.
+        r2 = bob.post(f"{_BASE}/items/{cid}/rate", json={"rating": 4})
+        assert r2.status_code == 200
+        assert r2.json()["count"] == before["rating_count"] + 2
+        after2 = alice.get(f"{_BASE}/items/{cid}").json()
+        assert after2["rating_count"] == before["rating_count"] + 2
+        assert after2["rating"] == r2.json()["rating"]
 
     def test_rate_unknown_content_is_404(self) -> None:
         r = _as().post(f"{_BASE}/items/nope/rate", json={"rating": 4})
@@ -122,6 +141,7 @@ class TestPlaybackAndHistory:
     def test_record_play_then_read_history(self) -> None:
         c = _as("player")
         cid = _first_content_id(c)
+        before_plays = c.get(f"{_BASE}/items/{cid}").json()["play_count"]
         rec = c.post(f"{_BASE}/play", json={"content_id": cid})
         assert rec.status_code == 200
         assert rec.json() == {"recorded": True}
@@ -129,6 +149,7 @@ class TestPlaybackAndHistory:
         history = c.get(f"{_BASE}/history").json()["history"]
         assert len(history) == 1
         assert history[0]["content_id"] == cid
+        assert c.get(f"{_BASE}/items/{cid}").json()["play_count"] == before_plays + 1
 
 
 class TestFavorites:
@@ -143,6 +164,16 @@ class TestFavorites:
         off = c.post(f"{_BASE}/favorites/{cid}")
         assert off.json()["favorited"] is False
         assert c.get(f"{_BASE}/favorites").json()["favorites"] == []
+
+        # Delimiter-collision regression: ("a_b", "c") and ("a", "b_c") stay isolated.
+        u1 = _as("a_b")
+        u2 = _as("a")
+        assert u1.post(f"{_BASE}/favorites/c").json() == {"content_id": "c", "favorited": True}
+        assert u2.post(f"{_BASE}/favorites/b_c").json() == {"content_id": "b_c", "favorited": True}
+        assert [f["content_id"] for f in u1.get(f"{_BASE}/favorites").json()["favorites"]] == ["c"]
+        assert [f["content_id"] for f in u2.get(f"{_BASE}/favorites").json()["favorites"]] == [
+            "b_c"
+        ]
 
 
 class TestRecommendations:
@@ -175,3 +206,4 @@ class TestUnauthenticated:
         anon = TestClient(_app)
         assert anon.get(f"{_BASE}/history").status_code == 401
         assert anon.get(f"{_BASE}/recommendations").status_code == 401
+        assert anon.post(f"{_BASE}/items/any/rate", json={"rating": 5}).status_code == 401

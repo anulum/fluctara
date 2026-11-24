@@ -14,6 +14,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Content library persists ratings/play counts and isolates favourite keys)
+
+- Persisted per-user content ratings (one rating per `(content_id, user_id)`, bound to the
+  authenticated caller on `POST /api/v1/content/items/{content_id}/rate` so repeats update in
+  place instead of inflating `rating_count`) and play-count increments in `ORMContentLibrary` via
+  `GenericStore` (`content_rating` + `content_stats`) so updates survive across requests and
+  surface on catalogue reads; validated 1–5 integer ratings and non-empty `user_id` in `rate_content`.
+- Replaced the underscore-concatenated favourite key (`{user_id}_{content_id}`) in
+  `ORMContentLibrary.toggle_favorite` with a collision-free length-prefixed key
+  (`{len(user_id)}:{user_id}:{content_id}`) and owner-scoped reads/deletes, eliminating
+  cross-account collisions while preserving legacy row compatibility.
+- Added optional `owner` scoping to `ORMContentLibrary.delete_playlist` and removed silent
+  100-row listing caps on play history recommendations, playlists, and favourites.
+
 ### Fixed (2026-11-23 — Cross-modal master frequency readback and golden-ratio bounds)
 
 - `GET /api/v1/crossmodal/master` previously read a non-existent `_master_frequency` attribute
