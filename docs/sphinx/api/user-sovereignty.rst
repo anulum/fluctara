@@ -117,8 +117,11 @@ closed loop's baseline and signature history together with the bridge's
 adaptation results, the account's readings in every multi-person room and
 its EVS score in every group room, and protocol-tuning sessions, achievement scores and scripts labelled from
 biometrics, XR gaze fixations, adaptive entrainment sessions, effectiveness
-baselines and scores, the VIBRANA bridge's HRV-scaled visual parameters, and
-readings recorded with advanced AI session outcomes, readings recorded with
+baselines and scores, the VIBRANA bridge's HRV-scaled visual parameters, the
+biofeedback readings of a multi-protocol entrainment session
+(``/api/v2/phase14``) with the scores derived from them, the
+``biometric_baseline`` section of the stored portable profile
+(``/api/v1/profile``), and readings recorded with advanced AI session outcomes, readings recorded with
 analytics sessions, readings recorded with data-collection outcomes, session
 recording samples, the HRV coherence logs of assessment sessions, and the
 beat windows and coherence of breath-pacer sessions and tests, the heart rate,

@@ -15,19 +15,30 @@ adaptive protocol family; this router completes the surface with the
 multi-protocol entrainment and cross-modal sync capabilities. The
 `/api/v2/phase14` URL prefix is retained as the client's published API
 epoch; the module name describes the routed capability.
+
+``POST /biofeedback`` receives a body reading, so it needs the caller's
+``PUR-BIOMETRIC`` choice, and withdrawing that choice forgets the session's
+readings (:func:`forget_session_biofeedback`). A session keeps at most
+:data:`MAX_BIOFEEDBACK_SOURCES` named sources, each an identifier of at most
+32 characters (since 2026-11-24; before, any number of free-text sources were
+kept without the choice).
 """
 
 from __future__ import annotations
 
 import math
 from threading import RLock
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.protocols.schumann import SCHUMANN_HARMONICS_HZ
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/v2/phase14", tags=["phase14-compat"])
 
@@ -87,6 +98,9 @@ _GOLDEN_RATIO = (1.0 + 5.0**0.5) / 2.0
 
 _LOCK = RLock()
 
+MAX_BIOFEEDBACK_SOURCES = 16
+"""The most distinct biofeedback sources one session keeps; a new one beyond it is refused."""
+
 
 def _new_session_state() -> dict[str, Any]:
     return {
@@ -131,6 +145,25 @@ def _sync_for(user_id: str) -> dict[str, Any]:
     return _syncs.setdefault(user_id, _new_sync_state())
 
 
+def forget_session_biofeedback(user_id: str, db: Session) -> int:
+    """Forget ``user_id``'s biofeedback readings and the scores derived from them.
+
+    Returns how many readings were dropped. The session itself (protocol, phase, pause)
+    stays: it holds the caller's choices, not readings. The state lives in process memory,
+    so ``db`` is not needed, and no session is created just to forget it.
+    """
+    del db
+    with _LOCK:
+        session = _sessions.get(user_id)
+        if session is None or not session["biofeedback"]:
+            return 0
+        dropped = len(session["biofeedback"])
+        session["biofeedback"] = {}
+        session["entrainment_score"] = 0.0
+        session["coherence_score"] = 0.0
+        return dropped
+
+
 def _reject_bool(value: Any) -> Any:
     if isinstance(value, bool):
         raise ValueError("Boolean values are not valid numeric inputs")
@@ -158,7 +191,7 @@ class BiofeedbackUpdate(BaseModel):
     """Request body for submitting a caller biofeedback reading."""
 
     model_config = ConfigDict(allow_inf_nan=False)
-    source: str
+    source: str = Field(..., pattern=r"^[a-z][a-z0-9_]{0,31}$")
     value: _NonBoolFloat
 
 
@@ -307,10 +340,20 @@ def update_biofeedback(
     request: BiofeedbackUpdate,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Record a caller biofeedback value and recompute bounded scores."""
+    """Record a caller biofeedback reading and recompute bounded scores.
+
+    Needs ``PUR-BIOMETRIC``. A source beyond :data:`MAX_BIOFEEDBACK_SOURCES` distinct ones
+    is refused with 422; a known source is updated in place.
+    """
+    require_biometric_choice(user_id)
     with _LOCK:
         session = _session_for(user_id)
-        session["biofeedback"][request.source] = request.value
+        readings = session["biofeedback"]
+        if request.source not in readings and len(readings) >= MAX_BIOFEEDBACK_SOURCES:
+            raise HTTPException(
+                422, f"A session keeps at most {MAX_BIOFEEDBACK_SOURCES} biofeedback sources"
+            )
+        readings[request.source] = request.value
         # Derive a deterministic bounded entrainment score in [0.0, 1.0] without
         # overflowing float64 when summing large finite readings.
         values = list(session["biofeedback"].values())

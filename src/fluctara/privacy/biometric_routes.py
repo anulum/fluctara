@@ -156,6 +156,8 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/lazarus/sessions/update"),
         ("POST", "/api/v1/coach/{session_id}/message"),
         ("POST", "/api/v1/analytics/session/{session_id}/log/biofeedback"),
+        # The reading is a bare number under a caller-named source, invisible to the field scan.
+        ("POST", "/api/v2/phase14/biofeedback"),
         ("POST", "/api/v2/breath-pacer/session/{session_id}/hrv"),
         ("POST", "/api/v1/clinical/record"),
         ("POST", "/api/v1/biometrics/loop/adapt"),

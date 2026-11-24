@@ -64,6 +64,8 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.api.v1.effectiveness_compat:forget_effectiveness",
     # VIBRANA entrainment bridge: last visual parameters, which HRV may have scaled.
     "fluctara.api.v1.vibranaentrainmentcompat:forget_entrainment_biometrics",
+    # Multi-protocol entrainment: the session's biofeedback readings and derived scores.
+    "fluctara.api.v1.multiprotocolentrainmentcompat:forget_session_biofeedback",
     # Advanced AI compatibility: readings recorded with a session outcome.
     "fluctara.api.v1.advancedaicompat.state:forget_outcome_biometrics",
     # Session analytics: readings recorded with a session, in the database and the compat store.

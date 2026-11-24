@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — Multi-protocol biofeedback needs the biometric choice and keeps bounded sources)
+
+- `POST /api/v2/phase14/biofeedback` received a body reading (a bare number under a caller-named source such as `hrv` or `eeg`) without the `PUR-BIOMETRIC` choice; the field scan of `fluctara.privacy.biometric_routes` could not see it. It now needs the choice (403 `privacy_choice_required` otherwise) and is listed as gated. Withdrawing the choice forgets the session's readings and the scores derived from them (`forget_session_biofeedback` in `BIOMETRIC_FORGETTERS`); the running protocol stays.
+- `source` is an identifier of at most 32 characters (lower-case letter first, then lower-case letters, digits or `_`), and a session keeps at most 16 distinct sources (`MAX_BIOFEEDBACK_SOURCES`; a new one beyond that is 422). Before, any number of free-text sources were kept, and every update walked them all under the module-wide lock.
+- The withdrawal list in `docs/manual/api/user-sovereignty.md` and `docs/sphinx/api/user-sovereignty.rst` now names these readings and also the `biometric_baseline` section of the stored portable profile, which `f4ba0509` added to the forgetters without listing it there.
+
 ### Fixed (2026-11-24 — Bounded iterative 422 validation error echo sanitisation)
 
 - `fluctara.middleware.validation_errors.validation_error_response` and `json_safe` previously ran FastAPI's recursive `jsonable_encoder` and a recursive `json_safe` over echoed validation error inputs, turning any `422` carrying a deeply nested JSON value (depth 1000+, such as a ~30 KB depth-5000 object) into HTTP `500` (`RecursionError`) and crashing with `UnicodeDecodeError` (`500`) on non-UTF-8 raw byte bodies sent to JSON routes.

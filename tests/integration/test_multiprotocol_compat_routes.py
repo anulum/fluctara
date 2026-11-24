@@ -14,12 +14,20 @@ sync, biofeedback, intensity, and status routes served by
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
 import fluctara.api.v1.multiprotocolentrainmentcompat as entrainment_module
+from fluctara.api.v1.privacy import reset_rights_store
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+_BIOFEEDBACK = "/api/v2/phase14/biofeedback"
+_STATUS = "/api/v2/phase14/session/status"
 
 
 @pytest.fixture(scope="module")
@@ -133,6 +141,94 @@ class TestSessionLifecycle:
         assert len(r.json()["modalities"]) >= 5
 
 
+@pytest.fixture
+def biometric_choice(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[TestClient]:
+    """The module's caller with ``PUR-BIOMETRIC`` granted in an isolated rights store."""
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    reset_rights_store()
+    granted = client.post(
+        "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
+    )
+    assert granted.status_code == 200, granted.text
+    yield client
+    reset_rights_store()
+
+
+class TestBiofeedbackChoice:
+    """A reading needs ``PUR-BIOMETRIC``; withdrawing it forgets the session's readings."""
+
+    def test_without_the_choice_a_reading_is_refused_and_not_kept(
+        self, client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Without the choice the reading is a 403 and the derived score stays at 0."""
+        monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+        reset_rights_store()
+        try:
+            r = client.post(_BIOFEEDBACK, json={"source": "hrv", "value": 7.0})
+            assert r.status_code == 403
+            assert r.json()["detail"]["code"] == "privacy_choice_required"
+            assert client.get(_STATUS).json()["entrainment_score"] == 0.0
+        finally:
+            reset_rights_store()
+
+    def test_withdrawing_the_choice_forgets_readings_and_keeps_the_session(
+        self, biometric_choice: TestClient
+    ) -> None:
+        """After withdrawal the readings and scores are gone; the running protocol stays."""
+        client = biometric_choice
+        client.post("/api/v2/phase14/session/start", json={"protocol": "focus_peak"})
+        client.post(_BIOFEEDBACK, json={"source": "hrv", "value": 7.0})
+        assert client.get(_STATUS).json()["entrainment_score"] > 0
+        withdrawn = client.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC")
+        assert withdrawn.json() == {"withdrawn": True}
+        status = client.get(_STATUS).json()
+        assert (status["entrainment_score"], status["coherence_score"]) == (0.0, 0.0)
+        assert status["active"] is True
+        # After a new grant the score comes from the new reading alone (1.0 / 10), not
+        # from the mean with the forgotten 7.0 reading ((7.0 + 1.0) / 2 / 10).
+        regranted = client.post(
+            "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
+        )
+        assert regranted.status_code == 200
+        client.post(_BIOFEEDBACK, json={"source": "eeg", "value": 1.0})
+        assert client.get(_STATUS).json()["entrainment_score"] == 0.1
+
+    def test_forgetting_without_readings_drops_nothing(self) -> None:
+        """An account with no session or no readings has nothing to forget."""
+        assert entrainment_module.forget_session_biofeedback("nobody", Session()) == 0
+
+
+class TestBiofeedbackSources:
+    """Sources are short identifiers, and a session keeps a bounded number of them."""
+
+    @pytest.mark.parametrize("source", ["", "HRV", "two words", "1hrv", "x" * 33, "hrv-1"])
+    def test_an_invalid_source_is_422(self, biometric_choice: TestClient, source: str) -> None:
+        """Empty, upper-case, spaced, digit-first, too long or dashed sources are refused."""
+        r = biometric_choice.post(_BIOFEEDBACK, json={"source": source, "value": 1.0})
+        assert r.status_code == 422
+
+    def test_a_session_keeps_at_most_the_maximum_of_sources(
+        self, biometric_choice: TestClient
+    ) -> None:
+        """The cap admits that many sources, refuses one more, and still updates known ones."""
+        client = biometric_choice
+        cap = entrainment_module.MAX_BIOFEEDBACK_SOURCES
+        for i in range(cap):
+            assert (
+                client.post(_BIOFEEDBACK, json={"source": f"s{i}", "value": 5.0}).status_code == 200
+            )
+        refused = client.post(_BIOFEEDBACK, json={"source": "one_more", "value": 5.0})
+        assert refused.status_code == 422
+        assert refused.json()["detail"] == f"A session keeps at most {cap} biofeedback sources"
+        assert client.post(_BIOFEEDBACK, json={"source": "s0", "value": 9.0}).status_code == 200
+        assert (
+            client.post(_BIOFEEDBACK, json={"source": "one_more", "value": 5.0}).status_code == 422
+        )
+
+
+@pytest.mark.usefixtures("biometric_choice")
 class TestBiofeedback:
     def test_biofeedback_update(self, client: TestClient) -> None:
         r = client.post(

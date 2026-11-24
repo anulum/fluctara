@@ -21,10 +21,14 @@ started a session sees the idle default.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.multiprotocolentrainmentcompat as entrainment_module
+from fluctara.api.v1.privacy import reset_rights_store
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -37,9 +41,14 @@ def app_client() -> TestClient:
 
 
 @pytest.fixture(autouse=True)
-def reset_state() -> None:
+def reset_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Start each test with no sessions and an isolated rights store."""
     entrainment_module._sessions.clear()
     entrainment_module._syncs.clear()
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    reset_rights_store()
+    yield
+    reset_rights_store()
 
 
 def _auth(uid: str) -> dict[str, str]:
@@ -52,6 +61,13 @@ def _start(client: TestClient, uid: str, protocol: str) -> None:
 
 
 def _biofeedback(client: TestClient, uid: str, source: str, value: float) -> None:
+    """Record ``uid``'s reading, granting the ``PUR-BIOMETRIC`` choice it needs first."""
+    granted = client.post(
+        "/api/v1/privacy/consent",
+        json={"purpose": "PUR-BIOMETRIC", "granted": True},
+        headers=_auth(uid),
+    )
+    assert granted.status_code == 200, granted.text
     r = client.post(
         f"{_P}/biofeedback", json={"source": source, "value": value}, headers=_auth(uid)
     )
