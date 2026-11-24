@@ -96,9 +96,13 @@ class TestRegionsAndFrameworks:
         assert cm.get("/api/v1/globalexp/regions/atlantis").status_code == 404
 
     def test_region_frameworks_list(self, app: FastAPI) -> None:
-        r = _as(app).get("/api/v1/globalexp/regions/eu_west/frameworks")
+        cm = _as(app)
+        r = cm.get("/api/v1/globalexp/regions/eu_west/frameworks")
         assert r.status_code == 200
         assert isinstance(r.json()["frameworks"], list)
+        missing = cm.get("/api/v1/globalexp/regions/atlantis/frameworks")
+        assert missing.status_code == 404
+        assert missing.json()["detail"] == "Region not found"
 
     def test_frameworks_catalogue(self, app: FastAPI) -> None:
         frameworks = _as(app).get("/api/v1/globalexp/frameworks").json()["frameworks"]
@@ -132,6 +136,38 @@ class TestResidency:
         assert got.status_code == 200
         assert got.json()["policy_id"] == eu["policy_id"]
 
+        dedup = cm.post(
+            "/api/v1/globalexp/residency",
+            json={
+                "region": "eu_west",
+                "tier": "regional",
+                "allowed_transfer_regions": ["uk", "eu_central", "uk"],
+            },
+        )
+        assert dedup.status_code == 200
+        assert dedup.json()["allowed_transfer_regions"] == ["uk", "eu_central"]
+
+        bad_region = cm.post("/api/v1/globalexp/residency", json={"region": "atlantis"})
+        assert bad_region.status_code == 400
+        assert bad_region.json()["detail"] == "Invalid region"
+
+        bad_tier = cm.post(
+            "/api/v1/globalexp/residency", json={"region": "eu_west", "tier": "intergalactic"}
+        )
+        assert bad_tier.status_code == 400
+        assert bad_tier.json()["detail"] == "Invalid residency tier"
+
+        bad_transfer = cm.post(
+            "/api/v1/globalexp/residency",
+            json={"region": "eu_west", "allowed_transfer_regions": ["atlantis"]},
+        )
+        assert bad_transfer.status_code == 400
+        assert bad_transfer.json()["detail"] == "Invalid transfer region"
+
+        bad_filter = cm.get("/api/v1/globalexp/residency", params={"region": "atlantis"})
+        assert bad_filter.status_code == 400
+        assert bad_filter.json()["detail"] == "Invalid region"
+
     def test_get_missing_policy_is_404(self, app: FastAPI) -> None:
         assert _as(app).get("/api/v1/globalexp/residency/nope").status_code == 404
 
@@ -152,8 +188,23 @@ class TestPartners:
         cert = cm.post(f"/api/v1/globalexp/partners/{pid}/certify")
         assert cert.status_code == 200
         assert cert.json()["certified"] is True
-        assert cert.json()["certification_date"] is not None
+        first_cert_date = cert.json()["certification_date"]
+        assert first_cert_date is not None
         assert cm.get(f"/api/v1/globalexp/partners/{pid}").json()["certified"] is True
+
+        recert = cm.post(f"/api/v1/globalexp/partners/{pid}/certify")
+        assert recert.status_code == 200
+        assert recert.json()["certification_date"] == first_cert_date
+
+        bad_partner = cm.post(
+            "/api/v1/globalexp/partners", json={"region": "atlantis", "name": "BadCo"}
+        )
+        assert bad_partner.status_code == 400
+        assert bad_partner.json()["detail"] == "Invalid region"
+
+        bad_partner_filter = cm.get("/api/v1/globalexp/partners", params={"region": ""})
+        assert bad_partner_filter.status_code == 400
+        assert bad_partner_filter.json()["detail"] == "Invalid region"
 
     def test_missing_partner_get_and_certify_are_404(self, app: FastAPI) -> None:
         cm = _as(app)
@@ -179,6 +230,13 @@ class TestDocuments:
         assert [x["doc_id"] for x in by_type] == [did]
         assert cm.get(f"/api/v1/globalexp/documents/{did}").json()["doc_id"] == did
 
+        bad_doc = cm.post(
+            "/api/v1/globalexp/documents",
+            json={"region": "atlantis", "doc_type": "dpa", "title": "Bad"},
+        )
+        assert bad_doc.status_code == 400
+        assert bad_doc.json()["detail"] == "Invalid region"
+
     def test_missing_document_is_404(self, app: FastAPI) -> None:
         assert _as(app).get("/api/v1/globalexp/documents/nope").status_code == 404
 
@@ -201,7 +259,53 @@ class TestDeployments:
         act = cm.post(f"/api/v1/globalexp/deployments/{did}/activate")
         assert act.status_code == 200
         assert act.json()["status"] == "active"
-        assert act.json()["deployed_at"] is not None
+        first_deployed_at = act.json()["deployed_at"]
+        assert first_deployed_at is not None
+
+        react = cm.post(f"/api/v1/globalexp/deployments/{did}/activate")
+        assert react.status_code == 200
+        assert react.json()["deployed_at"] == first_deployed_at
+
+        custom_ep = cm.post(
+            "/api/v1/globalexp/deployments",
+            json={
+                "region": "uk",
+                "version": "1.0.1",
+                "endpoint": "https://uk-edge.fluctara.io",
+            },
+        )
+        assert custom_ep.status_code == 200
+        assert custom_ep.json()["endpoint"] == "https://uk-edge.fluctara.io"
+
+        bad_dep_region = cm.post(
+            "/api/v1/globalexp/deployments",
+            json={"region": "evil.example#", "version": "1.0.0"},
+        )
+        assert bad_dep_region.status_code == 400
+        assert bad_dep_region.json()["detail"] == "Invalid region"
+
+        for bad_url in [
+            "http://169.254.169.254/latest/meta-data",
+            "javascript:alert(1)",
+            "https://uk.fluctara.io/bad space",
+            "https://a\x7fb.com",
+            "https://",
+            "https://:443",
+            "https://user@",
+            "https://@/",
+            "https://user:pass@uk.fluctara.io",
+            "https://[::1",
+            "https://[evil]/",
+            "https://uk.fluctara.io:99999",
+            "https://uk.fluctara.io:abc",
+            "https://uk.fluctara.io:0",
+        ]:
+            bad_ep = cm.post(
+                "/api/v1/globalexp/deployments",
+                json={"region": "uk", "version": "1.0.0", "endpoint": bad_url},
+            )
+            assert bad_ep.status_code == 400
+            assert bad_ep.json()["detail"] == "Invalid deployment endpoint"
 
     def test_missing_deployment_get_and_activate_are_404(self, app: FastAPI) -> None:
         cm = _as(app)

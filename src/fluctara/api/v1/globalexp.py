@@ -27,8 +27,9 @@ catalogues are static metadata.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict
-from typing import Any
+from typing import Any, TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -36,9 +37,10 @@ from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import require_operator
 from fluctara.db.deps import get_db
-from fluctara.globalexp.suite import GlobalExpansionSuite
+from fluctara.globalexp.suite import GlobalExpansionSuite, GlobalExpansionValidationError
 
 router = APIRouter(prefix="/api/v1/globalexp", tags=["globalexp"])
+_T = TypeVar("_T")
 
 
 def _suite(db: Session = Depends(get_db)) -> GlobalExpansionSuite:
@@ -46,7 +48,17 @@ def _suite(db: Session = Depends(get_db)) -> GlobalExpansionSuite:
     return GlobalExpansionSuite(db=db)
 
 
+def _guard(call: Callable[[], _T]) -> _T:
+    """Run a domain operation and translate authorised validation refusals to HTTP 400."""
+    try:
+        return call()
+    except GlobalExpansionValidationError as exc:
+        raise HTTPException(400, exc.detail) from exc
+
+
 class ResidencyPolicyBody(BaseModel):
+    """Request payload for creating a regional data-residency policy."""
+
     region: str
     tier: str = "local"
     storage_location: str = ""
@@ -55,6 +67,8 @@ class ResidencyPolicyBody(BaseModel):
 
 
 class PartnerBody(BaseModel):
+    """Request payload for registering a regional partner organisation."""
+
     region: str
     name: str
     contact_email: str = ""
@@ -63,6 +77,8 @@ class PartnerBody(BaseModel):
 
 
 class DocumentBody(BaseModel):
+    """Request payload for storing a regional regulatory document record."""
+
     region: str
     doc_type: str
     title: str
@@ -72,6 +88,8 @@ class DocumentBody(BaseModel):
 
 
 class DeploymentBody(BaseModel):
+    """Request payload for creating a pending regional deployment record."""
+
     region: str
     version: str
     environment: str = "production"
@@ -80,11 +98,13 @@ class DeploymentBody(BaseModel):
 
 @router.get("/regions")
 def list_regions(suite: GlobalExpansionSuite = Depends(_suite)) -> Any:
+    """Return the static catalogue of supported global-expansion regions."""
     return {"regions": suite.list_regions()}
 
 
 @router.get("/regions/{region}")
 def get_region(region: str, suite: GlobalExpansionSuite = Depends(_suite)) -> Any:
+    """Return static configuration metadata for a single supported region."""
     r = suite.get_region(region)
     if not r:
         raise HTTPException(404, "Region not found")
@@ -93,16 +113,21 @@ def get_region(region: str, suite: GlobalExpansionSuite = Depends(_suite)) -> An
 
 @router.get("/regions/{region}/frameworks")
 def region_frameworks(region: str, suite: GlobalExpansionSuite = Depends(_suite)) -> Any:
+    """Return compliance frameworks applicable to a known region."""
+    if suite.get_region(region) is None:
+        raise HTTPException(404, "Region not found")
     return {"frameworks": suite.get_region_frameworks(region)}
 
 
 @router.get("/frameworks")
 def list_frameworks(suite: GlobalExpansionSuite = Depends(_suite)) -> Any:
+    """Return the static catalogue of supported compliance frameworks."""
     return {"frameworks": suite.list_frameworks()}
 
 
 @router.get("/frameworks/{framework}")
 def get_framework(framework: str, suite: GlobalExpansionSuite = Depends(_suite)) -> Any:
+    """Return static metadata and requirements for a single compliance framework."""
     f = suite.get_framework(framework)
     if not f:
         raise HTTPException(404, "Framework not found")
@@ -115,12 +140,15 @@ def create_residency_policy(
     suite: GlobalExpansionSuite = Depends(_suite),
     _operator: str = Depends(require_operator),
 ) -> Any:
-    p = suite.create_residency_policy(
-        req.region,
-        req.tier,
-        req.storage_location,
-        req.replication_allowed,
-        req.allowed_transfer_regions,
+    """Create and persist a regional data-residency policy (operator-only)."""
+    p = _guard(
+        lambda: suite.create_residency_policy(
+            req.region,
+            req.tier,
+            req.storage_location,
+            req.replication_allowed,
+            req.allowed_transfer_regions,
+        )
     )
     return asdict(p)
 
@@ -131,7 +159,8 @@ def list_residency_policies(
     suite: GlobalExpansionSuite = Depends(_suite),
     _operator: str = Depends(require_operator),
 ) -> Any:
-    return {"policies": suite.list_residency_policies(region)}
+    """List persisted data-residency policies, optionally filtered by region (operator-only)."""
+    return {"policies": _guard(lambda: suite.list_residency_policies(region))}
 
 
 @router.get("/residency/{policy_id}")
@@ -140,6 +169,7 @@ def get_residency_policy(
     suite: GlobalExpansionSuite = Depends(_suite),
     _operator: str = Depends(require_operator),
 ) -> Any:
+    """Return a single persisted data-residency policy by identifier (operator-only)."""
     p = suite.get_residency_policy(policy_id)
     if not p:
         raise HTTPException(404, "Policy not found")
@@ -152,12 +182,15 @@ def add_partner(
     suite: GlobalExpansionSuite = Depends(_suite),
     _operator: str = Depends(require_operator),
 ) -> Any:
-    p = suite.add_partner(
-        req.region,
-        req.name,
-        req.contact_email,
-        req.certified,
-        req.services,
+    """Register and persist a regional partner organisation (operator-only)."""
+    p = _guard(
+        lambda: suite.add_partner(
+            req.region,
+            req.name,
+            req.contact_email,
+            req.certified,
+            req.services,
+        )
     )
     return asdict(p)
 
@@ -168,7 +201,8 @@ def list_partners(
     suite: GlobalExpansionSuite = Depends(_suite),
     _operator: str = Depends(require_operator),
 ) -> Any:
-    return {"partners": suite.list_partners(region)}
+    """List persisted regional partners, optionally filtered by region (operator-only)."""
+    return {"partners": _guard(lambda: suite.list_partners(region))}
 
 
 @router.get("/partners/{partner_id}")
@@ -177,6 +211,7 @@ def get_partner(
     suite: GlobalExpansionSuite = Depends(_suite),
     _operator: str = Depends(require_operator),
 ) -> Any:
+    """Return a single persisted regional partner by identifier (operator-only)."""
     p = suite.get_partner(partner_id)
     if not p:
         raise HTTPException(404, "Partner not found")
@@ -189,6 +224,7 @@ def certify_partner(
     suite: GlobalExpansionSuite = Depends(_suite),
     _operator: str = Depends(require_operator),
 ) -> Any:
+    """Mark a regional partner as certified, preserving its original date (operator-only)."""
     p = suite.certify_partner(partner_id)
     if not p:
         raise HTTPException(404, "Partner not found")
@@ -201,8 +237,16 @@ def create_document(
     suite: GlobalExpansionSuite = Depends(_suite),
     _operator: str = Depends(require_operator),
 ) -> Any:
-    d = suite.create_document(
-        req.region, req.doc_type, req.title, req.version, req.content_hash, req.effective_date
+    """Create and persist a regional regulatory document record (operator-only)."""
+    d = _guard(
+        lambda: suite.create_document(
+            req.region,
+            req.doc_type,
+            req.title,
+            req.version,
+            req.content_hash,
+            req.effective_date,
+        )
     )
     return asdict(d)
 
@@ -214,7 +258,8 @@ def list_documents(
     suite: GlobalExpansionSuite = Depends(_suite),
     _operator: str = Depends(require_operator),
 ) -> Any:
-    return {"documents": suite.list_documents(region, doc_type)}
+    """List persisted regulatory documents with optional region and type filters (operator-only)."""
+    return {"documents": _guard(lambda: suite.list_documents(region, doc_type))}
 
 
 @router.get("/documents/{doc_id}")
@@ -223,6 +268,7 @@ def get_document(
     suite: GlobalExpansionSuite = Depends(_suite),
     _operator: str = Depends(require_operator),
 ) -> Any:
+    """Return a single persisted regulatory document by identifier (operator-only)."""
     d = suite.get_document(doc_id)
     if not d:
         raise HTTPException(404, "Document not found")
@@ -235,7 +281,10 @@ def create_deployment(
     suite: GlobalExpansionSuite = Depends(_suite),
     _operator: str = Depends(require_operator),
 ) -> Any:
-    d = suite.create_deployment(req.region, req.version, req.environment, req.endpoint)
+    """Create and persist a pending regional deployment record (operator-only)."""
+    d = _guard(
+        lambda: suite.create_deployment(req.region, req.version, req.environment, req.endpoint)
+    )
     return asdict(d)
 
 
@@ -245,7 +294,8 @@ def list_deployments(
     suite: GlobalExpansionSuite = Depends(_suite),
     _operator: str = Depends(require_operator),
 ) -> Any:
-    return {"deployments": suite.list_deployments(region)}
+    """List persisted regional deployments, optionally filtered by region (operator-only)."""
+    return {"deployments": _guard(lambda: suite.list_deployments(region))}
 
 
 @router.get("/deployments/{deployment_id}")
@@ -254,6 +304,7 @@ def get_deployment(
     suite: GlobalExpansionSuite = Depends(_suite),
     _operator: str = Depends(require_operator),
 ) -> Any:
+    """Return a single persisted regional deployment by identifier (operator-only)."""
     d = suite.get_deployment(deployment_id)
     if not d:
         raise HTTPException(404, "Deployment not found")
@@ -266,6 +317,7 @@ def activate_deployment(
     suite: GlobalExpansionSuite = Depends(_suite),
     _operator: str = Depends(require_operator),
 ) -> Any:
+    """Activate a regional deployment while preserving its original timestamp (operator-only)."""
     d = suite.activate_deployment(deployment_id)
     if not d:
         raise HTTPException(404, "Deployment not found")

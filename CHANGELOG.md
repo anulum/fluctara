@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Global expansion input validation, endpoint hardening, idempotent audit timestamps and API docstrings)
+
+- `GlobalExpansionSuite` and `/api/v1/globalexp/*` previously accepted arbitrary `region`, `tier`, `allowed_transfer_regions` and `endpoint` values (allowing host injection in generated `https://{region}.fluctara.io` URLs and non-HTTPS/whitespace endpoints) and returned HTTP 200 `[]` for unknown regions on `GET /regions/{region}/frameworks`. They now validate regions against `Region` (including empty `?region=` query filters, which now return HTTP 400 `Invalid region`), residency tiers against `ResidencyTier`, deduplicate validated `allowed_transfer_regions`, require explicit deployment endpoints to be valid `https://` URLs with a non-empty hostname, valid port, no userinfo, and no whitespace or control characters (including DEL), raise an explicit `GlobalExpansionValidationError` refusal mapped to fixed caller-safe HTTP 400 details, and return HTTP 404 on unknown regions in `GET /regions/{region}/frameworks`.
+- `certify_partner` and `activate_deployment` now preserve existing `certification_date` and `deployed_at` audit timestamps on idempotent retries instead of overwriting them, defensive list copies protect `COMPLIANCE_INFO` and caller inputs, and all 52 previously undocumented public symbols across `src/fluctara/globalexp/suite.py` (29) and `src/fluctara/api/v1/globalexp.py` (23) now carry NumPy-style docstrings.
+
 ### Fixed (2026-11-23 — WebXR compatibility full-room idempotent join, boolean guards, snapshots and docs)
 
 - `POST /api/v3/webxr/room/join` now treats an existing room participant re-joining a full room
