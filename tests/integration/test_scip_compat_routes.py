@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Iterator
 
 import pytest
@@ -191,6 +192,18 @@ class TestImports:
         body = r.json()
         assert body["aggregates"]["hrv"]["count"] == 2
         assert body["aggregates"]["hrv"]["flagged"] == 1
+        # Malformed, boolean, non-numeric or non-finite entries must return 400 (never 500).
+        for bad_entry in (
+            {"value": 1.0},
+            {"measurement_type": "hr", "value": True},
+            {"measurement_type": "hr", "value": "not-a-number"},
+            {"measurement_type": "hr", "value": "nan"},
+        ):
+            bad = client.post(
+                "/api/v3/scip/import/wearable/sync",
+                json={"patient_id": "P1", "source": "oura", "entries": [bad_entry]},
+            )
+            assert bad.status_code == 400
 
     def test_provenance(self, client: TestClient) -> None:
         client.post(
@@ -603,6 +616,37 @@ class TestAnalytics:
         assert isinstance(r["p_value"], float)
         assert r["test"] == "welch_t"
 
+        # Flat constant scores in both cohorts must return an explicit None p_value
+        # without emitting scipy catastrophic-cancellation warnings or NaN floats.
+        for _ in range(2):
+            client.post(
+                "/api/v3/scip/outcomes/record",
+                json={"patient_id": pid, "instrument": "FLAT_SCALE", "total_score": 10.0},
+            )
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", RuntimeWarning)
+            flat_res = client.post(
+                "/api/v3/scip/analytics/compare",
+                json={"cohort_a": a, "cohort_b": b, "outcome_measure": "FLAT_SCALE"},
+            )
+            db = get_session()
+            try:
+                direct_flat = scip_module.compare_cohorts(
+                    scip_module.CompareCohortsRequest(
+                        cohort_a=a, cohort_b=b, outcome_measure="FLAT_SCALE"
+                    ),
+                    "test_user",
+                    ORMScipCompatStore(db=db),
+                )
+            finally:
+                db.close()
+        assert not [w for w in caught if issubclass(w.category, RuntimeWarning)]
+        assert flat_res.status_code == 200
+        assert flat_res.json()["p_value"] is None
+        assert flat_res.json()["significant"] is False
+        assert direct_flat["p_value"] is None
+        assert direct_flat["significant"] is False
+
     def test_compare_unknown_cohort(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/scip/analytics/compare",
@@ -637,6 +681,49 @@ class TestAnalytics:
         r = client.get("/api/v3/scip/analytics/effectiveness/never_run").json()
         assert r["effectiveness_score"] is None
         assert r["significant"] is False
+        # Zero-variance session deltas (both zero and constant non-zero) must report
+        # an explicit None p_value rather than NaN or spurious p=0.0 significance.
+        pid = _create_patient(client)
+        for i in range(2):
+            client.post(
+                f"/api/v3/scip/sessions/flat_{i}/record",
+                json={
+                    "patient_id": pid,
+                    "protocol_type": "flat_protocol",
+                    "pre_session_r_global": 0.5,
+                    "post_session_r_global": 0.5,
+                    "duration_minutes": 15.0,
+                },
+            )
+            client.post(
+                f"/api/v3/scip/sessions/const_{i}/record",
+                json={
+                    "patient_id": pid,
+                    "protocol_type": "const_gain_protocol",
+                    "pre_session_r_global": 0.5,
+                    "post_session_r_global": 0.6,
+                    "duration_minutes": 15.0,
+                },
+            )
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", RuntimeWarning)
+            flat = client.get("/api/v3/scip/analytics/effectiveness/flat_protocol")
+            const_gain = client.get("/api/v3/scip/analytics/effectiveness/const_gain_protocol")
+            db = get_session()
+            try:
+                direct_flat = scip_module.effectiveness_analysis(
+                    "flat_protocol", "test_user", ORMScipCompatStore(db=db)
+                )
+            finally:
+                db.close()
+        assert not [w for w in caught if issubclass(w.category, RuntimeWarning)]
+        assert flat.status_code == 200
+        assert flat.json()["p_value"] is None
+        assert flat.json()["significant"] is False
+        assert direct_flat["p_value"] is None
+        assert const_gain.status_code == 200
+        assert const_gain.json()["p_value"] is None
+        assert const_gain.json()["significant"] is False
 
     def test_effectiveness_real_from_sessions(self, client: TestClient) -> None:
         pid = _create_patient(client)

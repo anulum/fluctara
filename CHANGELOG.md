@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — SCIP zero-variance analytics guard, wearable validation and docs)
+
+- Guarded `POST /api/v3/scip/analytics/compare` and `GET /api/v3/scip/analytics/effectiveness/{protocol}`
+  against zero-variance score/delta sets where `scipy.stats` previously returned `NaN` p-values with
+  catastrophic-cancellation warnings (or spurious `p_value: 0.0, significant: true` on identical
+  non-zero deltas), now returning explicit `p_value: null` and `significant: false`.
+- Validated wearable sync entries in `_aggregate_wearable` to refuse missing keys, booleans,
+  non-numeric and non-finite values with HTTP 400 instead of HTTP 500.
+
 ### Fixed (2026-11-23 — i18n compat number rounding/sign and profile font-scale bounds)
 
 - Fixed `GET /api/v3/i18n/format/number` dropping the negative sign on fractions in `(-1, 0)`

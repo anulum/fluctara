@@ -90,6 +90,8 @@ def _engine(db: Session = Depends(get_db)) -> ORMScipCompatStore:
 
 
 class BiologicalSex(StrEnum):
+    """Supported biological sex labels for SCIP patient records."""
+
     MALE = "male"
     FEMALE = "female"
     INTERSEX = "intersex"
@@ -97,6 +99,8 @@ class BiologicalSex(StrEnum):
 
 
 class OutcomeTimepoint(StrEnum):
+    """Clinical outcome assessment timepoints relative to an entrainment session."""
+
     BASELINE = "baseline"
     PRE_SESSION = "pre_session"
     POST_SESSION = "post_session"
@@ -104,6 +108,8 @@ class OutcomeTimepoint(StrEnum):
 
 
 class JobStatus(StrEnum):
+    """Lifecycle states reported for SCIP analysis and bulk-import jobs."""
+
     QUEUED = "queued"
     RUNNING = "running"
     COMPLETED = "completed"
@@ -111,6 +117,8 @@ class JobStatus(StrEnum):
 
 
 class PatientCreateRequest(BaseModel):
+    """Payload for creating an owner-scoped SCIP patient record."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     date_of_birth: datetime | None = None
     biological_sex: str | None = None
@@ -125,6 +133,8 @@ class PatientCreateRequest(BaseModel):
 
 
 class PatientUpdateRequest(BaseModel):
+    """Payload for updating demographic or baseline fields on an owned patient."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     date_of_birth: datetime | None = None
     biological_sex: str | None = None
@@ -138,6 +148,8 @@ class PatientUpdateRequest(BaseModel):
 
 
 class FHIRImportRequest(BaseModel):
+    """Payload for recording a FHIR import provenance stub."""
+
     patient_id: str
     base_url: str
     client_id: str
@@ -146,24 +158,32 @@ class FHIRImportRequest(BaseModel):
 
 
 class DocumentImportRequest(BaseModel):
+    """Payload for recording a clinical document import provenance stub."""
+
     patient_id: str
     document_type: str
     content: str
 
 
 class GenomicImportRequest(BaseModel):
+    """Payload for recording a genomic variant import provenance stub."""
+
     patient_id: str
     source: str = "23andme"
     variants: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class WearableSyncRequest(BaseModel):
+    """Payload for ingesting and summarising wearable measurement entries."""
+
     patient_id: str
     source: str
     entries: list[dict[str, Any]]
 
 
 class SessionRecordRequest(BaseModel):
+    """Payload for recording a completed or partial entrainment session for a patient."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     patient_id: str
     protocol_type: str
@@ -181,6 +201,8 @@ class SessionRecordRequest(BaseModel):
 
 
 class OutcomeRecordRequest(BaseModel):
+    """Payload for recording a scored clinical outcome measure for an owned patient."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     patient_id: str
     session_id: str | None = None
@@ -193,6 +215,8 @@ class OutcomeRecordRequest(BaseModel):
 
 
 class AdverseEventRecordRequest(BaseModel):
+    """Payload for recording a clinical adverse event against an owned patient."""
+
     patient_id: str
     session_id: str | None = None
     event_type: str
@@ -207,6 +231,8 @@ class AdverseEventRecordRequest(BaseModel):
 
 
 class CohortCreateRequest(BaseModel):
+    """Payload for creating a caller-scoped patient cohort."""
+
     name: str
     description: str | None = None
     inclusion_criteria: dict[str, Any]
@@ -215,12 +241,16 @@ class CohortCreateRequest(BaseModel):
 
 
 class CompareCohortsRequest(BaseModel):
+    """Payload naming two caller-owned cohorts and an outcome instrument to compare."""
+
     cohort_a: str
     cohort_b: str
     outcome_measure: str
 
 
 class JobSubmitRequest(BaseModel):
+    """Payload for submitting a synchronous SCIP analysis or import job."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     job_type: str
     payload: dict[str, Any] = Field(default_factory=dict)
@@ -306,6 +336,7 @@ def create_patient(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Create a sealed patient record owned by the authenticated caller."""
     # A patient record is linked to the creating account; full clinician RBAC
     # (creating records on behalf of others) is tracked as a separate workstream.
     sex = _parse_sex(request.biological_sex)
@@ -345,6 +376,7 @@ def get_patient(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Return one caller-owned patient record and append a read audit entry."""
     patient = store.get_patient(user_id, patient_id)
     if patient is None:
         raise HTTPException(
@@ -366,6 +398,7 @@ def update_patient(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Update fields on a caller-owned patient record and append a write audit entry."""
     not_found = HTTPException(
         404,
         {
@@ -395,6 +428,7 @@ def get_patient_timeline(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Return all recorded sessions, outcomes and adverse events for an owned patient."""
     _require_owned_patient(store, patient_id, user_id)
     sessions = store.sessions_for_patient(user_id, patient_id)
     outcomes = store.outcomes_for_patient(user_id, patient_id)
@@ -421,6 +455,7 @@ def import_fhir(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Persist metadata for a FHIR import provenance record."""
     entry = {
         "import_id": str(uuid.uuid4()),
         "user_id": user_id,
@@ -441,6 +476,7 @@ def import_document(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Persist metadata for a clinical document import provenance record."""
     entry = {
         "import_id": str(uuid.uuid4()),
         "user_id": user_id,
@@ -461,6 +497,7 @@ def import_genomic(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Persist metadata for a genomic variant import provenance record."""
     entry = {
         "import_id": str(uuid.uuid4()),
         "user_id": user_id,
@@ -478,12 +515,21 @@ def import_genomic(
 def _aggregate_wearable(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     buckets: dict[str, dict[str, Any]] = {}
     for entry in entries:
-        key = str(entry["measurement_type"])
+        raw_type = entry.get("measurement_type")
+        raw_value = entry.get("value")
+        if raw_type is None or isinstance(raw_value, bool) or raw_value is None:
+            raise HTTPException(400, "Invalid wearable measurement entry")
+        try:
+            value = float(raw_value)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(400, "Invalid wearable measurement entry") from exc
+        if not math.isfinite(value):
+            raise HTTPException(400, "Invalid wearable measurement entry")
+        key = str(raw_type)
         bucket = buckets.setdefault(
             key,
             {"count": 0, "sum": 0.0, "min": None, "max": None, "flagged": 0},
         )
-        value = float(entry["value"])
         bucket["count"] += 1
         bucket["sum"] += value
         bucket["min"] = value if bucket["min"] is None else min(bucket["min"], value)
@@ -508,6 +554,7 @@ def import_wearable(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Validate and aggregate wearable entries, storing a provenance import record."""
     aggregates = _aggregate_wearable(request.entries)
     entry = {
         "import_id": str(uuid.uuid4()),
@@ -530,6 +577,7 @@ def get_provenance(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """List recorded import provenance entries for ``patient_id`` under the caller."""
     imports = store.imports_for_patient(user_id, patient_id)
     return {
         "patient_id": patient_id,
@@ -550,6 +598,7 @@ def record_session(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Record a session and optional coherence readings for an owned patient."""
     _require_owned_patient(store, request.patient_id, user_id)
     entry = {
         "session_id": session_id,
@@ -578,6 +627,7 @@ def get_session_history(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """List all recorded entrainment sessions for an owned patient."""
     _require_owned_patient(store, patient_id, user_id)
     sessions = store.sessions_for_patient(user_id, patient_id)
     return {"patient_id": patient_id, "count": len(sessions), "sessions": sessions}
@@ -589,6 +639,7 @@ def record_outcome(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Persist an instrument outcome assessment for an owned patient."""
     _require_owned_patient(store, request.patient_id, user_id)
     outcome_id = f"out_{uuid.uuid4().hex[:12]}"
     entry = {
@@ -612,6 +663,7 @@ def record_adverse_event(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Persist an adverse event record linked to an owned patient."""
     _require_owned_patient(store, request.patient_id, user_id)
     ae_id = f"ae_{uuid.uuid4().hex[:12]}"
     entry = {
@@ -666,6 +718,7 @@ def get_recommendations(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Rank SCIP protocols for an owned patient by recorded pre-to-post coherence gain."""
     _require_owned_patient(store, patient_id, user_id)
     sessions = store.sessions_for_patient(user_id, patient_id)
     own = _complete_deltas(sessions)
@@ -717,6 +770,7 @@ def predict_outcome(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Predict response and 95% confidence interval from recorded coherence deltas."""
     _require_owned_patient(store, patient_id, user_id)
     deltas = store.protocol_deltas(user_id, protocol)
     basis = "protocol_pre_post_mean"
@@ -799,6 +853,7 @@ def get_similar_patients(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Rank up to five caller-owned patients by demographic and pattern similarity."""
     target = _require_owned_patient(store, patient_id, user_id)
     # Candidates are drawn only from the caller's own patients — never a
     # cross-tenant enumeration of other accounts' patient ids.
@@ -830,6 +885,7 @@ def optimise_protocol(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Return parameters of the best-performing recorded session for an owned patient."""
     _require_owned_patient(store, patient_id, user_id)
     sessions = store.sessions_for_patient(user_id, patient_id)
     by_protocol = _complete_deltas(sessions)
@@ -899,6 +955,7 @@ def create_cohort(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Create a caller-owned cohort populated with the caller's current patient IDs."""
     cohort_id = f"coh_{uuid.uuid4().hex[:12]}"
     # The stub inclusion rule ("all patients match") is confined to the
     # caller's own patients — a cohort never spans accounts.
@@ -924,6 +981,7 @@ def get_cohort_demographics(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Return biological-sex counts across still-existing members of an owned cohort."""
     cohort = _require_owned_cohort(store, cohort_id, user_id)
     # The index holds only still-existing patients, so a deleted member is
     # skipped rather than resolved to None.
@@ -946,6 +1004,7 @@ def get_cohort_outcomes(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """List recorded outcomes across the members of an owned cohort."""
     cohort = _require_owned_cohort(store, cohort_id, user_id)
     outcomes = store.outcomes_for_members(user_id, cohort["member_ids"])
     return {
@@ -992,6 +1051,7 @@ def compare_cohorts(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Compare two owned cohorts via Welch's t-test, reporting undefined p when flat."""
     a = _require_owned_cohort(store, request.cohort_a, user_id)
     b = _require_owned_cohort(store, request.cohort_b, user_id)
     a_scores = _measure_scores(
@@ -1015,12 +1075,19 @@ def compare_cohorts(
             "significant": False,
             "note": "insufficient recorded outcomes for this measure",
         }
-    _t, p = _scipy_stats.ttest_ind(a_scores, b_scores, equal_var=False)
+    if stdev(a_scores) == 0.0 and stdev(b_scores) == 0.0:
+        p_value: float | None = None
+        significant = False
+    else:
+        _t, raw_p = _scipy_stats.ttest_ind(a_scores, b_scores, equal_var=False)
+        p_val = float(raw_p)
+        p_value = round(p_val, 4)
+        significant = bool(p_val < 0.05)
     return {
         **base,
         "mean_difference": round(fmean(a_scores) - fmean(b_scores), 4),
-        "p_value": round(float(p), 4),
-        "significant": bool(p < 0.05),
+        "p_value": p_value,
+        "significant": significant,
         "test": "welch_t",
     }
 
@@ -1031,6 +1098,7 @@ def causal_analysis(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Estimate within-subject pre-to-post treatment effect and 95% CI for ``protocol``."""
     deltas = store.protocol_deltas(user_id, protocol)
     if len(deltas) < 2:
         return {
@@ -1057,6 +1125,7 @@ def effectiveness_analysis(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Run a one-sample t-test over recorded ``protocol`` deltas, handling zero spread."""
     deltas = store.protocol_deltas(user_id, protocol)
     if len(deltas) < 2:
         return {
@@ -1067,14 +1136,21 @@ def effectiveness_analysis(
             "note": "insufficient recorded sessions",
         }
     mean, ci = _mean_ci(deltas)
-    _t, p = _scipy_stats.ttest_1samp(deltas, 0.0)
+    if stdev(deltas) == 0.0:
+        p_value: float | None = None
+        significant = False
+    else:
+        _t, raw_p = _scipy_stats.ttest_1samp(deltas, 0.0)
+        p_val = float(raw_p)
+        p_value = round(p_val, 4)
+        significant = bool(p_val < 0.05 and mean > 0)
     return {
         "protocol": protocol,
         "effectiveness_score": round(mean, 4),
         "sample_size": len(deltas),
         "confidence_interval": [round(ci[0], 4), round(ci[1], 4)],
-        "p_value": round(float(p), 4),
-        "significant": bool(p < 0.05 and mean > 0),
+        "p_value": p_value,
+        "significant": significant,
     }
 
 
@@ -1083,6 +1159,7 @@ def rwe_report(
     report_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return a static real-world-evidence report placeholder for ``report_id``."""
     return {
         "report_id": report_id,
         "title": "Real-world evidence summary",
@@ -1093,6 +1170,7 @@ def rwe_report(
 
 @router.get("/analytics/rwe/history")
 def rwe_history(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return the empty static real-world-evidence report history."""
     return {"reports": [], "total": 0}
 
 
@@ -1101,6 +1179,7 @@ def rwe_protocol(
     protocol: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the static compatibility real-world-evidence stub for ``protocol``."""
     return {
         "protocol": protocol,
         "rwe_score": 0.71,
@@ -1119,6 +1198,7 @@ def privacy_export(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Export an owned patient record with its sessions and outcomes and log the export."""
     patient = _require_owned_patient(store, patient_id, user_id)
     sessions = store.sessions_for_patient(user_id, patient_id)
     outcomes = store.outcomes_for_patient(user_id, patient_id)
@@ -1138,6 +1218,7 @@ def privacy_delete(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Erase an owned patient with cascading sessions/outcomes while keeping audit logs."""
     removed = store.delete_patient_cascade(user_id, patient_id)
     if removed is None:
         raise HTTPException(404, "Patient not found")
@@ -1157,6 +1238,7 @@ def privacy_audit(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Return the hash-chained access-audit log for an owned patient."""
     _require_owned_patient(store, patient_id, user_id)
     entries = store.audit_entries(user_id, patient_id)
     return {
@@ -1172,6 +1254,7 @@ def privacy_audit_integrity(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Recompute and verify the hash chain over an owned patient's audit entries."""
     _require_owned_patient(store, patient_id, user_id)
     entries = store.audit_entries(user_id, patient_id)
     # Real verification: recompute the hash chain over the stored entries.
@@ -1195,6 +1278,7 @@ def submit_job(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Submit and synchronously complete an owner-scoped SCIP compatibility job."""
     job_id = f"job_{uuid.uuid4().hex[:12]}"
     # Synchronous stub: job "completes" immediately with a job-type-specific
     # result dict. Real standalone is async.
@@ -1227,6 +1311,7 @@ def job_status(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Return lifecycle status and timestamps for a caller-owned SCIP job."""
     job = _require_owned_job(store, job_id, user_id)
     return {
         "job_id": job_id,
@@ -1243,6 +1328,7 @@ def job_result(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Return the stored result payload for a completed caller-owned SCIP job."""
     job = _require_owned_job(store, job_id, user_id)
     if job["status"] != JobStatus.COMPLETED.value:
         raise HTTPException(400, "Job not yet completed")
@@ -1263,6 +1349,7 @@ def quality_latest(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Return caller-scoped patient and session counts in a quality summary stub."""
     # Sessions are recorded only against owned patients and the GDPR cascade
     # removes them with their patient, so the owner-scoped counts equal the
     # per-patient sums the in-memory version computed.
@@ -1281,6 +1368,7 @@ def quality_by_id(
     report_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return a static quality report summary placeholder by identifier."""
     return {
         "report_id": report_id,
         "quality_score": 0.9,
@@ -1291,6 +1379,7 @@ def quality_by_id(
 
 @router.get("/errors/catalog")
 def errors_catalog(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return the reference catalogue of SCIP compatibility error codes."""
     return {
         "errors": [
             {
