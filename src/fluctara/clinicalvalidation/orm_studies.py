@@ -84,9 +84,22 @@ class ORMValidationStudyStore(PersistentEngineMixin):
             return self._load_owned("study", study_id, user_id)
         return self._load("study", study_id)
 
-    def list_studies(self, user_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
-        """Return up to ``limit`` studies, only ``user_id``'s when given."""
-        return self._list_entities("study", user_id=user_id, limit=limit)
+    def list_studies(
+        self,
+        user_id: str | None = None,
+        limit: int | None = 50,
+        *,
+        status: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return up to ``limit`` studies (all if ``None``), filtering ``status`` before capping."""
+        if status is None:
+            return self._list_entities("study", user_id=user_id, limit=limit)
+        rows = [
+            s
+            for s in self._list_entities("study", user_id=user_id, limit=None)
+            if s.get("status") == status
+        ]
+        return rows[:limit] if limit is not None else rows
 
     def enroll_participant(
         self, study_id: str, user_id: str, arm: str = "control"
@@ -112,10 +125,21 @@ class ORMValidationStudyStore(PersistentEngineMixin):
         return self._load("participant", participant_id)
 
     def list_participants(
-        self, user_id: str | None = None, limit: int = 100
+        self,
+        user_id: str | None = None,
+        limit: int | None = 100,
+        *,
+        study_id: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Return up to ``limit`` participants, only ``user_id``'s when given."""
-        return self._list_entities("participant", user_id=user_id, limit=limit)
+        """Return up to ``limit`` participants (all when ``None``), filtering ``study_id`` first."""
+        if study_id is None:
+            return self._list_entities("participant", user_id=user_id, limit=limit)
+        rows = [
+            p
+            for p in self._list_entities("participant", user_id=user_id, limit=None)
+            if p.get("study_id") == study_id
+        ]
+        return rows[:limit] if limit is not None else rows
 
     def report_adverse_event(
         self,
@@ -139,10 +163,29 @@ class ORMValidationStudyStore(PersistentEngineMixin):
         return data
 
     def list_adverse_events(
-        self, user_id: str | None = None, limit: int = 100
+        self,
+        user_id: str | None = None,
+        limit: int | None = 100,
+        *,
+        study_id: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Return up to ``limit`` adverse events, only ``user_id``'s when given."""
-        return self._list_entities("adverse_event", user_id=user_id, limit=limit)
+        """Return up to ``limit`` adverse events (all if ``None``), filtering ``study_id`` first."""
+        if study_id is None:
+            return self._list_entities("adverse_event", user_id=user_id, limit=limit)
+        rows = [
+            a
+            for a in self._list_entities("adverse_event", user_id=user_id, limit=None)
+            if a.get("study_id") == study_id
+        ]
+        return rows[:limit] if limit is not None else rows
+
+    def dashboard_counts(self, user_id: str | None = None) -> dict[str, int]:
+        """Return exact counts of studies, participants and adverse events for ``user_id``."""
+        return {
+            "total_studies": self._count_entities("study", user_id=user_id),
+            "total_participants": self._count_entities("participant", user_id=user_id),
+            "total_aes": self._count_entities("adverse_event", user_id=user_id),
+        }
 
     def record_assessment(
         self,
@@ -221,7 +264,22 @@ class ORMValidationStudyStore(PersistentEngineMixin):
     def register_compliance(
         self, study_id: str, region: str, user_id: str | None = None
     ) -> dict[str, Any]:
-        """Record the compliance registration for ``region``; ``user_id`` becomes its owner."""
+        """Atomically claim ``study_id`` compliance ownership for ``user_id`` and record ``region``.
+
+        Raises
+        ------
+        PermissionError
+            If a different account already holds the compliance registration for ``study_id``.
+        """
+        if user_id is not None:
+            claimed = self._store_if_absent(
+                "compliance_owner",
+                study_id,
+                {"study_id": study_id, "user_id": user_id},
+                user_id=user_id,
+            )
+            if str(claimed["user_id"]) != user_id:
+                raise PermissionError("Compliance already registered for this study")
         key = f"{study_id}_{region}"
         data = {
             "study_id": study_id,
@@ -230,13 +288,6 @@ class ORMValidationStudyStore(PersistentEngineMixin):
             "created_at": datetime.now(UTC).isoformat(),
         }
         self._store("compliance", key, data, user_id=user_id)
-        if user_id is not None:
-            self._store(
-                "compliance_owner",
-                study_id,
-                {"study_id": study_id, "user_id": user_id},
-                user_id=user_id,
-            )
         return data
 
     def update_compliance_status(

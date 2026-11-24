@@ -97,6 +97,8 @@ def _require_participant(
 
 
 class ArmRequest(BaseModel):
+    """Treatment-arm specification submitted when creating a validation study."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     name: str
     description: str = ""
@@ -106,6 +108,8 @@ class ArmRequest(BaseModel):
 
 
 class CreateStudyRequest(BaseModel):
+    """Request payload for creating an investigator-owned validation study."""
+
     title: str
     arms: list[ArmRequest]
     primary_endpoints: list[str]
@@ -115,6 +119,8 @@ class CreateStudyRequest(BaseModel):
 
 
 class EnrollRequest(BaseModel):
+    """Request payload for enrolling a participant into an owned validation study."""
+
     study_id: str
     demographics: dict[str, Any] = Field(default_factory=dict)
     consent_version: str = "1.0"
@@ -122,17 +128,23 @@ class EnrollRequest(BaseModel):
 
 
 class AssessmentRequest(BaseModel):
+    """Request payload for scoring and recording a participant's instrument assessment."""
+
     participant_id: str
     instrument_id: str
     responses: list[int]
 
 
 class ScoreRequest(BaseModel):
+    """Request payload for statelessly scoring a catalogued clinical instrument."""
+
     instrument_id: str
     responses: list[int]
 
 
 class AERequest(BaseModel):
+    """Request payload for reporting an adverse event against an owned participant."""
+
     participant_id: str
     description: str
     severity: str = "mild"
@@ -141,23 +153,31 @@ class AERequest(BaseModel):
 
 
 class RegisterStudyRequest(BaseModel):
+    """Request payload for claiming and registering regulatory compliance for a study."""
+
     study_id: str
     region: str = "US"
 
 
 class UpdateStatusRequest(BaseModel):
+    """Request payload for recording a compliance requirement status update."""
+
     study_id: str
     requirement: str
     status: str
 
 
 class EffectSizeRequest(BaseModel):
+    """Two-group sample input for computing Cohen's d and its 95% confidence interval."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     group1: list[float]
     group2: list[float]
 
 
 class TTestRequest(BaseModel):
+    """Two-group sample input for computing an independent or paired t-test."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     group1: list[float]
     group2: list[float]
@@ -165,6 +185,8 @@ class TTestRequest(BaseModel):
 
 
 class ResponderRateRequest(BaseModel):
+    """Pre/post score pairs and minimum clinically important difference for responder rate."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     pre_scores: list[float]
     post_scores: list[float]
@@ -172,6 +194,8 @@ class ResponderRateRequest(BaseModel):
 
 
 class SampleSizeRequest(BaseModel):
+    """Effect size, significance level and target power for per-arm sample-size calculation."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     effect_size: float
     alpha: float = 0.05
@@ -184,6 +208,7 @@ def create_study(
     user_id: str = Depends(get_current_user_id),
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
+    """Create a draft validation study owned by the authenticated investigator."""
     return eng.create_study(req.title, req.title, len(req.arms), user_id=user_id)
 
 
@@ -193,9 +218,8 @@ def list_studies(
     user_id: str = Depends(get_current_user_id),
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
-    studies = eng.list_studies(user_id=user_id)
-    if status:
-        studies = [s for s in studies if s.get("status") == status]
+    """List every study owned by the caller, filtering by ``status`` when provided."""
+    studies = eng.list_studies(user_id=user_id, limit=None, status=status or None)
     return {"studies": studies}
 
 
@@ -205,6 +229,7 @@ def get_study(
     user_id: str = Depends(get_current_user_id),
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
+    """Return an owned validation study, or 404 when missing or foreign."""
     return _require_study(eng, study_id, user_id)
 
 
@@ -214,6 +239,7 @@ def analyze_study(
     user_id: str = Depends(get_current_user_id),
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
+    """Return the pending analysis status placeholder for an owned study."""
     _require_study(eng, study_id, user_id)
     return {"study_id": study_id, "analysis": "pending"}
 
@@ -224,6 +250,7 @@ def enroll_participant(
     user_id: str = Depends(get_current_user_id),
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
+    """Enrol a participant into an owned study under the caller's ownership."""
     _require_study(eng, req.study_id, user_id)
     return eng.enroll_participant(req.study_id, user_id, "active")
 
@@ -234,6 +261,7 @@ def get_participant(
     user_id: str = Depends(get_current_user_id),
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
+    """Return an owned participant record, or 404 when missing or foreign."""
     return _require_participant(eng, participant_id, user_id)
 
 
@@ -243,9 +271,11 @@ def list_study_participants(
     user_id: str = Depends(get_current_user_id),
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
+    """List every caller-owned participant enrolled in ``study_id`` without truncation."""
     _require_study(eng, study_id, user_id)
-    own = eng.list_participants(user_id=user_id)
-    return {"participants": [p for p in own if p.get("study_id") == study_id]}
+    return {
+        "participants": eng.list_participants(user_id=user_id, limit=None, study_id=study_id),
+    }
 
 
 @router.post("/assessments/record")
@@ -254,6 +284,7 @@ def record_assessment(
     user_id: str = Depends(get_current_user_id),
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
+    """Score and store a catalogued assessment for an owned participant."""
     _require_participant(eng, req.participant_id, user_id)
     return _scoring(
         lambda: eng.record_assessment(
@@ -267,6 +298,7 @@ def list_instruments(
     domain: str | None = None,
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
+    """List the shared clinical instrument catalogue, optionally filtered by ``domain``."""
     return {"instruments": eng.list_instruments(domain)}
 
 
@@ -275,6 +307,7 @@ def get_instrument(
     instrument_id: str,
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
+    """Return one instrument and its catalogue terms, or 404 when unknown."""
     inst = eng.get_instrument(instrument_id)
     if inst is None:
         raise HTTPException(404, "Instrument not found")
@@ -286,6 +319,7 @@ def score_instrument(
     req: ScoreRequest,
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
+    """Score ``responses`` against the shared instrument catalogue without storing them."""
     return _scoring(lambda: eng.score_instrument(req.instrument_id, req.responses))
 
 
@@ -295,6 +329,7 @@ def report_ae(
     user_id: str = Depends(get_current_user_id),
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
+    """Report an adverse event bound to an owned participant's study."""
     # The event is bound to the participant's own study — resolved from the
     # owned participant record, never a client-supplied study id.
     participant = _require_participant(eng, req.participant_id, user_id)
@@ -310,9 +345,11 @@ def list_aes(
     user_id: str = Depends(get_current_user_id),
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
+    """List every caller-owned adverse event reported for ``study_id`` without truncation."""
     _require_study(eng, study_id, user_id)
-    aes = eng.list_adverse_events(user_id=user_id)
-    return {"adverse_events": [a for a in aes if a.get("study_id") == study_id]}
+    return {
+        "adverse_events": eng.list_adverse_events(user_id=user_id, limit=None, study_id=study_id),
+    }
 
 
 def _require_compliance_owner(eng: ORMValidationStudyStore, study_id: str, user_id: str) -> None:
@@ -327,10 +364,11 @@ def register_study(
     user_id: str = Depends(get_current_user_id),
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
-    owner = eng.compliance_owner(req.study_id)
-    if owner is not None and owner != user_id:
-        raise HTTPException(400, "Compliance already registered for this study")
-    return eng.register_compliance(req.study_id, req.region, user_id=user_id)
+    """Atomically register study compliance for ``region`` under the caller's ownership."""
+    try:
+        return eng.register_compliance(req.study_id, req.region, user_id=user_id)
+    except PermissionError as exc:
+        raise HTTPException(400, str(exc)) from None
 
 
 @router.post("/compliance/update")
@@ -339,6 +377,7 @@ def update_compliance(
     user_id: str = Depends(get_current_user_id),
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
+    """Record a compliance requirement status update for a caller-registered study."""
     _require_compliance_owner(eng, req.study_id, user_id)
     return eng.update_compliance_status(req.study_id, req.requirement, req.status, user_id=user_id)
 
@@ -349,6 +388,7 @@ def compliance_report(
     user_id: str = Depends(get_current_user_id),
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
+    """Return the compliance report for a caller-registered study."""
     _require_compliance_owner(eng, study_id, user_id)
     return eng.get_compliance_report(study_id)
 
@@ -359,6 +399,7 @@ def audit_trail(
     user_id: str = Depends(get_current_user_id),
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
+    """Return the compliance audit trail for a caller-registered study."""
     _require_compliance_owner(eng, study_id, user_id)
     return {"audit_trail": eng.get_audit_trail(study_id)}
 
@@ -373,11 +414,13 @@ def _calculated(calculate: Callable[[StatisticalAnalyzer], dict[str, Any]]) -> d
 
 @router.post("/statistics/effect-size")
 def effect_size(req: EffectSizeRequest) -> Any:
+    """Compute Cohen's d and a 95% confidence interval for two independent groups."""
     return _calculated(lambda stats: stats.effect_size(req.group1, req.group2))
 
 
 @router.post("/statistics/t-test")
 def t_test(req: TTestRequest) -> Any:
+    """Compute an independent or paired t-test for two score samples."""
     if req.paired:
         return _calculated(lambda stats: stats.paired_t_test(req.group1, req.group2))
     return _calculated(lambda stats: stats.independent_t_test(req.group1, req.group2))
@@ -385,6 +428,7 @@ def t_test(req: TTestRequest) -> Any:
 
 @router.post("/statistics/responder-rate")
 def responder_rate(req: ResponderRateRequest) -> Any:
+    """Compute the proportion of paired scores improving by at least ``mcid``."""
     return _calculated(
         lambda stats: stats.responder_rate(req.pre_scores, req.post_scores, req.mcid)
     )
@@ -392,11 +436,13 @@ def responder_rate(req: ResponderRateRequest) -> Any:
 
 @router.post("/statistics/sample-size")
 def sample_size(req: SampleSizeRequest) -> Any:
+    """Estimate per-arm and total sample sizes for the requested effect size, alpha and power."""
     return _calculated(lambda stats: stats.sample_size(req.effect_size, req.alpha, req.power))
 
 
 @router.get("/randomization/methods")
 def randomization_methods() -> Any:
+    """Return the supported clinical-trial randomisation method identifiers."""
     return {
         "methods": [
             m.value
@@ -413,11 +459,9 @@ def dashboard_overview(
     user_id: str = Depends(get_current_user_id),
     eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
+    """Return exact counts of studies, participants and adverse events owned by the caller."""
     # Aggregate only over the caller's own studies/participants/events.
-    studies = eng.list_studies(user_id=user_id)
     return {
-        "total_studies": len(studies),
-        "total_participants": len(eng.list_participants(user_id=user_id)),
-        "total_aes": len(eng.list_adverse_events(user_id=user_id)),
+        **eng.dashboard_counts(user_id=user_id),
         "studies_by_phase": {},
     }

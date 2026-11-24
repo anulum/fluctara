@@ -48,16 +48,35 @@ class TestORMClinicalValidation:
         assert s["status"] == "draft"
         assert must(eng.get_study(sid))["arm_count"] == 3
         assert len(eng.list_studies()) == 1
+        assert len(eng.list_studies(status="draft", limit=1)) == 1
+        assert len(eng.list_studies(status="draft", limit=None)) == 1
+        assert eng.list_studies(status="completed") == []
         part = eng.enroll_participant(sid, "u1", arm="active")
         assert part["arm"] == "active"
         assert len(eng.list_participants()) == 1
+        other = eng.create_study("Other", "Dr PI")
+        for _ in range(105):
+            eng.enroll_participant(other["study_id"], "u1", arm="control")
+        assert [p["participant_id"] for p in eng.list_participants(study_id=sid, limit=None)] == [
+            part["participant_id"]
+        ]
+        assert len(eng.list_participants(study_id=other["study_id"], limit=5)) == 5
 
     def test_adverse_events_and_assessments(self) -> None:
         db = _db()
         eng = ORMValidationStudyStore(db=db)
         s = eng.create_study("T", "PI")
-        eng.report_adverse_event(s["study_id"], "p1", "moderate", "dizziness")
+        ae = eng.report_adverse_event(s["study_id"], "p1", "moderate", "dizziness")
         assert len(eng.list_adverse_events()) == 1
+        other_s = eng.create_study("Other", "PI")
+        for i in range(105):
+            eng.report_adverse_event(other_s["study_id"], f"po{i}", "mild", "fatigue")
+        assert [
+            a["event_id"] for a in eng.list_adverse_events(study_id=s["study_id"], limit=None)
+        ] == [ae["event_id"]]
+        assert len(eng.list_adverse_events(study_id=other_s["study_id"], limit=3)) == 3
+        counts = eng.dashboard_counts()
+        assert counts == {"total_studies": 2, "total_participants": 0, "total_aes": 106}
         assessment = eng.record_assessment("p1", "PHQ-9", [1, 2, 3, 0, 0, 0, 0, 0, 0])
         assert assessment["score"] == 6
         assert assessment["band"] == "mild"
@@ -118,6 +137,12 @@ class TestORMClinicalValidation:
         assert upd["status"] == "compliant"
         assert eng.get_compliance_report(sid)["status"] == "pending"
         assert eng.get_audit_trail(sid) == []
+        # Owner-scoped registration is atomic: a foreign account cannot clobber it.
+        owned_sid = eng.create_study("Owned", "PI", user_id="alice")["study_id"]
+        eng.register_compliance(owned_sid, "US", user_id="alice")
+        with pytest.raises(PermissionError, match="already registered"):
+            eng.register_compliance(owned_sid, "EU", user_id="bob")
+        assert eng.compliance_owner(owned_sid) == "alice"
 
     def test_get_study_not_found(self) -> None:
         assert _engine().get_study("bad") is None

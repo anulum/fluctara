@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Clinical validation pre-filter queries, exact overview counts, atomic compliance claim and docs)
+
+- Filtered `ORMValidationStudyStore.list_studies`, `list_participants` and `list_adverse_events`
+  before applying optional limits and removed silent 50/100-row truncation on
+  `/api/v1/clinicalvalidation/studies`, `/studies/{study_id}/participants`,
+  `/studies/{study_id}/adverse-events` and `/dashboard/overview` (now backed by exact `_count_entities`
+  SQL totals).
+- Made `ORMValidationStudyStore.register_compliance` claim compliance ownership atomically via
+  `_store_if_absent`, closing the concurrent check-then-write clobber race on
+  `POST /api/v1/clinicalvalidation/compliance/register`.
+- Documented all 35 public request models and route handlers in `src/fluctara/api/v1/clinicalvalidation.py`.
+
 ### Fixed (2026-11-23 — SCIP zero-variance analytics guard, wearable validation and docs)
 
 - Guarded `POST /api/v3/scip/analytics/compare` and `GET /api/v3/scip/analytics/effectiveness/{protocol}`

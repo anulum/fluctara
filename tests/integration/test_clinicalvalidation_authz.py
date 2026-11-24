@@ -30,6 +30,7 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.clinicalvalidation.orm_studies import ORMValidationStudyStore
 from fluctara.db.engine import get_session, init_db
 from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
@@ -111,8 +112,16 @@ class TestStudyOwnerConfinement:
 
     def test_status_filter_stays_within_the_caller(self, alice: TestClient) -> None:
         _make_study(alice)
+        # Seed 54 additional studies so total (55) exceeds the legacy 50-row cap.
+        db = get_session()
+        try:
+            store = ORMValidationStudyStore(db=db)
+            for i in range(54):
+                store.create_study(f"Study {i}", "PI", user_id="alice")
+        finally:
+            db.close()
         # A draft study belongs to alice; bob's filtered listing is still empty.
-        assert alice.get(f"{_BASE}/studies?status=draft").json()["studies"]
+        assert len(alice.get(f"{_BASE}/studies?status=draft").json()["studies"]) == 55
         assert _as("bob").get(f"{_BASE}/studies?status=draft").json()["studies"] == []
 
     def test_outsider_cannot_read_foreign_study_subresources(self, alice: TestClient) -> None:
@@ -135,6 +144,15 @@ class TestStudyOwnerConfinement:
     def test_owner_reads_and_drives_own_study(self, alice: TestClient) -> None:
         sid = _make_study(alice)
         pid = _enrol(alice, sid)
+        # Enrol 105 participants in another study so the legacy 100-row cap would hide pid.
+        other_sid = _make_study(alice, "Other RCT")
+        db = get_session()
+        try:
+            store = ORMValidationStudyStore(db=db)
+            for _ in range(105):
+                store.enroll_participant(other_sid, "alice", arm="active")
+        finally:
+            db.close()
         assert alice.get(f"{_BASE}/studies/{sid}").json()["study_id"] == sid
         assert alice.get(f"{_BASE}/studies/{sid}/analysis").json()["analysis"] == "pending"
         roster = alice.get(f"{_BASE}/studies/{sid}/participants").json()["participants"]
@@ -178,6 +196,17 @@ class TestParticipantOwnerConfinement:
             json={"participant_id": pid, "description": "headache", "severity": "mild"},
         )
         assert rec.status_code == 200
+        # Report 105 events in another study so the legacy 100-row cap would hide sid's AE.
+        other_sid = _make_study(alice, "Other AE RCT")
+        db = get_session()
+        try:
+            store = ORMValidationStudyStore(db=db)
+            for i in range(105):
+                store.report_adverse_event(
+                    other_sid, f"other_{i}", "mild", "noise", user_id="alice"
+                )
+        finally:
+            db.close()
         # The event is bound to the participant's real study, so it lists back.
         aes = alice.get(f"{_BASE}/studies/{sid}/adverse-events").json()["adverse_events"]
         assert [a["participant_id"] for a in aes] == [pid]
@@ -245,7 +274,22 @@ class TestDashboardAndAuth:
     def test_dashboard_is_scoped_to_the_caller(self, alice: TestClient) -> None:
         sid = _make_study(alice)
         _enrol(alice, sid)
-        assert alice.get(f"{_BASE}/dashboard/overview").json()["total_studies"] == 1
+        # Exceed all legacy 50/100 list caps to verify exact SQL counts.
+        db = get_session()
+        try:
+            store = ORMValidationStudyStore(db=db)
+            for i in range(54):
+                store.create_study(f"Dash {i}", "PI", user_id="alice")
+            for _ in range(105):
+                store.enroll_participant(sid, "alice", arm="active")
+            for i in range(106):
+                store.report_adverse_event(sid, f"p_{i}", "mild", "desc", user_id="alice")
+        finally:
+            db.close()
+        overview = alice.get(f"{_BASE}/dashboard/overview").json()
+        assert overview["total_studies"] == 55
+        assert overview["total_participants"] == 106
+        assert overview["total_aes"] == 106
         assert _as("bob").get(f"{_BASE}/dashboard/overview").json()["total_studies"] == 0
 
     def test_instrument_catalogue_is_shared_reference(self, alice: TestClient) -> None:
