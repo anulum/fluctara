@@ -34,6 +34,8 @@ def test_unqualified_above_3hz_folds_to_octave_subharmonic() -> None:
     assert cfg.brightness == 0.8
     assert cfg.is_safe is True
     assert cfg.safety_warnings is not None
+    # Non-finite brightness fails closed to dark (0.0) instead of propagating NaN.
+    assert _ctrl().configure(10.0, brightness=float("nan")).brightness == 0.0
 
 
 def test_epilepsy_danger_zone_and_above_3hz_marked_unsafe() -> None:

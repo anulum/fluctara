@@ -250,6 +250,12 @@ def test_temporal_flash_subharmonic_and_refresh_harmonicity() -> None:
     assert safe_subharmonic_hz(2.5) == (2.5, 1, False)
     assert safe_subharmonic_hz(40.0) == (2.5, 16, True)
     assert safe_subharmonic_hz(15.0) == (1.875, 8, True)
+    assert safe_subharmonic_hz(6.0, 3.0) == (3.0, 2, True)
+    # Extreme finite IEEE-754 ratios must never raise OverflowError.
+    eff_hi, div_hi, gated_hi = safe_subharmonic_hz(1e308, 0.5)
+    assert gated_hi is True and 0.25 < eff_hi <= 0.5 and div_hi == 1 << 1025
+    eff_ext, div_ext, gated_ext = safe_subharmonic_hz(1e308, 1e-300)
+    assert gated_ext is True and 0.5e-300 < eff_ext <= 1e-300 and div_ext == 1 << 2020
     assert safe_subharmonic_hz(0.0) == (0.0, 1, True)
     assert safe_subharmonic_hz(float("nan")) == (0.0, 1, True)
     with pytest.raises(ValueError, match="ceiling_hz"):

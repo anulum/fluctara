@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -112,7 +113,7 @@ class VisualEntrainmentController:
                     "harmonic display)"
                 )
 
-        brightness = min(max(brightness, 0.0), 0.8)
+        brightness = 0.0 if not math.isfinite(brightness) else min(max(brightness, 0.0), 0.8)
         color = _BAND_COLORS.get(band or "", "#4a90d9")
 
         return VisualConfig(

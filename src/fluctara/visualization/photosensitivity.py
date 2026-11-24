@@ -49,6 +49,7 @@ sufficient by the clinical consensus.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -435,9 +436,13 @@ def safe_subharmonic_hz(
         return 0.0, 1, True
     if frequency_hz <= ceiling_hz:
         return float(frequency_hz), 1, False
-    octaves = int(np.ceil(np.log2(frequency_hz / ceiling_hz)))
+    # Exact IEEE-754 octave difference via frexp/ldexp avoids both ratio overflow
+    # (frequency_hz / ceiling_hz -> inf) and float(1 << octaves) OverflowError.
+    fm, fe = math.frexp(frequency_hz)
+    cm, ce = math.frexp(ceiling_hz)
+    octaves = (fe - ce) + (1 if fm > cm else 0)
     divisor = 1 << octaves
-    return float(frequency_hz / float(divisor)), divisor, True
+    return float(math.ldexp(frequency_hz, -octaves)), divisor, True
 
 
 def assess_refresh_harmonicity(

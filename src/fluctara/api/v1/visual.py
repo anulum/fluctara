@@ -43,18 +43,31 @@ def _lazy() -> VisualEntrainmentController:
     return _controller
 
 
+VisualPatternName = Literal[
+    "sine_pulse",
+    "square_flash",
+    "gamma_flicker",
+    "color_cycle",
+    "bilateral",
+]
+
+
 class ConfigureRequest(BaseModel):
+    """Parameters for building an ITU-R BT.1702-3 gated visual configuration."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    frequency_hz: float = Field(10.0, gt=0)
-    pattern: str = "sine_pulse"
+    frequency_hz: float = Field(10.0, gt=0, le=1000.0)
+    pattern: VisualPatternName = "sine_pulse"
     brightness: float = Field(0.7, ge=0.0, le=1.0)
     band: str | None = None
     has_epilepsy: bool = False
 
 
 class SyncRequest(BaseModel):
+    """Audio beat rate and target EEG band to synchronise visual modulation with."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    audio_beat_hz: float = Field(10.0, gt=0)
+    audio_beat_hz: float = Field(10.0, gt=0, le=1000.0)
     band: str = "alpha"
 
 
@@ -113,6 +126,7 @@ class VisualGalleryCatalogue(BaseModel):
 
 @router.post("/configure")
 def configure(req: ConfigureRequest) -> Any:
+    """Compute a sub-3 Hz gated visual configuration for the requested parameters."""
     return (
         _lazy()
         .configure(
@@ -128,6 +142,7 @@ def configure(req: ConfigureRequest) -> Any:
 
 @router.post("/sync")
 def sync(req: SyncRequest) -> Any:
+    """Compute a sub-3 Hz gated visual configuration locked to an audio beat rate."""
     return _lazy().sync_params(req.audio_beat_hz, req.band).__dict__
 
 

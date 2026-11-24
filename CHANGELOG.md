@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Visual pattern validation, subharmonic IEEE-754 safety and brightness guard)
+
+- `POST /api/v1/visual/configure` now validates `pattern` against the supported `VisualPattern`
+  literals (preserving lazy import of the entrainment engine) and bounds `frequency_hz` (and
+  `/api/v1/visual/sync` `audio_beat_hz`) to `(0, 1000]` Hz at the Pydantic boundary (HTTP 422
+  instead of an unhandled `ValueError` HTTP 500 on unknown patterns).
+- `safe_subharmonic_hz` now computes exact power-of-two octave divisors using IEEE-754
+  `math.frexp`/`math.ldexp`, eliminating `OverflowError` on extreme finite frequency-to-ceiling
+  ratios, and `VisualEntrainmentController.configure` fails closed to `0.0` brightness on
+  non-finite inputs instead of propagating `NaN`.
+
 ### Fixed (2026-11-23 — Enterprise CSPRNG telehealth room tokens and atomic session start)
 
 - Replaced deterministic PHI-derived SHA-256 telehealth room tokens in `ORMEnterpriseSuiteStore`
