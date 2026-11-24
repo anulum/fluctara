@@ -217,15 +217,15 @@ class TestDocuments:
         cm = _as(app)
         d = cm.post(
             "/api/v1/globalexp/documents",
-            json={"region": "uk", "doc_type": "privacy_policy", "title": "PP v1"},
+            json={"region": "uk", "doc_type": "privacy_notice", "title": "PN v1"},
         ).json()
         assert d["region"] == "uk"
-        assert d["doc_type"] == "privacy_policy"
+        assert d["doc_type"] == "privacy_notice"
         assert d["version"] == "1.0"
         assert d["effective_date"]  # defaulted to today
         did = d["doc_id"]
         by_type = cm.get(
-            "/api/v1/globalexp/documents", params={"doc_type": "privacy_policy"}
+            "/api/v1/globalexp/documents", params={"doc_type": "privacy_notice"}
         ).json()["documents"]
         assert [x["doc_id"] for x in by_type] == [did]
         assert cm.get(f"/api/v1/globalexp/documents/{did}").json()["doc_id"] == did
@@ -236,6 +236,19 @@ class TestDocuments:
         )
         assert bad_doc.status_code == 400
         assert bad_doc.json()["detail"] == "Invalid region"
+
+    @pytest.mark.parametrize("doc_type", ["privacy_policy", "DPA", "", "consent_form"])
+    def test_an_unknown_document_type_is_refused(self, app: FastAPI, doc_type: str) -> None:
+        """Create and the type filter refuse a type outside ``DocumentType`` with a fixed 400."""
+        cm = _as(app)
+        created = cm.post(
+            "/api/v1/globalexp/documents",
+            json={"region": "uk", "doc_type": doc_type, "title": "T"},
+        )
+        assert (created.status_code, created.json()["detail"]) == (400, "Invalid document type")
+        listed = cm.get("/api/v1/globalexp/documents", params={"doc_type": doc_type})
+        assert (listed.status_code, listed.json()["detail"]) == (400, "Invalid document type")
+        assert cm.get("/api/v1/globalexp/documents").json()["documents"] == []
 
     def test_missing_document_is_404(self, app: FastAPI) -> None:
         assert _as(app).get("/api/v1/globalexp/documents/nope").status_code == 404

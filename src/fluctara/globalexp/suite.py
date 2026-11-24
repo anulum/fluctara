@@ -93,6 +93,13 @@ def _validate_residency_tier(tier: str) -> ResidencyTier:
         raise GlobalExpansionValidationError("Invalid residency tier") from exc
 
 
+def _validate_document_type(doc_type: str) -> DocumentType:
+    try:
+        return DocumentType(doc_type)
+    except ValueError as exc:
+        raise GlobalExpansionValidationError("Invalid document type") from exc
+
+
 def _validate_endpoint(endpoint: str) -> str:
     if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in endpoint):
         raise GlobalExpansionValidationError("Invalid deployment endpoint")
@@ -497,13 +504,17 @@ class GlobalExpansionSuite(PersistentEngineMixin):
         content_hash: str = "",
         effective_date: str = "",
     ) -> RegulatoryDocument:
-        """Validate the region and store a regional regulatory document record."""
+        """Validate the region and document type and store a regional regulatory document.
+
+        ``doc_type`` is a :class:`DocumentType` value (since 2026-11-24; before, any text).
+        """
         validated_region = _validate_region(region)
+        validated_type = _validate_document_type(doc_type)
         did = uuid.uuid4().hex[:12]
         doc = RegulatoryDocument(
             doc_id=did,
             region=validated_region.value,
-            doc_type=doc_type,
+            doc_type=validated_type.value,
             title=title,
             version=version,
             content_hash=content_hash,
@@ -516,14 +527,20 @@ class GlobalExpansionSuite(PersistentEngineMixin):
     def list_documents(
         self, region: str | None = None, doc_type: str | None = None
     ) -> list[dict[str, Any]]:
-        """List stored regulatory documents with optional region and document-type filters."""
+        """List stored regulatory documents with optional region and document-type filters.
+
+        Both filters are validated: an unknown region or document type is refused, as on
+        create. Documents stored before 2026-11-24 with another type are still listed
+        unfiltered.
+        """
         validated_region = _validate_region(region).value if region is not None else None
+        validated_type = _validate_document_type(doc_type).value if doc_type is not None else None
         docs_list = self._list_entities("document", limit=1_000_000)
         docs_list.sort(key=lambda d: d["created_at"])
         if validated_region is not None:
             docs_list = [d for d in docs_list if d["region"] == validated_region]
-        if doc_type:
-            docs_list = [d for d in docs_list if d["doc_type"] == doc_type]
+        if validated_type is not None:
+            docs_list = [d for d in docs_list if d["doc_type"] == validated_type]
         return docs_list
 
     def get_document(self, doc_id: str) -> dict[str, Any] | None:

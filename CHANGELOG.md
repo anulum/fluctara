@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — Global-expansion documents take a known document type)
+
+- `POST /api/v1/globalexp/documents` stored any `doc_type` text, and the list's `doc_type` filter matched any text, although `fluctara.globalexp.suite.DocumentType` names the categories (`dpa`, `consent`, `baa`, `privacy_notice`, `terms`). Both now take only those values; anything else, the empty string included, is 400 `Invalid document type`, as an unknown region already is. Documents stored before 2026-11-24 with another type are still listed without a filter. The v3 `/api/v3/global/documents` routes keep their own vocabulary.
+
 ### Added (2026-11-24 — Profile export and import API documentation)
 
 - Added API reference pages for `/api/v1/profile` and `/api/v1/profiles` in `docs/manual/api/profile-io.md` and `docs/sphinx/api/profile-io.rst` (wired into `mkdocs.yml`, `docs/sphinx/index.rst`, and the `remaining-endpoints` cross-reference), documenting export/import formats, depth and decompression limits, merge/replace semantics, `PUR-PERSONALISE` / `PUR-BIOMETRIC` gates, biometric withdrawal forgetting, and account erasure.
