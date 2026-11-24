@@ -33,7 +33,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, field_validator
 
 from fluctara.api.v1.deps import get_current_user_id, require_operator, require_same_account
 from fluctara.db.deps import Session, get_db
@@ -52,7 +52,7 @@ class MetricRequest(BaseModel):
 
     model_config = ConfigDict(allow_inf_nan=False)
     metric_type: str
-    value: float
+    value: StrictFloat | StrictInt
     source: str = Field("", max_length=64)
 
     @field_validator("metric_type")
@@ -86,7 +86,8 @@ class InterventionRequest(BaseModel):
 class EffectivenessRequest(BaseModel):
     """The effectiveness of a completed intervention on a 0–1 scale."""
 
-    effectiveness: float = Field(..., ge=0.0, le=1.0)
+    model_config = ConfigDict(allow_inf_nan=False)
+    effectiveness: StrictFloat | StrictInt = Field(..., ge=0.0, le=1.0)
 
 
 def _registered_metric_or_422(metric_type: str) -> str:
@@ -126,7 +127,7 @@ def record_metric(
     eng: ORMPredictiveHealthStore = Depends(_engine),
 ) -> Any:
     """Record a metric for the caller; the unit is derived from the metric type."""
-    return eng.record_metric(user_id, req.metric_type, req.value, req.source)
+    return eng.record_metric(user_id, req.metric_type, float(req.value), req.source)
 
 
 @router.get("/metrics/{path_user_id}")
@@ -301,7 +302,7 @@ def complete_intervention(
     eng: ORMPredictiveHealthStore = Depends(_engine),
 ) -> Any:
     """Complete one of the caller's interventions with its 0–1 effectiveness."""
-    iv = eng.complete_intervention(intervention_id, req.effectiveness, user_id)
+    iv = eng.complete_intervention(intervention_id, float(req.effectiveness), user_id)
     if not iv:
         raise HTTPException(404, "Intervention not found")
     return iv

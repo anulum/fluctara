@@ -14,7 +14,9 @@ forecasts, risk and population statistics read every stored reading, not a cappe
 
 from __future__ import annotations
 
+import math
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -61,8 +63,10 @@ class ORMPredictiveHealthStore(PersistentEngineMixin):
         Raises
         ------
         ValueError
-            If ``metric_type`` is not a registered metric.
+            If ``metric_type`` is not a registered metric or ``value`` is non-finite/boolean.
         """
+        if isinstance(value, bool) or not math.isfinite(value):
+            raise ValueError("Metric value must be a finite number")
         unit = metric_definition(metric_type).unit
         mid = uuid.uuid4().hex[:16]
         data = {
@@ -175,35 +179,35 @@ class ORMPredictiveHealthStore(PersistentEngineMixin):
 
     def list_cohorts(self) -> list[dict[str, Any]]:
         """Return every stored cohort with its member ids."""
-        return self._list_entities("cohort")
+        return self._list_entities("cohort", limit=None)
 
     def get_cohort(self, cohort_id: str) -> dict[str, Any] | None:
         """Return a cohort with its member ids, or ``None`` when it does not exist."""
         return self._load("cohort", cohort_id)
 
     def add_to_cohort(self, cohort_id: str, user_id: str) -> dict[str, Any] | None:
-        """Add an account to a cohort once; ``None`` when the cohort does not exist."""
-        c = self._load("cohort", cohort_id)
-        if not c:
-            return None
-        members = c.get("member_ids", [])
-        if user_id not in members:
-            members.append(user_id)
-            c["member_ids"] = members
-        self._store("cohort", cohort_id, c)
-        return c
+        """Atomically add an account to a cohort once; ``None`` when the cohort does not exist."""
+
+        def _add(c: dict[str, Any]) -> dict[str, Any]:
+            members = list(c.get("member_ids", []))
+            if user_id not in members:
+                members.append(user_id)
+                c["member_ids"] = members
+            return c
+
+        return self._mutate("cohort", cohort_id, _add)
 
     def remove_from_cohort(self, cohort_id: str, user_id: str) -> dict[str, Any] | None:
-        """Remove an account from a cohort; ``None`` when the cohort does not exist."""
-        c = self._load("cohort", cohort_id)
-        if not c:
-            return None
-        members = c.get("member_ids", [])
-        if user_id in members:
-            members.remove(user_id)
-            c["member_ids"] = members
-        self._store("cohort", cohort_id, c)
-        return c
+        """Atomically remove an account from a cohort; ``None`` when the cohort does not exist."""
+
+        def _remove(c: dict[str, Any]) -> dict[str, Any]:
+            members = list(c.get("member_ids", []))
+            if user_id in members:
+                members.remove(user_id)
+                c["member_ids"] = members
+            return c
+
+        return self._mutate("cohort", cohort_id, _remove)
 
     # --- Interventions ---
 
@@ -252,70 +256,71 @@ class ORMPredictiveHealthStore(PersistentEngineMixin):
     def list_interventions(
         self, user_id: str | None = None, status: str | None = None
     ) -> list[dict[str, Any]]:
-        """Return interventions, optionally of one account and in one status."""
-        if user_id:
-            items = self._list_entities("intervention", user_id=user_id)
-        else:
-            items = self._list_entities("intervention")
+        """Return every intervention, optionally of one account and in one status."""
+        items = self._list_entities("intervention", user_id=user_id or None, limit=None)
         if status:
             items = [i for i in items if i.get("status") == status]
         return items
 
+    def _mutate_intervention(
+        self,
+        intervention_id: str,
+        user_id: str | None,
+        updater: Callable[[dict[str, Any]], dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        if self._load_intervention(intervention_id, user_id) is None:
+            return None
+        return self._mutate("intervention", intervention_id, updater)
+
     def start_intervention(
         self, intervention_id: str, user_id: str | None = None
     ) -> dict[str, Any] | None:
-        """Mark an intervention active (owner-scoped when ``user_id`` is given), else ``None``."""
-        iv = self._load_intervention(intervention_id, user_id)
-        if not iv:
-            return None
-        iv["status"] = "active"
-        iv["started_at"] = datetime.now(UTC).isoformat()
-        self._store(
-            "intervention",
-            intervention_id,
-            iv,
-            user_id=iv.get("user_id"),
-        )
-        return iv
+        """Atomically mark an intervention active (owner-scoped when ``user_id`` is given)."""
+
+        def _start(iv: dict[str, Any]) -> dict[str, Any]:
+            iv["status"] = "active"
+            iv["started_at"] = datetime.now(UTC).isoformat()
+            return iv
+
+        return self._mutate_intervention(intervention_id, user_id, _start)
 
     def complete_intervention(
         self, intervention_id: str, effectiveness: float, user_id: str | None = None
     ) -> dict[str, Any] | None:
-        """Complete an intervention, effectiveness clamped to 0-1, owner-scoped by ``user_id``."""
-        iv = self._load_intervention(intervention_id, user_id)
-        if not iv:
-            return None
-        iv["status"] = "completed"
-        iv["ended_at"] = datetime.now(UTC).isoformat()
-        iv["effectiveness"] = max(0.0, min(1.0, effectiveness))
-        self._store(
-            "intervention",
-            intervention_id,
-            iv,
-            user_id=iv.get("user_id"),
-        )
-        return iv
+        """Atomically complete an intervention, effectiveness clamped to 0–1 (finite only).
+
+        Raises
+        ------
+        ValueError
+            If ``effectiveness`` is boolean or non-finite (``NaN`` / ``±inf``).
+        """
+        if isinstance(effectiveness, bool) or not math.isfinite(effectiveness):
+            raise ValueError("Effectiveness must be a finite number")
+        clamped = max(0.0, min(1.0, float(effectiveness)))
+
+        def _complete(iv: dict[str, Any]) -> dict[str, Any]:
+            iv["status"] = "completed"
+            iv["ended_at"] = datetime.now(UTC).isoformat()
+            iv["effectiveness"] = clamped
+            return iv
+
+        return self._mutate_intervention(intervention_id, user_id, _complete)
 
     def cancel_intervention(
         self, intervention_id: str, user_id: str | None = None
     ) -> dict[str, Any] | None:
-        """Cancel an intervention, owner-scoped when ``user_id`` is given; ``None`` otherwise."""
-        iv = self._load_intervention(intervention_id, user_id)
-        if not iv:
-            return None
-        iv["status"] = "cancelled"
-        iv["ended_at"] = datetime.now(UTC).isoformat()
-        self._store(
-            "intervention",
-            intervention_id,
-            iv,
-            user_id=iv.get("user_id"),
-        )
-        return iv
+        """Atomically cancel an intervention, owner-scoped when ``user_id`` is given."""
+
+        def _cancel(iv: dict[str, Any]) -> dict[str, Any]:
+            iv["status"] = "cancelled"
+            iv["ended_at"] = datetime.now(UTC).isoformat()
+            return iv
+
+        return self._mutate_intervention(intervention_id, user_id, _cancel)
 
     def get_interventions(self, user_id: str) -> list[dict[str, Any]]:
         """Return every intervention owned by an account."""
-        return self._list_entities("intervention", user_id=user_id)
+        return self._list_entities("intervention", user_id=user_id, limit=None)
 
     # --- Forecasting ---
 

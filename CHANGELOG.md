@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Predictive ORM unbounded listings, atomic mutations and NaN guards)
+
+- Removed silent 100-row caps in `ORMPredictiveHealthStore.list_cohorts`, `list_interventions`
+  (preventing status filters from dropping older active interventions) and `get_interventions`.
+- Converted cohort membership (`add_to_cohort`, `remove_from_cohort`) and intervention lifecycle
+  (`start_intervention`, `complete_intervention`, `cancel_intervention`) updates to atomic `_mutate`.
+- Rejected boolean and non-finite (`NaN`/`±inf`) values in `record_metric`, `complete_intervention`
+  (preventing silent `NaN -> 1.0` clamping), `MetricRequest.value`, and
+  `EffectivenessRequest.effectiveness` (`StrictFloat | StrictInt`, `allow_inf_nan=False`, HTTP 422).
+
 ### Fixed (2026-11-23 — Chakra assessment boolean guards and cosmic query bounds)
 
 - `POST /api/v1/chakra/assessment` now refuses boolean chakra identifiers (`{"chakra_id": true}`) and boolean or

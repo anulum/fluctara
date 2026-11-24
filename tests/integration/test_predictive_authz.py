@@ -34,6 +34,7 @@ from fluctara.db.engine import get_session, init_db
 from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.platform.roles import OPERATOR_ENV
+from fluctara.predictive.orm_store import ORMPredictiveHealthStore
 from fluctara.server import _AUTH_SECRET, create_app
 
 OPERATOR = "ops"
@@ -147,16 +148,26 @@ class TestInterventionOwnerConfinement:
         assert alice.get(f"/api/v1/predictive/interventions/{iid}").json()["status"] == "proposed"
 
     def test_listing_is_scoped_to_the_caller(self, alice: TestClient) -> None:
-        """The listing holds only the caller's interventions, whatever ``?user_id=`` says."""
-        _make_intervention(alice)
+        """The listing holds every caller intervention and pre-filters status before any cap."""
+        iv = _make_intervention(alice)
+        alice.post(f"/api/v1/predictive/interventions/{iv['intervention_id']}/start")
+        db = get_session()
+        try:
+            store = ORMPredictiveHealthStore(db=db)
+            for i in range(105):
+                store.create_intervention("alice", f"Proposed {i}")
+        finally:
+            db.close()
         bob = _as("bob")
         assert bob.get("/api/v1/predictive/interventions").json()["interventions"] == []
         assert (
             bob.get("/api/v1/predictive/interventions?user_id=alice").json()["interventions"] == []
         )
         alice_list = alice.get("/api/v1/predictive/interventions").json()["interventions"]
-        assert len(alice_list) == 1
+        assert len(alice_list) == 106
         assert alice_list[0]["user_id"] == "alice"
+        active = alice.get("/api/v1/predictive/interventions?status=active").json()["interventions"]
+        assert [row["intervention_id"] for row in active] == [iv["intervention_id"]]
 
     def test_owner_reads_and_drives_own_intervention(self, alice: TestClient) -> None:
         """The owner reads, starts and completes its intervention."""
@@ -165,6 +176,14 @@ class TestInterventionOwnerConfinement:
         assert (
             alice.post(f"/api/v1/predictive/interventions/{iid}/start").json()["status"] == "active"
         )
+        for bad_bool in (True, False):
+            assert (
+                alice.post(
+                    f"/api/v1/predictive/interventions/{iid}/complete",
+                    json={"effectiveness": bad_bool},
+                ).status_code
+                == 422
+            )
         assert (
             alice.post(
                 f"/api/v1/predictive/interventions/{iid}/complete",
@@ -197,7 +216,21 @@ class TestFrontendAliasReadsTokenNotPath:
 
     def test_metrics_alias_serves_token_user_not_path(self, alice: TestClient) -> None:
         """Naming another account in the metrics path returns the caller's metrics."""
-        alice.post("/api/v1/predictive/metrics", json={"metric_type": "evs_score", "value": 50.0})
+        for bad_bool in (True, False):
+            assert (
+                alice.post(
+                    "/api/v1/predictive/metrics",
+                    json={"metric_type": "hrv_rmssd", "value": bad_bool},
+                ).status_code
+                == 422
+            )
+        assert alice.get("/api/v1/predictive/metrics/alice").json()["metrics"] == []
+        assert (
+            alice.post(
+                "/api/v1/predictive/metrics", json={"metric_type": "evs_score", "value": 50}
+            ).status_code
+            == 200
+        )
         bob = _as("bob")
         assert bob.get("/api/v1/predictive/metrics/alice").json()["metrics"] == []
         assert len(alice.get("/api/v1/predictive/metrics/alice").json()["metrics"]) == 1
@@ -238,6 +271,14 @@ class TestCohortConfinement:
         assert alice.get("/api/v1/predictive/population").status_code == 403
         listed = _as(OPERATOR).get("/api/v1/predictive/cohorts").json()["cohorts"]
         assert [c["cohort_id"] for c in listed] == [cohort_id]
+        db = get_session()
+        try:
+            store = ORMPredictiveHealthStore(db=db)
+            for i in range(105):
+                store.create_cohort(f"extra-{i}")
+        finally:
+            db.close()
+        assert len(_as(OPERATOR).get("/api/v1/predictive/cohorts").json()["cohorts"]) == 106
 
     def test_without_configured_operators_nobody_defines_cohorts(
         self, alice: TestClient, monkeypatch: pytest.MonkeyPatch

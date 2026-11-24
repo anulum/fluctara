@@ -67,6 +67,9 @@ class TestORMPredictiveMetrics:
         assert eng.record_metric("u1", "hrv_rmssd", 50.0)["unit"] == "ms"
         with pytest.raises(ValueError, match="Unknown metric type: hrv"):
             eng.record_metric("u1", "hrv", 50.0)
+        for bad in (float("nan"), float("inf"), True):
+            with pytest.raises(ValueError, match="finite number"):
+                eng.record_metric("u1", "hrv_rmssd", bad)
         assert len(eng.get_metrics("u1")) == 1
 
     def test_type_filter_applies_before_the_limit_newest_first(self, hourly: None) -> None:
@@ -172,6 +175,10 @@ class TestORMPredictiveCohorts:
         assert must(eng.add_to_cohort(cid, "u1"))["member_ids"].count("u1") == 1
         assert "u1" not in must(eng.remove_from_cohort(cid, "u1"))["member_ids"]
         assert eng.remove_from_cohort(cid, "stranger") is not None
+        # Exceed the legacy 100-row cap to verify list_cohorts returns every stored cohort.
+        for i in range(105):
+            eng.create_cohort(f"Cohort {i}")
+        assert len(eng.list_cohorts()) == 106
 
     def test_cohort_not_found(self) -> None:
         """Unknown cohorts give ``None``."""
@@ -191,17 +198,27 @@ class TestORMPredictiveInterventions:
         assert eng.get_intervention(iid) is not None
         assert all(i["user_id"] == "u1" for i in eng.list_interventions(user_id="u1"))
         assert must(eng.start_intervention(iid))["status"] == "active"
+        for bad in (float("nan"), float("inf"), True):
+            with pytest.raises(ValueError, match="finite number"):
+                eng.complete_intervention(iid, bad)
         assert must(eng.complete_intervention(iid, 0.8))["effectiveness"] == 0.8
         iv2 = eng.create_intervention("u1", "Test2")
         assert must(eng.cancel_intervention(iv2["intervention_id"]))["status"] == "cancelled"
-        assert len(eng.get_interventions("u1")) == 2
+        for i in range(105):
+            eng.create_intervention("u1", f"Bulk {i}")
+        assert len(eng.get_interventions("u1")) == 107
 
     def test_list_interventions_by_status(self) -> None:
-        """Listings filter by status."""
+        """Listings filter by status across every intervention without a 100-row cap."""
         eng = _engine()
         iv = eng.create_intervention("u1", "A")
         eng.start_intervention(iv["intervention_id"])
+        for i in range(105):
+            eng.create_intervention("u1", f"Proposed {i}")
         assert [i["status"] for i in eng.list_interventions(status="active")] == ["active"]
+        assert [i["status"] for i in eng.list_interventions(user_id="u1", status="active")] == [
+            "active"
+        ]
 
     def test_intervention_not_found(self) -> None:
         """Unknown interventions give ``None`` on every operation."""
