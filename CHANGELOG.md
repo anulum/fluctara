@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Reporting suite tenant-scoped dashboard metrics, validation, and docs)
+
+- Hardened `fluctara.reporting.suite.ReportingSuite`: scoped `dashboard_metrics(tenant_id=...)` `pending_submissions` and `active_schedules` to the requested tenant instead of counting across all tenants, fixed `list_reports(limit<=0)` returning items on negative limits, validated report types, schedule frequencies, and submission statuses via `ReportingValidationError`, preserved `submitted_at` on idempotent `submit()` calls, removed the duplicate `NOT_EVALUATED_REASON` definition, defensively copied report metadata, and added native docstrings to all 22 previously undocumented public symbols.
+
 ### Fixed (2026-11-23 — Reporting compatibility tenant dashboard isolation, report/submission guards, atomic lock snapshots and API docstrings)
 
 - `GET /api/v3/reporting/dashboard?tenant_id=...` filtered reports by `tenant_id` without filtering submissions, so submissions belonging to other tenants were counted inside the requested tenant's totals and status breakdown; submissions are now filtered to those referencing reports owned by the requested tenant.

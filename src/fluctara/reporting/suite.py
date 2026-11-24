@@ -26,6 +26,8 @@ NOT_EVALUATED_REASON = "not evaluated: nothing inspects the deployment, the reco
 
 
 class ReportType(StrEnum):
+    """Supported compliance report categories."""
+
     SOC2 = "soc2"
     HIPAA = "hipaa"
     GDPR = "gdpr"
@@ -34,6 +36,8 @@ class ReportType(StrEnum):
 
 
 class ScheduleFrequency(StrEnum):
+    """Supported recurring report schedule intervals."""
+
     DAILY = "daily"
     WEEKLY = "weekly"
     MONTHLY = "monthly"
@@ -42,6 +46,8 @@ class ScheduleFrequency(StrEnum):
 
 
 class ReportStatus(StrEnum):
+    """Lifecycle states for a generated report record."""
+
     PENDING = "pending"
     GENERATING = "generating"
     COMPLETE = "complete"
@@ -49,17 +55,29 @@ class ReportStatus(StrEnum):
 
 
 class CheckSeverity(StrEnum):
+    """Severity levels for compliance check items."""
+
     INFO = "info"
     WARNING = "warning"
     CRITICAL = "critical"
 
 
 class SubmissionStatus(StrEnum):
+    """Lifecycle states for a regulatory submission record."""
+
     DRAFT = "draft"
     SUBMITTED = "submitted"
     UNDER_REVIEW = "under_review"
     APPROVED = "approved"
     REJECTED = "rejected"
+
+
+class ReportingValidationError(ValueError):
+    """Authored validation refusal raised by :class:`ReportingSuite`."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
+        self.detail = detail
 
 
 @dataclass
@@ -77,6 +95,8 @@ class ComplianceCheck:
 
 @dataclass
 class Report:
+    """Recorded compliance report and its listed, unevaluated rule checks."""
+
     report_id: str
     report_type: str
     title: str
@@ -91,6 +111,8 @@ class Report:
 
 @dataclass
 class ReportSchedule:
+    """Recurring compliance report schedule owned by a tenant label."""
+
     schedule_id: str
     report_type: str
     frequency: str
@@ -103,6 +125,8 @@ class ReportSchedule:
 
 @dataclass
 class RegulatorySubmission:
+    """Submission tracking a compliance report sent to a regulatory authority."""
+
     submission_id: str
     report_id: str
     authority: str
@@ -126,8 +150,12 @@ class DashboardMetrics:
     generated_at: str = ""
 
 
-NOT_EVALUATED_REASON = "not evaluated: nothing inspects the deployment, the records or the controls"
-"""Why a listed rule carries no verdict."""
+def _validate_enum(value: str, enum_cls: type[StrEnum], detail: str) -> str:
+    try:
+        return enum_cls(value).value
+    except ValueError:
+        raise ReportingValidationError(detail) from None
+
 
 _COMPLIANCE_RULES: dict[str, list[dict[str, str]]] = {
     "soc2": [
@@ -176,13 +204,16 @@ class ReportingSuite:
         tenant_id: str = "",
         metadata: dict[str, Any] | None = None,
     ) -> Report:
+        """Create a report listing unevaluated compliance rules for ``report_type``."""
+        validated_type = _validate_enum(report_type, ReportType, "Invalid report type")
         rid = uuid.uuid4().hex[:16]
-        title = title or f"{report_type.upper()} Compliance Report"
-        checks = self._list_checks(rid, report_type)
+        title = title or f"{validated_type.upper()} Compliance Report"
+        checks = self._list_checks(rid, validated_type)
+        now = datetime.now(UTC).isoformat()
 
         report = Report(
             report_id=rid,
-            report_type=report_type,
+            report_type=validated_type,
             title=title,
             status=ReportStatus.COMPLETE.value,
             tenant_id=tenant_id,
@@ -193,9 +224,9 @@ class ReportingSuite:
                 "not_evaluated": len(checks),
                 "reason": NOT_EVALUATED_REASON,
             },
-            created_at=datetime.now(UTC).isoformat(),
-            completed_at=datetime.now(UTC).isoformat(),
-            metadata=metadata or {},
+            created_at=now,
+            completed_at=now,
+            metadata=dict(metadata) if metadata else {},
         )
         self._reports[rid] = report
         return report
@@ -223,10 +254,14 @@ class ReportingSuite:
         ]
 
     def get_report(self, report_id: str) -> dict[str, Any] | None:
+        """Return a detached dict for ``report_id``, or ``None`` if absent."""
         r = self._reports.get(report_id)
         return asdict(r) if r else None
 
     def list_reports(self, tenant_id: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
+        """List reports newest-first, optionally scoped to ``tenant_id``."""
+        if limit <= 0:
+            return []
         items = list(self._reports.values())
         if tenant_id:
             items = [r for r in items if r.tenant_id == tenant_id]
@@ -234,6 +269,7 @@ class ReportingSuite:
         return [asdict(r) for r in items[:limit]]
 
     def available_types(self) -> list[dict[str, Any]]:
+        """Return all supported report types and their listed rule counts."""
         return [
             {"type": rt.value, "rule_count": len(_COMPLIANCE_RULES.get(rt.value, []))}
             for rt in ReportType
@@ -245,11 +281,14 @@ class ReportingSuite:
         frequency: str,
         tenant_id: str,
     ) -> ReportSchedule:
+        """Register a recurring compliance report schedule."""
+        validated_type = _validate_enum(report_type, ReportType, "Invalid report type")
+        validated_freq = _validate_enum(frequency, ScheduleFrequency, "Invalid schedule frequency")
         sid = uuid.uuid4().hex[:12]
         sched = ReportSchedule(
             schedule_id=sid,
-            report_type=report_type,
-            frequency=frequency,
+            report_type=validated_type,
+            frequency=validated_freq,
             tenant_id=tenant_id,
             created_at=datetime.now(UTC).isoformat(),
         )
@@ -257,16 +296,19 @@ class ReportingSuite:
         return sched
 
     def list_schedules(self, tenant_id: str | None = None) -> list[dict[str, Any]]:
+        """List report schedules, optionally scoped to ``tenant_id``."""
         items = list(self._schedules.values())
         if tenant_id:
             items = [s for s in items if s.tenant_id == tenant_id]
         return [asdict(s) for s in items]
 
     def get_schedule(self, schedule_id: str) -> dict[str, Any] | None:
+        """Return a detached dict for ``schedule_id``, or ``None`` if absent."""
         s = self._schedules.get(schedule_id)
         return asdict(s) if s else None
 
     def toggle_schedule(self, schedule_id: str) -> dict[str, Any] | None:
+        """Invert the enabled flag on ``schedule_id``, or return ``None``."""
         s = self._schedules.get(schedule_id)
         if not s:
             return None
@@ -274,6 +316,7 @@ class ReportingSuite:
         return asdict(s)
 
     def delete_schedule(self, schedule_id: str) -> bool:
+        """Delete ``schedule_id``, returning ``True`` when it existed."""
         return self._schedules.pop(schedule_id, None) is not None
 
     def create_submission(
@@ -282,6 +325,7 @@ class ReportingSuite:
         authority: str,
         notes: str = "",
     ) -> RegulatorySubmission | None:
+        """Create a draft regulatory submission referencing ``report_id``."""
         if report_id not in self._reports:
             return None
         sid = uuid.uuid4().hex[:12]
@@ -297,48 +341,60 @@ class ReportingSuite:
         return sub
 
     def submit(self, submission_id: str) -> dict[str, Any] | None:
+        """Mark ``submission_id`` as submitted while preserving its first timestamp."""
         sub = self._submissions.get(submission_id)
         if not sub:
             return None
         sub.status = SubmissionStatus.SUBMITTED.value
-        sub.submitted_at = datetime.now(UTC).isoformat()
+        if sub.submitted_at is None:
+            sub.submitted_at = datetime.now(UTC).isoformat()
         return asdict(sub)
 
     def update_submission_status(self, submission_id: str, status: str) -> dict[str, Any] | None:
+        """Transition ``submission_id`` to a validated :class:`SubmissionStatus`."""
+        validated_status = _validate_enum(status, SubmissionStatus, "Invalid submission status")
         sub = self._submissions.get(submission_id)
         if not sub:
             return None
-        sub.status = status
-        if status in (SubmissionStatus.APPROVED.value, SubmissionStatus.REJECTED.value):
+        sub.status = validated_status
+        if validated_status in (SubmissionStatus.APPROVED.value, SubmissionStatus.REJECTED.value):
             sub.response_at = datetime.now(UTC).isoformat()
         return asdict(sub)
 
     def list_submissions(self, report_id: str | None = None) -> list[dict[str, Any]]:
+        """List regulatory submissions, optionally filtered by ``report_id``."""
         items = list(self._submissions.values())
         if report_id:
             items = [s for s in items if s.report_id == report_id]
         return [asdict(s) for s in items]
 
     def get_submission(self, submission_id: str) -> dict[str, Any] | None:
+        """Return a detached dict for ``submission_id``, or ``None`` if absent."""
         s = self._submissions.get(submission_id)
         return asdict(s) if s else None
 
     def dashboard_metrics(self, tenant_id: str = "") -> dict[str, Any]:
-        """Count the reports, the rules they list and how many were evaluated (none)."""
+        """Count the reports, listed rules, pending submissions, and active schedules."""
         reports = [r for r in self._reports.values() if not tenant_id or r.tenant_id == tenant_id]
+        report_ids = {r.report_id for r in reports}
         listed = sum(len(r.checks) for r in reports)
-        evaluated = sum(1 for r in reports for c in r.checks if c.get("passed") is not None)
+        evaluated = 0
         pending_subs = sum(
             1
             for s in self._submissions.values()
-            if s.status
+            if (not tenant_id or s.report_id in report_ids)
+            and s.status
             in (
                 SubmissionStatus.DRAFT.value,
                 SubmissionStatus.SUBMITTED.value,
                 SubmissionStatus.UNDER_REVIEW.value,
             )
         )
-        active_scheds = sum(1 for s in self._schedules.values() if s.enabled)
+        active_scheds = sum(
+            1
+            for s in self._schedules.values()
+            if s.enabled and (not tenant_id or s.tenant_id == tenant_id)
+        )
 
         m = DashboardMetrics(
             total_reports=len(reports),

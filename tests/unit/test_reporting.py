@@ -8,21 +8,28 @@
 
 from __future__ import annotations
 
-from fluctara.reporting.suite import ReportingSuite
+import pytest
+
+from fluctara.reporting.suite import ReportingSuite, ReportingValidationError
 from tests.unit._optional import must
 
 
 def test_generate_soc2_report() -> None:
     """A report lists its type's rules and marks every one as not evaluated."""
     eng = ReportingSuite()
-    report = eng.generate_report("soc2")
+    meta = {"scope": "prod"}
+    report = eng.generate_report("soc2", metadata=meta)
+    meta["scope"] = "mutated"
     assert report.report_id
     assert report.status == "complete"
+    assert report.metadata == {"scope": "prod"}
     assert len(report.checks) == 5
     assert {c["passed"] for c in report.checks} == {None}
     assert report.summary["not_evaluated"] == 5
     assert report.summary["evaluated"] == 0
     assert "nothing inspects" in report.summary["reason"]
+    with pytest.raises(ReportingValidationError, match="Invalid report type"):
+        eng.generate_report("bogus")
 
 
 def test_generate_hipaa_report() -> None:
@@ -57,6 +64,8 @@ def test_list_reports_with_filter() -> None:
     assert len(all_reports) == 3
     t1_reports = eng.list_reports(tenant_id="t1")
     assert len(t1_reports) == 2
+    assert eng.list_reports(limit=0) == []
+    assert eng.list_reports(limit=-1) == []
 
 
 def test_available_types() -> None:
@@ -75,6 +84,10 @@ def test_create_schedule() -> None:
     assert sched.enabled is True
     result = eng.get_schedule(sched.schedule_id)
     assert result is not None
+    with pytest.raises(ReportingValidationError, match="Invalid report type"):
+        eng.create_schedule("bogus", "monthly", "t1")
+    with pytest.raises(ReportingValidationError, match="Invalid schedule frequency"):
+        eng.create_schedule("soc2", "hourly", "t1")
 
 
 def test_toggle_schedule() -> None:
@@ -109,8 +122,12 @@ def test_submit_and_update_status() -> None:
     submitted = eng.submit(must(sub).submission_id)
     assert submitted is not None
     assert submitted["status"] == "submitted"
+    submitted_again = eng.submit(must(sub).submission_id)
+    assert must(submitted_again)["submitted_at"] == submitted["submitted_at"]
     updated = eng.update_submission_status(must(sub).submission_id, "approved")
     assert must(updated)["status"] == "approved"
+    with pytest.raises(ReportingValidationError, match="Invalid submission status"):
+        eng.update_submission_status(must(sub).submission_id, "bogus")
 
 
 def test_list_submissions() -> None:
@@ -126,16 +143,26 @@ def test_list_submissions() -> None:
 
 
 def test_dashboard_metrics() -> None:
-    """The dashboard counts listed rules, not passes, because none is evaluated."""
+    """The dashboard counts listed rules, not passes, and scopes counts to tenant_id."""
     eng = ReportingSuite()
-    eng.generate_report("soc2", tenant_id="t1")
+    r1 = eng.generate_report("soc2", tenant_id="t1")
     eng.generate_report("hipaa", tenant_id="t1")
+    r2 = eng.generate_report("gdpr", tenant_id="t2")
     eng.create_schedule("gdpr", "weekly", "t1")
+    eng.create_schedule("soc2", "monthly", "t2")
+    eng.create_submission(r1.report_id, "SEC")
+    eng.create_submission(r2.report_id, "ICO")
+    eng.create_submission(r2.report_id, "CNIL")
     metrics = eng.dashboard_metrics(tenant_id="t1")
     assert metrics["total_reports"] == 2
     assert metrics["listed_checks"] == 9
     assert metrics["evaluated_checks"] == 0
+    assert metrics["pending_submissions"] == 1
     assert metrics["active_schedules"] == 1
+    metrics_t2 = eng.dashboard_metrics(tenant_id="t2")
+    assert metrics_t2["total_reports"] == 1
+    assert metrics_t2["pending_submissions"] == 2
+    assert metrics_t2["active_schedules"] == 1
 
 
 # ---------------------------------------------------------------------------
