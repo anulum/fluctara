@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — V3 notification alert rule finite numeric guards and API documentation)
+
+- `POST /api/v3/notifications/rules` now refuses boolean (`true`/`false`) and non-finite (`NaN`/`±Infinity`)
+  condition thresholds with HTTP 400 instead of storing coerced `1.0`/`0.0` or non-finite thresholds.
+- `POST /api/v3/notifications/rules/{rule_id}/evaluate` now refuses non-finite (`NaN`/`±Infinity`) and boolean
+  `metric_values` with HTTP 422 (`EvaluateAlertRequest` `allow_inf_nan=False` and boolean rejection) so `neq`/`gt`
+  rules cannot fire false alerts on invalid numeric readings.
+- Documented all 28 previously undocumented public enums, request schemas, and route handlers in
+  `src/fluctara/api/v1/notificationscompat.py`.
+
 ### Fixed (2026-11-23 — Multi-tenant DNS domain canonicalisation, validation and docs)
 
 - Normalised and validated custom DNS domains (`strip().lower().rstrip(".")` + RFC-1123 hostname

@@ -419,15 +419,29 @@ class TestAlertRules:
         assert r.status_code == 400
 
     def test_create_rule_non_numeric_threshold(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v3/notifications/rules",
-            json={
-                "name": "x",
-                "owner_id": "u",
-                "conditions": [{"metric": "x", "operator": "gt", "threshold": "high"}],
-            },
-        )
-        assert r.status_code == 400
+        for bad_threshold in (True, False, "high"):
+            r = client.post(
+                "/api/v3/notifications/rules",
+                json={
+                    "name": "x",
+                    "owner_id": "u",
+                    "conditions": [{"metric": "x", "operator": "gt", "threshold": bad_threshold}],
+                },
+            )
+            assert r.status_code == 400, f"threshold={bad_threshold!r} returned {r.status_code}"
+            assert r.json()["detail"] == "Condition threshold must be a finite number"
+        for raw_token in ("NaN", "Infinity", "-Infinity"):
+            raw_body = (
+                '{"name":"x","conditions":'
+                f'[{{"metric":"x","operator":"neq","threshold":{raw_token}}}]}}'
+            )
+            r = client.post(
+                "/api/v3/notifications/rules",
+                content=raw_body.encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
+            assert r.status_code == 400, f"raw_token={raw_token} returned {r.status_code}"
+            assert r.json()["detail"] == "Condition threshold must be a finite number"
 
     def test_list_rules_filter_owner(self, client: TestClient) -> None:
         # Each rule is owned by the token that created it.
@@ -561,6 +575,23 @@ class TestAlertRules:
                 json={"metric_values": {"x": val}},
             ).json()
             assert body["triggered"] is expected, f"op={op} val={val} thr={threshold}"
+        # Non-finite and boolean metric values must be refused instead of triggering neq/gt alerts
+        neq_rid = self._create_rule(
+            client,
+            conditions=[{"metric": "x", "operator": "neq", "threshold": 4}],
+        )
+        for bad_payload in (
+            {"metric_values": {"x": "nan"}},
+            {"metric_values": {"x": "inf"}},
+            {"metric_values": {"x": "-inf"}},
+            {"metric_values": {"x": True}},
+            {"metric_values": ["not-a-dict"]},
+        ):
+            bad_resp = client.post(
+                f"/api/v3/notifications/rules/{neq_rid}/evaluate",
+                json=bad_payload,
+            )
+            assert bad_resp.status_code == 422, f"payload={bad_payload}"
 
 
 class TestEscalation:

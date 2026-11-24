@@ -44,6 +44,7 @@ preferences.
 
 from __future__ import annotations
 
+import math
 import uuid
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -51,7 +52,7 @@ from threading import RLock
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.api.v1.privacy import require_biometric_choice
@@ -70,6 +71,8 @@ router = APIRouter(prefix="/api/v3/notifications", tags=["notifications"])
 
 
 class DeliveryChannel(StrEnum):
+    """Supported notification delivery channel identifiers."""
+
     IN_APP = "in_app"
     EMAIL = "email"
     PUSH = "push"
@@ -78,6 +81,8 @@ class DeliveryChannel(StrEnum):
 
 
 class NotifPriority(StrEnum):
+    """Priority tiers for dispatched notifications and alert rules."""
+
     LOW = "low"
     NORMAL = "normal"
     HIGH = "high"
@@ -85,6 +90,8 @@ class NotifPriority(StrEnum):
 
 
 class NotifStatus(StrEnum):
+    """Lifecycle states of a stored user notification."""
+
     PENDING = "pending"
     DELIVERED = "delivered"
     READ = "read"
@@ -93,6 +100,8 @@ class NotifStatus(StrEnum):
 
 
 class AlertOperator(StrEnum):
+    """Comparison operators supported by alert rule threshold conditions."""
+
     GT = "gt"
     GTE = "gte"
     LT = "lt"
@@ -102,12 +111,16 @@ class AlertOperator(StrEnum):
 
 
 class AlertRuleStatus(StrEnum):
+    """Lifecycle states of an owner-scoped alert rule."""
+
     ACTIVE = "active"
     PAUSED = "paused"
     TRIGGERED = "triggered"
 
 
 class DigestFrequency(StrEnum):
+    """Notification digest delivery cadence options."""
+
     REALTIME = "realtime"
     HOURLY = "hourly"
     DAILY = "daily"
@@ -151,6 +164,8 @@ def _parse_channels(values: list[str]) -> list[str]:
 
 
 class SendNotifRequest(BaseModel):
+    """Request payload for storing a direct notification in the caller's inbox."""
+
     title: str = Field(..., min_length=1, max_length=200)
     body: str = Field(..., min_length=1)
     channel: str = "in_app"
@@ -160,12 +175,16 @@ class SendNotifRequest(BaseModel):
 
 
 class SendFromTemplateRequest(BaseModel):
+    """Request payload for rendering and dispatching a stored notification template."""
+
     template_id: str
     variables: dict[str, str] = Field(default_factory=dict)
     channel_override: str | None = None
 
 
 class CreateTemplateRequest(BaseModel):
+    """Request payload for registering a reusable notification template."""
+
     name: str = Field(..., min_length=1, max_length=200)
     subject: str = Field(..., min_length=1)
     body: str = Field(..., min_length=1)
@@ -175,6 +194,8 @@ class CreateTemplateRequest(BaseModel):
 
 
 class AlertCondition(BaseModel):
+    """Typed single-metric threshold condition for alert evaluation."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     metric: str
     operator: str
@@ -182,6 +203,8 @@ class AlertCondition(BaseModel):
 
 
 class CreateAlertRuleRequest(BaseModel):
+    """Request payload for creating an owner-scoped threshold alert rule."""
+
     name: str = Field(..., min_length=1, max_length=200)
     conditions: list[dict[str, Any]] = Field(..., min_length=1)
     template_id: str | None = None
@@ -191,15 +214,31 @@ class CreateAlertRuleRequest(BaseModel):
 
 
 class EvaluateAlertRequest(BaseModel):
+    """Finite metric snapshot submitted to evaluate an owned alert rule."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
     metric_values: dict[str, float]
+
+    @field_validator("metric_values", mode="before")
+    @classmethod
+    def _reject_boolean_metrics(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            for metric_name, metric_val in value.items():
+                if isinstance(metric_val, bool):
+                    raise ValueError(f"Metric {metric_name!r} must be a finite number")
+        return value
 
 
 class CreateEscalationRequest(BaseModel):
+    """Request payload for creating a notification escalation policy."""
+
     name: str = Field(..., min_length=1, max_length=200)
     steps: list[dict[str, Any]] = Field(..., min_length=1)
 
 
 class SetPrefsRequest(BaseModel):
+    """Request payload for updating the caller's notification delivery preferences."""
+
     digest_frequency: str | None = None
     enabled_channels: list[str] | None = None
     quiet_hours_start: str | None = None
@@ -399,6 +438,7 @@ def get_user_notifications(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    """List the caller's own notifications, optionally filtered by lifecycle status."""
     # Notifications are private; serve the token user's own inbox.
     del path_user_id
     st = _parse_enum(status, NotifStatus, "status").value if status else None
@@ -417,6 +457,7 @@ def unread_count(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    """Return the count of unread notifications in the caller's inbox."""
     del path_user_id
     return {"unread": V3NotificationCompatStore(db).unread_count(user_id)}
 
@@ -427,6 +468,7 @@ def mark_read(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    """Mark one caller-owned notification as read, or 400 when missing or ineligible."""
     if not V3NotificationCompatStore(db).mark_read(notif_id, user_id=user_id):
         raise HTTPException(400, "Cannot mark as read")
     return {"ok": True}
@@ -438,6 +480,7 @@ def mark_all_read(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    """Mark every unread non-dismissed notification in the caller's inbox as read."""
     del path_user_id
     return {"marked": V3NotificationCompatStore(db).mark_all_read(user_id)}
 
@@ -448,6 +491,7 @@ def dismiss(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    """Dismiss one caller-owned notification, or 404 when missing or foreign."""
     if not V3NotificationCompatStore(db).dismiss(notif_id, user_id=user_id):
         raise HTTPException(404, "Notification not found")
     return {"ok": True}
@@ -459,6 +503,7 @@ def user_stats(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    """Return notification status breakdown statistics for the caller's inbox."""
     del path_user_id
     return V3NotificationCompatStore(db).stats(user_id)
 
@@ -469,6 +514,7 @@ def get_digest(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    """Return up to 500 non-dismissed notifications for the caller's digest view."""
     del path_user_id
     items = V3NotificationCompatStore(db).list_for_user(
         user_id,
@@ -493,8 +539,12 @@ def _validate_conditions(
         threshold = c.get("threshold")
         if not isinstance(metric, str) or not metric:
             raise HTTPException(400, "Condition missing metric")
-        if not isinstance(threshold, (int, float)):
-            raise HTTPException(400, "Condition threshold must be numeric")
+        if (
+            isinstance(threshold, bool)
+            or not isinstance(threshold, (int, float))
+            or not math.isfinite(threshold)
+        ):
+            raise HTTPException(400, "Condition threshold must be a finite number")
         op = _parse_enum(str(operator), AlertOperator, "operator").value
         parsed.append({"metric": metric, "operator": op, "threshold": float(threshold)})
     return parsed
@@ -505,6 +555,7 @@ def create_alert_rule(
     request: CreateAlertRuleRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Create an owner-scoped threshold alert rule after validating its conditions."""
     conditions = _validate_conditions(request.conditions)
     channels = _parse_channels(request.channels)
     priority = _parse_enum(request.priority, NotifPriority, "priority").value
@@ -533,6 +584,7 @@ def list_alert_rules(
     status: str | None = Query(None),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """List alert rules owned by the caller, optionally filtered by status."""
     # A caller lists only its own alert rules; the `owner_id` query is accepted
     # for contract parity but a user may never enumerate another owner's rules.
     del owner_id
@@ -551,6 +603,7 @@ def get_alert_rule(
     rule_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return one caller-owned alert rule, or 404 when missing or foreign."""
     with _LOCK:
         rule = _rules.get(rule_id)
     # A non-owned rule is indistinguishable from a missing one (its conditions
@@ -565,6 +618,7 @@ def pause_rule(
     rule_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Pause an active caller-owned alert rule, or 400 when missing, foreign or paused."""
     with _LOCK:
         rule = _rules.get(rule_id)
         # Fold a non-owned rule into the conflated 400 so it reads identically to
@@ -584,6 +638,7 @@ def resume_rule(
     rule_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Resume a paused caller-owned alert rule, or 400 when missing, foreign or active."""
     with _LOCK:
         rule = _rules.get(rule_id)
         if (
@@ -708,6 +763,7 @@ def set_prefs(
     request: SetPrefsRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Store the authenticated caller's digest cadence, channels, and quiet hours."""
     digest = (
         _parse_enum(request.digest_frequency, DigestFrequency, "digest_frequency").value
         if request.digest_frequency
@@ -737,6 +793,7 @@ def get_prefs(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the caller's notification preferences, or defaults when never configured."""
     del path_user_id
     with _LOCK:
         prefs = _user_prefs.get(user_id)
