@@ -5,14 +5,16 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — What withdrawing the biometric choice deletes, in one declared list
-"""What withdrawing ``PUR-BIOMETRIC`` deletes, declared in one place.
+"""What withdrawing ``PUR-BIOMETRIC`` or erasing an account deletes, declared in one place.
 
 ``RET-BIOMETRIC`` (owner decision 2026-11-19) deletes biometric data without undue delay once
 the choice is withdrawn. Every store that keeps biometric data names one forgetter in
-:data:`BIOMETRIC_FORGETTERS` as ``"module:function"``; the withdrawal route calls each through
-:func:`forget_biometric_data`. The list is static on purpose: routers load lazily, so a hook
-registered when a module is imported would be missing in a process that never served that
-router, and the data would outlive the withdrawal.
+:data:`BIOMETRIC_FORGETTERS` as ``"module:function"``. The withdrawal route calls each through
+:func:`forget_biometric_data`, and so does account erasure, through the first rights component
+``CMP-BIOMETRIC`` (:class:`fluctara.privacy.adapters.BiometricForgetterRightsAdapter`, since
+component manifest ``2026-11-24.1``). The list is static on purpose: routers load lazily, so a
+hook registered when a module is imported would be missing in a process that never served that
+router, and the data would outlive the withdrawal or the erasure.
 
 A forgetter takes ``(user_id, db)`` and returns how many records or learned items it removed.
 """

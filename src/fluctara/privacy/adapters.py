@@ -1089,7 +1089,9 @@ class BiometricForgetterRightsAdapter:
     database adapter reaches. ``PUR-BIOMETRIC`` withdrawal already runs them; erasure
     runs them too (since manifest ``2026-11-24.1``), so no reading outlives the account
     until the process restarts. The record count is the number of readings or rows the
-    forgetters report removed.
+    forgetters report removed. A forgetter that raises rolls the shared session back before
+    the error reaches the coordinator, as the ORM and generic adapters do, so the job's
+    later components still get a working session.
     """
 
     component_id = "CMP-BIOMETRIC"
@@ -1111,7 +1113,12 @@ class BiometricForgetterRightsAdapter:
             return AdapterResult(ComponentStatus.NOT_APPLICABLE, "biometric.no_action")
         from fluctara.privacy.biometric_retention import forget_biometric_data
 
-        removed = forget_biometric_data(subject_id, self._db)
+        try:
+            removed = forget_biometric_data(subject_id, self._db)
+        except Exception:
+            # The job's later components share this session; leave it usable for them.
+            self._db.rollback()
+            raise
         return AdapterResult(
             ComponentStatus.COMPLETED, "biometric.forgotten", sum(removed.values())
         )

@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — The biometric erasure component rolls its shared session back on failure)
+
+- `BiometricForgetterRightsAdapter` (`CMP-BIOMETRIC`) now rolls the job's shared database session back when a forgetter raises, before the coordinator records the retryable failure, as the ORM and generic adapters do; the later components of the erasure job then still get a working session. The `fluctara.privacy.biometric_retention` docstring now says that erasure runs the forgetters too.
+
 ### Fixed (2026-11-24 — Collaboration channel list, presence and typing read the whole workspace)
 
 - `ORMCollabWorkspace` read only the newest 200 channels in `list_channels` (`GET /api/v1/collab/channels`) and in the shared-channel check behind `GET /api/v1/collab/presence?user_id=…`, 200 channels and 200 presences in the presence list, and 200 typing marks across all channels in `GET /api/v1/collab/channels/{id}/typing`. In a busy workspace a member's older channel vanished from their list, a peer in an older shared channel showed as offline, and typing in a quiet channel went unseen. All four now read every channel, presence or typing mark.
