@@ -136,6 +136,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/body-profiles
    api/calibration-passport
    api/context-profiles
+   api/profile-io
    api/personal-constraint-compiler
    api/accessibility-substitution-atlas
    api/user-sovereignty

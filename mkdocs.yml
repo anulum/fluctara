@@ -166,6 +166,7 @@ nav:
     - "Body and Sensory Profiles": api/body-profiles.md
     - "Calibration Passport": api/calibration-passport.md
     - "Time-varying Context Profiles": api/context-profiles.md
+    - "Profile Export and Import": api/profile-io.md
     - "Personal Constraint Compiler": api/personal-constraint-compiler.md
     - "Accessibility Substitution Atlas": api/accessibility-substitution-atlas.md
     - "User Sovereignty": api/user-sovereignty.md

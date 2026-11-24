@@ -839,8 +839,8 @@ standard engine pattern with full CRUD operations:
      - 6
      - User protocol presets (CRUD + search)
    * - Profile I/O
-     - 3
-     - User data export/import
+     - 5
+     - Portable profile export, stored import, delete and sections — see :doc:`profile-io`
    * - Protocol Gen
      - 12
      - Dynamic protocol synthesis and optimisation

@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-24 — Profile export and import API documentation)
+
+- Added API reference pages for `/api/v1/profile` and `/api/v1/profiles` in `docs/manual/api/profile-io.md` and `docs/sphinx/api/profile-io.rst` (wired into `mkdocs.yml`, `docs/sphinx/index.rst`, and the `remaining-endpoints` cross-reference), documenting export/import formats, depth and decompression limits, merge/replace semantics, `PUR-PERSONALISE` / `PUR-BIOMETRIC` gates, biometric withdrawal forgetting, and account erasure.
+
 ### Fixed (2026-11-24 — The biometric erasure component rolls its shared session back on failure)
 
 - `BiometricForgetterRightsAdapter` (`CMP-BIOMETRIC`) now rolls the job's shared database session back when a forgetter raises, before the coordinator records the retryable failure, as the ORM and generic adapters do; the later components of the erasure job then still get a working session. The `fluctara.privacy.biometric_retention` docstring now says that erasure runs the forgetters too.

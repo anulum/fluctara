@@ -377,7 +377,7 @@ The following domains also expose REST endpoints. Each follows the standard engi
 | Mobile           | 10    | Device registration, push tokens, sync queue, HealthKit/Google Fit |
 | Onboarding       | 4     | User onboarding flow, goals, contraindications                     |
 | Presets          | 6     | User protocol presets (CRUD + search)                              |
-| Profile I/O      | 3     | User data export/import                                            |
+| Profile I/O      | 5     | Portable profile export, stored import, delete and sections — see [Profile Export and Import](profile-io.md) |
 | Protocol Gen     | 12    | Dynamic protocol synthesis and optimisation                        |
 | SDK              | 21    | Third-party SDK integration, API keys, webhooks                    |
 | Sync             | 7     | Cross-device session synchronisation                               |
