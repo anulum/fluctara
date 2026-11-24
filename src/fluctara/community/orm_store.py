@@ -115,10 +115,31 @@ class ORMCommunityStore(PersistentEngineMixin):
         return {"status": "unfollowed"}
 
     def award_badge(self, user_id: str, badge: str) -> dict[str, Any] | None:
-        """Atomically append ``badge`` (again if already there); ``None`` if no profile."""
+        """Atomically add ``badge`` to the profile once; ``None`` if no profile.
+
+        Awarding a badge the profile already holds changes nothing, so the stored
+        list never repeats a badge.
+        """
 
         def _apply(p: dict[str, Any]) -> dict[str, Any]:
-            p.setdefault("badges", []).append(badge)
+            badges = list(p.get("badges") or [])
+            if badge not in badges:
+                badges.append(badge)
+            p["badges"] = badges
+            return p
+
+        return self._mutate("profile", user_id, _apply, user_id=user_id)
+
+    def remove_badge(self, user_id: str, badge: str) -> dict[str, Any] | None:
+        """Atomically remove every copy of ``badge``; ``None`` if no profile.
+
+        Removing a badge the profile does not hold changes nothing. Every copy goes,
+        because the badge route used to append on every call, so a stored list can
+        hold one badge more than once.
+        """
+
+        def _apply(p: dict[str, Any]) -> dict[str, Any]:
+            p["badges"] = [held for held in p.get("badges") or [] if held != badge]
             return p
 
         return self._mutate("profile", user_id, _apply, user_id=user_id)

@@ -23,6 +23,12 @@ creator; friends: its creator and the accounts that are the creator's friends in
 ``/api/v1/gamification/friends`` — both asked — at the time of the request); any
 other is answered as not found (since 2026-11-22; before, the visibility was stored
 and ignored).
+
+**Badges** are awarded and removed by an operator only (``FLUCTARA_OPERATOR_USERS``),
+to or from the profile of a user named by id; awarding a badge the profile holds, or
+removing one it does not hold, changes nothing (since 2026-11-24; before, any caller
+awarded any string to their own profile, again on every call). Badges stored before
+then stay until an operator removes them.
 """
 
 from __future__ import annotations
@@ -32,7 +38,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.community.orm_store import ORMCommunityStore
 from fluctara.community.suite import (
     ChallengeType,
@@ -163,10 +169,24 @@ class UpdateProgressRequest(BaseModel):
         return _reject_bool(value)
 
 
-class AwardBadgeRequest(BaseModel):
-    """Request payload for awarding a badge to the caller's community profile."""
+_BADGE_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+_USER_ID_MAX = 200
+# Badges stored before awarding became operator-only can be any text; removal takes them
+# as stored, so its bound is wide.
+_STORED_BADGE_MAX = 4096
 
-    badge: str
+
+class AwardBadgeRequest(BaseModel):
+    """An operator's award of one badge to the community profile of ``user_id``.
+
+    ``badge`` is an identifier: 1–64 letters, digits, ``_`` or ``-``, starting with a
+    letter or a digit.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: str = Field(..., min_length=1, max_length=_USER_ID_MAX, pattern=r"\S")
+    badge: str = Field(..., pattern=_BADGE_PATTERN)
 
 
 # --- Profile endpoints ---
@@ -239,11 +259,34 @@ def unfollow_user(
 @router.post("/profiles/badge")
 def award_badge(
     req: AwardBadgeRequest,
-    user_id: str = Depends(get_current_user_id),
+    _operator: str = Depends(require_operator),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
-    """Append a badge to the caller's community profile, or 404 when absent."""
-    result = eng.award_badge(user_id, req.badge)
+    """Award a badge to ``user_id``'s profile (operator only); 404 when it has none.
+
+    Awarding a badge the profile already holds changes nothing.
+    """
+    result = eng.award_badge(req.user_id, req.badge)
+    if not result:
+        raise HTTPException(404, "Profile not found")
+    return result
+
+
+@router.delete("/profiles/badge")
+def remove_badge(
+    user_id: str = Query(..., min_length=1, max_length=_USER_ID_MAX, pattern=r"\S"),
+    badge: str = Query(..., max_length=_STORED_BADGE_MAX),
+    _operator: str = Depends(require_operator),
+    eng: ORMCommunityStore = Depends(_engine),
+) -> Any:
+    """Remove a badge from ``user_id``'s profile (operator only); 404 when it has none.
+
+    Every stored copy of the badge goes; removing one the profile does not hold
+    changes nothing. ``badge`` is matched as stored, so a badge saved before awarding
+    became operator-only can be removed whatever its text, the empty string included;
+    only an absent ``badge`` parameter is refused.
+    """
+    result = eng.remove_badge(user_id, badge)
     if not result:
         raise HTTPException(404, "Profile not found")
     return result

@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-24 — Community badges are awarded and removed by an operator only)
+
+- `POST /api/v1/community/profiles/badge` used to award any string to the caller's own profile and append it again on every call, so badges on public profiles were self-claimed and could repeat. It is now operator-only (`FLUCTARA_OPERATOR_USERS`; any other account gets 403) and takes `{"user_id", "badge"}`. `badge` is an identifier of 1–64 letters, digits, `_` or `-`, and extra fields are refused with 422. Awarding a badge the profile already holds changes nothing.
+- New `DELETE /api/v1/community/profiles/badge?user_id=…&badge=…` (operator-only) removes every stored copy of a badge, matched as stored, so badges saved before this change (any text, the empty string included, possibly repeated) can be removed. Removing a badge the profile does not hold changes nothing. Badges stored before 2026-11-24 stay until an operator removes them.
+- `ORMCommunityStore.award_badge` is idempotent, and `ORMCommunityStore.remove_badge` is new. The Profiles sections of `docs/manual/api/community.md` and `docs/sphinx/api/community.rst` now describe the caller-scoped routes as they are (they showed `/profiles/{user_id}` paths and a `follower_id` that the routes never took).
+
 ### Fixed (2026-11-23 — WebXR suite validation, state isolation, API schema guards and docs)
 
 - Hardened `WebXRSuite` (`src/fluctara/webxr/suite.py`) and `/api/v1/webxr/*` (`src/fluctara/api/v1/webxr.py`): validated mutable spatial-audio fields in `update_audio_source` via `WebXRValidationError` (refusing `source_id` overwrites, unknown keys, booleans, non-finite numbers and invalid axes), returned `[]` for `list_sessions(limit<=0)`, preserved the initial `ended_at` timestamp on idempotent `end_session` calls, detached returned/stored session, room, tracking, audio and environment structures, rejected booleans and non-finite `XRMappingRequest.radius` plus blank identifiers on `SessionCreate`/`RoomCreate`/`RoomAction`, and documented all 43 previously undocumented public symbols.

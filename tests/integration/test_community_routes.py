@@ -8,8 +8,9 @@
 """End-to-end contract tests for the ``/api/v1/community`` catalogue surface.
 
 Drives the real ORM-backed community HTTP surface through ``TestClient`` on an
-isolated in-memory database (no mocks): profile create/read/update/badge bound
-to the caller, follow/unfollow, the expert directory (only profiles with
+isolated in-memory database (no mocks): profile create/read/update bound to the
+caller, operator-only badge awarding and removal, follow/unfollow, the expert
+directory (only profiles with
 specialties), the shared-protocol marketplace (share record, browse with
 goal/tag filters, get/download-counter/like-counter/running-average-rating, the
 caller's own library), challenges (create/join/progress/active/user lists), the
@@ -31,6 +32,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from fluctara.community.orm_store import ORMCommunityStore
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
@@ -84,7 +86,7 @@ def _share(client: TestClient, name: str = "Calm", goal: str = "meditation", **e
 
 
 class TestProfiles:
-    def test_create_get_update_badge(self, app: FastAPI) -> None:
+    def test_create_get_update_and_no_self_badge(self, app: FastAPI) -> None:
         alice = _as("alice")
         created = alice.post(
             "/api/v1/community/profiles",
@@ -100,15 +102,14 @@ class TestProfiles:
         upd = alice.patch("/api/v1/community/profiles", json={"bio": "updated"})
         assert upd.status_code == 200
         assert upd.json()["bio"] == "updated"
-        badged = alice.post("/api/v1/community/profiles/badge", json={"badge": "pioneer"})
-        assert badged.status_code == 200
-        assert "pioneer" in badged.json()["badges"]
+        sneaked = alice.patch("/api/v1/community/profiles", json={"badges": ["pioneer"]})
+        assert sneaked.status_code == 200
+        assert sneaked.json()["badges"] == []
 
     def test_missing_profile_reads_are_404(self, app: FastAPI) -> None:
         bob = _as("bob")
         assert bob.get("/api/v1/community/profiles").status_code == 404
         assert bob.patch("/api/v1/community/profiles", json={"bio": "x"}).status_code == 404
-        assert bob.post("/api/v1/community/profiles/badge", json={"badge": "b"}).status_code == 404
 
     def test_follow_and_unfollow(self, app: FastAPI) -> None:
         alice = _as("alice")
@@ -127,6 +128,149 @@ class TestProfiles:
         )
         experts = _as("alice").get("/api/v1/community/experts").json()["experts"]
         assert [e["user_id"] for e in experts] == ["exp"]
+
+
+class TestBadges:
+    """Only an operator awards or removes a badge, by user id; both are idempotent."""
+
+    @pytest.fixture(autouse=True)
+    def _operator(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", "ops")
+
+    def _alice_profile(self) -> TestClient:
+        alice = _as("alice")
+        assert (
+            alice.post("/api/v1/community/profiles", json={"display_name": "Alice"}).status_code
+            == 200
+        )
+        return alice
+
+    def test_member_cannot_award_or_remove_a_badge(self, app: FastAPI) -> None:
+        alice = self._alice_profile()
+        own = alice.post(
+            "/api/v1/community/profiles/badge", json={"user_id": "alice", "badge": "pioneer"}
+        )
+        assert own.status_code == 403
+        removed = alice.delete(
+            "/api/v1/community/profiles/badge", params={"user_id": "alice", "badge": "pioneer"}
+        )
+        assert removed.status_code == 403
+        assert alice.get("/api/v1/community/profiles").json()["badges"] == []
+        anonymous = TestClient(app)
+        award = anonymous.post(
+            "/api/v1/community/profiles/badge", json={"user_id": "alice", "badge": "pioneer"}
+        )
+        assert award.status_code == 401
+        removal = anonymous.delete(
+            "/api/v1/community/profiles/badge", params={"user_id": "alice", "badge": "pioneer"}
+        )
+        assert removal.status_code == 401
+
+    def test_operator_awards_once_and_removes(self, app: FastAPI) -> None:
+        alice = self._alice_profile()
+        ops = _as("ops")
+        award = {"user_id": "alice", "badge": "pioneer"}
+        first = ops.post("/api/v1/community/profiles/badge", json=award)
+        assert first.status_code == 200
+        assert first.json()["user_id"] == "alice"
+        assert first.json()["badges"] == ["pioneer"]
+        again = ops.post("/api/v1/community/profiles/badge", json=award)
+        assert again.json()["badges"] == ["pioneer"]
+        second = ops.post(
+            "/api/v1/community/profiles/badge", json={"user_id": "alice", "badge": "7-day_streak"}
+        )
+        assert second.json()["badges"] == ["pioneer", "7-day_streak"]
+        assert alice.get("/api/v1/community/profiles").json()["badges"] == [
+            "pioneer",
+            "7-day_streak",
+        ]
+
+        removed = ops.delete(
+            "/api/v1/community/profiles/badge", params={"user_id": "alice", "badge": "pioneer"}
+        )
+        assert removed.status_code == 200
+        assert removed.json()["badges"] == ["7-day_streak"]
+        not_held = ops.delete(
+            "/api/v1/community/profiles/badge", params={"user_id": "alice", "badge": "pioneer"}
+        )
+        assert not_held.status_code == 200
+        assert not_held.json()["badges"] == ["7-day_streak"]
+
+    def test_badges_stored_before_stay_until_an_operator_removes_them(self, app: FastAPI) -> None:
+        self._alice_profile()
+        db = _TestSession()
+        try:
+            ORMCommunityStore(db=db).update_profile(
+                "alice", {"badges": ["self claimed!", "", "self claimed!", "pioneer", ""]}
+            )
+        finally:
+            db.close()
+        ops = _as("ops")
+        legacy = ["self claimed!", "", "self claimed!", "pioneer", ""]
+        assert _as("alice").get("/api/v1/community/profiles").json()["badges"] == legacy
+        awarded = ops.post(
+            "/api/v1/community/profiles/badge", json={"user_id": "alice", "badge": "pioneer"}
+        )
+        assert awarded.json()["badges"] == legacy
+        removed = ops.delete(
+            "/api/v1/community/profiles/badge",
+            params={"user_id": "alice", "badge": "self claimed!"},
+        )
+        assert removed.status_code == 200
+        assert removed.json()["badges"] == ["", "pioneer", ""]
+        empty = ops.delete(
+            "/api/v1/community/profiles/badge", params={"user_id": "alice", "badge": ""}
+        )
+        assert empty.status_code == 200
+        assert empty.json()["badges"] == ["pioneer"]
+
+    def test_missing_profile_is_404(self, app: FastAPI) -> None:
+        ops = _as("ops")
+        award = ops.post(
+            "/api/v1/community/profiles/badge", json={"user_id": "ghost", "badge": "pioneer"}
+        )
+        assert award.status_code == 404
+        assert award.json()["detail"] == "Profile not found"
+        removal = ops.delete(
+            "/api/v1/community/profiles/badge", params={"user_id": "ghost", "badge": "pioneer"}
+        )
+        assert removal.status_code == 404
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"badge": "pioneer"},
+            {"user_id": "alice"},
+            {"user_id": "", "badge": "pioneer"},
+            {"user_id": "   ", "badge": "pioneer"},
+            {"user_id": "alice", "badge": ""},
+            {"user_id": "alice", "badge": " pioneer"},
+            {"user_id": "alice", "badge": "two words"},
+            {"user_id": "alice", "badge": "-leading-dash"},
+            {"user_id": "alice", "badge": "x" * 65},
+            {"user_id": "alice", "badge": True},
+            {"user_id": "alice", "badge": "pioneer", "extra": 1},
+        ],
+    )
+    def test_invalid_award_is_422(self, app: FastAPI, body: dict[str, Any]) -> None:
+        self._alice_profile()
+        r = _as("ops").post("/api/v1/community/profiles/badge", json=body)
+        assert r.status_code == 422
+        assert _as("alice").get("/api/v1/community/profiles").json()["badges"] == []
+
+    @pytest.mark.parametrize(
+        "params",
+        [
+            {"badge": "pioneer"},
+            {"user_id": "alice"},
+            {"user_id": " ", "badge": "pioneer"},
+            {"user_id": "alice", "badge": "x" * 4097},
+        ],
+    )
+    def test_invalid_removal_is_422(self, app: FastAPI, params: dict[str, str]) -> None:
+        self._alice_profile()
+        r = _as("ops").delete("/api/v1/community/profiles/badge", params=params)
+        assert r.status_code == 422
 
 
 class TestMarketplace:

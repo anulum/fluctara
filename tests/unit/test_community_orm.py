@@ -91,6 +91,10 @@ class TestORMCommunityProfiles:
         assert must(eng.get_profile("u1"))["display_name"] == "Alice"
         assert must(eng.update_profile("u1", {"bio": "updated"}))["bio"] == "updated"
         assert must(eng.award_badge("u1", "pioneer"))["badges"] == ["pioneer"]
+        assert must(eng.award_badge("u1", "pioneer"))["badges"] == ["pioneer"]
+        assert must(eng.award_badge("u1", "mentor"))["badges"] == ["pioneer", "mentor"]
+        assert must(eng.remove_badge("u1", "pioneer"))["badges"] == ["mentor"]
+        assert must(eng.remove_badge("u1", "pioneer"))["badges"] == ["mentor"]
 
     def test_follow_and_unfollow(self) -> None:
         eng = _engine()
@@ -110,6 +114,15 @@ class TestORMCommunityProfiles:
         assert eng.get_profile("bad") is None
         assert eng.update_profile("bad", {}) is None
         assert eng.award_badge("bad", "x") is None
+        assert eng.remove_badge("bad", "x") is None
+
+    def test_badges_survive_a_null_stored_list(self) -> None:
+        eng = _engine()
+        eng.create_profile("u3", "Null")
+        eng.update_profile("u3", {"badges": None})
+        assert must(eng.remove_badge("u3", "x"))["badges"] == []
+        eng.update_profile("u3", {"badges": None})
+        assert must(eng.award_badge("u3", "x"))["badges"] == ["x"]
 
 
 class TestORMCommunityMarketplace:

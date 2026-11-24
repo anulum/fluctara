@@ -11,9 +11,13 @@ backed by the ``ORMCommunityStore``.
 Profiles
 --------
 
+Profiles and follows act on the signed-in caller; no request names the
+caller's own id. Badges are awarded and removed by an operator only (an
+account listed in ``FLUCTARA_OPERATOR_USERS``); any other account gets 403.
+
 .. list-table::
    :header-rows: 1
-   :widths: 10 35 22 33
+   :widths: 10 25 22 43
 
    * - Method
      - Path
@@ -22,36 +26,48 @@ Profiles
    * - POST
      - ``/profiles``
      - ``CreateProfileRequest``
-     - Create a community profile. Provide ``user_id``,
-       ``display_name``, optional ``bio``, ``avatar_url``, and
-       ``specialties`` list.
+     - Create or replace the caller's profile: ``display_name``, optional
+       ``bio``, ``avatar_url`` and ``specialties``. A new or replaced
+       profile has no badges.
    * - GET
-     - ``/profiles/{user_id}``
+     - ``/profiles``
      - ---
-     - Retrieve a community profile by user ID. 404 if not found.
+     - The caller's profile. 404 if there is none.
    * - PATCH
-     - ``/profiles/{user_id}``
+     - ``/profiles``
      - ``UpdateProfileRequest``
-     - Update profile fields. Only non-null fields in the request are
-       applied (``bio``, ``avatar_url``, ``specialties``). 404 if not
-       found.
+     - Update the caller's ``bio``, ``avatar_url`` or ``specialties``; null
+       fields are left as they are, and other fields (badges included) are
+       ignored. 404 if there is no profile.
    * - POST
      - ``/profiles/follow``
      - ``FollowRequest``
-     - Follow a user. Provide ``follower_id`` and ``target_id``.
+     - The caller follows ``target_id``.
    * - POST
      - ``/profiles/unfollow``
      - ``FollowRequest``
-     - Unfollow a user. Same request shape as follow.
+     - The caller stops following ``target_id``.
    * - POST
-     - ``/profiles/{user_id}/badge``
+     - ``/profiles/badge``
      - ``AwardBadgeRequest``
-     - Award a badge to a user. Provide the ``badge`` identifier string.
-       404 if the profile does not exist.
+     - Operator only. Award ``badge`` to the profile of ``user_id``;
+       awarding a badge the profile holds changes nothing. Returns the
+       profile; 404 if ``user_id`` has none, 422 on an invalid badge.
+   * - DELETE
+     - ``/profiles/badge``
+     - query ``user_id``, ``badge``
+     - Operator only. Remove every copy of ``badge`` from the profile of
+       ``user_id``; removing one it does not hold changes nothing. The badge
+       is matched as stored, the empty string included. Returns the
+       profile; 404 if there is none.
    * - GET
      - ``/experts``
      - ---
-     - List community experts (users with expert-level specialties).
+     - Profiles that list at least one specialty (specialties are
+       self-declared).
+
+Badges stored before 2026-11-24, when any account could award itself any
+text, stay on their profiles until an operator removes them.
 
 Request Models
 ^^^^^^^^^^^^^^
@@ -61,7 +77,6 @@ Request Models
 .. code-block:: json
 
    {
-     "user_id": "user_42",
      "display_name": "Alice",
      "bio": "Meditation practitioner for 10 years",
      "avatar_url": "https://example.com/avatar.jpg",
@@ -73,15 +88,16 @@ Request Models
 .. code-block:: json
 
    {
-     "follower_id": "user_42",
      "target_id": "user_99"
    }
 
-**AwardBadgeRequest:**
+**AwardBadgeRequest** (``badge``: 1–64 letters, digits, ``_`` or ``-``,
+starting with a letter or a digit; no other fields):
 
 .. code-block:: json
 
    {
+     "user_id": "user_42",
      "badge": "seven_day_streak"
    }
 
