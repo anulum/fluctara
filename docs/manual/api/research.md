@@ -257,7 +257,7 @@ activity is an empty feed. These records do not qualify research sharing.
 
 | Method | Path        | Request Model | Description                                                                                                      |
 |--------|-------------|---------------|------------------------------------------------------------------------------------------------------------------|
-| GET    | `/activity` | ---           | Retrieve the collaboration activity feed. Accepts optional `study_id` and `limit` (default 50) query parameters. |
+| GET    | `/activity` | ---           | Retrieve the collaboration activity feed. Accepts optional `study_id` and `limit` (1–200, default 50) query parameters. |
 
 ### Collaboration Request Models
 

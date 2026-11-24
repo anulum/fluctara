@@ -2,6 +2,8 @@
 
 This page covers API endpoints for domains not detailed in their own reference pages. All follow the same REST conventions: JSON request/response, Pydantic validation, `/api/v1/` prefix.
 
+The list routes of `/api/v1/expansion/sessions`, `/api/v1/immersive/sessions`, `/api/v1/knowledge/search` (query and body), `/api/v1/protocolgen/blueprints` and `/outcomes`, `/api/v1/voiceai/voice/history` and `/api/v2/closedloop/history/adaptations` and `/signatures` take `limit` 1–200 (their defaults are unchanged) and answer 422 outside it. Since 2026-11-24; a bare integer used to return every item for `0` or drop items for a negative value, and on a database-backed store `-1` read every row.
+
 ## Collaboration & Messaging
 
 **Module:** `src/fluctara/api/v1/collab.py` **Prefix:** `/api/v1/collab` — 28 endpoints
@@ -147,16 +149,16 @@ Scripted sessions, an exercise library, template content, questionnaires, a ther
 
 | Method | Path                                        | Description                                            |
 |--------|---------------------------------------------|--------------------------------------------------------|
-| GET    | `/items`                                    | List content items (guided sessions, articles, videos) |
+| GET    | `/items`                                    | List content items (guided sessions, articles, videos); `limit` 1–200 (default 50) |
 | GET    | `/items/{content_id}`                       | Get content details                                    |
 | GET    | `/categories`                               | List content categories                                |
 | GET    | `/featured`                                 | Get featured content                                   |
 | POST   | `/items/{content_id}/rate`                  | Rate content (`RateRequest`)                           |
 | POST   | `/play`                                     | Record content play event (`PlayRequest`)              |
-| GET    | `/history/{user_id}`                        | User's content history                                 |
+| GET    | `/history/{user_id}`                        | User's content history; `limit` 1–200 (default 20)     |
 | POST   | `/favorites/{user_id}/{content_id}`         | Add to favourites                                      |
 | GET    | `/favorites/{user_id}`                      | List favourites                                        |
-| GET    | `/recommendations/{user_id}`                | Personalised content recommendations                   |
+| GET    | `/recommendations/{user_id}`                | Personalised content recommendations; `limit` 1–200 (default 5) |
 | POST   | `/playlists`                                | Create playlist (`PlaylistRequest`)                    |
 | GET    | `/playlists`                                | List playlists                                         |
 | GET    | `/playlists/{playlist_id}`                  | Get playlist details                                   |

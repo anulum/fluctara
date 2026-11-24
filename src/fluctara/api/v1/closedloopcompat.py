@@ -22,7 +22,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.closedloop.compat import (
     BiometricSample,
@@ -153,17 +153,19 @@ def set_aggressiveness(
 
 @router.get("/history/adaptations")
 def get_adaptation_history(
-    limit: int = 20,
+    limit: ListLimit = 20,
     user_id: str = Depends(get_current_user_id),
 ) -> list[dict[str, Any]]:
+    """The caller's latest closed-loop adaptations, up to ``limit`` (1–200)."""
     return get_closedloop_compat_orchestrator(user_id).get_adaptation_history(limit)
 
 
 @router.get("/history/signatures")
 def get_signature_history(
-    limit: int = 60,
+    limit: ListLimit = 60,
     user_id: str = Depends(get_current_user_id),
 ) -> list[dict[str, Any]]:
+    """The caller's latest closed-loop signatures, up to ``limit`` (1–200)."""
     return get_closedloop_compat_orchestrator(user_id).get_signature_history(limit)
 
 

@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
 
@@ -142,7 +142,7 @@ def forget_biometric_state(user_id: str, db: Session) -> int:
 
 
 @router.get("/recommend")
-def get_recommendations(limit: int = 5, user_id: str = Depends(get_current_user_id)) -> Any:
+def get_recommendations(limit: ListLimit = 5, user_id: str = Depends(get_current_user_id)) -> Any:
     """Ranked protocol recommendations from the caller's recent recorded outcomes."""
     tracker = _lazy_tracker()
     recommender = _lazy_recommender()

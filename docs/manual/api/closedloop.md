@@ -11,7 +11,7 @@ Each account has its own closed-loop coordinator, created on first use and bound
 | POST   | `/start`   | —             | Start the closed-loop coordinator. Initializes the Rust `ClosedLoopController` via PyO3, configures it, and begins the feedback loop. Returns HTTP 503 if the Rust engine is unavailable. |
 | POST   | `/stop`    | —             | Stop the closed-loop coordinator and freeze the control loop.                                                                                                                             |
 | GET    | `/status`  | —             | Return the coordinator's current status: running state, attached engine flags, adaptation count, current target beat frequency, and frequency adjustment count.                           |
-| GET    | `/history` | —             | Return recent adaptation events. Accepts optional `n` query parameter (default 20) to limit the number of events returned.                                                                |
+| GET    | `/history` | —             | Return recent adaptation events. Accepts optional `n` query parameter (1–200, default 20) to limit the number of events returned.                                                                |
 
 ## WebSocket
 

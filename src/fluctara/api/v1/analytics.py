@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
 from fluctara.analytics.session_analytics import SessionRecord
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
 
@@ -94,7 +94,7 @@ def get_metrics(
 
 @router.get("/history", summary="Get session history")
 def get_history(
-    limit: int = 50,
+    limit: ListLimit = 50,
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:
@@ -147,7 +147,7 @@ def update_goal(
 
 @router.get("/insights", summary="Get insights")
 def get_insights(
-    limit: int = 10,
+    limit: ListLimit = 10,
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:
@@ -201,7 +201,7 @@ def get_goals_by_path(
 @router.get("/insights/{path_user_id}", summary="Get insights (legacy path)")
 def get_insights_by_path(
     path_user_id: str,
-    limit: int = 10,
+    limit: ListLimit = 10,
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:

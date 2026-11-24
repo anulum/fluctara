@@ -14,7 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.datacollection.orm_store import ORMDataCollectionStore
 from fluctara.db.deps import Session, get_db
@@ -109,10 +109,11 @@ def record_outcome(
 
 @router.get("/outcomes")
 def get_outcomes(
-    limit: int = 50,
+    limit: ListLimit = 50,
     user_id: str = Depends(get_current_user_id),
     eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
+    """The caller's recorded outcomes, up to ``limit`` (1–200)."""
     return {"outcomes": eng.get_outcomes(user_id, limit)}
 
 
@@ -136,10 +137,11 @@ def submit_report(
 
 @router.get("/reports")
 def get_reports(
-    limit: int = 50,
+    limit: ListLimit = 50,
     user_id: str = Depends(get_current_user_id),
     eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
+    """The caller's self-reports, up to ``limit`` (1–200)."""
     return {"reports": eng.get_reports(user_id, limit)}
 
 

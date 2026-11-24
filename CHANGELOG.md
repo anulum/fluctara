@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — List routes bound their item count)
+
+- 24 list routes took `limit` (or `n`) as a bare integer and handed it to their engine, which slices with it or passes it to SQL. `0` returned every item where the engine keeps the newest (`items[-0:]`), a negative value dropped items from the wrong end, and on a database-backed store `-1` read every row (SQLite reads `LIMIT -1` as no limit). They now share one bound, `fluctara.api.v1.deps.ListLimit` (1–200; the defaults are unchanged), and answer 422 naming the parameter outside it: `/api/v1/sessions`, analytics `/history`, `/insights` and `/insights/{id}`, clinical `/outcomes`, closed-loop `/history` (`n`), `/api/v2/closedloop/history/adaptations` and `/signatures`, content `/items`, `/history` and `/recommendations`, data `/outcomes` and `/reports`, expansion and immersive `/sessions`, intelligence `/recommend`, knowledge `/search` (query, and `limit` in the `POST` body), notifications, orchestrator `/telemetry` (`n`), protocolgen `/blueprints` and `/outcomes`, protocols `/sessions`, researchcollab `/activity` and voiceai `/voice/history`. The app's calls (insights 8 or 10, sessions 50) are inside the bound.
+
 ### Fixed (2026-11-24 — Cloud-sync browse keeps anonymous shares anonymous)
 
 - `GET /api/v1/sync/browse` returned each shared protocol whole, so a protocol shared as `anonymous` (the default) named its author's account to every caller. An anonymous share is now listed with `author_id` `null`; a public share still names its author, and the share reply still gives the author their own record.

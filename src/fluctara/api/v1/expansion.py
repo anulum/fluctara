@@ -38,7 +38,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.db.deps import get_db
 from fluctara.expansion.suite import ExpansionSuite
 
@@ -142,8 +142,9 @@ def get_session(
 
 @router.get("/sessions")
 def list_sessions(
-    limit: int = 20,
+    limit: ListLimit = 20,
     user_id: str = Depends(get_current_user_id),
     suite: ExpansionSuite = Depends(_suite),
 ) -> Any:
+    """The caller's expansion sessions, up to ``limit`` (1–200)."""
     return {"sessions": suite.list_sessions(limit, user_id=user_id)}

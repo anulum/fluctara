@@ -373,7 +373,7 @@ Sending & Managing Notifications
      - ``/{user_id}``
      - ---
      - List notifications for a user. Accepts optional ``limit``
-       (default 50) and ``status`` (``unread``, ``read``,
+       (1–200, default 50) and ``status`` (``unread``, ``read``,
        ``dismissed``) query parameters.
    * - GET
      - ``/{user_id}/unread_count``

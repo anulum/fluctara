@@ -29,7 +29,7 @@ For the underlying clinical evidence and protocol design rationale, see [Clinica
 | GET    | `/breath/patterns`            | —                     | List all available breathing patterns with inhale/exhale/hold timing definitions.                                                                                         |
 | POST   | `/sessions/start`             | `SessionStartRequest` | Start an ORM-persisted protocol session with the given type and optional configuration override.                                                                          |
 | POST   | `/sessions/{session_id}/stop` | —                     | Stop a running protocol session. Returns 404 if the session is not found.                                                                                                 |
-| GET    | `/sessions`                   | —                     | List recent protocol sessions. Accepts optional `limit` query parameter (default 20).                                                                                     |
+| GET    | `/sessions`                   | —                     | List recent protocol sessions. Accepts optional `limit` query parameter (1–200, default 20).                                                                                     |
 
 ## Request Models
 

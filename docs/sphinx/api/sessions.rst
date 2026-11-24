@@ -36,7 +36,7 @@ REST Endpoints
    * - GET
      - ``/``
      - Query params
-     - List recent sessions. Accepts ``limit`` (default 20). Returns
+     - List recent sessions. Accepts ``limit`` (1–200, default 20). Returns
        sessions ordered by creation time, newest first.
    * - GET
      - ``/{session_id}``
@@ -166,7 +166,7 @@ REST Endpoints
        ``evs_avg``, ``evs_peak``.
    * - GET
      - ``/telemetry``
-     - ``n`` (default 50)
+     - ``n`` (1–200, default 50)
      - The last ``n`` telemetry events: ``timestamp``, ``state``,
        ``session_id``, ``signal_source``, and when present ``evs_score``,
        ``evs_snapshot``, ``adaptation``, ``lazarus``, ``vibrana``,

@@ -144,7 +144,7 @@ Endpoints
      - ``/sessions``
      - —
      - List recent protocol sessions. Accepts optional ``limit`` query
-       parameter (default 20).
+       parameter (1–200, default 20).
 
 Request Models
 --------------

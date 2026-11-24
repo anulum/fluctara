@@ -22,7 +22,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.db.deps import get_db
 from fluctara.protocolgen.blueprints import BlueprintGenerator
 
@@ -82,9 +82,10 @@ def generate_blueprint(
 @router.get("/blueprints")
 def list_blueprints(
     user_id: str = Depends(get_current_user_id),
-    limit: int = 20,
+    limit: ListLimit = 20,
     suite: BlueprintGenerator = Depends(_suite),
 ) -> Any:
+    """The caller's protocol blueprints, up to ``limit`` (1–200)."""
     return {"blueprints": suite.list_blueprints(user_id, limit)}
 
 
@@ -167,9 +168,10 @@ def record_outcome(
 @router.get("/outcomes")
 def list_outcomes(
     user_id: str = Depends(get_current_user_id),
-    limit: int = 50,
+    limit: ListLimit = 50,
     suite: BlueprintGenerator = Depends(_suite),
 ) -> Any:
+    """The caller's blueprint outcomes, up to ``limit`` (1–200)."""
     return {"outcomes": suite.list_outcomes(user_id, limit)}
 
 

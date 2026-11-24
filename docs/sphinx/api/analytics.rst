@@ -47,7 +47,7 @@ REST Endpoints
      - ``/history/{user_id}``
      - Query params
      - List session records for a user. ``limit`` controls the number
-       returned (default 50). Returns sessions newest-first.
+       returned (1–200, default 50). Returns sessions newest-first.
    * - GET
      - ``/trends/{user_id}``
      - Query params
@@ -74,7 +74,7 @@ REST Endpoints
      - ``/insights/{user_id}``
      - Query params
      - Retrieve AI-generated insights for a user. ``limit`` controls the
-       count (default 10). Insights include personalised observations and
+       count (1–200, default 10). Insights include personalised observations and
        protocol recommendations.
    * - POST
      - ``/insights/{user_id}/{insight_id}/dismiss``
@@ -291,7 +291,7 @@ REST Endpoints
      - ``/outcomes/{user_id}``
      - Query params
      - List outcome records for a user. ``limit`` controls pagination
-       (default 50).
+       (1–200, default 50).
    * - POST
      - ``/reports``
      - ``ReportRequest``
@@ -302,7 +302,7 @@ REST Endpoints
      - ``/reports/{user_id}``
      - Query params
      - List self-report submissions for a user. ``limit`` controls
-       pagination (default 50).
+       pagination (1–200, default 50).
    * - GET
      - ``/export/{user_id}``
      - Query params

@@ -53,7 +53,7 @@ Endpoints
      - ``/outcomes``
      - —
      - List recent outcomes. Accepts optional ``limit`` query parameter
-       (default 20).
+       (1–200, default 20).
    * - GET
      - ``/compliance``
      - —

@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.clinical.fhir import session_to_observation
 from fluctara.clinical.outcomes import OutcomeTracker
@@ -99,7 +99,8 @@ def record_outcome(req: RecordRequest, user_id: str = Depends(get_current_user_i
 
 
 @router.get("/outcomes")
-def list_outcomes(limit: int = 20, user_id: str = Depends(get_current_user_id)) -> Any:
+def list_outcomes(limit: ListLimit = 20, user_id: str = Depends(get_current_user_id)) -> Any:
+    """The caller's most recent clinical outcomes, up to ``limit`` (1–200)."""
     tracker = _lazy_tracker()
     return {"outcomes": [tracker.to_dict(o) for o in tracker.list_recent(limit, user_id=user_id)]}
 

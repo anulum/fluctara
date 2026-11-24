@@ -18,7 +18,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.closedloop.provider import get_coordinator
 
 router = APIRouter(prefix="/api/v1/closedloop", tags=["closedloop"])
@@ -54,6 +54,6 @@ def get_status(user_id: str = Depends(get_current_user_id)) -> Any:
 
 
 @router.get("/history")
-def get_history(n: int = 20, user_id: str = Depends(get_current_user_id)) -> Any:
+def get_history(n: ListLimit = 20, user_id: str = Depends(get_current_user_id)) -> Any:
     """Return the last ``n`` adaptation events of the caller's closed loop."""
     return {"events": get_coordinator(user_id).history(n)}

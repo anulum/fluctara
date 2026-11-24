@@ -13,7 +13,7 @@ CRUD endpoints for session records. Each session stores its protocol binding, du
 | Method | Path            | Request Model          | Description                                                                                                                                                       |
 |--------|-----------------|------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | POST   | `/`             | `CreateSessionRequest` | Create a new session record. Optionally bind to a `protocol_id` and attach initial `state` (arbitrary JSON). Returns the full session object with generated UUID. |
-| GET    | `/`             | Query params           | List recent sessions. Accepts `limit` (default 20). Returns sessions ordered by creation time, newest first.                                                      |
+| GET    | `/`             | Query params           | List recent sessions. Accepts `limit` (1–200, default 20). Returns sessions ordered by creation time, newest first.                                                      |
 | GET    | `/{session_id}` | ---                    | Retrieve a single session by ID. 404 if not found.                                                                                                                |
 | PATCH  | `/{session_id}` | `UpdateSessionRequest` | Update session fields: `duration_s`, `evs_grade`, `evs_avg`, `evs_peak`, and/or `state`. Only provided fields are updated. 404 if not found.                      |
 | DELETE | `/{session_id}` | ---                    | Delete a session. Returns `{"status": "deleted"}`. 404 if not found.                                                                                              |
@@ -65,7 +65,7 @@ Every session names where its signal comes from in `signal_source`, and it is al
 | POST | `/tick` | `TickRequest` | Advance the caller's session with one sample. `data` carries the same fields as the WebSocket `tick` action. Returns the telemetry event the tick produced, the summary when cooldown ends, or `{"state": "idle"}` without a running session. A sample carries the caller's readings, so a tick with data needs the explicit `PUR-BIOMETRIC` choice (403 `privacy_choice_required` without it, since 2026-11-21); an empty `data` only advances the session clock. |
 | POST | `/abort` | --- | Abort the running session and return its summary (`session_id`, `state` `complete`, `signal_source`, `protocol_id`, `goal`, `duration_s`, `baseline_powers`, `evs_grade`, `evs_avg`, `evs_peak`, `adaptation_count`, `telemetry_count`, `recommendations`, `insights`, `aborted`), or `{"state": "idle"}` without a session. |
 | GET | `/status` | --- | `session_id`, `state`, `signal_source`, `device_integration`, `protocol_id`, `elapsed_s`, `adaptation_count`, `telemetry_count`, `evs_avg`, `evs_peak`. |
-| GET | `/telemetry` | `n` (default 50) | The last `n` telemetry events: `timestamp`, `state`, `session_id`, `signal_source`, and when present `evs_score`, `evs_snapshot`, `adaptation`, `lazarus`, `vibrana`, `spaceweather`, `cgm`. At most 2 000 events are kept. |
+| GET | `/telemetry` | `n` (1–200, default 50) | The last `n` telemetry events: `timestamp`, `state`, `session_id`, `signal_source`, and when present `evs_score`, `evs_snapshot`, `adaptation`, `lazarus`, `vibrana`, `spaceweather`, `cgm`. At most 2 000 events are kept. |
 
 ### Request Models
 

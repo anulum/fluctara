@@ -14,7 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.content.orm_library import ORMContentLibrary
 from fluctara.db.deps import Session, get_db
 
@@ -53,7 +53,7 @@ def list_content(
     difficulty: str | None = None,
     featured: bool | None = None,
     search: str | None = None,
-    limit: int = 50,
+    limit: ListLimit = 50,
     eng: ORMContentLibrary = Depends(_engine),
 ) -> Any:
     """List curated content items with optional category, difficulty, or search filters."""
@@ -111,7 +111,7 @@ def record_play(
 @router.get("/history")
 def get_history(
     user_id: str = Depends(get_current_user_id),
-    limit: int = 20,
+    limit: ListLimit = 20,
     eng: ORMContentLibrary = Depends(_engine),
 ) -> Any:
     """Return the authenticated caller's recent content playback history."""
@@ -140,7 +140,7 @@ def get_favorites(
 @router.get("/recommendations")
 def get_recommendations(
     user_id: str = Depends(get_current_user_id),
-    limit: int = 5,
+    limit: ListLimit = 5,
     eng: ORMContentLibrary = Depends(_engine),
 ) -> Any:
     """Return personalised content recommendations for the authenticated caller."""

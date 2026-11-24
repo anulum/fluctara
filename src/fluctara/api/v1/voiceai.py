@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import get_db
 
@@ -85,9 +85,10 @@ def analyze_voice(
 @router.get("/voice/history")
 def voice_history(
     user_id: str = Depends(get_current_user_id),
-    limit: int = 20,
+    limit: ListLimit = 20,
     suite: VoiceAI = Depends(_suite),
 ) -> Any:
+    """The caller's voice biomarker history, up to ``limit`` (1–200)."""
     return {"history": suite.get_biomarker_history(user_id, limit)}
 
 

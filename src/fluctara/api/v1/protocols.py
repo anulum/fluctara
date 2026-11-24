@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from fluctara.api.v1.audio_accounting import AudioResourceRoute
 from fluctara.api.v1.audio_render_queue import RenderedStreamResponse, estimated_output_bytes
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.audio.block_render import frame_count
 from fluctara.audio.pcm_stream import PcmWavStream
@@ -759,7 +759,7 @@ def stop_session(
 
 @router.get("/sessions", summary="List protocol sessions")
 def list_sessions(
-    limit: int = 20,
+    limit: ListLimit = 20,
     user_id: str = Depends(get_current_user_id),
     eng: ORMProtocolSessionStore = Depends(_engine),
 ) -> Any:

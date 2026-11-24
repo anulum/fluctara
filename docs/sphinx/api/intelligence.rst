@@ -40,7 +40,7 @@ REST Endpoints
      - ``/recommend``
      - Query params
      - Get protocol recommendations based on recent session outcomes.
-       ``limit`` controls how many past outcomes to consider (default 5).
+       ``limit`` controls how many past outcomes to consider (1–200, default 5).
        Returns a ranked list of recommended protocols with confidence
        scores.
    * - GET

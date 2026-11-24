@@ -544,7 +544,7 @@ Activity Feed
      - ``/activity``
      - ---
      - Retrieve the collaboration activity feed. Accepts optional
-       ``study_id`` and ``limit`` (default 50) query parameters.
+       ``study_id`` and ``limit`` (1–200, default 50) query parameters.
 
 Collaboration Request Models
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~

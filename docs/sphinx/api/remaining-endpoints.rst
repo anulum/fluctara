@@ -5,6 +5,15 @@ This page covers API endpoints for domains not detailed in their own
 reference pages. All follow the same REST conventions: JSON
 request/response, Pydantic validation, ``/api/v1/`` prefix.
 
+The list routes of ``/api/v1/expansion/sessions``,
+``/api/v1/immersive/sessions``, ``/api/v1/knowledge/search`` (query and body),
+``/api/v1/protocolgen/blueprints`` and ``/outcomes``,
+``/api/v1/voiceai/voice/history`` and ``/api/v2/closedloop/history/adaptations``
+and ``/signatures`` take ``limit`` 1–200 (their defaults are unchanged) and
+answer 422 outside it. Since 2026-11-24; a bare integer used to return every
+item for ``0`` or drop items for a negative value, and on a database-backed
+store ``-1`` read every row.
+
 Collaboration & Messaging
 ---------------------------
 
@@ -413,7 +422,8 @@ Content Library
      - Description
    * - GET
      - ``/items``
-     - List content items (guided sessions, articles, videos)
+     - List content items (guided sessions, articles, videos); ``limit``
+       1–200 (default 50)
    * - GET
      - ``/items/{content_id}``
      - Get content details
@@ -431,7 +441,7 @@ Content Library
      - Record content play event (``PlayRequest``)
    * - GET
      - ``/history/{user_id}``
-     - User's content history
+     - User's content history; ``limit`` 1–200 (default 20)
    * - POST
      - ``/favorites/{user_id}/{content_id}``
      - Add to favourites
@@ -440,7 +450,7 @@ Content Library
      - List favourites
    * - GET
      - ``/recommendations/{user_id}``
-     - Personalised content recommendations
+     - Personalised content recommendations; ``limit`` 1–200 (default 5)
    * - POST
      - ``/playlists``
      - Create playlist (``PlaylistRequest``)

@@ -20,7 +20,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.sessions.models import SessionGoal, StartSessionRequest, known_device_type
@@ -114,6 +114,6 @@ def get_status(user_id: str = Depends(get_current_user_id)) -> Any:
 
 
 @router.get("/telemetry")
-def get_telemetry(n: int = 50, user_id: str = Depends(get_current_user_id)) -> Any:
+def get_telemetry(n: ListLimit = 50, user_id: str = Depends(get_current_user_id)) -> Any:
     """Return the last ``n`` telemetry events of the caller's session."""
     return {"events": orchestrator_for(user_id).telemetry(n)}

@@ -34,7 +34,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from fluctara.api.v1.deps import get_current_user_id, require_operator
+from fluctara.api.v1.deps import ListLimit, get_current_user_id, require_operator
 from fluctara.db.deps import Session, get_db
 from fluctara.researchcollab.orm_collaborations import ORMCollaborationStore
 
@@ -297,7 +297,7 @@ def update_enrollment(
 @router.get("/activity", dependencies=[Depends(require_operator)])
 def activity_feed(
     study_id: str | None = None,
-    limit: int = 50,
+    limit: ListLimit = 50,
     eng: ORMCollaborationStore = Depends(_engine),
 ) -> Any:
     """Return the empty activity feed; event aggregation is not implemented."""

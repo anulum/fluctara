@@ -51,7 +51,7 @@ REST Endpoints
      - ``/history``
      - —
      - Return recent adaptation events. Accepts optional ``n`` query
-       parameter (default 20) to limit the number of events returned.
+       parameter (1–200, default 20) to limit the number of events returned.
 
 WebSocket
 ---------

@@ -9,7 +9,17 @@
 
 from __future__ import annotations
 
-from fastapi import HTTPException, Request
+from typing import Annotated
+
+from fastapi import HTTPException, Query, Request
+
+#: The most items a list route returns at once.
+MAX_LIST_LIMIT = 200
+
+#: A list route's ``limit`` (or ``n``): 1–200, otherwise 422. A bare ``int`` took any value,
+#: and engines slice with it or pass it to SQL, so ``0`` or a negative value returned every
+#: item or dropped some from the wrong end (SQLite reads ``LIMIT -1`` as no limit).
+ListLimit = Annotated[int, Query(ge=1, le=MAX_LIST_LIMIT)]
 
 
 def get_current_user_id(request: Request) -> str:

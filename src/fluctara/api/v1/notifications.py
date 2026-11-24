@@ -15,7 +15,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
 from fluctara.notifications.center import NotificationCenter
@@ -147,10 +147,11 @@ def send_notification(
 @router.get("")
 def list_notifications(
     user_id: str = Depends(get_current_user_id),
-    limit: int = 50,
+    limit: ListLimit = 50,
     status: str | None = None,
     engine: ORMNotificationStore = Depends(_engine),
 ) -> Any:
+    """The caller's notifications, newest first, optionally of one ``status``; ``limit`` 1–200."""
     return {"notifications": engine.list_for_user(user_id, limit, status)}
 
 

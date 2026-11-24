@@ -21,7 +21,9 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import MAX_LIST_LIMIT, ListLimit
 
 if TYPE_CHECKING:
     from fluctara.intelligence.knowledge import KnowledgeBase
@@ -41,18 +43,24 @@ def _get_kb() -> KnowledgeBase:
 
 
 class KnowledgeSearchRequest(BaseModel):
+    """A knowledge-base search: the query, an optional category and 1–200 results."""
+
     query: str
     category: str | None = None
-    limit: int = 10
+    limit: int = Field(10, ge=1, le=MAX_LIST_LIMIT)
 
 
 @kb_router.get("/search")
-async def kb_search(q: str, category: str | None = None, limit: int = 10) -> list[dict[str, Any]]:
+async def kb_search(
+    q: str, category: str | None = None, limit: ListLimit = 10
+) -> list[dict[str, Any]]:
+    """Entries matching ``q`` (optionally in ``category``); ``limit`` 1–200 (default 10)."""
     return [asdict(e) for e in _get_kb().search(q, category, limit)]
 
 
 @kb_router.post("/search")
 async def kb_search_post(req: KnowledgeSearchRequest) -> list[dict[str, Any]]:
+    """The same search with the parameters in the body; ``limit`` 1–200 (default 10)."""
     return [asdict(e) for e in _get_kb().search(req.query, req.category, req.limit)]
 
 
