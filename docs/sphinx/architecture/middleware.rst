@@ -59,6 +59,34 @@ Execution Order
        - ``Referrer-Policy: strict-origin-when-cross-origin``
        - ``Permissions-Policy`` (camera, microphone, geolocation denied)
 
+Validation-Error Responses
+--------------------------
+
+``fluctara.middleware.validation_errors`` pairs
+``JsonUnicodeBoundaryMiddleware`` (the innermost ASGI JSON boundary
+refusing unpaired UTF-16 surrogates before routing, bounded to
+``MAX_BODY_BYTES``) with the ``RequestValidationError`` handler
+``validation_error_response``.
+
+``validation_error_response`` and ``json_safe`` encode validation error
+details iteratively (no Python recursion) under explicit bounds so
+deeply nested or oversized client payloads never turn a ``422`` into a
+``500``:
+
+- Nested containers beyond ``MAX_ECHO_DEPTH`` (``16``) are replaced
+  with ``MAX_DEPTH_MARKER`` (``"<truncated: maximum depth exceeded>"``).
+- Echoed error fields exceeding ``MAX_ECHO_NODES`` (``512``) containers
+  and items are replaced with ``MAX_NODES_MARKER``
+  (``"<truncated: maximum size exceeded>"``), while ``loc`` path lists
+  remain intact.
+- Circular references become ``CYCLE_MARKER``
+  (``"<circular reference>"``); shared non-cyclic siblings are
+  preserved.
+- Non-finite floats (``NaN``, ``Infinity``, ``-Infinity``) become
+  strings, lone UTF-16 surrogates in strings and keys become
+  ``U+FFFD``, and raw byte buffers decode as UTF-8 with ``U+FFFD``
+  replacement.
+
 Configuration
 --------------
 

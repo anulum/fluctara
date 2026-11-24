@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — Bounded iterative 422 validation error echo sanitisation)
+
+- `fluctara.middleware.validation_errors.validation_error_response` and `json_safe` previously ran FastAPI's recursive `jsonable_encoder` and a recursive `json_safe` over echoed validation error inputs, turning any `422` carrying a deeply nested JSON value (depth 1000+, such as a ~30 KB depth-5000 object) into HTTP `500` (`RecursionError`) and crashing with `UnicodeDecodeError` (`500`) on non-UTF-8 raw byte bodies sent to JSON routes.
+- Both helpers now encode error details iteratively with an explicit stack under `MAX_ECHO_DEPTH` (`16`, replacing deeper containers with `MAX_DEPTH_MARKER`), `MAX_ECHO_NODES` (`512`, replacing oversized echoed fields with `MAX_NODES_MARKER` while keeping `loc` intact), cycle detection (`CYCLE_MARKER`, preserving shared non-cyclic siblings), UTF-8 replacement decoding for raw byte buffers, and safe fallbacks for non-JSON leaf objects. Updated `docs/manual/architecture/middleware.md` and `docs/sphinx/architecture/middleware.rst`.
+
 ### Fixed (2026-11-24 — Community protocol likes and ratings count one per account)
 
 - `POST /api/v1/community/marketplace/{id}/rate` (`ORMCommunityStore.rate_protocol`) folded every call into a persisted running average, and `…/like` added one like per call, so one account could set a shared protocol's rating or like count, and with them the `rating` and `likes` browse order. Each account now has one rating (a repeat replaces it) and one like (a repeat changes nothing), kept as owner-scoped `protocol_rating` and `protocol_like` records and folded in under the protocol's key lock. Counts stored before this change stay as the baseline. Both store methods now require the voting account.

@@ -62,7 +62,12 @@ from fluctara.db.deps import get_db
 from fluctara.db.models import Base
 from fluctara.mail.provider import reset_mail_provider
 from fluctara.middleware.input_validator import MAX_BODY_BYTES
-from fluctara.middleware.validation_errors import RAW_BODY_ROUTES
+from fluctara.middleware.validation_errors import (
+    MAX_DEPTH_MARKER,
+    MAX_ECHO_NODES,
+    MAX_NODES_MARKER,
+    RAW_BODY_ROUTES,
+)
 from fluctara.platform.auth import create_token
 from fluctara.platform.user_store_provider import get_user_store, reset_user_store
 from fluctara.server import _AUTH_SECRET, create_app
@@ -556,3 +561,130 @@ def test_raw_body_routes_match_every_route_reading_request_bytes_directly() -> N
     matched_modules = {mod_name for mod_name, _ in matched_functions}
     assert matched_modules == set(raw_functions_by_module)
     assert discovered == RAW_BODY_ROUTES
+
+
+def _deep_json_object(depth: int) -> str:
+    """Build a JSON object nested ``depth`` levels deep with a scalar leaf."""
+    return '{"a":' * depth + "1" + "}" * depth
+
+
+def _deep_json_list(depth: int) -> str:
+    """Build a JSON array nested ``depth`` levels deep with a scalar leaf."""
+    return "[" * depth + "1" + "]" * depth
+
+
+def _assert_bounded_422(response: httpx.Response, expected_marker: str) -> None:
+    """Assert a UTF-8 422 response whose detail carries ``expected_marker`` and security headers."""
+    assert response.status_code == 422, response.text
+    decoded = response.content.decode("utf-8")
+    assert "Traceback" not in decoded
+    assert "RecursionError" not in decoded
+    assert response.headers.get("x-content-type-options") == "nosniff"
+    detail = response.json()["detail"]
+    assert isinstance(detail, list) and detail
+    assert expected_marker in json.dumps(detail, ensure_ascii=False)
+
+
+def test_deep_nested_and_wide_and_binary_422_across_route_body_shapes(
+    boundary_env: dict[str, Any],
+) -> None:
+    """Return bounded 422 (never 500) on depth-5000 payloads across every route body shape."""
+    client = TestClient(boundary_env["app"], raise_server_exceptions=False)
+    token = create_token("depth-probe-user", _AUTH_SECRET)
+    auth_json = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+    }
+    deep_obj = _deep_json_object(5000)
+    deep_arr = _deep_json_list(5000)
+
+    # 1. Scalar-field BaseModel body (exact community profile route): deep object on str field,
+    # missing required field echoing whole body with a deep extra sibling, wide list, and raw bytes.
+    scalar_field = client.post(
+        "/api/v1/community/profiles",
+        content=('{"display_name":' + deep_obj + "}").encode("ascii"),
+        headers=auth_json,
+    )
+    _assert_bounded_422(scalar_field, MAX_DEPTH_MARKER)
+    assert scalar_field.json()["detail"][0]["loc"] == ["body", "display_name"]
+
+    missing_with_deep_sibling = client.post(
+        "/api/v1/community/profiles",
+        content=('{"bio":"ok","extra":' + deep_obj + "}").encode("ascii"),
+        headers=auth_json,
+    )
+    _assert_bounded_422(missing_with_deep_sibling, MAX_DEPTH_MARKER)
+    assert missing_with_deep_sibling.json()["detail"][0]["input"]["bio"] == "ok"
+
+    wide_missing = client.post(
+        "/api/v1/community/profiles",
+        content=json.dumps({"extra": list(range(MAX_ECHO_NODES + 100))}).encode("ascii"),
+        headers=auth_json,
+    )
+    _assert_bounded_422(wide_missing, MAX_NODES_MARKER)
+
+    non_utf8_body = client.post(
+        "/api/v1/community/profiles",
+        content=b"\xff\xfe",
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "text/plain"},
+    )
+    _assert_bounded_422(non_utf8_body, REPLACEMENT)
+
+    # 2. Top-level JSON list body (clinicalcompat score route).
+    list_body = client.post(
+        "/api/v3/clinical/instruments/phq9/score",
+        content=deep_arr.encode("ascii"),
+        headers=auth_json,
+    )
+    _assert_bounded_422(list_body, MAX_DEPTH_MARKER)
+
+    # 3. Top-level JSON dict[str, Any] body (localizationcompat profile update route).
+    dict_body = client.put(
+        "/api/v3/localization/accessibility/profile/me",
+        content=deep_arr.encode("ascii"),
+        headers=auth_json,
+    )
+    _assert_bounded_422(dict_body, MAX_DEPTH_MARKER)
+
+    # 4. Multi-Body(...) embedded parameters (gamma safety-check route).
+    multi_body = client.post(
+        "/api/v2/gamma/safety-check",
+        content=('{"preset_id":' + deep_obj + ',"user_conditions":' + deep_arr + "}").encode(
+            "ascii"
+        ),
+        headers=auth_json,
+    )
+    _assert_bounded_422(multi_body, MAX_DEPTH_MARKER)
+
+    # 5. Nested BaseModel body (clinicalvalidation create study with ArmRequest list)
+    # plus dict[str, Any] field alongside a failing Literal field (profiles export).
+    nested_model = client.post(
+        "/api/v1/clinicalvalidation/studies/create",
+        content=(
+            '{"title":"Study","arms":[{"name":' + deep_obj + '}],"primary_endpoints":["phq9"]}'
+        ).encode("ascii"),
+        headers=auth_json,
+    )
+    _assert_bounded_422(nested_model, MAX_DEPTH_MARKER)
+    assert nested_model.json()["detail"][0]["loc"] == ["body", "arms", 0, "name"]
+
+    dict_field_with_invalid_enum = client.post(
+        "/api/v1/profiles/export",
+        content=('{"profile_data":' + deep_obj + ',"format":"bogus"}').encode("ascii"),
+        headers=auth_json,
+    )
+    assert dict_field_with_invalid_enum.status_code == 422, dict_field_with_invalid_enum.text
+    assert dict_field_with_invalid_enum.json()["detail"][0]["loc"] == ["body", "format"]
+
+    # 6. Deep lone-surrogate payload handled by JsonUnicodeBoundaryMiddleware + 422 handler.
+    deep_surrogate = (
+        '{"display_name":' + '{"a":' * 1500 + '"' + JSON_HIGH_SURROGATE + '"' + "}" * 1500 + "}"
+    ).encode("ascii")
+    surrogate_res = client.post(
+        "/api/v1/community/profiles",
+        content=deep_surrogate,
+        headers=auth_json,
+    )
+    _assert_bounded_422(surrogate_res, REPLACEMENT)
+    assert surrogate_res.json()["detail"][0]["type"] == "string_unicode"
+    assert len(surrogate_res.json()["detail"][0]["loc"]) == 1502

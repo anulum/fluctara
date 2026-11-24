@@ -26,19 +26,26 @@ import asyncio
 import json
 import math
 from collections.abc import AsyncIterator
+from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from starlette.requests import ClientDisconnect
 from starlette.types import Message, Receive, Scope, Send
 
 from fluctara.middleware.validation_errors import (
+    CYCLE_MARKER,
     LONE_SURROGATE_MESSAGE,
+    MAX_DEPTH_MARKER,
+    MAX_ECHO_DEPTH,
+    MAX_ECHO_NODES,
+    MAX_NODES_MARKER,
     JsonUnicodeBoundaryMiddleware,
     json_safe,
     lone_surrogate_validation_errors,
@@ -71,6 +78,20 @@ class UnconstrainedPayload(BaseModel):
 
     email: str
     meta: dict[str, Any] = Field(default_factory=dict)
+
+
+class CheckedCode(BaseModel):
+    """Module-level model with a custom validator raising ValueError."""
+
+    code: str
+
+    @field_validator("code")
+    @classmethod
+    def _reject_bad(cls, value: str) -> str:
+        """Refuse the sentinel value to generate a ValueError ctx entry."""
+        if value == "bad":
+            raise ValueError("refused sentinel")
+        return value
 
 
 class TestJsonSafe:
@@ -110,6 +131,72 @@ class TestJsonSafe:
         """Preserve valid non-BMP scalar characters such as emoji."""
         emoji = chr(0x1F600)
         assert json_safe(f"ok {emoji}") == f"ok {emoji}"
+
+    def test_depth_bounds_truncate_without_recursion_error(self) -> None:
+        """Truncate containers beyond max_depth iteratively, including depth 5000."""
+        exact_dict: Any = 1
+        for _ in range(MAX_ECHO_DEPTH):
+            exact_dict = {"a": exact_dict}
+        assert json_safe(exact_dict) == exact_dict
+
+        deep_dict: Any = 1
+        for _ in range(5000):
+            deep_dict = {"a": deep_dict}
+        safe_dict = json_safe(deep_dict)
+        cursor: Any = safe_dict
+        for _ in range(MAX_ECHO_DEPTH):
+            assert isinstance(cursor, dict)
+            cursor = cursor["a"]
+        assert cursor == MAX_DEPTH_MARKER
+
+        deep_list: Any = 1
+        for _ in range(5000):
+            deep_list = [deep_list]
+        safe_list = json_safe(deep_list)
+        list_cursor: Any = safe_list
+        for _ in range(MAX_ECHO_DEPTH):
+            assert isinstance(list_cursor, list)
+            list_cursor = list_cursor[0]
+        assert list_cursor == MAX_DEPTH_MARKER
+
+        assert json_safe({"a": 1}, max_depth=0) == MAX_DEPTH_MARKER
+        assert json_safe([1], max_depth=0) == MAX_DEPTH_MARKER
+        assert json_safe(42, max_depth=0) == 42
+        with pytest.raises(ValueError, match="non-negative"):
+            json_safe({}, max_depth=-1)
+
+    def test_cycles_shared_siblings_bytes_sets_and_non_scalar_keys(self) -> None:
+        """Stop on circular containers while preserving shared DAG siblings and sanitising keys."""
+        shared = {"k": 1}
+        assert json_safe([shared, shared]) == [{"k": 1}, {"k": 1}]
+
+        cyclic_dict: dict[str, Any] = {}
+        cyclic_dict["self"] = cyclic_dict
+        assert json_safe(cyclic_dict) == {"self": CYCLE_MARKER}
+
+        cyclic_list: list[Any] = []
+        cyclic_list.append(cyclic_list)
+        assert json_safe(cyclic_list) == [CYCLE_MARKER]
+
+        class _Marker:
+            """Custom object preserved by json_safe and stringified when used as a key."""
+
+            def __str__(self) -> str:
+                """Return a string containing a lone surrogate for key-sanitisation coverage."""
+                return f"key-{LONE}"
+
+        marker = _Marker()
+        payload = {
+            b"\xff\xfe": bytearray(b"\xff"),
+            ("a", 1): memoryview(b"ok"),
+            marker: marker,
+            "tags": frozenset({"only"}),
+        }
+        result = json_safe(payload)
+        assert result[f"{REPLACEMENT}{REPLACEMENT}"] == REPLACEMENT
+        assert result["('a', 1)"] == "ok"
+        assert result[f"key-{REPLACEMENT}"] is marker
+        assert result["tags"] == ["only"]
 
 
 class TestHandlerEndToEnd:
@@ -196,6 +283,119 @@ class TestHandlerEndToEnd:
         )
         assert missing.status_code == 422
         assert missing.json()["detail"][0]["input"] == {f"x{REPLACEMENT}": 1}
+
+    def test_deep_nested_and_wide_and_non_utf8_bodies_are_422_not_500(
+        self, client: TestClient
+    ) -> None:
+        """Return bounded 422 JSON for depth-5000 objects, huge arrays, and non-UTF-8 bytes."""
+        deep_body = ('{"name":' + '{"a":' * 5000 + "1" + "}" * 5000 + "}").encode("ascii")
+        deep_res = client.post(
+            "/named",
+            content=deep_body,
+            headers={"content-type": "application/json"},
+        )
+        assert deep_res.status_code == 422
+        deep_detail = deep_res.json()["detail"]
+        assert deep_detail[0]["loc"] == ["body", "name"]
+        assert MAX_DEPTH_MARKER in json.dumps(deep_detail[0]["input"])
+
+        wide_body = json.dumps({"extra": list(range(MAX_ECHO_NODES + 50))}).encode("ascii")
+        wide_res = client.post(
+            "/named",
+            content=wide_body,
+            headers={"content-type": "application/json"},
+        )
+        assert wide_res.status_code == 422
+        assert wide_res.json()["detail"][0]["input"] == MAX_NODES_MARKER
+
+        binary_res = client.post(
+            "/named",
+            content=b"\xff\xfe\x80",
+            headers={"content-type": "text/plain"},
+        )
+        assert binary_res.status_code == 422
+        binary_res.content.decode("utf-8")
+        assert binary_res.json()["detail"][0]["input"] == REPLACEMENT * 3
+
+    async def test_handler_bounds_nodes_and_encodes_non_json_leaves_and_raw_entries(self) -> None:
+        """Cover node limits, non-Mapping errors, validator ValueError, and unencodable leaves."""
+
+        class _SlotOnly:
+            """Object without __dict__ so jsonable_encoder raises ValueError."""
+
+            __slots__ = ()
+
+        class _CyclicObject:
+            """Object with a self-referential __dict__ so jsonable_encoder raises RecursionError."""
+
+            def __init__(self) -> None:
+                """Create a direct attribute cycle."""
+                self.self_ref = self
+
+        # Build a branching tree whose root and sublists individually fit within
+        # visited + len(node) <= MAX_ECHO_NODES, so total visited nodes cross
+        # MAX_ECHO_NODES while popping trailing sibling leaves.
+        branch_payload: list[Any] = [[i] for i in range(MAX_ECHO_NODES // 2 - 1)] + [0, 1]
+        wide_dict: dict[str, int] = {f"k{i}": i for i in range(MAX_ECHO_NODES)}
+        exact_list: list[int] = list(range(MAX_ECHO_NODES - 1))
+        deep_loc = ("body", *("a",) * (MAX_ECHO_NODES + 20))
+
+        raw_errors: list[Any] = [
+            "non-mapping-entry",
+            {
+                "type": "value_error",
+                "loc": deep_loc,
+                "msg": "custom",
+                "input": {
+                    "dec_nan": Decimal("NaN"),
+                    "uid": UUID("12345678-1234-5678-1234-567812345678"),
+                    "slot": _SlotOnly(),
+                    "cyclic_obj": _CyclicObject(),
+                    "err": ValueError("custom"),
+                },
+            },
+            {"type": "branch", "loc": ("body",), "msg": "branch", "input": branch_payload},
+            {"type": "wide_dict", "loc": ("body",), "msg": "dict", "input": wide_dict},
+            {"type": "exact", "loc": ("body",), "msg": "exact", "input": exact_list},
+        ]
+        scope: Scope = {
+            "type": "http",
+            "method": "POST",
+            "path": "/x",
+            "headers": [],
+            "query_string": b"",
+        }
+        response = await validation_error_response(
+            Request(scope), RequestValidationError(raw_errors)
+        )
+        assert response.status_code == 422
+        payload = json.loads(bytes(response.body).decode("utf-8"))["detail"]
+        assert payload[0] == "non-mapping-entry"
+        assert len(payload[1]["loc"]) == len(deep_loc)
+        assert payload[1]["input"] == {
+            "dec_nan": "nan",
+            "uid": "12345678-1234-5678-1234-567812345678",
+            "slot": "<_SlotOnly>",
+            "cyclic_obj": MAX_DEPTH_MARKER,
+            "err": {},
+        }
+        assert payload[2]["input"] == MAX_NODES_MARKER
+        assert payload[3]["input"] == MAX_NODES_MARKER
+        assert payload[4]["input"] == exact_list
+
+        # End-to-end custom field_validator raising ValueError still yields 422 cleanly.
+        app = FastAPI()
+        app.add_exception_handler(RequestValidationError, validation_error_response)
+
+        @app.post("/checked")
+        def checked(req: CheckedCode) -> dict[str, str]:
+            """Echo validated code."""
+            return {"code": req.code}
+
+        val_client = TestClient(app, raise_server_exceptions=False)
+        val_res = val_client.post("/checked", json={"code": "bad"})
+        assert val_res.status_code == 422
+        assert val_res.json()["detail"][0]["type"] == "value_error"
 
 
 class TestLoneSurrogateValidationErrors:

@@ -20,10 +20,14 @@ Two layers cooperate so malformed client scalars never surface as ``500``:
    unconstrained ``str``, ``str | None``, container, and ``dict[str, Any]``
    fields — letting unencodable strings reach SQLite and UTF-8 sinks.
 2. :func:`validation_error_response` and :func:`json_safe` remain registered as
-   the ``RequestValidationError`` handler (defence in depth), replacing non-finite
-   floats (``NaN``/``Infinity``) with their string form and any lone surrogate in
-   echoed inputs or keys with ``U+FFFD REPLACEMENT CHARACTER`` so every ``422``
-   response serialises as strict UTF-8 JSON.
+   the ``RequestValidationError`` handler (defence in depth), walking error
+   payloads iteratively with explicit depth (:data:`MAX_ECHO_DEPTH`), node
+   (:data:`MAX_ECHO_NODES`), and cycle bounds so deeply nested or oversized
+   request inputs never raise ``RecursionError`` or amplify ``422`` responses.
+   Non-finite floats (``NaN``/``Infinity``) become their string form, raw
+   ``bytes``/byte buffers decode as UTF-8 with ``U+FFFD`` replacement, and any
+   lone surrogate in echoed strings or keys becomes ``U+FFFD REPLACEMENT
+   CHARACTER`` so every ``422`` response serialises as strict UTF-8 JSON.
 
 Body-size ceiling across all paths
 ----------------------------------
@@ -43,7 +47,7 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 
 from fastapi import Request
@@ -57,6 +61,24 @@ from fluctara.middleware.input_validator import MAX_BODY_BYTES
 _LONE_SURROGATE = re.compile(f"[{chr(0xD800)}-{chr(0xDFFF)}]")
 _REPLACEMENT_CHARACTER = chr(0xFFFD)
 _BODY_EXEMPT_METHODS: frozenset[str] = frozenset({"GET", "HEAD", "OPTIONS"})
+_EXIT_CONTAINER = object()
+
+_JsonScalar = str | int | float | bool | None
+
+#: Maximum container nesting depth preserved in echoed ``422`` error payloads.
+MAX_ECHO_DEPTH: int = 16
+
+#: Maximum containers and items visited while encoding one echoed error field.
+MAX_ECHO_NODES: int = 512
+
+#: Replacement string emitted when an echoed container exceeds :data:`MAX_ECHO_DEPTH`.
+MAX_DEPTH_MARKER: str = "<truncated: maximum depth exceeded>"
+
+#: Replacement string emitted when an echoed field exceeds :data:`MAX_ECHO_NODES`.
+MAX_NODES_MARKER: str = "<truncated: maximum size exceeded>"
+
+#: Replacement string emitted when an echoed container references an active ancestor.
+CYCLE_MARKER: str = "<circular reference>"
 
 #: Standard Pydantic v2 ``string_unicode`` message (contains neither ``codec`` nor traceback text).
 LONE_SURROGATE_MESSAGE = (
@@ -87,34 +109,197 @@ class _JsonObject:
         self.pairs = pairs
 
 
-def json_safe(value: Any) -> Any:
-    """Make an encoded error payload serialisable as strict UTF-8 JSON, recursively.
-
-    Non-finite floats become their string form; lone surrogates in strings and
-    keys become U+FFFD. ``json.loads`` joins valid surrogate pairs into one code
-    point, so any surrogate left in a decoded string is unpaired. Operates on the
-    output of ``jsonable_encoder`` (plain dicts, lists and scalars), so only
-    containers, floats and strings need handling.
-    """
-    if isinstance(value, float) and not math.isfinite(value):
-        return str(value)
+def _sanitise_scalar(value: Any) -> tuple[bool, _JsonScalar]:
+    """Return ``(True, safe_value)`` for JSON scalars and byte buffers, else ``(False, None)``."""
+    if value is None or isinstance(value, (bool, int)):
+        return True, value
+    if isinstance(value, float):
+        return True, str(value) if not math.isfinite(value) else value
     if isinstance(value, str):
-        return _LONE_SURROGATE.sub(_REPLACEMENT_CHARACTER, value)
-    if isinstance(value, dict):
-        return {json_safe(key): json_safe(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [json_safe(item) for item in value]
-    return value
+        return True, _LONE_SURROGATE.sub(_REPLACEMENT_CHARACTER, value)
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return True, bytes(value).decode("utf-8", errors="replace")
+    return False, None
+
+
+def _sanitise_key(key: Any) -> _JsonScalar:
+    """Normalise a mapping key to a strict UTF-8 JSON-serialisable scalar."""
+    is_scalar, safe = _sanitise_scalar(key)
+    if is_scalar:
+        return safe
+    return _LONE_SURROGATE.sub(_REPLACEMENT_CHARACTER, str(key))
+
+
+def _encode_unknown_leaf(value: Any) -> Any:
+    """Encode a non-container Python object via ``jsonable_encoder`` with safe fallbacks."""
+    try:
+        return jsonable_encoder(value)
+    except RecursionError:
+        return MAX_DEPTH_MARKER
+    except (TypeError, ValueError, UnicodeDecodeError):
+        return f"<{type(value).__name__}>"
+
+
+def _sanitise_iterative(
+    value: Any,
+    *,
+    max_depth: int,
+    max_nodes: int | None,
+    encode_unknown: bool,
+) -> Any:
+    """Iteratively make ``value`` strict UTF-8 JSON-safe under depth, node, and cycle bounds."""
+    root: list[Any] = [None]
+    stack: list[tuple[Any, ...]] = [(root, 0, value, 0)]
+    active_ancestors: set[int] = set()
+    visited = 0
+
+    while stack:
+        frame = stack.pop()
+        if frame[0] is _EXIT_CONTAINER:
+            active_ancestors.remove(frame[1])
+            continue
+
+        target, slot, node, depth = frame
+        visited += 1
+        if max_nodes is not None and visited > max_nodes:
+            return MAX_NODES_MARKER
+
+        is_scalar, safe = _sanitise_scalar(node)
+        if is_scalar:
+            target[slot] = safe
+            continue
+
+        if isinstance(node, Mapping):
+            node_id = id(node)
+            if node_id in active_ancestors:
+                target[slot] = CYCLE_MARKER
+                continue
+            if depth >= max_depth:
+                target[slot] = MAX_DEPTH_MARKER
+                continue
+            if max_nodes is not None and visited + len(node) > max_nodes:
+                return MAX_NODES_MARKER
+            out_dict: dict[_JsonScalar, Any] = {}
+            target[slot] = out_dict
+            active_ancestors.add(node_id)
+            stack.append((_EXIT_CONTAINER, node_id))
+            items = list(node.items())
+            for key, child in reversed(items):
+                stack.append((out_dict, _sanitise_key(key), child, depth + 1))
+            continue
+
+        if isinstance(node, (list, tuple, set, frozenset)):
+            node_id = id(node)
+            if node_id in active_ancestors:
+                target[slot] = CYCLE_MARKER
+                continue
+            if depth >= max_depth:
+                target[slot] = MAX_DEPTH_MARKER
+                continue
+            if max_nodes is not None and visited + len(node) > max_nodes:
+                return MAX_NODES_MARKER
+            seq = list(node)
+            out_list: list[Any] = [None] * len(seq)
+            target[slot] = out_list
+            active_ancestors.add(node_id)
+            stack.append((_EXIT_CONTAINER, node_id))
+            for idx in range(len(seq) - 1, -1, -1):
+                stack.append((out_list, idx, seq[idx], depth + 1))
+            continue
+
+        if not encode_unknown:
+            target[slot] = node
+            continue
+
+        encoded = _encode_unknown_leaf(node)
+        is_enc_scalar, safe_enc = _sanitise_scalar(encoded)
+        if is_enc_scalar:
+            target[slot] = safe_enc
+            continue
+        visited -= 1
+        stack.append((target, slot, encoded, depth))
+
+    return root[0]
+
+
+def json_safe(value: Any, *, max_depth: int = MAX_ECHO_DEPTH) -> Any:
+    """Make an encoded error payload serialisable as strict UTF-8 JSON, iteratively.
+
+    Non-finite floats become their string form, byte buffers decode as UTF-8
+    with ``U+FFFD`` replacement, and lone surrogates in strings and keys become
+    ``U+FFFD``. Containers nested beyond ``max_depth`` (default
+    :data:`MAX_ECHO_DEPTH`) are replaced with :data:`MAX_DEPTH_MARKER`, and
+    circular references become :data:`CYCLE_MARKER`, so arbitrarily deep input
+    never triggers ``RecursionError``.
+
+    Parameters
+    ----------
+    value : Any
+        Encoded payload or arbitrary container to sanitise.
+    max_depth : int, optional
+        Maximum container nesting depth to preserve (must be non-negative).
+
+    Returns
+    -------
+    Any
+        Sanitised structure safe for strict UTF-8 JSON serialisation.
+    """
+    if max_depth < 0:
+        raise ValueError("max_depth must be non-negative")
+    return _sanitise_iterative(
+        value,
+        max_depth=max_depth,
+        max_nodes=None,
+        encode_unknown=False,
+    )
+
+
+def _encode_validation_errors(errors: Sequence[Any]) -> list[Any]:
+    """Encode ``RequestValidationError.errors()`` iteratively with bounded echoes."""
+    encoded_errors: list[Any] = []
+    for entry in errors:
+        if not isinstance(entry, Mapping):
+            encoded_errors.append(
+                _sanitise_iterative(
+                    entry,
+                    max_depth=MAX_ECHO_DEPTH,
+                    max_nodes=MAX_ECHO_NODES,
+                    encode_unknown=True,
+                )
+            )
+            continue
+        encoded_entry: dict[_JsonScalar, Any] = {}
+        for key, item in entry.items():
+            safe_key = _sanitise_key(key)
+            if safe_key == "loc" and isinstance(item, (list, tuple)):
+                encoded_entry[safe_key] = _sanitise_iterative(
+                    item,
+                    max_depth=MAX_ECHO_DEPTH,
+                    max_nodes=None,
+                    encode_unknown=True,
+                )
+            else:
+                encoded_entry[safe_key] = _sanitise_iterative(
+                    item,
+                    max_depth=MAX_ECHO_DEPTH,
+                    max_nodes=MAX_ECHO_NODES,
+                    encode_unknown=True,
+                )
+        encoded_errors.append(encoded_entry)
+    return encoded_errors
 
 
 async def validation_error_response(request: Request, exc: Exception) -> JSONResponse:
-    """422 handler mirroring FastAPI's default, with a serialisable detail.
+    """422 handler mirroring FastAPI's default, with a bounded serialisable detail.
 
     Typed ``(Request, Exception)`` to match ``add_exception_handler``; it is
-    only ever registered for ``RequestValidationError``.
+    only ever registered for ``RequestValidationError``. Echoed error fields are
+    encoded iteratively under :data:`MAX_ECHO_DEPTH` and :data:`MAX_ECHO_NODES`
+    so deeply nested, wide, cyclic, non-finite, lone-surrogate, or non-UTF-8
+    request bodies always produce a strict UTF-8 ``422`` JSON response.
     """
     assert isinstance(exc, RequestValidationError)
-    detail = json_safe(jsonable_encoder(exc.errors()))
+    detail = _encode_validation_errors(exc.errors())
     return JSONResponse(status_code=422, content={"detail": detail})
 
 

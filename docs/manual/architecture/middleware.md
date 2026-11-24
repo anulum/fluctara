@@ -15,6 +15,17 @@ Starlette processes middleware bottom-to-top (last added = outermost), so the re
 | 5 | `InputValidatorMiddleware` | Validates request body size. Default limit: 1 MB. Returns `413 Payload Too Large` for oversized bodies. Prevents memory exhaustion from malicious payloads. JSON and form bodies are also refused with `400` for a `<script` tag, an `on…=` event handler, or SQL injection structure (`UNION SELECT`, a stacked statement after `;`, a quote followed by `OR`/`AND` tautology or a `--`/`/*` comment, `DROP`/`ALTER`/`TRUNCATE TABLE`); text that only contains SQL words passes. Queries are parameterised; the scan is defence in depth. |
 | 6 | `SecurityHeadersMiddleware` | Sets security response headers on every response:<br>- `Strict-Transport-Security` (HSTS enabled)<br>- `X-Frame-Options: DENY`<br>- `X-Content-Type-Options: nosniff`<br>- `Content-Security-Policy` (restrictive default)<br>- `Referrer-Policy: strict-origin-when-cross-origin`<br>- `Permissions-Policy` (camera, microphone, geolocation denied) |
 
+## Validation-Error Responses
+
+`fluctara.middleware.validation_errors` pairs `JsonUnicodeBoundaryMiddleware` (the innermost ASGI JSON boundary refusing unpaired UTF-16 surrogates before routing, bounded to `MAX_BODY_BYTES`) with the `RequestValidationError` handler `validation_error_response`.
+
+`validation_error_response` and `json_safe` encode validation error details iteratively (no Python recursion) under explicit bounds so deeply nested or oversized client payloads never turn a `422` into a `500`:
+
+- Nested containers beyond `MAX_ECHO_DEPTH` (`16`) are replaced with `MAX_DEPTH_MARKER` (`"<truncated: maximum depth exceeded>"`).
+- Echoed error fields exceeding `MAX_ECHO_NODES` (`512`) containers and items are replaced with `MAX_NODES_MARKER` (`"<truncated: maximum size exceeded>"`), while `loc` path lists remain intact.
+- Circular references become `CYCLE_MARKER` (`"<circular reference>"`); shared non-cyclic siblings are preserved.
+- Non-finite floats (`NaN`, `Infinity`, `-Infinity`) become strings, lone UTF-16 surrogates in strings and keys become `U+FFFD`, and raw byte buffers decode as UTF-8 with `U+FFFD` replacement.
+
 ## Configuration
 
 Middleware parameters are configured via `create_app()` arguments or environment variables:
