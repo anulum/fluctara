@@ -17,13 +17,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.devices as devices_mod
+from fluctara.api.v1.multiprotocolentrainmentcompat import forget_session_biofeedback
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.db import engine as engine_mod
 from fluctara.db.models import Profile
 from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
 from fluctara.platform.orm_store import ORMUserStore
+from fluctara.privacy.adapters import BiometricForgetterRightsAdapter
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.rights import ComponentStatus, RightsOperation
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -98,7 +101,7 @@ def test_export_returns_subject_profile_and_value_free_receipt(privacy_app: Any)
     ]
     assert body["receipt"]["status"] == "completed"
     assert user_id not in str(body["receipt"])
-    assert len(body["receipt"]["components"]) == 10
+    assert len(body["receipt"]["components"]) == 11
 
 
 def test_export_is_scoped_to_jwt_subject_and_requires_authentication(privacy_app: Any) -> None:
@@ -267,6 +270,61 @@ def test_delete_is_restart_safe_and_records_backup_tombstone(privacy_app: Any) -
     assert replay.status_code == 200
     assert replay.json()["job"]["job_id"] == body["job"]["job_id"]
     assert replay.json()["receipt"]["receipt_digest"] == body["receipt"]["receipt_digest"]
+
+
+def test_erasure_forgets_biometric_readings_held_in_process_memory(privacy_app: Any) -> None:
+    """Erasure runs every biometric forgetter: a reading kept in memory leaves with the account."""
+    user_id = _seed_user()
+    client = _client(privacy_app, user_id)
+    granted = client.post(
+        "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
+    )
+    assert granted.status_code == 200
+    reading = client.post("/api/v2/phase14/biofeedback", json={"source": "hrv", "value": 7.0})
+    assert reading.status_code == 200
+
+    erased = client.delete("/api/v1/privacy/data?idempotency_key=erase-biometric")
+
+    assert erased.status_code == 200
+    biometric = next(
+        row
+        for row in erased.json()["receipt"]["components"]
+        if row["component_id"] == "CMP-BIOMETRIC"
+    )
+    assert biometric["component_status"] == "completed"
+    assert biometric["action_code"] == "biometric.forgotten"
+    assert biometric["record_count"] >= 1
+    # Nothing is left to forget: the in-memory reading went with the erasure.
+    db = engine_mod.get_session()
+    try:
+        assert forget_session_biofeedback(user_id, db) == 0
+    finally:
+        db.close()
+
+
+def test_the_biometric_component_applies_only_to_erasure(privacy_app: Any) -> None:
+    """An export lists the biometric component as not applicable; the adapter agrees."""
+    user_id = _seed_user()
+    client = _client(privacy_app, user_id)
+    exported = client.get("/api/v1/privacy/export")
+    assert exported.status_code == 200
+    biometric = next(
+        row
+        for row in exported.json()["receipt"]["components"]
+        if row["component_id"] == "CMP-BIOMETRIC"
+    )
+    assert biometric["component_status"] == "not_applicable"
+    db = engine_mod.get_session()
+    try:
+        direct = BiometricForgetterRightsAdapter(db).process(
+            RightsOperation.ACCESS, user_id, "job-direct"
+        )
+    finally:
+        db.close()
+    assert (direct.status, direct.action_code) == (
+        ComponentStatus.NOT_APPLICABLE,
+        "biometric.no_action",
+    )
 
 
 def test_delete_requires_an_explicit_idempotency_key(privacy_app: Any) -> None:

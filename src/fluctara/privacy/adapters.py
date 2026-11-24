@@ -1080,6 +1080,43 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
         return count
 
 
+class BiometricForgetterRightsAdapter:
+    """Run every declared biometric forgetter when an account is erased.
+
+    The forgetters of :data:`fluctara.privacy.biometric_retention.BIOMETRIC_FORGETTERS`
+    remove the account's biometric readings wherever a store keeps them, including the
+    readings streaming engines and compatibility routes hold in process memory, which no
+    database adapter reaches. ``PUR-BIOMETRIC`` withdrawal already runs them; erasure
+    runs them too (since manifest ``2026-11-24.1``), so no reading outlives the account
+    until the process restarts. The record count is the number of readings or rows the
+    forgetters report removed.
+    """
+
+    component_id = "CMP-BIOMETRIC"
+    manifest_version = MANIFEST_VERSION
+
+    def __init__(self, db: Session) -> None:
+        """Bind the request session the database-backed forgetters use."""
+        self._db = db
+
+    def process(
+        self,
+        operation: RightsOperation,
+        subject_id: str,
+        job_id: str,
+    ) -> AdapterResult:
+        """Forget the subject's biometric readings on erasure; nothing else applies."""
+        del job_id
+        if operation != RightsOperation.ERASURE:
+            return AdapterResult(ComponentStatus.NOT_APPLICABLE, "biometric.no_action")
+        from fluctara.privacy.biometric_retention import forget_biometric_data
+
+        removed = forget_biometric_data(subject_id, self._db)
+        return AdapterResult(
+            ComponentStatus.COMPLETED, "biometric.forgotten", sum(removed.values())
+        )
+
+
 class DeviceRightsAdapter:
     """Bridge to the process-local compatibility device authority."""
 
@@ -1249,6 +1286,7 @@ def build_default_adapters(db: Session, store: RightsJobStore) -> list[RightsAda
         return db.scalar(select(User.email).where(User.id == subject_id))
 
     return [
+        BiometricForgetterRightsAdapter(db),
         SQLAlchemyRightsAdapter(db, store),
         SQLiteAuthRightsAdapter(auth_db_path()),
         SQLiteMailRightsAdapter(mail_db_path()),
@@ -1265,6 +1303,7 @@ def build_default_adapters(db: Session, store: RightsJobStore) -> list[RightsAda
 __all__ = [
     "AuxiliaryStoreRightsAdapter",
     "BackupTombstoneAdapter",
+    "BiometricForgetterRightsAdapter",
     "CentralRightsAdapter",
     "DeviceRightsAdapter",
     "GenericStoreRightsAdapter",

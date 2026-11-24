@@ -15,7 +15,7 @@ from typing import Any
 
 PURPOSE_REGISTRY_VERSION = "2026-07-30.1"
 RETENTION_REGISTRY_VERSION = "2026-11-23.1"
-MANIFEST_VERSION = "2026-11-23.1"
+MANIFEST_VERSION = "2026-11-24.1"
 
 
 class ProcessingAction(StrEnum):
@@ -342,6 +342,15 @@ _STANDARD_RIGHTS = frozenset(
 )
 
 COMPONENTS: tuple[ComponentDefinition, ...] = (
+    # First, so that what a forgetter writes (a passport revision without its measured
+    # anchors, for example) is then erased by the components below with everything else.
+    ComponentDefinition(
+        "CMP-BIOMETRIC",
+        "RET-BIOMETRIC forgetters (fluctara.privacy.biometric_retention)",
+        ("biometric_readings_in_declared_stores_and_process_memory",),
+        "BiometricForgetterRightsAdapter",
+        frozenset({"erasure"}),
+    ),
     ComponentDefinition(
         "CMP-ORM",
         "CTX-SESSION/CTX-IDENTITY",

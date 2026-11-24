@@ -141,7 +141,8 @@ orchestrated session ends without being recorded, and a socket opened before
 the withdrawal continues from a new, stopped loop or idle orchestrator
 (``RET-BIOMETRIC``, owner decision 2026-11-19: delete without undue delay).
 What a withdrawal deletes is declared in one list, ``BIOMETRIC_FORGETTERS`` in
-``fluctara.privacy.biometric_retention``; a store that keeps biometric data adds
+``fluctara.privacy.biometric_retention``, and account erasure runs the same list
+(component ``CMP-BIOMETRIC``); a store that keeps biometric data adds
 its forgetter there, and a test fails when a declared forgetter cannot be
 imported or does not take ``(user_id, db)``. Which operations receive
 biometric values is declared in ``fluctara.privacy.biometric_routes``: each is

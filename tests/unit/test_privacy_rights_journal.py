@@ -284,6 +284,43 @@ def test_job_with_only_failed_components_is_failed_not_partial(tmp_path: Path) -
     store.close()
 
 
+def test_failures_beside_only_not_applicable_components_are_failed(tmp_path: Path) -> None:
+    """Components an operation does not apply to do not turn an all-failed job into partial."""
+    store = open_store(tmp_path / "rights.db")
+    failure = AdapterResult(
+        ComponentStatus.FAILED, "scripted.failed", exception_code="provider.unavailable"
+    )
+    adapters = [ScriptedAdapter(component.id, failure) for component in COMPONENTS]
+    coordinator = RightsCoordinator(store, adapters)
+    job = coordinator.create_job("subject-a", RightsOperation.OBJECTION, "object-1")
+
+    outcome = coordinator.run_job("subject-a", job["job_id"])
+
+    assert outcome is not None
+    statuses = {row["component_status"] for row in outcome.receipt["components"]}
+    assert statuses == {"failed", "not_applicable"}
+    assert outcome.receipt["status"] == "failed"
+    store.close()
+
+
+def test_one_success_beside_failures_is_partial(tmp_path: Path) -> None:
+    """A job with a completed component and a failed one is partial."""
+    store = open_store(tmp_path / "rights.db")
+    failure = AdapterResult(
+        ComponentStatus.FAILED, "scripted.failed", exception_code="provider.unavailable"
+    )
+    adapters = [ScriptedAdapter(component.id, failure) for component in COMPONENTS]
+    adapters[1] = ScriptedAdapter(COMPONENTS[1].id)
+    coordinator = RightsCoordinator(store, adapters)
+    job = coordinator.create_job("subject-a", RightsOperation.RESTRICTION, "restrict-2")
+
+    outcome = coordinator.run_job("subject-a", job["job_id"])
+
+    assert outcome is not None
+    assert outcome.receipt["status"] == "partial"
+    store.close()
+
+
 def test_rejected_receipt_write_keeps_the_lease_for_a_retry(tmp_path: Path) -> None:
     """If SQLite rejects the receipt, the job stays leased and finalising again succeeds."""
     path = tmp_path / "rights.db"

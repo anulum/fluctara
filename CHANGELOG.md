@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — Account erasure forgets biometric readings held in process memory)
+
+- Account erasure (`DELETE /api/v1/privacy/data`) ran the rights adapters, and none of them called the biometric forgetters of `fluctara.privacy.biometric_retention.BIOMETRIC_FORGETTERS`. Those ran only on `PUR-BIOMETRIC` withdrawal, so readings kept in process memory (compatibility sessions, streaming buffers, socket scorers) outlived the erased account until the process restarted. A new first component, `CMP-BIOMETRIC` (`BiometricForgetterRightsAdapter`, component manifest `2026-11-24.1`), runs every forgetter on erasure and reports how much they removed; for other operations it is not applicable.
+- A rights job whose only non-failed components were ones the operation does not apply to was finalised as `partial`. It is now `failed`; `partial` needs a component that did its part.
+- `docs/manual/api/privacy.md`, `docs/sphinx/api/privacy.rst` and both user-sovereignty pages describe the component and the status rule.
+
 ### Fixed (2026-11-24 — Content library compat per-account ratings and bounded play history)
 
 - `POST /api/v3/content/play` (`fluctara.api.v1.contentcompat`) previously folded every `rating` call into the shared catalogue item's running average without tracking raters, allowing one account to shift an item's rating and recommendation order arbitrarily, and appended to `_play_history[user_id]` without bound while `GET /api/v3/content/recommendations/{user_id}` walked the entire history under `_LOCK`.

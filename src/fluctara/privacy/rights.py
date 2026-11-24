@@ -44,6 +44,9 @@ _TERMINAL_COMPONENT_STATES = frozenset(
     {"completed", "retained", "delayed", "failed", "not_applicable"}
 )
 _SUCCESS_COMPONENT_STATES = frozenset({"completed", "retained", "delayed", "not_applicable"})
+# A job is partial only when a component actually did its part; a component the operation
+# does not apply to finished nothing, so with only failures beside it the job failed.
+_PROGRESS_COMPONENT_STATES = _SUCCESS_COMPONENT_STATES - {"not_applicable"}
 _SAFE_CODE = re.compile(r"^[a-z0-9][a-z0-9_.:-]{0,127}$")
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 _PROHIBITED_RECEIPT_KEYS = frozenset(
@@ -685,7 +688,7 @@ class RightsJobStore:
                 if statuses <= _SUCCESS_COMPONENT_STATES:
                     status = JobStatus.COMPLETED
                 elif ComponentStatus.FAILED.value in statuses and len(
-                    statuses & _SUCCESS_COMPONENT_STATES
+                    statuses & _PROGRESS_COMPONENT_STATES
                 ):
                     status = JobStatus.PARTIAL
                 else:
