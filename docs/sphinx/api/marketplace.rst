@@ -6,7 +6,8 @@ Plugin Marketplace
 
 The marketplace API manages developer accounts, plugin publishing and
 discovery, user installs, reviews, and curated collections. All endpoints
-are ORM-backed via ``ORMPluginStore``.
+are ORM-backed via ``ORMPluginStore`` and require an authenticated bearer
+token.
 
 Developers
 ----------
@@ -22,24 +23,24 @@ Developers
    * - POST
      - ``/developers``
      - ``RegisterDevRequest``
-     - Register a new developer account. Links a ``user_id`` to a
-       marketplace developer profile with a display name and tier.
+     - Register a new developer account bound to the authenticated caller's
+       user ID with a display name and tier.
    * - GET
      - ``/developers``
      - ---
-     - List all registered developers. Returns an array of developer
-       objects.
+     - List all registered developers (private ``user_id`` and
+       ``total_revenue`` fields redacted).
    * - GET
      - ``/developers/{developer_id}``
      - ---
-     - Retrieve a single developer profile by ID. Returns 404 if the
+     - Retrieve a single public developer profile by ID. Returns 404 if the
        developer does not exist.
    * - GET
      - ``/developers/{developer_id}/revenue``
      - ---
-     - Retrieve revenue statistics for a developer. Returns total
-       earnings, install counts, and per-plugin breakdowns. Returns 404
-       if the developer does not exist.
+     - Retrieve revenue statistics (``total_revenue``, ``plugin_count``) for
+       the caller's own developer account. Returns 403 for foreign accounts
+       and 404 if not found.
 
 Plugins
 -------
@@ -55,53 +56,62 @@ Plugins
    * - POST
      - ``/plugins``
      - ``PublishRequest``
-     - Publish a new plugin to the marketplace. Requires a valid
-       ``developer_id``. Returns the created plugin object with a
-       generated slug. Returns 404 if the developer is not found.
+     - Publish a new plugin under the caller's own ``developer_id``,
+       recording its initial version and incrementing ``plugin_count``.
+       Returns 403 for foreign developers and 404 if absent.
+   * - GET
+     - ``/plugins``
+     - ---
+     - List published plugins ordered by descending install count.
    * - POST
      - ``/plugins/{plugin_id}/versions``
      - ``VersionRequest``
-     - Add a new version to an existing plugin. Accepts a semantic
-       version string and optional changelog. Returns 404 if the
+     - Add a new version to a plugin owned by the caller and update its
+       current version. Returns 403 for foreign plugins and 404 if the
        plugin is not found.
+   * - GET
+     - ``/plugins/{plugin_id}/versions``
+     - ---
+     - List all recorded versions of a plugin in chronological order
+       (including the initial published version). Returns 404 if the plugin
+       is not found.
    * - GET
      - ``/plugins/{plugin_id}``
      - ---
-     - Retrieve a plugin by its UUID. Returns 404 if not found.
+     - Retrieve a plugin by its ID. Returns 404 if not found.
    * - GET
      - ``/plugins/slug/{slug}``
      - ---
-     - Retrieve a plugin by its URL-friendly slug. Returns 404 if not
-       found.
+     - Retrieve a plugin by its unique URL slug. Returns 404 if not found.
    * - GET
      - ``/search``
      - ---
-     - Search plugins by query string. Accepts optional ``category``,
-       ``pricing``, ``sort``, and ``limit`` query parameters. Default
-       sort is by install count, default limit is 20.
+     - Search plugins by query string, ``category``, ``pricing``, ``sort``
+       (``installs``, ``rating``, ``newest``), and ``limit`` (default 20,
+       max 200).
    * - GET
      - ``/featured``
      - ---
-     - List featured plugins selected by marketplace curators.
+     - List up to 10 plugins for the featured catalogue shelf.
    * - GET
      - ``/trending``
      - ---
-     - List trending plugins ranked by recent install velocity.
+     - List up to 10 plugins ranked by descending install count.
    * - POST
      - ``/plugins/{plugin_id}/install``
      - ---
-     - Install a plugin for a user. Accepts ``user_id`` as a query
-       parameter. Returns 400 if the plugin is not found or already
-       installed.
+     - Install a plugin for the authenticated caller (one active install
+       per user per plugin; increments ``installs``). Returns 400 if the
+       plugin is not found or already installed.
    * - POST
      - ``/plugins/{plugin_id}/uninstall``
      - ---
-     - Uninstall a plugin for a user. Accepts ``user_id`` as a query
-       parameter. Returns 404 if the install record is not found.
+     - Uninstall a plugin for the authenticated caller and decrement
+       ``installs``. Returns 404 if no active install exists.
    * - GET
-     - ``/installs/{user_id}``
+     - ``/installs``
      - ---
-     - List all plugins installed by a specific user.
+     - List all active plugins installed by the authenticated caller.
 
 Reviews
 -------
@@ -117,18 +127,19 @@ Reviews
    * - POST
      - ``/plugins/{plugin_id}/reviews``
      - ``ReviewRequest``
-     - Create a review for a plugin. Rating must be between 1 and 5
-       inclusive. Returns 404 if the plugin is not found.
+     - Create or update the caller's 1–5 star review (one review per user
+       per plugin) and recompute the plugin's ``rating`` and
+       ``rating_count``. Returns 404 if the plugin is not found.
    * - GET
      - ``/plugins/{plugin_id}/reviews``
      - ---
-     - List reviews for a plugin. Accepts optional ``limit`` query
-       parameter (default 20).
+     - List newest reviews for a plugin. Accepts optional ``limit`` query
+       parameter (default 20, max 200).
    * - POST
      - ``/reviews/{review_id}/helpful``
      - ---
-     - Vote a review as helpful. Increments the helpful counter on the
-       review. Returns 404 if the review is not found.
+     - Vote a review as helpful (one vote per user per review; repeat votes
+       return ``{"voted": false}``). Returns 404 if the review is not found.
 
 Collections
 -----------
@@ -144,8 +155,8 @@ Collections
    * - POST
      - ``/collections``
      - ``CollectionRequest``
-     - Create a curated plugin collection. Accepts a name, description,
-       list of plugin IDs, and an optional curator ID.
+     - Create a curated plugin collection bound to the authenticated caller
+       as ``curator_id``.
    * - GET
      - ``/collections``
      - ---
@@ -163,7 +174,6 @@ Request Models
 .. code-block:: json
 
    {
-     "user_id": "usr_abc123",
      "display_name": "Jane Developer",
      "tier": "free"
    }
@@ -202,7 +212,6 @@ Supported ``pricing`` values: ``free``, ``paid``, ``freemium``.
 .. code-block:: json
 
    {
-     "user_id": "usr_xyz789",
      "rating": 5,
      "title": "Excellent protocol",
      "body": "Noticeable improvement in focus after two weeks."
@@ -217,8 +226,7 @@ Supported ``pricing`` values: ``free``, ``paid``, ``freemium``.
    {
      "name": "Focus Essentials",
      "description": "Top-rated plugins for cognitive enhancement",
-     "plugin_ids": ["plg_aaa", "plg_bbb", "plg_ccc"],
-     "curator_id": "usr_curator"
+     "plugin_ids": ["plg_aaa", "plg_bbb", "plg_ccc"]
    }
 
 Search Query Parameters
@@ -236,7 +244,7 @@ Search Query Parameters
      - str
      - ``""``
      - Free-text search string matched against plugin name, description,
-       and tags.
+       slug, and tags.
    * - ``category``
      - str
      - ``null``
@@ -248,8 +256,9 @@ Search Query Parameters
    * - ``sort``
      - str
      - ``installs``
-     - Sort order for results.
+     - Sort order for results: ``installs`` (default), ``rating``, or
+       ``newest``.
    * - ``limit``
      - int
      - ``20``
-     - Maximum number of results to return.
+     - Maximum number of results to return (``1`` to ``200``).

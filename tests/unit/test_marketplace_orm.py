@@ -19,13 +19,15 @@ fresh in-memory SQLite database via the PersistentEngineMixin.
 
 from __future__ import annotations
 
+import json
 import time
 from typing import Any
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from fluctara.db.models import Base
+from fluctara.db.models import Base, GenericStore
 from fluctara.marketplace.orm_store import ORMPluginStore
 from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
@@ -64,15 +66,61 @@ class TestORMMarketplacePlugins:
         return eng.publish_plugin(d["developer_id"], "Focus Tool", "A focus plugin", tags=["am"])
 
     def test_publish_version_and_lookup(self) -> None:
-        eng = _engine()
-        p = self._published(eng)
+        db = _db()
+        eng = ORMPluginStore(db=db)
+        d = must(eng.register_developer("u1", "Dev"))
+        p = must(eng.publish_plugin(d["developer_id"], "Focus Tool", "A focus plugin", tags=["am"]))
         pid = p["plugin_id"]
         assert p["slug"] == "focus-tool"
+        assert must(eng.get_developer(d["developer_id"]))["plugin_count"] == 1
+        assert must(eng.developer_revenue_stats(d["developer_id"]))["plugin_count"] == 1
         ver = eng.add_version(pid, "2.0", changelog="fixes")
         assert must(ver)["version"] == "2.0"
         assert must(eng.get_plugin(pid))["version"] == "2.0"
+        versions = must(eng.list_versions(pid))
+        assert [v["version"] for v in versions] == ["1.0.0", "2.0"]
+        assert eng.list_versions("missing") is None
         assert must(eng.get_plugin_by_slug("focus-tool"))["plugin_id"] == pid
         assert eng.get_plugin_by_slug("missing") is None
+        # Legacy pre-index plugin row (stored without a plugin_slug index row) still resolves
+        # and is backfilled rather than shadowed if a new plugin shares its name.
+        db.add(
+            GenericStore(
+                engine="marketplace",
+                entity_type="plugin",
+                entity_id="mention-pid-0002",
+                data_json=json.dumps(
+                    {
+                        "plugin_id": "mention-pid-0002",
+                        "slug": "other-slug",
+                        "tags": ["legacy-slug"],
+                    }
+                ),
+            )
+        )
+        db.add(
+            GenericStore(
+                engine="marketplace",
+                entity_type="plugin",
+                entity_id="legacy-pid-00001",
+                data_json=json.dumps({"plugin_id": "legacy-pid-00001", "slug": "legacy-slug"}),
+            )
+        )
+        db.commit()
+        assert must(eng.get_plugin_by_slug("legacy-slug"))["plugin_id"] == "legacy-pid-00001"
+        shadow_attempt = must(eng.publish_plugin(d["developer_id"], "Legacy Slug", "new"))
+        assert shadow_attempt["slug"] == "legacy-slug-1"
+        assert must(eng.get_plugin_by_slug("legacy-slug"))["plugin_id"] == "legacy-pid-00001"
+        assert (
+            must(eng.get_plugin_by_slug("legacy-slug-1"))["plugin_id"]
+            == shadow_attempt["plugin_id"]
+        )
+        # In-memory fallback (db=None) also disambiguates duplicate slugs cleanly.
+        mem = ORMPluginStore(db=None)
+        md = must(mem.register_developer("u1", "Dev"))
+        mp1 = must(mem.publish_plugin(md["developer_id"], "Mem Tool", "D"))
+        mp2 = must(mem.publish_plugin(md["developer_id"], "Mem Tool", "D"))
+        assert (mp1["slug"], mp2["slug"]) == ("mem-tool", "mem-tool-1")
 
     def test_search_filters(self) -> None:
         eng = _engine()
@@ -101,16 +149,36 @@ class TestORMMarketplacePlugins:
 
 class TestORMMarketplaceInstalls:
     def test_install_uninstall_cycle(self) -> None:
-        eng = _engine()
+        db = _db()
+        eng = ORMPluginStore(db=db)
         d = must(eng.register_developer("u1", "Dev"))
         p = must(eng.publish_plugin(d["developer_id"], "Tool", "D"))
         pid = must(p)["plugin_id"]
         inst = eng.install_plugin(pid, "u2")
         assert must(inst)["plugin_id"] == pid
+        assert eng.install_plugin(pid, "u2") is None
         assert must(eng.get_plugin(pid))["installs"] == 1
         assert len(eng.list_user_installs("u2")) == 1
         assert eng.uninstall_plugin(pid, "u2") is True
+        assert must(eng.get_plugin(pid))["installs"] == 0
         assert eng.uninstall_plugin(pid, "u2") is False
+        # Legacy random-keyed install row (predating composite keying) still blocks duplicate
+        # install and is cleanly removed by uninstall.
+        db.add(
+            GenericStore(
+                engine="marketplace",
+                entity_type="install",
+                entity_id="legacy-inst-0001",
+                user_id="u3",
+                data_json=json.dumps(
+                    {"install_id": "legacy-inst-0001", "plugin_id": pid, "user_id": "u3"}
+                ),
+            )
+        )
+        db.commit()
+        assert eng.install_plugin(pid, "u3") is None
+        assert eng.uninstall_plugin(pid, "u3") is True
+        assert eng.uninstall_plugin(pid, "u3") is False
 
     def test_uninstall_non_installed_plugin_scans_past_others(self) -> None:
         eng = _engine()
@@ -122,15 +190,61 @@ class TestORMMarketplaceInstalls:
         assert eng.uninstall_plugin(must(b)["plugin_id"], "u2") is False
 
     def test_reviews(self) -> None:
-        eng = _engine()
+        db = _db()
+        eng = ORMPluginStore(db=db)
         d = must(eng.register_developer("u1", "Dev"))
         p = must(eng.publish_plugin(d["developer_id"], "Tool", "D"))
         pid = must(p)["plugin_id"]
-        review = eng.add_review(pid, "u2", 5, title="Great")
-        assert must(review)["rating"] == 5
+        for bad in (0, 6, True, False):
+            with pytest.raises(ValueError, match="rating"):
+                eng.add_review(pid, "u2", bad)
+        review = must(eng.add_review(pid, "u2", 2, title="Honest"))
+        assert review["rating"] == 2
+        assert must(eng.get_plugin(pid))["rating"] == 2.0
+        assert must(eng.get_plugin(pid))["rating_count"] == 1
         assert len(eng.list_reviews(pid)) == 1
-        assert eng.vote_helpful(must(review)["review_id"], "u3") is True
+        assert eng.vote_helpful(review["review_id"], "u3") is True
         assert eng.vote_helpful("bad", "u3") is None
+        # Repeated reviews by the same account update in place instead of stuffing rating_count.
+        first_spam = must(eng.add_review(pid, "spammer", 5, title="S1"))
+        for i in range(8):
+            repeat = must(eng.add_review(pid, "spammer", 5, title=f"S{i + 2}"))
+            assert repeat["review_id"] == first_spam["review_id"]
+        assert must(eng.get_plugin(pid))["rating"] == 3.5
+        assert must(eng.get_plugin(pid))["rating_count"] == 2
+        assert len(eng.list_reviews(pid)) == 2
+        # Updating a review keeps its helpful_votes and recomputes the plugin mean.
+        updated = must(eng.add_review(pid, "u2", 4, title="Revised"))
+        assert updated["review_id"] == review["review_id"]
+        assert updated["helpful_votes"] == 1
+        assert must(eng.get_plugin(pid))["rating"] == 4.5
+        assert must(eng.get_plugin(pid))["rating_count"] == 2
+        # Legacy duplicate reviews for the same (plugin, user) collapse into one on re-review.
+        for dup_id in ("leg-rev-1", "leg-rev-2"):
+            db.add(
+                GenericStore(
+                    engine="marketplace",
+                    entity_type="review",
+                    entity_id=dup_id,
+                    user_id="legacy-user",
+                    data_json=json.dumps(
+                        {
+                            "review_id": dup_id,
+                            "plugin_id": pid,
+                            "user_id": "legacy-user",
+                            "rating": 1,
+                            "title": "",
+                            "body": "",
+                            "helpful_votes": 0,
+                        }
+                    ),
+                )
+            )
+        db.commit()
+        collapsed = must(eng.add_review(pid, "legacy-user", 3, title="Merged"))
+        assert collapsed["review_id"] in {"leg-rev-1", "leg-rev-2"}
+        assert must(eng.get_plugin(pid))["rating_count"] == 3
+        assert must(eng.get_plugin(pid))["rating"] == 4.0
 
     def test_vote_helpful_dedups_per_voter(self) -> None:
         eng = _engine()

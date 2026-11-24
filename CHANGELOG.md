@@ -14,6 +14,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Marketplace ORM version roster, install deduplication, and rating aggregates)
+
+- Implemented `ORMPluginStore.list_versions` and recorded the initial published version on
+  `publish_plugin`, so `GET /api/v1/marketplace/plugins/{plugin_id}/versions` returns the
+  plugin's chronological version roster (or 404 when the plugin does not exist) instead of `[]`.
+- Enforced one active install per `(plugin_id, user_id)` under per-pair stripe locking in
+  `ORMPluginStore.install_plugin`, returning 400 on repeat installs, and decremented the
+  plugin's `installs` counter atomically on `uninstall_plugin` (preserving legacy random-keyed
+  install row compatibility).
+- Updated `ORMPluginStore.add_review` to validate 1–5 integer ratings, enforce one review per
+  `(plugin_id, user_id)` (updating the caller's existing review in place rather than allowing
+  repeat ballot stuffing), and atomically recompute the plugin's `rating` and `rating_count`
+  aggregates across all reviews without a 500-row cap.
+- Incremented `developer["plugin_count"]` on `publish_plugin`, disambiguated duplicate plugin
+  slugs atomically while backfilling legacy unindexed plugin slugs so legacy entries are never
+  shadowed, honoured the `sort` parameter (`installs`, `rating`, `newest`) and tag
+  matching in `search_plugins`, removed silent scan caps across listings, and updated the
+  marketplace API reference (manual and Sphinx) to match the live routes.
+
 ### Fixed (2026-11-23 — AdvancedAI biorhythm forecast bounds, critical-date anchoring, and owner-scoped run logs)
 
 - Bounded `GET /api/v1/advancedai/biorhythm/forecast` `days` (`1..365`, HTTP 422 out of range) and

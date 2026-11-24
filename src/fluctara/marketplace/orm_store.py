@@ -9,13 +9,20 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
 
+from fluctara.db.models import GenericStore
 from fluctara.db.persistent import PersistentEngineMixin
+
+
+def _make_slug(name: str) -> str:
+    """Derive a URL-friendly slug from a plugin display name."""
+    return name.lower().replace(" ", "-").replace("_", "-")[:64]
 
 
 class ORMPluginStore(PersistentEngineMixin):
@@ -23,7 +30,8 @@ class ORMPluginStore(PersistentEngineMixin):
 
     _engine_name = "marketplace"
 
-    def __init__(self, db: Session | None = None):
+    def __init__(self, db: Session | None = None) -> None:
+        """Initialise the store with an optional SQLAlchemy session."""
         self._init_persistent(db)
 
     # --- Developers ---
@@ -31,6 +39,7 @@ class ORMPluginStore(PersistentEngineMixin):
     def register_developer(
         self, user_id: str, display_name: str, tier: str = "free"
     ) -> dict[str, Any]:
+        """Register a marketplace developer account bound to ``user_id``."""
         did = uuid.uuid4().hex[:16]
         data = {
             "developer_id": did,
@@ -45,12 +54,15 @@ class ORMPluginStore(PersistentEngineMixin):
         return data
 
     def list_developers(self) -> list[dict[str, Any]]:
-        return self._list_entities("developer", limit=100)
+        """Return all registered developer accounts."""
+        return self._list_entities("developer", limit=None)
 
     def get_developer(self, developer_id: str) -> dict[str, Any] | None:
+        """Return a developer record by ID, or ``None`` if absent."""
         return self._load("developer", developer_id)
 
     def developer_revenue_stats(self, developer_id: str) -> dict[str, Any] | None:
+        """Return earnings and published-plugin count for a developer, or ``None`` if absent."""
         d = self._load("developer", developer_id)
         if not d:
             return None
@@ -61,6 +73,52 @@ class ORMPluginStore(PersistentEngineMixin):
         }
 
     # --- Plugins ---
+
+    def _legacy_slug_owner(self, slug: str) -> str | None:
+        """Return the ``plugin_id`` of any existing plugin already using ``slug``."""
+        if self._db is not None:
+            rows = (
+                self._db.query(GenericStore)
+                .filter(
+                    GenericStore.engine == self._engine_name,
+                    GenericStore.entity_type == "plugin",
+                    GenericStore.data_json.contains(json.dumps(slug)),
+                )
+                .all()
+            )
+            for row in rows:
+                data = self._decode_payload(row.data_json)
+                if data.get("slug") == slug and data.get("plugin_id"):
+                    return str(data["plugin_id"])
+            return None
+        for p in self._list_entities("plugin", limit=None):
+            if p.get("slug") == slug and p.get("plugin_id"):
+                return str(p["plugin_id"])
+        return None
+
+    def _reserve_unique_slug(self, name: str, plugin_id: str) -> str:
+        """Atomically claim a unique slug for ``plugin_id`` via ``plugin_slug``.
+
+        Backfills any legacy plugin row that already occupies a candidate slug
+        without a ``plugin_slug`` index entry so newly published plugins never
+        shadow legacy plugins in :meth:`get_plugin_by_slug`.
+        """
+        base_slug = _make_slug(name)
+        candidate = base_slug
+        suffix = 0
+        while True:
+            legacy_owner = self._legacy_slug_owner(candidate)
+            if legacy_owner is not None:
+                self._store_if_absent("plugin_slug", candidate, {"plugin_id": legacy_owner})
+            claimed = self._store_if_absent(
+                "plugin_slug",
+                candidate,
+                {"plugin_id": plugin_id},
+            )
+            if claimed.get("plugin_id") == plugin_id:
+                return candidate
+            suffix += 1
+            candidate = f"{base_slug}-{suffix}"
 
     def publish_plugin(
         self,
@@ -73,11 +131,13 @@ class ORMPluginStore(PersistentEngineMixin):
         version: str = "1.0.0",
         tags: list[str] | None = None,
     ) -> dict[str, Any] | None:
+        """Publish a plugin, record its initial version, and increment ``plugin_count``."""
         d = self._load("developer", developer_id)
         if not d:
             return None
         pid = uuid.uuid4().hex[:16]
-        slug = name.lower().replace(" ", "-")
+        slug = self._reserve_unique_slug(name, pid)
+        now = datetime.now(UTC).isoformat()
         data = {
             "plugin_id": pid,
             "developer_id": developer_id,
@@ -88,21 +148,38 @@ class ORMPluginStore(PersistentEngineMixin):
             "pricing": pricing,
             "price_cents": price_cents,
             "version": version,
-            "tags": tags or [],
+            "tags": list(tags) if tags else [],
             "installs": 0,
             "rating": 0.0,
             "rating_count": 0,
             "status": "published",
-            "created_at": datetime.now(UTC).isoformat(),
+            "created_at": now,
         }
         self._store("plugin", pid, data)
+        initial_vid = uuid.uuid4().hex[:16]
+        self._store(
+            "plugin_version",
+            initial_vid,
+            {
+                "version_id": initial_vid,
+                "plugin_id": pid,
+                "version": version,
+                "changelog": "",
+                "created_at": now,
+            },
+        )
+        self._mutate(
+            "developer",
+            developer_id,
+            lambda cur: {**cur, "plugin_count": cur.get("plugin_count", 0) + 1},
+        )
         return data
 
     def add_version(
         self, plugin_id: str, version: str, changelog: str = ""
     ) -> dict[str, Any] | None:
-        p = self._load("plugin", plugin_id)
-        if not p:
+        """Append a version release to an existing plugin and update its current version."""
+        if self._load("plugin", plugin_id) is None:
             return None
         vid = uuid.uuid4().hex[:16]
         data = {
@@ -113,15 +190,31 @@ class ORMPluginStore(PersistentEngineMixin):
             "created_at": datetime.now(UTC).isoformat(),
         }
         self._store("plugin_version", vid, data)
-        p["version"] = version
-        self._store("plugin", plugin_id, p)
+        self._mutate("plugin", plugin_id, lambda cur: {**cur, "version": version})
         return data
 
+    def list_versions(self, plugin_id: str) -> list[dict[str, Any]] | None:
+        """Return all recorded versions of ``plugin_id`` in chronological order, or ``None``."""
+        if self._load("plugin", plugin_id) is None:
+            return None
+        versions = [
+            v
+            for v in self._list_entities("plugin_version", limit=None)
+            if v.get("plugin_id") == plugin_id
+        ]
+        versions.sort(key=lambda v: (str(v.get("created_at", "")), str(v.get("version_id", ""))))
+        return versions
+
     def get_plugin(self, plugin_id: str) -> dict[str, Any] | None:
+        """Return a plugin record by ID, or ``None`` if absent."""
         return self._load("plugin", plugin_id)
 
     def get_plugin_by_slug(self, slug: str) -> dict[str, Any] | None:
-        all_p = self._list_entities("plugin", limit=500)
+        """Return a plugin record by URL slug, or ``None`` if absent."""
+        idx = self._load("plugin_slug", slug)
+        if idx is not None:
+            return self._load("plugin", str(idx.get("plugin_id", "")))
+        all_p = self._list_entities("plugin", limit=None)
         return next((p for p in all_p if p.get("slug") == slug), None)
 
     def search_plugins(
@@ -132,32 +225,55 @@ class ORMPluginStore(PersistentEngineMixin):
         sort: str = "installs",
         limit: int = 20,
     ) -> list[dict[str, Any]]:
-        plugins = self._list_entities("plugin", limit=500)
+        """Search plugins by text, category, and pricing with configurable sort order."""
+        plugins = self._list_entities("plugin", limit=None)
         if query:
             q = query.lower()
             plugins = [
                 p
                 for p in plugins
-                if q in p.get("name", "").lower() or q in p.get("description", "").lower()
+                if q in str(p.get("name", "")).lower()
+                or q in str(p.get("description", "")).lower()
+                or q in str(p.get("slug", "")).lower()
+                or any(q in str(tag).lower() for tag in p.get("tags", []))
             ]
         if category:
             plugins = [p for p in plugins if p.get("category") == category]
         if pricing:
             plugins = [p for p in plugins if p.get("pricing") == pricing]
+        if sort == "rating":
+            plugins.sort(
+                key=lambda p: (float(p.get("rating", 0.0)), int(p.get("rating_count", 0))),
+                reverse=True,
+            )
+        elif sort == "newest":
+            plugins.sort(key=lambda p: str(p.get("created_at", "")), reverse=True)
+        else:
+            plugins.sort(key=lambda p: int(p.get("installs", 0)), reverse=True)
         return plugins[:limit]
 
     def featured_plugins(self) -> list[dict[str, Any]]:
+        """Return up to ten catalogue plugins for the featured shelf."""
         return self._list_entities("plugin", limit=10)
 
     def trending_plugins(self) -> list[dict[str, Any]]:
-        plugins = self._list_entities("plugin", limit=50)
-        plugins.sort(key=lambda p: p.get("installs", 0), reverse=True)
+        """Return up to ten plugins ranked by descending install count."""
+        plugins = self._list_entities("plugin", limit=None)
+        plugins.sort(key=lambda p: int(p.get("installs", 0)), reverse=True)
         return plugins[:10]
 
     def install_plugin(self, plugin_id: str, user_id: str) -> dict[str, Any] | None:
-        p = self._load("plugin", plugin_id)
-        if not p:
+        """Record one active install per ``(plugin_id, user_id)`` and increment ``installs``.
+
+        Returns ``None`` when the plugin does not exist or ``user_id`` already has
+        an active install of it. The check-and-insert runs under the per-pair stripe
+        lock on ``{plugin_id}:{user_id}``, preventing concurrent duplicate installs
+        from inflating the counter while also detecting legacy rows keyed by a random
+        ``install_id``.
+        """
+        if self._load("plugin", plugin_id) is None:
             return None
+        claim_key = f"{plugin_id}:{user_id}"
         iid = uuid.uuid4().hex[:16]
         data = {
             "install_id": iid,
@@ -165,20 +281,43 @@ class ORMPluginStore(PersistentEngineMixin):
             "user_id": user_id,
             "installed_at": datetime.now(UTC).isoformat(),
         }
-        self._store("install", iid, data, user_id=user_id)
-        p["installs"] = p.get("installs", 0) + 1
-        self._store("plugin", plugin_id, p)
+        with self._key_lock("install", claim_key):
+            if self._authoritative_load("install", claim_key) is not None:
+                return None
+            existing_user_installs = self._list_entities("install", user_id=user_id, limit=None)
+            if any(i.get("plugin_id") == plugin_id for i in existing_user_installs):
+                return None
+            self._store("install", claim_key, data, user_id=user_id)
+        self._mutate(
+            "plugin",
+            plugin_id,
+            lambda cur: {**cur, "installs": int(cur.get("installs", 0)) + 1},
+        )
         return data
 
     def uninstall_plugin(self, plugin_id: str, user_id: str) -> bool:
-        installs = self._list_entities("install", user_id=user_id, limit=500)
-        for i in installs:
-            if i.get("plugin_id") == plugin_id:
-                return self._delete("install", i["install_id"])
-        return False
+        """Remove ``user_id``'s install of ``plugin_id`` and decrement ``installs``."""
+        claim_key = f"{plugin_id}:{user_id}"
+        with self._key_lock("install", claim_key):
+            deleted = self._delete("install", claim_key)
+            if not deleted:
+                installs = self._list_entities("install", user_id=user_id, limit=None)
+                for inst in installs:
+                    if inst.get("plugin_id") == plugin_id:
+                        deleted = self._delete("install", str(inst["install_id"]))
+                        break
+        if not deleted:
+            return False
+        self._mutate(
+            "plugin",
+            plugin_id,
+            lambda cur: {**cur, "installs": max(0, int(cur.get("installs", 0)) - 1)},
+        )
+        return True
 
     def list_user_installs(self, user_id: str) -> list[dict[str, Any]]:
-        return self._list_entities("install", user_id=user_id, limit=100)
+        """Return all active plugin installs owned by ``user_id``."""
+        return self._list_entities("install", user_id=user_id, limit=None)
 
     # --- Reviews ---
 
@@ -190,25 +329,76 @@ class ORMPluginStore(PersistentEngineMixin):
         title: str = "",
         body: str = "",
     ) -> dict[str, Any] | None:
-        p = self._load("plugin", plugin_id)
-        if not p:
+        """Upsert one 1–5 star review per ``(plugin_id, user_id)`` and recompute aggregates.
+
+        Repeated submissions by the same user replace their existing review rather
+        than adding extra rows, preventing rating-count stuffing while preserving
+        the review's opaque ``review_id`` and ``helpful_votes``.
+        """
+        if isinstance(rating, bool) or not isinstance(rating, int) or not 1 <= rating <= 5:
+            raise ValueError("rating must be an integer between 1 and 5")
+        if self._load("plugin", plugin_id) is None:
             return None
-        rid = uuid.uuid4().hex[:16]
-        data = {
-            "review_id": rid,
-            "plugin_id": plugin_id,
-            "user_id": user_id,
-            "rating": rating,
-            "title": title,
-            "body": body,
-            "helpful_votes": 0,
-            "created_at": datetime.now(UTC).isoformat(),
-        }
-        self._store("review", rid, data, user_id=user_id)
+        pair_key = f"{plugin_id}:{user_id}"
+        now = datetime.now(UTC).isoformat()
+        with self._key_lock("review_pair", pair_key):
+            existing = [
+                r
+                for r in self._list_entities("review", user_id=user_id, limit=None)
+                if r.get("plugin_id") == plugin_id
+            ]
+            candidate_rid = str(existing[0]["review_id"]) if existing else uuid.uuid4().hex[:16]
+            for dup in existing[1:]:
+                self._delete("review", str(dup["review_id"]))
+            claim = self._store_if_absent(
+                "review_author",
+                pair_key,
+                {"review_id": candidate_rid},
+                user_id=user_id,
+            )
+            rid = str(claim["review_id"])
+            updated = self._mutate(
+                "review",
+                rid,
+                lambda cur: {
+                    **cur,
+                    "rating": rating,
+                    "title": title,
+                    "body": body,
+                    "updated_at": now,
+                },
+            )
+            if updated is None:
+                data: dict[str, Any] = {
+                    "review_id": rid,
+                    "plugin_id": plugin_id,
+                    "user_id": user_id,
+                    "rating": rating,
+                    "title": title,
+                    "body": body,
+                    "helpful_votes": 0,
+                    "created_at": now,
+                }
+                self._store("review", rid, data, user_id=user_id)
+            else:
+                data = updated
+
+        def _recalc(cur: dict[str, Any]) -> dict[str, Any]:
+            reviews = [
+                r
+                for r in self._list_entities("review", limit=None)
+                if r.get("plugin_id") == plugin_id
+            ]
+            count = len(reviews)
+            avg = round(sum(int(r.get("rating", 0)) for r in reviews) / count, 2)
+            return {**cur, "rating": avg, "rating_count": count}
+
+        self._mutate("plugin", plugin_id, _recalc)
         return data
 
     def list_reviews(self, plugin_id: str, limit: int = 20) -> list[dict[str, Any]]:
-        all_r = self._list_entities("review", limit=500)
+        """Return up to ``limit`` newest reviews for ``plugin_id``."""
+        all_r = self._list_entities("review", limit=None)
         return [r for r in all_r if r.get("plugin_id") == plugin_id][:limit]
 
     def vote_helpful(self, review_id: str, voter_id: str) -> bool | None:
@@ -256,12 +446,13 @@ class ORMPluginStore(PersistentEngineMixin):
         plugin_ids: list[str] | None = None,
         curator_id: str = "",
     ) -> dict[str, Any]:
+        """Create a curated collection of plugin IDs bound to ``curator_id``."""
         cid = uuid.uuid4().hex[:16]
         data = {
             "collection_id": cid,
             "name": name,
             "description": description,
-            "plugin_ids": plugin_ids or [],
+            "plugin_ids": list(plugin_ids) if plugin_ids else [],
             "curator_id": curator_id,
             "created_at": datetime.now(UTC).isoformat(),
         }
@@ -269,7 +460,9 @@ class ORMPluginStore(PersistentEngineMixin):
         return data
 
     def list_collections(self) -> list[dict[str, Any]]:
-        return self._list_entities("collection", limit=100)
+        """Return all curated plugin collections."""
+        return self._list_entities("collection", limit=None)
 
     def get_collection(self, collection_id: str) -> dict[str, Any] | None:
+        """Return a curated collection by ID, or ``None`` if absent."""
         return self._load("collection", collection_id)

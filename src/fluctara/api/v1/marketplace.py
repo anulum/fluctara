@@ -161,18 +161,17 @@ def add_version(
 
 @router.get("/plugins")
 def list_plugins(eng: ORMPluginStore = Depends(_engine)) -> Any:
-    """List all published plugins."""
-    if hasattr(eng, "list_plugins"):
-        return eng.list_plugins()
+    """List published plugins ordered by install count."""
     return eng.search_plugins("", None)
 
 
 @router.get("/plugins/{plugin_id}/versions")
 def list_versions(plugin_id: str, eng: ORMPluginStore = Depends(_engine)) -> Any:
-    """List versions for a plugin."""
-    if hasattr(eng, "list_versions"):
-        return eng.list_versions(plugin_id)
-    return []
+    """List recorded versions for a plugin in chronological order (404 if absent)."""
+    versions = eng.list_versions(plugin_id)
+    if versions is None:
+        raise HTTPException(404, "Plugin not found")
+    return versions
 
 
 @router.get("/plugins/{plugin_id}")
