@@ -181,6 +181,8 @@ def _reference_entry(chakra_id: int) -> dict[str, Any]:
 
 
 def _resolve_key(raw_key: Any) -> int | None:
+    if isinstance(raw_key, bool):
+        return None
     if isinstance(raw_key, int):
         return raw_key if raw_key in _REFERENCE_BY_ID else None
     if isinstance(raw_key, str):
@@ -190,14 +192,13 @@ def _resolve_key(raw_key: Any) -> int | None:
 
 
 def _coerce_score(value: Any, *, chakra_key: str) -> float:
+    if isinstance(value, bool):
+        raise HTTPException(400, f"Invalid score for {chakra_key}")
     try:
         score = float(value)
     except (TypeError, ValueError) as exc:
         raise HTTPException(400, f"Invalid score for {chakra_key}") from exc
-    # Every comparison with NaN is False, so a JSON NaN used to pass all three
-    # range guards AND the min/max clamp below (min/max propagate NaN) into the
-    # assessment averages; ±inf are already caught by the range guards.
-    if math.isnan(score):
+    if not math.isfinite(score):
         raise HTTPException(400, f"Invalid score for {chakra_key}")
     if score < 0:
         raise HTTPException(400, f"Negative score for {chakra_key}")
@@ -314,6 +315,7 @@ def _assessment_result(scores: dict[int, float]) -> dict[str, Any]:
 
 @router.get("/frequencies/reference")
 def reference_frequencies() -> Any:
+    """Return the 7-chakra reference frequency, beat, colour, and domain table."""
     reference = []
     for entry in _CHAKRA_REFERENCE:
         reference.append(
@@ -335,6 +337,7 @@ def reference_frequencies() -> Any:
 
 @router.get("/{chakra_id}/frequency")
 def chakra_frequency(chakra_id: str) -> Any:
+    """Return frequency and entrainment metadata for one chakra by id, key, or Sanskrit alias."""
     resolved = _resolve_key(chakra_id)
     if resolved is None:
         raise HTTPException(404, f"Chakra not found: {chakra_id}")
@@ -356,6 +359,7 @@ def chakra_frequency(chakra_id: str) -> Any:
 
 @router.get("/scpn/mapping")
 def scpn_mapping() -> Any:
+    """Map SCPN layers 1–16 to their corresponding chakras, frequencies, and domains."""
     mapping: list[dict[str, Any]] = []
     layers_with_chakra: dict[str, str] = {}
     layer_to_chakra: dict[str, str] = {}
@@ -399,5 +403,6 @@ def scpn_mapping() -> Any:
 
 @router.post("/assessment")
 def assessment(payload: dict[str, Any] | None = None) -> Any:
+    """Normalise chakra scores or answer items and return balance summary recommendations."""
     scores = _normalise_assessment(payload)
     return _assessment_result(scores)

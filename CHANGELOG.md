@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Chakra assessment boolean guards and cosmic query bounds)
+
+- `POST /api/v1/chakra/assessment` now refuses boolean chakra identifiers (`{"chakra_id": true}`) and boolean or
+  non-finite scores (`true`/`false`/`NaN`/`±Infinity`) with HTTP 400 instead of mapping `true` to chakra 1 (`root`)
+  or coercing booleans to `1.0`/`0.0`; documented all 4 route handlers in `src/fluctara/api/v1/chakrafreq.py`.
+- `GET /api/v1/cosmic/alignments` and `GET /api/v1/cosmic/fixed-stars` now enforce finite query floats
+  (`allow_inf_nan=False`) and `orb` within `[0, 180]` degrees, refusing invalid values with HTTP 422.
+
 ### Fixed (2026-11-23 — Community ORM browsing, pre-filter caps, challenge membership, numeric guards, and API docs)
 
 - `ORMCommunityStore.browse_protocols` now sorts by `downloads`, `likes`, `rating`, or `recent`/`newest`

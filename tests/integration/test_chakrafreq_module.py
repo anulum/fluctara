@@ -121,8 +121,16 @@ def test_assessment_rejects_unknown_chakra_key(client: TestClient) -> None:
 
 
 def test_assessment_rejects_bad_score_type(client: TestClient) -> None:
-    response = client.post("/api/v1/chakra/assessment", json={"responses": {"root": "bad"}})
-    assert response.status_code == 400
+    for bad_score in (True, False, "bad", "nan", "inf", "-inf"):
+        response = client.post("/api/v1/chakra/assessment", json={"responses": {"root": bad_score}})
+        assert response.status_code == 400, f"score={bad_score!r} returned {response.status_code}"
+        assert response.json()["detail"] == "Invalid score for root"
+    bool_key_resp = client.post(
+        "/api/v1/chakra/assessment",
+        json={"answers": [{"chakra_id": True, "score": 4}]},
+    )
+    assert bool_key_resp.status_code == 400
+    assert "Unknown chakra key" in bool_key_resp.json()["detail"]
 
 
 def test_assessment_roundtrip_low_values(client: TestClient) -> None:

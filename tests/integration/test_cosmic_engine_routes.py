@@ -52,6 +52,16 @@ def test_engine_alignments(client: TestClient) -> None:
     payload = body.json()
     assert "alignments" in payload
     assert any(a["body"] == "sirius" for a in payload["alignments"])
+    for bad_params in (
+        {"ecliptic_lon": "nan", "orb": 3.0},
+        {"ecliptic_lon": "inf", "orb": 3.0},
+        {"ecliptic_lon": 104.0, "orb": "nan"},
+        {"ecliptic_lon": 104.0, "orb": "inf"},
+        {"ecliptic_lon": 104.0, "orb": -1.0},
+        {"ecliptic_lon": 104.0, "orb": 181.0},
+    ):
+        resp = client.get("/api/v1/cosmic/alignments", params=bad_params)
+        assert resp.status_code == 422, f"params={bad_params} returned {resp.status_code}"
 
 
 def test_engine_frequencies(client: TestClient) -> None:
@@ -74,6 +84,9 @@ def test_engine_positions(client: TestClient) -> None:
 def test_engine_fixed_stars(client: TestClient) -> None:
     body = client.get("/api/v1/cosmic/fixed-stars", params={"orb": 1.5}).json()
     assert "conjunctions" in body
+    for bad_orb in ("nan", "inf", -1.0, 181.0):
+        resp = client.get("/api/v1/cosmic/fixed-stars", params={"orb": bad_orb})
+        assert resp.status_code == 422, f"orb={bad_orb!r} returned {resp.status_code}"
 
 
 def test_engine_chart_frontend_alias(client: TestClient) -> None:

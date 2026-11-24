@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -174,7 +174,10 @@ def get_body(name: str) -> Any:
 
 
 @router.get("/alignments")
-def get_alignments(ecliptic_lon: float = 0.0, orb: float = 5.0) -> Any:
+def get_alignments(
+    ecliptic_lon: float = Query(0.0, allow_inf_nan=False),
+    orb: float = Query(5.0, ge=0.0, le=180.0, allow_inf_nan=False),
+) -> Any:
     """Catalogue bodies conjunct the given ecliptic longitude within ``orb`` degrees."""
     return {"alignments": _lazy_geo().get_alignments(ecliptic_lon, orb)}
 
@@ -293,7 +296,9 @@ def current_positions() -> Any:
 
 
 @router.get("/fixed-stars")
-def fixed_star_conjunctions(orb: float = 1.5) -> Any:
+def fixed_star_conjunctions(
+    orb: float = Query(1.5, ge=0.0, le=180.0, allow_inf_nan=False),
+) -> Any:
     """Planets currently conjunct a fixed star within ``orb`` degrees."""
     from datetime import UTC, datetime
 
