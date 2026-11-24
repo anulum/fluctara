@@ -46,6 +46,7 @@ def reset_state() -> None:
     cm_module._profiles.clear()
     cm_module._protocols.clear()
     cm_module._protocol_likes.clear()
+    cm_module._protocol_ratings.clear()
     cm_module._user_libraries.clear()
     cm_module._sessions.clear()
     cm_module._session_chat.clear()

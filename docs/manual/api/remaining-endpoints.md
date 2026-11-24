@@ -224,6 +224,9 @@ provenance and silence/refusal behaviour.
 Community profiles, a follow graph, a protocol marketplace, group sessions with chat, and community challenges.
 Everything is process state and is lost on restart.
 
+- **One like and one rating per account.** A repeated like changes nothing and a repeated rating replaces the
+  caller's earlier one, so `likes` and `rating_count` count accounts (ratings before 2026-11-24 were all folded
+  in); a JSON boolean is refused as a rating.
 - **No account identifier is published.** A challenge leaderboard carried every participant's account id with
   their progress to any signed-in caller; rows now carry the participant's community display name, their
   self-reported progress and `is_you` for the caller, highest progress first. A challenge names its creator by

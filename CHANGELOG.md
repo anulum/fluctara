@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — Community protocol likes and ratings count one per account)
+
+- `POST /api/v1/community/marketplace/{id}/rate` (`ORMCommunityStore.rate_protocol`) folded every call into a persisted running average, and `…/like` added one like per call, so one account could set a shared protocol's rating or like count, and with them the `rating` and `likes` browse order. Each account now has one rating (a repeat replaces it) and one like (a repeat changes nothing), kept as owner-scoped `protocol_rating` and `protocol_like` records and folded in under the protocol's key lock. Counts stored before this change stay as the baseline. Both store methods now require the voting account.
+- The v3 counterpart `POST /api/v3/community/marketplace/protocol/{id}/rate` also folded every call in; it now keeps one rating per account (likes were already one per account) and refuses a JSON boolean rating with 422.
+- The like and rate rows of `docs/manual/api/community.md` and `docs/sphinx/api/community.rst`, and the v3 Community section of both remaining-endpoints pages, say so.
+
 ### Changed (2026-11-24 — Profile import stores into the caller's portable profile and returns it)
 
 - `POST /api/v1/profile/import` and its plural alias `/api/v1/profiles/import` used to merge into a client-supplied `existing` profile (an empty one never), store nothing and return only the result. They now merge into the caller's stored portable profile (`fluctara.platform.profile_io_store`, engine `profile_io`), an empty one included, store it, and answer with the result and `profile`. The import needs an active `PUR-PERSONALISE` choice, and a document carrying `biometric_baseline` also needs `PUR-BIOMETRIC` (both import routes are listed as gated in `fluctara.privacy.biometric_routes`). `PUR-BIOMETRIC` withdrawal drops the stored baseline section (`forget_biometric_baseline` in `BIOMETRIC_FORGETTERS`), and erasure through the rights adapter removes the whole profile.

@@ -48,6 +48,7 @@ def reset_state() -> None:
     cm_module._profiles.clear()
     cm_module._protocols.clear()
     cm_module._protocol_likes.clear()
+    cm_module._protocol_ratings.clear()
     cm_module._user_libraries.clear()
     cm_module._sessions.clear()
     cm_module._session_chat.clear()
@@ -420,16 +421,23 @@ class TestMarketplace:
         assert r.status_code == 404
 
     def test_rate(self, client: TestClient) -> None:
+        """One rating per account: repeating replaces it, another account adds one."""
         s = _share_protocol(client)
         pid = s["protocol"]["protocol_id"]
+        rate = f"/api/v3/community/marketplace/protocol/{pid}/rate"
         for rating in (4, 5):
-            client.post(
-                f"/api/v3/community/marketplace/protocol/{pid}/rate",
-                json={"rating": rating},
-            )
+            answered = client.post(rate, json={"rating": rating})
+        assert answered.json() == {"status": "rated", "new_rating": 5.0, "rating_count": 1}
+        assert _as("bob").post(rate, json={"rating": 4}).json()["rating_count"] == 2
         body = client.get(f"/api/v3/community/marketplace/protocol/{pid}").json()
         assert body["rating"] == 4.5
         assert body["rating_count"] == 2
+
+    def test_rate_refuses_a_boolean(self, client: TestClient) -> None:
+        """A JSON boolean is refused, not read as a rating of 1."""
+        pid = _share_protocol(client)["protocol"]["protocol_id"]
+        r = client.post(f"/api/v3/community/marketplace/protocol/{pid}/rate", json={"rating": True})
+        assert r.status_code == 422
 
     def test_rate_404(self, client: TestClient) -> None:
         r = client.post(

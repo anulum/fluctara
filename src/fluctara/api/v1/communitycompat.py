@@ -47,6 +47,7 @@ account joined. ``/status`` counts across the whole platform, so it is operator-
 
 from __future__ import annotations
 
+import math
 import uuid
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -54,7 +55,7 @@ from threading import RLock
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictFloat, StrictInt
 
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.community.suite import protocol_visible_to
@@ -111,6 +112,7 @@ _LOCK = RLock()
 _profiles: dict[str, dict[str, Any]] = {}
 _protocols: dict[str, dict[str, Any]] = {}
 _protocol_likes: dict[str, set[str]] = {}
+_protocol_ratings: dict[str, dict[str, float]] = {}
 _user_libraries: dict[str, list[str]] = {}
 _sessions: dict[str, dict[str, Any]] = {}
 _session_chat: dict[str, list[dict[str, Any]]] = {}
@@ -331,7 +333,9 @@ class ShareProtocolRequest(BaseModel):
 
 
 class RateProtocolRequest(BaseModel):
-    rating: float = Field(..., ge=1, le=5)
+    """A 1–5 rating of a shared protocol; a JSON boolean is refused, not read as 1 or 0."""
+
+    rating: StrictFloat | StrictInt = Field(..., ge=1, le=5)
     review: str | None = None
 
 
@@ -538,6 +542,7 @@ def share_protocol(
     with _LOCK:
         _protocols[protocol_id] = protocol
         _protocol_likes[protocol_id] = set()
+        _protocol_ratings[protocol_id] = {}
         if user_id in _profiles:
             _profiles[user_id]["protocols_shared"] += 1
     return {"status": "shared", "protocol": _protocol_view(protocol)}
@@ -625,17 +630,22 @@ def rate_protocol(
     request: RateProtocolRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Rate a shared protocol the caller may see; ratings are aggregated anonymously."""
+    """Rate a shared protocol the caller may see, 1–5; one rating per account.
+
+    A repeated rating by the same account replaces its earlier one, so ``rating_count``
+    counts accounts and one account cannot move the average by repeating (since
+    2026-11-24; before, every call was folded in).
+    """
     with _LOCK:
         protocol = _require_protocol(protocol_id, user_id)
-        protocol["rating_sum"] += request.rating
-        protocol["rating_count"] += 1
+        ratings = _protocol_ratings.setdefault(protocol_id, {})
+        ratings[user_id] = float(request.rating)
+        protocol["rating_sum"] = math.fsum(ratings.values())
+        protocol["rating_count"] = len(ratings)
         protocol["rating"] = protocol["rating_sum"] / protocol["rating_count"]
-    return {
-        "status": "rated",
-        "new_rating": round(protocol["rating"], 2),
-        "rating_count": protocol["rating_count"],
-    }
+        new_rating = round(protocol["rating"], 2)
+        rating_count = protocol["rating_count"]
+    return {"status": "rated", "new_rating": new_rating, "rating_count": rating_count}
 
 
 @router.get("/marketplace/library/{path_user_id}")

@@ -226,40 +226,83 @@ class ORMCommunityStore(PersistentEngineMixin):
 
         return self._mutate("shared_protocol", protocol_id, _apply)
 
-    def like_protocol(self, protocol_id: str, viewer: str | None = None) -> dict[str, Any] | None:
-        """Atomically bump the like counter; ``None`` if absent or not visible to ``viewer``."""
+    @staticmethod
+    def _vote_id(user_id: str, protocol_id: str) -> str:
+        """The id of one account's like or rating of one protocol (unambiguous for any ids)."""
+        return f"{len(user_id)}:{user_id}:{protocol_id}"
+
+    def like_protocol(self, protocol_id: str, viewer: str) -> dict[str, Any] | None:
+        """Count ``viewer``'s like once; ``None`` if absent or not visible to ``viewer``.
+
+        A repeated like by the same account changes nothing, so ``likes`` counts accounts.
+        Likes counted before 2026-11-24, when every call added one, stay as the baseline.
+        The account's like record and the counter change under the protocol's key lock.
+        """
+        if not viewer:
+            raise ValueError("a like needs the liking account")
         is_friend = self._visibility_rule(protocol_id, viewer)
+        like_id = self._vote_id(viewer, protocol_id)
 
         def _apply(p: dict[str, Any]) -> dict[str, Any] | None:
             if not protocol_visible_to(p, viewer, is_friend=is_friend):
                 return None
-            p["likes"] = p.get("likes", 0) + 1
+            if self._load("protocol_like", like_id) is None:
+                self._store(
+                    "protocol_like",
+                    like_id,
+                    {
+                        "protocol_id": protocol_id,
+                        "user_id": viewer,
+                        "liked_at": datetime.now(UTC).isoformat(),
+                    },
+                    user_id=viewer,
+                )
+                p["likes"] = p.get("likes", 0) + 1
             return p
 
         return self._mutate("shared_protocol", protocol_id, _apply)
 
-    def rate_protocol(
-        self, protocol_id: str, rating: float, viewer: str | None = None
-    ) -> dict[str, Any] | None:
-        """Atomically fold a finite 1–5 ``rating`` into the running average; ``None`` if hidden.
+    def rate_protocol(self, protocol_id: str, rating: float, viewer: str) -> dict[str, Any] | None:
+        """Keep ``viewer``'s finite 1–5 ``rating`` once; ``None`` if absent or not visible.
 
-        Computing the new mean and count under the per-key lock keeps the
-        derived average consistent when ratings arrive concurrently. A protocol
-        not visible to ``viewer`` is left unrated.
+        A repeated rating by the same account replaces its earlier one, so
+        ``rating_count`` counts accounts and one account cannot move the average by
+        repeating. Ratings stored before 2026-11-24, when every call was folded in, stay
+        in the average as its baseline. The account's rating record and the average
+        change under the protocol's key lock, so concurrent ratings stay consistent.
         """
         rating_val = _require_finite_number(rating, name="rating")
         if not 1.0 <= rating_val <= 5.0:
             raise ValueError("rating must be between 1 and 5")
+        if not viewer:
+            raise ValueError("a rating needs the rating account")
         is_friend = self._visibility_rule(protocol_id, viewer)
+        rating_id = self._vote_id(viewer, protocol_id)
 
         def _apply(p: dict[str, Any]) -> dict[str, Any] | None:
             if not protocol_visible_to(p, viewer, is_friend=is_friend):
                 return None
-            cnt = p.get("rating_count", 0)
-            avg = p.get("rating", 0.0)
-            new_cnt = cnt + 1
-            p["rating"] = (avg * cnt + rating_val) / new_cnt
-            p["rating_count"] = new_cnt
+            previous = self._load("protocol_rating", rating_id)
+            count = int(p.get("rating_count", 0))
+            total = float(p.get("rating", 0.0)) * count
+            if previous is None:
+                count += 1
+                total += rating_val
+            else:
+                total += rating_val - float(previous["rating"])
+            p["rating"] = total / count
+            p["rating_count"] = count
+            self._store(
+                "protocol_rating",
+                rating_id,
+                {
+                    "protocol_id": protocol_id,
+                    "user_id": viewer,
+                    "rating": rating_val,
+                    "rated_at": datetime.now(UTC).isoformat(),
+                },
+                user_id=viewer,
+            )
             return p
 
         return self._mutate("shared_protocol", protocol_id, _apply)

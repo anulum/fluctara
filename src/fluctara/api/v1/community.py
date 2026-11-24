@@ -359,7 +359,7 @@ def like_protocol(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
-    """Like a shared protocol the caller may see; 404 when absent or not visible."""
+    """Like a shared protocol the caller may see, once per account; 404 when absent or hidden."""
     result = eng.like_protocol(protocol_id, viewer=user_id)
     if not result:
         raise HTTPException(404, "Protocol not found")
@@ -373,7 +373,10 @@ def rate_protocol(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
-    """Rate a shared protocol the caller may see, 1–5; 404 when absent or not visible."""
+    """Rate a shared protocol the caller may see, 1–5; 404 when absent or not visible.
+
+    One rating per account: a repeated rating replaces the caller's earlier one.
+    """
     result = eng.rate_protocol(protocol_id, req.rating, viewer=user_id)
     if not result:
         raise HTTPException(404, "Protocol not found")

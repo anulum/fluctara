@@ -145,16 +145,21 @@ Marketplace
    * - POST
      - ``/marketplace/{protocol_id}/like``
      - ---
-     - Like a protocol. Increments the like counter. 404 if not found.
+     - Like a protocol, once per account: a repeated like changes
+       nothing. 404 if not found.
    * - POST
      - ``/marketplace/{protocol_id}/rate``
      - ``RateRequest``
-     - Rate a protocol (1.0--5.0). Updates the running average rating.
-       404 if not found.
+     - Rate a protocol (1.0--5.0), once per account: a repeated rating
+       replaces the caller's earlier one. 404 if not found.
    * - GET
      - ``/marketplace/user/{user_id}/library``
      - ---
      - List all protocols a user has downloaded to their library.
+
+Likes and ratings counted before 2026-11-24, when every call added one, stay
+in the counts as their baseline; ``rating_count`` and ``likes`` count accounts
+from then on.
 
 Request Models
 ^^^^^^^^^^^^^^

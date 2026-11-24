@@ -17,6 +17,7 @@ runs against a fresh in-memory SQLite database via the PersistentEngineMixin.
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 from collections.abc import Callable
@@ -30,7 +31,7 @@ from sqlalchemy.pool import NullPool
 
 from fluctara.community.orm_store import ORMCommunityStore
 from fluctara.community.suite import protocol_visible_to
-from fluctara.db.models import Base
+from fluctara.db.models import Base, GenericStore
 from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
 
@@ -135,13 +136,13 @@ class TestORMCommunityMarketplace:
         assert len(eng.browse_protocols(tags=["am"])) == 1
         assert len(eng.browse_protocols(goal="sleep")) == 0
         assert must(eng.download_protocol(pid, "u2"))["downloads"] == 1
-        assert must(eng.like_protocol(pid))["likes"] == 1
-        rated = eng.rate_protocol(pid, 4.0)
+        assert must(eng.like_protocol(pid, "u2"))["likes"] == 1
+        rated = eng.rate_protocol(pid, 4.0, "u2")
         assert must(rated)["rating"] == 4.0
         assert must(rated)["rating_count"] == 1
         for bad_rating in (float("nan"), float("inf"), True, 0.5, 5.5):
             with pytest.raises(ValueError):
-                eng.rate_protocol(pid, bad_rating)
+                eng.rate_protocol(pid, bad_rating, "u2")
         assert must(eng.get_shared_protocol(pid))["rating"] == 4.0
         assert len(eng.get_user_library("u1")) == 1
 
@@ -152,8 +153,8 @@ class TestORMCommunityMarketplace:
         mid = p_more["protocol_id"]
         eng.download_protocol(mid, "u2")
         eng.download_protocol(mid, "u3")
-        eng.like_protocol(pid)
-        eng.rate_protocol(mid, 5.0)
+        eng.like_protocol(pid, "u3")
+        eng.rate_protocol(mid, 5.0, "u2")
         assert [
             x["protocol_id"] for x in eng.browse_protocols(goal="focus", sort_by="downloads")
         ] == [
@@ -182,8 +183,84 @@ class TestORMCommunityMarketplace:
         eng = _engine()
         assert eng.get_shared_protocol("bad") is None
         assert eng.download_protocol("bad", "u") is None
-        assert eng.like_protocol("bad") is None
-        assert eng.rate_protocol("bad", 5) is None
+        assert eng.like_protocol("bad", "u") is None
+        assert eng.rate_protocol("bad", 5, "u") is None
+
+
+class TestORMCommunityVotes:
+    """One like and one rating per account; earlier anonymous counts stay as the baseline."""
+
+    def test_a_repeated_rating_replaces_the_earlier_one(self) -> None:
+        """Repeating changes nothing in the count; each new account adds one rating."""
+        eng = _engine()
+        pid = eng.share_protocol("u1", "Alice", {"name": "Focus"})["protocol_id"]
+        assert must(eng.rate_protocol(pid, 4.0, "u2"))["rating"] == 4.0
+        replaced = must(eng.rate_protocol(pid, 2.0, "u2"))
+        assert (replaced["rating"], replaced["rating_count"]) == (2.0, 1)
+        second = must(eng.rate_protocol(pid, 5.0, "u3"))
+        assert (second["rating"], second["rating_count"]) == (3.5, 2)
+        again = must(eng.rate_protocol(pid, 5.0, "u3"))
+        assert (again["rating"], again["rating_count"]) == (3.5, 2)
+
+    def test_a_repeated_like_counts_once(self) -> None:
+        """A like by the same account counts once; a like by another account adds one."""
+        eng = _engine()
+        pid = eng.share_protocol("u1", "Alice", {"name": "Focus"})["protocol_id"]
+        assert must(eng.like_protocol(pid, "u2"))["likes"] == 1
+        assert must(eng.like_protocol(pid, "u2"))["likes"] == 1
+        assert must(eng.like_protocol(pid, "u3"))["likes"] == 2
+
+    def test_a_vote_needs_an_account(self) -> None:
+        """A like or a rating without an account is refused."""
+        eng = _engine()
+        pid = eng.share_protocol("u1", "Alice", {"name": "Focus"})["protocol_id"]
+        with pytest.raises(ValueError):
+            eng.like_protocol(pid, "")
+        with pytest.raises(ValueError):
+            eng.rate_protocol(pid, 4.0, "")
+
+    def test_counts_stored_before_stay_as_the_baseline(self) -> None:
+        """A stored average of 5.0 over 3 anonymous ratings and 7 likes stays and is extended."""
+        db = _db()
+        eng = ORMCommunityStore(db=db)
+        pid = eng.share_protocol("u1", "Alice", {"name": "Old"})["protocol_id"]
+        row = (
+            db.query(GenericStore)
+            .filter(
+                GenericStore.engine == "community",
+                GenericStore.entity_type == "shared_protocol",
+                GenericStore.entity_id == pid,
+            )
+            .one()
+        )
+        legacy = {**json.loads(row.data_json), "rating": 5.0, "rating_count": 3, "likes": 7}
+        row.data_json = json.dumps(legacy)
+        db.commit()
+        first = must(eng.rate_protocol(pid, 1.0, "u2"))
+        assert (first["rating"], first["rating_count"]) == (4.0, 4)
+        replaced = must(eng.rate_protocol(pid, 3.0, "u2"))
+        assert (replaced["rating"], replaced["rating_count"]) == (4.5, 4)
+        assert must(eng.like_protocol(pid, "u2"))["likes"] == 8
+        assert must(eng.like_protocol(pid, "u2"))["likes"] == 8
+
+    def test_concurrent_votes_by_many_accounts_are_all_counted(self, tmp_path: Path) -> None:
+        """Twenty accounts liking and rating at once give 20 likes, 20 ratings, exact mean."""
+        maker = _file_sessionmaker(tmp_path)
+        pid = ORMCommunityStore(db=maker()).share_protocol("u1", "Alice", {"name": "Hot"})[
+            "protocol_id"
+        ]
+
+        def work(i: int) -> None:
+            store = ORMCommunityStore(db=maker())
+            store.like_protocol(pid, f"voter{i}")
+            store.rate_protocol(pid, float(1 + i % 5), f"voter{i}")
+            store.rate_protocol(pid, float(1 + i % 5), f"voter{i}")
+
+        _run_concurrently(20, work)
+        final = must(ORMCommunityStore(db=maker()).get_shared_protocol(pid))
+        assert final["likes"] == 20
+        assert final["rating_count"] == 20
+        assert final["rating"] == pytest.approx(3.0)
 
 
 class TestORMCommunityGroupSessions:
@@ -383,8 +460,8 @@ def test_store_without_a_viewer_sees_only_shared_visibilities() -> None:
     shared = eng.share_protocol("bob", "Bob", {"name": "s", "visibility": "community"})
     assert {p["protocol_id"] for p in eng.browse_protocols()} == {shared["protocol_id"]}
     assert eng.get_shared_protocol(hidden["protocol_id"]) is None
-    assert eng.like_protocol(hidden["protocol_id"]) is None
-    assert eng.rate_protocol(hidden["protocol_id"], 4.0) is None
+    assert eng.like_protocol(hidden["protocol_id"], "alice") is None
+    assert eng.rate_protocol(hidden["protocol_id"], 4.0, "alice") is None
     own = eng.get_shared_protocol(hidden["protocol_id"], viewer="bob")
     assert own is not None and (own["likes"], own["rating_count"]) == (0, 0)
 

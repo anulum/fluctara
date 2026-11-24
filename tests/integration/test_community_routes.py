@@ -333,9 +333,15 @@ class TestMarketplace:
         )
         r1 = alice.post(f"/api/v1/community/marketplace/{pid}/rate", json={"rating": 4.0})
         assert r1.json()["rating"] == 4.0
+        # One rating per account: repeating replaces the caller's earlier rating.
         r2 = alice.post(f"/api/v1/community/marketplace/{pid}/rate", json={"rating": 2.0})
-        assert r2.json()["rating"] == 3.0  # running average (4 + 2) / 2
-        assert r2.json()["rating_count"] == 2
+        assert (r2.json()["rating"], r2.json()["rating_count"]) == (2.0, 1)
+        bob = _as("bob")
+        r3 = bob.post(f"/api/v1/community/marketplace/{pid}/rate", json={"rating": 5.0})
+        assert (r3.json()["rating"], r3.json()["rating_count"]) == (3.5, 2)
+        # One like per account as well.
+        assert alice.post(f"/api/v1/community/marketplace/{pid}/like").json()["likes"] == 1
+        assert bob.post(f"/api/v1/community/marketplace/{pid}/like").json()["likes"] == 2
 
     def test_marketplace_missing_ids_are_404(self, app: FastAPI) -> None:
         alice = _as("alice")
