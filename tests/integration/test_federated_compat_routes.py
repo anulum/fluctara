@@ -14,6 +14,8 @@ database; restart survival lives in ``test_federated_persistence.py``.
 
 from __future__ import annotations
 
+import json
+import math
 from collections.abc import Iterator
 from typing import Any
 
@@ -115,6 +117,11 @@ class TestParticipants:
         assert body["node_name"] == "node-a"
         assert body["data_size"] == 500
         assert body["status"] == "active"
+        bool_resp = client.post(
+            "/api/v3/federated/participants",
+            json={"node_name": "node-bool", "data_size": True},
+        )
+        assert bool_resp.status_code == 422
 
     def test_register_empty_name(self, client: TestClient) -> None:
         r = client.post(
@@ -210,6 +217,18 @@ class TestExperiments:
             json={"name": "x", "model_type": "cnn", "epsilon": 0.0},
         )
         assert r.status_code == 422
+        for bad_payload in (
+            {"name": "x", "model_type": "cnn", "epsilon": True},
+            {"name": "x", "model_type": "cnn", "delta": False},
+            {"name": "x", "model_type": "cnn", "epsilon": float("nan")},
+            {"name": "x", "model_type": "cnn", "delta": float("inf")},
+        ):
+            bad = client.post(
+                "/api/v3/federated/experiments",
+                content=json.dumps(bad_payload, allow_nan=True),
+                headers={"content-type": "application/json"},
+            )
+            assert bad.status_code == 422
 
     def test_list_experiments(self, client: TestClient) -> None:
         _create_experiment(client)
@@ -247,6 +266,10 @@ class TestExperiments:
         eid = _create_experiment(client)
         r = client.post(f"/api/v3/federated/experiments/{eid}/participants/nope")
         assert r.status_code == 400
+        dropped_pid = _register(client, "dropped-node")
+        client.post(f"/api/v3/federated/participants/{dropped_pid}/drop")
+        dropped_add = client.post(f"/api/v3/federated/experiments/{eid}/participants/{dropped_pid}")
+        assert dropped_add.status_code == 400
 
 
 class TestRounds:
@@ -303,6 +326,19 @@ class TestRounds:
         )
         assert r.status_code == 200
         assert r.json() == {"submitted": True}
+        for bad_payload in (
+            {"participant_id": pid, "weights": {"w1": float("nan")}},
+            {"participant_id": pid, "weights": {"w1": 0.5}, "metrics": {"loss": float("inf")}},
+            {"participant_id": pid, "weights": {"w1": True}},
+            {"participant_id": pid, "weights": {"w1": 0.5}, "metrics": {"loss": False}},
+            {"participant_id": pid, "weights": {"w1": 0.5}, "data_size": True},
+        ):
+            bad = client.post(
+                f"/api/v3/federated/rounds/{rid}/updates",
+                content=json.dumps(bad_payload, allow_nan=True),
+                headers={"content-type": "application/json"},
+            )
+            assert bad.status_code == 422
 
     def test_submit_update_unknown_round(self, client: TestClient) -> None:
         r = client.post(
@@ -328,6 +364,12 @@ class TestRounds:
             },
         )
         assert r.status_code == 400
+        client.post(f"/api/v3/federated/participants/{pid}/drop")
+        dropped_submit = client.post(
+            f"/api/v3/federated/rounds/{rid}/updates",
+            json={"participant_id": pid, "weights": {"w1": 0.2}},
+        )
+        assert dropped_submit.status_code == 400
 
     def test_submit_update_completed_round(self, client: TestClient) -> None:
         pid = _register(client)
@@ -375,6 +417,18 @@ class TestRounds:
         # Mean loss: 0.15
         assert body["global_metrics"]["loss"] == 0.15
 
+        # Extreme finite weights/metrics must not overflow intermediate sums to inf/null.
+        rid_big = client.post(f"/api/v3/federated/experiments/{eid}/rounds").json()["id"]
+        for p in (p1, p2):
+            client.post(
+                f"/api/v3/federated/rounds/{rid_big}/updates",
+                json={"participant_id": p, "weights": {"w1": 1e308}, "metrics": {"loss": 1e308}},
+            )
+        big_agg = client.post(f"/api/v3/federated/experiments/{eid}/rounds/{rid_big}/aggregate")
+        assert big_agg.status_code == 200
+        assert big_agg.json()["aggregated_weights"]["w1"] == pytest.approx(1e308)
+        assert big_agg.json()["global_metrics"]["loss"] == pytest.approx(1e308)
+
     def test_aggregate_no_updates(self, client: TestClient) -> None:
         pid = _register(client)
         eid = _create_experiment(client, [pid])
@@ -420,6 +474,25 @@ class TestRounds:
         exp = client.get(f"/api/v3/federated/experiments/{eid}").json()
         assert exp["dp_budget"]["exhausted"] is True
 
+        # Small epsilon (< 0.0005) must still charge a positive step and exhaust in 10 rounds.
+        small_eid = _create_experiment(client, [pid], epsilon=0.0001)
+        for _ in range(10):
+            small_rid = client.post(f"/api/v3/federated/experiments/{small_eid}/rounds").json()[
+                "id"
+            ]
+            client.post(
+                f"/api/v3/federated/rounds/{small_rid}/updates",
+                json={"participant_id": pid, "weights": {"w": 1.0}},
+            )
+            agg = client.post(
+                f"/api/v3/federated/experiments/{small_eid}/rounds/{small_rid}/aggregate"
+            )
+            assert agg.status_code == 200
+            assert agg.json()["epsilon_cost"] > 0.0
+        small_exp = client.get(f"/api/v3/federated/experiments/{small_eid}").json()
+        assert small_exp["dp_budget"]["exhausted"] is True
+        assert client.post(f"/api/v3/federated/experiments/{small_eid}/rounds").status_code == 400
+
 
 class TestPrivacy:
     def test_privacy_report(self, client: TestClient) -> None:
@@ -451,6 +524,31 @@ class TestPrivacy:
         assert body["min"] == 1.0
         assert body["max"] == 5.0
         assert body["mechanism"] == "gaussian"
+
+        for bad_payload in (
+            {"values": [True, False], "epsilon": 1.0},
+            {"values": [1.0, 2.0], "epsilon": True},
+        ):
+            assert client.post("/api/v3/federated/private-stats", json=bad_payload).status_code == (
+                422
+            )
+
+        spread = client.post(
+            "/api/v3/federated/private-stats",
+            json={"values": [1e308, -1e308], "epsilon": 1.0},
+        )
+        assert spread.status_code == 200
+        assert spread.json()["mean"] == 0.0
+        assert spread.json()["std"] == pytest.approx(1e308)
+
+        constant = client.post(
+            "/api/v3/federated/private-stats",
+            json={"values": [1e308, 1e308], "epsilon": 1.0},
+        )
+        assert constant.status_code == 200
+        assert constant.json()["mean"] == pytest.approx(1e308)
+        assert constant.json()["std"] == 0.0
+        assert math.isfinite(constant.json()["mean"])
 
     def test_private_stats_invalid_mechanism(self, client: TestClient) -> None:
         r = client.post(

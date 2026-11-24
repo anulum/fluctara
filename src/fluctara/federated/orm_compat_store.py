@@ -30,6 +30,7 @@ release costs budget.
 
 from __future__ import annotations
 
+import math
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -117,7 +118,8 @@ class ORMFederatedCompatStore(PersistentEngineMixin):
         (the route's conflated 400), so neither a foreign experiment nor a
         foreign participant can be probed.
         """
-        if self._load_owned("participant", pid, owner) is None:
+        participant = self._load_owned("participant", pid, owner)
+        if participant is None or participant["status"] == "dropped":
             return False
         if self._load_owned("experiment", eid, owner) is None:
             return False
@@ -182,6 +184,9 @@ class ORMFederatedCompatStore(PersistentEngineMixin):
         """
         if self._load_owned("round", round_id, owner) is None:
             return False
+        participant = self._load_owned("participant", update["participant_id"], owner)
+        if participant is not None and participant["status"] == "dropped":
+            return False
 
         def _append(data: dict[str, Any]) -> dict[str, Any] | None:
             if data["status"] != "training":
@@ -226,12 +231,17 @@ class ORMFederatedCompatStore(PersistentEngineMixin):
         if rnd is None or rnd["experiment_id"] != eid or not rnd["updates"]:
             return None
 
-        epsilon_cost = round(exp["dp_budget"]["epsilon"] / 10.0, 4)
+        raw_cost = exp["dp_budget"]["epsilon"] / 10.0
+        rounded_cost = round(raw_cost, 4)
+        use_four_dp = rounded_cost > 0.0
+        epsilon_cost = rounded_cost if use_four_dp else raw_cost
 
         def _charge(data: dict[str, Any]) -> dict[str, Any]:
             budget = data["dp_budget"]
-            budget["epsilon_spent"] = round(budget["epsilon_spent"] + epsilon_cost, 4)
-            budget["remaining"] = round(budget["epsilon"] - budget["epsilon_spent"], 4)
+            spent = budget["epsilon_spent"] + epsilon_cost
+            remaining = budget["epsilon"] - spent
+            budget["epsilon_spent"] = round(spent, 4) if use_four_dp else spent
+            budget["remaining"] = round(remaining, 4) if use_four_dp else remaining
             budget["exhausted"] = budget["remaining"] <= 0.0
             return data
 
@@ -252,20 +262,18 @@ class ORMFederatedCompatStore(PersistentEngineMixin):
 
 def _aggregate_weights(updates: list[dict[str, Any]]) -> dict[str, float]:
     """Per-key arithmetic mean across submitted updates (non-empty by gate)."""
-    accum: dict[str, float] = {}
+    n = len(updates)
+    by_key: dict[str, list[float]] = {}
     for upd in updates:
         for k, v in upd["weights"].items():
-            accum[k] = accum.get(k, 0.0) + float(v)
-    n = len(updates)
-    return {k: round(v / n, 6) for k, v in accum.items()}
+            by_key.setdefault(k, []).append(float(v) / n)
+    return {k: round(math.fsum(vals), 6) for k, vals in by_key.items()}
 
 
 def _average_metrics(updates: list[dict[str, Any]]) -> dict[str, float]:
     """Per-key mean over whichever updates reported each metric."""
-    metric_sums: dict[str, float] = {}
-    metric_counts: dict[str, int] = {}
+    by_key: dict[str, list[float]] = {}
     for upd in updates:
         for k, v in upd["metrics"].items():
-            metric_sums[k] = metric_sums.get(k, 0.0) + float(v)
-            metric_counts[k] = metric_counts.get(k, 0) + 1
-    return {k: round(metric_sums[k] / metric_counts[k], 6) for k in metric_sums}
+            by_key.setdefault(k, []).append(float(v))
+    return {k: round(math.fsum(v / len(vals) for v in vals), 6) for k, vals in by_key.items()}

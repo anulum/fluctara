@@ -65,10 +65,10 @@ import math
 import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from fluctara.db.deps import get_db
@@ -92,24 +92,32 @@ def _store_dep(db: Session = Depends(get_db)) -> ORMFederatedCompatStore:
 
 
 class ParticipantStatus(StrEnum):
+    """Lifecycle states of a registered federated learning participant."""
+
     ACTIVE = "active"
     IDLE = "idle"
     DROPPED = "dropped"
 
 
 class AggregationStrategy(StrEnum):
+    """Supported federated weight aggregation strategies."""
+
     FED_AVG = "fed_avg"
     FED_PROX = "fed_prox"
     WEIGHTED_AVG = "weighted_avg"
 
 
 class PrivacyMechanism(StrEnum):
+    """Supported differential-privacy noise mechanisms."""
+
     NONE = "none"
     GAUSSIAN = "gaussian"
     LAPLACE = "laplace"
 
 
 class FLRoundStatus(StrEnum):
+    """Execution states of a federated training round."""
+
     PENDING = "pending"
     TRAINING = "training"
     AGGREGATING = "aggregating"
@@ -171,32 +179,60 @@ def _require_round(store: ORMFederatedCompatStore, round_id: str, owner: str) ->
 # -----------------------------------------------------------------------------
 
 
+def _reject_bool_float(value: Any) -> Any:
+    """Refuse JSON booleans before float parsing."""
+    if isinstance(value, bool):
+        raise ValueError("Boolean value is not a valid number")
+    return value
+
+
+def _reject_bool_int(value: Any) -> Any:
+    """Refuse JSON booleans before integer parsing."""
+    if isinstance(value, bool):
+        raise ValueError("Boolean value is not a valid integer")
+    return value
+
+
+_NonBoolFloat = Annotated[float, BeforeValidator(_reject_bool_float)]
+_NonBoolInt = Annotated[int, BeforeValidator(_reject_bool_int)]
+
+
 class RegisterParticipantRequest(BaseModel):
+    """Request payload for registering a federated learning participant node."""
+
     node_name: str = Field(..., min_length=1, max_length=200)
-    data_size: int = Field(0, ge=0)
+    data_size: _NonBoolInt = Field(0, ge=0)
 
 
 class CreateExperimentRequest(BaseModel):
+    """Request payload for creating a tenant-scoped federated experiment."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
     name: str = Field(..., min_length=1, max_length=200)
     model_type: str = Field(..., min_length=1)
     strategy: str = "fed_avg"
     privacy_mechanism: str = "gaussian"
-    epsilon: float = Field(1.0, gt=0.0, le=100.0)
-    delta: float = Field(1e-5, gt=0.0, lt=1.0)
+    epsilon: _NonBoolFloat = Field(1.0, gt=0.0, le=100.0)
+    delta: _NonBoolFloat = Field(1e-5, gt=0.0, lt=1.0)
     participant_ids: list[str] | None = None
 
 
 class SubmitUpdateRequest(BaseModel):
+    """Request payload for submitting finite participant weight and metric updates."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
     participant_id: str = Field(..., min_length=1)
-    weights: dict[str, float]
-    metrics: dict[str, float] | None = None
-    data_size: int = Field(0, ge=0)
+    weights: dict[str, _NonBoolFloat]
+    metrics: dict[str, _NonBoolFloat] | None = None
+    data_size: _NonBoolInt = Field(0, ge=0)
 
 
 class PrivateStatsRequest(BaseModel):
+    """Request payload for summary statistics with recorded privacy parameters."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    values: list[float] = Field(..., min_length=1)
-    epsilon: float = Field(1.0, gt=0.0, le=100.0)
+    values: list[_NonBoolFloat] = Field(..., min_length=1)
+    epsilon: _NonBoolFloat = Field(1.0, gt=0.0, le=100.0)
     mechanism: str = "gaussian"
 
 
@@ -210,6 +246,7 @@ def federated_status(
     http_request: Request,
     store: ORMFederatedCompatStore = Depends(_store_dep),
 ) -> dict[str, Any]:
+    """Return caller-scoped participant, experiment and round counts and capabilities."""
     owner: str = http_request.state.user_id
     return {
         "status": "healthy",
@@ -234,6 +271,7 @@ def register_participant(
     http_request: Request,
     store: ORMFederatedCompatStore = Depends(_store_dep),
 ) -> dict[str, Any]:
+    """Register a new federated learning participant node owned by the caller."""
     owner: str = http_request.state.user_id
     pid = f"par_{uuid.uuid4().hex[:12]}"
     record = {
@@ -253,6 +291,7 @@ def list_participants(
     status: str | None = Query(None),
     store: ORMFederatedCompatStore = Depends(_store_dep),
 ) -> dict[str, Any]:
+    """List participants owned by the caller, optionally filtered by lifecycle status."""
     owner: str = http_request.state.user_id
     st = _parse_enum(status, ParticipantStatus, "status").value if status else None
     return {"participants": store.list_participants(owner, status=st)}
@@ -264,6 +303,7 @@ def get_participant(
     http_request: Request,
     store: ORMFederatedCompatStore = Depends(_store_dep),
 ) -> dict[str, Any]:
+    """Return one caller-owned participant by identifier, or 404 if absent."""
     owner: str = http_request.state.user_id
     return dict(_require_participant(store, pid, owner))
 
@@ -274,6 +314,7 @@ def drop_participant(
     http_request: Request,
     store: ORMFederatedCompatStore = Depends(_store_dep),
 ) -> dict[str, Any]:
+    """Mark an active caller-owned participant as dropped."""
     owner: str = http_request.state.user_id
     # A participant the caller does not own is indistinguishable from a
     # missing or already-dropped one (all the conflated 400), so ownership
@@ -319,6 +360,7 @@ def create_experiment(
     http_request: Request,
     store: ORMFederatedCompatStore = Depends(_store_dep),
 ) -> dict[str, Any]:
+    """Create a caller-owned federated experiment with an initial privacy budget."""
     owner: str = http_request.state.user_id
     strategy = _parse_enum(request.strategy, AggregationStrategy, "strategy")
     mechanism = _parse_enum(request.privacy_mechanism, PrivacyMechanism, "privacy_mechanism")
@@ -333,6 +375,7 @@ def list_experiments(
     http_request: Request,
     store: ORMFederatedCompatStore = Depends(_store_dep),
 ) -> dict[str, Any]:
+    """List federated experiments owned by the authenticated caller."""
     owner: str = http_request.state.user_id
     items = [
         {
@@ -354,6 +397,7 @@ def get_experiment(
     http_request: Request,
     store: ORMFederatedCompatStore = Depends(_store_dep),
 ) -> dict[str, Any]:
+    """Return configuration, participants and privacy budget for one owned experiment."""
     owner: str = http_request.state.user_id
     exp = _require_experiment(store, exp_id, owner)
     return {
@@ -375,6 +419,7 @@ def add_participant_to_experiment(
     http_request: Request,
     store: ORMFederatedCompatStore = Depends(_store_dep),
 ) -> dict[str, Any]:
+    """Enrol an active caller-owned participant into a caller-owned experiment."""
     owner: str = http_request.state.user_id
     # Both the experiment and the participant must be the caller's own;
     # any miss conflates to the same 400 as an unknown id, so neither a
@@ -395,6 +440,7 @@ def start_round(
     http_request: Request,
     store: ORMFederatedCompatStore = Depends(_store_dep),
 ) -> dict[str, Any]:
+    """Start the next training round on an owned experiment if budget remains."""
     owner: str = http_request.state.user_id
     # A foreign experiment conflates to the same 400 as a missing one.
     record = store.start_round(owner, exp_id)
@@ -413,6 +459,7 @@ def get_round(
     http_request: Request,
     store: ORMFederatedCompatStore = Depends(_store_dep),
 ) -> dict[str, Any]:
+    """Return status, update count, epsilon cost and global metrics for one owned round."""
     owner: str = http_request.state.user_id
     r = _require_round(store, round_id, owner)
     return {
@@ -433,6 +480,7 @@ def submit_update(
     http_request: Request,
     store: ORMFederatedCompatStore = Depends(_store_dep),
 ) -> dict[str, Any]:
+    """Submit a finite weight and metric update to an owned training round."""
     owner: str = http_request.state.user_id
     update = {
         "participant_id": request.participant_id,
@@ -456,6 +504,7 @@ def aggregate_round(
     http_request: Request,
     store: ORMFederatedCompatStore = Depends(_store_dep),
 ) -> dict[str, Any]:
+    """Charge the experiment's privacy budget and aggregate updates for one round."""
     owner: str = http_request.state.user_id
     # The experiment must be the caller's own AND the round must belong to
     # it — this both blocks charging a foreign tenant's epsilon budget and
@@ -484,6 +533,7 @@ def get_privacy_report(
     http_request: Request,
     store: ORMFederatedCompatStore = Depends(_store_dep),
 ) -> dict[str, Any]:
+    """Return epsilon spending, remaining budget and completed rounds for an experiment."""
     owner: str = http_request.state.user_id
     exp = _require_experiment(store, exp_id, owner)
     rounds_completed = sum(
@@ -506,12 +556,18 @@ def get_privacy_report(
 
 @router.post("/private-stats")
 def compute_private_stats(request: PrivateStatsRequest) -> dict[str, Any]:
+    """Return overflow-safe mean, population standard deviation, min and max for ``values``."""
     mechanism = _parse_enum(request.mechanism, PrivacyMechanism, "mechanism")
     values = request.values
     n = len(values)
-    mean = sum(values) / n
-    variance = sum((v - mean) ** 2 for v in values) / n
-    std = math.sqrt(variance)
+    mean = math.fsum(v / n for v in values)
+    half_diffs = [v * 0.5 - mean * 0.5 for v in values]
+    scale = max(abs(d) for d in half_diffs)
+    std = (
+        0.0
+        if scale == 0.0
+        else scale * (2.0 * math.sqrt(sum((d / scale) ** 2 for d in half_diffs) / n))
+    )
     return {
         "n": n,
         "mean": round(mean, 6),
@@ -534,6 +590,7 @@ def get_training_history(
     http_request: Request,
     store: ORMFederatedCompatStore = Depends(_store_dep),
 ) -> dict[str, Any]:
+    """Return ordered round metrics and epsilon costs for an owned experiment."""
     owner: str = http_request.state.user_id
     _require_experiment(store, exp_id, owner)
     rounds = [

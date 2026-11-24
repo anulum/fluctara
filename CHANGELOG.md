@@ -14,6 +14,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Federated compatibility finite guards, small-epsilon budget accounting, dropped-node checks and docs)
+
+- `SubmitUpdateRequest` and `CreateExperimentRequest` on `/api/v3/federated/*` now enforce
+  `allow_inf_nan=False` and reject JSON booleans across all numeric request fields, preventing
+  `NaN`/`Infinity` weights or metrics from poisoning stored rounds and aggregation.
+- `POST /api/v3/federated/private-stats` and `ORMFederatedCompatStore` weight/metric aggregation
+  now use overflow-safe `math.fsum` scaling and Popoviciu-bounded standard deviation so extreme
+  finite inputs (such as `±1e308`) return finite statistics instead of HTTP 500 or `null`.
+- `ORMFederatedCompatStore.charge_and_complete_round` preserves positive `epsilon / 10` charges
+  for small budgets (`epsilon < 0.0005`) instead of rounding the cost to `0.0`, and dropped
+  participants can no longer be enrolled into experiments or submit updates to training rounds.
+- Added docstrings to all public enums, request models and route handlers in
+  `src/fluctara/api/v1/federatedcompat.py`.
+
 ### Fixed (2026-11-23 — Clinical compatibility numeric guards, lock consistency and dashboard count)
 
 - `POST /api/v3/clinical/statistics/t-test`, `/statistics/responder-rate` and
