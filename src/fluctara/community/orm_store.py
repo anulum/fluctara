@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import math
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -18,6 +19,12 @@ from sqlalchemy.orm import Session
 
 from fluctara.community.suite import ProtocolVisibility, protocol_visible_to
 from fluctara.db.persistent import PersistentEngineMixin
+
+
+def _require_finite_number(value: Any, *, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError(f"{name} must be a finite number")
+    return float(value)
 
 
 class ORMCommunityStore(PersistentEngineMixin):
@@ -117,8 +124,8 @@ class ORMCommunityStore(PersistentEngineMixin):
         return self._mutate("profile", user_id, _apply, user_id=user_id)
 
     def get_experts(self) -> list[dict[str, Any]]:
-        """Return up to 100 profiles that list a specialty; specialties are self-declared."""
-        profiles = self._list_entities("profile", limit=100)
+        """Return all profiles that list a specialty; specialties are self-declared."""
+        profiles = self._list_entities("profile", limit=None)
         return [p for p in profiles if p.get("specialties")]
 
     # --- Marketplace ---
@@ -156,16 +163,24 @@ class ORMCommunityStore(PersistentEngineMixin):
         offset: int = 0,
         viewer: str | None = None,
     ) -> list[dict[str, Any]]:
-        """List the shared protocols ``viewer`` may see (only shared ones without a viewer)."""
+        """Filter, sort, and page all shared protocols visible to ``viewer``."""
         all_p = [
             p
-            for p in self._list_entities("shared_protocol", limit=200)
+            for p in self._list_entities("shared_protocol", limit=None)
             if protocol_visible_to(p, viewer, is_friend=self._is_friend)
         ]
         if goal:
             all_p = [p for p in all_p if p.get("goal") == goal]
         if tags:
             all_p = [p for p in all_p if set(tags) & set(p.get("tags", []))]
+        sort_keys: dict[str, Callable[[dict[str, Any]], Any]] = {
+            "downloads": lambda p: p.get("downloads", 0),
+            "likes": lambda p: p.get("likes", 0),
+            "rating": lambda p: p.get("rating", 0.0),
+            "recent": lambda p: p.get("created_at", ""),
+            "newest": lambda p: p.get("created_at", ""),
+        }
+        all_p.sort(key=sort_keys.get(sort_by, sort_keys["downloads"]), reverse=True)
         return all_p[offset : offset + limit]
 
     def get_shared_protocol(
@@ -205,12 +220,15 @@ class ORMCommunityStore(PersistentEngineMixin):
     def rate_protocol(
         self, protocol_id: str, rating: float, viewer: str | None = None
     ) -> dict[str, Any] | None:
-        """Atomically fold ``rating`` into the running average; ``None`` if absent or hidden.
+        """Atomically fold a finite 1–5 ``rating`` into the running average; ``None`` if hidden.
 
         Computing the new mean and count under the per-key lock keeps the
         derived average consistent when ratings arrive concurrently. A protocol
         not visible to ``viewer`` is left unrated.
         """
+        rating_val = _require_finite_number(rating, name="rating")
+        if not 1.0 <= rating_val <= 5.0:
+            raise ValueError("rating must be between 1 and 5")
         is_friend = self._visibility_rule(protocol_id, viewer)
 
         def _apply(p: dict[str, Any]) -> dict[str, Any] | None:
@@ -219,15 +237,15 @@ class ORMCommunityStore(PersistentEngineMixin):
             cnt = p.get("rating_count", 0)
             avg = p.get("rating", 0.0)
             new_cnt = cnt + 1
-            p["rating"] = (avg * cnt + rating) / new_cnt
+            p["rating"] = (avg * cnt + rating_val) / new_cnt
             p["rating_count"] = new_cnt
             return p
 
         return self._mutate("shared_protocol", protocol_id, _apply)
 
     def get_user_library(self, user_id: str) -> list[dict[str, Any]]:
-        """Return up to 100 protocols the user has shared (their own, not their downloads)."""
-        return self._list_entities("shared_protocol", user_id=user_id, limit=100)
+        """Return all protocols the user has shared (their own, not their downloads)."""
+        return self._list_entities("shared_protocol", user_id=user_id, limit=None)
 
     # --- Group sessions ---
 
@@ -348,20 +366,24 @@ class ORMCommunityStore(PersistentEngineMixin):
         not exist — both yield an empty list, so a circle's transcript is
         readable only by those who joined it and a non-member cannot tell an
         existing session apart from a missing one (no existence oracle).
+        Non-positive ``limit`` returns an empty list rather than the entire log.
         """
+        if limit <= 0:
+            return []
         s = self._load("group_session", session_id)
         if not s or user_id not in s.get("participants", []):
             return []
-        return s.get("messages", [])[-limit:]  # type: ignore[no-any-return]
+        raw_messages: list[dict[str, Any]] = s.get("messages", [])
+        return [dict(m) for m in raw_messages[-limit:]]
 
     def list_active_sessions(self) -> list[dict[str, Any]]:
-        """Return the active sessions among the first 200 stored."""
-        all_s = self._list_entities("group_session", limit=200)
+        """Return all stored group sessions currently marked active."""
+        all_s = self._list_entities("group_session", limit=None)
         return [s for s in all_s if s.get("status") == "active"]
 
     def list_scheduled_sessions(self) -> list[dict[str, Any]]:
-        """Return the waiting or scheduled sessions among the first 200 stored."""
-        all_s = self._list_entities("group_session", limit=200)
+        """Return all stored group sessions in waiting or scheduled status."""
+        all_s = self._list_entities("group_session", limit=None)
         return [s for s in all_s if s.get("status") in ("waiting", "scheduled")]
 
     # --- Challenges ---
@@ -400,21 +422,26 @@ class ORMCommunityStore(PersistentEngineMixin):
     def update_progress(
         self, challenge_id: str, user_id: str, value: float
     ) -> dict[str, Any] | None:
-        """Atomically add ``value`` to the user's per-challenge progress counter."""
+        """Atomically add a positive finite ``value`` to an enrolled participant's progress."""
+        delta = _require_finite_number(value, name="value")
+        if delta <= 0.0:
+            raise ValueError("value must be positive")
 
-        def _apply(c: dict[str, Any]) -> dict[str, Any]:
+        def _apply(c: dict[str, Any]) -> dict[str, Any] | None:
+            if user_id not in c.get("participants", []):
+                return None
             progress = c.setdefault("progress", {})
-            progress[user_id] = progress.get(user_id, 0) + value
+            progress[user_id] = progress.get(user_id, 0.0) + delta
             return c
 
         return self._mutate("challenge", challenge_id, _apply)
 
     def get_active_challenges(self) -> list[dict[str, Any]]:
-        """Return the active challenges among the first 200 stored."""
-        all_c = self._list_entities("challenge", limit=200)
+        """Return all stored challenges currently marked active."""
+        all_c = self._list_entities("challenge", limit=None)
         return [c for c in all_c if c.get("status") == "active"]
 
     def get_user_challenges(self, user_id: str) -> list[dict[str, Any]]:
-        """Return the challenges (among the first 200) the user has joined."""
-        all_c = self._list_entities("challenge", limit=200)
+        """Return all stored challenges the user has joined."""
+        all_c = self._list_entities("challenge", limit=None)
         return [c for c in all_c if user_id in c.get("participants", [])]

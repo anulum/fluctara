@@ -23,6 +23,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
@@ -98,8 +99,9 @@ class TestORMCommunityProfiles:
 
     def test_get_experts_filters_by_specialties(self) -> None:
         eng = _engine()
-        eng.create_profile("u1", "Plain")
         eng.create_profile("u2", "Pro", {"specialties": ["hrv"]})
+        for i in range(105):
+            eng.create_profile(f"plain-{i}", f"Plain {i}")
         experts = eng.get_experts()
         assert [e["user_id"] for e in experts] == ["u2"]
 
@@ -124,7 +126,44 @@ class TestORMCommunityMarketplace:
         rated = eng.rate_protocol(pid, 4.0)
         assert must(rated)["rating"] == 4.0
         assert must(rated)["rating_count"] == 1
+        for bad_rating in (float("nan"), float("inf"), True, 0.5, 5.5):
+            with pytest.raises(ValueError):
+                eng.rate_protocol(pid, bad_rating)
+        assert must(eng.get_shared_protocol(pid))["rating"] == 4.0
         assert len(eng.get_user_library("u1")) == 1
+
+        # Sorting parity across downloads, likes, rating, recent/newest and no 200-row cap
+        p_more = eng.share_protocol(
+            "u1", "Alice", {"name": "More", "goal": "focus", "tags": ["am"]}
+        )
+        mid = p_more["protocol_id"]
+        eng.download_protocol(mid, "u2")
+        eng.download_protocol(mid, "u3")
+        eng.like_protocol(pid)
+        eng.rate_protocol(mid, 5.0)
+        assert [
+            x["protocol_id"] for x in eng.browse_protocols(goal="focus", sort_by="downloads")
+        ] == [
+            mid,
+            pid,
+        ]
+        assert [x["protocol_id"] for x in eng.browse_protocols(goal="focus", sort_by="likes")] == [
+            pid,
+            mid,
+        ]
+        assert [x["protocol_id"] for x in eng.browse_protocols(goal="focus", sort_by="rating")] == [
+            mid,
+            pid,
+        ]
+        assert [x["protocol_id"] for x in eng.browse_protocols(goal="focus", sort_by="newest")] == [
+            mid,
+            pid,
+        ]
+        for i in range(205):
+            eng.share_protocol("priv", "Priv", {"name": f"Priv {i}", "visibility": "private"})
+        visible = eng.browse_protocols(goal="focus", viewer="u2")
+        assert {x["protocol_id"] for x in visible} == {pid, mid}
+        assert len(eng.get_user_library("priv")) == 205
 
     def test_marketplace_not_found(self) -> None:
         eng = _engine()
@@ -156,8 +195,14 @@ class TestORMCommunityGroupSessions:
 
     def test_scheduled_listing(self) -> None:
         eng = _engine()
-        eng.create_group_session("u1", "Host", {"title": "T"})  # status waiting
-        assert len(eng.list_scheduled_sessions()) == 1
+        waiting = eng.create_group_session("u1", "Host", {"title": "Waiting"})
+        active = eng.create_group_session("u1", "Host", {"title": "Active"})
+        eng.start_group_session(active["session_id"], "u1")
+        for i in range(205):
+            done = eng.create_group_session("u1", "Host", {"title": f"Done {i}"})
+            eng.end_group_session(done["session_id"], "u1")
+        assert [s["session_id"] for s in eng.list_scheduled_sessions()] == [waiting["session_id"]]
+        assert [s["session_id"] for s in eng.list_active_sessions()] == [active["session_id"]]
 
     def test_join_rejected_when_not_waiting(self) -> None:
         eng = _engine()
@@ -201,6 +246,8 @@ class TestORMCommunityGroupSessions:
         eng.join_group_session(sid, "member")
         assert must(eng.send_message(sid, "member", "Member", "hello"))["content"] == "hello"
         assert len(eng.get_messages(sid, "member")) == 2
+        assert eng.get_messages(sid, "member", limit=0) == []
+        assert eng.get_messages(sid, "member", limit=-5) == []
 
 
 class TestORMCommunityChallenges:
@@ -208,10 +255,17 @@ class TestORMCommunityChallenges:
         eng = _engine()
         c = eng.create_challenge("u1", {"title": "T", "goal_value": 10})
         cid = c["challenge_id"]
+        # Non-participant cannot log progress
+        assert eng.update_progress(cid, "u2", 5.0) is None
         assert must(eng.join_challenge(cid, "u2"))["participants"] == ["u2"]
         assert must(eng.update_progress(cid, "u2", 5.0))["progress"]["u2"] == 5.0
-        assert len(eng.get_active_challenges()) == 1
-        assert len(eng.get_user_challenges("u2")) == 1
+        for bad_val in (float("nan"), float("inf"), True, 0.0, -2.0):
+            with pytest.raises(ValueError):
+                eng.update_progress(cid, "u2", bad_val)
+        for i in range(205):
+            eng.create_challenge("u1", {"title": f"Extra {i}"})
+        assert len(eng.get_active_challenges()) == 206
+        assert [ch["challenge_id"] for ch in eng.get_user_challenges("u2")] == [cid]
 
     def test_join_is_idempotent(self) -> None:
         eng = _engine()

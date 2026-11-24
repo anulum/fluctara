@@ -14,6 +14,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Community ORM browsing, pre-filter caps, challenge membership, numeric guards, and API docs)
+
+- `ORMCommunityStore.browse_protocols` now sorts by `downloads`, `likes`, `rating`, or `recent`/`newest`
+  descending (refusing unsupported `sort_by` values with HTTP 422 on `POST /api/v1/community/marketplace/browse`)
+  and scans all stored shared protocols (`limit=None`) before visibility, goal, and tag filtering rather than
+  truncating at 200 rows.
+- Removed premature 100/200-row pre-filter caps from `get_experts`, `get_user_library`, `list_active_sessions`,
+  `list_scheduled_sessions`, `get_active_challenges`, and `get_user_challenges`.
+- `ORMCommunityStore.update_progress` now requires the caller to be an enrolled challenge participant (matching
+  the route's 404 contract) and refuses non-finite, boolean, or non-positive values; `ORMCommunityStore.rate_protocol`
+  and `RateRequest`/`CreateChallengeRequest`/`UpdateProgressRequest` refuse non-finite and boolean values.
+- `ORMCommunityStore.get_messages` now returns `[]` for `limit <= 0` without a `# type: ignore` suppression, and
+  `GET /api/v1/community/sessions/{session_id}/messages` enforces `limit` in `1–200` (422 outside that range).
+- Documented all 35 previously undocumented public models and route handlers in `src/fluctara/api/v1/community.py`.
+
 ### Fixed (2026-11-23 — V3 notification alert rule finite numeric guards and API documentation)
 
 - `POST /api/v3/notifications/rules` now refuses boolean (`true`/`false`) and non-finite (`NaN`/`±Infinity`)

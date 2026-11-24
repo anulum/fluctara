@@ -27,10 +27,10 @@ and ignored).
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.community.orm_store import ORMCommunityStore
@@ -51,7 +51,15 @@ def _engine(db: Session = Depends(get_db)) -> ORMCommunityStore:
 # --- Request models ---
 
 
+def _reject_bool(value: Any) -> Any:
+    if isinstance(value, bool):
+        raise ValueError("Value must be a finite number")
+    return value
+
+
 class CreateProfileRequest(BaseModel):
+    """Request payload for creating or replacing the caller's community profile."""
+
     display_name: str
     bio: str = ""
     avatar_url: str = ""
@@ -59,16 +67,22 @@ class CreateProfileRequest(BaseModel):
 
 
 class UpdateProfileRequest(BaseModel):
+    """Partial update payload for the caller's community profile fields."""
+
     bio: str | None = None
     avatar_url: str | None = None
     specialties: list[str] | None = None
 
 
 class FollowRequest(BaseModel):
+    """Request payload naming a target account to follow or unfollow."""
+
     target_id: str
 
 
 class ShareProtocolRequest(BaseModel):
+    """Request payload for publishing a protocol to the community marketplace."""
+
     creator_name: str
     name: str
     description: str = ""
@@ -79,18 +93,30 @@ class ShareProtocolRequest(BaseModel):
 
 
 class BrowseRequest(BaseModel):
+    """Filter, sort, and pagination parameters for browsing shared protocols."""
+
     goal: str | None = None
     tags: list[str] | None = None
-    sort_by: str = "downloads"
+    sort_by: Literal["downloads", "likes", "rating", "recent", "newest"] = "downloads"
     limit: int = Field(20, ge=1, le=100)
     offset: int = Field(0, ge=0)
 
 
 class RateRequest(BaseModel):
+    """Finite 1–5 star rating submitted for a visible shared protocol."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
     rating: float = Field(..., ge=1.0, le=5.0)
+
+    @field_validator("rating", mode="before")
+    @classmethod
+    def _no_bool_rating(cls, value: Any) -> Any:
+        return _reject_bool(value)
 
 
 class CreateSessionRequest(BaseModel):
+    """Request payload for creating a hosted group entrainment session."""
+
     host_name: str
     title: str
     description: str = ""
@@ -101,11 +127,15 @@ class CreateSessionRequest(BaseModel):
 
 
 class SendMessageRequest(BaseModel):
+    """Chat message payload posted by a group-session participant."""
+
     user_name: str
     content: str
 
 
 class CreateChallengeRequest(BaseModel):
+    """Request payload for creating a community practice challenge."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     title: str
     description: str = ""
@@ -115,13 +145,27 @@ class CreateChallengeRequest(BaseModel):
     end_date: str = ""
     rewards: list[str] = Field(default_factory=list)
 
+    @field_validator("goal_value", mode="before")
+    @classmethod
+    def _no_bool_goal_value(cls, value: Any) -> Any:
+        return _reject_bool(value)
+
 
 class UpdateProgressRequest(BaseModel):
+    """Positive finite progress increment submitted by a challenge participant."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     value: float = Field(..., gt=0)
 
+    @field_validator("value", mode="before")
+    @classmethod
+    def _no_bool_value(cls, value: Any) -> Any:
+        return _reject_bool(value)
+
 
 class AwardBadgeRequest(BaseModel):
+    """Request payload for awarding a badge to the caller's community profile."""
+
     badge: str
 
 
@@ -134,6 +178,7 @@ def create_profile(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """Create or replace the authenticated caller's community profile."""
     return eng.create_profile(
         user_id,
         req.display_name,
@@ -150,6 +195,7 @@ def get_profile(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """Return the authenticated caller's community profile, or 404 when absent."""
     p = eng.get_profile(user_id)
     if not p:
         raise HTTPException(404, "Profile not found")
@@ -162,7 +208,7 @@ def update_profile(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
-
+    """Update non-null fields on the caller's community profile, or 404 when absent."""
     updates = {k: v for k, v in req.model_dump().items() if v is not None}
     result = eng.update_profile(user_id, updates)
     if not result:
@@ -176,6 +222,7 @@ def follow_user(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """Record that the authenticated caller follows the requested target account."""
     return eng.follow_user(user_id, req.target_id)
 
 
@@ -185,6 +232,7 @@ def unfollow_user(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """Remove the caller's follow link to the requested target account."""
     return eng.unfollow_user(user_id, req.target_id)
 
 
@@ -194,6 +242,7 @@ def award_badge(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """Append a badge to the caller's community profile, or 404 when absent."""
     result = eng.award_badge(user_id, req.badge)
     if not result:
         raise HTTPException(404, "Profile not found")
@@ -202,6 +251,7 @@ def award_badge(
 
 @router.get("/experts")
 def get_experts(eng: ORMCommunityStore = Depends(_engine)) -> Any:
+    """List all community profiles that declare at least one specialty."""
     return {"experts": eng.get_experts()}
 
 
@@ -214,6 +264,7 @@ def share_protocol(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """Publish a shared protocol owned by the authenticated caller."""
     data = req.model_dump()
     creator_name = data.pop("creator_name")
     return eng.share_protocol(user_id, creator_name, data)
@@ -225,7 +276,7 @@ def browse_protocols(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
-    """List the shared protocols the caller may see, filtered by goal and tags."""
+    """List shared protocols visible to the caller, filtered, sorted, and paged."""
     return {
         "protocols": eng.browse_protocols(
             req.goal, req.tags, req.sort_by, req.limit, req.offset, viewer=user_id
@@ -252,6 +303,7 @@ def download_protocol(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """Increment the download count of a visible shared protocol, or 404."""
     result = eng.download_protocol(protocol_id, user_id)
     if not result:
         raise HTTPException(404, "Protocol not found")
@@ -290,6 +342,7 @@ def get_user_library(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """List all protocols shared by the authenticated caller."""
     return {"protocols": eng.get_user_library(user_id)}
 
 
@@ -302,6 +355,7 @@ def create_session(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """Create a group entrainment session hosted by the authenticated caller."""
     data = req.model_dump()
     host_name = data.pop("host_name")
     return eng.create_group_session(user_id, host_name, data)
@@ -313,6 +367,7 @@ def join_session(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """Add the caller to a waiting or scheduled group session, or 404 when closed/full."""
     result = eng.join_group_session(session_id, user_id)
     if result is None:
         raise HTTPException(404, "Session not found or not joinable")
@@ -325,6 +380,7 @@ def leave_session(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """Remove the caller from a group session roster, or 404 when absent."""
     result = eng.leave_group_session(session_id, user_id)
     if not result:
         raise HTTPException(404, "Session not found")
@@ -337,6 +393,7 @@ def start_session(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """Mark a hosted group session active; 403 when missing or caller is not host."""
     result = eng.start_group_session(session_id, user_id)
     if not result:
         raise HTTPException(403, "Not host or session not found")
@@ -349,6 +406,7 @@ def end_session(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """Mark a hosted group session ended; 403 when missing or caller is not host."""
     result = eng.end_group_session(session_id, user_id)
     if not result:
         raise HTTPException(403, "Not host or session not found")
@@ -362,6 +420,7 @@ def send_message(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """Append a chat message as a joined participant, or 404 when absent or non-member."""
     result = eng.send_message(session_id, user_id, req.user_name, req.content)
     if not result:
         raise HTTPException(404, "Session not found")
@@ -371,10 +430,11 @@ def send_message(
 @router.get("/sessions/{session_id}/messages")
 def get_messages(
     session_id: str,
-    limit: int = 50,
+    limit: int = Query(50, ge=1, le=200),
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """Return up to ``limit`` (1–200) recent messages for a joined session participant."""
     return {"messages": eng.get_messages(session_id, user_id, limit)}
 
 
@@ -382,6 +442,7 @@ def get_messages(
 def list_active_sessions(
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """List all currently active group sessions."""
     return {"sessions": eng.list_active_sessions()}
 
 
@@ -389,6 +450,7 @@ def list_active_sessions(
 def list_scheduled_sessions(
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """List all waiting or scheduled group sessions."""
     return {"sessions": eng.list_scheduled_sessions()}
 
 
@@ -401,6 +463,7 @@ def create_challenge(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """Create a community challenge owned by the authenticated caller."""
     data = req.model_dump()
     return eng.create_challenge(user_id, data)
 
@@ -411,6 +474,7 @@ def join_challenge(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """Enrol the caller in an existing challenge, or 404 when absent."""
     result = eng.join_challenge(challenge_id, user_id)
     if not result:
         raise HTTPException(404, "Challenge not found")
@@ -424,6 +488,7 @@ def update_progress(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """Add positive finite progress for an enrolled participant, or 404."""
     result = eng.update_progress(challenge_id, user_id, req.value)
     if not result:
         raise HTTPException(404, "Challenge or participant not found")
@@ -434,6 +499,7 @@ def update_progress(
 def get_active_challenges(
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """List all currently active community challenges."""
     return {"challenges": eng.get_active_challenges()}
 
 
@@ -442,4 +508,5 @@ def get_user_challenges(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
+    """List all community challenges the authenticated caller has joined."""
     return {"challenges": eng.get_user_challenges(user_id)}

@@ -129,6 +129,10 @@ class TestParticipantAccess:
         assert _post_message(alice, sid, "Alice", "hello").status_code == 200
         r = alice.get(f"{_BASE}/sessions/{sid}/messages")
         assert [m["content"] for m in r.json()["messages"]] == ["hello"]
+        assert alice.get(f"{_BASE}/sessions/{sid}/messages", params={"limit": 0}).status_code == 422
+        assert (
+            alice.get(f"{_BASE}/sessions/{sid}/messages", params={"limit": 201}).status_code == 422
+        )
 
     def test_joiner_gains_read_and_post(self) -> None:
         alice, carol = _as("alice"), _as("carol")

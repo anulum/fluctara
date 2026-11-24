@@ -143,8 +143,8 @@ class TestMarketplace:
 
     def test_browse_with_goal_and_tag_filters(self, app: FastAPI) -> None:
         alice = _as("alice")
-        _share(alice, "A", "sleep", tags=["theta"])
-        _share(alice, "B", "focus", tags=["beta"])
+        pid_a = _share(alice, "A", "sleep", tags=["theta"])
+        pid_b = _share(alice, "B", "focus", tags=["beta"])
         by_goal = alice.post("/api/v1/community/marketplace/browse", json={"goal": "focus"}).json()[
             "protocols"
         ]
@@ -153,12 +153,40 @@ class TestMarketplace:
             "/api/v1/community/marketplace/browse", json={"tags": ["theta"]}
         ).json()["protocols"]
         assert [p["name"] for p in by_tag] == ["A"]
+        alice.post(f"/api/v1/community/marketplace/{pid_a}/download")
+        alice.post(f"/api/v1/community/marketplace/{pid_b}/like")
+        by_dl = alice.post(
+            "/api/v1/community/marketplace/browse", json={"sort_by": "downloads"}
+        ).json()["protocols"]
+        assert [p["protocol_id"] for p in by_dl] == [pid_a, pid_b]
+        by_likes = alice.post(
+            "/api/v1/community/marketplace/browse", json={"sort_by": "likes"}
+        ).json()["protocols"]
+        assert [p["protocol_id"] for p in by_likes] == [pid_b, pid_a]
+        assert (
+            alice.post(
+                "/api/v1/community/marketplace/browse", json={"sort_by": "unsupported"}
+            ).status_code
+            == 422
+        )
 
     def test_download_like_rate_counters(self, app: FastAPI) -> None:
         alice = _as("alice")
         pid = _share(alice)
         assert alice.post(f"/api/v1/community/marketplace/{pid}/download").json()["downloads"] == 1
         assert alice.post(f"/api/v1/community/marketplace/{pid}/like").json()["likes"] == 1
+        assert (
+            alice.post(
+                f"/api/v1/community/marketplace/{pid}/rate", json={"rating": True}
+            ).status_code
+            == 422
+        )
+        assert (
+            alice.post(
+                f"/api/v1/community/marketplace/{pid}/rate", json={"rating": "nan"}
+            ).status_code
+            == 422
+        )
         r1 = alice.post(f"/api/v1/community/marketplace/{pid}/rate", json={"rating": 4.0})
         assert r1.json()["rating"] == 4.0
         r2 = alice.post(f"/api/v1/community/marketplace/{pid}/rate", json={"rating": 2.0})
@@ -188,14 +216,33 @@ class TestMarketplace:
 class TestChallenges:
     def test_create_join_progress(self, app: FastAPI) -> None:
         alice = _as("alice")
+        assert (
+            alice.post(
+                "/api/v1/community/challenges", json={"title": "Bad", "goal_value": True}
+            ).status_code
+            == 422
+        )
         c = alice.post("/api/v1/community/challenges", json={"title": "7-day streak"})
         assert c.status_code == 200
         cid = c.json()["challenge_id"]
         assert c.json()["status"] == "active"
         assert c.json()["participants"] == []
+        # Non-participant cannot log progress before joining
+        assert (
+            alice.post(
+                f"/api/v1/community/challenges/{cid}/progress", json={"value": 3.0}
+            ).status_code
+            == 404
+        )
         joined = alice.post(f"/api/v1/community/challenges/{cid}/join")
         assert joined.status_code == 200
         assert "alice" in joined.json()["participants"]
+        assert (
+            alice.post(
+                f"/api/v1/community/challenges/{cid}/progress", json={"value": True}
+            ).status_code
+            == 422
+        )
         prog = alice.post(f"/api/v1/community/challenges/{cid}/progress", json={"value": 3.0})
         assert prog.status_code == 200
         assert prog.json()["progress"]["alice"] == 3.0
