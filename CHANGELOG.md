@@ -14,6 +14,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — White-label SDK embed XSS guard, active licence enforcement and docs)
+
+- Restricted `GenerateEmbedRequest.container_id` to safe HTML DOM identifiers (`^[A-Za-z][A-Za-z0-9_-]{0,63}$`)
+  and HTML-escaped interpolated attributes in `POST /api/v3/sdk/licenses/{license_id}/embed`,
+  preventing XSS/attribute injection.
+- Enforced active non-expired licence checks across `/api/v3/sdk/status`, clinician/patient quota
+  enforcement, `patient_portal` widget gating, and premium protocol filtering so suspended or
+  expired licences no longer grant paid-tier entitlements.
+- Prevented caller-supplied `outcome_data.recorded_at` from overwriting the server timestamp in
+  `POST /api/v3/sdk/patients/{patient_id}/sessions/complete`.
+- Encoded `api_key` and `api_secret` digest inputs as UTF-8 bytes before `hmac.compare_digest` in
+  `POST /api/v3/sdk/licenses/validate` so non-ASCII credentials return `{"valid": false}` instead of
+  raising `TypeError` (HTTP 500).
+- Documented all 39 public enums, models and route handlers in `src/fluctara/api/v1/sdkcompat.py`.
+
 ### Security (2026-11-23 — SDK cross-tenant clinician isolation and embed HTML escaping)
 
 - Enforced that `SDKSuite.add_patient` only binds an active clinician belonging to the target

@@ -232,12 +232,15 @@ class TestLicenses:
         assert body["organization_id"] == oid
 
     def test_validate_license_invalid(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v3/sdk/licenses/validate",
-            json={"api_key": "sk_nope", "api_secret": "secret_nope"},
-        )
-        assert r.status_code == 200
-        assert r.json()["valid"] is False
+        oid = _register_org(client)
+        _issue_license(client, oid)
+        for bad_key in ("sk_nope", "é"):
+            r = client.post(
+                "/api/v3/sdk/licenses/validate",
+                json={"api_key": bad_key, "api_secret": "secret_nope"},
+            )
+            assert r.status_code == 200
+            assert r.json()["valid"] is False
 
     def test_validate_license_skips_unrelated(self, client: TestClient) -> None:
         # Two licenses exist; the loop must iterate past the first
@@ -340,9 +343,10 @@ class TestClinicians:
         assert r.status_code == 404
 
     def test_register_clinician_limit_reached(self, client: TestClient) -> None:
-        # trial tier max 2 clinicians
+        # trial tier max 2 clinicians; a suspended enterprise licence must not raise the cap.
         oid = _register_org(client)
-        _issue_license(client, oid, tier="trial")
+        ent = _issue_license(client, oid, tier="enterprise")
+        client.post(f"/api/v3/sdk/licenses/{ent['license_id']}/suspend")
         _register_clinician(client, oid, "Dr A")
         _register_clinician(client, oid, "Dr B")
         r = client.post(
@@ -350,6 +354,12 @@ class TestClinicians:
             json={"name": "Dr C", "email": "c@x.test"},
         )
         assert r.status_code == 400
+        # An expired licence must likewise not count as active in status.
+        exp = _issue_license(client, oid, tier="enterprise")
+        sdk_module._licenses[exp["license_id"]]["expires_at"] = (
+            datetime.now(UTC) - timedelta(days=1)
+        ).isoformat()
+        assert client.get("/api/v3/sdk/status").json()["active_licenses"] == 0
 
     def test_register_clinician_no_license_uses_trial(self, client: TestClient) -> None:
         # Without a license the org gets trial defaults (2 clinicians)
@@ -422,9 +432,12 @@ class TestPatients:
         assert r.status_code == 400
 
     def test_create_patient_limit_reached(self, client: TestClient) -> None:
-        # trial tier max 10 patients
+        # trial tier max 10 patients; an expired enterprise licence must not bypass the cap.
         oid = _register_org(client)
-        _issue_license(client, oid, tier="trial")
+        ent = _issue_license(client, oid, tier="enterprise")
+        sdk_module._licenses[ent["license_id"]]["expires_at"] = (
+            datetime.now(UTC) - timedelta(days=1)
+        ).isoformat()
         cid = _register_clinician(client, oid)
         for i in range(10):
             client.post(
@@ -508,10 +521,13 @@ class TestPatients:
         pid = _create_patient(client, oid, cid)
         r = client.post(
             f"/api/v3/sdk/patients/{pid}/sessions/complete",
-            json={"outcome_data": {"score": 8.5}},
+            json={"outcome_data": {"score": 8.5, "recorded_at": "1999-01-01T00:00:00"}},
         )
         assert r.status_code == 200
         assert sdk_module._patients[pid]["sessions_completed"] == 1
+        outcome = sdk_module._patients[pid]["session_outcomes"][0]
+        assert outcome["score"] == 8.5
+        assert outcome["recorded_at"] != "1999-01-01T00:00:00"
 
     def test_record_session_unknown(self, client: TestClient) -> None:
         r = client.post(
@@ -571,6 +587,11 @@ class TestAnalyticsAndWidgets:
         lic = _issue_license(client, oid, tier="basic")
         r = client.get(f"/api/v3/sdk/licenses/{lic['license_id']}/widgets/patient_portal")
         assert r.status_code == 403
+        # A suspended professional licence must also lose patient_portal access.
+        pro = _issue_license(client, oid, tier="professional")
+        client.post(f"/api/v3/sdk/licenses/{pro['license_id']}/suspend")
+        r2 = client.get(f"/api/v3/sdk/licenses/{pro['license_id']}/widgets/patient_portal")
+        assert r2.status_code == 403
 
     def test_embed_code(self, client: TestClient) -> None:
         oid = _register_org(client)
@@ -583,6 +604,16 @@ class TestAnalyticsAndWidgets:
         body = r.json()
         assert "session_timer" in body["embed_code"]
         assert "my-timer" in body["embed_code"]
+        # Attribute break-out payloads without <script> slip past generic WAF filters
+        # and must be refused at the SDK route contract (422).
+        attr_inject = client.post(
+            f"/api/v3/sdk/licenses/{lic['license_id']}/embed",
+            json={
+                "widget_type": "session_timer",
+                "container_id": 'x" data-evil="1',
+            },
+        )
+        assert attr_inject.status_code == 422
 
     def test_embed_code_invalid_widget(self, client: TestClient) -> None:
         oid = _register_org(client)
@@ -627,6 +658,13 @@ class TestProtocolsAndCatalogues:
             params={"license_id": lic["license_id"]},
         ).json()
         assert any(p["is_premium"] for p in body["protocols"])
+        # Suspending the professional licence must revoke premium protocol visibility.
+        client.post(f"/api/v3/sdk/licenses/{lic['license_id']}/suspend")
+        suspended_body = client.get(
+            "/api/v3/sdk/protocols",
+            params={"license_id": lic["license_id"]},
+        ).json()
+        assert all(not p["is_premium"] for p in suspended_body["protocols"])
 
     def test_list_protocols_unknown_license(self, client: TestClient) -> None:
         r = client.get("/api/v3/sdk/protocols", params={"license_id": "nope"})

@@ -64,6 +64,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import html
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -83,6 +84,8 @@ router = APIRouter(prefix="/api/v3/sdk", tags=["whitelabel-sdk"])
 
 
 class LicenseTier(StrEnum):
+    """Commercial subscription tiers exposed by the white-label SDK compatibility surface."""
+
     TRIAL = "trial"
     BASIC = "basic"
     PROFESSIONAL = "professional"
@@ -91,18 +94,24 @@ class LicenseTier(StrEnum):
 
 
 class LicenseStatus(StrEnum):
+    """Lifecycle states of an issued white-label SDK licence."""
+
     ACTIVE = "active"
     SUSPENDED = "suspended"
     EXPIRED = "expired"
 
 
 class ThemeMode(StrEnum):
+    """Supported colour-scheme modes for tenant white-label branding."""
+
     LIGHT = "light"
     DARK = "dark"
     AUTO = "auto"
 
 
 class WidgetType(StrEnum):
+    """Embeddable white-label widget identifiers supported by the SDK."""
+
     AUDIO_PLAYER = "audio_player"
     SESSION_TIMER = "session_timer"
     BIOMETRIC_DASHBOARD = "biometric_dashboard"
@@ -268,6 +277,8 @@ def _require_patient(patient_id: str, owner: str) -> dict[str, Any]:
 
 
 class RegisterOrganizationRequest(BaseModel):
+    """Request payload for registering a white-label SDK organisation."""
+
     name: str = Field(..., min_length=2, max_length=200)
     type: str = Field(..., min_length=1)
     contact_email: str = Field(..., min_length=3)
@@ -277,6 +288,8 @@ class RegisterOrganizationRequest(BaseModel):
 
 
 class UpdateBrandingRequest(BaseModel):
+    """Request payload for updating a tenant organisation's white-label branding."""
+
     organization_name: str = Field(..., min_length=1)
     logo_url: str | None = None
     favicon_url: str | None = None
@@ -292,6 +305,8 @@ class UpdateBrandingRequest(BaseModel):
 
 
 class IssueLicenseRequest(BaseModel):
+    """Request payload for issuing a new API licence for an owned organisation."""
+
     organization_id: str
     tier: str = "basic"
     duration_days: int = Field(365, ge=1, le=3650)
@@ -299,6 +314,8 @@ class IssueLicenseRequest(BaseModel):
 
 
 class RegisterClinicianRequest(BaseModel):
+    """Request payload for registering a clinician within an owned organisation."""
+
     name: str = Field(..., min_length=1, max_length=200)
     email: str = Field(..., min_length=3)
     role: str = "clinician"
@@ -308,6 +325,8 @@ class RegisterClinicianRequest(BaseModel):
 
 
 class CreatePatientRequest(BaseModel):
+    """Request payload for creating a patient under an organisation's clinician."""
+
     clinician_id: str
     external_id: str | None = None
     demographics: dict[str, Any] = Field(default_factory=dict)
@@ -315,21 +334,39 @@ class CreatePatientRequest(BaseModel):
 
 
 class AssignProtocolRequest(BaseModel):
+    """Request payload for assigning a protocol template to an owned patient."""
+
     protocol_id: str = Field(..., min_length=1)
 
 
 class RecordSessionRequest(BaseModel):
+    """Request payload for recording a completed patient session outcome."""
+
     outcome_data: dict[str, Any] = Field(default_factory=dict)
 
 
 class ValidateLicenseRequest(BaseModel):
+    """Credential pair presented to validate an issued SDK licence."""
+
     api_key: str = Field(..., min_length=1)
     api_secret: str = Field(..., min_length=1)
 
 
 class GenerateEmbedRequest(BaseModel):
+    """Widget type and safe HTML DOM identifier for generating embed markup."""
+
     widget_type: str
-    container_id: str = "ccw-widget"
+    container_id: str = Field(
+        "ccw-widget",
+        pattern=r"^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+    )
+
+
+def _is_active_license(lic: dict[str, Any]) -> bool:
+    return (
+        lic["status"] == LicenseStatus.ACTIVE.value
+        and datetime.fromisoformat(lic["expires_at"]) >= _now()
+    )
 
 
 # -----------------------------------------------------------------------------
@@ -339,6 +376,7 @@ class GenerateEmbedRequest(BaseModel):
 
 @router.get("/status")
 def get_sdk_status(http_request: Request) -> dict[str, Any]:
+    """Return operational status and caller-scoped organisation, licence and clinical counts."""
     owner: str = http_request.state.user_id
     with _LOCK:
         org_ids = {oid for oid in _organizations if _org_owner.get(oid) == owner}
@@ -349,9 +387,7 @@ def get_sdk_status(http_request: Request) -> dict[str, Any]:
             "version": "1.0.0",
             "total_organizations": len(org_ids),
             "total_licenses": len(licenses),
-            "active_licenses": sum(
-                1 for lic in licenses if lic["status"] == LicenseStatus.ACTIVE.value
-            ),
+            "active_licenses": sum(1 for lic in licenses if _is_active_license(lic)),
             "total_clinicians": sum(
                 1 for c in _clinicians.values() if c["organization_id"] in org_ids
             ),
@@ -370,6 +406,7 @@ def register_organization(
     request: RegisterOrganizationRequest,
     http_request: Request,
 ) -> dict[str, Any]:
+    """Register a new white-label organisation owned by the authenticated account."""
     owner: str = http_request.state.user_id
     org_id = f"org_{uuid.uuid4().hex[:12]}"
     record = {
@@ -394,6 +431,7 @@ def register_organization(
 
 @router.get("/organizations/{org_id}")
 def get_organization(org_id: str, http_request: Request) -> dict[str, Any]:
+    """Return an owned organisation with its current branding configuration."""
     owner: str = http_request.state.user_id
     with _LOCK:
         org = dict(_require_org(org_id, owner))
@@ -405,6 +443,7 @@ def get_organization(org_id: str, http_request: Request) -> dict[str, Any]:
 def update_branding(
     org_id: str, request: UpdateBrandingRequest, http_request: Request
 ) -> dict[str, Any]:
+    """Update the white-label theme and branding settings for an owned organisation."""
     owner: str = http_request.state.user_id
     _parse_enum(request.theme_mode, ThemeMode, "theme_mode")
     with _LOCK:
@@ -448,6 +487,7 @@ def _now() -> datetime:
 
 @router.post("/licenses")
 def issue_license(request: IssueLicenseRequest, http_request: Request) -> dict[str, Any]:
+    """Issue a new SDK licence for an owned organisation, returning its one-time secret."""
     owner: str = http_request.state.user_id
     tier = _parse_enum(request.tier, LicenseTier, "tier")
     secret = secrets.token_hex(32)
@@ -467,6 +507,7 @@ def issue_license(request: IssueLicenseRequest, http_request: Request) -> dict[s
 
 @router.get("/licenses/{license_id}")
 def get_license(license_id: str, http_request: Request) -> dict[str, Any]:
+    """Return metadata for an owned licence with its secret digest omitted."""
     owner: str = http_request.state.user_id
     with _LOCK:
         lic = dict(_require_license(license_id, owner))
@@ -478,11 +519,15 @@ def get_license(license_id: str, http_request: Request) -> dict[str, Any]:
 
 @router.post("/licenses/validate")
 def validate_license(request: ValidateLicenseRequest) -> dict[str, Any]:
-    presented = _secret_digest(request.api_secret)
+    """Validate an ``api_key``/``api_secret`` pair in constant time and check active status."""
+    presented_key = request.api_key.encode("utf-8")
+    presented_digest = _secret_digest(request.api_secret).encode("utf-8")
     with _LOCK:
         for lic in _licenses.values():
-            if hmac.compare_digest(str(lic["api_key"]), request.api_key) and hmac.compare_digest(
-                str(lic["api_secret_digest"]), presented
+            if hmac.compare_digest(
+                str(lic["api_key"]).encode("utf-8"), presented_key
+            ) and hmac.compare_digest(
+                str(lic["api_secret_digest"]).encode("utf-8"), presented_digest
             ):
                 if lic["status"] != LicenseStatus.ACTIVE.value:
                     return {"valid": False, "reason": "license not active"}
@@ -501,6 +546,7 @@ def validate_license(request: ValidateLicenseRequest) -> dict[str, Any]:
 def upgrade_license(
     license_id: str, http_request: Request, new_tier: str = Query(..., min_length=1)
 ) -> dict[str, Any]:
+    """Change the subscription tier of an owned SDK licence."""
     owner: str = http_request.state.user_id
     tier = _parse_enum(new_tier, LicenseTier, "tier")
     with _LOCK:
@@ -513,6 +559,7 @@ def upgrade_license(
 def suspend_license(
     license_id: str, http_request: Request, reason: str = Query("")
 ) -> dict[str, Any]:
+    """Suspend an owned SDK licence and record the suspension reason."""
     owner: str = http_request.state.user_id
     with _LOCK:
         lic = _require_license(license_id, owner)
@@ -530,11 +577,16 @@ def suspend_license(
 def register_clinician(
     org_id: str, request: RegisterClinicianRequest, http_request: Request
 ) -> dict[str, Any]:
+    """Register a clinician within an owned organisation subject to active licence limits."""
     owner: str = http_request.state.user_id
     with _LOCK:
         _require_org(org_id, owner)
-        # Find org's active license to enforce limits
-        org_licenses = [lic for lic in _licenses.values() if lic["organization_id"] == org_id]
+        # Only active, non-expired licences grant quota above the trial cap.
+        org_licenses = [
+            lic
+            for lic in _licenses.values()
+            if lic["organization_id"] == org_id and _is_active_license(lic)
+        ]
         max_clinicians = (
             max(_TIER_FEATURES[lic["tier"]]["max_clinicians"] for lic in org_licenses)
             if org_licenses
@@ -568,6 +620,7 @@ def register_clinician(
 
 @router.get("/organizations/{org_id}/clinicians")
 def get_organization_clinicians(org_id: str, http_request: Request) -> dict[str, Any]:
+    """List every clinician belonging to an owned organisation."""
     owner: str = http_request.state.user_id
     with _LOCK:
         _require_org(org_id, owner)
@@ -577,6 +630,7 @@ def get_organization_clinicians(org_id: str, http_request: Request) -> dict[str,
 
 @router.get("/clinicians/{clinician_id}")
 def get_clinician(clinician_id: str, http_request: Request) -> dict[str, Any]:
+    """Return an owned clinician record, or 404 when missing or foreign."""
     owner: str = http_request.state.user_id
     with _LOCK:
         clinician = _require_clinician(clinician_id, owner)
@@ -585,6 +639,7 @@ def get_clinician(clinician_id: str, http_request: Request) -> dict[str, Any]:
 
 @router.post("/clinicians/{clinician_id}/login")
 def record_clinician_login(clinician_id: str, http_request: Request) -> dict[str, Any]:
+    """Stamp ``last_login_at`` on an owned clinician record."""
     owner: str = http_request.state.user_id
     with _LOCK:
         clinician = _require_clinician(clinician_id, owner)
@@ -601,6 +656,7 @@ def record_clinician_login(clinician_id: str, http_request: Request) -> dict[str
 def create_patient(
     org_id: str, request: CreatePatientRequest, http_request: Request
 ) -> dict[str, Any]:
+    """Create a patient under an organisation's clinician subject to active licence limits."""
     owner: str = http_request.state.user_id
     with _LOCK:
         _require_org(org_id, owner)
@@ -610,7 +666,11 @@ def create_patient(
                 400,
                 "Could not create patient (limit reached or org not found)",
             )
-        org_licenses = [lic for lic in _licenses.values() if lic["organization_id"] == org_id]
+        org_licenses = [
+            lic
+            for lic in _licenses.values()
+            if lic["organization_id"] == org_id and _is_active_license(lic)
+        ]
         max_patients = (
             max(_TIER_FEATURES[lic["tier"]]["max_patients"] for lic in org_licenses)
             if org_licenses
@@ -640,6 +700,7 @@ def create_patient(
 
 @router.get("/patients/{patient_id}")
 def get_patient(patient_id: str, http_request: Request) -> dict[str, Any]:
+    """Return an owned patient record, or 404 when missing or foreign."""
     owner: str = http_request.state.user_id
     with _LOCK:
         patient = _require_patient(patient_id, owner)
@@ -648,6 +709,7 @@ def get_patient(patient_id: str, http_request: Request) -> dict[str, Any]:
 
 @router.get("/clinicians/{clinician_id}/patients")
 def get_clinician_patients(clinician_id: str, http_request: Request) -> dict[str, Any]:
+    """List summaries of caller-owned patients assigned to ``clinician_id``."""
     owner: str = http_request.state.user_id
     with _LOCK:
         items = [
@@ -669,6 +731,7 @@ def get_clinician_patients(clinician_id: str, http_request: Request) -> dict[str
 def assign_protocol(
     patient_id: str, request: AssignProtocolRequest, http_request: Request
 ) -> dict[str, Any]:
+    """Idempotently assign a catalogued protocol template to an owned patient."""
     owner: str = http_request.state.user_id
     with _LOCK:
         patient = _patients.get(patient_id)
@@ -687,12 +750,13 @@ def assign_protocol(
 def record_session(
     patient_id: str, request: RecordSessionRequest, http_request: Request
 ) -> dict[str, Any]:
+    """Increment completed sessions and append outcome data with a server-owned timestamp."""
     owner: str = http_request.state.user_id
     with _LOCK:
         patient = _require_patient(patient_id, owner)
         patient["sessions_completed"] += 1
         patient.setdefault("session_outcomes", []).append(
-            {"recorded_at": _now_iso(), **request.outcome_data}
+            {**request.outcome_data, "recorded_at": _now_iso()}
         )
     return {"status": "recorded"}
 
@@ -709,6 +773,7 @@ def get_analytics(
     start_date: str | None = Query(None),
     end_date: str | None = Query(None),
 ) -> dict[str, Any]:
+    """Return clinician, patient, session and active-protocol totals for an owned licence."""
     owner: str = http_request.state.user_id
     with _LOCK:
         lic = _require_license(license_id, owner)
@@ -736,11 +801,15 @@ def get_analytics(
 
 @router.get("/licenses/{license_id}/widgets/{widget_type}")
 def get_widget_config(license_id: str, widget_type: str, http_request: Request) -> dict[str, Any]:
+    """Return default widget configuration for an owned licence, enforcing tier/active gates."""
     owner: str = http_request.state.user_id
     wtype = _parse_enum(widget_type, WidgetType, "widget_type")
     with _LOCK:
         lic = _require_license(license_id, owner)
-    if not _TIER_FEATURES[lic["tier"]]["branding_allowed"] and wtype == WidgetType.PATIENT_PORTAL:
+        branding_allowed = (
+            _is_active_license(lic) and _TIER_FEATURES[lic["tier"]]["branding_allowed"]
+        )
+    if not branding_allowed and wtype == WidgetType.PATIENT_PORTAL:
         raise HTTPException(403, "Patient portal widget requires professional tier or higher")
     return {
         "license_id": license_id,
@@ -758,15 +827,18 @@ def get_widget_config(license_id: str, widget_type: str, http_request: Request) 
 def generate_embed_code(
     license_id: str, request: GenerateEmbedRequest, http_request: Request
 ) -> dict[str, Any]:
+    """Return HTML-escaped widget embed markup for an owned licence and validated container ID."""
     owner: str = http_request.state.user_id
     wtype = _parse_enum(request.widget_type, WidgetType, "widget_type")
     with _LOCK:
         _require_license(license_id, owner)
+    safe_container = html.escape(request.container_id, quote=True)
+    safe_license = html.escape(license_id, quote=True)
     code = (
-        f'<div id="{request.container_id}"></div>'
+        f'<div id="{safe_container}"></div>'
         f'<script src="https://cdn.ccw.app/sdk/v1/{wtype.value}.js"'
-        f' data-license="{license_id}"'
-        f' data-container="{request.container_id}"></script>'
+        f' data-license="{safe_license}"'
+        f' data-container="{safe_container}"></script>'
     )
     return {
         "embed_code": code,
@@ -786,12 +858,15 @@ def list_protocols(
     license_id: str | None = Query(None),
     category: str | None = Query(None),
 ) -> dict[str, Any]:
+    """List static SDK protocol templates filtered by optional ``category`` and active licence."""
     owner: str = http_request.state.user_id
     with _LOCK:
         is_premium_allowed = True
         if license_id is not None:
             lic = _require_license(license_id, owner)
-            is_premium_allowed = _TIER_FEATURES[lic["tier"]]["premium_protocols"]
+            is_premium_allowed = (
+                _is_active_license(lic) and _TIER_FEATURES[lic["tier"]]["premium_protocols"]
+            )
     items: list[dict[str, Any]] = []
     for tpl in _PROTOCOL_TEMPLATES.values():
         if category is not None and tpl["category"] != category:
@@ -804,6 +879,7 @@ def list_protocols(
 
 @router.get("/protocols/{protocol_id}")
 def get_protocol(protocol_id: str) -> dict[str, Any]:
+    """Return one static SDK protocol template by identifier, or 404 when unknown."""
     with _LOCK:
         tpl = _PROTOCOL_TEMPLATES.get(protocol_id)
     if tpl is None:
@@ -818,6 +894,7 @@ def get_protocol(protocol_id: str) -> dict[str, Any]:
 
 @router.get("/licenses/{license_id}/docs")
 def get_api_documentation(license_id: str, http_request: Request) -> dict[str, Any]:
+    """Return SDK API endpoint documentation and tier rate limit for an owned licence."""
     owner: str = http_request.state.user_id
     with _LOCK:
         lic = _require_license(license_id, owner)
@@ -841,6 +918,7 @@ def get_api_documentation(license_id: str, http_request: Request) -> dict[str, A
 
 @router.get("/widget-types")
 def list_widget_types() -> dict[str, Any]:
+    """List the catalogue of embeddable white-label widget types."""
     return {
         "widget_types": [
             {"id": w.value, "name": w.value.replace("_", " ").title()} for w in WidgetType
@@ -850,6 +928,7 @@ def list_widget_types() -> dict[str, Any]:
 
 @router.get("/license-tiers")
 def list_license_tiers() -> dict[str, Any]:
+    """List all white-label SDK licence tiers and their feature quotas."""
     return {
         "tiers": [
             {"tier": tier, "features": dict(features)} for tier, features in _TIER_FEATURES.items()
