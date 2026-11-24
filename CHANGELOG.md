@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Clinical certification ORM integrity, atomicity and code filtering)
+
+- `ORMCertificationStore.enroll_participant` and `report_adverse_event` now place server-owned
+  identifiers (`trial_id`, `event_id`, `reported_at`) after caller payload fields so caller dicts
+  cannot spoof them, record `user_id` ownership on sub-resource rows, and increment trial
+  `enrollment`/`adverse_events` counters atomically via `_mutate`.
+- `ORMCertificationStore.list_insurance_codes` now filters by `category` before applying `limit`,
+  fixing silent 100-row pre-filter truncation on `GET /api/v1/clinicalcert/insurance/codes/{service_type}`.
+
 ### Fixed (2026-11-23 — Content library persists ratings/play counts and isolates favourite keys)
 
 - Persisted per-user content ratings (one rating per `(content_id, user_id)`, bound to the

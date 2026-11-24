@@ -30,7 +30,8 @@ class ORMCertificationStore(PersistentEngineMixin):
 
     _engine_name = "clinicalcert"
 
-    def __init__(self, db: Session | None = None):
+    def __init__(self, db: Session | None = None) -> None:
+        """Initialise the certification store with an optional SQLAlchemy session."""
         self._init_persistent(db)
 
     def create_submission(
@@ -42,6 +43,7 @@ class ORMCertificationStore(PersistentEngineMixin):
         device_class: str = "",
         submission_type: str = "",
     ) -> dict[str, Any]:
+        """Create and persist a regulatory submission owned by ``user_id``."""
         sid = uuid.uuid4().hex[:16]
         data = {
             "submission_id": sid,
@@ -60,11 +62,13 @@ class ORMCertificationStore(PersistentEngineMixin):
     def get_submission(
         self, submission_id: str, user_id: str | None = None
     ) -> dict[str, Any] | None:
+        """Return a submission by ID, scoped to ``user_id`` when provided."""
         if user_id is not None:
             return self._load_owned("submission", submission_id, user_id)
         return self._load("submission", submission_id)
 
     def list_submissions(self, user_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        """List up to ``limit`` regulatory submissions, optionally scoped to ``user_id``."""
         return self._list_entities("submission", user_id=user_id, limit=limit)
 
     def register_trial(
@@ -76,6 +80,7 @@ class ORMCertificationStore(PersistentEngineMixin):
         principal_investigator: str = "",
         sites: list[str] | None = None,
     ) -> dict[str, Any]:
+        """Register and persist a clinical trial owned by ``owner_id`` when provided."""
         tid = uuid.uuid4().hex[:16]
         data = {
             "trial_id": tid,
@@ -93,11 +98,13 @@ class ORMCertificationStore(PersistentEngineMixin):
         return data
 
     def get_trial(self, trial_id: str, user_id: str | None = None) -> dict[str, Any] | None:
+        """Return a clinical trial by ID, scoped to ``user_id`` when provided."""
         if user_id is not None:
             return self._load_owned("trial", trial_id, user_id)
         return self._load("trial", trial_id)
 
     def add_insurance_code(self, code: str, description: str, category: str = "") -> dict[str, Any]:
+        """Store a billing or reimbursement reference code in the shared directory."""
         data = {
             "code": code,
             "description": description,
@@ -107,44 +114,61 @@ class ORMCertificationStore(PersistentEngineMixin):
         self._store("insurance_code", code, data)
         return data
 
-    def list_insurance_codes(self, limit: int = 100) -> list[dict[str, Any]]:
-        return self._list_entities("insurance_code", limit=limit)
+    def list_insurance_codes(
+        self, category: str | None = None, limit: int | None = 100
+    ) -> list[dict[str, Any]]:
+        """List stored insurance codes, filtering by ``category`` before applying ``limit``."""
+        if category is None:
+            return self._list_entities("insurance_code", limit=limit)
+        codes = self._list_entities("insurance_code", limit=None)
+        filtered = [c for c in codes if c.get("category") == category]
+        return filtered[:limit]
 
     def list_trials(self, user_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        """List up to ``limit`` clinical trials, optionally scoped to ``user_id``."""
         return self._list_entities("trial", user_id=user_id, limit=limit)
 
     def enroll_participant(
         self, trial_id: str, data: dict[str, Any], user_id: str | None = None
     ) -> dict[str, Any] | None:
-        t = self.get_trial(trial_id, user_id=user_id)
-        if not t:
+        """Enrol a participant in a trial and atomically increment the enrolment counter."""
+        if self.get_trial(trial_id, user_id=user_id) is None:
             return None
         pid = uuid.uuid4().hex[:16]
-        rec = {"participant_id": pid, "trial_id": trial_id, **data}
-        self._store("trial_participant", pid, rec)
-        t["enrollment"] = int(t.get("enrollment", 0)) + 1
-        self._store("trial", trial_id, t)
+        rec = {**data, "participant_id": data.get("participant_id") or pid, "trial_id": trial_id}
+        self._store("trial_participant", pid, rec, user_id=user_id)
+
+        def _inc_enrollment(trial: dict[str, Any]) -> dict[str, Any]:
+            trial["enrollment"] = int(trial.get("enrollment", 0)) + 1
+            return trial
+
+        self._mutate("trial", trial_id, _inc_enrollment)
         return rec
 
     def report_adverse_event(
         self, trial_id: str, data: dict[str, Any], user_id: str | None = None
     ) -> dict[str, Any] | None:
-        t = self.get_trial(trial_id, user_id=user_id)
-        if not t:
+        """Record an adverse event for a trial and atomically increment its counter."""
+        if self.get_trial(trial_id, user_id=user_id) is None:
             return None
         eid = uuid.uuid4().hex[:16]
         rec = {
+            **data,
             "event_id": eid,
             "trial_id": trial_id,
-            **data,
             "reported_at": datetime.now(UTC).isoformat(),
         }
-        self._store("adverse_event", eid, rec)
-        t["adverse_events"] = int(t.get("adverse_events", 0)) + 1
-        self._store("trial", trial_id, t)
+        self._store("adverse_event", eid, rec, user_id=user_id)
+
+        def _inc_adverse_events(trial: dict[str, Any]) -> dict[str, Any]:
+            trial["adverse_events"] = int(trial.get("adverse_events", 0)) + 1
+            return trial
+
+        self._mutate("trial", trial_id, _inc_adverse_events)
         return rec
 
     def get_trial_metrics(self, trial_id: str, user_id: str | None = None) -> dict[str, Any] | None:
+        """Return enrolment and adverse-event counts for a trial, or ``None`` if absent."""
         t = self.get_trial(trial_id, user_id=user_id)
         if not t:
             return None
@@ -202,4 +226,5 @@ class ORMCertificationStore(PersistentEngineMixin):
     def list_all_submissions(
         self, user_id: str | None = None, limit: int = 50
     ) -> list[dict[str, Any]]:
+        """List up to ``limit`` regulatory submissions (alias of :meth:`list_submissions`)."""
         return self._list_entities("submission", user_id=user_id, limit=limit)

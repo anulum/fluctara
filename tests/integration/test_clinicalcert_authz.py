@@ -217,9 +217,23 @@ class TestSharedReferenceDirectory:
         assert "Nothing was inspected" in body["basis"]
 
     def test_insurance_directory_and_reimbursement_are_shared(self, alice: TestClient) -> None:
+        from fluctara.clinicalcert.orm_store import ORMCertificationStore
+
+        db = get_session()
+        try:
+            store = ORMCertificationStore(db=db)
+            store.add_insurance_code("NF-001", "Neurofeedback session", "neurofeedback")
+            for idx in range(105):
+                store.add_insurance_code(f"GEN-{idx:03d}", "General code", "general")
+        finally:
+            db.close()
+
         bob = _as("bob")
         assert bob.get(f"{_BASE}/insurance/codes").status_code == 200
-        assert bob.get(f"{_BASE}/insurance/codes/neurofeedback").status_code == 200
+        nf = bob.get(f"{_BASE}/insurance/codes/neurofeedback")
+        assert nf.status_code == 200
+        # Earlier neurofeedback code remains visible behind >100 newer codes in another category.
+        assert [c["code"] for c in nf.json()["codes"]] == ["NF-001"]
         r = bob.post(
             f"{_BASE}/insurance/reimbursement",
             json={"code": "90901", "units": 1.0, "payer": "medicare"},
