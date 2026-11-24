@@ -32,6 +32,8 @@ BiometricForgetter = Callable[[str, "Session"], int]
 BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     # Calibration passport: the EEG alpha frequency and the HRV-sweep breathing rate.
     "fluctara.personalization.calibration_passport:forget_measured_anchors",
+    # Portable profile: the biometric_baseline section of the stored imported profile.
+    "fluctara.platform.profile_io_store:forget_biometric_baseline",
     # Breath pacer: a resonance rate derived from heart beats (an entered rate stays).
     "fluctara.protocols.breath_pacer_compat:forget_heart_derived_resonance",
     # fNIRS: recording sessions and neurofeedback trainings with their hemodynamic values.

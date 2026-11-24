@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-11-24 — Profile import stores into the caller's portable profile and returns it)
+
+- `POST /api/v1/profile/import` and its plural alias `/api/v1/profiles/import` used to merge into a client-supplied `existing` profile (an empty one never), store nothing and return only the result. They now merge into the caller's stored portable profile (`fluctara.platform.profile_io_store`, engine `profile_io`), an empty one included, store it, and answer with the result and `profile`. The import needs an active `PUR-PERSONALISE` choice, and a document carrying `biometric_baseline` also needs `PUR-BIOMETRIC` (both import routes are listed as gated in `fluctara.privacy.biometric_routes`). `PUR-BIOMETRIC` withdrawal drops the stored baseline section (`forget_biometric_baseline` in `BIOMETRIC_FORGETTERS`), and erasure through the rights adapter removes the whole profile.
+- The request now refuses `existing`, an unknown `format` and an unknown `mode` with 422 (an unknown format or mode was a 500). A document holding `NaN`, `Infinity` or a number beyond the float range, one nesting objects or arrays deeper than 32 levels (`MAX_PROFILE_DEPTH`; deeper ones passed `json.loads` and then failed the copy with a 500), or a plain document beyond 1 MiB, is refused with `success: false` and stores nothing. A merge of a document with no known section writes nothing. A non-object value imported over a dictionary section replaces it instead of failing with a 500. `POST …/export` refuses a document nested too deep or holding a non-finite number with a fixed 422 detail.
+- `GET …/export` exports the caller's stored profile (it answered a fixed `{"preferences": {}}` envelope), and new `DELETE /api/v1/profile` and `DELETE /api/v1/profiles` remove it. Exporting and deleting one's own profile need no choice. `POST …/export` still exports a client-supplied document and stores nothing.
+- `fluctara.platform.profile_io` gains `parse_profile_document` and `merge_profile` (a new dict, inputs unchanged). `import_profile` now merges into a given `existing` profile when it is empty too.
+
 ### Changed (2026-11-24 — Community badges are awarded and removed by an operator only)
 
 - `POST /api/v1/community/profiles/badge` used to award any string to the caller's own profile and append it again on every call, so badges on public profiles were self-claimed and could repeat. It is now operator-only (`FLUCTARA_OPERATOR_USERS`; any other account gets 403) and takes `{"user_id", "badge"}`. `badge` is an identifier of 1–64 letters, digits, `_` or `-`, and extra fields are refused with 422. Awarding a badge the profile already holds changes nothing.

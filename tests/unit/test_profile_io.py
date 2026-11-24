@@ -21,10 +21,14 @@ import gzip
 
 from fluctara.platform.profile_io import (
     MAX_PROFILE_BYTES,
+    MAX_PROFILE_DEPTH,
     ExportFormat,
     ImportMode,
+    document_problem,
     export_profile,
     import_profile,
+    merge_profile,
+    parse_profile_document,
 )
 
 
@@ -48,7 +52,10 @@ _PROFILE = {
 
 
 class TestExport:
+    """Export filters sections, encodes the portable form and checksums the document."""
+
     def test_json_export_filters_sections(self) -> None:
+        """A JSON export keeps the known sections and drops the rest."""
         result = export_profile(_PROFILE, ExportFormat.JSON)
         assert result.format == ExportFormat.JSON
         assert "secret" not in result.sections
@@ -56,45 +63,55 @@ class TestExport:
         assert len(result.checksum) == 16
 
     def test_portable_export_is_compact(self) -> None:
+        """A portable export is gzip + URL-safe base64."""
         result = export_profile(_PROFILE, ExportFormat.PORTABLE)
         assert result.format == ExportFormat.PORTABLE
         assert result.data != ""
 
     def test_export_explicit_sections(self) -> None:
+        """Given sections replace the default list."""
         result = export_profile(_PROFILE, sections=["identity"])
         assert result.sections == ["identity"]
 
 
 class TestImport:
+    """Import parses, warns about unknown sections and merges into a given profile."""
+
     def test_json_round_trip(self) -> None:
+        """A JSON export imports back with its sections."""
         exported = export_profile(_PROFILE, ExportFormat.JSON)
         result = import_profile(exported.data, ExportFormat.JSON)
         assert result.success is True
         assert "identity" in result.sections_imported
 
     def test_portable_round_trip(self) -> None:
+        """A portable export imports back with its sections."""
         exported = export_profile(_PROFILE, ExportFormat.PORTABLE)
         result = import_profile(exported.data, ExportFormat.PORTABLE)
         assert result.success is True
         assert "preferences" in result.sections_imported
 
     def test_parse_error(self) -> None:
+        """A document that is not JSON is refused with a parse error."""
         result = import_profile("not valid json{", ExportFormat.JSON)
         assert result.success is False
         assert any("Parse error" in w for w in result.warnings)
 
     def test_invalid_structure(self) -> None:
+        """A document that is not an object is refused."""
         result = import_profile('"just a string"', ExportFormat.JSON)
         assert result.success is False
         assert any("Invalid profile structure" in w for w in result.warnings)
 
     def test_unknown_sections_warned(self) -> None:
+        """Unknown sections are left out with a warning."""
         result = import_profile('{"identity": {}, "bogus": 1}', ExportFormat.JSON)
         assert result.success is True
         assert any("Ignored unknown sections" in w for w in result.warnings)
         assert "bogus" not in result.sections_imported
 
     def test_merge_mode_updates_existing(self) -> None:
+        """Merge updates a dictionary section key by key."""
         existing = {"preferences": {"theme": "light", "lang": "en"}}
         import_profile(
             '{"preferences": {"theme": "dark"}}',
@@ -105,6 +122,7 @@ class TestImport:
         assert existing["preferences"] == {"theme": "dark", "lang": "en"}
 
     def test_merge_mode_sets_non_dict_section(self) -> None:
+        """Merge sets a non-dictionary section."""
         existing = {"goals": ["old"]}
         import_profile(
             '{"goals": ["new"]}',
@@ -115,6 +133,7 @@ class TestImport:
         assert existing["goals"] == ["new"]
 
     def test_replace_mode_clears_existing(self) -> None:
+        """Replace keeps only the document's sections."""
         existing = {"identity": {"name": "Old"}, "stale": 1}
         import_profile(
             '{"identity": {"name": "New"}}',
@@ -168,3 +187,140 @@ class TestPortableImportBound:
             assert result.warnings == [
                 "Parse error: portable profile has data after its gzip stream"
             ]
+
+
+class TestPlainDocumentChecks:
+    """A plain document has the same size bound and holds only finite numbers."""
+
+    def test_a_plain_document_at_the_limit_is_read(self) -> None:
+        """Exactly ``MAX_PROFILE_BYTES`` of plain JSON is read."""
+        parsed = parse_profile_document(_padded(MAX_PROFILE_BYTES).decode())
+        assert not isinstance(parsed, str)
+        assert list(parsed.sections) == ["preferences"]
+
+    def test_one_byte_more_is_refused(self) -> None:
+        """One byte more is refused with the limit named."""
+        parsed = parse_profile_document(_padded(MAX_PROFILE_BYTES + 1).decode())
+        assert parsed == f"Parse error: profile is larger than {MAX_PROFILE_BYTES} bytes"
+
+    def test_the_bound_counts_utf8_bytes_not_characters(self) -> None:
+        """The bound counts UTF-8 bytes, so multibyte text reaches it sooner."""
+        frame = '{"goals": ""}'
+        text = frame[:-2] + "é" * ((MAX_PROFILE_BYTES - len(frame)) // 2 + 1) + frame[-2:]
+        assert len(text) <= MAX_PROFILE_BYTES < len(text.encode("utf-8"))
+        assert isinstance(parse_profile_document(text), str)
+
+    def test_non_finite_numbers_are_refused(self) -> None:
+        """NaN, the infinities and out-of-range numbers are refused; finite ones are read."""
+        for literal in ("NaN", "Infinity", "-Infinity"):
+            reason = parse_profile_document('{"goals": ' + literal + "}")
+            assert reason == f"Parse error: non-finite number {literal} is not allowed"
+        assert parse_profile_document('{"goals": 1e999}') == (
+            "Parse error: number 1e999 is out of range"
+        )
+        parsed = parse_profile_document('{"goals": 1.5e3}')
+        assert not isinstance(parsed, str)
+        assert parsed.sections == {"goals": 1500.0}
+
+
+class TestMergeProfile:
+    """``merge_profile`` returns a new profile and never changes or shares its inputs."""
+
+    def test_merge_updates_dicts_and_sets_the_rest_without_touching_inputs(self) -> None:
+        """Merge combines dictionaries, sets the rest and shares nothing with its inputs."""
+        existing = {"preferences": {"theme": "dark", "font": "serif"}, "goals": ["a"]}
+        sections = {"preferences": {"theme": "light", "nested": {"k": 1}}, "goals": ["b"]}
+        merged = merge_profile(existing, sections, ImportMode.MERGE)
+        assert merged == {
+            "preferences": {"theme": "light", "font": "serif", "nested": {"k": 1}},
+            "goals": ["b"],
+        }
+        assert existing == {"preferences": {"theme": "dark", "font": "serif"}, "goals": ["a"]}
+        merged["preferences"]["nested"]["k"] = 2
+        merged["goals"].append("c")
+        assert sections == {"preferences": {"theme": "light", "nested": {"k": 1}}, "goals": ["b"]}
+
+    def test_a_non_dict_value_replaces_a_dict_section(self) -> None:
+        """Any non-dictionary value replaces a dictionary section."""
+        for value in ("dark", [1, 2], None, 7):
+            merged = merge_profile(
+                {"preferences": {"theme": "dark"}}, {"preferences": value}, ImportMode.MERGE
+            )
+            assert merged == {"preferences": value}
+
+    def test_replace_keeps_only_the_sections(self) -> None:
+        """Replace drops the stored sections the document does not carry."""
+        merged = merge_profile(
+            {"goals": ["a"], "identity": {"n": 1}}, {"goals": ["b"]}, ImportMode.REPLACE
+        )
+        assert merged == {"goals": ["b"]}
+
+
+class TestImportIntoAGivenProfile:
+    """A given ``existing`` profile, an empty one included, takes the import in place."""
+
+    def test_an_empty_profile_takes_the_sections(self) -> None:
+        """An empty given profile takes the document's sections."""
+        existing: dict[str, object] = {}
+        result = import_profile('{"goals": ["focus"]}', existing=existing)
+        assert result.success is True
+        assert existing == {"goals": ["focus"]}
+
+    def test_a_non_dict_section_over_a_dict_one_replaces_it(self) -> None:
+        """A non-dictionary value replaces a dictionary section in place."""
+        existing: dict[str, object] = {"preferences": {"theme": "dark"}}
+        assert import_profile('{"preferences": "dark"}', existing=existing).success is True
+        assert existing == {"preferences": "dark"}
+
+    def test_an_unreadable_document_changes_nothing(self) -> None:
+        """A refused document leaves the given profile as it was."""
+        existing: dict[str, object] = {"goals": ["kept"]}
+        result = import_profile('{"goals": NaN}', existing=existing)
+        assert result.success is False
+        assert existing == {"goals": ["kept"]}
+
+
+def _nested(depth: int, inner: object = 1) -> object:
+    """``depth`` objects nested inside one another around ``inner`` (built without recursion)."""
+    value: object = inner
+    for _ in range(depth):
+        value = {"a": value}
+    return value
+
+
+class TestDocumentDepth:
+    """A document may nest objects and arrays at most ``MAX_PROFILE_DEPTH`` levels deep."""
+
+    def test_the_limit_passes_and_one_level_more_is_refused(self) -> None:
+        """Exactly ``MAX_PROFILE_DEPTH`` levels pass; one more is refused with the limit named."""
+        assert document_problem(_nested(MAX_PROFILE_DEPTH)) is None
+        assert document_problem(_nested(MAX_PROFILE_DEPTH + 1)) == (
+            f"nested deeper than {MAX_PROFILE_DEPTH} levels"
+        )
+
+    def test_arrays_count_as_levels_and_scalars_do_not(self) -> None:
+        """Arrays add a level like objects; a scalar at the deepest level adds none."""
+        value: object = "leaf"
+        for _ in range(MAX_PROFILE_DEPTH):
+            value = [value]
+        assert document_problem(value) is None
+        assert document_problem([value]) is not None
+
+    def test_a_non_finite_float_anywhere_is_refused(self) -> None:
+        """A NaN or an infinity at any depth is refused."""
+        assert document_problem({"a": [1.0, {"b": float("nan")}]}) == "holds a non-finite number"
+        assert document_problem({"a": float("-inf")}) == "holds a non-finite number"
+
+    def test_a_deep_document_is_refused_when_parsed(self) -> None:
+        """A 400-level document that ``json.loads`` accepts is refused before any copy."""
+        text = '{"preferences": ' + '{"a": ' * 400 + "1" + "}" * 400 + "}"
+        assert parse_profile_document(text) == (
+            f"Parse error: profile nested deeper than {MAX_PROFILE_DEPTH} levels"
+        )
+
+    def test_a_document_too_deep_for_the_decoder_is_a_parse_error(self) -> None:
+        """Nesting beyond the decoder's own limit is a parse error, not a crash."""
+        text = "[" * 200_000 + "]" * 200_000
+        reason = parse_profile_document(text)
+        assert isinstance(reason, str)
+        assert reason.startswith("Parse error:")

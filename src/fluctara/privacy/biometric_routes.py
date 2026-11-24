@@ -160,6 +160,10 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/clinical/record"),
         ("POST", "/api/v1/biometrics/loop/adapt"),
         ("POST", "/api/v1/calibration/passport/iaf-from-eeg"),
+        # A portable profile document is a free-form string; its biometric_baseline section
+        # holds body readings, so the import checks the choice before storing it.
+        ("POST", "/api/v1/profile/import"),
+        ("POST", "/api/v1/profiles/import"),
         ("POST", "/api/v1/protocols/iaf/from-eeg"),
         ("POST", "/api/v1/fnirs/analyze/hemodynamics"),
         ("POST", "/api/v1/fnirs/analyze/signal-quality"),

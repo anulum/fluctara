@@ -150,10 +150,11 @@ ACCOUNT_REGISTRATION_RECORDS: tuple[_R, ...] = (
         _D.FINISH_THEN_PORT,
         frozenset(),
         (
-            "Converge caller-supplied profile import/export transforms with "
-            "the account's real persisted preferences. Complete schema/format "
-            "validation and actual save/readback; the current default envelope "
-            "does not export the logged-in account's saved data."
+            "Import stores into the caller's portable profile (PUR-PERSONALISE; "
+            "PUR-BIOMETRIC for a biometric_baseline section) and GET export / "
+            "DELETE read and remove it (since 2026-11-24). Converge the portable "
+            "profile with the account's personalisation, body and context "
+            "profiles, and give it an app screen; no app screen calls it yet."
         ),
     ),
     _R(
@@ -169,10 +170,10 @@ ACCOUNT_REGISTRATION_RECORDS: tuple[_R, ...] = (
         _D.FINISH_THEN_PORT,
         frozenset(),
         (
-            "Converge the plural profile import/export alias with the "
-            "canonical caller preference workflow. Export actual stored "
-            "account data and verify restore; an empty default envelope is not "
-            "account export evidence."
+            "The plural alias of fluctara.api.v1.profileio with the same stored "
+            "portable profile contract (since 2026-11-24). Converge it with the "
+            "canonical caller preference workflow and retire the alias once an "
+            "app screen uses the singular path."
         ),
     ),
 )

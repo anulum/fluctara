@@ -10,10 +10,13 @@
 from __future__ import annotations
 
 import base64
+import copy
 import gzip
 import hashlib
 import json
+import math
 import zlib
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -57,6 +60,10 @@ class ImportResult:
 #: compressed form carries no more than the plain one may.
 MAX_PROFILE_BYTES = 1_048_576
 
+#: The deepest nesting of objects and arrays a profile document may hold. Deeper documents
+#: pass ``json.loads`` but would exhaust the recursion limit when copied or merged.
+MAX_PROFILE_DEPTH = 32
+
 SECTIONS = [
     "identity",
     "preferences",
@@ -92,51 +99,121 @@ def export_profile(
     return ExportResult(fmt, data, checksum, list(filtered.keys()))
 
 
+@dataclass
+class ParsedProfile:
+    """A readable profile document: its known sections and the warnings about the rest."""
+
+    sections: dict[str, Any]
+    warnings: list[str] = field(default_factory=list)
+
+
+def _refuse_non_finite_constant(name: str) -> float:
+    """``json.loads`` hook: a profile holds no ``NaN`` or ``Infinity`` (it could not be served)."""
+    raise ValueError(f"non-finite number {name} is not allowed")
+
+
+def _finite_float(text: str) -> float:
+    """``json.loads`` hook: parse a JSON number, refusing one beyond the float range (``1e999``)."""
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError(f"number {text} is out of range")
+    return value
+
+
+def document_problem(value: Any, max_depth: int = MAX_PROFILE_DEPTH) -> str | None:
+    """Say why a parsed document cannot be kept, or ``None`` when it can.
+
+    Walks the objects and arrays with an explicit stack, so a deep document cannot exhaust
+    the recursion limit here. Objects and arrays nested more than ``max_depth`` levels (the
+    outermost is level 1), or a float that is not finite, are refused.
+    """
+    stack: list[tuple[Any, int]] = [(value, 1)]
+    while stack:
+        item, depth = stack.pop()
+        if isinstance(item, float) and not math.isfinite(item):
+            return "holds a non-finite number"
+        if isinstance(item, dict | list):
+            if depth > max_depth:
+                return f"nested deeper than {max_depth} levels"
+            children = item.values() if isinstance(item, dict) else item
+            stack.extend((child, depth + 1) for child in children)
+    return None
+
+
+def parse_profile_document(data: str, fmt: ExportFormat = ExportFormat.JSON) -> ParsedProfile | str:
+    """Read a profile document; its known sections, or the reason it cannot be read.
+
+    A plain document beyond :data:`MAX_PROFILE_BYTES` (UTF-8), a portable one beyond it once
+    decompressed, cut short or followed by more bytes, a document holding a non-finite number,
+    one nested deeper than :data:`MAX_PROFILE_DEPTH`, one that is not JSON, and one that is not
+    an object are refused. Unknown sections are left
+    out with a warning.
+    """
+    try:
+        if fmt == ExportFormat.PORTABLE:
+            compressed = base64.urlsafe_b64decode(data)
+            raw = _inflate_within(compressed, MAX_PROFILE_BYTES).decode()
+        else:
+            if len(data.encode("utf-8")) > MAX_PROFILE_BYTES:
+                raise ValueError(f"profile is larger than {MAX_PROFILE_BYTES} bytes")
+            raw = data
+        parsed = json.loads(
+            raw, parse_constant=_refuse_non_finite_constant, parse_float=_finite_float
+        )
+    except Exception as e:
+        return f"Parse error: {e}"
+
+    if not isinstance(parsed, dict):
+        return "Invalid profile structure"
+    problem = document_problem(parsed)
+    if problem is not None:
+        return f"Parse error: profile {problem}"
+
+    unknown = [k for k in parsed if k not in SECTIONS]
+    warnings = [f"Ignored unknown sections: {', '.join(unknown)}"] if unknown else []
+    return ParsedProfile({k: v for k, v in parsed.items() if k in SECTIONS}, warnings)
+
+
+def merge_profile(
+    existing: Mapping[str, Any], sections: Mapping[str, Any], mode: ImportMode
+) -> dict[str, Any]:
+    """Return ``existing`` with ``sections`` imported, as a new dict; neither input changes.
+
+    Merge updates a section key by key when the stored and the imported value are both
+    dictionaries, and otherwise sets the imported value. Replace keeps only ``sections``.
+    Values are deep-copied, so the result shares nothing mutable with its inputs.
+    """
+    merged: dict[str, Any] = {} if mode == ImportMode.REPLACE else copy.deepcopy(dict(existing))
+    for name, value in sections.items():
+        current = merged.get(name)
+        if isinstance(current, dict) and isinstance(value, dict):
+            current.update(copy.deepcopy(value))
+        else:
+            merged[name] = copy.deepcopy(value)
+    return merged
+
+
 def import_profile(
     data: str,
     fmt: ExportFormat = ExportFormat.JSON,
     mode: ImportMode = ImportMode.MERGE,
     existing: dict[str, Any] | None = None,
 ) -> ImportResult:
-    """Import a profile document into ``existing``, changed in place when it is non-empty.
+    """Import a profile document into ``existing``, changed in place when it is given.
 
-    An empty or omitted ``existing`` is left as it is (the mode checks test its truthiness);
-    the result still lists the sections the document carries. Merge updates dictionary
-    sections key by key and sets the others; replace clears ``existing`` first. Unknown
-    sections are ignored with a warning. A document that does not parse — or a portable one
-    beyond :data:`MAX_PROFILE_BYTES` once decompressed, cut short, or followed by more bytes —
-    answers ``success=False`` with the reason.
+    A given ``existing`` (an empty one included) becomes :func:`merge_profile` of itself and
+    the document; an omitted one only lets the result list the sections the document carries.
+    A document :func:`parse_profile_document` refuses answers ``success=False`` with the
+    reason and changes nothing.
     """
-    warnings = []
-    try:
-        if fmt == ExportFormat.PORTABLE:
-            compressed = base64.urlsafe_b64decode(data)
-            raw = _inflate_within(compressed, MAX_PROFILE_BYTES).decode()
-        else:
-            raw = data
-        parsed = json.loads(raw)
-    except Exception as e:
-        return ImportResult(False, mode, [], [f"Parse error: {e}"])
-
-    if not isinstance(parsed, dict):
-        return ImportResult(False, mode, [], ["Invalid profile structure"])
-
-    valid_sections = [k for k in parsed if k in SECTIONS]
-    unknown = [k for k in parsed if k not in SECTIONS]
-    if unknown:
-        warnings.append(f"Ignored unknown sections: {', '.join(unknown)}")
-
-    if mode == ImportMode.MERGE and existing:
-        for section in valid_sections:
-            if section in existing and isinstance(existing[section], dict):
-                existing[section].update(parsed[section])
-            else:
-                existing[section] = parsed[section]
-    elif mode == ImportMode.REPLACE and existing:
+    parsed = parse_profile_document(data, fmt)
+    if isinstance(parsed, str):
+        return ImportResult(False, mode, [], [parsed])
+    if existing is not None:
+        merged = merge_profile(existing, parsed.sections, mode)
         existing.clear()
-        existing.update({k: parsed[k] for k in valid_sections})
-
-    return ImportResult(True, mode, valid_sections, warnings)
+        existing.update(merged)
+    return ImportResult(True, mode, list(parsed.sections), parsed.warnings)
 
 
 def _inflate_within(compressed: bytes, limit: int) -> bytes:

@@ -676,7 +676,7 @@ def test_profilesexport_route_import_defers_profile_io() -> None:
         "import sys, json; "
         "import fluctara.api.v1.profilesexport as mod; "
         "before = 'fluctara.platform.profile_io' in sys.modules; "
-        "mod.export_default_profile(); "
+        "mod.available_sections(); "
         "after = 'fluctara.platform.profile_io' in sys.modules; "
         "print(json.dumps({'before': before, 'after': after}))"
     )
