@@ -174,7 +174,8 @@ class TestVersionOwnership:
         )
 
     def test_orphaned_plugin_has_no_owner(self, owner: TestClient, attacker: TestClient) -> None:
-        # The developer row vanishes but the plugin lingers: nobody owns it.
+        # The developer row vanishes while the plugin lingers: nobody owns it,
+        # yet installing must not raise KeyError 500.
         dev = _register(owner)
         pid = _publish(owner, dev)
         mp_module._developers.pop(dev)
@@ -184,6 +185,7 @@ class TestVersionOwnership:
             ).status_code
             == 403
         )
+        assert attacker.post(f"/api/v3/marketplace/plugins/{pid}/install").status_code == 200
 
 
 class TestSuspendOwnership:

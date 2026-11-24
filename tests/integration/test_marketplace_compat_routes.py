@@ -227,16 +227,34 @@ class TestPlugins:
     def test_publish_duplicate_slug(self, client: TestClient) -> None:
         dev = _register_dev(client)
         _publish(client, dev, slug="dup")
-        r = client.post(
+        for colliding_slug in ("dup", "DUP", "  Dup  "):
+            r = client.post(
+                "/api/v3/marketplace/plugins",
+                json={
+                    "name": "Other",
+                    "slug": colliding_slug,
+                    "developer_id": dev,
+                    "category": "audio",
+                },
+            )
+            assert r.status_code == 400
+        # Invalid slug syntax and boolean price must be rejected
+        bad_slug = client.post(
+            "/api/v3/marketplace/plugins",
+            json={"name": "Bad", "slug": "bad slug!", "developer_id": dev, "category": "audio"},
+        )
+        assert bad_slug.status_code == 400
+        bool_price = client.post(
             "/api/v3/marketplace/plugins",
             json={
-                "name": "Other",
-                "slug": "dup",
+                "name": "BoolPrice",
+                "slug": "bool-price",
                 "developer_id": dev,
                 "category": "audio",
+                "price": True,
             },
         )
-        assert r.status_code == 400
+        assert bool_price.status_code == 422
 
     def test_publish_invalid_category(self, client: TestClient) -> None:
         dev = _register_dev(client)
@@ -361,9 +379,11 @@ class TestPlugins:
 
     def test_get_plugin_by_slug(self, client: TestClient) -> None:
         dev = _register_dev(client)
-        _publish(client, dev, slug="focus-pack")
+        _publish(client, dev, slug="Focus-Pack")
         body = client.get("/api/v3/marketplace/plugins/slug/focus-pack").json()
         assert body["slug"] == "focus-pack"
+        upper = client.get("/api/v3/marketplace/plugins/slug/FOCUS-PACK").json()
+        assert upper["slug"] == "focus-pack"
 
     def test_get_plugin_by_slug_not_found(self, client: TestClient) -> None:
         r = client.get("/api/v3/marketplace/plugins/slug/nope")
@@ -413,10 +433,15 @@ class TestPlugins:
     def test_suspend_plugin(self, client: TestClient) -> None:
         dev = _register_dev(client)
         pid = _publish(client, dev)
+        client.put(f"/api/v3/marketplace/plugins/{pid}", json={"featured": True})
         r = client.post(f"/api/v3/marketplace/plugins/{pid}/suspend")
         assert r.status_code == 200
         body = client.get(f"/api/v3/marketplace/plugins/{pid}").json()
         assert body["status"] == "suspended"
+        # Suspended plugins must disappear from search, featured, and trending discovery
+        assert client.get("/api/v3/marketplace/plugins").json()["plugins"] == []
+        assert client.get("/api/v3/marketplace/plugins/featured").json()["plugins"] == []
+        assert client.get("/api/v3/marketplace/plugins/trending").json()["plugins"] == []
 
     def test_suspend_plugin_already_suspended(self, client: TestClient) -> None:
         dev = _register_dev(client)
@@ -544,11 +569,12 @@ class TestReviews:
     def test_add_review_invalid_rating(self, client: TestClient) -> None:
         dev = _register_dev(client)
         pid = _publish(client, dev)
-        r = client.post(
-            f"/api/v3/marketplace/plugins/{pid}/reviews",
-            json={"user_id": "u1", "rating": 6},
-        )
-        assert r.status_code == 422
+        for bad_rating in (True, False, 6):
+            r = client.post(
+                f"/api/v3/marketplace/plugins/{pid}/reviews",
+                json={"user_id": "u1", "rating": bad_rating},
+            )
+            assert r.status_code == 422, f"rating={bad_rating!r} returned {r.status_code}"
 
     def test_add_review_unknown_plugin(self, client: TestClient) -> None:
         r = client.post(

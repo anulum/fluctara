@@ -36,6 +36,7 @@ versions/suspend), installs (install/uninstall/list per user), reviews
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -43,11 +44,25 @@ from threading import RLock
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 
 router = APIRouter(prefix="/api/v3/marketplace", tags=["plugin-marketplace"])
+_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,119}$")
+
+
+def _reject_bool(value: Any) -> Any:
+    if isinstance(value, bool):
+        raise ValueError("Value must be numeric")
+    return value
+
+
+def _normalise_slug(raw: str) -> str:
+    slug = raw.strip().lower()
+    if not _SLUG_RE.fullmatch(slug):
+        raise HTTPException(400, "Invalid slug")
+    return slug
 
 
 # -----------------------------------------------------------------------------
@@ -56,6 +71,8 @@ router = APIRouter(prefix="/api/v3/marketplace", tags=["plugin-marketplace"])
 
 
 class PluginCategory(StrEnum):
+    """Catalogue categories for marketplace plugins."""
+
     AUDIO = "audio"
     BIOFEEDBACK = "biofeedback"
     CLINICAL = "clinical"
@@ -69,6 +86,8 @@ class PluginCategory(StrEnum):
 
 
 class PricingModel(StrEnum):
+    """Commercial pricing models supported for plugin listings."""
+
     FREE = "free"
     ONE_TIME = "one_time"
     SUBSCRIPTION = "subscription"
@@ -76,12 +95,16 @@ class PricingModel(StrEnum):
 
 
 class DeveloperTier(StrEnum):
+    """Verification and commercial tier for registered plugin developers."""
+
     FREE = "free"
     VERIFIED = "verified"
     PREMIUM = "premium"
 
 
 class PluginStatus(StrEnum):
+    """Lifecycle states of a plugin listing."""
+
     DRAFT = "draft"
     IN_REVIEW = "in_review"
     PUBLISHED = "published"
@@ -90,6 +113,8 @@ class PluginStatus(StrEnum):
 
 
 class InstallStatus(StrEnum):
+    """Per-user installation states of a plugin."""
+
     INSTALLED = "installed"
     DISABLED = "disabled"
     UNINSTALLED = "uninstalled"
@@ -174,11 +199,15 @@ def _owned_plugin(plugin_id: str, user_id: str) -> dict[str, Any]:
 
 
 class RegisterDevRequest(BaseModel):
+    """Request payload for registering a developer profile for the caller."""
+
     display_name: str = Field(..., min_length=1, max_length=200)
     tier: str = "free"
 
 
 class PublishPluginRequest(BaseModel):
+    """Request payload for publishing a new plugin under an owned developer profile."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     name: str = Field(..., min_length=1, max_length=200)
     slug: str = Field(..., min_length=1, max_length=120)
@@ -192,13 +221,22 @@ class PublishPluginRequest(BaseModel):
     tags: list[str] = Field(default_factory=list)
     dependencies: list[str] = Field(default_factory=list)
 
+    @field_validator("price", mode="before")
+    @classmethod
+    def _no_bool_price(cls, value: Any) -> Any:
+        return _reject_bool(value)
+
 
 class PublishVersionRequest(BaseModel):
+    """Request payload for appending a new version entry to an owned plugin."""
+
     version: str = Field(..., min_length=1)
     changelog: str = ""
 
 
 class UpdatePluginRequest(BaseModel):
+    """Partial update payload for editable metadata on an owned plugin."""
+
     description: str | None = None
     short_description: str | None = None
     featured: bool | None = None
@@ -206,12 +244,21 @@ class UpdatePluginRequest(BaseModel):
 
 
 class AddReviewRequest(BaseModel):
+    """User review payload containing an integer 1–5 star rating and optional prose."""
+
     rating: int = Field(..., ge=1, le=5)
     title: str = ""
     body: str = ""
 
+    @field_validator("rating", mode="before")
+    @classmethod
+    def _no_bool_rating(cls, value: Any) -> Any:
+        return _reject_bool(value)
+
 
 class CreateCollectionRequest(BaseModel):
+    """Request payload for creating a curated plugin collection."""
+
     name: str = Field(..., min_length=1, max_length=200)
     description: str = ""
     plugin_ids: list[str] = Field(default_factory=list)
@@ -219,6 +266,8 @@ class CreateCollectionRequest(BaseModel):
 
 
 class AddToCollectionRequest(BaseModel):
+    """Request payload adding a plugin identifier to an existing collection."""
+
     plugin_id: str = Field(..., min_length=1)
 
 
@@ -257,6 +306,7 @@ def register_developer(
     request: RegisterDevRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Register a developer account bound to the authenticated caller."""
     tier = _parse_enum(request.tier, DeveloperTier, "tier")
     dev_id = f"dev_{uuid.uuid4().hex[:12]}"
     record = {
@@ -276,18 +326,21 @@ def register_developer(
 
 @router.get("/developers")
 def list_developers() -> dict[str, Any]:
+    """List public developer profiles with private account ids omitted."""
     with _LOCK:
         return {"developers": [_public_developer(d) for d in _developers.values()]}
 
 
 @router.get("/developers/{dev_id}")
 def get_developer(dev_id: str) -> dict[str, Any]:
+    """Return one public developer profile by id, or 404 when absent."""
     with _LOCK:
         return _public_developer(_require_developer(dev_id))
 
 
 @router.get("/developers/{dev_id}/stats")
 def developer_stats(dev_id: str) -> dict[str, Any]:
+    """Return aggregate plugin count, install total, and mean rating for a developer."""
     with _LOCK:
         dev = _require_developer(dev_id)
         owned = [p for p in _plugins.values() if p["developer_id"] == dev_id]
@@ -312,6 +365,7 @@ def developer_stats(dev_id: str) -> dict[str, Any]:
 def _build_plugin_record(
     request: PublishPluginRequest,
     developer_id: str,
+    slug: str,
     category: PluginCategory,
     pricing: PricingModel,
 ) -> dict[str, Any]:
@@ -320,7 +374,7 @@ def _build_plugin_record(
     return {
         "id": plugin_id,
         "name": request.name,
-        "slug": request.slug,
+        "slug": slug,
         "developer_id": developer_id,
         "category": category.value,
         "description": request.description,
@@ -354,19 +408,21 @@ def publish_plugin(
     request: PublishPluginRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Publish a plugin under an owned developer profile with a unique canonical slug."""
+    slug = _normalise_slug(request.slug)
     category = _parse_enum(request.category, PluginCategory, "category")
     pricing = _parse_enum(request.pricing, PricingModel, "pricing")
     with _LOCK:
         developer = _developers.get(request.developer_id)
-        if developer is None or request.slug in _slug_index:
+        if developer is None or slug in _slug_index:
             # Conflated 400 (contract-locked with standalone): existence of a
             # developer id or slug is not disclosed to a non-owner.
             raise HTTPException(400, "Slug taken or developer not found")
         if developer.get("user_id") != user_id:
             raise HTTPException(403, "Not the developer owner")
-        plugin = _build_plugin_record(request, request.developer_id, category, pricing)
+        plugin = _build_plugin_record(request, request.developer_id, slug, category, pricing)
         _plugins[plugin["id"]] = plugin
-        _slug_index[request.slug] = plugin["id"]
+        _slug_index[slug] = plugin["id"]
         _developers[request.developer_id]["plugins_published"] += 1
     return dict(plugin)
 
@@ -377,6 +433,8 @@ def _matches_search_filters(
     category: PluginCategory | None,
     pricing: PricingModel | None,
 ) -> bool:
+    if plugin["status"] != PluginStatus.PUBLISHED.value:
+        return False
     if category is not None and plugin["category"] != category.value:
         return False
     if pricing is not None and plugin["pricing"] != pricing.value:
@@ -396,6 +454,7 @@ def search_plugins(
     sort_by: str = Query("installs"),
     limit: int = Query(50, ge=1, le=200),
 ) -> dict[str, Any]:
+    """Search published plugins by substring, category, and pricing, sorted and capped."""
     cat = _parse_enum(category, PluginCategory, "category") if category else None
     pm = _parse_enum(pricing, PricingModel, "pricing") if pricing else None
     if sort_by not in {"installs", "rating", "newest"}:
@@ -415,15 +474,23 @@ def search_plugins(
 
 @router.get("/plugins/featured")
 def featured_plugins() -> dict[str, Any]:
+    """List currently published plugins flagged as featured."""
     with _LOCK:
-        return {"plugins": [dict(p) for p in _plugins.values() if p["featured"]]}
+        return {
+            "plugins": [
+                dict(p)
+                for p in _plugins.values()
+                if p["featured"] and p["status"] == PluginStatus.PUBLISHED.value
+            ]
+        }
 
 
 @router.get("/plugins/trending")
 def trending_plugins(limit: int = Query(10, ge=1, le=50)) -> dict[str, Any]:
+    """List top published plugins ranked by install count and creation time."""
     with _LOCK:
         items = sorted(
-            (dict(p) for p in _plugins.values()),
+            (dict(p) for p in _plugins.values() if p["status"] == PluginStatus.PUBLISHED.value),
             key=lambda p: (p["install_count"], p["created_at"]),
             reverse=True,
         )
@@ -432,8 +499,10 @@ def trending_plugins(limit: int = Query(10, ge=1, le=50)) -> dict[str, Any]:
 
 @router.get("/plugins/slug/{slug}")
 def get_plugin_by_slug(slug: str) -> dict[str, Any]:
+    """Look up a plugin by canonical slug, or return 404 when absent."""
+    canonical = slug.strip().lower()
     with _LOCK:
-        plugin_id = _slug_index.get(slug)
+        plugin_id = _slug_index.get(canonical)
         if plugin_id is None:
             raise HTTPException(404, "Plugin not found")
         return dict(_plugins[plugin_id])
@@ -441,6 +510,7 @@ def get_plugin_by_slug(slug: str) -> dict[str, Any]:
 
 @router.get("/plugins/{plugin_id}")
 def get_plugin(plugin_id: str) -> dict[str, Any]:
+    """Return one plugin record by id, or 404 when absent."""
     with _LOCK:
         return dict(_require_plugin(plugin_id))
 
@@ -451,6 +521,7 @@ def update_plugin(
     request: UpdatePluginRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Update editable fields on an owned plugin, or 403/404 when unauthorised/absent."""
     with _LOCK:
         plugin = _owned_plugin(plugin_id, user_id)
         updates = request.model_dump(exclude_none=True)
@@ -465,6 +536,7 @@ def publish_version(
     request: PublishVersionRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Append a new release entry and update ``current_version`` on an owned plugin."""
     with _LOCK:
         plugin = _owned_plugin(plugin_id, user_id)
         plugin["versions"].append(
@@ -485,6 +557,7 @@ def suspend_plugin(
     plugin_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Suspend an owned active plugin so it is excluded from discovery and installs."""
     with _LOCK:
         plugin = _plugins.get(plugin_id)
         if plugin is None or plugin["status"] == PluginStatus.SUSPENDED.value:
@@ -506,6 +579,7 @@ def install_plugin(
     plugin_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record a plugin installation for the caller when the plugin is published."""
     with _LOCK:
         plugin = _plugins.get(plugin_id)
         if plugin is None or plugin["status"] != PluginStatus.PUBLISHED.value:
@@ -521,7 +595,9 @@ def install_plugin(
         }
         _installs[install_id] = record
         plugin["install_count"] += 1
-        _developers[plugin["developer_id"]]["total_installs"] += 1
+        developer = _developers.get(plugin["developer_id"])
+        if developer is not None:
+            developer["total_installs"] += 1
     return dict(record)
 
 
@@ -530,6 +606,7 @@ def uninstall_plugin(
     plugin_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Mark the caller's active installation of a plugin as uninstalled, or 400."""
     with _LOCK:
         for inst in _installs.values():
             if (
@@ -547,6 +624,7 @@ def user_installs(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """List the authenticated caller's currently installed plugins."""
     # A user's install list is private to the token user.
     del path_user_id
     with _LOCK:
@@ -569,6 +647,7 @@ def add_review(
     request: AddReviewRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record one review per caller per plugin and recompute the plugin mean rating."""
     with _LOCK:
         plugin = _plugins.get(plugin_id)
         if plugin is None:
@@ -601,6 +680,7 @@ def add_review(
 
 @router.get("/plugins/{plugin_id}/reviews")
 def get_reviews(plugin_id: str, limit: int = Query(50, ge=1, le=200)) -> dict[str, Any]:
+    """List up to ``limit`` reviews submitted for one plugin."""
     with _LOCK:
         items = [dict(r) for r in _reviews.values() if r["plugin_id"] == plugin_id]
     return {"reviews": items[:limit]}
@@ -608,6 +688,7 @@ def get_reviews(plugin_id: str, limit: int = Query(50, ge=1, le=200)) -> dict[st
 
 @router.post("/reviews/{review_id}/helpful")
 def mark_helpful(review_id: str) -> dict[str, Any]:
+    """Increment the helpful counter on one review, or return 404 when absent."""
     with _LOCK:
         review = _reviews.get(review_id)
         if review is None:
@@ -625,6 +706,7 @@ def mark_helpful(review_id: str) -> dict[str, Any]:
 def create_collection(
     request: CreateCollectionRequest,
 ) -> dict[str, Any]:
+    """Create a curated collection grouping plugin identifiers."""
     col_id = f"col_{uuid.uuid4().hex[:12]}"
     record = {
         "id": col_id,
@@ -641,12 +723,14 @@ def create_collection(
 
 @router.get("/collections")
 def list_collections() -> dict[str, Any]:
+    """List all curated plugin collections."""
     with _LOCK:
         return {"collections": [dict(c) for c in _collections.values()]}
 
 
 @router.get("/collections/{col_id}")
 def get_collection(col_id: str) -> dict[str, Any]:
+    """Return one curated collection by id, or 404 when absent."""
     with _LOCK:
         col = _collections.get(col_id)
         if col is None:
@@ -656,6 +740,7 @@ def get_collection(col_id: str) -> dict[str, Any]:
 
 @router.post("/collections/{col_id}/plugins")
 def add_to_collection(col_id: str, request: AddToCollectionRequest) -> dict[str, Any]:
+    """Add an existing plugin to a collection idempotently, or 400 when missing."""
     with _LOCK:
         col = _collections.get(col_id)
         if col is None or request.plugin_id not in _plugins:

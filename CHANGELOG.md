@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — V3 marketplace discovery filtering, canonical slugs, input guards, and API docs)
+
+- Suspended plugins are now excluded from `GET /api/v3/marketplace/plugins`, `/plugins/featured`, and
+  `/plugins/trending` while remaining directly queryable by id and refused on install.
+- Canonicalised and validated plugin slugs (`strip().lower()`, `^[a-z0-9][a-z0-9_-]{0,119}$` -> HTTP 400 on
+  malformed slugs) across `POST /api/v3/marketplace/plugins` and `GET /api/v3/marketplace/plugins/slug/{slug}`,
+  preventing case/whitespace slug collisions.
+- Guarded `POST /api/v3/marketplace/plugins/{plugin_id}/install` against missing developer rows (preventing
+  `KeyError` HTTP 500 on orphaned plugins) and rejected JSON booleans on `PublishPluginRequest.price` and
+  `AddReviewRequest.rating` (HTTP 422).
+- Documented all 35 previously undocumented public enums, schemas, and route handlers in
+  `src/fluctara/api/v1/marketplacecompat.py`.
+
 ### Fixed (2026-11-23 — Predictive ORM unbounded listings, atomic mutations and NaN guards)
 
 - Removed silent 100-row caps in `ORMPredictiveHealthStore.list_cohorts`, `list_interventions`
