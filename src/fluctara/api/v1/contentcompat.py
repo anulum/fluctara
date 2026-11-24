@@ -24,16 +24,23 @@ helper variables and prose comments use British (`favourites`).
   audio streaming, NO real recommendation engine. The catalogue is
   a small static seed list of representative items; "recommendations"
   are simply the highest-rated items the user has not played yet.
-- Play tracking, favourites, and playlists live in module-level dicts
-  guarded by `threading.RLock` and reset on restart.
-- Tests verify SHAPE only (key set, types, status codes, browse
-  filter behaviour, alias parity, 404 paths). They do NOT verify
-  recommendation quality or content fidelity.
+- Play tracking, favourites, per-account ratings, and playlists live in
+  module-level dicts guarded by `threading.RLock` and reset on restart.
+  Each account keeps one rating per catalogue item (a repeat replaces its
+  earlier rating over the bundled seed baseline, since 2026-11-24), per-user
+  play history is capped at :data:`MAX_PLAY_HISTORY_PER_USER` recent entries,
+  and recommendations consult an account's played-id set directly.
+- Tests verify SHAPE and per-account invariants (key set, types, status
+  codes, browse filter behaviour, per-account rating replacement, bounded
+  play history, alias parity, 404 paths). They do NOT verify recommendation
+  quality or content fidelity.
 """
 
 from __future__ import annotations
 
+import math
 import uuid
+from collections import deque
 from datetime import UTC, datetime
 from enum import StrEnum
 from threading import RLock
@@ -192,14 +199,22 @@ def _seed_stress_release() -> dict[str, Any]:
 
 def _build_catalogue() -> dict[str, dict[str, Any]]:
     items = [_seed_sleep(), _seed_focus(), _seed_meditation(), _seed_stress_release()]
+    for item in items:
+        item["_base_rating"] = float(item["rating"])
+        item["_base_rating_count"] = int(item["rating_count"])
     return {item["content_id"]: item for item in items}
 
+
+#: Maximum recent play events retained per account in :data:`_play_history`.
+MAX_PLAY_HISTORY_PER_USER: int = 200
 
 _LOCK = RLock()
 _CATALOGUE: dict[str, dict[str, Any]] = _build_catalogue()
 _favourites: dict[str, set[str]] = {}
 _playlists: dict[str, list[dict[str, Any]]] = {}
-_play_history: dict[str, list[dict[str, Any]]] = {}
+_play_history: dict[str, deque[dict[str, Any]]] = {}
+_played_ids: dict[str, set[str]] = {}
+_user_ratings: dict[str, dict[str, int]] = {}
 
 
 def _now_iso() -> str:
@@ -398,10 +413,10 @@ def get_recommendations(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Return highest-rated unplayed content items for the authenticated caller."""
-    # Recommendations are derived from the token user's own play history.
+    # Recommendations are derived from the token user's own played-id set.
     del path_user_id
     with _LOCK:
-        played = {entry["content_id"] for entry in _play_history.get(user_id, [])}
+        played = _played_ids.get(user_id, set())
         candidates = [
             {
                 "content_id": item["content_id"],
@@ -455,14 +470,21 @@ def record_play(
     request: PlayRecordRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Record a playback event and optional rating for the authenticated caller."""
+    """Record a playback event and optional per-account rating for the caller.
+
+    Per-user play history retains at most :data:`MAX_PLAY_HISTORY_PER_USER`
+    most recent entries while :data:`_played_ids` tracks distinct played items
+    in O(1) for recommendations. Ratings are stored once per
+    ``(content_id, user_id)``: a repeat rating from the same account replaces
+    its earlier rating and recomputes the item average over the seed baseline.
+    """
     with _LOCK:
         item = _CATALOGUE.get(request.content_id)
         if item is None:
             raise HTTPException(404, "Content not found")
         item["play_count"] += 1
         play_count = item["play_count"]
-        history = _play_history.setdefault(user_id, [])
+        history = _play_history.setdefault(user_id, deque(maxlen=MAX_PLAY_HISTORY_PER_USER))
         history.append(
             {
                 "content_id": request.content_id,
@@ -472,12 +494,15 @@ def record_play(
                 "played_at": _now_iso(),
             }
         )
+        _played_ids.setdefault(user_id, set()).add(request.content_id)
         if request.rating is not None:
-            new_count = item["rating_count"] + 1
-            item["rating"] = round(
-                (item["rating"] * item["rating_count"] + request.rating) / new_count,
-                2,
-            )
+            ratings = _user_ratings.setdefault(request.content_id, {})
+            ratings[user_id] = request.rating
+            base_rating = float(item.get("_base_rating", item["rating"]))
+            base_count = int(item.get("_base_rating_count", item["rating_count"]))
+            total = math.fsum((base_rating * base_count, *ratings.values()))
+            new_count = base_count + len(ratings)
+            item["rating"] = round(total / new_count, 2)
             item["rating_count"] = new_count
     return {
         "recorded": True,

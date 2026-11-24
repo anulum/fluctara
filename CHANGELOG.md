@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — Content library compat per-account ratings and bounded play history)
+
+- `POST /api/v3/content/play` (`fluctara.api.v1.contentcompat`) previously folded every `rating` call into the shared catalogue item's running average without tracking raters, allowing one account to shift an item's rating and recommendation order arbitrarily, and appended to `_play_history[user_id]` without bound while `GET /api/v3/content/recommendations/{user_id}` walked the entire history under `_LOCK`.
+- Each account now holds one rating per catalogue item (repeats replace the account's earlier rating and recompute the mean with `math.fsum` over the immutable seed baseline), `_play_history[user_id]` retains at most `MAX_PLAY_HISTORY_PER_USER` (`200`) recent entries in a bounded `deque`, and `_played_ids[user_id]` serves recommendations in O(1) per catalogue item without forgetting earlier played items.
+
 ### Fixed (2026-11-24 — WebXR rooms are joined and left only with the caller's own session)
 
 - `POST /api/v1/webxr/rooms/{room_id}/join` and `…/leave` took any `session_id`, while `GET …/rooms/{room_id}/state` lists the participants' session ids. Any account could therefore put another account's session in a room or take it out. Both routes now require a session the caller owns: another account's session id, like an unknown one, is the same 404 `Session not found` the session routes give, and a missing room stays 404 `Room not found`. Rooms stay shared: any account may create, list, read, join and leave them with its own session.

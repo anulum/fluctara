@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import threading
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -39,6 +41,8 @@ def reset_state() -> None:
     content_module._favourites.clear()
     content_module._playlists.clear()
     content_module._play_history.clear()
+    content_module._played_ids.clear()
+    content_module._user_ratings.clear()
 
 
 class TestStatus:
@@ -268,6 +272,129 @@ class TestPlay:
             json={"content_id": "sleep_deep_01", "duration_listened": True},
         )
         assert bool_dur.status_code == 422
+
+    def test_repeated_rating_by_same_account_replaces_without_inflating_count(
+        self, client: TestClient
+    ) -> None:
+        """Keep one rating per account over the seed baseline and hide internal baseline fields."""
+        alice = _as("alice")
+        bob = _as("bob")
+
+        for _ in range(10):
+            r = alice.post(
+                "/api/v3/content/play",
+                json={"content_id": "sleep_deep_01", "rating": 1},
+            )
+            assert r.status_code == 200
+        item = client.get("/api/v3/content/item/sleep_deep_01").json()
+        assert item["rating_count"] == 19
+        assert item["rating"] == round((4.7 * 18 + 1) / 19, 2)
+        assert "_base_rating" not in item
+        assert "_base_rating_count" not in item
+
+        # Updating Alice's rating replaces her earlier 1 with 5 without raising count.
+        assert (
+            alice.post(
+                "/api/v3/content/play",
+                json={"content_id": "sleep_deep_01", "rating": 5},
+            ).status_code
+            == 200
+        )
+        updated = client.get("/api/v3/content/item/sleep_deep_01").json()
+        assert updated["rating_count"] == 19
+        assert updated["rating"] == round((4.7 * 18 + 5) / 19, 2)
+
+        # A distinct account adds a second per-account rating.
+        assert (
+            bob.post(
+                "/api/v3/content/play",
+                json={"content_id": "sleep_deep_01", "rating": 3},
+            ).status_code
+            == 200
+        )
+        with_bob = client.get("/api/v3/content/item/sleep_deep_01").json()
+        assert with_bob["rating_count"] == 20
+        assert with_bob["rating"] == round((4.7 * 18 + 5 + 3) / 20, 2)
+
+        # Playing again without a rating preserves existing ratings.
+        assert (
+            alice.post(
+                "/api/v3/content/play",
+                json={"content_id": "sleep_deep_01"},
+            ).status_code
+            == 200
+        )
+        after_unrated = client.get("/api/v3/content/item/sleep_deep_01").json()
+        assert (after_unrated["rating"], after_unrated["rating_count"]) == (
+            with_bob["rating"],
+            20,
+        )
+
+    def test_play_history_is_bounded_and_recommendations_preserve_played_items(self) -> None:
+        """Cap per-account history at MAX_PLAY_HISTORY_PER_USER while retaining played-id state."""
+        alice = _as("alice")
+        cap = content_module.MAX_PLAY_HISTORY_PER_USER
+
+        assert (
+            alice.post("/api/v3/content/play", json={"content_id": "med_alpha_01"}).status_code
+            == 200
+        )
+        for _ in range(cap + 25):
+            assert (
+                alice.post(
+                    "/api/v3/content/play",
+                    json={"content_id": "sleep_deep_01"},
+                ).status_code
+                == 200
+            )
+
+        assert len(content_module._play_history["alice"]) == cap
+        recs = alice.get("/api/v3/content/recommendations/alice").json()["recommendations"]
+        rec_ids = {entry["content_id"] for entry in recs}
+        assert "med_alpha_01" not in rec_ids
+        assert "sleep_deep_01" not in rec_ids
+        assert rec_ids == {"focus_morning_01", "stress_release_01"}
+
+    def test_concurrent_ratings_across_many_accounts_are_exact(self, client: TestClient) -> None:
+        """Twenty accounts rating and replacing concurrently converge to exact count and mean."""
+        app = create_app()
+        tokens = [create_token(f"voter_{i}", _AUTH_SECRET) for i in range(20)]
+        barrier = threading.Barrier(len(tokens))
+        errors: list[Exception] = []
+
+        def _worker(idx: int) -> None:
+            """Submit an initial and replacement rating for one distinct account."""
+            local_client = TestClient(app)
+            headers = {"Authorization": f"Bearer {tokens[idx]}"}
+            try:
+                barrier.wait(timeout=10)
+                first = local_client.post(
+                    "/api/v3/content/play",
+                    json={"content_id": "sleep_deep_01", "rating": 1},
+                    headers=headers,
+                )
+                assert first.status_code == 200
+                second = local_client.post(
+                    "/api/v3/content/play",
+                    json={"content_id": "sleep_deep_01", "rating": 1 + (idx % 5)},
+                    headers=headers,
+                )
+                assert second.status_code == 200
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=_worker, args=(i,)) for i in range(len(tokens))]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=20)
+        assert not errors
+
+        item = client.get("/api/v3/content/item/sleep_deep_01").json()
+        expected_sum = 4.7 * 18 + sum(1 + (i % 5) for i in range(20))
+        assert item["rating_count"] == 38
+        assert item["rating"] == round(expected_sum / 38, 2)
+        assert item["play_count"] == 40
 
 
 class TestFavourites:
