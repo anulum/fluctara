@@ -158,9 +158,15 @@ check the choice.
 
 ``DELETE /api/v1/privacy/data?idempotency_key=...`` runs account erasure through
 the cross-store rights coordinator. Its receipt reports every component as
-``completed``, ``retained``, ``delayed``, ``failed``, or ``not_applicable``.
-Clients must display those states and must not collapse them into a claim that
-data was “deleted everywhere.”
+``completed``, ``retained``, ``delayed``, ``failed``, or ``not_applicable``. In
+addition to durable stores and biometric forgetters (``CMP-BIOMETRIC``),
+account erasure clears non-biometric per-account records kept in process memory
+by loaded compatibility routers and services in the serving process
+(``CMP-COMPAT-MEMORY``, declared in
+``fluctara.privacy.compat_memory_erasure.COMPAT_MEMORY_ERASERS``, manifest
+``2026-11-24.2``). Process-memory erasure applies to the serving process only.
+Clients must display component states honestly and must not collapse them into
+a claim that data was “deleted everywhere.”
 
 Retention, backup, and restore boundaries
 -----------------------------------------

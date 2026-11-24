@@ -302,3 +302,14 @@ def get_solver_state(user_id: str = Depends(get_current_user_id)) -> StateRespon
         if live_engine is not None:
             return _state_response_from_live(live_engine.get_state())
         return _build_state_response(_state_for(user_id))
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s process-memory SCPN compat solver state and live engine."""
+    removed = 0
+    with _LOCK:
+        if _states.pop(user_id, None) is not None:
+            removed += 1
+        if _live_engines.pop(user_id, None) is not None:
+            removed += 1
+    return removed

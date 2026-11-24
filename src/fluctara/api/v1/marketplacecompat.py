@@ -748,3 +748,73 @@ def add_to_collection(col_id: str, request: AddToCollectionRequest) -> dict[str,
         if request.plugin_id not in col["plugin_ids"]:
             col["plugin_ids"].append(request.plugin_id)
     return {"ok": True}
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s developer profiles, owned plugins, installs, and reviews.
+
+    Recomputes surviving plugins' install counts, developer install totals,
+    review counts, and average ratings under :data:`_LOCK`.
+    """
+    removed = 0
+    with _LOCK:
+        owned_devs = {did for did, dev in _developers.items() if dev.get("user_id") == user_id}
+        owned_plugins = {
+            pid for pid, plugin in _plugins.items() if plugin.get("developer_id") in owned_devs
+        }
+
+        for did in owned_devs:
+            del _developers[did]
+            removed += 1
+
+        for pid in owned_plugins:
+            plugin = _plugins.pop(pid)
+            slug = plugin.get("slug")
+            if slug and _slug_index.get(slug) == pid:
+                del _slug_index[slug]
+            removed += 1
+
+        if owned_plugins:
+            for col in _collections.values():
+                col["plugin_ids"] = [pid for pid in col["plugin_ids"] if pid not in owned_plugins]
+            for iid in [
+                iid for iid, inst in _installs.items() if inst.get("plugin_id") in owned_plugins
+            ]:
+                del _installs[iid]
+                removed += 1
+            for rid in [
+                rid for rid, rev in _reviews.items() if rev.get("plugin_id") in owned_plugins
+            ]:
+                del _reviews[rid]
+                removed += 1
+
+        user_installs = [iid for iid, inst in _installs.items() if inst.get("user_id") == user_id]
+        for iid in user_installs:
+            inst = _installs.pop(iid)
+            removed += 1
+            installed_plugin = _plugins.get(inst["plugin_id"])
+            if installed_plugin is not None:
+                installed_plugin["install_count"] = max(
+                    0, int(installed_plugin["install_count"]) - 1
+                )
+                dev = _developers.get(installed_plugin["developer_id"])
+                if dev is not None:
+                    dev["total_installs"] = max(0, int(dev["total_installs"]) - 1)
+
+        affected_plugins: set[str] = set()
+        user_reviews = [rid for rid, rev in _reviews.items() if rev.get("user_id") == user_id]
+        for rid in user_reviews:
+            rev = _reviews.pop(rid)
+            affected_plugins.add(rev["plugin_id"])
+            removed += 1
+
+        for pid in affected_plugins:
+            reviewed_plugin = _plugins.get(pid)
+            if reviewed_plugin is None:
+                continue
+            remaining = [r for r in _reviews.values() if r["plugin_id"] == pid]
+            reviewed_plugin["rating_count"] = len(remaining)
+            reviewed_plugin["avg_rating"] = (
+                round(sum(r["rating"] for r in remaining) / len(remaining), 2) if remaining else 0.0
+            )
+    return removed

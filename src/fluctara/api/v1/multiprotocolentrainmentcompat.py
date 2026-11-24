@@ -501,3 +501,19 @@ def get_phase14_status(user_id: str = Depends(get_current_user_id)) -> dict[str,
             },
         },
     }
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s entrainment session settings and cross-modal sync state.
+
+    Biofeedback readings are cleared first by ``CMP-BIOMETRIC``
+    (``forget_session_biofeedback``); this hook removes the remaining session
+    and sync configuration records.
+    """
+    removed = 0
+    with _LOCK:
+        if _sessions.pop(user_id, None) is not None:
+            removed += 1
+        if _syncs.pop(user_id, None) is not None:
+            removed += 1
+    return removed

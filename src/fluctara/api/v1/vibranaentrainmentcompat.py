@@ -282,3 +282,14 @@ def get_recommended_settings(
         "session_duration_minutes": session_duration_minutes,
         "settings": settings,
     }
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s remaining process-memory VIBRANA entrainment settings.
+
+    HRV-scaled visual parameters are cleared first by ``CMP-BIOMETRIC``
+    (``forget_entrainment_biometrics``); this hook removes the remaining sync
+    configuration state for ``user_id``.
+    """
+    with _LOCK:
+        return int(_states.pop(user_id, None) is not None)

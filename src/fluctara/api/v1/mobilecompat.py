@@ -60,3 +60,10 @@ def update_push_token(
     with _LOCK:
         _push_tokens.setdefault(user_id, {})[device_id] = request.push_token
     return {"success": True}
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase all registered process-memory push tokens for ``user_id``."""
+    with _LOCK:
+        tokens = _push_tokens.pop(user_id, None)
+    return (len(tokens) or 1) if tokens is not None else 0

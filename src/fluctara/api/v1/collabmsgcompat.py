@@ -902,3 +902,91 @@ def get_user_prefs(
     with _LOCK:
         prefs = [p for p in _notification_prefs.values() if p["user_id"] == user_id]
     return {"preferences": prefs, "count": len(prefs)}
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase all process-memory collaboration records belonging to ``user_id``.
+
+    Clears presence, notification preferences, typing indicators, channels
+    created by or direct-messaged with ``user_id``, memberships and pending
+    invitations in surviving channels, messages sent by ``user_id`` (including
+    pins), and reactions left on other messages under :data:`_LOCK`.
+    """
+    removed = 0
+    with _LOCK:
+        if _presence.pop(user_id, None) is not None:
+            removed += 1
+
+        pref_keys = [
+            key for key, pref in _notification_prefs.items() if pref.get("user_id") == user_id
+        ]
+        for key in pref_keys:
+            del _notification_prefs[key]
+            removed += 1
+
+        for cid, bucket in list(_typing.items()):
+            if user_id in bucket:
+                del bucket[user_id]
+                removed += 1
+                if not bucket:
+                    del _typing[cid]
+
+        drop_channels = [
+            cid
+            for cid, ch in _channels.items()
+            if ch.get("created_by") == user_id
+            or (ch.get("channel_type") == ChannelType.DIRECT.value and user_id in ch["members"])
+        ]
+        for cid in drop_channels:
+            del _channels[cid]
+            _typing.pop(cid, None)
+            mids = _channel_messages.pop(cid, [])
+            for mid in mids:
+                _messages.pop(mid, None)
+            removed += 1 + len(mids)
+
+        for cid, ch in list(_channels.items()):
+            if user_id in ch["members"]:
+                ch["members"].remove(user_id)
+                removed += 1
+            inv_drop = [
+                invitee
+                for invitee, inviter in ch["invited"].items()
+                if invitee == user_id or inviter == user_id
+            ]
+            for invitee in inv_drop:
+                del ch["invited"][invitee]
+                removed += 1
+            if (
+                ch.get("channel_type") == ChannelType.PRIVATE.value
+                and not ch["members"]
+                and not ch["invited"]
+            ):
+                del _channels[cid]
+                _typing.pop(cid, None)
+                mids = _channel_messages.pop(cid, [])
+                for mid in mids:
+                    _messages.pop(mid, None)
+                removed += len(mids)
+
+        sent_mids = [mid for mid, msg in _messages.items() if msg.get("sender_id") == user_id]
+        for mid in sent_mids:
+            msg = _messages.pop(mid)
+            cid = msg["channel_id"]
+            if cid in _channel_messages:
+                _channel_messages[cid] = [m for m in _channel_messages[cid] if m != mid]
+            target_ch = _channels.get(cid)
+            if target_ch is not None and mid in target_ch["pinned_message_ids"]:
+                target_ch["pinned_message_ids"].remove(mid)
+            removed += 1
+
+        for msg in _messages.values():
+            reactions = msg.get("reactions", {})
+            for emoji in list(reactions):
+                reactors = reactions[emoji]
+                if user_id in reactors:
+                    reactors.remove(user_id)
+                    removed += 1
+                    if not reactors:
+                        del reactions[emoji]
+    return removed

@@ -659,3 +659,20 @@ def get_template(
     if template is None:
         raise HTTPException(404, "Template not found")
     return _copy_template(template)
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase all process-memory reports, schedules, and submissions owned by ``user_id``."""
+    removed = 0
+    with _LOCK:
+        for owners, store in (
+            (_report_owner, _reports),
+            (_schedule_owner, _schedules),
+            (_submission_owner, _submissions),
+        ):
+            owned = [key for key, owner in owners.items() if owner == user_id]
+            for key in owned:
+                del owners[key]
+                if store.pop(key, None) is not None:
+                    removed += 1
+    return removed

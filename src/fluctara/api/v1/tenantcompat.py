@@ -670,3 +670,34 @@ def export_tenant_data(
         "audit_log": audit_entries,
         "exported_at": _now_iso(),
     }
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s owned tenants, branding, members, settings, domains, and audit."""
+    removed = 0
+    with _LOCK:
+        owned_tenants = {tid for tid, owner in _owners.items() if owner == user_id}
+        for tid in owned_tenants:
+            del _owners[tid]
+            if _tenants.pop(tid, None) is not None:
+                removed += 1
+            if _branding.pop(tid, None) is not None:
+                removed += 1
+            if _settings.pop(tid, None) is not None:
+                removed += 1
+            domains = _domains.pop(tid, None)
+            if domains:
+                removed += len(domains)
+        if owned_tenants:
+            owned_members = [
+                mid for mid, mem in _members.items() if mem.get("tenant_id") in owned_tenants
+            ]
+            for mid in owned_members:
+                del _members[mid]
+                removed += 1
+            kept_audit = [
+                entry for entry in _audit_log if entry.get("tenant_id") not in owned_tenants
+            ]
+            removed += len(_audit_log) - len(kept_audit)
+            _audit_log[:] = kept_audit
+    return removed

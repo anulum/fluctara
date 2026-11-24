@@ -655,3 +655,33 @@ def user_playlists_alias(
     """Compatibility alias returning the authenticated caller's playlists."""
     del path_user_id
     return _playlists_payload(user_id)
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase all process-memory content records keyed to ``user_id``.
+
+    Removes favourites, playlists, play history, played-id history, and
+    per-account item ratings under :data:`_LOCK`, recomputing each affected
+    catalogue item's average over its seed baseline and remaining ratings.
+    """
+    removed = 0
+    with _LOCK:
+        for bucket in (_favourites, _playlists, _play_history, _played_ids):
+            entry = bucket.pop(user_id, None)
+            if entry is not None:
+                removed += len(entry) or 1
+        for cid, ratings in list(_user_ratings.items()):
+            if user_id in ratings:
+                del ratings[user_id]
+                removed += 1
+                item = _CATALOGUE.get(cid)
+                if item is not None:
+                    base_rating = float(item.get("_base_rating", item["rating"]))
+                    base_count = int(item.get("_base_rating_count", item["rating_count"]))
+                    total = math.fsum((base_rating * base_count, *ratings.values()))
+                    new_count = base_count + len(ratings)
+                    item["rating"] = round(total / new_count, 2) if new_count > 0 else 0.0
+                    item["rating_count"] = new_count
+                if not ratings:
+                    del _user_ratings[cid]
+    return removed

@@ -419,3 +419,20 @@ def get_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
         "total_submissions": submission_count,
         "total_trials": trial_count,
     }
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase process-memory clinical certification trials and submissions owned by ``user_id``."""
+    removed = 0
+    with _LOCK:
+        owned_trials = [tid for tid, owner in _trial_owners.items() if owner == user_id]
+        for tid in owned_trials:
+            del _trial_owners[tid]
+            if _trials.pop(tid, None) is not None:
+                removed += 1
+        owned_subs = [sid for sid, owner in _submission_owners.items() if owner == user_id]
+        for sid in owned_subs:
+            del _submission_owners[sid]
+            if _submissions.pop(sid, None) is not None:
+                removed += 1
+    return removed

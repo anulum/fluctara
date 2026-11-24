@@ -427,13 +427,21 @@ class EEGSessionStartRequest(BaseModel):
 
 # One service per token subject; ``owner=None`` keeps a single shared legacy
 # instance so direct/unit callers stay byte-unchanged.
+_SERVICES_LOCK = RLock()
 _eeg_services: dict[str | None, EEGCompatibilityService] = {}
 
 
 def _get_eeg_service(owner: str | None = None) -> EEGCompatibilityService:
     """Return the service for ``owner``, creating it on first use."""
-    service = _eeg_services.get(owner)
-    if service is None:
-        service = EEGCompatibilityService()
-        _eeg_services[owner] = service
-    return service
+    with _SERVICES_LOCK:
+        service = _eeg_services.get(owner)
+        if service is None:
+            service = EEGCompatibilityService()
+            _eeg_services[owner] = service
+        return service
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s process-memory EEG compatibility service instance."""
+    with _SERVICES_LOCK:
+        return int(_eeg_services.pop(user_id, None) is not None)

@@ -1171,3 +1171,9 @@ def get_research_export_compat_service(
             service = ResearchExportCompatibilityService()
             _services[key] = service
         return service
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s isolated process-memory research-export service instance."""
+    with _SERVICE_REGISTRY_LOCK:
+        return int(_services.pop(user_id, None) is not None)

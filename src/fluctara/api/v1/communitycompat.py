@@ -986,3 +986,87 @@ def get_community_status(_operator: str = Depends(require_operator)) -> dict[str
                 ),
             },
         }
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase all process-memory community records belonging to ``user_id``.
+
+    Removes the account's profile, social graph links, library, shared
+    protocols, likes and ratings on other protocols (recomputing counts and
+    averages), hosted sessions, session memberships and chat messages, and
+    challenge ownership or participation under :data:`_LOCK`.
+    """
+    removed = 0
+    with _LOCK:
+        if _profiles.pop(user_id, None) is not None:
+            removed += 1
+        for profile in _profiles.values():
+            if user_id in profile["followers"]:
+                profile["followers"].discard(user_id)
+                removed += 1
+            if user_id in profile["following"]:
+                profile["following"].discard(user_id)
+                removed += 1
+
+        library = _user_libraries.pop(user_id, None)
+        if library is not None:
+            removed += len(library) or 1
+
+        owned_protocols = [
+            pid for pid, proto in _protocols.items() if proto.get("creator_id") == user_id
+        ]
+        owned_protocol_set = set(owned_protocols)
+        for pid in owned_protocols:
+            del _protocols[pid]
+            _protocol_likes.pop(pid, None)
+            _protocol_ratings.pop(pid, None)
+            removed += 1
+        if owned_protocol_set:
+            for lib in _user_libraries.values():
+                lib[:] = [pid for pid in lib if pid not in owned_protocol_set]
+
+        for pid, proto in _protocols.items():
+            likes = _protocol_likes.get(pid)
+            if likes is not None and user_id in likes:
+                likes.discard(user_id)
+                proto["likes"] = len(likes)
+                removed += 1
+            ratings = _protocol_ratings.get(pid)
+            if ratings is not None and user_id in ratings:
+                del ratings[user_id]
+                proto["rating_sum"] = math.fsum(ratings.values())
+                proto["rating_count"] = len(ratings)
+                proto["rating"] = (
+                    proto["rating_sum"] / proto["rating_count"] if proto["rating_count"] else 0.0
+                )
+                removed += 1
+
+        hosted_sessions = [sid for sid, sess in _sessions.items() if sess.get("host_id") == user_id]
+        for sid in hosted_sessions:
+            del _sessions[sid]
+            chat = _session_chat.pop(sid, [])
+            removed += 1 + len(chat)
+
+        for sid, sess in _sessions.items():
+            if user_id in sess["participants"]:
+                del sess["participants"][user_id]
+                removed += 1
+            session_chat = _session_chat.get(sid)
+            if session_chat:
+                kept = [msg for msg in session_chat if msg.get("user_id") != user_id]
+                dropped = len(session_chat) - len(kept)
+                if dropped:
+                    session_chat[:] = kept
+                    removed += dropped
+
+        created_challenges = [
+            cid for cid, chal in _challenges.items() if chal.get("creator_id") == user_id
+        ]
+        for cid in created_challenges:
+            del _challenges[cid]
+            removed += 1
+        for chal in _challenges.values():
+            if user_id in chal["participants"]:
+                del chal["participants"][user_id]
+                removed += 1
+    return removed

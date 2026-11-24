@@ -353,3 +353,14 @@ def stop_session(
         session["status"] = "stopped"
         session["stopped_at"] = _now_iso()
     return session
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase all process-memory protocol sessions owned by ``user_id``."""
+    removed = 0
+    with _LOCK:
+        owned = [sid for sid, sess in _sessions.items() if sess.get("user_id") == user_id]
+        for sid in owned:
+            del _sessions[sid]
+            removed += 1
+    return removed

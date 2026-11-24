@@ -184,3 +184,20 @@ _SUGGESTIONS_BY_MOOD: dict[str, list[str]] = {
     "positive": ["focus", "creativity"],
     "neutral": ["meditation", "focus"],
 }
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s birth date, session outcomes, learned patterns, and chat history."""
+    removed = 0
+    with _LOCK:
+        if _birth_dates.pop(user_id, None) is not None:
+            removed += 1
+        outcomes = _session_outcomes.pop(user_id, None)
+        if outcomes is not None:
+            removed += len(outcomes) or 1
+        if _user_patterns.pop(user_id, None) is not None:
+            removed += 1
+        chat = _chat_history.pop(user_id, None)
+        if chat is not None:
+            removed += len(chat) or 1
+    return removed

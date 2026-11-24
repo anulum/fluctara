@@ -391,3 +391,15 @@ def generate_abstract(
         "title": request.title,
         "generated_at": _now_iso(),
     }
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s research-core studies and their enrolled participants."""
+    removed = 0
+    with _LOCK:
+        owned_studies = [sid for sid, study in _studies.items() if study.get("user_id") == user_id]
+        for sid in owned_studies:
+            del _studies[sid]
+            parts = _participants.pop(sid, [])
+            removed += 1 + len(parts)
+    return removed

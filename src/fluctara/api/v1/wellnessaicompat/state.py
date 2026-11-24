@@ -159,3 +159,10 @@ def _collect_recommendations(
             )
     matches.sort(key=lambda r: -float(r["score"]))
     return matches
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase all process-memory wellness records stored for ``user_id``."""
+    with _LOCK:
+        entries = _user_data.pop(user_id, None)
+    return (len(entries) or 1) if entries is not None else 0

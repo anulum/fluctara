@@ -1227,3 +1227,35 @@ def get_user_summary(user_id: str, caller_id: str = Depends(get_current_user_id)
         },
         "timestamp": _now_iso(),
     }
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase all process-memory gamification records belonging to ``user_id``.
+
+    Removes progress, earned achievements, leaderboard participation (keeping
+    leaderboard ranking consistent), outbound and inbound friend requests, and
+    challenge participation entries under :data:`_LOCK`.
+    """
+    removed = 0
+    with _LOCK:
+        if _progress.pop(user_id, None) is not None:
+            removed += 1
+        achs = _user_achievements.pop(user_id, None)
+        if achs is not None:
+            removed += len(achs) or 1
+        if _leaderboard.pop(user_id, None) is not None:
+            removed += 1
+        outbound = _friend_requests.pop(user_id, None)
+        if outbound is not None:
+            removed += len(outbound) or 1
+        for sender, targets in list(_friend_requests.items()):
+            if user_id in targets:
+                targets.discard(user_id)
+                removed += 1
+                if not targets:
+                    del _friend_requests[sender]
+        for challenge in _challenges.values():
+            if user_id in challenge["participants"]:
+                del challenge["participants"][user_id]
+                removed += 1
+    return removed

@@ -324,3 +324,9 @@ def update_settings(
     with _LOCK:
         session["settings"].update(request.model_dump())
         return {"updated": True, "settings": dict(session["settings"])}
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s process-memory CGM compatibility session state."""
+    with _LOCK:
+        return int(_sessions.pop(user_id, None) is not None)

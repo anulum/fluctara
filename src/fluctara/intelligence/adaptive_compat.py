@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from statistics import fmean
+from threading import RLock
 from typing import Any
 
 from fluctara.intelligence.adaptive import BayesianOptimizer, OptimizationGoal
@@ -189,20 +190,37 @@ class AdaptiveCompatibilityService:
 
     def __init__(self) -> None:
         """Start without profiles, history or optimisers."""
+        self._lock = RLock()
         self._profiles: dict[str, UserProfile] = {}
         self._history: dict[str, list[AdaptiveSessionRecord]] = defaultdict(list)
         self._optimizers: dict[tuple[str, str, OptimizationGoal], BayesianOptimizer] = {}
 
+    def erase_user(self, user_id: str) -> int:
+        """Erase ``user_id``'s adaptive profile, session history, and optimisers."""
+        removed = 0
+        with self._lock:
+            if self._profiles.pop(user_id, None) is not None:
+                removed += 1
+            history = self._history.pop(user_id, None)
+            if history is not None:
+                removed += len(history) or 1
+            opt_keys = [key for key in self._optimizers if key[0] == user_id]
+            for key in opt_keys:
+                del self._optimizers[key]
+                removed += 1
+        return removed
+
     def get_or_create_profile(self, user_id: str) -> UserProfile:
         """Return ``user_id``'s profile, creating a neutral one on first use."""
-        if user_id not in self._profiles:
-            now = datetime.now(UTC)
-            self._profiles[user_id] = UserProfile(
-                user_id=user_id,
-                created_at=now,
-                updated_at=now,
-            )
-        return self._profiles[user_id]
+        with self._lock:
+            if user_id not in self._profiles:
+                now = datetime.now(UTC)
+                self._profiles[user_id] = UserProfile(
+                    user_id=user_id,
+                    created_at=now,
+                    updated_at=now,
+                )
+            return self._profiles[user_id]
 
     def get_profile_payload(self, user_id: str) -> dict[str, Any]:
         """Return the user's profile as JSON-ready values."""
@@ -251,19 +269,21 @@ class AdaptiveCompatibilityService:
             ),
             parameters=dict(payload.get("parameters") or {}),
         )
-        self._history[record.user_id].append(record)
-        profile = self.get_or_create_profile(record.user_id)
-        self._update_profile(profile, record)
+        with self._lock:
+            self._history[record.user_id].append(record)
+            profile = self.get_or_create_profile(record.user_id)
+            self._update_profile(profile, record)
 
-        params = self._optimizer_params(record, profile)
-        for goal in OptimizationGoal:
-            optimizer = self._get_optimizer(record.user_id, record.protocol_name, goal)
-            optimizer.add_observation(params, self._score_record(record, goal))
+            params = self._optimizer_params(record, profile)
+            for goal in OptimizationGoal:
+                optimizer = self._get_optimizer(record.user_id, record.protocol_name, goal)
+                optimizer.add_observation(params, self._score_record(record, goal))
+            sessions_analyzed = profile.sessions_analyzed
 
         return {
             "success": True,
             "message": "Session recorded successfully",
-            "sessions_analyzed": profile.sessions_analyzed,
+            "sessions_analyzed": sessions_analyzed,
         }
 
     def optimize_protocol(
@@ -500,7 +520,7 @@ class AdaptiveCompatibilityService:
         if not profile_data:
             return False
         now = datetime.now(UTC)
-        self._profiles[owner] = UserProfile(
+        new_profile = UserProfile(
             user_id=owner,
             created_at=self._parse_datetime(profile_data.get("created_at"), now),
             updated_at=now,
@@ -526,11 +546,14 @@ class AdaptiveCompatibilityService:
                 else float(profile_data["individual_alpha_freq"])
             ),
         )
+        with self._lock:
+            self._profiles[owner] = new_profile
         return True
 
     def has_user(self, user_id: str) -> bool:
         """Whether this process already holds live state for ``user_id``."""
-        return user_id in self._profiles
+        with self._lock:
+            return user_id in self._profiles
 
     def restore_user(
         self,
@@ -545,15 +568,16 @@ class AdaptiveCompatibilityService:
         function of the record and the parameter snapshot carries the
         profile-state dependence.
         """
-        if profile.user_id in self._profiles:
-            return
-        self._profiles[profile.user_id] = profile
-        for record, params in entries:
-            self._history[profile.user_id].append(record)
-            for goal in OptimizationGoal:
-                self._get_optimizer(profile.user_id, record.protocol_name, goal).add_observation(
-                    params, self._score_record(record, goal)
-                )
+        with self._lock:
+            if profile.user_id in self._profiles:
+                return
+            self._profiles[profile.user_id] = profile
+            for record, params in entries:
+                self._history[profile.user_id].append(record)
+                for goal in OptimizationGoal:
+                    self._get_optimizer(
+                        profile.user_id, record.protocol_name, goal
+                    ).add_observation(params, self._score_record(record, goal))
 
     def last_replay_entry(self, user_id: str) -> tuple[AdaptiveSessionRecord, dict[str, float]]:
         """Return the newest recorded session and its resolved optimiser parameters.
@@ -562,8 +586,9 @@ class AdaptiveCompatibilityService:
         moved since the optimisers were fed, so the recomputed parameters equal
         the observed ones. Raises ``IndexError`` when the user has no history.
         """
-        record = self._history[user_id][-1]
-        return record, self._optimizer_params(record, self.get_or_create_profile(user_id))
+        with self._lock:
+            record = self._history[user_id][-1]
+            return record, self._optimizer_params(record, self.get_or_create_profile(user_id))
 
     def _get_optimizer(
         self, user_id: str, protocol_name: str, goal: OptimizationGoal
@@ -825,12 +850,23 @@ class AdaptiveCompatibilityService:
         return parsed
 
 
+_SERVICE_LOCK = RLock()
 _service: AdaptiveCompatibilityService | None = None
 
 
 def get_adaptive_service() -> AdaptiveCompatibilityService:
     """Return the process-wide adaptive service."""
     global _service
-    if _service is None:
-        _service = AdaptiveCompatibilityService()
-    return _service
+    with _SERVICE_LOCK:
+        if _service is None:
+            _service = AdaptiveCompatibilityService()
+        return _service
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s adaptive compatibility state if the service was initialised."""
+    with _SERVICE_LOCK:
+        service = _service
+    if service is None:
+        return 0
+    return service.erase_user(user_id)

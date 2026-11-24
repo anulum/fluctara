@@ -282,3 +282,12 @@ def get_supported_intents() -> dict[str, Any]:
             for intent in NLIntent
         ]
     }
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase all process-memory natural-language conversations for ``user_id``."""
+    with _LOCK:
+        sessions = _conversations.pop(user_id, None)
+    if sessions is None:
+        return 0
+    return sum(len(messages) for messages in sessions.values()) or 1

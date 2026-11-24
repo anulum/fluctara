@@ -486,3 +486,17 @@ def get_genus_research_summary() -> dict[str, Any]:
             "Adaikkan et al. Neuron 2019",
         ],
     }
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s GENUS enrollment, sessions, and compliance records."""
+    removed = 0
+    with _LOCK:
+        if _enrollments.pop(user_id, None) is not None:
+            removed += 1
+        sessions = _sessions.pop(user_id, None)
+        if sessions is not None:
+            removed += len(sessions) or 1
+        if _compliance.pop(user_id, None) is not None:
+            removed += 1
+    return removed

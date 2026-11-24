@@ -1124,6 +1124,38 @@ class BiometricForgetterRightsAdapter:
         )
 
 
+class CompatMemoryRightsAdapter:
+    """Erase non-biometric per-account compatibility state held in the serving process.
+
+    Runs every hook declared in
+    :data:`fluctara.privacy.compat_memory_erasure.COMPAT_MEMORY_ERASERS` for modules
+    currently loaded in the serving process (since manifest ``2026-11-24.2``). Runs after
+    ``CMP-BIOMETRIC`` so biometric readings are counted once by the biometric component
+    and the remaining non-biometric account records are cleared here without importing
+    dormant compatibility routers.
+    """
+
+    component_id = "CMP-COMPAT-MEMORY"
+    manifest_version = MANIFEST_VERSION
+
+    def process(
+        self,
+        operation: RightsOperation,
+        subject_id: str,
+        job_id: str,
+    ) -> AdapterResult:
+        """Erase the subject's process-memory compatibility records on erasure."""
+        del job_id
+        if operation != RightsOperation.ERASURE:
+            return AdapterResult(ComponentStatus.NOT_APPLICABLE, "compat_memory.no_action")
+        from fluctara.privacy.compat_memory_erasure import erase_compat_memory_data
+
+        removed = erase_compat_memory_data(subject_id)
+        return AdapterResult(
+            ComponentStatus.COMPLETED, "compat_memory.erased", sum(removed.values())
+        )
+
+
 class DeviceRightsAdapter:
     """Bridge to the process-local compatibility device authority."""
 
@@ -1294,6 +1326,7 @@ def build_default_adapters(db: Session, store: RightsJobStore) -> list[RightsAda
 
     return [
         BiometricForgetterRightsAdapter(db),
+        CompatMemoryRightsAdapter(),
         SQLAlchemyRightsAdapter(db, store),
         SQLiteAuthRightsAdapter(auth_db_path()),
         SQLiteMailRightsAdapter(mail_db_path()),
@@ -1312,6 +1345,7 @@ __all__ = [
     "BackupTombstoneAdapter",
     "BiometricForgetterRightsAdapter",
     "CentralRightsAdapter",
+    "CompatMemoryRightsAdapter",
     "DeviceRightsAdapter",
     "GenericStoreRightsAdapter",
     "ProcessorRightsAdapter",

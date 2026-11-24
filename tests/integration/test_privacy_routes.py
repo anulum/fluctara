@@ -101,7 +101,7 @@ def test_export_returns_subject_profile_and_value_free_receipt(privacy_app: Any)
     ]
     assert body["receipt"]["status"] == "completed"
     assert user_id not in str(body["receipt"])
-    assert len(body["receipt"]["components"]) == 11
+    assert len(body["receipt"]["components"]) == 12
 
 
 def test_export_is_scoped_to_jwt_subject_and_requires_authentication(privacy_app: Any) -> None:
@@ -325,6 +325,156 @@ def test_the_biometric_component_applies_only_to_erasure(privacy_app: Any) -> No
         ComponentStatus.NOT_APPLICABLE,
         "biometric.no_action",
     )
+
+
+def test_erasure_clears_compat_memory_and_preserves_other_accounts(privacy_app: Any) -> None:
+    """Account erasure clears loaded compat stores for the caller while keeping other accounts."""
+    from fluctara.api.v1 import communitycompat, contentcompat, mobilecompat
+    from fluctara.privacy.adapters import CompatMemoryRightsAdapter
+
+    alice_id = _seed_user("alice-compat@example.com")
+    bob_id = _seed_user("bob-compat@example.com")
+    alice = _client(privacy_app, alice_id)
+    bob = _client(privacy_app, bob_id)
+
+    try:
+        orig_item = bob.get("/api/v3/content/item/sleep_deep_01").json()
+        orig_count = int(orig_item["rating_count"])
+        orig_rating = float(orig_item["rating"])
+
+        # Seed public contentcompat routes for both Alice and Bob
+        assert alice.post(f"/api/v3/content/favorites/{alice_id}/sleep_deep_01").status_code == 200
+        assert bob.post(f"/api/v3/content/favorites/{bob_id}/sleep_deep_01").status_code == 200
+        assert (
+            alice.post(
+                "/api/v3/content/play",
+                json={
+                    "content_id": "sleep_deep_01",
+                    "completed": True,
+                    "duration_listened": 10,
+                    "rating": 1,
+                },
+            ).status_code
+            == 200
+        )
+        assert (
+            bob.post(
+                "/api/v3/content/play",
+                json={
+                    "content_id": "sleep_deep_01",
+                    "completed": True,
+                    "duration_listened": 15,
+                    "rating": 5,
+                },
+            ).status_code
+            == 200
+        )
+        assert int(bob.get("/api/v3/content/item/sleep_deep_01").json()["rating_count"]) == (
+            orig_count + 2
+        )
+
+        # Seed public communitycompat profile + shared protocol for both Alice and Bob
+        assert (
+            alice.post(
+                "/api/v3/community/profile", json={"display_name": "AliceCompat"}
+            ).status_code
+            == 200
+        )
+        assert (
+            bob.post("/api/v3/community/profile", json={"display_name": "BobCompat"}).status_code
+            == 200
+        )
+        alice_pid = alice.post(
+            "/api/v3/community/marketplace/share",
+            json={
+                "name": "Alice Erase Proto",
+                "description": "Alice focus protocol for erasure test",
+                "goal": "focus",
+                "parameters": {},
+                "visibility": "public",
+            },
+        ).json()["protocol"]["protocol_id"]
+        bob_pid = bob.post(
+            "/api/v3/community/marketplace/share",
+            json={
+                "name": "Bob Keep Proto",
+                "description": "Bob focus protocol for erasure test",
+                "goal": "focus",
+                "parameters": {},
+                "visibility": "public",
+            },
+        ).json()["protocol"]["protocol_id"]
+
+        # Seed mobilecompat push token for both accounts
+        assert (
+            alice.post(
+                "/api/v3/mobile/device/dev-a/push-token",
+                json={"push_token": "tok-a"},
+            ).status_code
+            == 200
+        )
+        assert (
+            bob.post(
+                "/api/v3/mobile/device/dev-b/push-token",
+                json={"push_token": "tok-b"},
+            ).status_code
+            == 200
+        )
+
+        # Erase Alice via the real HTTP privacy erasure route
+        erased = alice.delete("/api/v1/privacy/data?idempotency_key=erase-compat-mem")
+        assert erased.status_code == 200
+        compat_row = next(
+            row
+            for row in erased.json()["receipt"]["components"]
+            if row["component_id"] == "CMP-COMPAT-MEMORY"
+        )
+        assert compat_row["component_status"] == "completed"
+        assert compat_row["action_code"] == "compat_memory.erased"
+        # Exact count: contentcompat (fav + history + played_id + rating = 4)
+        # + communitycompat (profile + protocol = 2) + mobilecompat (push token = 1) = 7.
+        assert compat_row["record_count"] == 7
+
+        # Alice's session is revoked, her public community records are gone,
+        # sleep_deep_01's rating drops Alice's vote, and replay erasure is 0.
+        assert alice.get(f"/api/v3/content/favorites/{alice_id}").status_code == 401
+        assert bob.get(f"/api/v3/community/profile/{alice_id}").status_code == 404
+        assert bob.get(f"/api/v3/community/marketplace/protocol/{alice_pid}").status_code == 404
+        after_item = bob.get("/api/v3/content/item/sleep_deep_01").json()
+        assert int(after_item["rating_count"]) == orig_count + 1
+        expected_rating = round((orig_rating * orig_count + 5) / (orig_count + 1), 2)
+        assert float(after_item["rating"]) == pytest.approx(expected_rating, abs=0.01)
+        assert contentcompat.erase_user_data(alice_id) == 0
+        assert communitycompat.erase_user_data(alice_id) == 0
+        assert mobilecompat.erase_user_data(alice_id) == 0
+
+        # Bob's data remains intact via public routes
+        bob_favs = bob.get(f"/api/v3/content/favorites/{bob_id}")
+        assert bob_favs.status_code == 200
+        assert "sleep_deep_01" in [item["content_id"] for item in bob_favs.json()["favorites"]]
+        assert bob.get(f"/api/v3/community/profile/{bob_id}").status_code == 200
+        assert bob.get(f"/api/v3/community/marketplace/protocol/{bob_pid}").status_code == 200
+
+        # Non-erasure rights operations report CMP-COMPAT-MEMORY as not_applicable
+        exported = bob.get("/api/v1/privacy/export")
+        assert exported.status_code == 200
+        compat_export = next(
+            row
+            for row in exported.json()["receipt"]["components"]
+            if row["component_id"] == "CMP-COMPAT-MEMORY"
+        )
+        assert compat_export["component_status"] == "not_applicable"
+        direct = CompatMemoryRightsAdapter().process(
+            RightsOperation.ACCESS, bob_id, "job-compat-acc"
+        )
+        assert (direct.status, direct.action_code) == (
+            ComponentStatus.NOT_APPLICABLE,
+            "compat_memory.no_action",
+        )
+    finally:
+        for mod in (contentcompat, communitycompat, mobilecompat):
+            mod.erase_user_data(alice_id)
+            mod.erase_user_data(bob_id)
 
 
 def test_delete_requires_an_explicit_idempotency_key(privacy_app: Any) -> None:

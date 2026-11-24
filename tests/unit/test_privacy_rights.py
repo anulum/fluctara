@@ -117,7 +117,7 @@ def _adapters(replacement: StubAdapter | None = None) -> list[StubAdapter]:
 def test_registry_is_closed_and_privacy_copy_is_generated_from_it() -> None:
     """The registry projection is closed and the privacy copy is derived from it."""
     projection = registry_projection()
-    assert len(projection["components"]) == 11
+    assert len(projection["components"]) == 12
     assert {row["id"] for row in projection["purposes"]} == set(PURPOSES)
     assert {row["id"] for row in projection["retention_profiles"]} == set(RETENTION_PROFILES)
     copy = generate_privacy_copy()

@@ -998,3 +998,34 @@ def get_evidence_summary(
         },
         "domains_studied": sorted({i["domain"] for i in _INSTRUMENTS.values()}),
     }
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s studies, enrolled participants, adverse events, compliance, and audit."""
+    removed = 0
+    with _LOCK:
+        owned_studies = {sid for sid, owner in _study_owners.items() if owner == user_id}
+        for sid in owned_studies:
+            del _study_owners[sid]
+            if _studies.pop(sid, None) is not None:
+                removed += 1
+        if owned_studies:
+            owned_parts = [
+                pid for pid, p in _participants.items() if p.get("study_id") in owned_studies
+            ]
+            for pid in owned_parts:
+                del _participants[pid]
+                removed += 1
+            kept_aes = [ae for ae in _adverse_events if ae.get("study_id") not in owned_studies]
+            removed += len(_adverse_events) - len(kept_aes)
+            _adverse_events[:] = kept_aes
+
+        comp_keys = [key for key in _compliance_records if key[0] == user_id]
+        for key in comp_keys:
+            del _compliance_records[key]
+            removed += 1
+
+        kept_audit = [entry for entry in _audit_trail if entry.get("user_id") != user_id]
+        removed += len(_audit_trail) - len(kept_audit)
+        _audit_trail[:] = kept_audit
+    return removed

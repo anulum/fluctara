@@ -705,3 +705,21 @@ def tuning_statistics(_operator: str = Depends(require_operator)) -> dict[str, A
         "method": TUNING_METHOD,
         "basis": TUNING_BASIS,
     }
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s tuning profile and any remaining tuning sessions.
+
+    ``CMP-BIOMETRIC`` (``forget_tuning_biometrics``) removes sessions and
+    biometric goal history first; this hook removes the remaining profile
+    record (ratings and session counts) and any sessions still present.
+    """
+    removed = 0
+    with _LOCK:
+        owned = [sid for sid, item in _sessions.items() if item.get("user_id") == user_id]
+        for sid in owned:
+            del _sessions[sid]
+            removed += 1
+        if _profiles.pop(user_id, None) is not None:
+            removed += 1
+    return removed

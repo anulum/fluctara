@@ -798,3 +798,47 @@ def update_publication(
         publication = _require_owned_publication(pub_id, user_id)
         publication["status"] = request.status
     return {"status": "updated", "publication_id": pub_id, "new_status": request.status}
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s studies, participants, data points, publications, IRBs, and profiles."""
+    removed = 0
+    with _LOCK:
+        owned_studies = {sid for sid, owner in _study_owner.items() if owner == user_id}
+        for sid in owned_studies:
+            del _study_owner[sid]
+            if _studies.pop(sid, None) is not None:
+                removed += 1
+        if owned_studies:
+            owned_parts = [
+                pid for pid, p in _participants.items() if p.get("study_id") in owned_studies
+            ]
+            for pid in owned_parts:
+                del _participants[pid]
+                points = _data_points.pop(pid, [])
+                removed += 1 + len(points)
+            owned_pubs = [
+                pub_id
+                for pub_id, pub in _publications.items()
+                if pub.get("study_id") in owned_studies
+            ]
+            for pub_id in owned_pubs:
+                del _publications[pub_id]
+                removed += 1
+            owned_irbs = [
+                irb_key for irb_key, irb in _irbs.items() if irb.get("study_id") in owned_studies
+            ]
+            for irb_key in owned_irbs:
+                del _irbs[irb_key]
+                removed += 1
+
+        for owners, store in (
+            (_researcher_owner, _researchers),
+            (_institution_owner, _institutions),
+        ):
+            owned = [key for key, owner in owners.items() if owner == user_id]
+            for key in owned:
+                del owners[key]
+                if store.pop(key, None) is not None:
+                    removed += 1
+    return removed

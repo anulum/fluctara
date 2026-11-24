@@ -1207,3 +1207,16 @@ def format_number(
         "language": language,
         "currency_symbol": lang_config["currency_symbol"] if currency else None,
     }
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s locale preferences and owned accessibility profiles."""
+    removed = 0
+    with _LOCK:
+        if _user_prefs.pop(user_id, None) is not None:
+            removed += 1
+        owned = [pid for pid, prof in _profiles.items() if prof.get("user_id") == user_id]
+        for pid in owned:
+            del _profiles[pid]
+            removed += 1
+    return removed

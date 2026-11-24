@@ -282,3 +282,35 @@ def get_community_insights(_operator: str = Depends(require_operator)) -> dict[s
         "community_avg_rating": avg_rating,
         "active_users": active_users,
     }
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase all process-memory cloud-sync records belonging to ``user_id``.
+
+    Clears the account's cloud session, session backups, owned shared
+    protocols, and per-account ratings left on other accounts' protocols
+    under :data:`_LOCK`.
+    """
+    removed = 0
+    with _LOCK:
+        if _sessions.pop(user_id, None) is not None:
+            removed += 1
+        kept_backups = [b for b in _backups if b.get("owner") != user_id]
+        removed += len(_backups) - len(kept_backups)
+        _backups[:] = kept_backups
+
+        owned_protocols = [
+            pid for pid, proto in _protocols.items() if proto.get("owner") == user_id
+        ]
+        for pid in owned_protocols:
+            del _protocols[pid]
+            _ratings.pop(pid, None)
+            removed += 1
+
+        for ratings in _ratings.values():
+            kept = [entry for entry in ratings if entry.get("rater") != user_id]
+            dropped = len(ratings) - len(kept)
+            if dropped:
+                ratings[:] = kept
+                removed += dropped
+    return removed

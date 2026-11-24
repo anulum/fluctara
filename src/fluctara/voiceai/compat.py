@@ -18,6 +18,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from threading import RLock
 from typing import Any
 
 import numpy as np
@@ -55,8 +56,27 @@ class AIVoiceCompatService:
 
     def __init__(self) -> None:
         """Create the voice analysis engine and an empty twin store."""
+        self._lock = RLock()
         self._engine = VoiceAI(sample_rate=16_000)
         self._profiles: dict[str, TwinProfile] = {}
+
+    def erase_user(self, user_id: str) -> int:
+        """Erase ``user_id``'s digital-twin profiles and in-memory twin states."""
+        removed = 0
+        prefix = f"{user_id}\x1f"
+        with self._lock:
+            keys = [
+                key
+                for key, profile in self._profiles.items()
+                if profile.owner == user_id or key == user_id or key.startswith(prefix)
+            ]
+            for key in keys:
+                del self._profiles[key]
+                self._engine.delete_twin(key)
+                removed += 1
+            if self._engine.delete_twin(user_id):
+                removed += 1
+        return removed
 
     def get_status(self) -> dict[str, Any]:
         """Return the service's phase, name, version and features."""
@@ -168,15 +188,16 @@ class AIVoiceCompatService:
             preferences=dict(user_profile),
             owner=owner,
         )
-        self._profiles[key] = profile
-        self._engine.update_twin(
-            key,
-            stress=self._coerce_level(user_profile.get("stress"), default=0.5),
-            energy=self._coerce_level(user_profile.get("energy"), default=0.5),
-            focus=self._coerce_level(user_profile.get("focus"), default=0.5),
-            sleep_quality=self._coerce_level(user_profile.get("sleep_quality"), default=0.5),
-            coherence=self._coerce_level(user_profile.get("coherence"), default=0.5),
-        )
+        with self._lock:
+            self._profiles[key] = profile
+            self._engine.update_twin(
+                key,
+                stress=self._coerce_level(user_profile.get("stress"), default=0.5),
+                energy=self._coerce_level(user_profile.get("energy"), default=0.5),
+                focus=self._coerce_level(user_profile.get("focus"), default=0.5),
+                sleep_quality=self._coerce_level(user_profile.get("sleep_quality"), default=0.5),
+                coherence=self._coerce_level(user_profile.get("coherence"), default=0.5),
+            )
         return twin_id
 
     def recommend(
@@ -184,53 +205,56 @@ class AIVoiceCompatService:
     ) -> dict[str, Any]:
         """Recommend the best-scoring protocol for a twin, creating the twin if it is new."""
         key = self._scoped(twin_id, owner)
-        profile = self._profiles.get(key)
-        if profile is None:
-            self.create_twin({"user_id": twin_id}, owner=owner)
-            profile = self._profiles[key]
+        with self._lock:
+            profile = self._profiles.get(key)
+            if profile is None:
+                self.create_twin({"user_id": twin_id}, owner=owner)
+                profile = self._profiles[key]
 
-        state = self._engine.get_twin(key) or {}
-        current_state = self._normalise_current_state(context)
-        goal = str(context.get("goal", current_state.get("goal", profile.stated_goal))).lower()
-        available_protocols = context.get(
-            "available_protocols",
-            [
-                "binaural_focus",
-                "binaural_relaxation",
-                "gamma_40hz",
-                "theta_meditation",
-            ],
-        )
+            state = self._engine.get_twin(key) or {}
+            current_state = self._normalise_current_state(context)
+            goal = str(context.get("goal", current_state.get("goal", profile.stated_goal))).lower()
+            available_protocols = context.get(
+                "available_protocols",
+                [
+                    "binaural_focus",
+                    "binaural_relaxation",
+                    "gamma_40hz",
+                    "theta_meditation",
+                ],
+            )
 
-        scored: list[tuple[str, float]] = []
-        for protocol in available_protocols:
-            score = 0.5 + profile.protocol_effectiveness.get(protocol, 0.0) * 0.35
-            score += self._score_protocol(protocol, goal, current_state, state)
-            scored.append((protocol, score))
+            scored: list[tuple[str, float]] = []
+            for protocol in available_protocols:
+                score = 0.5 + profile.protocol_effectiveness.get(protocol, 0.0) * 0.35
+                score += self._score_protocol(protocol, goal, current_state, state)
+                scored.append((protocol, score))
 
-        scored.sort(key=lambda item: item[1], reverse=True)
-        best_protocol, raw_confidence = scored[0]
+            scored.sort(key=lambda item: item[1], reverse=True)
+            best_protocol, raw_confidence = scored[0]
 
-        profile.protocol_effectiveness[best_protocol] = min(
-            1.0,
-            profile.protocol_effectiveness.get(best_protocol, 0.5) + 0.05,
-        )
-        profile.updated_at = datetime.now(UTC).isoformat()
+            profile.protocol_effectiveness[best_protocol] = min(
+                1.0,
+                profile.protocol_effectiveness.get(best_protocol, 0.5) + 0.05,
+            )
+            profile.updated_at = datetime.now(UTC).isoformat()
 
-        parameters = {
-            "carrier_frequency": round(
-                float(self._carrier_for_protocol(best_protocol, current_state)),
-                1,
-            ),
-            "beat_frequency": round(float(self._beat_for_protocol(best_protocol, goal, state)), 1),
-        }
+            parameters = {
+                "carrier_frequency": round(
+                    float(self._carrier_for_protocol(best_protocol, current_state)),
+                    1,
+                ),
+                "beat_frequency": round(
+                    float(self._beat_for_protocol(best_protocol, goal, state)), 1
+                ),
+            }
 
-        return {
-            "protocol": best_protocol,
-            "confidence": round(min(raw_confidence, 0.99), 3),
-            "parameters": parameters,
-            "reasoning": self._reasoning(best_protocol, goal, current_state, state),
-        }
+            return {
+                "protocol": best_protocol,
+                "confidence": round(min(raw_confidence, 0.99), 3),
+                "parameters": parameters,
+                "reasoning": self._reasoning(best_protocol, goal, current_state, state),
+            }
 
     def _decode_audio(self, audio_data: bytes) -> npt.NDArray[np.float32]:
         """Decode float32 samples, or 16-bit PCM when the length is not a multiple of four."""
@@ -445,12 +469,23 @@ class AIVoiceCompatService:
         return f"{protocol} best fits the stored twin state and current context."
 
 
+_SERVICE_LOCK = RLock()
 _service: AIVoiceCompatService | None = None
 
 
 def get_ai_voice_compat_service() -> AIVoiceCompatService:
     """Return the process-wide AI voice service, creating it on first use."""
     global _service
-    if _service is None:
-        _service = AIVoiceCompatService()
-    return _service
+    with _SERVICE_LOCK:
+        if _service is None:
+            _service = AIVoiceCompatService()
+        return _service
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s AI-voice digital-twin state if the service was initialised."""
+    with _SERVICE_LOCK:
+        service = _service
+    if service is None:
+        return 0
+    return service.erase_user(user_id)

@@ -293,8 +293,13 @@ class VoiceAI(PersistentEngineMixin):
         return DigitalTwinState(**updated)
 
     def get_twin(self, user_id: str) -> dict[str, Any] | None:
+        """Return a copy of ``user_id``'s stored digital-twin state, or ``None``."""
         state = self._load("twin", user_id)
         return dict(state) if state else None
+
+    def delete_twin(self, user_id: str) -> bool:
+        """Delete ``user_id``'s stored digital-twin state; returns ``True`` if removed."""
+        return self._delete("twin", user_id)
 
     def _recommend_from_twin(self, twin: DigitalTwinState) -> str:
         if twin.stress_level > 0.7:

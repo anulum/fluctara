@@ -245,3 +245,9 @@ def get_costs(user_id: str = Depends(get_current_user_id)) -> SSGFCostResponse:
     with _LOCK:
         breakdown = _cost_breakdown(_state_for(user_id))
         return SSGFCostResponse(**breakdown)
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s process-memory SSGF compatibility field state."""
+    with _LOCK:
+        return int(_states.pop(user_id, None) is not None)

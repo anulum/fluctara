@@ -310,7 +310,12 @@ def test_one_success_beside_failures_is_partial(tmp_path: Path) -> None:
         ComponentStatus.FAILED, "scripted.failed", exception_code="provider.unavailable"
     )
     adapters = [ScriptedAdapter(component.id, failure) for component in COMPONENTS]
-    adapters[1] = ScriptedAdapter(COMPONENTS[1].id)
+    first_applicable = next(
+        idx
+        for idx, component in enumerate(COMPONENTS)
+        if RightsOperation.RESTRICTION.value in component.operations
+    )
+    adapters[first_applicable] = ScriptedAdapter(COMPONENTS[first_applicable].id)
     coordinator = RightsCoordinator(store, adapters)
     job = coordinator.create_job("subject-a", RightsOperation.RESTRICTION, "restrict-2")
 

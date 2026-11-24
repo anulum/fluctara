@@ -218,3 +218,16 @@ def _compute_stats(user_id: str) -> dict[str, Any]:
         "sessions_per_week": round(_sessions_per_week(sessions), 2),
         "days_since_last_session": (round(days_last, 2) if days_last is not None else None),
     }
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s coach profile, sessions, ratings, and v3 sessions."""
+    removed = 0
+    with _LOCK:
+        if _profiles.pop(user_id, None) is not None:
+            removed += 1
+        for store in (_sessions_by_user, _ratings_by_user, _v3_sessions_by_user):
+            entries = store.pop(user_id, None)
+            if entries is not None:
+                removed += len(entries) or 1
+    return removed

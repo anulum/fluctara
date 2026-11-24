@@ -277,3 +277,29 @@ def analyze_eye_tracking(
         "average_duration_ms": round(sum(durations) / len(durations), 2),
         "total_duration_ms": round(sum(durations), 2),
     }
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s XR sessions, hosted rooms, and memberships in other rooms.
+
+    Eye-tracking fixations are cleared first by ``CMP-BIOMETRIC``
+    (``forget_eye_tracking``); this hook removes the sessions, any remaining
+    eye-tracking buckets for removed sessions, hosted rooms, and room
+    memberships under :data:`_LOCK`.
+    """
+    removed = 0
+    with _LOCK:
+        owned_sessions = [sid for sid, sess in _sessions.items() if sess.get("user_id") == user_id]
+        for sid in owned_sessions:
+            del _sessions[sid]
+            leftover = _eye_records.pop(sid, [])
+            removed += 1 + len(leftover)
+        hosted_rooms = [rid for rid, room in _rooms.items() if room.get("host_user_id") == user_id]
+        for rid in hosted_rooms:
+            del _rooms[rid]
+            removed += 1
+        for room in _rooms.values():
+            if user_id in room["participants"]:
+                room["participants"].remove(user_id)
+                removed += 1
+    return removed

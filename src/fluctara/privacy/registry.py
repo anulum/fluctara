@@ -15,7 +15,7 @@ from typing import Any
 
 PURPOSE_REGISTRY_VERSION = "2026-07-30.1"
 RETENTION_REGISTRY_VERSION = "2026-11-23.1"
-MANIFEST_VERSION = "2026-11-24.1"
+MANIFEST_VERSION = "2026-11-24.2"
 
 
 class ProcessingAction(StrEnum):
@@ -349,6 +349,13 @@ COMPONENTS: tuple[ComponentDefinition, ...] = (
         "RET-BIOMETRIC forgetters (fluctara.privacy.biometric_retention)",
         ("biometric_readings_in_declared_stores_and_process_memory",),
         "BiometricForgetterRightsAdapter",
+        frozenset({"erasure"}),
+    ),
+    ComponentDefinition(
+        "CMP-COMPAT-MEMORY",
+        "In-memory compat stores in the serving process (fluctara.privacy.compat_memory_erasure)",
+        ("non_biometric_compat_process_memory_records",),
+        "CompatMemoryRightsAdapter",
         frozenset({"erasure"}),
     ),
     ComponentDefinition(

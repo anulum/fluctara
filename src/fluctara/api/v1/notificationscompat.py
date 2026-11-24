@@ -809,3 +809,20 @@ def get_prefs(
             "updated_at": None,
         }
     return dict(prefs)
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s process-memory notification preferences and alert rules.
+
+    Durable v3 notification rows live in ``V3NotificationCompatStore`` and are
+    erased by ``CMP-GENERIC``; templates and escalation policies are tenant-global.
+    """
+    removed = 0
+    with _LOCK:
+        if _user_prefs.pop(user_id, None) is not None:
+            removed += 1
+        owned_rules = [rid for rid, rule in _rules.items() if rule.get("owner_id") == user_id]
+        for rid in owned_rules:
+            del _rules[rid]
+            removed += 1
+    return removed

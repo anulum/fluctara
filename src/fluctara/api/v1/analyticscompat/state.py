@@ -272,3 +272,14 @@ def forget_session_biometrics(user_id: str, db: Session) -> int:
                 entry["biometrics"] = {}
                 changed += 1
     return changed
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s session summaries, goals, and generated insights."""
+    removed = 0
+    with _LOCK:
+        for store in (_sessions, _goals, _insights):
+            entries = store.pop(user_id, None)
+            if entries is not None:
+                removed += len(entries) or 1
+    return removed

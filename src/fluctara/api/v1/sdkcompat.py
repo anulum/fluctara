@@ -934,3 +934,25 @@ def list_license_tiers() -> dict[str, Any]:
             {"tier": tier, "features": dict(features)} for tier, features in _TIER_FEATURES.items()
         ]
     }
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s SDK organisations, branding, licences, clinicians, and patients."""
+    removed = 0
+    with _LOCK:
+        owned_orgs = {oid for oid, owner in _org_owner.items() if owner == user_id}
+        for oid in owned_orgs:
+            del _org_owner[oid]
+            if _organizations.pop(oid, None) is not None:
+                removed += 1
+            if _branding.pop(oid, None) is not None:
+                removed += 1
+        if owned_orgs:
+            for store in (_licenses, _clinicians, _patients):
+                owned = [
+                    key for key, rec in store.items() if rec.get("organization_id") in owned_orgs
+                ]
+                for key in owned:
+                    del store[key]
+                    removed += 1
+    return removed

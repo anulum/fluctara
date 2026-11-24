@@ -190,3 +190,15 @@ def generate_geometry(request: GeometryRequest) -> dict[str, Any]:
 @router.get("/palettes")
 def list_palettes() -> dict[str, Any]:
     return {"palettes": [{"name": name, "colors": colors} for name, colors in _PALETTES.items()]}
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase all process-memory spatial visual scenes owned by ``user_id``."""
+    removed = 0
+    with _SCENES_LOCK:
+        owned = [sid for sid, owner in _scene_owner.items() if owner == user_id]
+        for sid in owned:
+            del _scene_owner[sid]
+            if _SCENES.pop(sid, None) is not None:
+                removed += 1
+    return removed

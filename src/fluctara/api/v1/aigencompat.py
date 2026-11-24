@@ -590,3 +590,15 @@ def forget_outcome_biometric_metrics(user_id: str, db: Session) -> int:
                 del outcome["metrics"][name]
             removed += len(names)
     return removed
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s blueprints, templates, and recorded outcomes."""
+    removed = 0
+    with _LOCK:
+        for store in (_blueprints, _templates, _outcomes):
+            owned = [key for key, item in store.items() if item.get("user_id") == user_id]
+            for key in owned:
+                del store[key]
+                removed += 1
+    return removed

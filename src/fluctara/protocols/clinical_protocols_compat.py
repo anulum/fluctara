@@ -700,12 +700,27 @@ class ClinicalProtocolsCompatService:
         }
 
 
+_SERVICE_LOCK = RLock()
 _service: ClinicalProtocolsCompatService | None = None
 
 
 def get_clinical_protocols_compat_service() -> ClinicalProtocolsCompatService:
     """Return the process-wide clinical protocols service."""
     global _service
-    if _service is None:
-        _service = ClinicalProtocolsCompatService()
-    return _service
+    with _SERVICE_LOCK:
+        if _service is None:
+            _service = ClinicalProtocolsCompatService()
+        return _service
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s GENUS consistency tracker if the service was initialised."""
+    with _SERVICE_LOCK:
+        service = _service
+    if service is None:
+        return 0
+    with service._lock:
+        tracker = service._trackers.pop(user_id, None)
+    if tracker is None:
+        return 0
+    return len(tracker._sessions) or 1

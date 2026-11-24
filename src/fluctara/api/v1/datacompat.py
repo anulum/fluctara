@@ -371,3 +371,16 @@ def population_statistics(_operator: str = Depends(require_operator)) -> dict[st
         "mean_outcomes_per_account": round(avg_per_user, 2),
         "storage_note": STORAGE_NOTE,
     }
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase all process-memory consent and outcome records for ``user_id``."""
+    removed = 0
+    with _LOCK:
+        consents = _consents.pop(user_id, None)
+        if consents is not None:
+            removed += len(consents) or 1
+        outcomes = _outcomes.pop(user_id, None)
+        if outcomes is not None:
+            removed += len(outcomes) or 1
+    return removed

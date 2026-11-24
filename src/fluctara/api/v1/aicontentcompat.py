@@ -610,3 +610,22 @@ def get_state_mapping() -> dict[str, Any]:
             BiometricState.CALM.value: "relaxation_index > 60",
         },
     }
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase ``user_id``'s remaining non-biometric scripts and active sessions."""
+    removed = 0
+    with _LOCK:
+        owned_content = [
+            cid for cid, item in _content_store.items() if item.get("user_id") == user_id
+        ]
+        for cid in owned_content:
+            del _content_store[cid]
+            removed += 1
+        owned_sessions = [
+            sid for sid, item in _active_sessions.items() if item.get("user_id") == user_id
+        ]
+        for sid in owned_sessions:
+            del _active_sessions[sid]
+            removed += 1
+    return removed
