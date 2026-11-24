@@ -21,10 +21,10 @@ from __future__ import annotations
 
 import math
 from threading import RLock
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.protocols.schumann import SCHUMANN_HARMONICS_HZ
@@ -131,32 +131,55 @@ def _sync_for(user_id: str) -> dict[str, Any]:
     return _syncs.setdefault(user_id, _new_sync_state())
 
 
+def _reject_bool(value: Any) -> Any:
+    if isinstance(value, bool):
+        raise ValueError("Boolean values are not valid numeric inputs")
+    return value
+
+
+_NonBoolFloat = Annotated[float, BeforeValidator(_reject_bool)]
+
+
 class StartSessionRequest(BaseModel):
+    """Request body for starting a template entrainment session."""
+
     protocol: str
 
 
 class CustomProtocolRequest(BaseModel):
+    """Request body for starting a custom multi-phase entrainment session."""
+
     name: str
     phases: list[dict[str, Any]] = Field(default_factory=list)
     adaptation_strategy: str = "fixed"
 
 
 class BiofeedbackUpdate(BaseModel):
+    """Request body for submitting a caller biofeedback reading."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     source: str
-    value: float
+    value: _NonBoolFloat
 
 
 class SyncModeRequest(BaseModel):
+    """Request body for changing the cross-modal synchronisation mode."""
+
     mode: str
 
 
 class FrequencyRequest(BaseModel):
-    frequency: float = Field(..., gt=0.0, le=200.0)
+    """Request body for updating the cross-modal master frequency in hertz."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+    frequency: _NonBoolFloat = Field(..., gt=0.0, le=200.0)
 
 
 class IntensityRequest(BaseModel):
-    intensity: float = Field(..., ge=0.0, le=1.0)
+    """Request body for updating global entrainment intensity."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+    intensity: _NonBoolFloat = Field(..., ge=0.0, le=1.0)
 
 
 # -----------------------------------------------------------------------------
@@ -166,7 +189,10 @@ class IntensityRequest(BaseModel):
 
 @router.get("/protocols")
 def get_protocol_templates() -> dict[str, Any]:
-    return {"protocols": {k: dict(v) for k, v in _PROTOCOL_TEMPLATES.items()}}
+    """Return all built-in multi-protocol entrainment templates."""
+    return {
+        "protocols": {k: {**v, "phases": list(v["phases"])} for k, v in _PROTOCOL_TEMPLATES.items()}
+    }
 
 
 @router.post("/session/start")
@@ -174,8 +200,9 @@ def start_entrainment_session(
     request: StartSessionRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Start a template entrainment session for the authenticated caller."""
     if request.protocol not in _PROTOCOL_TEMPLATES:
-        raise HTTPException(404, f"Protocol '{request.protocol}' not found")
+        raise HTTPException(404, "Protocol not found")
     template = _PROTOCOL_TEMPLATES[request.protocol]
     with _LOCK:
         session = _session_for(user_id)
@@ -189,7 +216,7 @@ def start_entrainment_session(
         "protocol": request.protocol,
         "name": template["name"],
         "duration_sec": template["duration_sec"],
-        "phases": template["phases"],
+        "phases": list(template["phases"]),
     }
 
 
@@ -198,6 +225,7 @@ def start_custom_session(
     request: CustomProtocolRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Start a custom-phase entrainment session for the authenticated caller."""
     if not request.phases:
         raise HTTPException(400, "Custom protocol must have at least one phase")
     with _LOCK:
@@ -205,6 +233,7 @@ def start_custom_session(
         session["active"] = True
         session["paused"] = False
         session["protocol"] = "custom"
+        session["started_at"] = 0.0
         session["current_phase"] = request.phases[0].get("name", "phase_0")
     return {
         "started": True,
@@ -217,6 +246,7 @@ def start_custom_session(
 
 @router.post("/session/stop")
 def stop_entrainment_session(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Stop the authenticated caller's active entrainment session."""
     with _LOCK:
         session = _session_for(user_id)
         session["active"] = False
@@ -227,6 +257,7 @@ def stop_entrainment_session(user_id: str = Depends(get_current_user_id)) -> dic
 
 @router.post("/session/pause")
 def pause_entrainment_session(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Pause the authenticated caller's active entrainment session."""
     with _LOCK:
         session = _session_for(user_id)
         if not session["active"]:
@@ -237,6 +268,7 @@ def pause_entrainment_session(user_id: str = Depends(get_current_user_id)) -> di
 
 @router.post("/session/resume")
 def resume_entrainment_session(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Resume the authenticated caller's paused entrainment session."""
     with _LOCK:
         session = _session_for(user_id)
         if not session["active"] or not session["paused"]:
@@ -247,6 +279,7 @@ def resume_entrainment_session(user_id: str = Depends(get_current_user_id)) -> d
 
 @router.get("/session/status")
 def get_session_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return the authenticated caller's current entrainment session status."""
     with _LOCK:
         session = _session_for(user_id)
         return {
@@ -261,6 +294,7 @@ def get_session_status(user_id: str = Depends(get_current_user_id)) -> dict[str,
 
 @router.get("/session/modalities")
 def get_modality_status() -> dict[str, Any]:
+    """Return the default status of all registered entrainment modalities."""
     return {
         "modalities": [
             {"name": modality, "enabled": True, "intensity": 0.5} for modality in _MODALITIES
@@ -273,16 +307,18 @@ def update_biofeedback(
     request: BiofeedbackUpdate,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record a caller biofeedback value and recompute bounded scores."""
     with _LOCK:
         session = _session_for(user_id)
         session["biofeedback"][request.source] = request.value
-        # Derive a deterministic entrainment score from biofeedback values.
-        # At this point we've just inserted a value, so the list is non-empty.
+        # Derive a deterministic bounded entrainment score in [0.0, 1.0] without
+        # overflowing float64 when summing large finite readings.
         values = list(session["biofeedback"].values())
-        session["entrainment_score"] = round(min(1.0, sum(values) / len(values) / 10.0), 3)
-        session["coherence_score"] = round(
-            max(0.0, 1.0 - abs(session["entrainment_score"] - 0.7)), 3
-        )
+        count = len(values)
+        scaled_mean = math.fsum((v / count) / 10.0 for v in values)
+        entrainment = round(max(0.0, min(1.0, scaled_mean)), 3)
+        session["entrainment_score"] = entrainment
+        session["coherence_score"] = round(max(0.0, 1.0 - abs(entrainment - 0.7)), 3)
     return {"success": True}
 
 
@@ -293,6 +329,7 @@ def update_biofeedback(
 
 @router.get("/sync/status")
 def get_sync_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return the authenticated caller's cross-modal sync configuration."""
     with _LOCK:
         sync = _sync_for(user_id)
         return {
@@ -308,8 +345,9 @@ def set_sync_mode(
     request: SyncModeRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Update the authenticated caller's cross-modal synchronisation mode."""
     if request.mode not in _SYNC_MODES:
-        raise HTTPException(400, f"Invalid sync mode: {request.mode}")
+        raise HTTPException(400, "Invalid sync mode")
     with _LOCK:
         _sync_for(user_id)["mode"] = request.mode
     return {"success": True, "mode": request.mode}
@@ -320,6 +358,7 @@ def set_master_frequency(
     request: FrequencyRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Update the authenticated caller's cross-modal master frequency."""
     with _LOCK:
         _sync_for(user_id)["master_frequency_hz"] = request.frequency
     return {"success": True, "frequency": request.frequency}
@@ -327,6 +366,7 @@ def set_master_frequency(
 
 @router.get("/sync/alignment")
 def get_phase_alignment() -> dict[str, Any]:
+    """Return the deterministic cross-modal phase alignment matrix."""
     # Synthesised deterministic alignment matrix (cosine similarity by index)
     alignment: dict[str, dict[str, float]] = {}
     for i, mod_a in enumerate(_MODALITIES):
@@ -338,6 +378,7 @@ def get_phase_alignment() -> dict[str, Any]:
 
 @router.get("/sync/patterns")
 def get_entrainment_patterns() -> dict[str, Any]:
+    """Return built-in cross-modal entrainment binding patterns."""
     return {
         "patterns": [
             {"name": "cross_modal_coherence", "modalities": list(_MODALITIES)},
@@ -358,7 +399,10 @@ def get_entrainment_patterns() -> dict[str, Any]:
 
 
 @router.get("/sync/harmonics")
-def get_harmonic_frequencies(base_freq: float = 10.0) -> dict[str, Any]:
+def get_harmonic_frequencies(
+    base_freq: float = Query(10.0, gt=0.0, le=20_000.0, allow_inf_nan=False),
+) -> dict[str, Any]:
+    """Compute harmonic, subharmonic, golden-ratio, Schumann, and Solfeggio sets."""
     harmonics = [round(base_freq * i, 3) for i in range(1, 8)]
     subharmonics = [round(base_freq / i, 3) for i in range(1, 5)]
     golden = [round(base_freq * (_GOLDEN_RATIO**i), 3) for i in range(-2, 3)]
@@ -379,11 +423,13 @@ def get_harmonic_frequencies(base_freq: float = 10.0) -> dict[str, Any]:
 
 @router.post("/intensity")
 def set_global_intensity(request: IntensityRequest) -> dict[str, Any]:
+    """Validate and echo the requested global entrainment intensity."""
     return {"success": True, "intensity": request.intensity}
 
 
 @router.get("/status")
 def get_phase14_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return the aggregate subsystem status for the authenticated caller."""
     with _LOCK:
         session = _session_for(user_id)
         sync = _sync_for(user_id)

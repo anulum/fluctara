@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Multi-protocol entrainment score overflow, harmonics bounds, and fixed error text)
+
+- Hardened `/api/v2/phase14/*` (`fluctara.api.v1.multiprotocolentrainmentcompat`): biofeedback score aggregation now uses overflow-safe `math.fsum` clamped to `[0.0, 1.0]`, `GET /sync/harmonics` bounds `base_freq` to finite `(0, 20000]` Hz instead of raising HTTP 500 on `nan`/`inf`/`1e308`, numeric request bodies reject JSON booleans and non-finite floats, template responses detach copied phase lists, 404/400 error details no longer echo caller input, and all 23 public API symbols carry native docstrings.
+
 ### Fixed (2026-11-23 — Objective-effectiveness session deduplication, overflow and boolean guards, locks and API docstrings)
 
 - `POST /api/v2/effectiveness/calculate` previously appended duplicate `session_id` entries to a user's session list on re-calculation, inflating `session_count` and skewing trends in `GET /api/v2/effectiveness/statistics/{user_id}`; duplicate session IDs now update the stored score in place without duplicating history entries, and `get_user_statistics(..., limit<=0)` returns zero sessions instead of slicing `[-0:]`.

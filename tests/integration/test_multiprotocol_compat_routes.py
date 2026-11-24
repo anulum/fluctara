@@ -61,6 +61,7 @@ class TestProtocolsAndStartup:
             json={"protocol": "BOGUS"},
         )
         assert r.status_code == 404
+        assert r.json()["detail"] == "Protocol not found"
 
     def test_start_custom_session(self, client: TestClient) -> None:
         r = client.post(
@@ -149,6 +150,30 @@ class TestBiofeedback:
         body = r.json()
         assert body["entrainment_score"] > 0
 
+        # JSON booleans are rejected rather than coerced to 1.0.
+        bool_resp = client.post(
+            "/api/v2/phase14/biofeedback",
+            json={"source": "hrv", "value": True},
+        )
+        assert bool_resp.status_code == 422
+
+        # Negative and large finite readings never overflow float64 and stay in [0.0, 1.0].
+        neg = client.post("/api/v2/phase14/biofeedback", json={"source": "hrv", "value": -50.0})
+        assert neg.status_code == 200
+        assert client.get("/api/v2/phase14/session/status").json()["entrainment_score"] == 0.0
+
+        lo_a = client.post("/api/v2/phase14/biofeedback", json={"source": "hrv", "value": -1e308})
+        lo_b = client.post("/api/v2/phase14/biofeedback", json={"source": "eeg", "value": -1e308})
+        assert lo_a.status_code == 200
+        assert lo_b.status_code == 200
+        assert client.get("/api/v2/phase14/session/status").json()["entrainment_score"] == 0.0
+
+        hi_a = client.post("/api/v2/phase14/biofeedback", json={"source": "hrv", "value": 1e308})
+        hi_b = client.post("/api/v2/phase14/biofeedback", json={"source": "eeg", "value": 1e308})
+        assert hi_a.status_code == 200
+        assert hi_b.status_code == 200
+        assert client.get("/api/v2/phase14/session/status").json()["entrainment_score"] == 1.0
+
 
 class TestSync:
     def test_sync_status(self, client: TestClient) -> None:
@@ -171,6 +196,7 @@ class TestSync:
             json={"mode": "BOGUS"},
         )
         assert r.status_code == 400
+        assert r.json()["detail"] == "Invalid sync mode"
 
     def test_set_master_frequency(self, client: TestClient) -> None:
         r = client.post(
@@ -185,6 +211,10 @@ class TestSync:
             json={"frequency": 999.0},
         )
         assert r.status_code == 422
+        assert (
+            client.post("/api/v2/phase14/sync/frequency", json={"frequency": True}).status_code
+            == 422
+        )
 
     def test_phase_alignment(self, client: TestClient) -> None:
         r = client.get("/api/v2/phase14/sync/alignment")
@@ -205,6 +235,8 @@ class TestSync:
     def test_harmonics_custom_base(self, client: TestClient) -> None:
         r = client.get("/api/v2/phase14/sync/harmonics?base_freq=20.0")
         assert r.json()["base_frequency"] == 20.0
+        for bad in ("0", "-5", "20001", "nan", "inf", "1e308"):
+            assert client.get(f"/api/v2/phase14/sync/harmonics?base_freq={bad}").status_code == 422
 
 
 class TestIntensityAndStatus:
@@ -221,6 +253,7 @@ class TestIntensityAndStatus:
             json={"intensity": 1.5},
         )
         assert r.status_code == 422
+        assert client.post("/api/v2/phase14/intensity", json={"intensity": True}).status_code == 422
 
     def test_status_idle(self, client: TestClient) -> None:
         r = client.get("/api/v2/phase14/status")
