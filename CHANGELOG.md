@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — WebXR suite validation, state isolation, API schema guards and docs)
+
+- Hardened `WebXRSuite` (`src/fluctara/webxr/suite.py`) and `/api/v1/webxr/*` (`src/fluctara/api/v1/webxr.py`): validated mutable spatial-audio fields in `update_audio_source` via `WebXRValidationError` (refusing `source_id` overwrites, unknown keys, booleans, non-finite numbers and invalid axes), returned `[]` for `list_sessions(limit<=0)`, preserved the initial `ended_at` timestamp on idempotent `end_session` calls, detached returned/stored session, room, tracking, audio and environment structures, rejected booleans and non-finite `XRMappingRequest.radius` plus blank identifiers on `SessionCreate`/`RoomCreate`/`RoomAction`, and documented all 43 previously undocumented public symbols.
+
 ### Fixed (2026-11-23 — Content library compat lock safety, filter validation, and API docs)
 
 - Hardened `/api/v3/content/*` (`fluctara.api.v1.contentcompat`): guarded all catalogue/playlist reads and snapshots under `_LOCK` across `content_status`, `get_recommendations`, `get_content_item`, and `record_play`; rejected empty enum query filters (`?category=`, `?difficulty=`, `?format=`), non-finite `min_rating` (`nan`/`inf`), and JSON booleans on `PlayRecordRequest`; replaced caller-echoing 400 error details with fixed sentences; and added native docstrings to all 18 previously undocumented public symbols.

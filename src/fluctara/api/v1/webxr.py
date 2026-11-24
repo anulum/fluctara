@@ -30,16 +30,37 @@ The former module-global dicts lost every session on redeploy.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.webxr.orm_sessions import ORMXRSessionStore
 
 router = APIRouter(prefix="/api/v1/webxr", tags=["webxr"])
+
+
+def _reject_bool_number(value: Any) -> Any:
+    """Reject JSON booleans before Pydantic float coercion."""
+    if isinstance(value, bool):
+        raise ValueError("Numeric value must not be a boolean")
+    return value
+
+
+def _non_blank_str(value: Any) -> Any:
+    """Trim string values and refuse blank or whitespace-only inputs."""
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Value must not be blank")
+        return stripped
+    return value
+
+
+_NonBoolFloat = Annotated[float, BeforeValidator(_reject_bool_number)]
+_NonBlankStr = Annotated[str, BeforeValidator(_non_blank_str)]
 
 
 def _store(db: Session = Depends(get_db)) -> ORMXRSessionStore:
@@ -81,20 +102,26 @@ class XRMappingRequest(BaseModel):
     back over Metatron nodes.
     """
 
-    radius: float = Field(2.0, ge=0.5, le=10.0)
+    radius: _NonBoolFloat = Field(2.0, ge=0.5, le=10.0, allow_inf_nan=False)
     pattern: Literal["metatron"] = "metatron"
 
 
 class SessionCreate(BaseModel):
-    session_type: str = "immersive_vr"
+    """Payload for creating an authenticated WebXR session."""
+
+    session_type: _NonBlankStr = Field("immersive_vr", max_length=64)
 
 
 class RoomCreate(BaseModel):
-    room_name: str
+    """Payload for creating a shared WebXR room."""
+
+    room_name: _NonBlankStr = Field(..., max_length=128)
 
 
 class RoomAction(BaseModel):
-    session_id: str
+    """Payload identifying the session joining or leaving a WebXR room."""
+
+    session_id: _NonBlankStr = Field(..., max_length=128)
 
 
 # --- Mapping (Rust-backed) ---
@@ -124,6 +151,7 @@ async def get_xr_mapping(req: XRMappingRequest) -> Any:
 
 @router.get("/status")
 async def get_xr_status() -> Any:
+    """Return static WebXR capability and spatial-audio metadata."""
     return {"webxr_supported": True, "spatial_audio": "HRTF"}
 
 
@@ -132,14 +160,17 @@ async def get_xr_status() -> Any:
 
 @router.get("/environments")
 async def list_environments() -> Any:
-    return {"environments": list(_environments.values())}
+    """List detached descriptors for all native WebXR environments."""
+    return {"environments": [dict(env) for env in _environments.values()]}
 
 
 @router.get("/environments/{env_id}")
 async def get_environment(env_id: str) -> Any:
-    if env_id not in _environments:
+    """Return a detached native WebXR environment descriptor or raise 404."""
+    env = _environments.get(env_id)
+    if env is None:
         raise HTTPException(404, "Environment not found")
-    return _environments[env_id]
+    return dict(env)
 
 
 # --- Visualizations ---
@@ -147,6 +178,7 @@ async def get_environment(env_id: str) -> Any:
 
 @router.get("/visualizations")
 async def list_visualizations() -> Any:
+    """List supported native WebXR sacred-geometry visualisations."""
     return {"visualizations": ["metatron_cube", "flower_of_life", "sri_yantra"]}
 
 
@@ -159,6 +191,7 @@ async def create_session(
     user_id: str = Depends(get_current_user_id),
     store: ORMXRSessionStore = Depends(_store),
 ) -> Any:
+    """Create a persistent WebXR session owned by the authenticated caller."""
     return store.create_session(req.session_type if req else "immersive_vr", user_id)
 
 
@@ -167,6 +200,7 @@ async def list_sessions(
     user_id: str = Depends(get_current_user_id),
     store: ORMXRSessionStore = Depends(_store),
 ) -> Any:
+    """List persistent WebXR sessions owned by the authenticated caller."""
     return {"sessions": store.list_sessions(user_id)}
 
 
@@ -176,6 +210,7 @@ async def get_session(
     user_id: str = Depends(get_current_user_id),
     store: ORMXRSessionStore = Depends(_store),
 ) -> Any:
+    """Return an owned WebXR session or raise an indistinguishable 404."""
     return _owned_session(store, session_id, user_id)
 
 
@@ -185,6 +220,7 @@ async def get_audio_sources(
     user_id: str = Depends(get_current_user_id),
     store: ORMXRSessionStore = Depends(_store),
 ) -> Any:
+    """Return spatial-audio sources for an owned WebXR session or raise 404."""
     session = _owned_session(store, session_id, user_id)
     return {"audio_sources": session.get("audio_sources", [])}
 
@@ -195,6 +231,7 @@ async def end_session(
     user_id: str = Depends(get_current_user_id),
     store: ORMXRSessionStore = Depends(_store),
 ) -> Any:
+    """End an owned WebXR session or raise an indistinguishable 404."""
     if store.end_session(session_id, user_id) is None:
         raise HTTPException(404, "Session not found")
     return {"status": "ended", "session_id": session_id}
@@ -205,16 +242,19 @@ async def end_session(
 
 @router.post("/rooms")
 async def create_room(req: RoomCreate, store: ORMXRSessionStore = Depends(_store)) -> Any:
+    """Create a persistent shared WebXR room."""
     return store.create_room(req.room_name)
 
 
 @router.get("/rooms")
 async def list_rooms(store: ORMXRSessionStore = Depends(_store)) -> Any:
+    """List persistent shared WebXR rooms."""
     return {"rooms": store.list_rooms()}
 
 
 @router.get("/rooms/{room_id}/state")
 async def get_room_state(room_id: str, store: ORMXRSessionStore = Depends(_store)) -> Any:
+    """Return current membership state for a shared WebXR room or raise 404."""
     room = store.get_room(room_id)
     if room is None:
         raise HTTPException(404, "Room not found")
@@ -225,6 +265,7 @@ async def get_room_state(room_id: str, store: ORMXRSessionStore = Depends(_store
 async def join_room(
     room_id: str, req: RoomAction, store: ORMXRSessionStore = Depends(_store)
 ) -> Any:
+    """Join a session to a shared WebXR room or raise 404 if missing."""
     if store.join_room(room_id, req.session_id) is None:
         raise HTTPException(404, "Room not found")
     return {"joined": True, "room_id": room_id}
@@ -234,6 +275,7 @@ async def join_room(
 async def leave_room(
     room_id: str, req: RoomAction, store: ORMXRSessionStore = Depends(_store)
 ) -> Any:
+    """Remove a session from a shared WebXR room or raise 404 if missing."""
     if store.leave_room(room_id, req.session_id) is None:
         raise HTTPException(404, "Room not found")
     return {"left": True, "room_id": room_id}

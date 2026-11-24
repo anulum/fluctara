@@ -20,6 +20,7 @@ here too for completeness.
 
 from __future__ import annotations
 
+import asyncio
 import sys
 import types
 from collections.abc import Iterator
@@ -32,6 +33,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import fluctara.api.v1.immersive as imm
+import fluctara.api.v1.webxr as webxr_api
 from fluctara.api.v1.audio import ENGINE_UNAVAILABLE
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base
@@ -190,6 +192,18 @@ class TestWebXRSessionIsolation:
         r = client.post("/api/v1/webxr/sessions", headers=ALICE)
         assert r.status_code == 200
         assert r.json()["session_type"] == "immersive_vr"
+        assert (
+            client.post(
+                "/api/v1/webxr/sessions", json={"session_type": "   "}, headers=ALICE
+            ).status_code
+            == 422
+        )
+        assert (
+            client.post(
+                "/api/v1/webxr/sessions", json={"session_type": 123}, headers=ALICE
+            ).status_code
+            == 422
+        )
 
     def test_foreign_cannot_get(self, client: TestClient) -> None:
         sid = self._session(client, ALICE)
@@ -248,6 +262,12 @@ class TestWebXRStaticAndMapping:
         r = client.get("/api/v1/webxr/environments/metatron_cave", headers=ALICE)
         assert r.status_code == 200
         assert r.json()["id"] == "metatron_cave"
+        direct = asyncio.run(webxr_api.get_environment("metatron_cave"))
+        assert direct is not webxr_api._environments["metatron_cave"]
+        direct["name"] = "tampered"
+        assert webxr_api._environments["metatron_cave"]["name"] == "Metatron Cave"
+        listed = asyncio.run(webxr_api.list_environments())["environments"]
+        assert all(item is not webxr_api._environments[item["id"]] for item in listed)
 
     def test_get_environment_missing_404(self, client: TestClient) -> None:
         assert client.get("/api/v1/webxr/environments/nope", headers=ALICE).status_code == 404
@@ -277,6 +297,18 @@ class TestWebXRStaticAndMapping:
         )
         assert r.status_code == 422
         assert "'metatron'" in r.json()["detail"][0]["msg"]
+        assert (
+            client.post("/api/v1/webxr/mapping", json={"radius": True}, headers=ALICE).status_code
+            == 422
+        )
+        assert (
+            client.post(
+                "/api/v1/webxr/mapping",
+                content='{"radius": 1e309}',
+                headers={**ALICE, "Content-Type": "application/json"},
+            ).status_code
+            == 422
+        )
 
     def test_mapping_rust_absent(self, client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
         # A None entry in sys.modules forces `import fluctara_engine` to raise
@@ -342,6 +374,26 @@ class TestWebXRRoomsShared:
             f"/api/v1/webxr/rooms/{rid}/leave", json={"session_id": "s-m"}, headers=MALLORY
         )
         assert lv.status_code == 200
+        assert (
+            client.post("/api/v1/webxr/rooms", json={"room_name": "   "}, headers=ALICE).status_code
+            == 422
+        )
+        assert (
+            client.post("/api/v1/webxr/rooms", json={"room_name": 42}, headers=ALICE).status_code
+            == 422
+        )
+        assert (
+            client.post(
+                f"/api/v1/webxr/rooms/{rid}/join", json={"session_id": "  "}, headers=ALICE
+            ).status_code
+            == 422
+        )
+        assert (
+            client.post(
+                f"/api/v1/webxr/rooms/{rid}/leave", json={"session_id": ""}, headers=ALICE
+            ).status_code
+            == 422
+        )
 
     def test_leave_non_member_is_noop(self, client: TestClient) -> None:
         rid = client.post("/api/v1/webxr/rooms", json={"room_name": "Hall"}, headers=ALICE).json()[
