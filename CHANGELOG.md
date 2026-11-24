@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Reporting filters scan before slicing and mutations run atomically)
+
+- Fixed `ORMReportStore.list_reports`, `list_schedules`, `list_submissions`, and
+  `dashboard_metrics` to filter caller-owned records before slicing instead of applying silent row
+  caps (`limit`, `100`, `200`, `10000`) ahead of `tenant_id` / `report_id` filters.
+- Routed `update_report`, `toggle_schedule`, `submit`, and `update_submission_status` through
+  atomic `_mutate` updates, prevented `update_report` from overwriting immutable `user_id` /
+  `created_at` fields, bounded `GET /api/v1/reporting/reports` `limit` to `1..500`, and documented
+  all public symbols in `orm_reports.py` and `api/v1/reporting.py`.
+
 ### Fixed (2026-11-23 — fNIRS MBLL guards, difficulty clamping, and signed deactivation heatmaps)
 
 - Guarded `HemodynamicAnalyzer.calculate_hemodynamics` against non-positive `separation_mm`

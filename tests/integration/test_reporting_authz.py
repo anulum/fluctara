@@ -125,11 +125,21 @@ class TestReportConfinement:
     def test_list_is_scoped_and_tenant_label_cannot_cross_accounts(self) -> None:
         alice, bob = _as("alice"), _as("bob")
         rid = _report(alice, tenant="acme")["report_id"]
+        # Seed newer reports under another tenant label; filtering for acme with a
+        # small limit must still surface alice's older acme report on SQLite.
+        for idx in range(5):
+            _report(alice, title=f"Other {idx}", tenant="globex")
 
         alice_ids = [
             r["report_id"] for r in alice.get("/api/v1/reporting/reports").json()["reports"]
         ]
         assert rid in alice_ids
+        filtered = alice.get(
+            "/api/v1/reporting/reports", params={"tenant_id": "acme", "limit": 2}
+        ).json()["reports"]
+        assert [r["report_id"] for r in filtered] == [rid]
+        assert alice.get("/api/v1/reporting/reports", params={"limit": 0}).status_code == 422
+        assert alice.get("/api/v1/reporting/reports", params={"limit": -1}).status_code == 422
 
         bob_ids = [r["report_id"] for r in bob.get("/api/v1/reporting/reports").json()["reports"]]
         assert rid not in bob_ids

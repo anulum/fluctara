@@ -32,7 +32,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -47,6 +47,8 @@ def _engine(db: Session = Depends(get_db)) -> ORMReportStore:
 
 
 class ReportRequest(BaseModel):
+    """Payload for recording a new report request."""
+
     report_type: str
     title: str = ""
     tenant_id: str = ""
@@ -54,12 +56,16 @@ class ReportRequest(BaseModel):
 
 
 class ScheduleRequest(BaseModel):
+    """Payload for creating a recurring report schedule."""
+
     report_type: str
     frequency: str
     tenant_id: str
 
 
 class SubmissionRequest(BaseModel):
+    """Payload for creating a regulatory submission linked to an owned report."""
+
     report_id: str
     authority: str
     notes: str = ""
@@ -67,6 +73,7 @@ class SubmissionRequest(BaseModel):
 
 @router.get("/types")
 def list_types(eng: ORMReportStore = Depends(_engine)) -> Any:
+    """List the available report types."""
     return {"types": eng.available_types()}
 
 
@@ -90,10 +97,11 @@ def request_report(
 @router.get("/reports")
 def list_reports(
     tenant_id: str | None = None,
-    limit: int = 20,
+    limit: int = Query(20, ge=1, le=500),
     user_id: str = Depends(get_current_user_id),
     eng: ORMReportStore = Depends(_engine),
 ) -> Any:
+    """List up to ``limit`` reports owned by the caller, optionally filtered by ``tenant_id``."""
     return {"reports": eng.list_reports(user_id, limit, tenant_id)}
 
 
@@ -103,6 +111,7 @@ def get_report(
     user_id: str = Depends(get_current_user_id),
     eng: ORMReportStore = Depends(_engine),
 ) -> Any:
+    """Return one report owned by the caller, or HTTP 404."""
     r = eng.get_report(report_id, user_id)
     if not r:
         raise HTTPException(404, "Report not found")
@@ -115,6 +124,7 @@ def create_schedule(
     user_id: str = Depends(get_current_user_id),
     eng: ORMReportStore = Depends(_engine),
 ) -> Any:
+    """Create a report schedule owned by the caller."""
     return eng.create_schedule(req.report_type, req.frequency, req.tenant_id, user_id)
 
 
@@ -124,6 +134,7 @@ def list_schedules(
     user_id: str = Depends(get_current_user_id),
     eng: ORMReportStore = Depends(_engine),
 ) -> Any:
+    """List schedules owned by the caller, optionally filtered by ``tenant_id``."""
     return {"schedules": eng.list_schedules(user_id, tenant_id)}
 
 
@@ -133,6 +144,7 @@ def get_schedule(
     user_id: str = Depends(get_current_user_id),
     eng: ORMReportStore = Depends(_engine),
 ) -> Any:
+    """Return one schedule owned by the caller, or HTTP 404."""
     s = eng.get_schedule(schedule_id, user_id)
     if not s:
         raise HTTPException(404, "Schedule not found")
@@ -145,6 +157,7 @@ def toggle_schedule(
     user_id: str = Depends(get_current_user_id),
     eng: ORMReportStore = Depends(_engine),
 ) -> Any:
+    """Toggle active state on one schedule owned by the caller, or return HTTP 404."""
     s = eng.toggle_schedule(schedule_id, user_id)
     if not s:
         raise HTTPException(404, "Schedule not found")
@@ -157,6 +170,7 @@ def delete_schedule(
     user_id: str = Depends(get_current_user_id),
     eng: ORMReportStore = Depends(_engine),
 ) -> Any:
+    """Delete one schedule owned by the caller, or return HTTP 404."""
     if not eng.delete_schedule(schedule_id, user_id):
         raise HTTPException(404, "Schedule not found")
     return {"deleted": True}
@@ -168,6 +182,7 @@ def create_submission(
     user_id: str = Depends(get_current_user_id),
     eng: ORMReportStore = Depends(_engine),
 ) -> Any:
+    """Create a submission linked to an owned report, or return HTTP 404."""
     s = eng.create_submission(req.report_id, req.authority, req.notes, owner=user_id)
     if not s:
         raise HTTPException(404, "Report not found")
@@ -180,6 +195,7 @@ def submit(
     user_id: str = Depends(get_current_user_id),
     eng: ORMReportStore = Depends(_engine),
 ) -> Any:
+    """Mark one owned submission as submitted, or return HTTP 404."""
     s = eng.submit(submission_id, user_id)
     if not s:
         raise HTTPException(404, "Submission not found")
@@ -193,6 +209,7 @@ def update_submission_status(
     user_id: str = Depends(get_current_user_id),
     eng: ORMReportStore = Depends(_engine),
 ) -> Any:
+    """Update the status of one owned submission, or return HTTP 404."""
     s = eng.update_submission_status(submission_id, status, user_id)
     if not s:
         raise HTTPException(404, "Submission not found")
@@ -205,6 +222,7 @@ def list_submissions(
     user_id: str = Depends(get_current_user_id),
     eng: ORMReportStore = Depends(_engine),
 ) -> Any:
+    """List submissions owned by the caller, optionally filtered by ``report_id``."""
     return {"submissions": eng.list_submissions(user_id, report_id)}
 
 
@@ -214,6 +232,7 @@ def get_submission(
     user_id: str = Depends(get_current_user_id),
     eng: ORMReportStore = Depends(_engine),
 ) -> Any:
+    """Return one owned submission by ID, or HTTP 404."""
     s = eng.get_submission(submission_id, user_id)
     if not s:
         raise HTTPException(404, "Submission not found")
@@ -226,4 +245,5 @@ def dashboard(
     user_id: str = Depends(get_current_user_id),
     eng: ORMReportStore = Depends(_engine),
 ) -> Any:
+    """Return caller-scoped report counts, optionally filtered by ``tenant_id``."""
     return eng.dashboard_metrics(user_id, tenant_id)

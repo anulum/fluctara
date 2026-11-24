@@ -48,8 +48,12 @@ class TestReports:
     def test_update_report(self) -> None:
         eng = _eng()
         report = eng.create_report("u1", "Draft")
-        updated = eng.update_report(report["report_id"], "u1", status="final")
+        updated = eng.update_report(
+            report["report_id"], "u1", status="final", user_id="u2", created_at="1999-01-01"
+        )
         assert must(updated)["status"] == "final"
+        assert must(updated)["user_id"] == "u1"
+        assert must(updated)["created_at"] == report["created_at"]
         assert "updated_at" in must(updated)
 
     def test_update_missing_returns_none(self) -> None:
@@ -90,10 +94,13 @@ class TestReports:
 
     def test_list_reports_tenant_filter_within_owner(self) -> None:
         eng = _eng()
-        eng.request_report("summary", tenant_id="t1", owner="u1")
-        eng.request_report("summary", tenant_id="t2", owner="u1")
-        assert len(eng.list_reports("u1", tenant_id="t1")) == 1
-        assert len(eng.list_reports("u1")) == 2
+        for _ in range(5):
+            eng.request_report("summary", tenant_id="t2", owner="u1")
+        target = eng.request_report("summary", tenant_id="t1", owner="u1")
+        # Filter by tenant_id before applying limit so other labels cannot hide matches.
+        filtered = eng.list_reports("u1", limit=2, tenant_id="t1")
+        assert [r["report_id"] for r in filtered] == [target["report_id"]]
+        assert len(eng.list_reports("u1")) == 6
 
     def test_available_types(self) -> None:
         assert "summary" in _eng().available_types()
@@ -136,11 +143,13 @@ class TestSchedules:
 
     def test_list_scoped_to_owner_with_tenant_filter(self) -> None:
         eng = _eng()
+        for _ in range(105):
+            eng.create_schedule("summary", "daily", "t2", "u1")
         eng.create_schedule("summary", "weekly", "t1", "u1")
-        eng.create_schedule("summary", "daily", "t2", "u1")
         eng.create_schedule("summary", "daily", "t1", "u2")  # other owner, same tenant label
+        # Exceeding 100 rows under t2 must not truncate t1 schedules.
         assert len(eng.list_schedules("u1", tenant_id="t1")) == 1
-        assert len(eng.list_schedules("u1")) == 2
+        assert len(eng.list_schedules("u1")) == 106
 
     def test_toggle(self) -> None:
         eng = _eng()
@@ -225,10 +234,14 @@ class TestSubmissions:
 
     def test_list_with_report_filter(self) -> None:
         eng = _eng()
+        other = eng.create_report("u1", "Other")
         report = eng.create_report("u1", "R")
+        for _ in range(205):
+            eng.create_submission(other["report_id"], "EMA", owner="u1")
         eng.create_submission(report["report_id"], "FDA", owner="u1")
+        # Exceeding 200 submissions on another report must not hide matches for report_id.
         assert len(eng.list_submissions("u1", report["report_id"])) == 1
-        assert len(eng.list_submissions("u1")) >= 1
+        assert len(eng.list_submissions("u1")) == 206
 
     def test_list_scoped_to_owner(self) -> None:
         eng = _eng()
