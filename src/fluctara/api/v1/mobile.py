@@ -20,8 +20,9 @@ in-memory suite is gone.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -35,6 +36,8 @@ if TYPE_CHECKING:
 
 router = APIRouter(prefix="/api/v1/mobile", tags=["mobile"])
 
+_T = TypeVar("_T")
+
 
 def _suite(db: Session = Depends(get_db)) -> MobileSuite:
     """Request-scoped ORM-backed mobile suite (import deferred to first call)."""
@@ -43,16 +46,32 @@ def _suite(db: Session = Depends(get_db)) -> MobileSuite:
     return MobileSuite(db=db)
 
 
+def _guard(call: Callable[[], _T], *, status_code: int) -> _T:
+    """Translate authored ``MobileError`` refusals into an HTTP error."""
+    from fluctara.mobile.suite import MobileError
+
+    try:
+        return call()
+    except MobileError as exc:
+        raise HTTPException(status_code, exc.detail) from None
+
+
 class RegisterDeviceRequest(BaseModel):
+    """Request body for registering a client mobile device."""
+
     platform: str = "ios"
     device_info: dict[str, Any] = Field(default_factory=dict)
 
 
 class UpdatePushTokenRequest(BaseModel):
+    """Request body for updating a device's push notification token."""
+
     push_token: str
 
 
 class QueueSyncRequest(BaseModel):
+    """Request body for enqueueing an offline synchronisation mutation."""
+
     device_id: str
     action: str = "create"
     resource_type: str
@@ -61,11 +80,15 @@ class QueueSyncRequest(BaseModel):
 
 
 class SyncBatchRequest(BaseModel):
+    """Request body for reconciling a batch of offline sync items."""
+
     device_id: str
     items: list[dict[str, Any]]
 
 
 class SendNotificationRequest(BaseModel):
+    """Request body for sending a push notification across user devices."""
+
     title: str
     body: str
     data: dict[str, Any] = Field(default_factory=dict)
@@ -73,14 +96,20 @@ class SendNotificationRequest(BaseModel):
 
 
 class HealthKitAuthorizeRequest(BaseModel):
+    """Request body for authorising one or more Apple HealthKit types."""
+
     types: list[str]
 
 
 class HealthKitSyncRequest(BaseModel):
+    """Request body for syncing HealthKit session metrics."""
+
     session_data: dict[str, Any]
 
 
 class GoogleFitConnectRequest(BaseModel):
+    """Request body for recording a Google Fit OAuth connection."""
+
     oauth_token: str
 
 
@@ -90,10 +119,11 @@ def register_device(
     user_id: str = Depends(get_current_user_id),
     suite: MobileSuite = Depends(_suite),
 ) -> Any:
-    try:
-        dev = suite.register_device(user_id, req.platform, req.device_info)
-    except ValueError as e:
-        raise HTTPException(400, str(e)) from None
+    """Register a mobile device owned by the authenticated caller."""
+    dev = _guard(
+        lambda: suite.register_device(user_id, req.platform, req.device_info),
+        status_code=400,
+    )
     return asdict(dev)
 
 
@@ -104,10 +134,11 @@ def update_push_token(
     user_id: str = Depends(get_current_user_id),
     suite: MobileSuite = Depends(_suite),
 ) -> Any:
-    try:
-        return suite.update_push_token(device_id, req.push_token, owner=user_id)
-    except ValueError as e:
-        raise HTTPException(404, str(e)) from None
+    """Update the push notification token on a caller-owned device."""
+    return _guard(
+        lambda: suite.update_push_token(device_id, req.push_token, owner=user_id),
+        status_code=404,
+    )
 
 
 @router.get("/device/user")
@@ -115,6 +146,7 @@ def get_user_devices(
     user_id: str = Depends(get_current_user_id),
     suite: MobileSuite = Depends(_suite),
 ) -> Any:
+    """Return all registered mobile devices belonging to the caller."""
     return {"devices": suite.get_user_devices(user_id)}
 
 
@@ -124,17 +156,18 @@ def queue_sync_action(
     user_id: str = Depends(get_current_user_id),
     suite: MobileSuite = Depends(_suite),
 ) -> Any:
-    try:
-        item = suite.queue_sync_action(
+    """Append an offline sync action to a caller-owned device queue."""
+    item = _guard(
+        lambda: suite.queue_sync_action(
             req.device_id,
             req.action,
             req.resource_type,
             req.resource_id,
             req.payload,
             owner=user_id,
-        )
-    except ValueError as e:
-        raise HTTPException(400, str(e)) from None
+        ),
+        status_code=400,
+    )
     return asdict(item)
 
 
@@ -144,10 +177,11 @@ def process_sync_batch(
     user_id: str = Depends(get_current_user_id),
     suite: MobileSuite = Depends(_suite),
 ) -> Any:
-    try:
-        results = suite.process_sync_batch(req.device_id, req.items, owner=user_id)
-    except ValueError as e:
-        raise HTTPException(404, str(e)) from None
+    """Process a batch of offline mutations for a caller-owned device."""
+    results = _guard(
+        lambda: suite.process_sync_batch(req.device_id, req.items, owner=user_id),
+        status_code=404,
+    )
     return {"results": results}
 
 
@@ -157,10 +191,8 @@ def get_sync_status(
     user_id: str = Depends(get_current_user_id),
     suite: MobileSuite = Depends(_suite),
 ) -> Any:
-    try:
-        return suite.get_sync_status(device_id, owner=user_id)
-    except ValueError as e:
-        raise HTTPException(404, str(e)) from None
+    """Return offline sync queue counts for a caller-owned device."""
+    return _guard(lambda: suite.get_sync_status(device_id, owner=user_id), status_code=404)
 
 
 @router.post("/notifications/send")
@@ -169,7 +201,11 @@ def send_notification(
     user_id: str = Depends(get_current_user_id),
     suite: MobileSuite = Depends(_suite),
 ) -> Any:
-    return suite.send_notification(user_id, req.title, req.body, req.data, req.platforms)
+    """Dispatch a simulated push notification across the caller's devices."""
+    return _guard(
+        lambda: suite.send_notification(user_id, req.title, req.body, req.data, req.platforms),
+        status_code=400,
+    )
 
 
 @router.post("/healthkit/authorize")
@@ -178,10 +214,8 @@ def healthkit_authorize(
     user_id: str = Depends(get_current_user_id),
     suite: MobileSuite = Depends(_suite),
 ) -> Any:
-    try:
-        return suite.healthkit_authorize(user_id, req.types)
-    except ValueError as e:
-        raise HTTPException(400, str(e)) from None
+    """Authorise HealthKit metric categories for the authenticated caller."""
+    return _guard(lambda: suite.healthkit_authorize(user_id, req.types), status_code=400)
 
 
 @router.post("/healthkit/sync")
@@ -190,6 +224,7 @@ def healthkit_sync(
     user_id: str = Depends(get_current_user_id),
     suite: MobileSuite = Depends(_suite),
 ) -> Any:
+    """Sync caller-submitted HealthKit fields filtered to authorised types."""
     return suite.healthkit_sync(user_id, req.session_data)
 
 
@@ -199,4 +234,5 @@ def googlefit_connect(
     user_id: str = Depends(get_current_user_id),
     suite: MobileSuite = Depends(_suite),
 ) -> Any:
-    return suite.googlefit_connect(user_id, req.oauth_token)
+    """Connect Google Fit for the authenticated caller using a masked token."""
+    return _guard(lambda: suite.googlefit_connect(user_id, req.oauth_token), status_code=400)

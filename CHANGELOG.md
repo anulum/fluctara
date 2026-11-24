@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Mobile platform refusal types, OAuth masking, empty platform filters, and API docs)
+
+- Hardened `/api/v1/mobile/*` (`fluctara.mobile.suite` and `fluctara.api.v1.mobile`): replaced bare `ValueError` HTTP translation with explicit `MobileError` / `MobileValidationError` / `MobileNotFoundError` refusals carrying fixed `"Device not found"` (no echoed `device_id`), rejected empty Google Fit OAuth tokens (400) and fully masked short tokens (`< 8` chars) to `"****"`, respected explicit empty `platforms=[]` notification filters and validated platform names, validated string `device_info` fields, and added native docstrings to all 33 previously undocumented public symbols.
+
 ### Fixed (2026-11-23 — Visual pattern validation, subharmonic IEEE-754 safety and brightness guard)
 
 - `POST /api/v1/visual/configure` now validates `pattern` against the supported `VisualPattern`

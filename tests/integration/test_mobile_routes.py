@@ -97,6 +97,14 @@ class TestDeviceRegistration:
             400,
             {"detail": "platform must be one of: ios, android, web"},
         )
+        bad_info = client.post(
+            f"{_BASE}/device/register",
+            json={"platform": "ios", "device_info": {"push_token": 123}},
+        )
+        assert (bad_info.status_code, bad_info.json()) == (
+            400,
+            {"detail": "Device info fields must be strings"},
+        )
 
     def test_user_device_listing(self, client: TestClient) -> None:
         _register(client, "ios")
@@ -120,7 +128,7 @@ class TestDeviceRegistration:
         device_id = _register(client)
         monkeypatch.setattr(MobileSuite, "_mutate", lambda self, *a, **k: None)
         r = client.patch(f"{_BASE}/device/{device_id}/push-token", json={"push_token": "x"})
-        assert r.status_code == 404
+        assert (r.status_code, r.json()) == (404, {"detail": "Device not found"})
 
 
 class TestOfflineSync:
@@ -202,6 +210,25 @@ class TestNotifications:
         assert body["title"] == "Hi"
         assert body["total_sent"] == 1
 
+        # An explicit empty platform filter targets zero devices rather than all devices.
+        empty = client.post(
+            f"{_BASE}/notifications/send",
+            json={"title": "Hi", "body": "There", "platforms": []},
+        )
+        assert empty.status_code == 200
+        assert empty.json()["total_sent"] == 0
+        assert empty.json()["delivery_results"] == []
+
+        # Unknown platforms in the filter are refused cleanly with 400.
+        bad = client.post(
+            f"{_BASE}/notifications/send",
+            json={"title": "Hi", "body": "There", "platforms": ["blackberry"]},
+        )
+        assert (bad.status_code, bad.json()) == (
+            400,
+            {"detail": "platform must be one of: ios, android, web"},
+        )
+
 
 class TestHealthIntegrations:
     def test_healthkit_authorize_success(self, client: TestClient) -> None:
@@ -234,6 +261,17 @@ class TestHealthIntegrations:
         body = r.json()
         assert body["connected"] is True
         assert body["oauth_token_masked"] == "secr****"
+
+        # Short tokens are fully masked rather than echoed in full, and blank tokens are refused.
+        short = client.post(f"{_BASE}/googlefit/connect", json={"oauth_token": "abc"})
+        assert short.status_code == 200
+        assert short.json()["oauth_token_masked"] == "****"
+
+        blank = client.post(f"{_BASE}/googlefit/connect", json={"oauth_token": "   "})
+        assert (blank.status_code, blank.json()) == (
+            400,
+            {"detail": "OAuth token must not be empty"},
+        )
 
 
 class TestUnauthenticated:

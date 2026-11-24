@@ -43,16 +43,36 @@ from fluctara.db.persistent import PersistentEngineMixin
 
 
 class MobilePlatform(StrEnum):
+    """Supported native and web mobile client platforms."""
+
     IOS = "ios"
     ANDROID = "android"
     WEB = "web"
 
 
 class SyncStatus(StrEnum):
+    """Lifecycle status of an offline synchronisation item."""
+
     SYNCED = "synced"
     PENDING = "pending"
     CONFLICT = "conflict"
     ERROR = "error"
+
+
+class MobileError(ValueError):
+    """Authored refusal raised by :class:`MobileSuite` with caller-safe text."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
+        self.detail = detail
+
+
+class MobileValidationError(MobileError):
+    """Caller input failed validation in :class:`MobileSuite`."""
+
+
+class MobileNotFoundError(MobileError):
+    """Target mobile device does not exist or is not owned by the caller."""
 
 
 _PLATFORM_CAPS: dict[str, list[str]] = {
@@ -84,8 +104,25 @@ _HEALTHKIT_TYPES = frozenset(
 )
 
 
+def _info_str(info: dict[str, Any], key: str, default: str) -> str:
+    value = info.get(key, default)
+    if not isinstance(value, str):
+        raise MobileValidationError("Device info fields must be strings")
+    return value
+
+
+def _validate_platform(platform: str) -> MobilePlatform:
+    try:
+        return MobilePlatform(platform)
+    except ValueError:
+        valid = ", ".join(p.value for p in MobilePlatform)
+        raise MobileValidationError(f"platform must be one of: {valid}") from None
+
+
 @dataclass
 class DeviceRegistration:
+    """Registered client device record and its platform capabilities."""
+
     device_id: str
     user_id: str
     platform: str
@@ -100,6 +137,8 @@ class DeviceRegistration:
 
 @dataclass
 class OfflineQueueItem:
+    """Queued offline mutation awaiting batch reconciliation."""
+
     item_id: str
     device_id: str
     action: str
@@ -128,21 +167,18 @@ class MobileSuite(PersistentEngineMixin):
     def register_device(
         self, user_id: str, platform: str, device_info: dict[str, Any] | None = None
     ) -> DeviceRegistration:
-        try:
-            plat = MobilePlatform(platform)
-        except ValueError:
-            valid = ", ".join(p.value for p in MobilePlatform)
-            raise ValueError(f"platform must be one of: {valid}") from None
+        """Register a mobile device for ``user_id`` on a supported platform."""
+        plat = _validate_platform(platform)
         info = device_info or {}
         now = datetime.now(UTC).isoformat()
         reg = DeviceRegistration(
             device_id=uuid.uuid4().hex[:16],
             user_id=user_id,
             platform=plat.value,
-            push_token=info.get("push_token", ""),
-            app_version=info.get("app_version", "1.0.0"),
-            os_version=info.get("os_version", "unknown"),
-            device_model=info.get("device_model", "unknown"),
+            push_token=_info_str(info, "push_token", ""),
+            app_version=_info_str(info, "app_version", "1.0.0"),
+            os_version=_info_str(info, "os_version", "unknown"),
+            device_model=_info_str(info, "device_model", "unknown"),
             registered_at=now,
             last_active=now,
             capabilities=list(_PLATFORM_CAPS[plat.value]),
@@ -154,22 +190,24 @@ class MobileSuite(PersistentEngineMixin):
         """Return a device record, enforcing ownership when ``owner`` is supplied.
 
         The owner is matched on the ``GenericStore.user_id`` column, so a
-        device belonging to another user raises the same ``Device … not
-        found`` a missing id raises — a foreign device is indistinguishable
-        from a non-existent one (no cross-user token write, sync-queue read,
-        or existence oracle). ``owner=None`` keeps the unscoped legacy path.
+        device belonging to another user raises the same fixed ``Device not
+        found`` refusal a missing id raises — a foreign device is
+        indistinguishable from a non-existent one (no cross-user token write,
+        sync-queue read, or existence oracle). ``owner=None`` keeps the
+        unscoped legacy path.
         """
         if owner is not None:
             dev = self._load_owned("device", device_id, owner)
         else:
             dev = self._load("device", device_id)
         if dev is None:
-            raise ValueError(f"Device {device_id} not found")
+            raise MobileNotFoundError("Device not found")
         return dev
 
     def update_push_token(
         self, device_id: str, push_token: str, owner: str | None = None
     ) -> dict[str, Any]:
+        """Update the push notification token on an owned registered device."""
         self._owned_device(device_id, owner)
 
         def _set(data: dict[str, Any]) -> dict[str, Any]:
@@ -181,10 +219,11 @@ class MobileSuite(PersistentEngineMixin):
         # this engine, so the ownership check cannot go stale; a device
         # vanishing between gate and mutate folds into the same not-found.
         if self._mutate("device", device_id, _set) is None:
-            raise ValueError(f"Device {device_id} not found")
+            raise MobileNotFoundError("Device not found")
         return {"device_id": device_id, "updated": True}
 
     def get_user_devices(self, user_id: str) -> list[dict[str, Any]]:
+        """List all registered devices for ``user_id`` in registration order."""
         devices = self._list_entities("device", user_id=user_id, limit=None)
         # The store lists newest-first; the wire contract is registration
         # order, recovered from the payload timestamp (id as a tie-break).
@@ -199,16 +238,17 @@ class MobileSuite(PersistentEngineMixin):
         payload: dict[str, Any] | None = None,
         owner: str | None = None,
     ) -> OfflineQueueItem:
+        """Append an offline sync mutation to an owned device's queue."""
         dev = self._owned_device(device_id, owner)
         if action not in _SYNC_ACTIONS:
-            raise ValueError("action must be one of: " + ", ".join(_SYNC_ACTIONS))
+            raise MobileValidationError("action must be one of: " + ", ".join(_SYNC_ACTIONS))
         item = OfflineQueueItem(
             item_id=uuid.uuid4().hex[:16],
             device_id=device_id,
             action=action,
             resource_type=resource_type,
             resource_id=resource_id,
-            payload=payload or {},
+            payload=dict(payload) if payload else {},
             created_at=datetime.now(UTC).isoformat(),
         )
 
@@ -233,6 +273,7 @@ class MobileSuite(PersistentEngineMixin):
     def process_sync_batch(
         self, device_id: str, items: list[dict[str, Any]], owner: str | None = None
     ) -> list[dict[str, Any]]:
+        """Reconcile a batch of offline items against an owned device's queue."""
         if owner is not None:
             self._owned_device(device_id, owner)
         results = []
@@ -252,6 +293,7 @@ class MobileSuite(PersistentEngineMixin):
         return results
 
     def get_sync_status(self, device_id: str, owner: str | None = None) -> dict[str, Any]:
+        """Return pending queue counts and last sync timestamp for a device."""
         if owner is not None:
             self._owned_device(device_id, owner)
         queue = self._queue_items(device_id)
@@ -272,9 +314,11 @@ class MobileSuite(PersistentEngineMixin):
         data: dict[str, Any] | None = None,
         platforms: list[str] | None = None,
     ) -> dict[str, Any]:
+        """Simulate push notification delivery across a user's registered devices."""
         devices = self.get_user_devices(user_id)
-        if platforms:
-            devices = [d for d in devices if d["platform"] in platforms]
+        if platforms is not None:
+            allowed = {_validate_platform(p).value for p in platforms}
+            devices = [d for d in devices if d["platform"] in allowed]
         results = [
             {
                 "device_id": d["device_id"],
@@ -293,9 +337,10 @@ class MobileSuite(PersistentEngineMixin):
         }
 
     def healthkit_authorize(self, user_id: str, types: list[str]) -> dict[str, Any]:
+        """Authorise a set of HealthKit data types for ``user_id``."""
         invalid = [t for t in types if t not in _HEALTHKIT_TYPES]
         if invalid:
-            raise ValueError(
+            raise MobileValidationError(
                 f"Unknown HealthKit types: {', '.join(invalid)}. "
                 f"Supported: {', '.join(sorted(_HEALTHKIT_TYPES))}"
             )
@@ -319,6 +364,7 @@ class MobileSuite(PersistentEngineMixin):
         }
 
     def healthkit_sync(self, user_id: str, session_data: dict[str, Any]) -> dict[str, Any]:
+        """Filter incoming HealthKit session fields to authorised types."""
         record = self._load("healthkit", user_id)
         authorized = set(record["types"]) if record is not None else set()
         synced = {k: v for k, v in session_data.items() if k in authorized}
@@ -332,8 +378,13 @@ class MobileSuite(PersistentEngineMixin):
         }
 
     def googlefit_connect(self, user_id: str, oauth_token: str) -> dict[str, Any]:
+        """Record a Google Fit connection while storing only a masked token."""
+        token = oauth_token.strip()
+        if not token:
+            raise MobileValidationError("OAuth token must not be empty")
+        masked = token[:4] + "****" if len(token) >= 8 else "****"
         connection = {
-            "oauth_token_masked": oauth_token[:4] + "****",
+            "oauth_token_masked": masked,
             "connected_at": datetime.now(UTC).isoformat(),
             "scopes": ["fitness.activity.read", "fitness.heart_rate.read", "fitness.sleep.read"],
         }
