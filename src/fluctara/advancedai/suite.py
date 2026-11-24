@@ -27,6 +27,8 @@ from typing import Any
 
 
 class CoachingStyle(StrEnum):
+    """Supported conversational tones for the AI coaching engine."""
+
     ENCOURAGING = "encouraging"
     ANALYTICAL = "analytical"
     MEDITATIVE = "meditative"
@@ -36,6 +38,8 @@ class CoachingStyle(StrEnum):
 
 @dataclass
 class BiorhythmState:
+    """Computed Fliess biorhythm values, critical days, and suggested activities."""
+
     physical: float
     emotional: float
     intellectual: float
@@ -47,6 +51,8 @@ class BiorhythmState:
 
 #: Recorded ratings averaged for ``predicted_effectiveness`` (the most recent ones).
 _RATINGS_PER_GOAL = 5
+#: Inclusive upper bound on forecast horizon in days to prevent unbounded computation.
+MAX_FORECAST_DAYS = 365
 
 
 @dataclass
@@ -74,6 +80,8 @@ class PredictiveRecommendation:
 
 @dataclass
 class AdaptiveProtocol:
+    """Generated entrainment protocol parameters with applied adaptation notes."""
+
     base_frequency: float
     carrier_frequency: float
     beat_frequency: float
@@ -87,6 +95,8 @@ class AdaptiveProtocol:
 
 @dataclass
 class CoachingResponse:
+    """Structured coaching reply with detected mood and suggested protocols."""
+
     message: str
     suggestions: list[str] = field(default_factory=list)
     encouragement: str = ""
@@ -278,11 +288,15 @@ def _optimal_activities(state: dict[str, float]) -> list[str]:
     return acts
 
 
-def _critical_dates(birth_date: date, days_ahead: int) -> list[str]:
-    today = date.today()
+def _critical_dates(birth_date: date, days_ahead: int, start_date: date) -> list[str]:
+    """Return ISO dates within ``days_ahead`` of ``start_date`` where any cycle crosses zero."""
     critical: list[str] = []
+    start_ord = start_date.toordinal()
+    max_ord = date.max.toordinal()
     for d in range(days_ahead):
-        target = date.fromordinal(today.toordinal() + d)
+        if start_ord + d > max_ord:
+            break
+        target = date.fromordinal(start_ord + d)
         for cycle in _CYCLE_DAYS.values():
             val = _biorhythm_value(birth_date, target, cycle)
             if abs(val) < 0.1:
@@ -345,8 +359,11 @@ def _numeric_hint(value: Any, field_name: str) -> float:
 
 
 class BiorhythmCalculator:
+    """Stateless calculator for legacy Fliess biorhythm cycles and forecasts."""
+
     @classmethod
     def calculate(cls, birth_date: date, target_date: date | None = None) -> BiorhythmState:
+        """Compute biorhythm cycle values and 7-day critical dates starting at ``target_date``."""
         target = target_date or date.today()
         vals = {k: _biorhythm_value(birth_date, target, v) for k, v in _CYCLE_DAYS.items()}
         composite = sum(_COMPOSITE_WEIGHTS[k] * vals[k] for k in vals)
@@ -356,12 +373,21 @@ class BiorhythmCalculator:
             intellectual=round(vals["intellectual"], 4),
             intuitive=round(vals["intuitive"], 4),
             composite=round(composite, 4),
-            critical_days=_critical_dates(birth_date, 7),
+            critical_days=_critical_dates(birth_date, 7, target),
             optimal_activities=_optimal_activities(vals),
         )
 
     @classmethod
     def forecast(cls, birth_date: date, days_ahead: int = 7) -> list[dict[str, Any]]:
+        """Generate a bounded biorhythm forecast for ``1..365`` days starting today.
+
+        Raises
+        ------
+        ValueError
+            If ``days_ahead`` is outside ``1..365``.
+        """
+        if days_ahead < 1 or days_ahead > MAX_FORECAST_DAYS:
+            raise ValueError(f"days_ahead must be between 1 and {MAX_FORECAST_DAYS}")
         today = date.today()
         return [
             {
@@ -376,9 +402,11 @@ class SessionRecommender:
     """Records session history and predicts the optimal next session/goal."""
 
     def __init__(self) -> None:
+        """Initialise an empty per-user session history."""
         self._history: dict[str, list[dict[str, Any]]] = {}
 
     def record_session(self, user_id: str, session_data: dict[str, Any]) -> None:
+        """Append one timestamped session outcome for ``user_id``."""
         self._history.setdefault(user_id, []).append(
             {"timestamp": datetime.now(UTC).isoformat(), **session_data}
         )
@@ -390,6 +418,7 @@ class SessionRecommender:
         biometrics: dict[str, Any] | None = None,
         goals: list[str] | None = None,
     ) -> PredictiveRecommendation:
+        """Rank candidate goals heuristically and summarise the caller's recent ratings."""
         history = self._history.get(user_id, [])
         hour = datetime.now(UTC).hour
         candidate_goals = goals or list(_GOAL_TEMPLATES.keys())
@@ -446,6 +475,8 @@ class SessionRecommender:
 
 
 class AdaptiveProtocolGenerator:
+    """Builds goal-template entrainment protocols adjusted for state and experience."""
+
     def generate(
         self,
         goal: str,
@@ -453,6 +484,7 @@ class AdaptiveProtocolGenerator:
         current_state: dict[str, Any] | None = None,
         biorhythm: BiorhythmState | None = None,
     ) -> AdaptiveProtocol:
+        """Generate an adapted protocol for ``goal`` using optional state and profile hints."""
         tmpl = _GOAL_TEMPLATES.get(goal, _GOAL_TEMPLATES["meditation"])
         duration = int(tmpl["duration"])
         adaptations: list[str] = []
@@ -507,6 +539,7 @@ class AICoach:
         style: CoachingStyle,
         context: dict[str, Any] | None = None,
     ) -> CoachingResponse:
+        """Return a supportive coaching response matching detected mood and ``style``."""
         mood = _detect_mood(message)
         style_map = _COACH_RESPONSES.get(style, _COACH_RESPONSES[CoachingStyle.ENCOURAGING])
         entry = style_map.get(mood, style_map.get("default", {}))
@@ -535,6 +568,7 @@ class AdvancedAISuite:
     """Facade composing biorhythm, session recommendation, adaptive protocols and coaching."""
 
     def __init__(self) -> None:
+        """Initialise in-memory birth dates, recommender, protocol generator, and coach."""
         self._birth_dates: dict[str, date] = {}
         self._biorhythm = BiorhythmCalculator()
         self._predictive = SessionRecommender()
@@ -542,9 +576,11 @@ class AdvancedAISuite:
         self._coach = AICoach()
 
     def set_user_birth_date(self, user_id: str, birth_date: date) -> None:
+        """Store ``birth_date`` for ``user_id``."""
         self._birth_dates[user_id] = birth_date
 
     def get_biorhythm(self, user_id: str, target_date: date | None = None) -> BiorhythmState | None:
+        """Return ``user_id``'s biorhythm state for ``target_date``, or ``None`` if unset."""
         bd = self._birth_dates.get(user_id)
         if not bd:
             return None
@@ -553,6 +589,7 @@ class AdvancedAISuite:
     def get_biorhythm_forecast(
         self, user_id: str, days_ahead: int = 7
     ) -> list[dict[str, Any]] | None:
+        """Return a bounded biorhythm forecast for ``user_id``, or ``None`` if birth date unset."""
         bd = self._birth_dates.get(user_id)
         if not bd:
             return None
@@ -564,6 +601,7 @@ class AdvancedAISuite:
         biometrics: dict[str, Any] | None = None,
         goals: list[str] | None = None,
     ) -> PredictiveRecommendation:
+        """Recommend a goal and protocol for ``user_id``."""
         biorhythm = self.get_biorhythm(user_id)
         return self._predictive.predict_optimal_session(user_id, biorhythm, biometrics, goals)
 
@@ -574,12 +612,14 @@ class AdvancedAISuite:
         user_profile: dict[str, Any] | None = None,
         current_state: dict[str, Any] | None = None,
     ) -> AdaptiveProtocol:
+        """Generate an adapted protocol for ``goal`` and optional ``user_id``."""
         biorhythm = self.get_biorhythm(user_id) if user_id else None
         return self._protocol_gen.generate(goal, user_profile, current_state, biorhythm)
 
     def record_session_outcome(
         self, user_id: str, goal: str, protocol: str, effectiveness: float, duration: int
     ) -> None:
+        """Record a completed session rating for ``user_id``."""
         self._predictive.record_session(
             user_id,
             {
@@ -591,6 +631,7 @@ class AdvancedAISuite:
         )
 
     def get_user_patterns(self, user_id: str) -> dict[str, Any]:
+        """Summarise ``user_id``'s top recorded goals and total session count."""
         history = self._predictive._history.get(user_id, [])
         if not history:
             return {"sessions": 0, "patterns": []}
@@ -610,6 +651,7 @@ class AdvancedAISuite:
         style: CoachingStyle,
         context: dict[str, Any] | None = None,
     ) -> CoachingResponse:
+        """Generate a coaching response for ``user_id`` in ``style``."""
         return self._coach.get_coaching_response(user_id, message, style, context)
 
 
@@ -617,6 +659,7 @@ _instance: AdvancedAISuite | None = None
 
 
 def get_suite() -> AdvancedAISuite:
+    """Return the process-wide :class:`AdvancedAISuite` singleton."""
     global _instance
     if _instance is None:
         _instance = AdvancedAISuite()

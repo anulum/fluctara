@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — AdvancedAI biorhythm forecast bounds, critical-date anchoring, and owner-scoped run logs)
+
+- Bounded `GET /api/v1/advancedai/biorhythm/forecast` `days` (`1..365`, HTTP 422 out of range) and
+  `BiorhythmCalculator.forecast` (`ValueError` outside `1..365`), closing an unbounded loop and
+  `date.fromordinal` HTTP 500 crash on large horizons.
+- Anchored `BiorhythmCalculator.calculate` `critical_days` on `target_date` with a `date.max`
+  ordinal guard instead of always reading `date.today()`.
+- Added `allow_inf_nan=False` to `SessionLearnRequest`, added optional `user_id` owner provenance
+  to `ORMModelStore.log_training_run` / `list_training_runs` (wired from `POST /learn/session`),
+  and documented all public symbols across `advancedai/suite.py`, `advancedai/orm_models.py`, and
+  `api/v1/advancedai.py`.
+
 ### Fixed (2026-11-23 — Reporting filters scan before slicing and mutations run atomically)
 
 - Fixed `ORMReportStore.list_reports`, `list_schedules`, `list_submissions`, and

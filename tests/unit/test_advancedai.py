@@ -32,12 +32,21 @@ from tests.unit._perf_budget import perf_budget
 
 def test_biorhythm_calculate() -> None:
     bd = date(1990, 6, 15)
-    state = BiorhythmCalculator.calculate(bd, date(2026, 2, 26))
+    target = date(2026, 2, 26)
+    state = BiorhythmCalculator.calculate(bd, target)
     assert -1.0 <= state.physical <= 1.0
     assert -1.0 <= state.emotional <= 1.0
     assert -1.0 <= state.intellectual <= 1.0
     assert -1.0 <= state.intuitive <= 1.0
     assert isinstance(state.optimal_activities, list)
+    # Critical days must be anchored on target_date, never silently on date.today().
+    assert state.critical_days
+    for iso_day in state.critical_days:
+        parsed = date.fromisoformat(iso_day)
+        assert 0 <= (parsed - target).days < 7
+    # Near date.max must stop cleanly at date.max without ordinal overflow.
+    edge = BiorhythmCalculator.calculate(bd, date.max)
+    assert -1.0 <= edge.composite <= 1.0
 
 
 def test_biorhythm_forecast() -> None:
@@ -46,6 +55,9 @@ def test_biorhythm_forecast() -> None:
     assert len(fc) == 3
     assert "date" in fc[0]
     assert "composite" in fc[0]
+    for bad_days in (0, -3, 366):
+        with pytest.raises(ValueError, match="days_ahead must be between 1 and 365"):
+            BiorhythmCalculator.forecast(bd, days_ahead=bad_days)
 
 
 def test_set_and_get_biorhythm() -> None:

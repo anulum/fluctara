@@ -85,6 +85,9 @@ class TestBiorhythmRoutes:
         r = c.get("/api/v1/advancedai/biorhythm/forecast", params={"days": 3})
         assert r.status_code == 200
         assert len(r.json()["forecast"]) == 3
+        for bad_days in (0, -1, 366, 3_000_000):
+            bad_resp = c.get("/api/v1/advancedai/biorhythm/forecast", params={"days": bad_days})
+            assert bad_resp.status_code == 422
 
     def test_forecast_without_birthdate_is_404(self) -> None:
         r = _client("adv_forecast_absent").get("/api/v1/advancedai/biorhythm/forecast")
@@ -177,11 +180,19 @@ class TestLearningAndCoachRoutes:
         assert r2.json()["sessions"] >= 1
 
     def test_learn_session_effectiveness_out_of_range_is_422(self) -> None:
-        r = _client("adv_learn_bad").post(
+        c = _client("adv_learn_bad")
+        r = c.post(
             "/api/v1/advancedai/learn/session",
             json={"goal": "focus", "protocol": "p", "effectiveness": 1.5, "duration": 30},
         )
         assert r.status_code == 422
+        nan_resp = c.post(
+            "/api/v1/advancedai/learn/session",
+            content=b'{"goal":"focus","protocol":"p","effectiveness":NaN,"duration":30}',
+            headers={"content-type": "application/json"},
+        )
+        assert nan_resp.status_code == 422
+        assert any(err["type"] == "finite_number" for err in nan_resp.json()["detail"])
 
     def test_patterns_empty(self) -> None:
         r = _client("adv_patterns_empty").get("/api/v1/advancedai/learn/patterns")

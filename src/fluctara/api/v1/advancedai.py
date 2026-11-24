@@ -13,8 +13,8 @@ from datetime import date
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
@@ -28,6 +28,8 @@ router = APIRouter(prefix="/api/v1/advancedai", tags=["advancedai"])
 
 
 class CoachingStyleRequest(StrEnum):
+    """Allowed coaching-style query values for the chat endpoint."""
+
     ENCOURAGING = "encouraging"
     ANALYTICAL = "analytical"
     MEDITATIVE = "meditative"
@@ -54,21 +56,30 @@ def _engine(db: Session = Depends(get_db)) -> ORMModelStore:
 
 
 class BirthDateRequest(BaseModel):
+    """Payload for setting the caller's birth date."""
+
     birth_date: date
 
 
 class RecommendRequest(BaseModel):
+    """Payload for heuristic goal recommendations."""
+
     biometrics: dict[str, Any] | None = None
     goals: list[str] | None = None
 
 
 class ProtocolGenerateRequest(BaseModel):
+    """Payload for generating an adapted protocol."""
+
     goal: str
     user_profile: dict[str, Any] | None = None
     current_state: dict[str, Any] | None = None
 
 
 class SessionLearnRequest(BaseModel):
+    """Payload for recording one completed session rating."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
     goal: str
     protocol: str
     effectiveness: float = Field(..., ge=0.0, le=1.0)
@@ -76,6 +87,8 @@ class SessionLearnRequest(BaseModel):
 
 
 class ChatRequest(BaseModel):
+    """Payload for requesting a supportive coaching reply."""
+
     message: str
     style: CoachingStyleRequest = CoachingStyleRequest.ENCOURAGING
     context: dict[str, Any] | None = None
@@ -86,6 +99,7 @@ def set_birthdate(
     req: BirthDateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Store the authenticated caller's birth date for biorhythm calculations."""
     _get_inmem().set_user_birth_date(user_id, req.birth_date)
     return {
         "status": "ok",
@@ -98,6 +112,7 @@ def set_birthdate(
 def get_biorhythm(
     user_id: str = Depends(get_current_user_id), target_date: date | None = None
 ) -> Any:
+    """Return the caller's biorhythm state for ``target_date`` (today by default)."""
     from dataclasses import asdict
 
     result = _get_inmem().get_biorhythm(user_id, target_date)
@@ -107,7 +122,11 @@ def get_biorhythm(
 
 
 @router.get("/biorhythm/forecast")
-def get_forecast(user_id: str = Depends(get_current_user_id), days: int = 7) -> Any:
+def get_forecast(
+    user_id: str = Depends(get_current_user_id),
+    days: int = Query(7, ge=1, le=365),
+) -> Any:
+    """Return the caller's bounded biorhythm forecast for ``1..365`` days."""
     result = _get_inmem().get_biorhythm_forecast(user_id, days)
     if result is None:
         raise HTTPException(404, "Birth date not set for user")
@@ -138,6 +157,7 @@ def generate_protocol(
     req: ProtocolGenerateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Generate an adapted entrainment protocol for the requested goal."""
     from dataclasses import asdict
 
     from fluctara.advancedai.suite import NumericHintRefusal
@@ -157,15 +177,22 @@ def record_session(
     user_id: str = Depends(get_current_user_id),
     eng: ORMModelStore = Depends(_engine),
 ) -> Any:
+    """Record a session rating in memory and persist an owner-scoped training-run row."""
     _get_inmem().record_session_outcome(
         user_id, req.goal, req.protocol, req.effectiveness, req.duration
     )
-    eng.log_training_run(req.protocol, req.duration, {"effectiveness": req.effectiveness})
+    eng.log_training_run(
+        req.protocol,
+        req.duration,
+        {"effectiveness": req.effectiveness},
+        user_id=user_id,
+    )
     return {"status": "recorded"}
 
 
 @router.get("/learn/patterns")
 def get_patterns(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the authenticated caller's session count and top recorded goals."""
     return _get_inmem().get_user_patterns(user_id)
 
 
@@ -174,6 +201,7 @@ def coach_chat(
     req: ChatRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Return a style- and mood-aware coaching reply for the caller's message."""
     from dataclasses import asdict
 
     from fluctara.advancedai.suite import CoachingStyle
@@ -189,4 +217,5 @@ def coach_chat(
 
 @router.get("/coach/styles")
 def list_styles() -> Any:
+    """List the supported coaching styles."""
     return {"styles": [s.value for s in CoachingStyleRequest]}

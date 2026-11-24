@@ -31,11 +31,13 @@ def _db() -> Session:
 def test_advancedai_training_run() -> None:
     db = _db()
     eng = ORMModelStore(db=db)
-    r = eng.log_training_run("predictor_v2", 50, metrics={"loss": 0.03})
+    r = eng.log_training_run("predictor_v2", 50, metrics={"loss": 0.03}, user_id="u1")
+    eng.log_training_run("predictor_v2", 20, metrics={"loss": 0.05}, user_id="u2")
     assert r["model_name"] == "predictor_v2"
     assert r["epochs"] == 50
-    runs = eng.list_training_runs()
-    assert len(runs) == 1
+    assert len(eng.list_training_runs()) == 2
+    assert len(eng.list_training_runs(user_id="u1")) == 1
+    assert eng.list_training_runs(user_id="u1")[0]["run_id"] == r["run_id"]
     db.close()
 
 
