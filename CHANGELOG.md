@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Enterprise CSPRNG telehealth room tokens and atomic session start)
+
+- Replaced deterministic PHI-derived SHA-256 telehealth room tokens in `ORMEnterpriseSuiteStore`
+  and `EnterpriseSuite` with 128-bit CSPRNG tokens (`secrets.token_hex(16)`) so room URLs cannot
+  be predicted from `(provider_id, patient_id, scheduled_time)` and concurrent sessions never
+  collide on the same room URL.
+- Converted `ORMEnterpriseSuiteStore.start_telehealth` to atomic `_mutate` updates and documented
+  all public classes, methods and route handlers across `enterprise`.
+
 ### Fixed (2026-11-23 — White-label SDK embed XSS guard, active licence enforcement and docs)
 
 - Restricted `GenerateEmbedRequest.container_id` to safe HTML DOM identifiers (`^[A-Za-z][A-Za-z0-9_-]{0,63}$`)

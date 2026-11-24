@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-import hashlib
+import secrets
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -18,6 +18,8 @@ from typing import Any
 
 @dataclass
 class Organization:
+    """Registered clinical or research organisation and its enabled features."""
+
     org_id: str
     name: str
     org_type: str
@@ -31,6 +33,8 @@ class Organization:
 
 @dataclass
 class Provider:
+    """Clinician or practitioner registered under an enterprise organisation."""
+
     provider_id: str
     org_id: str
     name: str
@@ -42,6 +46,8 @@ class Provider:
 
 @dataclass
 class TelehealthSession:
+    """Scheduled or active telehealth session with an unguessable room URL."""
+
     session_id: str
     provider_id: str
     patient_id: str
@@ -55,6 +61,8 @@ class TelehealthSession:
 
 @dataclass
 class EHRConnection:
+    """Configured electronic health record (EHR) integration metadata."""
+
     connection_id: str
     org_id: str
     ehr_system: str
@@ -118,6 +126,7 @@ class EnterpriseSuite:
         hipaa_baa_signed: bool,
         seats: int = 10,
     ) -> Organization:
+        """Create and store an in-memory organisation with BAA-derived features."""
         features = list(_BASE_FEATURES)
         if hipaa_baa_signed:
             features.extend(_BAA_FEATURES)
@@ -136,6 +145,7 @@ class EnterpriseSuite:
         return org
 
     def get_organization(self, org_id: str) -> Organization | None:
+        """Return one organisation by ID, or ``None`` if absent."""
         return self._orgs.get(org_id)
 
     def create_provider(
@@ -147,6 +157,7 @@ class EnterpriseSuite:
         npi_number: str | None = None,
         specialties: list[str] | None = None,
     ) -> Provider:
+        """Register a provider under an existing organisation, or raise ``ValueError``."""
         if org_id not in self._orgs:
             raise ValueError(f"Organization {org_id} not found")
         p = Provider(
@@ -162,6 +173,7 @@ class EnterpriseSuite:
         return p
 
     def get_provider(self, provider_id: str) -> Provider | None:
+        """Return one provider by ID, or ``None`` if absent."""
         return self._providers.get(provider_id)
 
     def create_telehealth_session(
@@ -172,10 +184,11 @@ class EnterpriseSuite:
         scheduled_time: str | None = None,
         duration_minutes: int = 50,
     ) -> TelehealthSession:
+        """Schedule a telehealth session with an unguessable CSPRNG room URL."""
         if provider_id not in self._providers:
             raise ValueError(f"Provider {provider_id} not found")
         sched = scheduled_time or (datetime.now(UTC) + timedelta(hours=1)).isoformat()
-        token = hashlib.sha256(f"{provider_id}:{patient_id}:{sched}".encode()).hexdigest()[:24]
+        token = secrets.token_hex(16)
         session = TelehealthSession(
             session_id=uuid.uuid4().hex[:16],
             provider_id=provider_id,
@@ -190,9 +203,11 @@ class EnterpriseSuite:
         return session
 
     def get_session(self, session_id: str) -> TelehealthSession | None:
+        """Return one telehealth session by ID, or ``None`` if absent."""
         return self._sessions.get(session_id)
 
     def start_telehealth(self, session_id: str) -> TelehealthSession:
+        """Mark a telehealth session active and record its UTC start timestamp."""
         s = self._sessions.get(session_id)
         if s is None:
             raise ValueError(f"Session {session_id} not found")
@@ -208,6 +223,7 @@ class EnterpriseSuite:
         client_secret: str,
         fhir_endpoint: str,
     ) -> EHRConnection:
+        """Connect a supported EHR system for a HIPAA-BAA-signed organisation."""
         org = self._orgs.get(org_id)
         if org is None:
             raise ValueError(f"Organization {org_id} not found")
@@ -228,6 +244,7 @@ class EnterpriseSuite:
         return conn
 
     def list_ehr_systems(self) -> list[dict[str, Any]]:
+        """Return the catalogue of supported EHR systems and FHIR capabilities."""
         return [{"system": k, **v} for k, v in _EHR_SYSTEMS.items()]
 
     def export_patient_data(
@@ -237,6 +254,7 @@ class EnterpriseSuite:
         date_end: str,
         fmt: str = "fhir",
     ) -> dict[str, Any]:
+        """Return a labelled synthetic export bundle descriptor in ``fmt``."""
         if fmt not in _EXPORT_FORMATS:
             raise ValueError("Format must be one of: " + ", ".join(_EXPORT_FORMATS))
         # Honestly-labelled synthetic bundle: no real PHI store exists yet, so
@@ -254,6 +272,7 @@ class EnterpriseSuite:
         }
 
     def get_hipaa_checklist(self) -> dict[str, Any]:
+        """Return the reference HIPAA administrative, physical, technical and org safeguards."""
         return {
             "administrative": [
                 "Assign Security Officer",
@@ -284,6 +303,7 @@ class EnterpriseSuite:
         }
 
     def get_org_analytics(self, org_id: str) -> dict[str, Any]:
+        """Aggregate provider, session, seat and EHR counts for an organisation."""
         org = self._orgs.get(org_id)
         if org is None:
             raise ValueError(f"Organization {org_id} not found")

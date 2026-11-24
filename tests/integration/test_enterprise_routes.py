@@ -219,14 +219,21 @@ class TestUnifiedSuiteHappyPath:
     def test_telehealth_session_lifecycle(self, app: FastAPI) -> None:
         admin = _as(app)
         pid = _make_provider(admin, _make_org(admin))
+        sched = "2026-12-01T15:00:00+00:00"
         created = admin.post(
             "/api/v1/enterprise/telehealth/session",
-            json={"provider_id": pid, "patient_id": "p1"},
+            json={"provider_id": pid, "patient_id": "p1", "scheduled_time": sched},
+        )
+        dup = admin.post(
+            "/api/v1/enterprise/telehealth/session",
+            json={"provider_id": pid, "patient_id": "p1", "scheduled_time": sched},
         )
         assert created.status_code == 200
+        assert dup.status_code == 200
         sid = created.json()["session_id"]
         assert created.json()["status"] == "scheduled"
         assert created.json()["video_room_url"].startswith("https://telehealth.fluctara.io/room/")
+        assert created.json()["video_room_url"] != dup.json()["video_room_url"]
         started = admin.post(f"/api/v1/enterprise/telehealth/session/{sid}/start")
         assert started.status_code == 200
         assert started.json()["status"] == "active"

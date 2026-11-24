@@ -62,8 +62,14 @@ class TestProvidersAndSessions:
         pid = store.create_provider("alice", _org(store, "alice"), "Dr X", "x@c.example", [])[
             "provider_id"
         ]
-        s = store.create_telehealth_session("alice", pid, "patient-1")
+        sched = "2026-12-01T15:00:00+00:00"
+        s = store.create_telehealth_session("alice", pid, "patient-1", scheduled_time=sched)
+        s2 = store.create_telehealth_session("alice", pid, "patient-1", scheduled_time=sched)
         assert s["status"] == "scheduled"
+        # Room URLs must be unguessable 128-bit CSPRNG tokens (never deterministic PHI hashes).
+        room_token = s["video_room_url"].removeprefix("https://telehealth.fluctara.io/room/")
+        assert len(room_token) == 32
+        assert s["video_room_url"] != s2["video_room_url"]
         started = store.start_telehealth("alice", s["session_id"])
         assert started["status"] == "active"
         assert started["started_at"] is not None

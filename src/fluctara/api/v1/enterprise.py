@@ -56,6 +56,8 @@ def _engine(db: Session = Depends(get_db)) -> ORMEnterpriseSuiteStore:
 
 
 class CreateOrgRequest(BaseModel):
+    """Payload for registering an enterprise organisation owned by the caller."""
+
     name: str
     org_type: str = "clinic"
     admin_email: str
@@ -64,6 +66,8 @@ class CreateOrgRequest(BaseModel):
 
 
 class CreateProviderRequest(BaseModel):
+    """Payload for registering a provider under an organisation owned by the caller."""
+
     org_id: str
     name: str
     email: str
@@ -73,6 +77,8 @@ class CreateProviderRequest(BaseModel):
 
 
 class TelehealthSessionRequest(BaseModel):
+    """Payload for scheduling a telehealth session with an owned provider."""
+
     provider_id: str
     patient_id: str
     session_type: str = "therapy"
@@ -81,6 +87,8 @@ class TelehealthSessionRequest(BaseModel):
 
 
 class EHRConnectRequest(BaseModel):
+    """Payload for connecting a supported EHR system to a BAA-signed organisation."""
+
     org_id: str
     ehr_system: str
     client_id: str
@@ -89,6 +97,8 @@ class EHRConnectRequest(BaseModel):
 
 
 class EHRExportRequest(BaseModel):
+    """Payload for requesting a labelled synthetic patient-export bundle."""
+
     patient_id: str
     date_start: str
     date_end: str
@@ -101,6 +111,7 @@ def create_organization(
     user_id: str = Depends(_require_auth),
     eng: ORMEnterpriseSuiteStore = Depends(_engine),
 ) -> Any:
+    """Create a persistent organisation owned by the authenticated caller."""
     # The owner is the authenticated caller; admin_email is attribution metadata.
     return eng.create_organization(
         user_id,
@@ -118,6 +129,7 @@ def get_organization(
     user_id: str = Depends(_require_auth),
     eng: ORMEnterpriseSuiteStore = Depends(_engine),
 ) -> Any:
+    """Return one organisation owned by the caller, or HTTP 404."""
     org = eng.get_organization(user_id, org_id)
     if org is None:
         raise HTTPException(404, "Organization not found")
@@ -130,6 +142,7 @@ def create_provider(
     user_id: str = Depends(_require_auth),
     eng: ORMEnterpriseSuiteStore = Depends(_engine),
 ) -> Any:
+    """Register a provider under an organisation owned by the caller, or HTTP 404."""
     try:
         return eng.create_provider(
             user_id,
@@ -150,6 +163,7 @@ def get_provider(
     user_id: str = Depends(_require_auth),
     eng: ORMEnterpriseSuiteStore = Depends(_engine),
 ) -> Any:
+    """Return one provider owned by the caller, or HTTP 404."""
     p = eng.get_provider(user_id, provider_id)
     if p is None:
         raise HTTPException(404, "Provider not found")
@@ -162,6 +176,7 @@ def create_telehealth_session(
     user_id: str = Depends(_require_auth),
     eng: ORMEnterpriseSuiteStore = Depends(_engine),
 ) -> Any:
+    """Schedule a telehealth session with a CSPRNG room URL for an owned provider."""
     try:
         return eng.create_telehealth_session(
             user_id,
@@ -181,6 +196,7 @@ def get_telehealth_session(
     user_id: str = Depends(_require_auth),
     eng: ORMEnterpriseSuiteStore = Depends(_engine),
 ) -> Any:
+    """Return one telehealth session owned by the caller, or HTTP 404."""
     s = eng.get_telehealth_session(user_id, session_id)
     if s is None:
         raise HTTPException(404, "Session not found")
@@ -193,6 +209,7 @@ def start_telehealth(
     user_id: str = Depends(_require_auth),
     eng: ORMEnterpriseSuiteStore = Depends(_engine),
 ) -> Any:
+    """Activate an owned telehealth session atomically, or return HTTP 404."""
     try:
         return eng.start_telehealth(user_id, session_id)
     except ValueError as e:
@@ -205,6 +222,7 @@ def connect_ehr(
     user_id: str = Depends(_require_auth),
     eng: ORMEnterpriseSuiteStore = Depends(_engine),
 ) -> Any:
+    """Connect an EHR system for a HIPAA-BAA-signed organisation owned by the caller."""
     try:
         return eng.connect_ehr(
             user_id,
@@ -222,11 +240,13 @@ def connect_ehr(
 
 @router.get("/ehr/systems")
 def list_ehr_systems() -> Any:
+    """Return the static catalogue of supported EHR systems and FHIR capabilities."""
     return {"systems": _get_inmem().list_ehr_systems()}
 
 
 @router.post("/ehr/export")
 def export_patient_data(req: EHRExportRequest) -> Any:
+    """Return a labelled synthetic export bundle descriptor for the requested format."""
     try:
         return _get_inmem().export_patient_data(
             req.patient_id, req.date_start, req.date_end, req.format
@@ -237,6 +257,7 @@ def export_patient_data(req: EHRExportRequest) -> Any:
 
 @router.get("/hipaa/compliance-checklist")
 def hipaa_checklist() -> Any:
+    """Return the reference HIPAA compliance checklist grouped by safeguard category."""
     return _get_inmem().get_hipaa_checklist()
 
 
@@ -246,6 +267,7 @@ def org_analytics(
     user_id: str = Depends(_require_auth),
     eng: ORMEnterpriseSuiteStore = Depends(_engine),
 ) -> Any:
+    """Return provider, session, seat and EHR summary counts for an owned organisation."""
     try:
         return eng.get_org_analytics(user_id, org_id)
     except ValueError as e:

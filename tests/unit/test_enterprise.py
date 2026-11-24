@@ -64,10 +64,16 @@ def test_create_telehealth_session() -> None:
     eng = EnterpriseSuite()
     org = eng.create_organization("C", "clinic", "c@c.com", False)
     prov = eng.create_provider(org.org_id, "Dr. A", "a@c.com", ["MD"])
-    s = eng.create_telehealth_session(prov.provider_id, "patient1", "initial")
+    sched = "2026-12-01T15:00:00+00:00"
+    s = eng.create_telehealth_session(prov.provider_id, "patient1", "initial", scheduled_time=sched)
+    s2 = eng.create_telehealth_session(
+        prov.provider_id, "patient1", "initial", scheduled_time=sched
+    )
     assert s.session_id
     assert s.status == "scheduled"
     assert "telehealth.fluctara.io" in s.video_room_url
+    assert s.video_room_url != s2.video_room_url
+    assert len(s.video_room_url.removeprefix("https://telehealth.fluctara.io/room/")) == 32
     assert eng.get_session(s.session_id) is s
     assert eng.get_session("nonexistent") is None
 

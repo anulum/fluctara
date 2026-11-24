@@ -40,7 +40,7 @@ original in-memory routes and the catalogue has a single source of truth.
 
 from __future__ import annotations
 
-import hashlib
+import secrets
 import uuid
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
@@ -173,7 +173,7 @@ class ORMEnterpriseSuiteStore(PersistentEngineMixin):
         if self.get_provider(owner, provider_id) is None:
             raise ValueError(f"Provider {provider_id} not found")
         sched = scheduled_time or (datetime.now(UTC) + timedelta(hours=1)).isoformat()
-        token = hashlib.sha256(f"{provider_id}:{patient_id}:{sched}".encode()).hexdigest()[:24]
+        token = secrets.token_hex(16)
         session = TelehealthSession(
             session_id=uuid.uuid4().hex[:16],
             provider_id=provider_id,
@@ -196,15 +196,22 @@ class ORMEnterpriseSuiteStore(PersistentEngineMixin):
         return self._load_owned("telehealth_session", session_id, owner)
 
     def start_telehealth(self, owner: str, session_id: str) -> dict[str, Any]:
-        """Mark the caller's own session active; ``ValueError`` if not found."""
-        session = self.get_telehealth_session(owner, session_id)
-        if session is None:
+        """Mark the caller's own session active atomically; ``ValueError`` if not found."""
+
+        def _activate(session: dict[str, Any]) -> dict[str, Any]:
+            session["status"] = "active"
+            session["started_at"] = datetime.now(UTC).isoformat()
+            return session
+
+        updated = (
+            self._mutate("telehealth_session", session_id, _activate)
+            if self.get_telehealth_session(owner, session_id) is not None
+            else None
+        )
+        if updated is None:
             raise ValueError(f"Session {session_id} not found")
-        session["status"] = "active"
-        session["started_at"] = datetime.now(UTC).isoformat()
-        self._store("telehealth_session", session_id, session, user_id=owner)
         self.record_audit("enterprise.telehealth.start", owner, "telehealth_session", session_id)
-        return session
+        return updated
 
     # -- EHR connections ------------------------------------------------------
 
