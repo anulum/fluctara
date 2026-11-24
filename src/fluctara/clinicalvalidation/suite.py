@@ -16,7 +16,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from fluctara import stats
 from fluctara.clinicalvalidation.instrument_scoring import (
@@ -613,47 +613,117 @@ class ClinicalValidationSuite:
             study.adverse_events.append(ae.ae_id)
         return asdict(ae)
 
-    def analyze_study(self, study_id: str) -> dict[str, Any]:
-        """Summarise scores per arm and compare every pair of arms with two or more scores.
+    def analyze_study(
+        self,
+        study_id: str,
+        method: Literal["change_from_baseline", "latest"] = "change_from_baseline",
+    ) -> dict[str, Any]:
+        """Summarise and compare study arms per instrument with one score per participant.
 
-        Every assessment counts as one score of its participant's arm, whatever the instrument
-        and however many a participant has; pairs get Cohen's d and a t-test, or the reason they
-        are undefined. ``KeyError`` for an unknown study.
+        Each instrument is analysed on its own scale so disparate questionnaires (for example
+        PHQ-9 and GAD-7) are never pooled, and each enrolled participant contributes at most one
+        observation per instrument so repeated visits are never treated as independent samples
+        (intention-to-treat by assigned arm).
+
+        Parameters
+        ----------
+        study_id : str
+            Identifier of the study to analyse.
+        method : {"change_from_baseline", "latest"}, default "change_from_baseline"
+            Participant-level reduction applied to each participant's chronological assessments on
+            an instrument. The default ``"change_from_baseline"`` computes
+            ``last_score - first_score`` for participants with at least two recorded assessments
+            on that instrument (single-visit participants are counted in ``n_assessments`` but
+            omitted from arm statistics and comparisons). ``"latest"`` is available as an explicit
+            opt-in and takes each participant's last recorded score.
+
+        Returns
+        -------
+        dict[str, Any]
+            ``study_id``, ``method``, ``enrolled``, ``ae_count``, and ``instruments`` (keyed
+            alphabetically by ``instrument_id``), each holding ``arm_summaries`` (``arm_name``,
+            ``n_participants``, ``n_assessments``, ``mean``, ``sd``) and ``comparisons`` (pairwise
+            Cohen's d and independent t-test for arms with at least two independent participants,
+            or ``undefined`` when scores do not vary).
+
+        Raises
+        ------
+        KeyError
+            If ``study_id`` is unknown.
+        ValueError
+            If ``method`` is not ``"change_from_baseline"`` or ``"latest"``.
         """
+        if method not in ("change_from_baseline", "latest"):
+            raise ValueError(
+                f"Unknown analysis method: {method!r}; expected 'change_from_baseline' or 'latest'"
+            )
         study = self._studies.get(study_id)
         if study is None:
             raise KeyError(f"Study not found: {study_id}")
-        arm_scores: dict[str, list[float]] = {a.arm_id: [] for a in study.arms}
+
+        # instrument_id -> arm_id -> participant_id -> chronological scores
+        by_instrument: dict[str, dict[str, dict[str, list[float]]]] = {}
         for assessment in study.assessments:
             pid = assessment["participant_id"]
-            p = self._participants.get(pid)
-            if p and p.arm_id in arm_scores:
-                arm_scores[p.arm_id].append(float(assessment.get("score", 0)))
-        results: dict[str, Any] = {"study_id": study_id, "arm_summaries": {}, "comparisons": []}
-        for arm in study.arms:
-            scores = arm_scores[arm.arm_id]
-            results["arm_summaries"][arm.arm_id] = {
-                "arm_name": arm.name,
-                "n_assessments": len(scores),
-                "mean": round(statistics.mean(scores), 3) if scores else None,
-                "sd": round(statistics.stdev(scores), 3) if len(scores) > 1 else None,
+            p = self._participants[pid]
+            instrument_id = str(assessment["instrument_id"])
+            arm_map = by_instrument.setdefault(
+                instrument_id, {arm.arm_id: {} for arm in study.arms}
+            )
+            arm_map[p.arm_id].setdefault(pid, []).append(float(assessment["score"]))
+
+        instruments_out: dict[str, dict[str, Any]] = {}
+        for instrument_id in sorted(by_instrument):
+            arm_map = by_instrument[instrument_id]
+            arm_values: dict[str, list[float]] = {}
+            arm_summaries: dict[str, dict[str, Any]] = {}
+            for arm in study.arms:
+                participant_scores = arm_map[arm.arm_id]
+                n_assessments = sum(len(series) for series in participant_scores.values())
+                if method == "latest":
+                    values = [series[-1] for series in participant_scores.values()]
+                else:
+                    values = [
+                        series[-1] - series[0]
+                        for series in participant_scores.values()
+                        if len(series) >= 2
+                    ]
+                arm_values[arm.arm_id] = values
+                arm_summaries[arm.arm_id] = {
+                    "arm_name": arm.name,
+                    "n_participants": len(values),
+                    "n_assessments": n_assessments,
+                    "mean": round(statistics.mean(values), 3) if values else None,
+                    "sd": round(statistics.stdev(values), 3) if len(values) > 1 else None,
+                }
+
+            comparisons: list[dict[str, Any]] = []
+            arms_with_data = [arm for arm in study.arms if len(arm_values[arm.arm_id]) >= 2]
+            for i in range(len(arms_with_data)):
+                for j in range(i + 1, len(arms_with_data)):
+                    a1, a2 = arms_with_data[i], arms_with_data[j]
+                    g1, g2 = arm_values[a1.arm_id], arm_values[a2.arm_id]
+                    comparison: dict[str, Any] = {"arm1": a1.name, "arm2": a2.name}
+                    try:
+                        comparison.update(self.stats.effect_size(g1, g2))
+                        comparison.update(self.stats.independent_t_test(g1, g2))
+                    except StatisticsInputError as refused:
+                        # Arms whose participant scores do not vary have no effect size to report.
+                        comparison["undefined"] = str(refused)
+                    comparisons.append(comparison)
+
+            instruments_out[instrument_id] = {
+                "arm_summaries": arm_summaries,
+                "comparisons": comparisons,
             }
-        arms_with_data = [a for a in study.arms if len(arm_scores[a.arm_id]) >= 2]
-        for i in range(len(arms_with_data)):
-            for j in range(i + 1, len(arms_with_data)):
-                a1, a2 = arms_with_data[i], arms_with_data[j]
-                g1, g2 = arm_scores[a1.arm_id], arm_scores[a2.arm_id]
-                comparison: dict[str, Any] = {"arm1": a1.name, "arm2": a2.name}
-                try:
-                    comparison.update(self.stats.effect_size(g1, g2))
-                    comparison.update(self.stats.independent_t_test(g1, g2))
-                except StatisticsInputError as refused:
-                    # Arms whose scores do not vary have no effect size to report.
-                    comparison["undefined"] = str(refused)
-                results["comparisons"].append(comparison)
-        results["ae_count"] = len(study.adverse_events)
-        results["enrolled"] = len(study.participants)
-        return results
+
+        return {
+            "study_id": study_id,
+            "method": method,
+            "enrolled": len(study.participants),
+            "ae_count": len(study.adverse_events),
+            "instruments": instruments_out,
+        }
 
     def get_study(self, study_id: str) -> dict[str, Any]:
         """Return the study as a dictionary; ``KeyError`` for an unknown study."""

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 import pytest
 
@@ -284,12 +285,10 @@ def test_engine_report_ae() -> None:
 
 
 def test_engine_analyze_study() -> None:
-    """Two arms with two assessments each are summarised and compared exactly.
+    """Two arms with two participants each are summarised by default change from baseline.
 
     Block randomisation with equal allocation fills a block of two per arm, so four
-    enrolments give each arm exactly two participants whatever the shuffle. Simple
-    randomisation left one arm short in about 37 % of runs, which skipped the
-    comparison and made the combined coverage total vary between CI runs.
+    enrolments give each arm exactly two participants whatever the shuffle.
     """
     engine = ClinicalValidationSuite()
     study = engine.create_study(
@@ -301,23 +300,43 @@ def test_engine_analyze_study() -> None:
         target_n=20,
     )
     sid = study["study_id"]
+    # Baseline score is 14 ([2]*7) for every participant; follow-up yields changes:
+    # act: -13 (1 - 14) and -12 (2 - 14) -> mean -12.5, sd 0.707;
+    # sham: 0 (14 - 14) and +1 (15 - 14) -> mean 0.5, sd 0.707.
     responses = {
         "act": [[0, 0, 0, 0, 0, 0, 1], [0, 0, 0, 0, 0, 1, 1]],
         "sham": [[2, 2, 2, 2, 2, 2, 2], [3, 2, 2, 2, 2, 2, 2]],
     }
     for _ in range(4):
         p = engine.enroll_participant(sid, {"age": 30}, consent_version="1.0")
+        engine.record_assessment(p["participant_id"], "GAD-7", [2] * 7)
         engine.record_assessment(p["participant_id"], "GAD-7", responses[p["arm_id"]].pop())
     assert responses == {"act": [], "sham": []}
 
     result = engine.analyze_study(sid)
+    assert result["study_id"] == sid
+    assert result["method"] == "change_from_baseline"
     assert result["enrolled"] == 4
     assert result["ae_count"] == 0
-    assert result["arm_summaries"] == {
-        "act": {"arm_name": "Active", "n_assessments": 2, "mean": 1.5, "sd": 0.707},
-        "sham": {"arm_name": "Sham", "n_assessments": 2, "mean": 14.5, "sd": 0.707},
+    assert list(result["instruments"]) == ["GAD-7"]
+    gad = result["instruments"]["GAD-7"]
+    assert gad["arm_summaries"] == {
+        "act": {
+            "arm_name": "Active",
+            "n_participants": 2,
+            "n_assessments": 4,
+            "mean": -12.5,
+            "sd": 0.707,
+        },
+        "sham": {
+            "arm_name": "Sham",
+            "n_participants": 2,
+            "n_assessments": 4,
+            "mean": 0.5,
+            "sd": 0.707,
+        },
     }
-    assert result["comparisons"] == [
+    assert gad["comparisons"] == [
         {
             "arm1": "Active",
             "arm2": "Sham",
@@ -330,8 +349,109 @@ def test_engine_analyze_study() -> None:
     ]
 
 
-def test_engine_analyze_study_skips_comparison_without_two_scored_arms() -> None:
-    """An arm with fewer than two assessments is summarised but never compared."""
+def test_engine_analyze_study_separates_instruments_and_deduplicates_repeated_measures() -> None:
+    """Disparate instruments stay separate and repeated visits contribute one score per person."""
+    engine = ClinicalValidationSuite()
+    study = engine.create_study(
+        title="Multi-instrument",
+        arms=[{"name": "Active", "arm_id": "act"}, {"name": "Sham", "arm_id": "sham"}],
+        primary_endpoints=["PHQ-9", "GAD-7"],
+        blinding=BlindingType.DOUBLE_BLIND,
+        randomization=RandomizationType.BLOCK,
+        target_n=20,
+    )
+    sid = study["study_id"]
+    by_arm: dict[str, list[str]] = {"act": [], "sham": []}
+    for _ in range(4):
+        p = engine.enroll_participant(sid, {"age": 32}, consent_version="1.0")
+        by_arm[p["arm_id"]].append(p["participant_id"])
+
+    act1, act2 = by_arm["act"]
+    sham1, sham2 = by_arm["sham"]
+
+    # PHQ-9 (0..27): act1 has 3 visits (18 -> 12 -> 6), act2 has 2 visits (16 -> 8)
+    engine.record_assessment(act1, "PHQ-9", [2] * 9)
+    engine.record_assessment(act1, "PHQ-9", [2, 2, 2, 1, 1, 1, 1, 1, 1])
+    engine.record_assessment(act1, "PHQ-9", [1, 1, 1, 1, 1, 1, 0, 0, 0])
+    engine.record_assessment(act2, "PHQ-9", [2, 2, 2, 2, 2, 2, 2, 1, 1])
+    engine.record_assessment(act2, "PHQ-9", [1, 1, 1, 1, 1, 1, 1, 1, 0])
+
+    # PHQ-9: sham1 has 2 visits (18 -> 17), sham2 has 2 visits (20 -> 19)
+    engine.record_assessment(sham1, "PHQ-9", [2] * 9)
+    engine.record_assessment(sham1, "PHQ-9", [2, 2, 2, 2, 2, 2, 2, 2, 1])
+    engine.record_assessment(sham2, "PHQ-9", [3, 3, 2, 2, 2, 2, 2, 2, 2])
+    engine.record_assessment(sham2, "PHQ-9", [3, 2, 2, 2, 2, 2, 2, 2, 2])
+
+    # GAD-7 (0..21): act1 (14 -> 4), act2 (12 -> 6), sham1 (14 -> 13), sham2 (16 -> 15)
+    engine.record_assessment(act1, "GAD-7", [2] * 7)
+    engine.record_assessment(act1, "GAD-7", [1, 1, 1, 1, 0, 0, 0])
+    engine.record_assessment(act2, "GAD-7", [2, 2, 2, 2, 2, 1, 1])
+    engine.record_assessment(act2, "GAD-7", [1, 1, 1, 1, 1, 1, 0])
+    engine.record_assessment(sham1, "GAD-7", [2] * 7)
+    engine.record_assessment(sham1, "GAD-7", [2, 2, 2, 2, 2, 2, 1])
+    engine.record_assessment(sham2, "GAD-7", [3, 3, 2, 2, 2, 2, 2])
+    engine.record_assessment(sham2, "GAD-7", [3, 2, 2, 2, 2, 2, 2])
+
+    # Latest-score analysis: df is 2 (2 + 2 - 2 participants), never inflated by visit count.
+    latest = engine.analyze_study(sid, method="latest")
+    assert list(latest["instruments"]) == ["GAD-7", "PHQ-9"]
+    phq = latest["instruments"]["PHQ-9"]
+    assert phq["arm_summaries"]["act"] == {
+        "arm_name": "Active",
+        "n_participants": 2,
+        "n_assessments": 5,
+        "mean": 7.0,
+        "sd": 1.414,
+    }
+    assert phq["arm_summaries"]["sham"] == {
+        "arm_name": "Sham",
+        "n_participants": 2,
+        "n_assessments": 4,
+        "mean": 18.0,
+        "sd": 1.414,
+    }
+    assert phq["comparisons"][0]["df"] == 2
+    assert phq["comparisons"][0]["mean_diff"] == -11.0
+
+    gad = latest["instruments"]["GAD-7"]
+    assert gad["arm_summaries"]["act"] == {
+        "arm_name": "Active",
+        "n_participants": 2,
+        "n_assessments": 4,
+        "mean": 5.0,
+        "sd": 1.414,
+    }
+    assert gad["arm_summaries"]["sham"] == {
+        "arm_name": "Sham",
+        "n_participants": 2,
+        "n_assessments": 4,
+        "mean": 14.0,
+        "sd": 1.414,
+    }
+    assert gad["comparisons"][0]["df"] == 2
+    assert gad["comparisons"][0]["mean_diff"] == -9.0
+
+    # Default change-from-baseline analysis: PHQ-9 active changes (-12, -8) vs sham (-1, -1).
+    # Add a single-visit participant; must be excluded from change-from-baseline stats.
+    extra = engine.enroll_participant(sid, {"age": 40}, consent_version="1.0")
+    engine.record_assessment(extra["participant_id"], "PHQ-9", [1] * 9)
+
+    change = engine.analyze_study(sid)
+    assert change["method"] == "change_from_baseline"
+    phq_ch = change["instruments"]["PHQ-9"]
+    assert phq_ch["arm_summaries"]["act"]["n_participants"] == 2
+    assert phq_ch["arm_summaries"]["act"]["mean"] == -10.0
+    assert phq_ch["arm_summaries"]["sham"]["n_participants"] == 2
+    assert phq_ch["arm_summaries"]["sham"]["mean"] == -1.0
+    assert phq_ch["arm_summaries"][extra["arm_id"]]["n_assessments"] == (
+        6 if extra["arm_id"] == "act" else 5
+    )
+    assert phq_ch["comparisons"][0]["df"] == 2
+    assert phq_ch["comparisons"][0]["mean_diff"] == -9.0
+
+
+def test_engine_analyze_study_skips_comparison_without_two_independent_participants() -> None:
+    """Repeated visits by a single participant per arm never form a two-participant comparison."""
     engine = ClinicalValidationSuite()
     study = engine.create_study(
         title="Sparse",
@@ -342,15 +462,78 @@ def test_engine_analyze_study_skips_comparison_without_two_scored_arms() -> None
         target_n=20,
     )
     sid = study["study_id"]
-    first = engine.enroll_participant(sid, {"age": 30}, consent_version="1.0")
-    engine.record_assessment(first["participant_id"], "GAD-7", [1, 1, 1, 1, 1, 1, 1])
+    one_per_arm: dict[str, str] = {}
+    for _ in range(4):
+        p = engine.enroll_participant(sid, {"age": 30}, consent_version="1.0")
+        one_per_arm.setdefault(p["arm_id"], p["participant_id"])
+    # Three visits (21 -> 14 -> 7) for one participant per arm: n_participants=1, change=-14.
+    for pid in one_per_arm.values():
+        for score_vec in ([3] * 7, [2] * 7, [1] * 7):
+            engine.record_assessment(pid, "GAD-7", score_vec)
 
     result = engine.analyze_study(sid)
-    assert result["comparisons"] == []
-    scored = result["arm_summaries"][first["arm_id"]]
-    assert scored["n_assessments"] == 1
-    assert scored["mean"] == 7
-    assert scored["sd"] is None
+    gad = result["instruments"]["GAD-7"]
+    assert gad["comparisons"] == []
+    for arm_id in ("act", "sham"):
+        scored = gad["arm_summaries"][arm_id]
+        assert scored["n_participants"] == 1
+        assert scored["n_assessments"] == 3
+        assert scored["mean"] == -14.0
+        assert scored["sd"] is None
+
+    # A single-visit instrument leaves both arms with None mean/sd under change_from_baseline,
+    # while explicit method="latest" scores only the recorded arm and leaves the unscored arm None.
+    engine.record_assessment(one_per_arm["act"], "PHQ-9", [1] * 9)
+    with_single_visit = engine.analyze_study(sid)
+    phq_change_arms = with_single_visit["instruments"]["PHQ-9"]["arm_summaries"]
+    assert phq_change_arms["act"] == {
+        "arm_name": "Active",
+        "n_participants": 0,
+        "n_assessments": 1,
+        "mean": None,
+        "sd": None,
+    }
+    assert phq_change_arms["sham"] == {
+        "arm_name": "Sham",
+        "n_participants": 0,
+        "n_assessments": 0,
+        "mean": None,
+        "sd": None,
+    }
+    with_unscored_arm = engine.analyze_study(sid, method="latest")
+    phq_arms = with_unscored_arm["instruments"]["PHQ-9"]["arm_summaries"]
+    assert phq_arms["act"]["n_participants"] == 1
+    assert phq_arms["sham"] == {
+        "arm_name": "Sham",
+        "n_participants": 0,
+        "n_assessments": 0,
+        "mean": None,
+        "sd": None,
+    }
+
+
+def test_engine_analyze_study_empty_and_invalid_method() -> None:
+    """A study without assessments has empty instruments; unknown method raises ValueError."""
+    engine = ClinicalValidationSuite()
+    study = engine.create_study(
+        title="Empty",
+        arms=[{"name": "Active", "arm_id": "act"}],
+        primary_endpoints=["PHQ-9"],
+        blinding=BlindingType.OPEN_LABEL,
+        randomization=RandomizationType.SIMPLE,
+        target_n=10,
+    )
+    sid = study["study_id"]
+    assert engine.analyze_study(sid) == {
+        "study_id": sid,
+        "method": "change_from_baseline",
+        "enrolled": 0,
+        "ae_count": 0,
+        "instruments": {},
+    }
+    bad_method: Any = "pooled"
+    with pytest.raises(ValueError, match="Unknown analysis method"):
+        engine.analyze_study(sid, method=bad_method)
 
 
 def test_engine_list_studies() -> None:
@@ -429,9 +612,10 @@ def test_engine_analysis_marks_a_comparison_of_arms_that_do_not_vary() -> None:
     sid = study["study_id"]
     for _ in range(4):
         p = engine.enroll_participant(sid, {"age": 30}, consent_version="1.0")
+        engine.record_assessment(p["participant_id"], "GAD-7", [2] * 7)
         engine.record_assessment(p["participant_id"], "GAD-7", [1] * 7)
     result = engine.analyze_study(sid)
-    assert result["comparisons"] == [
+    assert result["instruments"]["GAD-7"]["comparisons"] == [
         {"arm1": "Active", "arm2": "Sham", "undefined": checks.NO_GROUP_SPREAD_D}
     ]
 

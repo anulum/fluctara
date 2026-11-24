@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Per-instrument, per-participant clinical study analysis)
+
+- `ClinicalValidationSuite.analyze_study` no longer pools scores from incomparable instruments (e.g. PHQ-9
+  and GAD-7) or treats repeated visits by the same participant as independent arm samples. Results are now
+  grouped alphabetically under `instruments`, with one independent observation per participant per instrument
+  (`method="change_from_baseline"` by default, computing `last - first` and omitting single-visit participants
+  from arm statistics; `method="latest"` remains available as an explicit opt-in), reporting both
+  `n_participants` and `n_assessments` per arm and running pairwise Cohen's d and t-tests only when arms have
+  at least two independent participants.
+
 ### Fixed (2026-11-23 — Theta-gamma session owner isolation and CSPRNG identifiers)
 
 - Scoped `/api/v1/theta-gamma/session/{start,state,adjust,{session_id}/end}` to the
