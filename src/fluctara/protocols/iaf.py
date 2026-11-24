@@ -143,8 +143,12 @@ def _welch_power(
 ) -> tuple[npt.NDArray[np.float64], float]:
     """Welch power spectrum and bin width, as ``welch_power`` in the compiled engine."""
     n = len(eeg)
-    samples_per_segment = int(_round_half_away(_SEGMENT_SECONDS * sample_rate, 0))
-    segment = 1 << (max(4, samples_per_segment) - 1).bit_length()
+    raw_segment = _SEGMENT_SECONDS * sample_rate
+    if not math.isfinite(raw_segment) or raw_segment > n:
+        segment = n + 1
+    else:
+        samples_per_segment = int(_round_half_away(raw_segment, 0))
+        segment = 1 << (max(4, samples_per_segment) - 1).bit_length()
     if n < segment:
         size = 1 << (n - 1).bit_length()
         padded = np.zeros(size)
@@ -165,12 +169,23 @@ def _detect_iaf_python(
     """Pure-numpy mirror of ``detect_iaf`` in the compiled engine."""
     default = (POPULATION_IAF, 0.3, False)
     samples = np.asarray(eeg, dtype=float)
-    if len(samples) < 4 or not bool(np.all(np.isfinite(samples))):
+    if (
+        len(samples) < 4
+        or not math.isfinite(sample_rate)
+        or sample_rate <= 0.0
+        or not bool(np.all(np.isfinite(samples)))
+    ):
         return default
     power, resolution = _welch_power(samples, sample_rate)
+    if not math.isfinite(resolution) or resolution <= 0.0:
+        return default
     half = len(power)
-    start = math.ceil(_ALPHA_LOW / resolution)
-    end = math.floor(_ALPHA_HIGH / resolution)
+    alpha_start_f = _ALPHA_LOW / resolution
+    alpha_end_f = _ALPHA_HIGH / resolution
+    if not math.isfinite(alpha_start_f) or not math.isfinite(alpha_end_f):
+        return default
+    start = math.ceil(alpha_start_f)
+    end = math.floor(alpha_end_f)
     if start >= half or end >= half or start >= end:
         return default
     if float(np.mean(power[start : end + 1])) < 1e-20:
@@ -217,9 +232,11 @@ def detect_iaf_from_eeg(
     The spectrum averages 2-second Hann-windowed segments (Welch); the background is a
     log-log line fitted over 2–6 and 14–30 Hz; the IAF is the alpha bin rising most
     above it, refined by a parabola, and counts only as a peak inside the band at least
-    3 dB and three residual standard deviations high. Without one the result is the
-    population 10 Hz, source ``"default"``. Delegates to Rust ``py_detect_iaf`` when the
-    compiled extension is available, falling back to an identical numpy implementation.
+    3 dB and three residual standard deviations high. Without one — or when
+    ``sample_rate`` is non-positive/non-finite or any sample is non-finite — the result
+    is the population 10 Hz, source ``"default"``. Delegates to Rust ``py_detect_iaf``
+    when the compiled extension is available, falling back to an identical numpy
+    implementation.
     """
     if _HAS_RUST:
         peak_hz, confidence, detected = _rust_detect_iaf(eeg_data.tolist(), sample_rate)

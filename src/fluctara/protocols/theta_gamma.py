@@ -14,6 +14,7 @@ Coupling supports memory encoding/retrieval (Lisman & Jensen, Neuron 2013).
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
@@ -98,7 +99,9 @@ def measure_pac(
     """Phase-amplitude coupling via mean vector length (Canolty et al. 2006).
 
     Delegates to Rust ``py_measure_pac`` when the compiled extension is
-    available, falling back to numpy otherwise.
+    available, falling back to numpy otherwise. Fewer than eight samples, a
+    non-positive or non-finite ``sample_rate``, or any non-finite sample or
+    band edge return an all-zero :class:`PACResult`.
     """
     if _HAS_RUST:
         mi, pref, cs, tp, gp = _rust_measure_pac(
@@ -106,9 +109,19 @@ def measure_pac(
         )
         return PACResult(mi, pref, cs, tp, gp)
 
-    n = len(eeg_data)
+    samples = np.asarray(eeg_data, dtype=float)
+    n = len(samples)
+    if (
+        n < 8
+        or not math.isfinite(sample_rate)
+        or sample_rate <= 0.0
+        or not bool(np.all(np.isfinite(samples)))
+        or not all(math.isfinite(v) for v in (*theta_band, *gamma_band))
+    ):
+        return PACResult(0.0, 0.0, 0.0, 0.0, 0.0)
+
     freqs = np.fft.fftfreq(n, d=1.0 / sample_rate)
-    spectrum = np.fft.fft(eeg_data)
+    spectrum = np.fft.fft(samples)
 
     def _analytic_band(lo: float, hi: float) -> npt.NDArray[np.complex128]:
         mask = (np.abs(freqs) >= lo) & (np.abs(freqs) <= hi)

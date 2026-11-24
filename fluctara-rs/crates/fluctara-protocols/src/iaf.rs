@@ -60,6 +60,9 @@ const DYNAMIC_RANGE: f64 = 1e-12;
 /// `detected: false` and confidence 0.3. Confidence grows with the peak's
 /// height: 0.5 + dB/20, at most 0.95.
 ///
+/// Non-positive or non-finite `sample_rate`, fewer than four samples, or any
+/// non-finite sample also return that fallback without panicking.
+///
 /// ```
 /// use fluctara_protocols::iaf::detect_iaf;
 ///
@@ -74,10 +77,17 @@ const DYNAMIC_RANGE: f64 = 1e-12;
 /// assert!((result.peak_hz - 10.0).abs() < 1.0);
 /// ```
 pub fn detect_iaf(eeg_data: &[f64], sample_rate: f64) -> IAFResult {
-    if eeg_data.len() < 4 || !eeg_data.iter().all(|sample| sample.is_finite()) {
+    if eeg_data.len() < 4
+        || !sample_rate.is_finite()
+        || sample_rate <= 0.0
+        || !eeg_data.iter().all(|sample| sample.is_finite())
+    {
         return not_detected();
     }
     let (power, freq_resolution) = welch_power(eeg_data, sample_rate);
+    if !freq_resolution.is_finite() || freq_resolution <= 0.0 {
+        return not_detected();
+    }
     let half = power.len();
 
     // Find alpha band indices
@@ -162,9 +172,15 @@ fn hann(i: usize, len: usize) -> f64 {
 /// windowed over its own samples and zero-padded to a power of two.
 fn welch_power(eeg_data: &[f64], sample_rate: f64) -> (Vec<f64>, f64) {
     let n = eeg_data.len();
-    let segment = ((SEGMENT_SECONDS * sample_rate).round() as usize)
-        .max(4)
-        .next_power_of_two();
+    let target_samples = (SEGMENT_SECONDS * sample_rate).round();
+    let segment = if !target_samples.is_finite() || target_samples > n as f64 {
+        // Avoid casting huge sample rates to usize (which saturates and wraps
+        // next_power_of_two() to 0): whenever a 2 s segment exceeds the recording,
+        // the single zero-padded periodogram branch below applies directly.
+        n.saturating_add(1)
+    } else {
+        (target_samples as usize).max(4).next_power_of_two()
+    };
     if n < segment {
         let size = n.next_power_of_two();
         let mut buf = vec![Complex64::new(0.0, 0.0); size];
@@ -467,6 +483,35 @@ mod tests {
         let result = detect_iaf(&signal, 256.0);
         assert!(result.confidence >= 0.0);
         assert!(result.confidence <= 0.95);
+    }
+
+    #[test]
+    fn non_positive_and_non_finite_sample_rates_fall_back() {
+        let signal = sine_signal(10.0, 256.0, 512);
+        for bad_sr in [0.0, -256.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let result = detect_iaf(&signal, bad_sr);
+            assert!(!result.detected, "sr={bad_sr}: {result:?}");
+            assert_eq!((result.peak_hz, result.confidence), (POPULATION_IAF, 0.3));
+        }
+    }
+
+    #[test]
+    fn extreme_sample_rates_do_not_panic() {
+        let signal = sine_signal(10.0, 256.0, 512);
+        // Previously 1e20 / 1e308 overflowed `next_power_of_two()` to 0 and panicked in FFT.
+        for extreme_sr in [
+            1e20,
+            1e308,
+            f64::MAX,
+            1e-308,
+            f64::MIN_POSITIVE,
+            f64::from_bits(1),
+        ] {
+            let result = detect_iaf(&signal, extreme_sr);
+            assert!(!result.detected, "sr={extreme_sr}: {result:?}");
+            assert!(result.peak_hz.is_finite());
+            assert!(result.confidence.is_finite());
+        }
     }
 
     #[test]

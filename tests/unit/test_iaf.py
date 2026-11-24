@@ -19,6 +19,8 @@ Rust path: py_detect_iaf.
 
 from __future__ import annotations
 
+import math
+import sys
 import time
 
 import numpy as np
@@ -250,6 +252,45 @@ class TestNumpyDetectFallback:
         assert [(p.iaf_hz, p.confidence, p.source) for p in python] == [
             (p.iaf_hz, p.confidence, p.source) for p in compiled
         ]
+
+    @pytest.mark.parametrize("bad_sr", [0.0, -256.0, float("nan"), float("inf"), float("-inf")])
+    def test_numpy_non_positive_and_non_finite_sample_rates_fall_back(
+        self, monkeypatch: pytest.MonkeyPatch, bad_sr: float
+    ) -> None:
+        """Non-positive or non-finite sample rates return the default fallback without crashing."""
+        monkeypatch.setattr(iaf_module, "_HAS_RUST", False)
+        signal = np.sin(2 * np.pi * 10 * np.arange(512) / 256.0)
+        p = detect_iaf_from_eeg(signal, sample_rate=bad_sr)
+        assert (p.iaf_hz, p.confidence, p.source) == (10.0, 0.3, "default")
+
+    @pytest.mark.parametrize(
+        "extreme_sr",
+        [1e20, 1e308, 1e-308, sys.float_info.min, math.nextafter(0.0, 1.0)],
+    )
+    def test_numpy_extreme_sample_rates_do_not_overflow(
+        self, monkeypatch: pytest.MonkeyPatch, extreme_sr: float
+    ) -> None:
+        """Huge or subnormal sample rates fall back cleanly instead of overflowing Welch sizes."""
+        monkeypatch.setattr(iaf_module, "_HAS_RUST", False)
+        signal = np.sin(2 * np.pi * 10 * np.arange(512) / 256.0)
+        p = detect_iaf_from_eeg(signal, sample_rate=extreme_sr)
+        assert (p.iaf_hz, p.confidence, p.source) == (10.0, 0.3, "default")
+
+    @pytest.mark.skipif(not iaf_module._HAS_RUST, reason="requires the Rust extension")
+    @pytest.mark.parametrize(
+        "edge_sr",
+        [0.0, -256.0, float("nan"), float("inf"), 1e20, 1e308, 1e-308],
+    )
+    def test_rust_and_numpy_agree_on_invalid_and_extreme_sample_rates(
+        self, monkeypatch: pytest.MonkeyPatch, edge_sr: float
+    ) -> None:
+        """Compiled Rust and NumPy fallback return the same default fallback on edge rates."""
+        signal = np.sin(2 * np.pi * 10 * np.arange(512) / 256.0)
+        compiled = detect_iaf_from_eeg(signal, sample_rate=edge_sr)
+        monkeypatch.setattr(iaf_module, "_HAS_RUST", False)
+        python = detect_iaf_from_eeg(signal, sample_rate=edge_sr)
+        assert (compiled.iaf_hz, compiled.confidence, compiled.source) == (10.0, 0.3, "default")
+        assert (python.iaf_hz, python.confidence, python.source) == (10.0, 0.3, "default")
 
 
 def _colored_noise(rng: np.random.Generator, exponent: float, n: int = 2048) -> np.ndarray:

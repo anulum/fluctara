@@ -61,3 +61,32 @@ if theta_gamma._HAS_RUST:
             coupled = _measured(monkeypatch, native, SIGNALS["theta-coupled gamma"])
             independent = _measured(monkeypatch, native, SIGNALS["independent theta and gamma"])
             assert coupled.modulation_index > 2 * independent.modulation_index
+
+    @pytest.mark.parametrize(
+        ("signal", "sr", "theta", "gamma"),
+        [
+            (np.array([], dtype=float), 256.0, (4.0, 8.0), (30.0, 100.0)),
+            (np.zeros(4, dtype=float), 256.0, (4.0, 8.0), (30.0, 100.0)),
+            (np.ones(64, dtype=float), 0.0, (4.0, 8.0), (30.0, 100.0)),
+            (np.ones(64, dtype=float), -256.0, (4.0, 8.0), (30.0, 100.0)),
+            (np.ones(64, dtype=float), float("nan"), (4.0, 8.0), (30.0, 100.0)),
+            (np.ones(64, dtype=float), float("inf"), (4.0, 8.0), (30.0, 100.0)),
+            (np.array([0.1, float("nan")] + [0.1] * 14), 256.0, (4.0, 8.0), (30.0, 100.0)),
+            (np.ones(64, dtype=float), 256.0, (float("nan"), 8.0), (30.0, 100.0)),
+        ],
+    )
+    def test_both_implementations_return_zero_on_short_or_invalid_inputs(
+        monkeypatch: pytest.MonkeyPatch,
+        signal: npt.NDArray[np.float64],
+        sr: float,
+        theta: tuple[float, float],
+        gamma: tuple[float, float],
+    ) -> None:
+        """Compiled Rust and NumPy fallback agree on all-zero returns for edge inputs."""
+        monkeypatch.setattr(theta_gamma, "_HAS_RUST", True)
+        native = measure_pac(signal, sr, theta, gamma)
+        monkeypatch.setattr(theta_gamma, "_HAS_RUST", False)
+        python = measure_pac(signal, sr, theta, gamma)
+        expected = PACResult(0.0, 0.0, 0.0, 0.0, 0.0)
+        assert native == expected
+        assert python == expected

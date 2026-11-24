@@ -15,7 +15,9 @@ copy-returning ``get_config`` lookup.
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
+from fluctara.protocols import theta_gamma as theta_gamma_module
 from fluctara.protocols.theta_gamma import (
     CONFIGS,
     CouplingMode,
@@ -54,3 +56,28 @@ def test_get_config_returns_independent_copy() -> None:
     assert cfg["theta_hz"] == 6.0
     cfg["theta_hz"] = 999.0  # mutating the copy must not affect the shared table
     assert CONFIGS[CouplingMode.MEMORY_ENCODING]["theta_hz"] == 6.0
+
+
+@pytest.mark.parametrize(
+    ("signal", "sr", "theta", "gamma"),
+    [
+        (np.array([], dtype=float), 256.0, (4.0, 8.0), (30.0, 100.0)),
+        (np.zeros(4, dtype=float), 256.0, (4.0, 8.0), (30.0, 100.0)),
+        (np.ones(64, dtype=float), 0.0, (4.0, 8.0), (30.0, 100.0)),
+        (np.ones(64, dtype=float), -256.0, (4.0, 8.0), (30.0, 100.0)),
+        (np.ones(64, dtype=float), float("nan"), (4.0, 8.0), (30.0, 100.0)),
+        (np.ones(64, dtype=float), float("inf"), (4.0, 8.0), (30.0, 100.0)),
+        (np.array([0.1, float("nan")] + [0.1] * 14), 256.0, (4.0, 8.0), (30.0, 100.0)),
+        (np.ones(64, dtype=float), 256.0, (float("nan"), 8.0), (30.0, 100.0)),
+    ],
+)
+def test_numpy_pac_guards_short_non_positive_and_non_finite_inputs(
+    monkeypatch: pytest.MonkeyPatch,
+    signal: np.ndarray,
+    sr: float,
+    theta: tuple[float, float],
+    gamma: tuple[float, float],
+) -> None:
+    """NumPy PAC fallback returns all zeros on short, non-positive, or non-finite inputs."""
+    monkeypatch.setattr(theta_gamma_module, "_HAS_RUST", False)
+    assert measure_pac(signal, sr, theta, gamma) == PACResult(0.0, 0.0, 0.0, 0.0, 0.0)

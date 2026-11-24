@@ -18,7 +18,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, model_validator
 
 from fluctara.api.v1.audio_accounting import AudioResourceRoute
 from fluctara.api.v1.audio_render_queue import RenderedStreamResponse, estimated_output_bytes
@@ -495,16 +495,28 @@ router.add_api_route(
 # --- IAF ---
 
 
+#: Largest signal ``POST /iaf/from-eeg`` accepts (256 s at 256 Hz).
+MAX_IAF_SAMPLES = 65536
+#: Highest EEG sample rate accepted by ``/iaf/from-eeg`` and ``/theta-gamma/pac`` (Hz).
+MAX_EEG_SAMPLE_RATE_HZ = 100_000.0
+#: Non-boolean finite numeric input for EEG signal samples and parameters.
+_StrictNumber = StrictFloat | StrictInt
+
+
 class IAFEstimateRequest(BaseModel):
+    """Inputs for age-and-trait IAF estimation."""
+
     age: int = Field(ge=5, le=100)
     meditation_experience: bool = False
     cognitive_state: str = "resting"
 
 
 class IAFFromEEGRequest(BaseModel):
+    """Raw EEG signal (1–65 536 samples) and sample rate (0–100 000 Hz) for IAF detection."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    signal: list[float]
-    sample_rate: float = 256.0
+    signal: list[_StrictNumber] = Field(..., min_length=1, max_length=MAX_IAF_SAMPLES)
+    sample_rate: _StrictNumber = Field(256.0, gt=0.0, le=MAX_EEG_SAMPLE_RATE_HZ)
 
 
 @router.post("/iaf/estimate", summary="Estimate individual alpha frequency")
@@ -544,7 +556,7 @@ def iaf_from_eeg(req: IAFFromEEGRequest, user_id: str = Depends(get_current_user
 
     from fluctara.protocols.iaf import detect_iaf_from_eeg
 
-    profile = detect_iaf_from_eeg(np.array(req.signal), req.sample_rate)
+    profile = detect_iaf_from_eeg(np.array(req.signal, dtype=float), float(req.sample_rate))
     return {
         "iaf_hz": profile.iaf_hz,
         "bands": profile.bands,
@@ -560,12 +572,14 @@ MAX_PAC_SAMPLES = 65536
 
 
 class PACRequest(BaseModel):
+    """Raw EEG signal (1–65 536 samples) and finite positive frequency settings for PAC."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    signal: list[float] = Field(..., min_length=1, max_length=MAX_PAC_SAMPLES)
-    sample_rate: float = 256.0
-    theta_hz: float = 6.0
-    gamma_hz: float = 40.0
-    bandwidth: float = 2.0
+    signal: list[_StrictNumber] = Field(..., min_length=1, max_length=MAX_PAC_SAMPLES)
+    sample_rate: _StrictNumber = Field(256.0, gt=0.0, le=MAX_EEG_SAMPLE_RATE_HZ)
+    theta_hz: _StrictNumber = Field(6.0, gt=0.0, le=MAX_EEG_SAMPLE_RATE_HZ / 2.0)
+    gamma_hz: _StrictNumber = Field(40.0, gt=0.0, le=MAX_EEG_SAMPLE_RATE_HZ / 2.0)
+    bandwidth: _StrictNumber = Field(2.0, gt=0.0, le=MAX_EEG_SAMPLE_RATE_HZ / 2.0)
 
 
 @router.post("/theta-gamma/pac", summary="Measure theta-gamma PAC")
@@ -582,11 +596,14 @@ def measure_pac(req: PACRequest, user_id: str = Depends(get_current_user_id)) ->
 
     from fluctara.protocols.theta_gamma import measure_pac
 
+    theta_hz = float(req.theta_hz)
+    gamma_hz = float(req.gamma_hz)
+    bandwidth = float(req.bandwidth)
     result = measure_pac(
-        np.array(req.signal),
-        req.sample_rate,
-        (req.theta_hz - req.bandwidth, req.theta_hz + req.bandwidth),
-        (req.gamma_hz - req.bandwidth, req.gamma_hz + req.bandwidth),
+        np.array(req.signal, dtype=float),
+        float(req.sample_rate),
+        (theta_hz - bandwidth, theta_hz + bandwidth),
+        (gamma_hz - bandwidth, gamma_hz + bandwidth),
     )
     return asdict(result)
 

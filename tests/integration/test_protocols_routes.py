@@ -306,3 +306,74 @@ class TestNonFiniteRequestNumericsAre422:
     def test_non_finite_signal_element_is_422(self) -> None:
         # A NaN inside the list[float] signal is rejected element-wise.
         assert self._post_nonfinite("/theta-gamma/pac", {"signal": [0.1, self.NAN, 0.2]}) == 422
+        assert self._post_nonfinite("/iaf/from-eeg", {"signal": [0.1, self.NAN, 0.2]}) == 422
+
+
+class TestIAFAndPACInputBounds:
+    """``POST /iaf/from-eeg`` and ``POST /theta-gamma/pac`` bound signal length and rates."""
+
+    @pytest.mark.parametrize(
+        ("payload", "bad_field"),
+        [
+            ({"signal": [], "sample_rate": 256.0}, "signal"),
+            ({"signal": [0.0] * 65537, "sample_rate": 256.0}, "signal"),
+            ({"signal": [True, 0.1, 0.2, 0.3], "sample_rate": 256.0}, "signal"),
+            ({"signal": [0.1] * 8, "sample_rate": 0.0}, "sample_rate"),
+            ({"signal": [0.1] * 8, "sample_rate": -256.0}, "sample_rate"),
+            ({"signal": [0.1] * 8, "sample_rate": 100_001.0}, "sample_rate"),
+            ({"signal": [0.1] * 8, "sample_rate": 1e20}, "sample_rate"),
+            ({"signal": [0.1] * 8, "sample_rate": 1e308}, "sample_rate"),
+            ({"signal": [0.1] * 8, "sample_rate": True}, "sample_rate"),
+        ],
+    )
+    def test_iaf_from_eeg_rejects_out_of_bounds_or_boolean_inputs(
+        self, payload: dict[str, object], bad_field: str
+    ) -> None:
+        """Empty/oversized signals, booleans, and out-of-range sample rates answer 422."""
+        r = _as().post(f"{_BASE}/iaf/from-eeg", json=payload)
+        assert r.status_code == 422
+        assert r.json()["detail"][0]["loc"][:2] == ["body", bad_field]
+
+    def test_iaf_from_eeg_accepts_upper_sample_rate_and_single_sample(self) -> None:
+        """Both endpoints of the valid range (1 sample, 100 000 Hz) answer 200."""
+        r = _as().post(f"{_BASE}/iaf/from-eeg", json={"signal": [0.1], "sample_rate": 100_000.0})
+        assert r.status_code == 200
+        assert r.json()["iaf_hz"] == 10.0
+
+    @pytest.mark.parametrize(
+        ("payload", "bad_field"),
+        [
+            ({"signal": [], "sample_rate": 256.0}, "signal"),
+            ({"signal": [0.0] * 65537, "sample_rate": 256.0}, "signal"),
+            ({"signal": [False, 0.1, 0.2, 0.3], "sample_rate": 256.0}, "signal"),
+            ({"signal": [0.1] * 8, "sample_rate": 0.0}, "sample_rate"),
+            ({"signal": [0.1] * 8, "sample_rate": -1.0}, "sample_rate"),
+            ({"signal": [0.1] * 8, "sample_rate": 100_001.0}, "sample_rate"),
+            ({"signal": [0.1] * 8, "sample_rate": True}, "sample_rate"),
+            ({"signal": [0.1] * 8, "theta_hz": 0.0}, "theta_hz"),
+            ({"signal": [0.1] * 8, "theta_hz": 50_001.0}, "theta_hz"),
+            ({"signal": [0.1] * 8, "theta_hz": True}, "theta_hz"),
+            ({"signal": [0.1] * 8, "gamma_hz": 0.0}, "gamma_hz"),
+            ({"signal": [0.1] * 8, "gamma_hz": 50_001.0}, "gamma_hz"),
+            ({"signal": [0.1] * 8, "gamma_hz": True}, "gamma_hz"),
+            ({"signal": [0.1] * 8, "bandwidth": 0.0}, "bandwidth"),
+            ({"signal": [0.1] * 8, "bandwidth": 50_001.0}, "bandwidth"),
+            ({"signal": [0.1] * 8, "bandwidth": True}, "bandwidth"),
+        ],
+    )
+    def test_pac_rejects_out_of_bounds_or_boolean_inputs(
+        self, payload: dict[str, object], bad_field: str
+    ) -> None:
+        """PAC refuses empty/oversized signals, booleans, and invalid rates/bands with 422."""
+        r = _as().post(f"{_BASE}/theta-gamma/pac", json=payload)
+        assert r.status_code == 422
+        assert r.json()["detail"][0]["loc"][:2] == ["body", bad_field]
+
+    def test_pac_accepts_upper_sample_rate_boundary(self) -> None:
+        """Valid upper-bound sample_rate (100 000 Hz) answers 200 with finite metrics."""
+        r = _as().post(
+            f"{_BASE}/theta-gamma/pac",
+            json={"signal": [0.1] * 16, "sample_rate": 100_000.0},
+        )
+        assert r.status_code == 200
+        assert r.json()["modulation_index"] >= 0.0

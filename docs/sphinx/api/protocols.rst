@@ -78,20 +78,24 @@ Endpoints
    * - POST
      - ``/iaf/from-eeg``
      - ``IAFFromEEGRequest``
-     - Detect IAF directly from a raw EEG signal array using spectral
-       peak detection. Returns ``iaf_hz``, bands, and confidence. Keeps
-       nothing; the recording is biometric, so it needs the explicit
-       ``PUR-BIOMETRIC`` choice (403 ``privacy_choice_required`` without it,
-       since 2026-11-21).
+     - Detect IAF from a raw EEG signal of 1–65 536 finite numeric samples
+       with ``sample_rate`` above 0 and at most 100 000 Hz (default 256 Hz;
+       booleans, empty or oversized signals, or out-of-range rates are 422,
+       since 2026-11-24): the alpha peak above the 1/f background. Returns
+       ``iaf_hz``, bands, and confidence. Keeps nothing; the recording is
+       biometric, so it needs the explicit ``PUR-BIOMETRIC`` choice (403
+       ``privacy_choice_required`` without it, since 2026-11-21).
    * - POST
      - ``/theta-gamma/pac``
      - ``PACRequest``
      - Measure phase-amplitude coupling (PAC) between theta phase and
-       gamma amplitude in an EEG signal of at most 65 536 samples.
-       Configurable center frequencies and bandwidth. Signed in; the
-       signal is a reading, so it needs the explicit ``PUR-BIOMETRIC``
-       choice (403 ``privacy_choice_required`` without it, since
-       2026-11-22).
+       gamma amplitude in an EEG signal of 1–65 536 finite numeric samples
+       with ``sample_rate`` above 0 and at most 100 000 Hz and ``theta_hz``,
+       ``gamma_hz``, and ``bandwidth`` above 0 and at most 50 000 Hz
+       (booleans or out-of-range values are 422, since 2026-11-24). Signed
+       in; the signal is a reading, so it needs the explicit
+       ``PUR-BIOMETRIC`` choice (403 ``privacy_choice_required`` without
+       it, since 2026-11-22).
    * - POST
      - ``/theta-gamma/demo/pac``
      - ``DemoPACRequest``

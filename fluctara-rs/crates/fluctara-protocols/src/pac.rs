@@ -54,9 +54,10 @@ pub struct PACResult {
 /// in hertz and both bands are `(low, high)` in hertz; neither is checked
 /// against the Nyquist limit or against the other.
 ///
-/// Fewer than eight samples returns an all-zero result rather than an error, so
-/// a caller that does not check its own input length cannot distinguish "no
-/// coupling" from "not enough data".
+/// Fewer than eight samples, a non-positive or non-finite `sample_rate`, or any
+/// non-finite sample or band edge return an all-zero result rather than an
+/// error, so a caller that does not check its own input cannot distinguish "no
+/// coupling" from "not enough or invalid data".
 ///
 /// The result summarises one channel of one recording. It is not evidence of a
 /// cognitive state, and it carries no correction for the multiple comparisons a
@@ -68,7 +69,15 @@ pub fn measure_pac(
     gamma_band: (f64, f64),
 ) -> PACResult {
     let n = eeg_data.len();
-    if n < 8 {
+    if n < 8
+        || !sample_rate.is_finite()
+        || sample_rate <= 0.0
+        || !eeg_data.iter().all(|sample| sample.is_finite())
+        || !theta_band.0.is_finite()
+        || !theta_band.1.is_finite()
+        || !gamma_band.0.is_finite()
+        || !gamma_band.1.is_finite()
+    {
         return PACResult {
             modulation_index: 0.0,
             preferred_phase: 0.0,
@@ -210,6 +219,27 @@ mod tests {
         let signal = coupled_signal(1024, 256.0, 6.0, 40.0);
         let result = measure_pac(&signal, 256.0, (4.0, 8.0), (30.0, 100.0));
         assert!(result.preferred_phase >= -PI && result.preferred_phase <= PI);
+    }
+
+    #[test]
+    fn non_positive_and_non_finite_inputs_return_zero() {
+        let signal = coupled_signal(128, 256.0, 6.0, 40.0);
+        for bad_sr in [0.0, -256.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let result = measure_pac(&signal, bad_sr, (4.0, 8.0), (30.0, 100.0));
+            assert_eq!(result.modulation_index, 0.0);
+            assert_eq!(result.theta_power, 0.0);
+            assert_eq!(result.gamma_power, 0.0);
+        }
+        let mut with_nan = signal.clone();
+        with_nan[10] = f64::NAN;
+        let nan_res = measure_pac(&with_nan, 256.0, (4.0, 8.0), (30.0, 100.0));
+        assert_eq!(nan_res.modulation_index, 0.0);
+        assert_eq!(nan_res.theta_power, 0.0);
+        let bad_band = measure_pac(&signal, 256.0, (f64::NAN, 8.0), (30.0, 100.0));
+        assert_eq!(bad_band.modulation_index, 0.0);
+        let huge_sr = measure_pac(&signal, 1e308, (4.0, 8.0), (30.0, 100.0));
+        assert!(huge_sr.modulation_index.is_finite());
+        assert!(huge_sr.preferred_phase.is_finite());
     }
 
     #[test]

@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — Protocols IAF/PAC Rust panic and EEG input bounds)
+
+- `POST /api/v1/protocols/iaf/from-eeg` accepted unbounded `signal` arrays and unbounded `sample_rate` values: a huge `sample_rate` (e.g. `1e20` or `1e308`) overflowed `next_power_of_two()` to `0` in `fluctara-protocols/src/iaf.rs` and panicked Rust (`PanicException: FFT size must be power of 2`, HTTP 500), while `sample_rate <= 0` crashed the NumPy fallback (`iaf._detect_iaf_python`) and `theta_gamma.measure_pac` with `ZeroDivisionError`.
+- Fixed both Rust (`fluctara-protocols/src/iaf.rs` and `pac.rs`) and the NumPy fallbacks (`fluctara.protocols.iaf` and `fluctara.protocols.theta_gamma`) to guard non-positive/non-finite `sample_rate`, non-finite samples/band edges, short signals (`< 4` IAF, `< 8` PAC), and Welch segment overflow without panicking or dividing by zero, keeping exact Rust/Python parity.
+- Bounded `IAFFromEEGRequest` (`signal` 1–65 536 finite strict numbers, `sample_rate` `(0, 100 000]` Hz) and `PACRequest` (`signal` 1–65 536, `sample_rate` `(0, 100 000]` Hz, `theta_hz`/`gamma_hz`/`bandwidth` `(0, 50 000]` Hz, strict numbers rejecting JSON booleans) with HTTP 422.
+
 ### Fixed (2026-11-24 — Temporal and knowledge-search numbers are strict; the match threshold is bounded)
 
 - `POST /api/v1/temporal/predict` (`n_points`, `horizon_s`), `POST /api/v1/temporal/correlate` (`max_lag`) and `POST /api/v1/knowledge/search` (`limit`) read a JSON `true` as 1 and a numeric string as its number; they now take only JSON numbers (an integer horizon in seconds is still a number) and answer 422 otherwise.
