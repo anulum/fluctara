@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — fNIRS MBLL guards, difficulty clamping, and signed deactivation heatmaps)
+
+- Guarded `HemodynamicAnalyzer.calculate_hemodynamics` against non-positive `separation_mm`
+  (previously `ZeroDivisionError`), single-element `wavelengths` (previously `IndexError`), and
+  non-finite intensities (`NaN`/`±inf`); constrained `HemodynamicsRequest.separation_mm` to
+  `1..200` and enabled `allow_inf_nan=False` on `FeedbackRequest` and `ActivationMapRequest`.
+- Clamped `threshold_sd` in `NeurofeedbackTrainer.start_training` using the bounded `1..6`
+  difficulty instead of the unclamped argument.
+- Updated `BrainMapper.create_heatmap` to retain signed cortical deactivation values in
+  `[-1.0, 1.0]` by dominant magnitude rather than zeroing all negative values via `max(0.0, ...)`.
+
 ### Fixed (2026-11-23 — Per-instrument, per-participant clinical study analysis)
 
 - `ClinicalValidationSuite.analyze_study` no longer pools scores from incomparable instruments (e.g. PHQ-9

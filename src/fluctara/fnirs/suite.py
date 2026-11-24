@@ -38,6 +38,8 @@ from fluctara.db.persistent import PersistentEngineMixin
 
 
 class FNIRSDevice(StrEnum):
+    """Supported fNIRS optical brain-imaging hardware models."""
+
     MENDI = "mendi"
     SENSAI = "sensai"
     ARTINIS = "artinis"
@@ -48,6 +50,8 @@ class FNIRSDevice(StrEnum):
 
 
 class BrainRegion(StrEnum):
+    """Cortical regions mapped by fNIRS optode montages."""
+
     LEFT_PFC = "left_pfc"
     RIGHT_PFC = "right_pfc"
     DLPFC_LEFT = "dlpfc_left"
@@ -62,6 +66,8 @@ class BrainRegion(StrEnum):
 
 
 class HemodynamicMeasure(StrEnum):
+    """Derived haemoglobin concentration and oxygen-exchange measures."""
+
     HbO = "hbo"
     HbR = "hbr"
     HbT = "hbt"
@@ -69,6 +75,8 @@ class HemodynamicMeasure(StrEnum):
 
 
 class NeurofeedbackProtocol(StrEnum):
+    """Built-in fNIRS neurofeedback training protocols."""
+
     PFC_UPREGULATION = "pfc_upregulation"
     ATTENTION_ENHANCEMENT = "attention_enhancement"
     EMOTIONAL_REGULATION = "emotional_regulation"
@@ -80,6 +88,8 @@ class NeurofeedbackProtocol(StrEnum):
 
 
 class SignalQuality(StrEnum):
+    """Optical channel signal-quality grades derived from coefficient of variation."""
+
     EXCELLENT = "excellent"
     GOOD = "good"
     ACCEPTABLE = "acceptable"
@@ -225,6 +235,8 @@ def _protocol_config(protocol: str) -> dict[str, Any]:
 
 @dataclass
 class FNIRSChannel:
+    """Single source-detector fNIRS optical channel specification."""
+
     id: str
     brain_region: str
     wavelengths: list[int]
@@ -235,6 +247,8 @@ class FNIRSChannel:
 
 @dataclass
 class HemodynamicSample:
+    """Single timestamped hemodynamic concentration sample."""
+
     timestamp: str
     channel_id: str
     hbo: float
@@ -246,6 +260,8 @@ class HemodynamicSample:
 
 @dataclass
 class FNIRSSession:
+    """Metadata and channel montage for an fNIRS recording session."""
+
     id: str
     user_id: str
     device: str
@@ -260,6 +276,8 @@ class FNIRSSession:
 
 @dataclass
 class NeurofeedbackTarget:
+    """Target metric and threshold snapshot for a neurofeedback protocol."""
+
     protocol: str
     target_measure: str
     target_region: str
@@ -270,6 +288,8 @@ class NeurofeedbackTarget:
 
 @dataclass
 class MultiModalFusion:
+    """Combined fNIRS, EEG, and HRV state snapshot with coherence and confidence."""
+
     timestamp: str
     fnirs_state: dict[str, Any]
     eeg_state: dict[str, Any] | None
@@ -280,6 +300,8 @@ class MultiModalFusion:
 
 
 class HemodynamicAnalyzer:
+    """Modified Beer-Lambert Law (MBLL) hemodynamic, quality, and laterality calculator."""
+
     def calculate_hemodynamics(
         self,
         raw_intensities: list[float],
@@ -287,15 +309,32 @@ class HemodynamicAnalyzer:
         wavelengths: list[int] | None = None,
         separation_mm: int = 30,
     ) -> dict[str, Any]:
+        """Compute ΔHbO, ΔHbR, ΔHbT, and Kato COE (µM) via the decadic MBLL."""
         if wavelengths is None:
             wavelengths = [760, 850]
-        if len(raw_intensities) < 2 or len(baseline_intensities) < 2:
+        if len(raw_intensities) < 2 or len(baseline_intensities) < 2 or len(wavelengths) < 2:
             return {
                 "hbo": 0.0,
                 "hbr": 0.0,
                 "hbt": 0.0,
                 "coe": 0.0,
                 "error": "insufficient_channels",
+            }
+        if separation_mm <= 0:
+            return {
+                "hbo": 0.0,
+                "hbr": 0.0,
+                "hbt": 0.0,
+                "coe": 0.0,
+                "error": "invalid_separation",
+            }
+        if not all(math.isfinite(val) for val in (*raw_intensities[:2], *baseline_intensities[:2])):
+            return {
+                "hbo": 0.0,
+                "hbr": 0.0,
+                "hbt": 0.0,
+                "coe": 0.0,
+                "error": "invalid_intensity",
             }
 
         wl0, wl1 = wavelengths[0], wavelengths[1]
@@ -340,6 +379,7 @@ class HemodynamicAnalyzer:
         }
 
     def assess_signal_quality(self, raw_data: list[float], sampling_rate: float) -> str:
+        """Grade a raw optical intensity trace from its coefficient of variation."""
         if len(raw_data) < 4:
             return SignalQuality.UNUSABLE
         mean_val = statistics.mean(raw_data)
@@ -359,6 +399,7 @@ class HemodynamicAnalyzer:
     def detect_activation(
         self, baseline: float, current: float, threshold_sd: float = 2.0
     ) -> dict[str, Any]:
+        """Compare ``current`` against ``baseline`` and flag activation or deactivation."""
         delta = current - baseline
         z = delta / (abs(baseline) * 0.1 + 1e-9)
         return {
@@ -369,6 +410,7 @@ class HemodynamicAnalyzer:
         }
 
     def calculate_laterality_index(self, left: float, right: float) -> dict[str, Any]:
+        """Compute hemispheric laterality index ``(L - R) / (|L| + |R|)`` and dominance."""
         total = abs(left) + abs(right) + 1e-9
         li = (left - right) / total
         return {
@@ -396,6 +438,7 @@ class NeurofeedbackTrainer(PersistentEngineMixin):
     """These rows describe a person's body or mind; they are sealed at rest."""
 
     def __init__(self, db: Session | None = None) -> None:
+        """Initialise the trainer with an optional SQLAlchemy session."""
         self._init_persistent(db)
 
     def start_training(
@@ -403,6 +446,7 @@ class NeurofeedbackTrainer(PersistentEngineMixin):
     ) -> dict[str, Any]:
         """Create an owner-bound fNIRS training session with bounded difficulty."""
         cfg = _protocol_config(protocol)
+        clamped_difficulty = max(1, min(6, difficulty))
         training_id = uuid.uuid4().hex[:16]
         training = {
             "id": training_id,
@@ -411,8 +455,8 @@ class NeurofeedbackTrainer(PersistentEngineMixin):
             "protocol": protocol,
             "target_measure": cfg["target_measure"],
             "target_region": cfg["target_region"],
-            "difficulty": max(1, min(6, difficulty)),
-            "threshold_sd": cfg["threshold_sd"] * (0.5 + difficulty * 0.1),
+            "difficulty": clamped_difficulty,
+            "threshold_sd": cfg["threshold_sd"] * (0.5 + clamped_difficulty * 0.1),
             "baseline": 0.0,
             "current": 0.0,
             "score": 0.0,
@@ -425,6 +469,7 @@ class NeurofeedbackTrainer(PersistentEngineMixin):
     def process_feedback(
         self, training_id: str, values: dict[str, Any], user_id: str | None = None
     ) -> dict[str, Any]:
+        """Ingest one hemodynamic sample, update training score, and return feedback cues."""
         response: dict[str, Any] = {}
 
         def _apply(t: dict[str, Any]) -> dict[str, Any] | None:
@@ -477,6 +522,7 @@ class NeurofeedbackTrainer(PersistentEngineMixin):
         return response
 
     def end_training(self, training_id: str, user_id: str | None = None) -> dict[str, Any]:
+        """Summarise a completed training run for its owner, raising ``KeyError`` if absent."""
         t = self._load("training", training_id)
         if t is None or (user_id is not None and t["user_id"] != user_id):
             raise KeyError(training_id)
@@ -493,7 +539,10 @@ class NeurofeedbackTrainer(PersistentEngineMixin):
 
 
 class BrainMapper:
+    """Projects per-region hemodynamic values onto normalised maps and 2D cortical heatmaps."""
+
     def create_activation_map(self, channel_values: dict[str, float]) -> dict[str, Any]:
+        """Normalise regional values to ``[-1.0, 1.0]`` and identify the peak region."""
         return {
             "regions": {
                 region: {"value": val, "normalized": min(1.0, max(-1.0, val / 10.0))}
@@ -508,6 +557,7 @@ class BrainMapper:
     def create_heatmap(
         self, activation_map: dict[str, Any], resolution: int = 50
     ) -> dict[str, Any]:
+        """Render a signed 2D cortical heatmap in ``[-1.0, 1.0]`` preserving deactivation."""
         regions = activation_map.get("regions", {})
         grid = [[0.0] * resolution for _ in range(resolution)]
         region_coords = {
@@ -529,13 +579,15 @@ class BrainMapper:
                 continue
             cx = int(coords[0] * resolution)
             cy = int(coords[1] * resolution)
-            val = data.get("normalized", 0.0)
+            val = float(data.get("normalized", 0.0))
             for dy in range(-3, 4):
                 for dx in range(-3, 4):
                     nx, ny = cx + dx, cy + dy
                     if 0 <= nx < resolution and 0 <= ny < resolution:
                         weight = max(0.0, 1.0 - math.sqrt(dx**2 + dy**2) / 4.0)
-                        grid[ny][nx] = max(grid[ny][nx], val * weight)
+                        contrib = val * weight
+                        if abs(contrib) > abs(grid[ny][nx]):
+                            grid[ny][nx] = contrib
         return {"grid": grid, "resolution": resolution, "min": -1.0, "max": 1.0}
 
 
@@ -553,12 +605,14 @@ class FNIRSSuite(PersistentEngineMixin):
     _engine_name = "fnirs"
 
     def __init__(self, db: Session | None = None) -> None:
+        """Initialise the fNIRS suite with an optional SQLAlchemy session."""
         self._init_persistent(db)
         self._analyzer = HemodynamicAnalyzer()
         self._neurofeedback = NeurofeedbackTrainer(db)
         self._mapper = BrainMapper()
 
     def connect_device(self, device: str, user_id: str, port: str | None = None) -> dict[str, Any]:
+        """Register a connected fNIRS device record owned by ``user_id``."""
         cfg = _DEVICE_CONFIGS.get(device, _DEVICE_CONFIGS[FNIRSDevice.GENERIC])
         device_id = uuid.uuid4().hex[:12]
         info = {
@@ -573,6 +627,7 @@ class FNIRSSuite(PersistentEngineMixin):
         return info
 
     def disconnect_device(self, device_id: str, user_id: str | None = None) -> dict[str, Any]:
+        """Disconnect and remove an owned fNIRS device record, raising ``KeyError`` if absent."""
         info = self._load("device", device_id)
         if info is None or (user_id is not None and info["user_id"] != user_id):
             raise KeyError(device_id)
@@ -582,6 +637,7 @@ class FNIRSSuite(PersistentEngineMixin):
     def start_session(
         self, user_id: str, device: str, protocol: str | None = None
     ) -> dict[str, Any]:
+        """Start and persist a new fNIRS recording session for ``user_id``."""
         cfg = _DEVICE_CONFIGS.get(device, _DEVICE_CONFIGS[FNIRSDevice.GENERIC])
         channels = [
             FNIRSChannel(
@@ -611,6 +667,8 @@ class FNIRSSuite(PersistentEngineMixin):
         return result
 
     def stop_session(self, session_id: str, user_id: str | None = None) -> dict[str, Any]:
+        """Stamp ``ended_at`` on an owned fNIRS recording session."""
+
         def _end(s: dict[str, Any]) -> dict[str, Any] | None:
             if user_id is not None and s["user_id"] != user_id:
                 return None
@@ -623,15 +681,18 @@ class FNIRSSuite(PersistentEngineMixin):
         return updated
 
     def get_session(self, session_id: str, user_id: str | None = None) -> dict[str, Any]:
+        """Return an owned fNIRS recording session, raising ``KeyError`` if absent."""
         s = self._load("session", session_id)
         if s is None or (user_id is not None and s["user_id"] != user_id):
             raise KeyError(session_id)
         return s
 
     def list_devices(self, user_id: str | None = None) -> list[dict[str, Any]]:
+        """List connected fNIRS devices, optionally scoped to ``user_id``."""
         return self._list_entities("device", user_id=user_id)
 
     def list_sessions(self, user_id: str | None = None) -> list[dict[str, Any]]:
+        """List fNIRS recording sessions, optionally scoped to ``user_id``."""
         return self._list_entities("session", user_id=user_id)
 
     def forget_biometric(self, user_id: str) -> int:
@@ -648,6 +709,7 @@ class FNIRSSuite(PersistentEngineMixin):
         return deleted
 
     def list_protocols(self) -> list[dict[str, Any]]:
+        """Return public metadata for all built-in neurofeedback protocols."""
         return [
             {"id": k, **{kk: vv for kk, vv in v.items() if kk != "threshold_sd"}}
             for k, v in _PROTOCOL_CONFIGS.items()
@@ -659,6 +721,7 @@ class FNIRSSuite(PersistentEngineMixin):
         eeg: dict[str, Any] | None = None,
         hrv: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        """Combine fNIRS, optional EEG, and optional HRV snapshots into a unified state."""
         hbo = fnirs.get("hbo", 0.0)
         fnirs_state = {
             "hbo": hbo,
@@ -699,14 +762,17 @@ class FNIRSSuite(PersistentEngineMixin):
 
     @property
     def analyzer(self) -> HemodynamicAnalyzer:
+        """Return the stateless hemodynamic analyzer."""
         return self._analyzer
 
     @property
     def neurofeedback(self) -> NeurofeedbackTrainer:
+        """Return the persistent neurofeedback trainer."""
         return self._neurofeedback
 
     @property
     def mapper(self) -> BrainMapper:
+        """Return the cortical activation and heatmap mapper."""
         return self._mapper
 
 

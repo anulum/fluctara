@@ -88,8 +88,32 @@ class TestActivationAndHemodynamicsAliases:
         assert body["delta"] == 0.5
 
     def test_hemodynamics_frontend_alias_shape(self) -> None:
-        body = _as().get(f"{_BASE}/analyze/hemodynamics").json()
+        cm = _as()
+        body = cm.get(f"{_BASE}/analyze/hemodynamics").json()
         assert {"hbo", "hbr", "hbt", "coe"} <= set(body)
+        # Non-positive optode separation is refused at validation (422) rather than crashing 500.
+        assert (
+            cm.post(
+                f"{_BASE}/analyze/hemodynamics",
+                json={
+                    "raw_intensities": [900.0, 900.0],
+                    "baseline_intensities": [1000.0, 1000.0],
+                    "separation_mm": 0,
+                },
+            ).status_code
+            == 422
+        )
+        # Single-wavelength list returns a structured insufficient_channels error instead of 500.
+        short_wl = cm.post(
+            f"{_BASE}/analyze/hemodynamics",
+            json={
+                "raw_intensities": [900.0, 900.0],
+                "baseline_intensities": [1000.0, 1000.0],
+                "wavelengths": [760],
+            },
+        )
+        assert short_wl.status_code == 200
+        assert short_wl.json()["error"] == "insufficient_channels"
 
 
 class TestFusionValidate:
@@ -160,11 +184,22 @@ class TestMapping:
         cm = _as()
         built = cm.post(
             f"{_BASE}/mapping/heatmap",
-            json={"activation_map": {"regions": {}}, "resolution": 20},
+            json={
+                "activation_map": {
+                    "regions": {
+                        "left_pfc": {"normalized": 0.6},
+                        "right_pfc": {"normalized": -0.7},
+                    }
+                },
+                "resolution": 20,
+            },
         ).json()
         assert built["resolution"] == 20
         assert len(built["grid"]) == 20
         assert built["min"] == -1.0 and built["max"] == 1.0
+        flat = [cell for row in built["grid"] for cell in row]
+        assert max(flat) == pytest.approx(0.6)
+        assert min(flat) == pytest.approx(-0.7)
         # The frontend GET alias uses a fixed 50-cell grid.
         assert cm.get(f"{_BASE}/mapping/heatmap").json()["resolution"] == 50
 

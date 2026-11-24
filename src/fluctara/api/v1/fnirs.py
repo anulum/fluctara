@@ -76,11 +76,13 @@ class StartSessionRequest(BaseModel):
 
 
 class HemodynamicsRequest(BaseModel):
+    """Raw and baseline optical intensities for MBLL hemodynamic conversion."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     raw_intensities: list[float]
     baseline_intensities: list[float]
     wavelengths: list[int] | None = None
-    separation_mm: int = 30
+    separation_mm: int = Field(30, gt=0, le=200)
 
 
 class SignalQualityRequest(BaseModel):
@@ -109,16 +111,24 @@ class StartTrainingRequest(BaseModel):
 
 
 class FeedbackRequest(BaseModel):
+    """Finite hemodynamic values submitted to an active neurofeedback training."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
     values: dict[str, float]
 
 
 class FusionRequest(BaseModel):
+    """Multimodal fNIRS, EEG, and HRV reading dictionaries."""
+
     fnirs: dict[str, Any]
     eeg: dict[str, Any] | None = None
     hrv: dict[str, Any] | None = None
 
 
 class ActivationMapRequest(BaseModel):
+    """Finite per-region cortical activation values."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
     channel_values: dict[str, float]
 
 

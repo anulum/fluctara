@@ -38,6 +38,16 @@ def test_hemodynamics_insufficient_channels() -> None:
     assert result["hbo"] == 0.0
     assert result["hbr"] == 0.0
     assert result["error"] == "insufficient_channels"
+    short_wl = analyzer.calculate_hemodynamics([900.0, 900.0], [1000.0, 1000.0], wavelengths=[760])
+    assert short_wl["error"] == "insufficient_channels"
+    bad_sep = analyzer.calculate_hemodynamics([900.0, 900.0], [1000.0, 1000.0], separation_mm=0)
+    assert bad_sep["error"] == "invalid_separation"
+    neg_sep = analyzer.calculate_hemodynamics([900.0, 900.0], [1000.0, 1000.0], separation_mm=-10)
+    assert neg_sep["error"] == "invalid_separation"
+    nan_int = analyzer.calculate_hemodynamics([float("nan"), 900.0], [1000.0, 1000.0])
+    assert nan_int["error"] == "invalid_intensity"
+    inf_base = analyzer.calculate_hemodynamics([900.0, 900.0], [1000.0, float("inf")])
+    assert inf_base["error"] == "invalid_intensity"
 
 
 def test_hemodynamics_default_wavelengths() -> None:
@@ -193,6 +203,17 @@ def test_neurofeedback_start_and_end_training() -> None:
     assert info["protocol"] == NeurofeedbackProtocol.FOCUS_TRAINING
     assert info["user_id"] == "user42"
     assert info["difficulty"] == 3
+    # Out-of-bounds difficulty clamps both difficulty and threshold_sd consistently.
+    low = mgr.start_training(
+        "sess01", NeurofeedbackProtocol.FOCUS_TRAINING, "user42", difficulty=-50
+    )
+    high = mgr.start_training(
+        "sess01", NeurofeedbackProtocol.FOCUS_TRAINING, "user42", difficulty=99
+    )
+    assert low["difficulty"] == 1
+    assert low["threshold_sd"] == pytest.approx(1.5 * 0.6)
+    assert high["difficulty"] == 6
+    assert high["threshold_sd"] == pytest.approx(1.5 * 1.1)
 
     summary = mgr.end_training(info["id"])
     assert summary["training_id"] == info["id"]
@@ -296,15 +317,16 @@ def test_brain_mapper_activation_map() -> None:
 
 def test_brain_mapper_heatmap_resolution() -> None:
     mapper = BrainMapper()
-    values = {BrainRegion.LEFT_PFC: 5.0}
+    values = {BrainRegion.LEFT_PFC: 5.0, BrainRegion.RIGHT_PFC: -8.0}
     amap = mapper.create_activation_map(cast("dict[str, float]", values))
     hmap = mapper.create_heatmap(amap, resolution=20)
     assert len(hmap["grid"]) == 20
     assert len(hmap["grid"][0]) == 20
     assert hmap["resolution"] == 20
-    # At least one non-zero cell near left PFC coordinates
+    # Positive activation and negative deactivation are both preserved in [-1.0, 1.0].
     flat = [cell for row in hmap["grid"] for cell in row]
-    assert max(flat) > 0.0
+    assert max(flat) == pytest.approx(0.5)
+    assert min(flat) == pytest.approx(-0.8)
 
 
 # ---------------------------------------------------------------------------
