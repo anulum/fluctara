@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Reporting compatibility tenant dashboard isolation, report/submission guards, atomic lock snapshots and API docstrings)
+
+- `GET /api/v3/reporting/dashboard?tenant_id=...` filtered reports by `tenant_id` without filtering submissions, so submissions belonging to other tenants were counted inside the requested tenant's totals and status breakdown; submissions are now filtered to those referencing reports owned by the requested tenant.
+- `POST /api/v3/reporting/reports` silently accepted unknown or empty `template_key` values with HTTP 200 and an empty check list; unknown or empty template keys are now refused with HTTP 400 (`Invalid template key`), matching `POST /api/v3/reporting/schedules`.
+- `POST /api/v3/reporting/submissions` and `POST /api/v3/reporting/submissions/{submission_id}/submit` now refuse creating or submitting regulatory submissions against an expired report (HTTP 400), and `GET /api/v3/reporting/reports` / `GET /api/v3/reporting/submissions` reject empty-string status/type filters with HTTP 400 instead of silently disabling filtering.
+- Validation failures in `/api/v3/reporting/*` now return fixed caller-safe sentences without echoing caller input; `run_schedule` and `create_submission` hold `_LOCK` atomically across check and insert, read/create/template routes return detached snapshots, and all 23 previously undocumented public symbols in `src/fluctara/api/v1/reportingcompat.py` now carry NumPy-style docstrings.
+
 ### Fixed (2026-11-23 — i18n profile mass-assignment hardening, contrast-check hex guard, deterministic WCAG audits and API docstrings)
 
 - `I18nAccessibilitySuite.set_profile` previously applied any existing `AccessibilityProfile` attribute on profile updates via `hasattr`/`setattr`, allowing callers to overwrite immutable identity fields (`user_id`, `profile_id`, `updated_at`) and store invalid types; profile updates now restrict writes to an explicit mutable allowlist and validate boolean flags, `color_blind_mode`, `contrast_mode`, and positive finite `font_scale` (`<= 5.0`), mapping `I18nValidationError` to fixed caller-safe HTTP 400 responses.

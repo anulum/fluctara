@@ -69,6 +69,27 @@ class TestStatusAndReports:
             json={"report_type": "BOGUS", "title": "X"},
         )
         assert r.status_code == 400
+        assert r.json()["detail"] == "Invalid report type"
+        assert "BOGUS" not in r.json()["detail"]
+
+        bad_template = client.post(
+            "/api/v3/reporting/reports",
+            json={
+                "report_type": "compliance_gdpr",
+                "title": "X",
+                "template_key": "unknown_template",
+            },
+        )
+        assert bad_template.status_code == 400
+        assert bad_template.json()["detail"] == "Invalid template key"
+        assert "unknown_template" not in bad_template.json()["detail"]
+
+        empty_template = client.post(
+            "/api/v3/reporting/reports",
+            json={"report_type": "compliance_gdpr", "title": "X", "template_key": ""},
+        )
+        assert empty_template.status_code == 400
+        assert empty_template.json()["detail"] == "Invalid template key"
 
     def test_list_reports(self, client: TestClient) -> None:
         client.post(
@@ -121,8 +142,16 @@ class TestStatusAndReports:
     def test_list_reports_invalid_filters(self, client: TestClient) -> None:
         r = client.get("/api/v3/reporting/reports?report_type=BOGUS")
         assert r.status_code == 400
+        assert r.json()["detail"] == "Invalid report type"
         r2 = client.get("/api/v3/reporting/reports?status=BOGUS")
         assert r2.status_code == 400
+        assert r2.json()["detail"] == "Invalid report status"
+        r3 = client.get("/api/v3/reporting/reports?status=")
+        assert r3.status_code == 400
+        assert r3.json()["detail"] == "Invalid report status"
+        r4 = client.get("/api/v3/reporting/reports?report_type=")
+        assert r4.status_code == 400
+        assert r4.json()["detail"] == "Invalid report type"
 
     def test_get_report(self, client: TestClient) -> None:
         gen = client.post(
@@ -202,6 +231,8 @@ class TestSchedules:
             json={"template_key": "gdpr_monthly", "frequency": "BOGUS"},
         )
         assert r.status_code == 400
+        assert r.json()["detail"] == "Invalid frequency"
+        assert "BOGUS" not in r.json()["detail"]
 
     def test_list_schedules(self, client: TestClient) -> None:
         client.post(
@@ -309,6 +340,15 @@ class TestSubmissions:
         )
         assert r.status_code == 404
 
+        rid = self._create_report(client)
+        assert client.post(f"/api/v3/reporting/reports/{rid}/expire").status_code == 200
+        expired = client.post(
+            "/api/v3/reporting/submissions",
+            json={"report_id": rid, "authority": "ICO"},
+        )
+        assert expired.status_code == 400
+        assert expired.json()["detail"] == "Cannot create submission for expired report"
+
     def test_list_submissions(self, client: TestClient) -> None:
         rid = self._create_report(client)
         client.post(
@@ -339,6 +379,11 @@ class TestSubmissions:
     def test_list_submissions_invalid_status(self, client: TestClient) -> None:
         r = client.get("/api/v3/reporting/submissions?status=BOGUS")
         assert r.status_code == 400
+        assert r.json()["detail"] == "Invalid submission status"
+        assert "BOGUS" not in r.json()["detail"]
+        empty = client.get("/api/v3/reporting/submissions?status=")
+        assert empty.status_code == 400
+        assert empty.json()["detail"] == "Invalid submission status"
 
     def test_get_submission(self, client: TestClient) -> None:
         rid = self._create_report(client)
@@ -374,6 +419,18 @@ class TestSubmissions:
         client.post(f"/api/v3/reporting/submissions/{sid}/submit")
         r = client.post(f"/api/v3/reporting/submissions/{sid}/submit")
         assert r.status_code == 400
+
+        rid_exp = self._create_report(client)
+        sub_exp = client.post(
+            "/api/v3/reporting/submissions",
+            json={"report_id": rid_exp, "authority": "ICO"},
+        ).json()["submission_id"]
+        assert client.post(f"/api/v3/reporting/reports/{rid_exp}/expire").status_code == 200
+        res = client.post(f"/api/v3/reporting/submissions/{sub_exp}/submit")
+        assert res.status_code == 400
+        assert res.json()["detail"] == "Cannot submit (report missing or expired)"
+        still_draft = client.get(f"/api/v3/reporting/submissions/{sub_exp}").json()
+        assert still_draft["status"] == "draft"
 
     def test_submit_unknown(self, client: TestClient) -> None:
         r = client.post("/api/v3/reporting/submissions/nonexistent/submit")
@@ -421,12 +478,39 @@ class TestDashboardAndTemplates:
         assert body["total_submissions"] == 0
 
     def test_dashboard_with_tenant_filter(self, client: TestClient) -> None:
-        client.post(
+        r1 = client.post(
             "/api/v3/reporting/reports",
             json={"report_type": "compliance_gdpr", "title": "A", "tenant_id": "t1"},
+        ).json()["report_id"]
+        r2 = client.post(
+            "/api/v3/reporting/reports",
+            json={"report_type": "compliance_gdpr", "title": "B", "tenant_id": "t2"},
+        ).json()["report_id"]
+        sub1 = client.post(
+            "/api/v3/reporting/submissions",
+            json={"report_id": r1, "authority": "ICO"},
+        ).json()["submission_id"]
+        client.post(f"/api/v3/reporting/submissions/{sub1}/submit")
+        client.post(
+            "/api/v3/reporting/submissions",
+            json={"report_id": r2, "authority": "CNIL"},
         )
-        r = client.get("/api/v3/reporting/dashboard?tenant_id=t1")
-        assert r.json()["total_reports"] == 1
+
+        dash_t1 = client.get("/api/v3/reporting/dashboard?tenant_id=t1").json()
+        assert dash_t1["total_reports"] == 1
+        assert dash_t1["total_submissions"] == 1
+        assert dash_t1["submissions_by_status"]["submitted"] == 1
+        assert dash_t1["submissions_by_status"]["draft"] == 0
+
+        dash_t2 = client.get("/api/v3/reporting/dashboard?tenant_id=t2").json()
+        assert dash_t2["total_reports"] == 1
+        assert dash_t2["total_submissions"] == 1
+        assert dash_t2["submissions_by_status"]["draft"] == 1
+        assert dash_t2["submissions_by_status"]["submitted"] == 0
+
+        dash_all = client.get("/api/v3/reporting/dashboard").json()
+        assert dash_all["total_reports"] == 2
+        assert dash_all["total_submissions"] == 2
 
     def test_list_templates(self, client: TestClient) -> None:
         r = client.get("/api/v3/reporting/templates")
