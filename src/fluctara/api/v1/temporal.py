@@ -39,7 +39,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, field_validator
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
@@ -116,20 +116,24 @@ class PredictRequest(BaseModel):
     """A prediction of one channel: 1–1000 points over a horizon of at most 30 days.
 
     Until 2026-11-24 neither was bounded: ``n_points`` sized the arrays and the answer, so
-    one request could ask for billions of points, and ``-1`` was a 500.
+    one request could ask for billions of points, and ``-1`` was a 500. A JSON boolean is
+    refused for either, not read as 1 (since 2026-11-24).
     """
 
     model_config = ConfigDict(allow_inf_nan=False)
     channel: str = "default"
-    horizon_s: float = Field(10.0, gt=0, le=MAX_HORIZON_S)
-    n_points: int = Field(50, ge=1, le=MAX_PREDICTION_POINTS)
+    horizon_s: StrictFloat | StrictInt = Field(10.0, gt=0, le=MAX_HORIZON_S)
+    n_points: StrictInt = Field(50, ge=1, le=MAX_PREDICTION_POINTS)
 
 
 class CorrelateRequest(BaseModel):
-    """At most 16 channels to correlate pairwise, searching lags of 0–5000 samples."""
+    """At most 16 channels to correlate pairwise, searching lags of 0–5000 samples.
+
+    ``max_lag`` is an integer; a JSON boolean is refused, not read as 1.
+    """
 
     channels: list[str] = Field(max_length=MAX_CORRELATED_CHANNELS)
-    max_lag: int = Field(100, ge=0, le=MAX_CORRELATION_LAG)
+    max_lag: StrictInt = Field(100, ge=0, le=MAX_CORRELATION_LAG)
 
 
 @router.post("/ingest")
@@ -187,9 +191,11 @@ def correlate(req: CorrelateRequest, store: TemporalSegmentStore = Depends(_stor
 
 @router.get("/templates/match/{channel}")
 def match_templates(
-    channel: str, threshold: float = 0.7, store: TemporalSegmentStore = Depends(_store)
+    channel: str,
+    threshold: float = Query(0.7, ge=0, le=1, allow_inf_nan=False),
+    store: TemporalSegmentStore = Depends(_store),
 ) -> Any:
-    """Canonical waveforms that match a channel at ``threshold`` or above."""
+    """Canonical waveforms that match a channel at ``threshold`` (finite, 0–1) or above."""
     _get_stream().ensure_hydrated(channel, store)
     return {"matches": _get_inmem().match_templates(channel, threshold)}
 

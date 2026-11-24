@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — Temporal and knowledge-search numbers are strict; the match threshold is bounded)
+
+- `POST /api/v1/temporal/predict` (`n_points`, `horizon_s`), `POST /api/v1/temporal/correlate` (`max_lag`) and `POST /api/v1/knowledge/search` (`limit`) read a JSON `true` as 1 and a numeric string as its number; they now take only JSON numbers (an integer horizon in seconds is still a number) and answer 422 otherwise.
+- `GET /api/v1/temporal/templates/match/{channel}` took any `threshold`, `nan` included, and silently matched nothing; it now takes a finite threshold from 0 to 1 and answers 422 otherwise.
+
 ### Fixed (2026-11-24 — Orchestrator and notification sockets refuse bad frames instead of closing)
 
 - `/ws/orchestrator` `telemetry` read `n` unchecked and `/ws/notifications` `list` passed `int(limit)` and any `status` to the store. A string, `null` or a non-string status raised inside the socket loop, which catches only a disconnect, so the socket closed; `n: 0` returned every kept event, and `limit: -1` read every row. Both now take an integer from 1 to 200 (the REST list bound; defaults unchanged) and a string status, and answer an error frame otherwise, keeping the socket open.

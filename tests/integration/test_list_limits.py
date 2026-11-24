@@ -90,3 +90,10 @@ def test_the_knowledge_search_body_limit_is_bounded(client: TestClient, value: i
     for ok in (1, MAX_LIST_LIMIT):
         body = {"query": "focus", "limit": ok}
         assert client.post("/api/v1/knowledge/search", json=body).status_code == 200
+
+
+def test_the_knowledge_search_body_limit_refuses_a_boolean(client: TestClient) -> None:
+    """``"limit": true`` in the search body is refused rather than read as 1."""
+    r = client.post("/api/v1/knowledge/search", json={"query": "focus", "limit": True})
+    assert r.status_code == 422
+    assert r.json()["detail"][0]["loc"] == ["body", "limit"]

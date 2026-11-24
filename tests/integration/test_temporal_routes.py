@@ -193,6 +193,49 @@ class TestInputBounds:
         assert cm.get(f"{_BASE}/cycles/focus", params=params).status_code == 422
 
 
+class TestStrictNumbers:
+    """JSON booleans are not numbers here, and the match threshold is a finite 0–1."""
+
+    @pytest.mark.parametrize(
+        "body",
+        [{"n_points": True}, {"horizon_s": True}, {"n_points": False}, {"n_points": "50"}],
+    )
+    def test_predict_refuses_a_boolean_or_text_number(self, body: dict[str, object]) -> None:
+        """``true`` is not read as 1 point or a 1-second horizon, nor ``"50"`` as 50."""
+        cm = _as()
+        _ingest_series(cm, "focus")
+        assert cm.post(f"{_BASE}/predict", json={"channel": "focus", **body}).status_code == 422
+
+    def test_predict_still_takes_an_integer_horizon(self) -> None:
+        """An integer horizon in seconds is a number and is answered."""
+        cm = _as()
+        _ingest_series(cm, "focus")
+        body = {"channel": "focus", "horizon_s": 60, "n_points": 5}
+        prediction = cm.post(f"{_BASE}/predict", json=body).json()
+        assert len(prediction["values"]) == 5
+
+    def test_correlate_refuses_a_boolean_lag(self) -> None:
+        """``max_lag: true`` is refused rather than read as a lag of 1."""
+        r = _as().post(f"{_BASE}/correlate", json={"channels": ["focus", "load"], "max_lag": True})
+        assert r.status_code == 422
+
+    @pytest.mark.parametrize("threshold", ["nan", "inf", "-0.1", "1.5"])
+    def test_templates_refuse_a_threshold_off_0_to_1(self, threshold: str) -> None:
+        """A non-finite threshold, or one outside 0–1, is 422 instead of matching nothing."""
+        cm = _as()
+        _ingest_series(cm, "focus", n=120)
+        r = cm.get(f"{_BASE}/templates/match/focus", params={"threshold": threshold})
+        assert r.status_code == 422
+
+    def test_templates_take_both_threshold_bounds(self) -> None:
+        """Thresholds 0 and 1 are answered; at 0 every template is reported."""
+        cm = _as()
+        _ingest_series(cm, "focus", n=120)
+        everything = cm.get(f"{_BASE}/templates/match/focus", params={"threshold": 0}).json()
+        assert everything["matches"]
+        assert cm.get(f"{_BASE}/templates/match/focus", params={"threshold": 1}).status_code == 200
+
+
 class TestEventsNear:
     def test_valid_date_returns_events(self) -> None:
         body = _as().get(f"{_BASE}/events/near", params={"date": "2025-06-01"}).json()

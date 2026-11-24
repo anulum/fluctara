@@ -21,7 +21,7 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 
 from fluctara.api.v1.deps import MAX_LIST_LIMIT, ListLimit
 
@@ -43,11 +43,14 @@ def _get_kb() -> KnowledgeBase:
 
 
 class KnowledgeSearchRequest(BaseModel):
-    """A knowledge-base search: the query, an optional category and 1–200 results."""
+    """A knowledge-base search: the query, an optional category and 1–200 results.
+
+    ``limit`` is an integer; a JSON boolean is refused, not read as 1.
+    """
 
     query: str
     category: str | None = None
-    limit: int = Field(10, ge=1, le=MAX_LIST_LIMIT)
+    limit: StrictInt = Field(10, ge=1, le=MAX_LIST_LIMIT)
 
 
 @kb_router.get("/search")

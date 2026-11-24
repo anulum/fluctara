@@ -2,7 +2,7 @@
 
 This page covers API endpoints for domains not detailed in their own reference pages. All follow the same REST conventions: JSON request/response, Pydantic validation, `/api/v1/` prefix.
 
-The list routes of `/api/v1/expansion/sessions`, `/api/v1/immersive/sessions`, `/api/v1/knowledge/search` (query and body), `/api/v1/protocolgen/blueprints` and `/outcomes`, `/api/v1/voiceai/voice/history` and `/api/v2/closedloop/history/adaptations` and `/signatures` take `limit` 1–200 (their defaults are unchanged) and answer 422 outside it. Since 2026-11-24; a bare integer used to return every item for `0` or drop items for a negative value, and on a database-backed store `-1` read every row.
+The list routes of `/api/v1/expansion/sessions`, `/api/v1/immersive/sessions`, `/api/v1/knowledge/search` (query and body; in the body a JSON boolean is refused), `/api/v1/protocolgen/blueprints` and `/outcomes`, `/api/v1/voiceai/voice/history` and `/api/v2/closedloop/history/adaptations` and `/signatures` take `limit` 1–200 (their defaults are unchanged) and answer 422 outside it. Since 2026-11-24; a bare integer used to return every item for `0` or drop items for a negative value, and on a database-backed store `-1` read every row.
 
 ## Collaboration & Messaging
 
@@ -293,7 +293,8 @@ states which:
   `n_points` 1–1000 and `horizon_s` up to 30 days, `/forecast` takes `days` 1–30 and returns four points a day,
   `/correlate` takes at most 16 channels and `max_lag` 0–5000 samples (a channel keeps its newest 10000), and
   `/cycles/{channel}` takes finite frequency bounds, `min_freq` ≥ 0 and `max_freq` > 0. `/forecast` reads the first
-  channel of the shared namespace, not a channel of the caller's.
+  channel of the shared namespace, not a channel of the caller's. A JSON boolean is not a number for `n_points`,
+  `horizon_s` or `max_lag` (422 instead of 1), and `/templates/match/{channel}` takes a finite `threshold` from 0 to 1.
 - **`/api/v5/ai-content`** assembles scripts from a written template library (`method: template_library`). The
   state labels (`stressed`, `flow`, …) are threshold rules over the values the client reports, published with
   `state_basis`, and an adaptation answer says `applied: false` because the client applies it.
