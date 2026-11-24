@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Multi-tenant DNS domain canonicalisation, validation and docs)
+
+- Normalised and validated custom DNS domains (`strip().lower().rstrip(".")` + RFC-1123 hostname
+  check) in `POST /api/v3/tenant/tenants/{tenant_id}/domains` and
+  `DELETE /api/v3/tenant/tenants/{tenant_id}/domains/{domain}`, closing case/trailing-dot
+  cross-tenant duplicate registration bypasses and refusing malformed hostnames with HTTP 400.
+- Documented all 30 previously undocumented public enums, models and route handlers in
+  `src/fluctara/api/v1/tenantcompat.py`.
+
 ### Fixed (2026-11-23 — Clinical validation pre-filter queries, exact overview counts, atomic compliance claim and docs)
 
 - Filtered `ORMValidationStudyStore.list_studies`, `list_participants` and `list_adverse_events`

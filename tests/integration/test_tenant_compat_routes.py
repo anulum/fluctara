@@ -438,10 +438,18 @@ class TestDomainsAndExport:
         tid = _create_tenant(client)
         r = client.post(
             f"/api/v3/tenant/tenants/{tid}/domains",
-            json={"domain": "acme.example"},
+            json={"domain": "  ACME.Example.  "},
         )
         assert r.status_code == 200
+        assert r.json()["domain"] == "acme.example"
         assert "acme.example" in tenant_module._domains[tid]
+        # Malformed hostnames (spaces, paths, single-label, leading hyphen) must be refused.
+        for bad in ("not a domain", "evil.example/path", "localhost", "-bad.example"):
+            refused = client.post(
+                f"/api/v3/tenant/tenants/{tid}/domains",
+                json={"domain": bad},
+            )
+            assert refused.status_code == 400
 
     def test_add_domain_duplicate_same_tenant(self, client: TestClient) -> None:
         tid = _create_tenant(client)
@@ -451,7 +459,7 @@ class TestDomainsAndExport:
         )
         r = client.post(
             f"/api/v3/tenant/tenants/{tid}/domains",
-            json={"domain": "acme.example"},
+            json={"domain": "ACME.EXAMPLE"},
         )
         assert r.status_code == 400
 
@@ -464,7 +472,7 @@ class TestDomainsAndExport:
         )
         r = client.post(
             f"/api/v3/tenant/tenants/{tid2}/domains",
-            json={"domain": "acme.example"},
+            json={"domain": "ACME.EXAMPLE."},
         )
         assert r.status_code == 400
 
@@ -481,7 +489,7 @@ class TestDomainsAndExport:
             f"/api/v3/tenant/tenants/{tid}/domains",
             json={"domain": "acme.example"},
         )
-        r = client.delete(f"/api/v3/tenant/tenants/{tid}/domains/acme.example")
+        r = client.delete(f"/api/v3/tenant/tenants/{tid}/domains/ACME.EXAMPLE.")
         assert r.status_code == 200
 
     def test_remove_domain_not_found(self, client: TestClient) -> None:

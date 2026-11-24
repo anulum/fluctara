@@ -32,6 +32,7 @@ and prose comments use British (`organisation`).
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -55,6 +56,8 @@ USAGE_NOT_MEASURED = "not attributed to a tenant anywhere in this service"
 
 
 class LicenseTier(StrEnum):
+    """Subscription tiers governing tenant member, session, and branding entitlements."""
+
     TRIAL = "trial"
     BASIC = "basic"
     PROFESSIONAL = "professional"
@@ -63,6 +66,8 @@ class LicenseTier(StrEnum):
 
 
 class TenantStatus(StrEnum):
+    """Operational lifecycle states of a multi-tenant organisation."""
+
     ACTIVE = "active"
     SUSPENDED = "suspended"
     TRIAL = "trial"
@@ -70,6 +75,8 @@ class TenantStatus(StrEnum):
 
 
 class TenantRole(StrEnum):
+    """Permitted member roles within a tenant organisation."""
+
     OWNER = "owner"
     ADMIN = "admin"
     CLINICIAN = "clinician"
@@ -77,6 +84,8 @@ class TenantRole(StrEnum):
 
 
 class ThemeMode(StrEnum):
+    """Colour-scheme modes supported for tenant white-label branding."""
+
     LIGHT = "light"
     DARK = "dark"
     AUTO = "auto"
@@ -174,12 +183,26 @@ def _audit(tenant_id: str, action: str, details: dict[str, Any]) -> None:
     )
 
 
+_DOMAIN_RE = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
+)
+
+
+def _normalise_domain(raw: str) -> str:
+    normalised = raw.strip().lower().rstrip(".")
+    if not normalised or len(normalised) > 253 or not _DOMAIN_RE.fullmatch(normalised):
+        raise HTTPException(400, "Invalid domain name")
+    return normalised
+
+
 # -----------------------------------------------------------------------------
 # Request models
 # -----------------------------------------------------------------------------
 
 
 class CreateTenantRequest(BaseModel):
+    """Request payload for creating a new caller-owned tenant organisation."""
+
     name: str = Field(..., min_length=2, max_length=200)
     contact_email: str = Field(..., min_length=3)
     tier: str = "professional"
@@ -187,15 +210,21 @@ class CreateTenantRequest(BaseModel):
 
 
 class UpdateTenantRequest(BaseModel):
+    """Request payload for updating a tenant's display name or URL slug."""
+
     name: str | None = None
     slug: str | None = None
 
 
 class SuspendTenantRequest(BaseModel):
+    """Request payload carrying an optional reason for suspending a tenant."""
+
     reason: str = ""
 
 
 class UpdateBrandingRequest(BaseModel):
+    """Request payload for configuring a tenant's white-label theme and styling."""
+
     organization_name: str = Field(..., min_length=1)
     logo_url: str | None = None
     favicon_url: str | None = None
@@ -211,20 +240,28 @@ class UpdateBrandingRequest(BaseModel):
 
 
 class AddMemberRequest(BaseModel):
+    """Request payload for adding a member with an assigned role to an owned tenant."""
+
     email: str = Field(..., min_length=3)
     display_name: str = Field(..., min_length=1)
     role: str = "staff"
 
 
 class UpdateMemberRoleRequest(BaseModel):
+    """Request payload for changing an existing tenant member's role."""
+
     role: str
 
 
 class UpdateSettingsRequest(BaseModel):
+    """Request payload replacing a tenant's key-value settings mapping."""
+
     settings: dict[str, Any]
 
 
 class AddDomainRequest(BaseModel):
+    """Request payload for registering a custom DNS hostname on a tenant."""
+
     domain: str = Field(..., min_length=3, max_length=253)
 
 
@@ -279,6 +316,7 @@ def create_tenant(
     request: CreateTenantRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Create an active tenant owned by the authenticated caller and log an audit entry."""
     tier = _parse_enum(request.tier, LicenseTier, "tier")
     record = _build_tenant_record(request, tier)
     with _LOCK:
@@ -297,6 +335,7 @@ def list_tenants(
     limit: int = Query(50, ge=1, le=200),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """List caller-owned tenants with optional status filtering and pagination."""
     st = _parse_enum(status, TenantStatus, "status").value if status else None
     with _LOCK:
         items = [
@@ -313,6 +352,7 @@ def get_tenant(
     tenant_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return an owned tenant record, or 404 when missing or owned by another account."""
     with _LOCK:
         return dict(_owned_tenant(tenant_id, user_id))
 
@@ -323,6 +363,7 @@ def update_tenant(
     request: UpdateTenantRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Update mutable metadata fields on an owned tenant and record an audit entry."""
     updates = request.model_dump(exclude_none=True)
     with _LOCK:
         tenant = _owned_tenant(tenant_id, user_id)
@@ -337,6 +378,7 @@ def suspend_tenant(
     request: SuspendTenantRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Transition an owned active tenant to ``suspended`` and record the suspension reason."""
     with _LOCK:
         tenant = _tenants.get(tenant_id)
         # A tenant the caller does not own is indistinguishable from a missing
@@ -357,6 +399,7 @@ def reactivate_tenant(
     tenant_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Transition an owned non-active tenant back to ``active`` and record an audit entry."""
     with _LOCK:
         tenant = _tenants.get(tenant_id)
         if (
@@ -381,6 +424,7 @@ def update_branding(
     request: UpdateBrandingRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Update white-label branding for an owned tenant whose tier permits custom branding."""
     _parse_enum(request.theme_mode, ThemeMode, "theme_mode")
     with _LOCK:
         tenant = _owned_tenant(tenant_id, user_id)
@@ -399,6 +443,7 @@ def get_branding(
     tenant_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the stored branding configuration for an owned tenant, or ``None`` if unset."""
     with _LOCK:
         _owned_tenant(tenant_id, user_id)
         branding = _branding.get(tenant_id)
@@ -416,6 +461,7 @@ def add_member(
     request: AddMemberRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Add a member to an owned tenant within its subscription tier member limit."""
     role = _parse_enum(request.role, TenantRole, "role")
     with _LOCK:
         tenant = _owned_tenant(tenant_id, user_id)
@@ -442,6 +488,7 @@ def list_members(
     tenant_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """List every member currently belonging to an owned tenant."""
     with _LOCK:
         _owned_tenant(tenant_id, user_id)
         items = [dict(m) for m in _members.values() if m["tenant_id"] == tenant_id]
@@ -455,6 +502,7 @@ def update_member_role(
     request: UpdateMemberRoleRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Update the role assigned to a member of an owned tenant and record an audit entry."""
     role = _parse_enum(request.role, TenantRole, "role")
     with _LOCK:
         _owned_tenant(tenant_id, user_id)
@@ -472,6 +520,7 @@ def remove_member(
     member_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Remove a member from an owned tenant and record an audit entry."""
     with _LOCK:
         _owned_tenant(tenant_id, user_id)
         member = _members.get(member_id)
@@ -521,6 +570,7 @@ def get_audit_log(
     limit: int = Query(100, ge=1, le=1000),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return paginated audit log entries for an owned tenant, optionally filtered by action."""
     with _LOCK:
         _owned_tenant(tenant_id, user_id)
         entries = [
@@ -537,6 +587,7 @@ def get_settings(
     tenant_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the current settings mapping for an owned tenant."""
     with _LOCK:
         _owned_tenant(tenant_id, user_id)
         return {"settings": dict(_settings.get(tenant_id, {}))}
@@ -548,6 +599,7 @@ def update_settings(
     request: UpdateSettingsRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Replace the settings mapping of an owned tenant and record the changed keys."""
     with _LOCK:
         _owned_tenant(tenant_id, user_id)
         _settings[tenant_id] = dict(request.settings)
@@ -561,20 +613,22 @@ def add_domain(
     request: AddDomainRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Canonicalise, validate, and register a globally unique custom DNS domain on a tenant."""
+    domain = _normalise_domain(request.domain)
     with _LOCK:
         _owned_tenant(tenant_id, user_id)
-        # Check for duplicate across all tenants
+        # Check for duplicate across all tenants using the canonical lowercase hostname.
         for tid, domains in _domains.items():
-            if request.domain in domains and tid != tenant_id:
+            if domain in domains and tid != tenant_id:
                 raise HTTPException(
                     400,
                     "Domain already registered or tenant not found",
                 )
-        if request.domain in _domains[tenant_id]:
+        if domain in _domains[tenant_id]:
             raise HTTPException(400, "Domain already registered or tenant not found")
-        _domains[tenant_id].add(request.domain)
-        _audit(tenant_id, "domain.added", {"domain": request.domain})
-    return {"status": "added", "domain": request.domain}
+        _domains[tenant_id].add(domain)
+        _audit(tenant_id, "domain.added", {"domain": domain})
+    return {"status": "added", "domain": domain}
 
 
 @router.delete("/tenants/{tenant_id}/domains/{domain}")
@@ -583,12 +637,14 @@ def remove_domain(
     domain: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Remove a registered custom domain (matched case-insensitively) from an owned tenant."""
+    normalised = domain.strip().lower().rstrip(".")
     with _LOCK:
         _owned_tenant(tenant_id, user_id)
-        if domain not in _domains[tenant_id]:
+        if normalised not in _domains[tenant_id]:
             raise HTTPException(404, "Domain not found on this tenant")
-        _domains[tenant_id].discard(domain)
-        _audit(tenant_id, "domain.removed", {"domain": domain})
+        _domains[tenant_id].discard(normalised)
+        _audit(tenant_id, "domain.removed", {"domain": normalised})
     return {"status": "removed"}
 
 
@@ -597,6 +653,7 @@ def export_tenant_data(
     tenant_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Export all tenant metadata, branding, members, settings, domains, and audit records."""
     with _LOCK:
         tenant = _owned_tenant(tenant_id, user_id)
         members = [dict(m) for m in _members.values() if m["tenant_id"] == tenant_id]
