@@ -14,14 +14,9 @@ frame, the status snapshot, pattern application (the four named patterns and the
 unknown-pattern 404), the stateless Schumann / Solfeggio / golden-ratio
 frequency catalogues, and the auth contract (no exempt prefix -> 401 anonymous).
 The surface is an intentionally shared stateless/entrainment calculator with a
-process-global engine — reset between tests here for determinism.
-
-Current-contract pin (finding logged): ``GET /master`` reads a non-existent
-``_master_frequency`` attribute (the engine field is ``_master_freq``), so its
-``master_frequency`` is ALWAYS the 10.0 hasattr-fallback even after ``POST
-/master`` changes it — while ``GET /state`` reports the real value. The
-underlying phase-lock maths lives in ``tests/unit/test_protocols_*``; this file
-pins the HTTP route contract.
+process-global engine — reset between tests here for determinism. The underlying
+phase-lock maths lives in ``tests/unit/test_cross_modal.py``; this file pins the
+HTTP route contract.
 """
 
 from __future__ import annotations
@@ -83,11 +78,12 @@ class TestModalityAndMaster:
         ok = cm.post("/api/v1/crossmodal/master", json={"frequency": 12.0, "mode": "harmonic"})
         assert ok.status_code == 200
         assert ok.json() == {"status": "ok", "frequency": 12.0, "mode": "harmonic"}
-        # The change is visible via /state (the real field)...
+        # The change is visible via both /state and /master.
         assert cm.get("/api/v1/crossmodal/state").json()["master_frequency"] == 12.0
         assert cm.get("/api/v1/crossmodal/state").json()["sync_mode"] == "harmonic"
-        # ...but /master still reports 10.0 (reads the misnamed attribute — finding).
-        assert cm.get("/api/v1/crossmodal/master").json()["master_frequency"] == 10.0
+        master = cm.get("/api/v1/crossmodal/master").json()
+        assert master["master_frequency"] == 12.0
+        assert master["sync_mode"] == "harmonic"
         bad = cm.post("/api/v1/crossmodal/master", json={"frequency": 10.0, "mode": "bogus"})
         assert bad.status_code == 400
 
@@ -173,6 +169,19 @@ class TestFrequencyCatalogues:
         ).json()["frequencies"]
         assert custom == golden_ratio_set(5.0, 3)
         assert len(custom) == 3
+        # Extreme counts (which previously overflowed PHI**i) and non-finite/non-positive
+        # base frequencies are rejected with 422 rather than HTTP 500.
+        for bad_params in (
+            {"count": 2000},
+            {"count": 0},
+            {"base_hz": "nan"},
+            {"base_hz": 0.0},
+            {"base_hz": 25000.0},
+        ):
+            assert (
+                cm.get("/api/v1/crossmodal/frequencies/golden", params=bad_params).status_code
+                == 422
+            )
 
 
 class TestAuthContract:

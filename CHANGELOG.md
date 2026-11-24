@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-23 — Cross-modal master frequency readback and golden-ratio bounds)
+
+- `GET /api/v1/crossmodal/master` previously read a non-existent `_master_frequency` attribute
+  and therefore always returned `10.0` even after `POST /api/v1/crossmodal/master` or
+  `POST /api/v1/crossmodal/pattern` changed it; it now reads the public `master_frequency`,
+  `sync_mode`, and `master_phase` properties on `CrossModalSynchronizer`.
+- `GET /api/v1/crossmodal/frequencies/golden` and `golden_ratio_set` now bound `base_hz` to
+  finite `(0, 20000]` Hz and `count`/`levels` to `1..32` (HTTP 422 / `ValueError`), preventing
+  `OverflowError` HTTP 500 on large `count` (e.g. `2000`) and non-JSON `NaN` responses.
+
 ### Fixed (2026-11-23 — Preset category validation, legacy fallback and modulation bounds)
 
 - `GET /api/v1/presets/` and `POST /api/v1/presets/` now validate `category` as `PresetCategory`

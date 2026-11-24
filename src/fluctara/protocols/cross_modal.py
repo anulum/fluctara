@@ -181,6 +181,21 @@ class CrossModalSynchronizer:
         self._plls.pop(modality_id, None)
         self._trackers.pop(modality_id, None)
 
+    @property
+    def master_frequency(self) -> float:
+        """Current master clock frequency in hertz (0.1–100 Hz)."""
+        return self._master_freq
+
+    @property
+    def master_phase(self) -> float:
+        """Current master clock phase in radians ``[0, 2π)``."""
+        return self._master_phase
+
+    @property
+    def sync_mode(self) -> SyncMode:
+        """Active cross-modal synchronisation mode."""
+        return self._sync_mode
+
     def set_master_frequency(self, freq: float) -> None:
         """Set the master frequency, clamped to 0.1–100 Hz."""
         self._master_freq = max(0.1, min(100.0, freq))
@@ -358,5 +373,15 @@ SOLFEGGIO = {"ut": 396, "re": 417, "mi": 528, "fa": 639, "sol": 741, "la": 852}
 
 
 def golden_ratio_set(base: float, levels: int = 4) -> list[float]:
-    """Return ``base·φ^i`` for ``i`` in ``0..levels``, rounded to 3 decimals."""
+    """Return ``base·φ^i`` for ``i`` in ``0..levels`` (1–32), rounded to 3 decimals.
+
+    Raises
+    ------
+    ValueError
+        If ``base`` is not finite and positive, or ``levels`` is outside ``1..32``.
+    """
+    if isinstance(base, bool) or not math.isfinite(base) or base <= 0.0:
+        raise ValueError("base must be a finite positive frequency")
+    if isinstance(levels, bool) or not 1 <= levels <= 32:
+        raise ValueError("levels must be between 1 and 32")
     return [round(base * PHI**i, 3) for i in range(levels)]

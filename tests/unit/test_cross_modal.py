@@ -126,6 +126,9 @@ class TestCrossModalSynchronizer:
 
     def test_set_master_frequency(self) -> None:
         self.engine.set_master_frequency(20.0)
+        assert self.engine.master_frequency == 20.0
+        assert self.engine.master_phase == 0.0
+        assert self.engine.sync_mode == SyncMode.PHASE_LOCKED
         status = self.engine.get_status()
         assert status["master_frequency"] == 20.0
 
@@ -239,6 +242,12 @@ class TestCrossModalStandalone:
     def test_golden_ratio_set_single(self) -> None:
         result = golden_ratio_set(5.0, levels=1)
         assert result == [5.0]
+        for bad_base in (0.0, -5.0, float("nan"), float("inf")):
+            with pytest.raises(ValueError, match="base"):
+                golden_ratio_set(bad_base, levels=2)
+        for bad_levels in (0, -1, 33, 2000):
+            with pytest.raises(ValueError, match="levels"):
+                golden_ratio_set(8.0, levels=bad_levels)
 
     def test_patterns_exist(self) -> None:
         assert "deep_theta" in PATTERNS
