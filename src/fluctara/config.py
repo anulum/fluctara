@@ -155,6 +155,27 @@ def is_production() -> bool:
     return _production_mode()
 
 
+def local_hardware_transports_enabled() -> bool:
+    """Return whether user-local hardware device transports may open in this process.
+
+    USB, Bluetooth Low Energy and LAN biosignal transports (such as BrainFlow
+    boards and Lab Streaming Layer streams) belong exclusively to a user-local
+    runtime (self-hosted local install, desktop host or local edge bridge) and
+    must never open on the hosted production service.
+
+    Returns
+    -------
+    bool
+        ``False`` whenever ``FLUCTARA_PRODUCTION`` is active or when
+        ``FLUCTARA_LOCAL_HARDWARE_ENABLED`` is explicitly set to a falsy value
+        (``0``, ``false``, ``no``); ``True`` otherwise.
+    """
+    if _production_mode():
+        return False
+    raw = os.environ.get("FLUCTARA_LOCAL_HARDWARE_ENABLED", "").strip().lower()
+    return raw not in {"0", "false", "no"}
+
+
 def db_path() -> str:
     """Return the main ORM SQLite path (``FLUCTARA_DB_PATH``, default ``fluctara.db``).
 

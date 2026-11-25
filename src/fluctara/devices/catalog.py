@@ -25,6 +25,8 @@ class DeviceType(Enum):
     # Neuro (EEG / fNIRS)
     SYNTHETIC_EEG = "synthetic_eeg"
     OPENBCI_CYTON = "openbci_cyton"
+    OPENBCI_CYTON_DAISY = "openbci_cyton_daisy"
+    OPENBCI_GANGLION = "openbci_ganglion"
     MUSE_2 = "muse_2"
     MUSE_S = "muse_s"
     NEUROSITY_CROWN = "neurosity_crown"
@@ -186,6 +188,47 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
                 DeviceTransport.WEB_SERIAL,
                 IntegrationStatus.NOT_INTEGRATED,
                 "Browser Web Serial adapter is not built yet.",
+            ),
+        ),
+    ),
+    DeviceType.OPENBCI_CYTON_DAISY: DeviceInfo(
+        device_type=DeviceType.OPENBCI_CYTON_DAISY,
+        category=DeviceCategory.EEG,
+        board_id=2,
+        eeg_channels=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16),
+        sample_rate=125,
+        display_name="OpenBCI Cyton+Daisy",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Local installation with the OpenBCI USB dongle; pass its serial port.",
+            ),
+            DevicePath(
+                DeviceTransport.WEB_SERIAL,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Browser Web Serial adapter is not built yet.",
+            ),
+        ),
+    ),
+    DeviceType.OPENBCI_GANGLION: DeviceInfo(
+        device_type=DeviceType.OPENBCI_GANGLION,
+        category=DeviceCategory.EEG,
+        board_id=1,
+        eeg_channels=(1, 2, 3, 4),
+        sample_rate=200,
+        display_name="OpenBCI Ganglion",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Local installation with the Ganglion BLE dongle or host BLE; "
+                "pass serial port or MAC.",
+            ),
+            DevicePath(
+                DeviceTransport.WEB_BLUETOOTH,
+                IntegrationStatus.NOT_INTEGRATED,
+                "Browser Web Bluetooth adapter is not built yet.",
             ),
         ),
     ),
@@ -541,9 +584,9 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         paths=(
             DevicePath(
                 DeviceTransport.BRAINFLOW_LOCAL,
-                IntegrationStatus.NOT_INTEGRATED,
-                "BrainFlow streams EmotiBit motion, PPG, EDA and temperature; the adapter maps "
-                "only EEG channels today.",
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Local installation on the same LAN as EmotiBit; streams PPG, EDA, skin "
+                "temperature and 6-axis IMU via BrainFlow.",
             ),
         ),
     ),

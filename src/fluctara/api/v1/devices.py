@@ -16,7 +16,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.api.v1.privacy import get_rights_store, require_processing_allowed
+from fluctara.api.v1.privacy import (
+    biometric_choice_given,
+    get_rights_store,
+    require_processing_allowed,
+)
 from fluctara.db.deps import Session, get_db
 from fluctara.privacy.registry import ProcessingAction
 
@@ -34,7 +38,7 @@ def _lazy_manager() -> DeviceOrchestrator:
     if _manager is None:
         from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        _manager = DeviceOrchestrator()
+        _manager = DeviceOrchestrator(biometric_consent_checker=biometric_choice_given)
     return _manager
 
 
@@ -76,7 +80,11 @@ def connect_device(
     """Connect a synthetic source or a capability-discovered physical device."""
 
     from fluctara.devices.catalog import DeviceType
-    from fluctara.devices.errors import DEVICE_CONNECT_UNAVAILABLE, DeviceNotIntegratedError
+    from fluctara.devices.errors import (
+        DEVICE_CONNECT_UNAVAILABLE,
+        DeviceNotIntegratedError,
+        LocalHardwareRuntimeRequiredError,
+    )
     from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
 
     try:
@@ -140,6 +148,9 @@ def connect_device(
             owner=user_id,
             capability_device_id=capability_device_id,
         )
+    except LocalHardwareRuntimeRequiredError as exc:
+        # Authored: local hardware adapters are disabled on the hosted production service.
+        raise HTTPException(409, str(exc)) from None
     except (DeviceNotIntegratedError, ValueError) as exc:
         # Authored: an unknown catalogue type or a device this server cannot reach.
         raise HTTPException(400, str(exc)) from None
@@ -154,6 +165,18 @@ def disconnect_physical_devices(user_id: str) -> int:
     """Stop physical-device processing after a purpose withdrawal."""
 
     return _lazy_manager().disconnect_physical(user_id)
+
+
+def forget_device_biometrics(user_id: str, db: Session) -> int:
+    """Stop physical device streams and clear cached biometric frames for ``user_id``.
+
+    Registered in :data:`fluctara.privacy.biometric_retention.BIOMETRIC_FORGETTERS`
+    so withdrawing ``PUR-BIOMETRIC`` or erasing an account clears device caches.
+    """
+    del db
+    if _manager is None:
+        return 0
+    return _manager.forget_biometrics(user_id)
 
 
 @router.post("/disconnect")

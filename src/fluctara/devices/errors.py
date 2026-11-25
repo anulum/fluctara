@@ -18,11 +18,38 @@ from fluctara.devices.catalog import DeviceInfo
 DEVICE_CONNECT_UNAVAILABLE = "The device could not be connected right now. Please try again later."
 """Caller text when a connection fails for a reason only the operator can fix (logged)."""
 
+LOCAL_HARDWARE_RUNTIME_REQUIRED = (
+    "Local hardware device adapters are disabled on the hosted production service. "
+    "Run Fluctara on a user-local runtime to attach physical sensors."
+)
+"""Caller text when a local hardware transport is requested on the hosted production service."""
+
+BIOMETRIC_CHOICE_REQUIRED_MESSAGE = (
+    "Biometric sensor ingestion requires an explicit biometric privacy choice (PUR-BIOMETRIC)."
+)
+"""Caller text when biometric device channels arrive without an active ``PUR-BIOMETRIC`` grant."""
+
 STREAM_LOST_TRANSPORT_ERROR = "transport_error"
 """Loss reason: the device transport raised while streaming (unplug, radio drop, released board)."""
 
 STREAM_LOST_STALLED = "stalled"
 """Loss reason: a regular-rate stream delivered no sample within its stall bound."""
+
+
+class LocalHardwareRuntimeRequiredError(RuntimeError):
+    """A user-local hardware transport was requested under the hosted production profile."""
+
+    def __init__(self) -> None:
+        """Initialise with the caller-safe production-profile refusal message."""
+        super().__init__(LOCAL_HARDWARE_RUNTIME_REQUIRED)
+
+
+class BiometricChoiceRequiredError(PermissionError):
+    """Biometric device channels were submitted without an active ``PUR-BIOMETRIC`` grant."""
+
+    def __init__(self) -> None:
+        """Initialise with the caller-safe biometric privacy-choice refusal message."""
+        super().__init__(BIOMETRIC_CHOICE_REQUIRED_MESSAGE)
 
 
 class DeviceNotIntegratedError(RuntimeError):

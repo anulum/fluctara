@@ -88,8 +88,11 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.api.v1.clinical:forget_outcome_readings",
     # Streaming engines in process memory: the buffered R-R intervals and closed-loop
     # controller, the EVS scorer's EEG baseline and windows, the closed-loop coordinator's
-    # ingested frames and history, and the session orchestrator's samples and telemetry.
+    # ingested frames and history, the device orchestrators' cached frames and physical
+    # streams, and the session orchestrator's samples and telemetry.
     "fluctara.api.v1.biometrics:forget_biometric_buffers",
+    "fluctara.api.v1.devices:forget_device_biometrics",
+    "fluctara.ws.devices:forget_ws_device_biometrics",
     "fluctara.api.v1.evs:forget_evs_readings",
     "fluctara.closedloop.provider:forget_coordinator",
     "fluctara.sessions.registry:forget_orchestrator",

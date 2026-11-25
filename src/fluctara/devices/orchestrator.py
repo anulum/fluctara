@@ -20,12 +20,13 @@ import threading
 import time
 import uuid
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from functools import partial
 from queue import Full, Queue
 from typing import Any
 
+from fluctara.config import local_hardware_transports_enabled
 from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.catalog import (
     DEVICE_CATALOG,
@@ -33,7 +34,11 @@ from fluctara.devices.catalog import (
     DeviceType,
     IntegrationStatus,
 )
-from fluctara.devices.errors import DeviceNotIntegratedError
+from fluctara.devices.errors import (
+    BiometricChoiceRequiredError,
+    DeviceNotIntegratedError,
+    LocalHardwareRuntimeRequiredError,
+)
 from fluctara.devices.frames import signal_frame_to_device_data
 from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
 from fluctara.devices.neuro.synthetic import (
@@ -64,17 +69,27 @@ class DeviceConnection:
 class DeviceOrchestrator:
     """Own device connections and route their samples to the analysis pipelines."""
 
-    def __init__(self, catalog: Mapping[DeviceType, DeviceInfo] | None = None) -> None:
+    def __init__(
+        self,
+        catalog: Mapping[DeviceType, DeviceInfo] | None = None,
+        *,
+        biometric_consent_checker: Callable[[str], bool] | None = None,
+    ) -> None:
         """Start with no connections, listeners or attached engines.
 
         Parameters
         ----------
         catalog:
             The device catalogue to connect from; ``None`` is the product catalogue.
+        biometric_consent_checker:
+            Optional predicate ``(owner) -> bool`` verifying an active
+            ``PUR-BIOMETRIC`` grant before physical biometric channels are ingested
+            or retained.
         """
         self._catalog: Mapping[DeviceType, DeviceInfo] = (
             DEVICE_CATALOG if catalog is None else catalog
         )
+        self._biometric_consent_checker = biometric_consent_checker
         self._losses: deque[dict[str, Any]] = deque(maxlen=MAX_RECORDED_LOSSES)
         self._connections: dict[str, DeviceConnection] = {}
         self._lock = threading.Lock()
@@ -83,8 +98,10 @@ class DeviceOrchestrator:
         self._biometrics_engine: Any = None
         self._coordinator: Any = None
         self._latest_data: dict[str, Any] | None = None
+        self._latest_data_owner: str | None = None
         self._owner_latest: dict[str, dict[str, Any]] = {}
         self._listener_drops = 0
+        self._biometric_refusals = 0
 
     def set_evs_engine(self, engine: Any) -> None:
         """Attach the EVS engine that receives the first EEG channel."""
@@ -142,6 +159,7 @@ class DeviceOrchestrator:
         hr_config: SyntheticHRConfig | None = None,
         owner: str | None = None,
         capability_device_id: str | None = None,
+        poll_interval_s: float | None = None,
     ) -> dict[str, Any]:
         """Connect a device and route its stream into the pipelines.
 
@@ -176,10 +194,17 @@ class DeviceOrchestrator:
                 self._connections[conn.device_id] = conn
         else:
             # Only an implemented local BrainFlow path may open a board; a physical type
-            # never falls back to BrainFlow's synthetic board (board id -1).
+            # never falls back to BrainFlow's synthetic board (board id -1), and local
+            # hardware transports are refused on the hosted production service.
             if not info.server_connectable:
                 raise DeviceNotIntegratedError(info)
-            adapter = BrainFlowAdapter(info)
+            if not local_hardware_transports_enabled():
+                raise LocalHardwareRuntimeRequiredError()
+            adapter = (
+                BrainFlowAdapter(info, poll_interval_s=poll_interval_s)
+                if poll_interval_s is not None
+                else BrainFlowAdapter(info)
+            )
             adapter.connect(serial_port=serial_port, mac_address=mac_address)
             conn.adapter = adapter
             stream_did: str = conn.device_id
@@ -240,6 +265,20 @@ class DeviceOrchestrator:
             self._owner_latest.pop(conn.owner, None)
         if self._latest_data is not None and self._latest_data.get("device_id") == device_id:
             self._latest_data = None
+            self._latest_data_owner = None
+
+    def _unplug_adapter_streams(self, adapter: Any) -> None:
+        """Unplug every stream emitted by ``adapter`` from the attached coordinator."""
+        if self._coordinator is None:
+            return
+        raw_ids = getattr(adapter, "stream_ids", None)
+        stream_ids = (
+            tuple(raw_ids)
+            if isinstance(raw_ids, (tuple, list)) and raw_ids
+            else (adapter.stream_id,)
+        )
+        for sid in stream_ids:
+            self._coordinator.unplug_sensor_stream(sid)
 
     def _on_device_lost(self, device_id: str, reason: str) -> None:
         """Drop a device whose stream was lost, unplug it and record the loss.
@@ -271,8 +310,7 @@ class DeviceOrchestrator:
                     "owner": conn.owner,
                 }
             )
-        if self._coordinator is not None:
-            self._coordinator.unplug_sensor_stream(adapter.stream_id)
+        self._unplug_adapter_streams(adapter)
         adapter.disconnect()
 
     def lost_devices(self, owner: str | None = None) -> list[dict[str, Any]]:
@@ -301,6 +339,23 @@ class DeviceOrchestrator:
         for device_id in device_ids:
             self.disconnect(device_id, owner=owner)
         return len(device_ids)
+
+    def forget_biometrics(self, owner: str) -> int:
+        """Stop physical biometric streams and clear cached frames for ``owner``.
+
+        Called on ``PUR-BIOMETRIC`` withdrawal and account erasure through
+        :data:`fluctara.privacy.biometric_retention.BIOMETRIC_FORGETTERS`.
+        """
+        stopped = self.disconnect_physical(owner)
+        cleared = 0
+        with self._lock:
+            if owner in self._owner_latest:
+                self._owner_latest.pop(owner, None)
+                cleared += 1
+            if self._latest_data_owner == owner:
+                self._latest_data = None
+                self._latest_data_owner = None
+        return stopped + cleared
 
     def status(self, owner: str | None = None) -> dict[str, Any]:
         """Report connections, scoped to ``owner`` when supplied.
@@ -342,11 +397,66 @@ class DeviceOrchestrator:
         """Return how many samples a full or failing listener could not accept."""
         return self._listener_drops
 
+    @property
+    def biometric_refusals(self) -> int:
+        """Return how many physical sensor frames were refused without ``PUR-BIOMETRIC``."""
+        return self._biometric_refusals
+
     def owner_of(self, device_id: str) -> str | None:
         """Return the owner bound to ``device_id`` (``None`` if unowned/absent)."""
         with self._lock:
             conn = self._connections.get(device_id)
             return conn.owner if conn is not None else None
+
+    def _is_biometric_refused(self, owner: str | None, *, is_physical: bool) -> bool:
+        """Return ``True`` when a physical-connection sensor frame lacks ``PUR-BIOMETRIC``.
+
+        Runs outside ``self._lock`` so consent queries never serialise concurrent
+        connections, status reads, or synthetic streams. Every sensor frame on a
+        physical connection requires ``PUR-BIOMETRIC`` ("Optional biometric and
+        sensor processing"), regardless of channel naming or client-supplied
+        ``frame.source.simulated``.
+        """
+        if self._biometric_consent_checker is None or owner is None or not is_physical:
+            return False
+        return not self._biometric_consent_checker(owner)
+
+    def ingest_frame(
+        self,
+        device_id: str,
+        frame: SignalFrame,
+        *,
+        owner: str | None = None,
+    ) -> dict[str, Any]:
+        """Programmatic boundary for ingesting one canonical :class:`SignalFrame`.
+
+        Intended for external and local-bridge producers routing canonical
+        frames through an active device connection. Enforces account ownership
+        and ``PUR-BIOMETRIC`` admission for every sensor frame on a physical
+        connection (regardless of channel naming or client-supplied
+        ``frame.source.simulated``) before storing or fanning out the sample.
+
+        Raises
+        ------
+        KeyError
+            If ``device_id`` is unknown or does not belong to ``owner``.
+        BiometricChoiceRequiredError
+            If ``device_id`` is a physical connection and its owner lacks an
+            active ``PUR-BIOMETRIC`` grant.
+        """
+        projected = signal_frame_to_device_data(frame)
+        with self._lock:
+            conn = self._connections.get(device_id)
+            if conn is None or (owner is not None and conn.owner != owner):
+                raise KeyError(f"No device with id: {device_id}")
+            conn_owner = conn.owner
+            is_physical = conn.synthetic is None
+        if self._is_biometric_refused(conn_owner, is_physical=is_physical):
+            with self._lock:
+                self._biometric_refusals += 1
+            raise BiometricChoiceRequiredError()
+        self._store_and_dispatch(device_id, frame, projected)
+        return projected
 
     def _on_device_data(self, device_id: str, data: dict[str, Any] | SignalFrame) -> None:
         canonical: SignalFrame | None
@@ -361,14 +471,33 @@ class DeviceOrchestrator:
             conn = self._connections.get(device_id)
             if conn is None:
                 return
+            conn_owner = conn.owner
+            is_physical = conn.synthetic is None
+        if self._is_biometric_refused(conn_owner, is_physical=is_physical):
+            with self._lock:
+                self._biometric_refusals += 1
+            return
+        self._store_and_dispatch(device_id, canonical, projected)
+
+    def _store_and_dispatch(
+        self,
+        device_id: str,
+        canonical: SignalFrame | None,
+        projected: dict[str, Any],
+    ) -> None:
+        with self._lock:
+            conn = self._connections.get(device_id)
+            if conn is None:
+                return
             eeg = projected.get("eeg_channels")
-            n = len(eeg[0]) if eeg else 0
+            n = canonical.sample_count if canonical is not None else (len(eeg[0]) if eeg else 0)
             conn.samples_received += n
             conn.last_sample_time = time.time()
             # Stored under the lock, so a disconnect or a loss that forgets this device's
             # latest sample cannot be followed by this one.
             projected["device_id"] = device_id
             self._latest_data = projected
+            self._latest_data_owner = conn.owner
             if conn.owner is not None:
                 self._owner_latest[conn.owner] = projected
 

@@ -44,19 +44,37 @@ Every catalogue entry lists ``paths``: each way its data could reach FLUCTARA
 
 No device is ``hardware_qualified``; that needs a record in the
 :doc:`qualification` registry. ``server_connectable`` is true only for a
-``brainflow_local`` adapter that this server process can run, which means a
-local installation with the device attached: OpenBCI Cyton (USB dongle, serial
-port), Muse 2 and Muse S (BrainFlow's native Bluetooth boards) and Neurosity
-Crown (on the same network). Every other physical type is refused with 409 and
-its requirements before any descriptor or consent check, and no physical type
-ever falls back to BrainFlow's synthetic board. A successful physical
-connection reports ``qualification: adapter_implemented_unqualified``.
+``brainflow_local`` adapter that a user-local runtime can open with the device
+attached: OpenBCI Cyton (USB dongle, serial port), OpenBCI Cyton+Daisy
+(16-channel USB dongle), OpenBCI Ganglion (BLE dongle or host BLE), Muse 2 and
+Muse S (BrainFlow's native Bluetooth boards), Neurosity Crown (on the same
+network) and EmotiBit (local LAN PPG, EDA, skin temperature and 6-axis IMU).
+Local hardware transports are disabled under the hosted production profile
+(``FLUCTARA_PRODUCTION=true`` or ``FLUCTARA_LOCAL_HARDWARE_ENABLED=false``),
+where physical opens fail closed with HTTP 409 or a WebSocket error. Every
+other physical type is refused with 409 and its requirements before any
+descriptor or consent check, and no physical type ever falls back to
+BrainFlow's synthetic board. A successful physical connection reports
+``qualification: adapter_implemented_unqualified``.
 
 Replay, BrainFlow and LSL adapters emit canonical ``fluctara.frame.v1`` signal
-frames. The orchestrator's compatibility projection retains that record under
-``frame`` while exposing the older channel-major fields. Adapter replay
-certification is documented in :doc:`device_conformance`; it is not physical
-device qualification.
+frames. ``BrainFlowAdapter`` queries BrainFlow board descriptors dynamically
+across default, auxiliary and ancillary presets (``eeg``, ``ppg``, ``eda``,
+``temperature``, ``accel``, ``gyro`` and ``marker`` channels), adapts its
+polling cadence (6 ms default within 4–8 ms at ``>= 250 Hz``; configurable in
+4–250 ms), and attaches BrainFlow's hardware ``source_timestamp_ns`` and
+measured ``clock_drift_ns`` extensions alongside host-monotonic receipt ticks.
+Every sensor frame arriving on a physical connection (including EEG, PPG, EDA,
+skin temperature, cardiac IBI, IMU and marker channels, regardless of channel
+naming or client-supplied ``frame.source.simulated``) requires an active
+``PUR-BIOMETRIC`` grant ("Optional biometric and sensor processing") before
+admission or retention, and withdrawing ``PUR-BIOMETRIC`` or erasing the
+account stops physical streams and clears cached frames on both REST and
+WebSocket device orchestrators via ``BIOMETRIC_FORGETTERS``. The orchestrator's
+compatibility projection retains that record under ``frame`` while exposing the
+older channel-major fields alongside auxiliary modality channels and timestamp
+provenance. Adapter replay certification is documented in
+:doc:`device_conformance`; it is not physical device qualification.
 
 A stream that dies ends instead of freezing (since 2026-11-25). When a BrainFlow
 board's transport fails while streaming (a USB or radio drop, or its session

@@ -15,7 +15,7 @@ legacy channel-major values and never promotes an unknown source clock.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from itertools import chain
@@ -112,8 +112,26 @@ class SignalFrameFactory:
         sequence: int,
         missing: Sequence[MissingSpan] = (),
         quality: Sequence[QualityAnnotation] = (),
+        extensions: Mapping[str, Any] | None = None,
     ) -> SignalFrame:
-        """Build one canonical frame from equal-length channel vectors."""
+        """Build one canonical frame from equal-length channel vectors.
+
+        Parameters
+        ----------
+        channel_major
+            Channel-major numeric sample vectors matching the factory's channel descriptors.
+        ticks
+            Timestamp ticks in nanoseconds on the stream's declared clock domain.
+        sequence
+            Monotonic frame sequence counter for this stream session.
+        missing
+            Optional explicit missing-sample intervals.
+        quality
+            Optional machine-readable quality annotations.
+        extensions
+            Optional bounded forward-compatible v1 extension fields (such as hardware
+            ``source_timestamp_ns`` and ``clock_drift_ns``).
+        """
 
         if len(channel_major) != len(self._channels):
             raise ValueError("channel payload count does not match channel descriptors")
@@ -129,13 +147,13 @@ class SignalFrameFactory:
             role = TimeRole.HOST_RECEIVE
             origin = TimeOrigin.HOST_OBSERVED
             domain_id = "host.monotonic"
-        return SignalFrame(
-            schema="fluctara.frame.v1",
-            frame_type="signal",
-            frame_id=f"{self._stream_id}:{sequence}",
-            stream_id=self._stream_id,
-            source=self._source,
-            time=TimePoint(
+        payload: dict[str, Any] = {
+            "schema": "fluctara.frame.v1",
+            "frame_type": "signal",
+            "frame_id": f"{self._stream_id}:{sequence}",
+            "stream_id": self._stream_id,
+            "source": self._source,
+            "time": TimePoint(
                 schema="fluctara.scientific-time.v1",
                 role=role,
                 origin=origin,
@@ -145,21 +163,24 @@ class SignalFrameFactory:
                 sequence=sequence,
                 uncertainty_ns=self._uncertainty_ns,
             ),
-            privacy_class=self._privacy_class,
-            authorization_refs=self._authorization_refs,
-            quality=list(quality),
-            calibration_refs=[],
-            transformation_refs=[],
-            sampling_rate=self._sampling_rate,
-            sample_count=sample_count,
-            layout=SampleLayout.CHANNEL_MAJOR,
-            channels=self._channels,
-            samples=SamplePayload(
+            "privacy_class": self._privacy_class,
+            "authorization_refs": self._authorization_refs,
+            "quality": list(quality),
+            "calibration_refs": [],
+            "transformation_refs": [],
+            "sampling_rate": self._sampling_rate,
+            "sample_count": sample_count,
+            "layout": SampleLayout.CHANNEL_MAJOR,
+            "channels": self._channels,
+            "samples": SamplePayload(
                 encoding="float64",
                 values=list(chain.from_iterable(channel_major)),
             ),
-            missing=list(missing),
-        )
+            "missing": list(missing),
+        }
+        if extensions:
+            payload.update(extensions)
+        return SignalFrame.model_validate(payload)
 
 
 def exact_sampling_rate(sample_rate_hz: int | float) -> SamplingRate:
@@ -197,6 +218,24 @@ def _is_eeg_channel(measure_id: str, unit_ucum: str) -> bool:
     return "eeg" in m or "potential" in m or u in {"uv", "µv"}
 
 
+def _auxiliary_modality_key(measure_id: str) -> str | None:
+    """Map an auxiliary canonical measure identifier to its projected payload key."""
+    m = measure_id.lower()
+    if "ppg" in m:
+        return "ppg_channels"
+    if "eda" in m or "conductance" in m:
+        return "eda_channels"
+    if "temperature" in m:
+        return "temperature_channels"
+    if "acceleration" in m or "accel" in m:
+        return "accel_channels"
+    if "angular_velocity" in m or "gyro" in m:
+        return "gyro_channels"
+    if "marker" in m:
+        return "marker_channels"
+    return None
+
+
 def signal_frame_to_device_data(frame: SignalFrame) -> dict[str, Any]:
     """Project a canonical frame for modality-aware coordinator and HTTP consumers."""
 
@@ -204,6 +243,7 @@ def signal_frame_to_device_data(frame: SignalFrame) -> dict[str, Any]:
     all_channels = signal_frame_channels(frame)
     eeg_channels: list[list[int | float]] = []
     rr_intervals_ms: list[float] = []
+    auxiliary: dict[str, list[list[int | float]]] = {}
     for descriptor, values in zip(frame.channels, all_channels, strict=True):
         if _is_ibi_channel(descriptor.measure_id, descriptor.unit_ucum):
             scale = 1000.0 if descriptor.unit_ucum.lower() == "s" else 1.0
@@ -213,6 +253,10 @@ def signal_frame_to_device_data(frame: SignalFrame) -> dict[str, Any]:
                     rr_intervals_ms.append(ibi_ms)
         elif _is_eeg_channel(descriptor.measure_id, descriptor.unit_ucum):
             eeg_channels.append(values)
+        else:
+            aux_key = _auxiliary_modality_key(descriptor.measure_id)
+            if aux_key is not None:
+                auxiliary.setdefault(aux_key, []).append(values)
 
     projected: dict[str, Any] = {
         "frame": frame.model_dump(mode="json", by_alias=True),
@@ -223,6 +267,11 @@ def signal_frame_to_device_data(frame: SignalFrame) -> dict[str, Any]:
     if rr_intervals_ms:
         projected["hr_rr_ms"] = rr_intervals_ms[-1]
         projected["rr_intervals_ms"] = rr_intervals_ms
+    projected.update(auxiliary)
+    if frame.source_timestamp_ns is not None:
+        projected["source_timestamp_ns"] = frame.source_timestamp_ns
+    if frame.clock_drift_ns is not None:
+        projected["clock_drift_ns"] = frame.clock_drift_ns
     return projected
 
 

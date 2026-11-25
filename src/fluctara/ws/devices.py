@@ -23,6 +23,8 @@ from fluctara.api.v1.privacy import biometric_choice_given, device_choice_given
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, DEVICE_CHOICE_REQUIRED, authenticate_ws
 
 if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+
     from fluctara.devices.orchestrator import DeviceOrchestrator
 
 router = APIRouter()
@@ -36,7 +38,7 @@ def _lazy_manager() -> DeviceOrchestrator:
     if _manager is None:
         from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        _manager = DeviceOrchestrator()
+        _manager = DeviceOrchestrator(biometric_consent_checker=biometric_choice_given)
     return _manager
 
 
@@ -56,6 +58,18 @@ def disconnect_physical_devices(user_id: str) -> int:
     if _manager is None:
         return 0
     return _manager.disconnect_physical(user_id)
+
+
+def forget_ws_device_biometrics(user_id: str, db: Session) -> int:
+    """Stop WebSocket physical streams and clear cached biometric frames for ``user_id``.
+
+    Registered in :data:`fluctara.privacy.biometric_retention.BIOMETRIC_FORGETTERS`
+    so withdrawing ``PUR-BIOMETRIC`` or erasing an account clears socket caches.
+    """
+    del db
+    if _manager is None:
+        return 0
+    return _manager.forget_biometrics(user_id)
 
 
 def _finite_number(value: object, name: str, refusal_cls: type[ValueError]) -> float:
@@ -230,7 +244,11 @@ def _handle_action(
 
     if action == "connect":
         from fluctara.devices.catalog import DeviceType
-        from fluctara.devices.errors import DEVICE_CONNECT_UNAVAILABLE, DeviceNotIntegratedError
+        from fluctara.devices.errors import (
+            DEVICE_CONNECT_UNAVAILABLE,
+            DeviceNotIntegratedError,
+            LocalHardwareRuntimeRequiredError,
+        )
         from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
 
         raw_type = msg.get("device_type", "")
@@ -290,7 +308,7 @@ def _handle_action(
                 owner=user_id,
                 capability_device_id=capability_device_id,
             )
-        except (DeviceNotIntegratedError, ValueError) as exc:
+        except (DeviceNotIntegratedError, LocalHardwareRuntimeRequiredError, ValueError) as exc:
             return [{"type": "error", "msg": str(exc)}], False
         except RuntimeError as exc:
             # A missing driver or an unusable board names server setup; log it instead.

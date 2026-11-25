@@ -337,6 +337,24 @@ class SignalFrame(FrameBase):
                 raise ValueError("missing span exceeds sample count")
         return self
 
+    @property
+    def source_timestamp_ns(self) -> int | None:
+        """Return the hardware/source timestamp extension in nanoseconds, if recorded."""
+        extras = self.__pydantic_extra__ or {}
+        raw = extras.get("source_timestamp_ns")
+        if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 0:
+            return raw
+        return None
+
+    @property
+    def clock_drift_ns(self) -> int | None:
+        """Return the measured source-versus-host monotonic clock drift in nanoseconds."""
+        extras = self.__pydantic_extra__ or {}
+        raw = extras.get("clock_drift_ns")
+        if isinstance(raw, int) and not isinstance(raw, bool):
+            return raw
+        return None
+
 
 class EventFrame(FrameBase):
     """A discrete event with typed fields."""

@@ -102,8 +102,12 @@ def test_physical_devices_without_an_adapter_never_open_a_board(
 def test_brainflow_catalogue_entries_match_the_installed_board_descriptions() -> None:
     """Board ids, EEG rows and sample rates agree with the BrainFlow board registry."""
     board_shim = pytest.importorskip("brainflow.board_shim")
+    from fluctara.devices.neuro.brainflow_adapter import describe_brainflow_presets
+
     expected = {
         DeviceType.OPENBCI_CYTON: "CYTON_BOARD",
+        DeviceType.OPENBCI_CYTON_DAISY: "CYTON_DAISY_BOARD",
+        DeviceType.OPENBCI_GANGLION: "GANGLION_BOARD",
         DeviceType.MUSE_2: "MUSE_2_BOARD",
         DeviceType.MUSE_S: "MUSE_S_BOARD",
         DeviceType.NEUROSITY_CROWN: "CROWN_BOARD",
@@ -120,8 +124,15 @@ def test_brainflow_catalogue_entries_match_the_installed_board_descriptions() ->
         board_id = board_shim.BoardIds[board_name].value
         assert info.board_id == board_id
         if info.server_connectable:
-            assert list(info.eeg_channels) == board_shim.BoardShim.get_eeg_channels(board_id)
             assert info.sample_rate == board_shim.BoardShim.get_sampling_rate(board_id)
+            if info.eeg_channels:
+                assert list(info.eeg_channels) == board_shim.BoardShim.get_eeg_channels(board_id)
+            else:
+                presets = describe_brainflow_presets(
+                    board_id, fallback_rate_hz=float(info.sample_rate)
+                )
+                modalities = {m for p in presets for m in p.modalities}
+                assert {"ppg", "eda", "temperature", "accel", "gyro"}.issubset(modalities)
 
 
 def test_connect_disconnect_synthetic() -> None:
