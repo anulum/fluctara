@@ -46,7 +46,8 @@ from fluctara import config
 
 # Versioned wire prefix: a stored payload beginning with this is AES-GCM
 # ciphertext produced by this module; anything else is treated as plaintext.
-_PHI_PREFIX = "phi1:"
+SEALED_PAYLOAD_PREFIX = "phi1:"
+_PHI_PREFIX = SEALED_PAYLOAD_PREFIX
 # Additional authenticated data — binds the ciphertext to this scheme/version so
 # a blob cannot be replayed under a different sealing context.
 _PHI_AAD = b"fluctara-phi-v1"

@@ -599,10 +599,13 @@ class FNIRSSuite(PersistentEngineMixin):
     database session. Owner confinement is enforced on the store's
     ``user_id`` column (and mirrored in the payload), so listings and by-id
     reads are scoped to the caller and a foreign record is indistinguishable
-    from a missing one.
+    from a missing one. Since 2026-11-25 devices and sessions are sealed at rest,
+    like the trainer's rows of the same engine; rows stored earlier are sealed by
+    ``fluctara ops phi-reseal``.
     """
 
     _engine_name = "fnirs"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         """Initialise the fNIRS suite with an optional SQLAlchemy session."""

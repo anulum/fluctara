@@ -292,6 +292,23 @@ def main(argv: list[str] | None = None) -> int:
         help="Maximum queued rows to attempt in this drain pass",
     )
 
+    phi_reseal = ops_sub.add_parser(
+        "phi-reseal",
+        help="Seal stored plaintext rows of every store that seals PHI at rest",
+    )
+    phi_reseal.add_argument(
+        "--apply",
+        action="store_true",
+        help="Seal the rows; without it the pass only counts them",
+    )
+    phi_reseal.add_argument(
+        "--batch-size",
+        type=int,
+        default=500,
+        help="Rows read and sealed per transaction",
+    )
+    phi_reseal.add_argument("--receipt", required=True, help="JSON report output path")
+
     gen = sub.add_parser("generate", help="Generate an audio session")
     gen.add_argument("-o", "--output", required=True, help="Output WAV file path")
     gen.add_argument("-d", "--duration", type=float, default=60.0, help="Duration in seconds")
@@ -616,6 +633,29 @@ def _ops(args: argparse.Namespace) -> int:
             )
             results = intake.poll()
             print(f"Ingested inbound events: {len(results)}")
+            return 0
+        if args.ops_command == "phi-reseal":
+            from fluctara.db.engine import default_database_url
+            from fluctara.db.phi_reseal import reseal_plaintext_rows, sealed_engine_names
+
+            # The service's database, resolved as the service resolves it; SQLite waits
+            # for the running service's writes instead of failing on a busy file.
+            url = default_database_url()
+            bind = create_engine(
+                url, connect_args={"timeout": 30} if url.startswith("sqlite") else {}
+            )
+            try:
+                with Session(bind) as db:
+                    reseal = reseal_plaintext_rows(
+                        db, sealed_engine_names(), apply=args.apply, batch_size=args.batch_size
+                    )
+            finally:
+                bind.dispose()
+            _write_json_atomic(Path(args.receipt), reseal.to_json())
+            print(
+                f"PHI re-seal ({'applied' if reseal.applied else 'dry run'}): "
+                f"plaintext_rows={reseal.plaintext_rows} sealed_rows={reseal.sealed_rows}"
+            )
             return 0
         if args.ops_command == "mail-deliver":
             from fluctara.mail.delivery import MailDeliveryWorker

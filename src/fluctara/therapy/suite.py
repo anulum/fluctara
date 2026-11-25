@@ -633,9 +633,12 @@ class TherapySuite(PersistentEngineMixin):
     Sessions and profiles persist in the ORM ``GenericStore`` (engine
     ``"therapy"``) — see the module docstring for the entity model; without a
     database session the mixin's in-memory fallback keeps the same behaviour.
+    Since 2026-11-25 they are sealed at rest, like the ``OutcomeScorer`` rows of the
+    same engine; rows stored earlier are sealed by ``fluctara ops phi-reseal``.
     """
 
     _engine_name = "therapy"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         """Bind to ``db``, or keep state in memory when no session is given."""

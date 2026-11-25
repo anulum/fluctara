@@ -38,6 +38,20 @@ def _default_db_url() -> str:
     return "sqlite:///fluctara.db"
 
 
+def default_database_url() -> str:
+    """The ORM database URL the service uses when none is given.
+
+    Operator commands that work on the service's database resolve it the same way,
+    from ``FLUCTARA_DB_URL`` or ``FLUCTARA_ORM_DB_PATH``.
+
+    Returns
+    -------
+    str
+        A SQLAlchemy URL.
+    """
+    return _default_db_url()
+
+
 def init_db(db_url: str | None = None) -> None:
     global _engine, _SessionLocal
     if db_url is None:

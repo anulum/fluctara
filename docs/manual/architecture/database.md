@@ -51,11 +51,11 @@ Fluctara uses SQLAlchemy 2.0 ORM with Alembic migrations. All models are defined
 
 ## GenericStore — Flexible Entity Storage
 
-The `GenericStore` table is the backbone of all 37 ORM engines. It provides engine-agnostic key-value storage with JSON payloads:
+The `GenericStore` table is the backbone of the ORM engines. It provides engine-agnostic key-value storage with JSON payloads:
 
 | Column        | Type               | Description                                                  |
 |---------------|--------------------|--------------------------------------------------------------|
-| `id`          | UUID (16-char hex) | Auto-generated primary key                                   |
+| `id`          | Integer            | Auto-incremented primary key                                 |
 | `engine`      | String             | Engine name (e.g., `"community"`, `"gamification"`)          |
 | `entity_type` | String             | Entity category (e.g., `"profile"`, `"challenge"`)           |
 | `entity_id`   | String             | Unique identifier within the (engine, entity_type) namespace |
@@ -66,11 +66,13 @@ The `GenericStore` table is the backbone of all 37 ORM engines. It provides engi
 
 **Indices:**
 
-- `(engine, entity_type, entity_id)` — unique lookup
-- `(engine, entity_type, user_id)` — user-scoped listing
-- `(user_id, created_at)` — chronological user activity
+- `(engine, entity_type, entity_id)` — unique lookup, and the target of the upsert
+- `(engine, entity_type)` — listing within an engine
+- `(user_id)` — owner-scoped reads
 
 This design trades query flexibility for schema simplicity: any engine can persist arbitrary JSON documents without requiring table migrations. The `PersistentEngineMixin` (`src/fluctara/db/persistent.py`) provides the CRUD interface that all ORM engines inherit.
+
+**Sealing at rest.** A store that holds protected health information sets `_seal_at_rest`, and its `data_json` is then sealed with AES-GCM under `FLUCTARA_PHI_ENCRYPTION_KEY` (a `phi1:` prefix; `src/fluctara/db/field_seal.py`). In production such a store refuses to write unsealed. Therapy sessions and fNIRS devices and recordings seal since 2026-11-25, like the other parts of their engines. Every class that shares an engine name declares the same policy, because a class that does not seal cannot read a sealed row; `fluctara.db.phi_reseal.sealed_engine_names` refuses a mixed engine. Rows stored before a store sealed, or while no key was set, stay readable and are sealed by [`fluctara ops phi-reseal`](../userguide/cli.md#ops-phi-reseal).
 
 ## Dedicated Billing Store
 

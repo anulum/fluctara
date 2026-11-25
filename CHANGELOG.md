@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-25 — Therapy conversations and fNIRS records are sealed at rest)
+
+- `TherapySuite` stored whole therapy sessions, every message included, as plaintext in `generic_store.data_json`, while the outcome rows of the same `therapy` engine were sealed; `FNIRSSuite` likewise stored devices and recording sessions in plaintext beside the sealed neurofeedback trainings of the `fnirs` engine. Both now seal with AES-GCM under `FLUCTARA_PHI_ENCRYPTION_KEY`, and in production refuse to write unsealed.
+- New `fluctara ops phi-reseal` seals rows stored before a store sealed, or while no key was set: a dry run by default, `--apply` to seal, a compare-and-set per row so rows the service rewrites meanwhile keep their new value, and a value-free receipt. Every class sharing an engine name must declare the same sealing policy; a mixed engine is refused.
+- The database architecture page no longer gives a fixed engine count or a UUID type for `generic_store.id` (it is an auto-incremented integer), and lists the table's actual indexes.
+
 ### Fixed (2026-11-24 — Account erasure and export reach the outcome and ARSIS side databases)
 
 - Two SQLite files beside the main database were outside every rights component: `outcomes.db` (session outcomes recorded through `/api/v1/clinical` and read by `/api/v1/intelligence`) and `arsis_profiles.db` (the profile `/api/v1/arsis` keeps per account). On account erasure `CMP-BIOMETRIC` only reset an outcome's readings, so the row with its protocol, duration and time stayed, and the ARSIS profile stayed whole; neither appeared in the access or portability export.

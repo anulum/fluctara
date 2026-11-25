@@ -269,3 +269,13 @@ fluctara ops audio-routing-verify \
   --plan /var/lib/fluctara/calibration/studio-eight-channel.json \
   --receipt /var/lib/fluctara/evidence/studio-eight-channel-receipt.json
 ```
+
+### ops phi-reseal
+
+Seal stored plaintext rows of every store that seals protected health information at rest, for example rows written before a store started sealing or while no key was set. Without `--apply` the command only counts the rows; with it, `FLUCTARA_PHI_ENCRYPTION_KEY` must be set. Each row is sealed only if it still holds the payload that was read, so rows the service rewrites meanwhile keep their new value, and `updated_at` is unchanged. The command refuses an engine whose classes disagree on sealing and never overwrites an existing receipt. The receipt holds counts and engine names only.
+
+``` bash
+fluctara ops phi-reseal --receipt /var/lib/fluctara/evidence/phi-reseal-dry-run.json
+fluctara ops phi-reseal --apply --batch-size 500 \
+  --receipt /var/lib/fluctara/evidence/phi-reseal-applied.json
+```
