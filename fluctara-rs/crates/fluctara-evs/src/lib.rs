@@ -28,5 +28,5 @@ mod scorer;
 mod snapshot;
 
 pub use config::EVSConfig;
-pub use scorer::EVSScorer;
-pub use snapshot::{EVSSessionSummary, EVSSnapshot};
+pub use scorer::{BASELINE_MAX_EXCESS_KURTOSIS, BASELINE_MIN_CLEAN_FRACTION, EVSScorer};
+pub use snapshot::{BaselineReport, EVSSessionSummary, EVSSnapshot};

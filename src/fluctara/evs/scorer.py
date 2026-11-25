@@ -41,6 +41,7 @@ class EVSScorer:
         sample_rate: float = 256.0,
         window_seconds: float = 5.0,
         update_interval_ms: int = 500,
+        artifact_threshold_uv: float = 150.0,
     ):
         """Build a scorer; the configuration is fixed for its lifetime.
 
@@ -54,6 +55,7 @@ class EVSScorer:
             sample_rate=sample_rate,
             window_seconds=window_seconds,
             update_interval_ms=update_interval_ms,
+            artifact_threshold_uv=artifact_threshold_uv,
         )
 
     def set_target(self, hz: float) -> None:
@@ -77,11 +79,19 @@ class EVSScorer:
     def finalize_baseline(self) -> dict[str, Any] | None:
         """End baseline collection and return its band powers on a session window's scale.
 
-        A baseline longer than the FFT window averages its windows; a shorter one is
-        windowed over its own samples. ``None`` (keeping any earlier baseline) means less
-        than one second of samples was collected.
+        Each baseline window is checked against non-finite samples, the configured
+        peak-to-peak amplitude threshold, and excess kurtosis (> 5.0); only clean
+        windows are averaged. Returns ``None`` (keeping any earlier baseline) when
+        fewer than one second of samples was collected or fewer than half of the
+        evaluated windows are clean; inspect :meth:`last_baseline_report` for window
+        counts and the caller-safe refusal reason.
         """
         result: dict[str, Any] | None = self._engine.finalize_baseline()
+        return result
+
+    def last_baseline_report(self) -> dict[str, Any] | None:
+        """Return window acceptance/rejection counts and refusal reason from the last baseline."""
+        result: dict[str, Any] | None = self._engine.last_baseline_report()
         return result
 
     @property

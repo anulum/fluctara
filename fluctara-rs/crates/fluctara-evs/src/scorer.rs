@@ -8,10 +8,26 @@
 
 use std::collections::VecDeque;
 
-use fluctara_signal::{BandPower, BrainwaveBand, EEGProcessor};
+use fluctara_signal::{BandPower, BrainwaveBand, DEFAULT_EXCESS_KURTOSIS_THRESHOLD, EEGProcessor};
 
 use crate::config::EVSConfig;
-use crate::snapshot::{BandPowersRelative, EVSSessionSummary, EVSSnapshot, verification_grade};
+use crate::snapshot::{
+    BandPowersRelative, BaselineReport, EVSSessionSummary, EVSSnapshot, verification_grade,
+};
+
+/// Absolute excess-kurtosis threshold (`5.0`) above which a single-channel EVS
+/// baseline window is rejected as containing an impulsive transient (eye blink or
+/// electrode pop). Motivated by kurtosis-based EEG artefact rejection (Delorme,
+/// Sejnowski & Makeig, *NeuroImage* 34(4):1443–1449, 2007, which thresholds
+/// z-scored kurtosis across trials/components) and calibrated for single-channel
+/// 8 s windows (`0/400` false rejections on synthetic resting 1/f + alpha EEG;
+/// `80–100%` detection of `80–120 µV` 250 ms blinks; small blinks `<= 60 µV`
+/// mostly pass).
+pub const BASELINE_MAX_EXCESS_KURTOSIS: f64 = DEFAULT_EXCESS_KURTOSIS_THRESHOLD;
+
+/// Minimum fraction (`0.50`) of evaluated baseline windows that must pass artefact
+/// checks for [`EVSScorer::finalize_baseline`] to accept the baseline.
+pub const BASELINE_MIN_CLEAN_FRACTION: f64 = 0.5;
 
 /// Streaming EVS scorer: samples in, scored windows out.
 ///
@@ -37,6 +53,7 @@ pub struct EVSScorer {
     baseline_powers: Option<BandPower>,
     baseline_buf: Vec<f64>,
     collecting_baseline: bool,
+    last_baseline_report: Option<BaselineReport>,
 
     // Sample buffer (ring)
     sample_buf: VecDeque<f64>,
@@ -70,6 +87,7 @@ impl EVSScorer {
             baseline_powers: None,
             baseline_buf: Vec::new(),
             collecting_baseline: false,
+            last_baseline_report: None,
             samples_since_update: 0,
             snapshots: Vec::new(),
             artifact_count: 0,
@@ -133,54 +151,145 @@ impl EVSScorer {
         }
     }
 
-    /// End baseline collection and compute the band powers it implies.
+    /// End baseline collection, reject artefactual windows, and compute resting band powers.
     ///
     /// The powers are on the scale of a session window, so `relative_increase`
     /// compares like with like. A baseline of at least [`EVSConfig::window_size`]
-    /// samples averages every full window it holds, stepping half a window; a
-    /// shorter one is Hann-windowed over its own samples and zero-padded
-    /// ([`fluctara_signal::FFTProcessor::padded_power_spectrum`]). Returns `None`,
-    /// leaving any earlier baseline in place, when less than one second
-    /// (`sample_rate` samples) was collected: too short to resolve the bands.
+    /// samples evaluates every half-overlapping full window; a shorter one (`>= 1 s`)
+    /// evaluates a single Hann-windowed, zero-padded window
+    /// ([`fluctara_signal::FFTProcessor::padded_power_spectrum`]).
     ///
-    /// Earlier versions zero-padded a short baseline and then tapered the whole
-    /// frame, which read 9.5 % of a 640-sample tone's power and inflated every
-    /// later increase about tenfold, and used only the first window of a long one.
+    /// Each baseline window is screened against non-finite values, the configured
+    /// peak-to-peak amplitude threshold ([`EVSConfig::artifact_threshold_uv`]), and
+    /// excess kurtosis (`>` [`BASELINE_MAX_EXCESS_KURTOSIS`]). Only clean windows are
+    /// averaged. If fewer than one second of samples was collected, or fewer than
+    /// half of the evaluated windows are clean (`accepted == 0` or
+    /// `accepted * 2 < evaluated`), the baseline is refused with a caller-safe reason
+    /// recorded in [`Self::last_baseline_report`], returning `None` and leaving any
+    /// earlier baseline in place.
     pub fn finalize_baseline(&mut self) -> Option<BandPower> {
         self.collecting_baseline = false;
-        let bp = self.baseline_band_powers()?;
-        self.baseline_powers = Some(bp.clone());
-        Some(bp)
+        let (bp, report) = self.evaluate_baseline();
+        self.last_baseline_report = Some(report);
+        if let Some(ref powers) = bp {
+            self.baseline_powers = Some(powers.clone());
+        }
+        bp
     }
 
-    /// Band powers of the collected baseline on a session window's scale.
-    fn baseline_band_powers(&self) -> Option<BandPower> {
+    /// Return the diagnostic report recorded by the most recent [`Self::finalize_baseline`]
+    /// call, or `None` before a baseline has been finalised (or after [`Self::reset`]).
+    pub fn last_baseline_report(&self) -> Option<&BaselineReport> {
+        self.last_baseline_report.as_ref()
+    }
+
+    fn window_is_baseline_artifact(&self, window: &[f64]) -> bool {
+        !window.iter().all(|v| v.is_finite())
+            || self
+                .eeg
+                .has_artifact_above(window, self.config.artifact_threshold_uv)
+            || self
+                .eeg
+                .has_kurtosis_artifact(window, BASELINE_MAX_EXCESS_KURTOSIS)
+    }
+
+    /// Evaluate the collected baseline buffer with window-level artefact rejection.
+    fn evaluate_baseline(&self) -> (Option<BandPower>, BaselineReport) {
         let samples = &self.baseline_buf;
         let minimum = (self.config.sample_rate.ceil() as usize).max(2);
         if samples.len() < minimum {
-            return None;
+            return (
+                None,
+                BaselineReport {
+                    evaluated_windows: 0,
+                    accepted_windows: 0,
+                    rejected_windows: 0,
+                    accepted: false,
+                    refusal_reason: Some(
+                        "Collect at least one second of baseline samples".to_owned(),
+                    ),
+                },
+            );
         }
         let ws = self.config.window_size();
         let fft = self.eeg.fft();
         if samples.len() < ws {
+            if self.window_is_baseline_artifact(samples) {
+                return (
+                    None,
+                    BaselineReport {
+                        evaluated_windows: 1,
+                        accepted_windows: 0,
+                        rejected_windows: 1,
+                        accepted: false,
+                        refusal_reason: Some(
+                            "Baseline rejected: too few clean windows (0 of 1 clean; 1 rejected as artefact).".to_owned(),
+                        ),
+                    },
+                );
+            }
             let (freqs, power) = fft.padded_power_spectrum(samples);
-            return Some(self.eeg.band_powers_from_spectrum(&freqs, &power));
+            let bp = self.eeg.band_powers_from_spectrum(&freqs, &power);
+            return (
+                Some(bp),
+                BaselineReport {
+                    evaluated_windows: 1,
+                    accepted_windows: 1,
+                    rejected_windows: 0,
+                    accepted: true,
+                    refusal_reason: None,
+                },
+            );
         }
         let hop = (ws / 2).max(1);
-        let windows: Vec<BandPower> = (0..=samples.len() - ws)
-            .step_by(hop)
-            .map(|start| self.eeg.band_powers(&samples[start..start + ws]))
-            .collect();
-        let count = windows.len() as f64;
-        let mean = |band: fn(&BandPower) -> f64| windows.iter().map(band).sum::<f64>() / count;
-        Some(BandPower {
+        let mut evaluated = 0_usize;
+        let mut rejected = 0_usize;
+        let mut clean_windows = Vec::new();
+        for start in (0..=samples.len() - ws).step_by(hop) {
+            evaluated += 1;
+            let window = &samples[start..start + ws];
+            if self.window_is_baseline_artifact(window) {
+                rejected += 1;
+            } else {
+                clean_windows.push(self.eeg.band_powers(window));
+            }
+        }
+        let accepted = clean_windows.len();
+        if accepted == 0 || (accepted as f64) < (evaluated as f64) * BASELINE_MIN_CLEAN_FRACTION {
+            return (
+                None,
+                BaselineReport {
+                    evaluated_windows: evaluated,
+                    accepted_windows: accepted,
+                    rejected_windows: rejected,
+                    accepted: false,
+                    refusal_reason: Some(format!(
+                        "Baseline rejected: too few clean windows ({accepted} of {evaluated} clean; {rejected} rejected as artefact)."
+                    )),
+                },
+            );
+        }
+        let count = accepted as f64;
+        let mean =
+            |band: fn(&BandPower) -> f64| clean_windows.iter().map(band).sum::<f64>() / count;
+        let bp = BandPower {
             delta: mean(|bp| bp.delta),
             theta: mean(|bp| bp.theta),
             alpha: mean(|bp| bp.alpha),
             beta: mean(|bp| bp.beta),
             gamma: mean(|bp| bp.gamma),
             smr: mean(|bp| bp.smr),
-        })
+        };
+        (
+            Some(bp),
+            BaselineReport {
+                evaluated_windows: evaluated,
+                accepted_windows: accepted,
+                rejected_windows: rejected,
+                accepted: true,
+                refusal_reason: None,
+            },
+        )
     }
 
     /// Whether a baseline has been finalised.
@@ -460,6 +569,7 @@ impl EVSScorer {
         self.baseline_powers = None;
         self.baseline_buf.clear();
         self.collecting_baseline = false;
+        self.last_baseline_report = None;
         self.sample_buf.clear();
         self.samples_since_update = 0;
         self.rolling_evs.clear();
@@ -850,5 +960,157 @@ mod tests {
         }
         // With strong signal and low baseline, should eventually verify
         assert!(any_verified || eng.snapshot_count() > 0);
+    }
+
+    #[test]
+    fn clean_baseline_matches_unfiltered_power_and_reports_zero_rejections() {
+        let mut eng = EVSScorer::new(make_config()); // ws = 256, hop = 128
+        let clean = alpha_signal(1280, 256.0, 20.0); // 9 full windows
+        let bp = tone_baseline(&mut eng, &clean).expect("clean baseline accepted");
+        assert!(eng.has_baseline());
+        let report = eng.last_baseline_report().expect("baseline report");
+        assert_eq!(report.evaluated_windows, 9);
+        assert_eq!(report.accepted_windows, 9);
+        assert_eq!(report.rejected_windows, 0);
+        assert!(report.accepted);
+        assert_eq!(report.refusal_reason, None);
+
+        // Clean multi-window baseline matches single clean window bit-for-bit on a periodic tone.
+        let mut single = EVSScorer::new(make_config());
+        let ref_bp = tone_baseline(&mut single, &alpha_signal(256, 256.0, 20.0)).unwrap();
+        assert!((bp.alpha - ref_bp.alpha).abs() / ref_bp.alpha < 1e-12);
+        assert!((bp.delta - ref_bp.delta).abs() < 1e-12);
+    }
+
+    #[test]
+    fn baseline_rejects_injected_blink_and_matches_clean_baseline() {
+        let clean = alpha_signal(1280, 256.0, 20.0); // 9 windows of 256 samples (hop 128)
+        let clean_bp = tone_baseline(&mut EVSScorer::new(make_config()), &clean).unwrap();
+
+        // 1. Classic high-amplitude eye blink (300 uV, 160 ms = 40 samples in the middle).
+        let mut with_blink = clean.clone();
+        for k in 0..40 {
+            with_blink[620 + k] += 300.0 * (PI * k as f64 / 40.0).sin();
+        }
+        let mut eng = EVSScorer::new(make_config());
+        let blink_bp = tone_baseline(&mut eng, &with_blink).expect("blink baseline accepted");
+        let report = eng.last_baseline_report().expect("blink report");
+        assert!(report.accepted);
+        assert_eq!(report.evaluated_windows, 9);
+        assert!(
+            report.rejected_windows >= 1,
+            "expected >= 1 rejected window for injected blink, got {:?}",
+            report
+        );
+        assert_eq!(
+            report.accepted_windows + report.rejected_windows,
+            report.evaluated_windows
+        );
+        assert!(
+            (blink_bp.delta - clean_bp.delta).abs() < 1e-9,
+            "blink delta leakage into baseline: clean={}, got={}",
+            clean_bp.delta,
+            blink_bp.delta
+        );
+        assert!(
+            (blink_bp.alpha - clean_bp.alpha).abs() / clean_bp.alpha < 1e-9,
+            "blink distorted alpha baseline: clean={}, got={}",
+            clean_bp.alpha,
+            blink_bp.alpha
+        );
+
+        // 2. Low-kurtosis wide-amplitude burst (220 uV 2 Hz delta wave over one window:
+        //    kurtosis ~ -1.5 <= 5.0, rejected specifically by peak-to-peak amplitude > 150 uV).
+        let mut with_amp_burst = clean.clone();
+        for (i, sample) in with_amp_burst.iter_mut().enumerate().take(768).skip(512) {
+            *sample = 220.0 * (2.0 * PI * 2.0 * i as f64 / 256.0).sin();
+        }
+        let mut eng_amp = EVSScorer::new(make_config());
+        let amp_bp = tone_baseline(&mut eng_amp, &with_amp_burst).expect("amp burst accepted");
+        let rep_amp = eng_amp.last_baseline_report().unwrap();
+        assert!(rep_amp.rejected_windows >= 1);
+        assert!((amp_bp.delta - clean_bp.delta).abs() < 1e-9);
+        assert!((amp_bp.alpha - clean_bp.alpha).abs() / clean_bp.alpha < 1e-9);
+
+        // 3. Sub-threshold impulsive transient (110 uV, 150 ms = 38 samples inside an 8 s window):
+        //    peak-to-peak ~132 uV < 150 uV threshold, rejected specifically by excess kurtosis > 5.0.
+        let long_clean = alpha_signal(6144, 256.0, 20.0); // 5 windows of 2048 samples (hop 1024)
+        let long_clean_bp = tone_baseline(&mut EVSScorer::with_defaults(), &long_clean).unwrap();
+        let mut with_kurt_blink = long_clean;
+        for k in 0..38 {
+            with_kurt_blink[5500 + k] += 110.0 * (PI * k as f64 / 38.0).sin();
+        }
+        let mut eng_kurt = EVSScorer::with_defaults();
+        let kurt_bp = tone_baseline(&mut eng_kurt, &with_kurt_blink).expect("kurt blink accepted");
+        let rep_kurt = eng_kurt.last_baseline_report().unwrap();
+        assert!(rep_kurt.accepted);
+        assert_eq!(rep_kurt.evaluated_windows, 5);
+        assert_eq!(rep_kurt.rejected_windows, 1);
+        assert_eq!(rep_kurt.accepted_windows, 4);
+        assert!((kurt_bp.delta - long_clean_bp.delta).abs() < 1e-9);
+        assert!((kurt_bp.alpha - long_clean_bp.alpha).abs() / long_clean_bp.alpha < 1e-9);
+
+        // 4. Non-finite sample in one window is rejected rather than poisoning the spectrum.
+        let mut with_nan = clean;
+        with_nan[1200] = f64::NAN;
+        let mut eng_nan = EVSScorer::new(make_config());
+        let nan_bp = tone_baseline(&mut eng_nan, &with_nan).expect("nan window rejected");
+        assert!(eng_nan.last_baseline_report().unwrap().rejected_windows >= 1);
+        assert!(nan_bp.alpha.is_finite());
+        assert!((nan_bp.alpha - clean_bp.alpha).abs() / clean_bp.alpha < 1e-9);
+    }
+
+    #[test]
+    fn mostly_artefactual_and_short_artefactual_baselines_are_refused() {
+        // Seed a valid earlier baseline to verify refusal leaves it intact.
+        let mut eng = EVSScorer::new(make_config());
+        let initial_bp = tone_baseline(&mut eng, &alpha_signal(512, 256.0, 15.0)).unwrap();
+        assert!(eng.has_baseline());
+
+        // 5 windows (768 samples, ws=256, hop=128): contaminate 4 of 5 windows -> refused (<50% clean).
+        let mut mostly_bad = alpha_signal(768, 256.0, 20.0);
+        for &pos in &[300_usize, 450, 600, 720] {
+            mostly_bad[pos] = 250.0;
+        }
+        let refused = tone_baseline(&mut eng, &mostly_bad);
+        assert!(refused.is_none());
+        let report = eng.last_baseline_report().expect("refusal report");
+        assert!(!report.accepted);
+        assert_eq!(report.evaluated_windows, 5);
+        assert!(report.accepted_windows * 2 < report.evaluated_windows);
+        assert_eq!(
+            report.accepted_windows + report.rejected_windows,
+            report.evaluated_windows
+        );
+        let reason = report.refusal_reason.as_deref().expect("refusal reason");
+        assert!(reason.contains("too few clean windows"));
+        // Previous baseline stays in place when a new baseline is refused.
+        assert!(eng.has_baseline());
+        assert_eq!(
+            eng.baseline_powers.as_ref().unwrap().alpha,
+            initial_bp.alpha
+        );
+
+        // Fresh scorer with a mostly artefactual baseline stays without a baseline.
+        let mut fresh = EVSScorer::new(make_config());
+        assert!(tone_baseline(&mut fresh, &mostly_bad).is_none());
+        assert!(!fresh.has_baseline());
+
+        // Short baseline (640 samples < 2048 window) with a blink is refused cleanly.
+        let mut short_bad = alpha_signal(640, 256.0, 20.0);
+        short_bad[300] = 250.0;
+        let mut short_eng = EVSScorer::with_defaults();
+        assert!(tone_baseline(&mut short_eng, &short_bad).is_none());
+        assert!(!short_eng.has_baseline());
+        let short_rep = short_eng.last_baseline_report().unwrap();
+        assert_eq!(short_rep.evaluated_windows, 1);
+        assert_eq!(short_rep.accepted_windows, 0);
+        assert_eq!(short_rep.rejected_windows, 1);
+        assert!(!short_rep.accepted);
+        assert!(short_rep.refusal_reason.is_some());
+
+        // Reset clears the recorded baseline report.
+        short_eng.reset();
+        assert!(short_eng.last_baseline_report().is_none());
     }
 }

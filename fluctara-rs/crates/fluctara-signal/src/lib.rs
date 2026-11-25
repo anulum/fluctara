@@ -37,7 +37,8 @@ pub mod voice_analysis;
 
 pub use coherence::{CoherenceAnalyzer, heart_brain_coherence, phase_locking_value};
 pub use eeg::{
-    ArtifactType, BandPower, BrainwaveBand, EEGProcessor, classify_artifact, permutation_entropy,
+    ArtifactType, BandPower, BrainwaveBand, DEFAULT_EXCESS_KURTOSIS_THRESHOLD, EEGProcessor,
+    classify_artifact, excess_kurtosis, permutation_entropy,
 };
 pub use fft::{FFTProcessor, welch_psd};
 pub use filters::{BiquadFilter, ButterworthBandpass, FilterType};

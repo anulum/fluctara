@@ -56,6 +56,18 @@ class _RecordingScorer:
         """Return a fixed baseline, or ``None`` without samples."""
         return {"alpha": float(len(self.baseline))} if self.baseline else None
 
+    def last_baseline_report(self) -> dict[str, Any] | None:
+        """Return a synthetic baseline report matching the recording scorer state."""
+        if not self.baseline:
+            return None
+        return {
+            "evaluated_windows": 1,
+            "accepted_windows": 1,
+            "rejected_windows": 0,
+            "accepted": True,
+            "refusal_reason": None,
+        }
+
     def add_sample(self, voltage: float) -> dict[str, float] | None:
         """Record a voltage and return a snapshot every ``snapshot_every`` samples."""
         self.samples.append(voltage)
@@ -154,19 +166,32 @@ def test_target_and_baseline_routes(
     assert app_client.post("/api/v1/evs/baseline/stop", headers=h).json() == {
         "status": "error",
         "error": "Collect at least one second of baseline samples",
+        "baseline_report": None,
     }
-    assert app_client.post("/api/v1/evs/baseline/finalize", headers=h).json() == {"baseline": None}
+    assert app_client.post("/api/v1/evs/baseline/finalize", headers=h).json() == {
+        "baseline": None,
+        "baseline_report": None,
+    }
     assert app_client.post("/api/v1/evs/baseline/start", headers=h).json() == {
         "status": "collecting"
     }
     added = app_client.post("/api/v1/evs/baseline/sample", headers=h, json={"voltages": [0.1, 0.2]})
     assert added.json() == {"samples_added": 2}
+    ok_report = {
+        "evaluated_windows": 1,
+        "accepted_windows": 1,
+        "rejected_windows": 0,
+        "accepted": True,
+        "refusal_reason": None,
+    }
     assert app_client.post("/api/v1/evs/baseline/finalize", headers=h).json() == {
-        "baseline": {"alpha": 2.0}
+        "baseline": {"alpha": 2.0},
+        "baseline_report": ok_report,
     }
     assert app_client.post("/api/v1/evs/baseline/stop", headers=h).json() == {
         "status": "ok",
         "baseline_powers": {"alpha": 2.0},
+        "baseline_report": ok_report,
     }
     assert scorers[0].target_hz == 12.5
 

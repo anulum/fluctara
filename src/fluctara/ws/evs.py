@@ -103,6 +103,7 @@ async def evs_stream(ws: WebSocket) -> None:
                     sample_rate=msg.get("sample_rate", 256.0),
                     window_seconds=msg.get("window_seconds", 5.0),
                     update_interval_ms=msg.get("update_interval_ms", 500),
+                    artifact_threshold_uv=msg.get("artifact_threshold_uv", 150.0),
                 )
                 target_hz = msg.get("target_hz")
                 if target_hz is not None:
@@ -133,7 +134,14 @@ async def evs_stream(ws: WebSocket) -> None:
                     await ws.send_json({"type": "error", "msg": "not configured"})
                     continue
                 bp = state.scorer.finalize_baseline()
-                await ws.send_json({"type": "baseline_finalized", "baseline": bp})
+                report = state.scorer.last_baseline_report()
+                await ws.send_json(
+                    {
+                        "type": "baseline_finalized",
+                        "baseline": bp,
+                        "baseline_report": report,
+                    }
+                )
 
             elif action == "start":
                 if state.scorer is None:

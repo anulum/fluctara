@@ -272,6 +272,21 @@ impl PyEVSScorer {
         }
     }
 
+    fn last_baseline_report(&self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
+        match self.inner.last_baseline_report() {
+            None => Ok(None),
+            Some(report) => {
+                let dict = PyDict::new(py);
+                dict.set_item("evaluated_windows", report.evaluated_windows)?;
+                dict.set_item("accepted_windows", report.accepted_windows)?;
+                dict.set_item("rejected_windows", report.rejected_windows)?;
+                dict.set_item("accepted", report.accepted)?;
+                dict.set_item("refusal_reason", report.refusal_reason.as_deref())?;
+                Ok(Some(dict.into()))
+            }
+        }
+    }
+
     #[getter]
     fn has_baseline(&self) -> bool {
         self.inner.has_baseline()

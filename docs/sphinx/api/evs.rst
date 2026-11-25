@@ -62,13 +62,23 @@ REST Endpoints
    * - POST
      - ``/baseline/finalize``
      - —
-     - Finalize the baseline. Computes resting-state band powers and
-       locks them for subsequent EVS computation.
+     - Finalize the baseline with window-level artefact rejection (non-finite
+       samples, peak-to-peak amplitude > ``artifact_threshold_uv``, absolute
+       single-channel excess kurtosis > ``5.0``, calibrated for 8 s windows
+       with zero false rejections on synthetic 1/f + alpha resting EEG and
+       80–100% detection of 80–120 µV 250 ms blinks; small blinks <= 60 µV
+       mostly pass). Averages clean windows only, refuses baselines with
+       fewer than half clean windows (leaving any prior baseline intact), and
+       returns ``baseline`` plus ``baseline_report`` (``evaluated_windows``,
+       ``accepted_windows``, ``rejected_windows``, ``accepted``,
+       ``refusal_reason``).
    * - POST
      - ``/baseline/stop``
      - —
      - Alias of ``/baseline/finalize`` returning ``status: ok`` with
-       ``baseline_powers``, or ``status: error`` without baseline samples.
+       ``baseline_powers`` and ``baseline_report``, or ``status: error`` with a
+       caller-safe ``error`` and ``baseline_report`` when too short or too
+       artefactual.
    * - POST
      - ``/session/start``
      - ``TargetRequest``
@@ -186,7 +196,7 @@ back to the client as they are produced.
      - Payload
      - Description
    * - ``configure``
-     - ``{"sample_rate": 256.0, "window_seconds": 5.0, "update_interval_ms": 500, "target_hz": 10.0}``
+     - ``{"sample_rate": 256.0, "window_seconds": 5.0, "update_interval_ms": 500, "artifact_threshold_uv": 150.0, "target_hz": 10.0}``
      - Create and configure the EVS engine with custom parameters.
        All fields are optional and have sensible defaults.
    * - ``baseline_start``
@@ -197,7 +207,8 @@ back to the client as they are produced.
      - Feed voltage samples into the baseline accumulator.
    * - ``baseline_finalize``
      - —
-     - Finalize baseline and lock resting-state band powers.
+     - Finalize baseline with window-level artefact rejection, returning
+       ``baseline`` (or ``null`` if refused) and ``baseline_report``.
    * - ``start``
      - ``{"target_hz": 10.0}``
      - Start a scored session. Optionally sets/overrides the target

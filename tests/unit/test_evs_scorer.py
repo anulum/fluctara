@@ -20,14 +20,13 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def _make(**kwargs: object) -> Any:
+def _make() -> Any:
     from fluctara.evs.scorer import EVSScorer
 
     return EVSScorer(
         sample_rate=256.0,
         window_seconds=1.0,
         update_interval_ms=100,
-        **kwargs,
     )
 
 

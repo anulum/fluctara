@@ -93,6 +93,26 @@ pub struct BandPowersRelative {
     pub smr: f64,
 }
 
+/// Diagnostic report recorded on each [`EVSScorer::finalize_baseline`](crate::EVSScorer::finalize_baseline) call.
+///
+/// Counts how many baseline windows were evaluated, accepted as artefact-free,
+/// and rejected for non-finite samples, excess amplitude, or excess kurtosis.
+/// When `accepted` is `false`, `refusal_reason` carries a caller-safe explanation
+/// and any previously stored baseline remains unchanged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BaselineReport {
+    /// Total baseline windows evaluated (`0` when fewer than one second was collected).
+    pub evaluated_windows: usize,
+    /// Number of artefact-free baseline windows averaged into the baseline.
+    pub accepted_windows: usize,
+    /// Number of baseline windows rejected as artefacts.
+    pub rejected_windows: usize,
+    /// Whether the baseline met the minimum clean-window requirement and was stored.
+    pub accepted: bool,
+    /// Caller-safe refusal reason when `accepted` is `false`, or `None` when accepted.
+    pub refusal_reason: Option<String>,
+}
+
 /// Aggregate of every snapshot a session produced.
 #[derive(Debug, Clone)]
 pub struct EVSSessionSummary {

@@ -230,19 +230,27 @@ def add_baseline_samples(req: SamplesRequest, user_id: str = Depends(get_current
 
 @router.post("/baseline/finalize")
 def finalize_baseline(user_id: str = Depends(get_current_user_id)) -> Any:
-    """Compute the baseline band powers, or ``null`` under one second of baseline samples."""
+    """Compute artefact-screened baseline band powers and return the window report."""
     account = _account(user_id)
-    return {"baseline": account.scorer.finalize_baseline()}
+    baseline = account.scorer.finalize_baseline()
+    report = account.scorer.last_baseline_report()
+    return {"baseline": baseline, "baseline_report": report}
 
 
 @router.post("/baseline/stop")
 def stop_baseline(user_id: str = Depends(get_current_user_id)) -> Any:
-    """Standalone-compatible alias for /baseline/finalize."""
+    """Standalone-compatible alias for /baseline/finalize with caller-safe refusal reason."""
     account = _account(user_id)
     baseline = account.scorer.finalize_baseline()
+    report = account.scorer.last_baseline_report()
     if baseline is None:
-        return {"status": "error", "error": "Collect at least one second of baseline samples"}
-    return {"status": "ok", "baseline_powers": baseline}
+        reason = (
+            report.get("refusal_reason")
+            if isinstance(report, dict) and report.get("refusal_reason")
+            else "Collect at least one second of baseline samples"
+        )
+        return {"status": "error", "error": reason, "baseline_report": report}
+    return {"status": "ok", "baseline_powers": baseline, "baseline_report": report}
 
 
 @router.post("/session/start")
