@@ -45,12 +45,15 @@ class VagusMode(StrEnum):
 
 
 class TinnitusProtocol(StrEnum):
-    """Tinnitus protocols; notched music and masking add their parameters to the metadata."""
+    """Tinnitus protocols; notched music and masking add their parameters to the metadata.
+
+    ``neuromodulation`` is not offered (:mod:`fluctara.protocols.tinnitus_modes`), so the
+    catalogue does not list it.
+    """
 
     NOTCHED_MUSIC = "notched_music"
     RESIDUAL_INHIBITION = "residual_inhibition"
     MASKING = "masking"
-    NEUROMODULATION = "neuromodulation"
 
 
 class CoherenceLevel(StrEnum):

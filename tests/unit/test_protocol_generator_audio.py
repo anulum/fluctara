@@ -339,19 +339,16 @@ def test_masking_is_pink_noise_at_the_masking_level() -> None:
     assert int(np.max(np.abs(samples)) * 32767) == int(np.float32(0.3) * 32767)
 
 
-def test_neuromodulation_is_brown_noise() -> None:
-    """Power falls by about a factor of four per octave above the 20 Hz floor."""
-    samples = _samples(
+def test_neuromodulation_is_not_rendered() -> None:
+    """The withdrawn mode, brown noise under a neuromodulation claim, is not a protocol."""
+    with pytest.raises(ValueError, match="protocol must be one of"):
         render_tinnitus(
-            duration_seconds=70.0,
+            duration_seconds=1.0,
             protocol="neuromodulation",
             tinnitus_frequency=2000.0,
             notch_width=500.0,
             sample_rate=_RATE,
         )
-    )[30 * _RATE : 40 * _RATE, 0]
-    ratio = _band_power(samples, 200.0, 400.0) / _band_power(samples, 800.0, 1600.0)
-    assert ratio == pytest.approx(16.0, rel=0.3)
 
 
 def test_residual_inhibition_sounds_the_first_ten_seconds_of_each_cycle() -> None:

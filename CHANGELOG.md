@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-25 — Tinnitus audio no longer plays sound aimed at the tinnitus pitch)
+
+- The compatibility tinnitus route (`/api/v3/clinical-protocols/tinnitus`) rendered `neuromodulation` as tones at the matched tinnitus pitch and at half of it under 8 Hz amplitude modulation, and the native route (`/api/v1/protocols/tinnitus/generate`) rendered brown noise under the same name, documented as frequency-specific neuromodulation of auditory-cortex plasticity. No cited protocol stood behind either. Both routes now refuse the mode with 422 and its reason before anything is queued or charged, the renderers no longer know it, and the tinnitus catalogue (`/api/v1/protocols/info/tinnitus`) lists notched sound, residual inhibition and masking only. Sound aimed at or around the tinnitus pitch waits for an approved, cited protocol.
+- The float64 time-base test that rendered those tones twelve minutes long now renders the gamma carrier and its sidebands instead, with the same bound on power between the lines.
+
 ### Fixed (2026-11-25 — Every breathing pattern the API serves has a source)
 
 - `GET /api/v1/ans/breath-patterns` listed four patterns of its own: `standard` and `coherence` (both 5 s in, 5 s out), and `relaxing` (4.5 s in, 6.5 s out) and `vagal` (6 s in, 7 s out), which no source supported. It now lists the cited catalogue the breath pacers serve, each pattern with its ordered `phases`, `citation`, `timing_source` and `source_protocol`; `inhalation_seconds` counts both inhales of cyclic sighing.

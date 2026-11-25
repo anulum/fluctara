@@ -16,6 +16,8 @@ from typing import Any
 import numpy as np
 from fastapi.testclient import TestClient
 
+from fluctara.protocols.tinnitus_modes import NEUROMODULATION_REFUSAL
+
 _SAMPLE_RATE = 44_100
 
 
@@ -82,6 +84,25 @@ def test_tinnitus_route_renders_through_the_queue(render_client: TestClient) -> 
         headers={"Idempotency-Key": "clinical-tinnitus"},
     )
     _assert_queued_wav(tinnitus, "tinnitus_masking_10.0min.wav", 10)
+
+
+def test_tinnitus_tones_at_the_pitch_are_refused_with_the_reason(
+    render_client: TestClient,
+) -> None:
+    """Neuromodulation is refused with its reason before anything is queued or charged."""
+    refused = render_client.post(
+        "/api/v3/clinical-protocols/tinnitus",
+        json={
+            "duration_minutes": 10,
+            "tinnitus_frequency": 6000,
+            "protocol_type": "neuromodulation",
+        },
+        headers={"Idempotency-Key": "clinical-neuromodulation"},
+    )
+    assert refused.status_code == 422
+    assert NEUROMODULATION_REFUSAL in refused.text
+    usage = render_client.get("/api/v1/audio/usage").json()
+    assert usage["remaining"] == usage["limit"]
 
 
 def test_render_route_requires_an_idempotency_key(render_client: TestClient) -> None:

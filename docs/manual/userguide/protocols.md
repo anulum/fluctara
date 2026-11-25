@@ -58,7 +58,7 @@ curl -X POST http://localhost:8000/api/v1/protocols/tinnitus/start \
   }'
 ```
 
-Methods: `notched_music`, `residual_inhibition`, `masking`, `neuromodulation`.
+Methods: `notched_music`, `residual_inhibition`, `masking`. `neuromodulation` is refused with 422 and its reason: no cited protocol for sound aimed at the tinnitus pitch has been approved (since 2026-11-25).
 
 **ANS (requires mode selection):**
 

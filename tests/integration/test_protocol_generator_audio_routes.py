@@ -19,6 +19,8 @@ from typing import Any
 import numpy as np
 from fastapi.testclient import TestClient
 
+from fluctara.protocols.tinnitus_modes import NEUROMODULATION_REFUSAL
+
 _BASE = "/api/v1/protocols"
 _RATE = 44_100
 
@@ -130,6 +132,19 @@ def test_tinnitus_notch_is_checked_only_for_notched_noise(render_client: TestCli
             headers={"Idempotency-Key": f"generate-notch-{protocol}"},
         )
         _assert_wav(response, f"protocol_tinnitus_{protocol}_1.0s.wav", 1.0)
+
+
+def test_tinnitus_neuromodulation_is_refused_with_its_reason(render_client: TestClient) -> None:
+    """The withdrawn mode is refused before admission, says why, and charges nothing."""
+    refused = render_client.post(
+        f"{_BASE}/tinnitus/generate",
+        json={"duration_s": 1.0, "protocol": "neuromodulation", "tinnitus_frequency": 4000.0},
+        headers={"Idempotency-Key": "generate-neuromodulation"},
+    )
+    assert refused.status_code == 422
+    assert NEUROMODULATION_REFUSAL in refused.text
+    usage = render_client.get("/api/v1/audio/usage").json()
+    assert usage["remaining"] == usage["limit"]
 
 
 def test_generate_requires_an_idempotency_key(render_client: TestClient) -> None:

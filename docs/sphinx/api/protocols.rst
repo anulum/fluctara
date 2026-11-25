@@ -199,7 +199,9 @@ Request Models
    }
 
 Supported ``protocol`` values: ``notched_music``,
-``residual_inhibition``, ``masking``, ``neuromodulation``.
+``residual_inhibition``, ``masking``. ``neuromodulation`` is refused with 422
+and its reason: no cited protocol for sound aimed at the tinnitus pitch has
+been approved (since 2026-11-25).
 
 Generated audio
 ~~~~~~~~~~~~~~~
@@ -241,9 +243,10 @@ greater than 0 and at most 3600.
        50–2000 Hz; for ``notched_music`` the notch must stay above 0 Hz
        (``tinnitus_frequency − notch_width/2 > 0``), else 422
      - ``notched_music``: pink noise with ``tinnitus_frequency ± notch_width/2``
-       removed, peak 0.6. ``masking``: pink noise, ``residual_inhibition``:
-       pink noise for the first 10 s of every 30 s, ``neuromodulation``: brown
-       noise (1/f amplitude above 20 Hz); these peak at 0.3.
+       removed, peak 0.6. ``masking``: pink noise and ``residual_inhibition``:
+       pink noise for the first 10 s of every 30 s; these two peak at 0.3.
+       ``neuromodulation``: 422 with its reason, before anything is queued or
+       charged.
 
 Vagal rhythm delivery
 ^^^^^^^^^^^^^^^^^^^^^

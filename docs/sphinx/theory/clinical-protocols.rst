@@ -117,7 +117,7 @@ respiratory sinus arrhythmia drifts from the 0.1 Hz target.
 Tinnitus Management
 --------------------
 
-Four distinct tinnitus intervention methods, selectable per-session.
+Three tinnitus sounds, selectable per session.
 Parameters are personalised based on the patient's tinnitus frequency
 and loudness profile.
 
@@ -141,12 +141,17 @@ and loudness profile.
    * - Masking
      - Amplitude-calibrated broadband masking above tinnitus loudness
      - Masking level: 0.3 (normalised above perceived tinnitus level)
-   * - Neuromodulation
-     - Frequency-specific neuromodulation targeting auditory cortex
-       plasticity
-     - Session-specific carrier frequencies
 
 Default session duration: 30 minutes.
+
+**Withdrawn: neuromodulation.** The native engine served brown noise under this
+name, described as frequency-specific neuromodulation of auditory-cortex
+plasticity, and the compatibility engine
+(``/api/v3/clinical-protocols/tinnitus``) played tones at the matched tinnitus
+pitch and at half of it under 8 Hz amplitude modulation. No cited protocol stood
+behind either. Since 2026-11-25 both refuse the mode with 422 and its reason.
+Sound aimed at or around the pitch (an acoustic coordinated-reset method, for
+example) waits for an approved, cited protocol and a research boundary.
 
 **API endpoint:** ``POST /api/v1/protocols/tinnitus/start``
 

@@ -28,6 +28,7 @@ from fluctara.audio.block_render import frame_count
 from fluctara.audio.pcm_stream import PcmWavStream
 from fluctara.audio.rhythm_delivery import CARRIER_MAX_HZ, CARRIER_MIN_HZ, DEFAULT_CARRIER_HZ
 from fluctara.db.deps import Session, get_db
+from fluctara.protocols.tinnitus_modes import NEUROMODULATION_REFUSAL, WITHDRAWN_TINNITUS_MODE
 
 if TYPE_CHECKING:
     from fluctara.protocols.orm_sessions import ORMProtocolSessionStore
@@ -106,7 +107,12 @@ class TinnitusRequest(_GenerateRequest):
 
     @model_validator(mode="after")
     def _notch_above_zero(self) -> TinnitusRequest:
-        """Refuse a notch that would reach down to 0 Hz; only notched noise has a notch."""
+        """Refuse the withdrawn neuromodulation mode and a notch reaching down to 0 Hz.
+
+        The mode is refused with its reason; only notched noise has a notch.
+        """
+        if self.protocol == WITHDRAWN_TINNITUS_MODE:
+            raise ValueError(NEUROMODULATION_REFUSAL)
         if self.protocol == "notched_music" and self.tinnitus_frequency - self.notch_width / 2 <= 0:
             raise ValueError("the notch tinnitus_frequency ± notch_width / 2 must stay above 0 Hz")
         return self

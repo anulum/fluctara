@@ -231,8 +231,11 @@ protocol keeps the carrier of the original engine — anti-stress 500 Hz,
 digestive 240 Hz, sleep preparation 180 Hz — and amplitude-modulated renders are
 sample-identical to the previous release; anti-inflammatory, whose 10 Hz rhythm
 was an inaudible tone in the original engine, sounds on the 432 Hz default
-carrier. The catalogue and GENUS routes of the same family remain plain JSON
-routes.
+carrier. The ``/tinnitus`` body's ``protocol_type`` is ``notched``, ``masking``
+or ``residual_inhibition``; ``neuromodulation``, which played tones at the
+tinnitus pitch and at half of it, is refused with 422 and its reason before
+anything is queued or charged (since 2026-11-25). The catalogue and GENUS
+routes of the same family remain plain JSON routes.
 
 Queued VIBRANA render
 ~~~~~~~~~~~~~~~~~~~~~

@@ -108,8 +108,9 @@ Protocol-Specific Configuration
        "notch_width_hz": 500
      }'
 
-Methods: ``notched_music``, ``residual_inhibition``, ``masking``,
-``neuromodulation``.
+Methods: ``notched_music``, ``residual_inhibition``, ``masking``.
+``neuromodulation`` is refused with 422 and its reason: no cited protocol for
+sound aimed at the tinnitus pitch has been approved (since 2026-11-25).
 
 **ANS (requires mode selection):**
 

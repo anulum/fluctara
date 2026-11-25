@@ -51,7 +51,9 @@ from fluctara.audio.rhythm_delivery import DEFAULT_CARRIER_HZ, deliver, delivery
 GAMMA_MODULATIONS = ("continuous", "pulsed", "alternating")
 VAGUS_PROTOCOLS = ("anti_stress", "anti_inflammatory", "digestive", "sleep_prep")
 VAGUS_INTENSITY_PEAKS = {"gentle": 0.35, "moderate": 0.55, "strong": 0.75}
-TINNITUS_PROTOCOLS = ("notched", "masking", "residual_inhibition", "neuromodulation")
+#: The tinnitus sounds offered; ``neuromodulation`` (tones at the tinnitus pitch) is
+#: refused, see :mod:`fluctara.protocols.tinnitus_modes`.
+TINNITUS_PROTOCOLS = ("notched", "masking", "residual_inhibition")
 
 #: Half-width of the band removed around the tinnitus frequency in notched noise.
 NOTCH_HALF_WIDTH_HZ = 250.0
@@ -249,7 +251,7 @@ def render_tinnitus(
     protocol_type: str,
     sample_rate: int,
 ) -> PcmWavStream:
-    """Render a mono tinnitus sound: notched noise, masking, residual inhibition or tones."""
+    """Render a mono tinnitus sound: notched noise, masking or residual inhibition."""
     if protocol_type not in TINNITUS_PROTOCOLS:
         raise ValueError(f"protocol_type must be one of {TINNITUS_PROTOCOLS}")
     nyquist = sample_rate / 2.0
@@ -268,11 +270,6 @@ def render_tinnitus(
             raw = (rng.normal(0.0, 1.0, stop - start) for start, stop in block_ranges(frames))
         elif protocol_type == "residual_inhibition":
             raw = _residual_inhibition(frames, sample_rate, rng)
-        elif protocol_type == "neuromodulation":
-            raw = (
-                _neuromodulation(start, stop, sample_rate, tinnitus_frequency)
-                for start, stop in block_ranges(frames)
-            )
         else:
             bins = shaping_bins(sample_rate)
             outside = np.abs(bins - tinnitus_frequency) > NOTCH_HALF_WIDTH_HZ
@@ -282,16 +279,6 @@ def render_tinnitus(
     return PcmWavStream.measure(
         sample_rate=sample_rate, frame_count=frames, channels=1, peak=0.6, blocks=blocks
     )
-
-
-def _neuromodulation(
-    start: int, stop: int, sample_rate: int, frequency: float
-) -> npt.NDArray[np.float64]:
-    """Return the tone pair at and below the tinnitus frequency, modulated at 8 Hz."""
-    t = sample_times(start, stop, sample_rate)
-    tones = 0.45 * np.sin(2 * np.pi * frequency * t) + 0.2 * np.sin(np.pi * frequency * t)
-    result: npt.NDArray[np.float64] = tones * (0.5 + 0.5 * np.sin(2 * np.pi * 8.0 * t))
-    return result
 
 
 def _residual_inhibition(

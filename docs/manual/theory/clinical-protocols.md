@@ -59,7 +59,7 @@ The HRV protocol works in conjunction with the biometrics engine, consuming RR-i
 
 ## Tinnitus Management
 
-Four distinct tinnitus intervention methods, selectable per-session. Parameters are personalised based on the patient's tinnitus frequency and loudness profile.
+Three tinnitus sounds, selectable per session. Parameters are personalised based on the patient's tinnitus frequency and loudness profile.
 
 **Methods:**
 
@@ -68,9 +68,10 @@ Four distinct tinnitus intervention methods, selectable per-session. Parameters 
 | Notched music       | Remove energy at tinnitus frequency ± notch width from broadband audio, promoting lateral inhibition in auditory cortex | Default notch width: 500 Hz                                    |
 | Residual inhibition | Post-stimulus suppression — deliver masking tone, then silence, measuring tinnitus reduction duration                   | Stimulus duration configurable                                 |
 | Masking             | Amplitude-calibrated broadband masking above tinnitus loudness                                                          | Masking level: 0.3 (normalised above perceived tinnitus level) |
-| Neuromodulation     | Frequency-specific neuromodulation targeting auditory cortex plasticity                                                 | Session-specific carrier frequencies                           |
 
 Default session duration: 30 minutes.
+
+**Withdrawn: neuromodulation.** The native engine served brown noise under this name, described as frequency-specific neuromodulation of auditory-cortex plasticity, and the compatibility engine (`/api/v3/clinical-protocols/tinnitus`) played tones at the matched tinnitus pitch and at half of it under 8 Hz amplitude modulation. No cited protocol stood behind either. Since 2026-11-25 both refuse the mode with 422 and its reason. Sound aimed at or around the pitch (an acoustic coordinated-reset method, for example) waits for an approved, cited protocol and a research boundary.
 
 **API endpoint:** `POST /api/v1/protocols/tinnitus/start`
 

@@ -51,7 +51,9 @@ from fluctara.audio.rhythm_delivery import DEFAULT_CARRIER_HZ, deliver, delivery
 
 GAMMA_HZ = 40.0
 VAGUS_MODES = ("ssp_inspired", "low_frequency", "anti_stress", "anti_inflammatory")
-TINNITUS_PROTOCOLS = ("notched_music", "residual_inhibition", "masking", "neuromodulation")
+#: The tinnitus sounds offered; ``neuromodulation`` is refused, see
+#: :mod:`fluctara.protocols.tinnitus_modes`.
+TINNITUS_PROTOCOLS = ("notched_music", "residual_inhibition", "masking")
 
 #: Fastest instantaneous vagal rhythm: the anti-stress glide reaches 25 + 1.5 Hz.
 HIGHEST_VAGAL_RHYTHM_HZ = 26.5
@@ -62,7 +64,6 @@ _RAMP_SECONDS = 30.0
 _DECLICK_EDGE_SECONDS = 0.012
 _BURST_SECONDS = 10
 _CYCLE_SECONDS = 30
-_BROWN_FLOOR_HZ = 20.0
 
 
 def _ramp(sample_rate: int) -> int:
@@ -234,8 +235,8 @@ def render_tinnitus(
 
     ``notched_music``: pink noise with the band ``tinnitus_frequency ± notch_width / 2``
     removed, peaking at 0.6. ``masking``: pink noise. ``residual_inhibition``: 10 s of pink
-    noise at the start of every 30 s cycle. ``neuromodulation``: brown noise. The last three
-    peak at the original masking level, 0.3.
+    noise at the start of every 30 s cycle. The last two peak at the original masking
+    level, 0.3. ``neuromodulation`` is not offered (:mod:`fluctara.protocols.tinnitus_modes`).
     """
     if protocol not in TINNITUS_PROTOCOLS:
         raise ValueError(f"protocol must be one of {TINNITUS_PROTOCOLS}")
@@ -255,9 +256,6 @@ def render_tinnitus(
     pink[0] = 0.0
     if protocol == "notched_music":
         gains = pink * (np.abs(bins - tinnitus_frequency) > half)
-    elif protocol == "neuromodulation":
-        gains = 1.0 / np.maximum(bins, _BROWN_FLOOR_HZ)
-        gains[0] = 0.0
     else:
         gains = pink
 

@@ -20,7 +20,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from fluctara.api.v1.audio_accounting import AudioResourceRoute
 from fluctara.api.v1.audio_render_queue import RenderedStreamResponse, estimated_output_bytes
@@ -32,6 +32,7 @@ from fluctara.protocols.clinical_protocols_compat import (
     ClinicalProtocolsCompatService,
     get_clinical_protocols_compat_service,
 )
+from fluctara.protocols.tinnitus_modes import NEUROMODULATION_REFUSAL, WITHDRAWN_TINNITUS_MODE
 
 router = APIRouter(prefix="/api/v3/clinical-protocols", tags=["clinical-protocols"])
 
@@ -90,6 +91,13 @@ class TinnitusProtocolRequest(_TimedRender):
         "notched",
         pattern="^(notched|masking|residual_inhibition|neuromodulation)$",
     )
+
+    @model_validator(mode="after")
+    def _offered(self) -> TinnitusProtocolRequest:
+        """Refuse the withdrawn neuromodulation mode with its reason."""
+        if self.protocol_type == WITHDRAWN_TINNITUS_MODE:
+            raise ValueError(NEUROMODULATION_REFUSAL)
+        return self
 
 
 class GENUSPreventionRequest(BaseModel):

@@ -447,24 +447,30 @@ def test_tinnitus_residual_inhibition_sounds_ten_seconds_of_every_thirty() -> No
     assert np.array_equal(samples[31 * _RATE : 39 * _RATE], samples[1 * _RATE : 9 * _RATE])
 
 
-def test_tinnitus_neuromodulation_stays_spectrally_pure_late_in_a_long_render() -> None:
-    """Twelve minutes in, the tones remain at their frequencies instead of smearing.
+def test_gamma_tones_stay_spectrally_pure_late_in_a_long_render() -> None:
+    """Twelve minutes in, the carrier and its sidebands remain lines instead of smearing.
 
-    With float32 seconds (61 µs resolution at twelve minutes) the band between the tones
-    held about 1.5e-3 of the tone power; the float64 time base keeps it near 1e-11.
+    With float32 seconds (61 µs resolution at twelve minutes) a tone's phase jitters and its
+    power spreads between the lines; the float64 time base keeps that band near zero.
     """
-    stream = render_tinnitus(
-        duration_minutes=12.5,
-        tinnitus_frequency=3000.0,
-        protocol_type="neuromodulation",
-        sample_rate=_RATE,
+    stream = render_gamma(
+        duration_minutes=12.5, frequency=40.0, modulation_type="continuous", sample_rate=_RATE
     )
     late = _samples(stream)[12 * 60 * _RATE : 12 * 60 * _RATE + 10 * _RATE, 0]
-    total = _band_power(late, _RATE, 0.0, _RATE / 2.0)
-    tones = _band_power(late, _RATE, 2990.0, 3010.0) + _band_power(late, _RATE, 1490.0, 1510.0)
-    noise_floor = _band_power(late, _RATE, 2000.0, 2900.0)
-    assert noise_floor < 1e-8 * tones
-    assert total > 0.0
+    lines = sum(_band_power(late, _RATE, f - 5.0, f + 5.0) for f in (210.0, 250.0, 290.0))
+    between = _band_power(late, _RATE, 400.0, 1400.0)
+    assert between < 1e-8 * lines
+
+
+def test_tinnitus_does_not_render_tones_at_the_tinnitus_pitch() -> None:
+    """The withdrawn neuromodulation mode is not a protocol the renderer knows."""
+    with pytest.raises(ValueError, match="protocol_type must be one of"):
+        render_tinnitus(
+            duration_minutes=1,
+            tinnitus_frequency=2000.0,
+            protocol_type="neuromodulation",
+            sample_rate=_RATE,
+        )
 
 
 def test_tinnitus_rejects_an_unknown_protocol_or_unrepresentable_frequency() -> None:

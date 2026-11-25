@@ -109,6 +109,11 @@ class TestReferenceCatalogues:
         assert "Gamma" in body["name"]
         assert body["duration_minutes"] == 60
 
+    def test_info_for_tinnitus_lists_only_the_offered_sounds(self, app: FastAPI) -> None:
+        """Neuromodulation is withdrawn, so the catalogue does not offer it."""
+        body = _as().get(f"{_BASE}/info/tinnitus").json()
+        assert body["protocols"] == ["notched_music", "residual_inhibition", "masking"]
+
     def test_theta_gamma_modes(self, app: FastAPI) -> None:
         modes = _as().get(f"{_BASE}/theta-gamma/modes").json()["modes"]
         assert {"memory_encoding", "attention", "creativity"} <= set(modes)

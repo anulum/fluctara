@@ -116,10 +116,11 @@ class TestClinicalProtocolGenerator:
         assert "notch_hz" not in result
         assert "masking_level" not in result
 
-    def test_generate_tinnitus_neuromodulation(self) -> None:
-        cfg = TinnitusConfig(protocol=TinnitusProtocol.NEUROMODULATION)
-        result = self.engine.generate_tinnitus(1.0, config=cfg)
-        assert result["protocol"] == "neuromodulation"
+    def test_tinnitus_catalogue_does_not_offer_neuromodulation(self) -> None:
+        """The catalogue lists the three offered sounds; neuromodulation is withdrawn."""
+        offered = ["notched_music", "residual_inhibition", "masking"]
+        assert [p.value for p in TinnitusProtocol] == offered
+        assert self.engine.get_protocol_info("tinnitus")["protocols"] == offered
 
     def test_start_session(self) -> None:
         session = self.engine.start_session("gamma", config={"freq": 40})
