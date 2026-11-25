@@ -18,7 +18,10 @@
 // the configuration, and a benchmark named "skip" that used the default would
 // be measuring the expensive path under a cheap name.
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
-use fluctara_consciousness::{PGBOEngine, TCBOConfig, TCBOObserver, vietoris_rips_persistence};
+use fluctara_consciousness::{
+    DEFAULT_LIVE_SUBSAMPLE_MAX, DEFAULT_TOPOLOGY_BUDGET_MS, PGBOEngine, TCBOConfig, TCBOObserver,
+    vietoris_rips_persistence, vietoris_rips_summary_budgeted,
+};
 use std::hint::black_box;
 
 /// Deterministic point cloud on a noisy circle: a shape with real H1 structure,
@@ -117,9 +120,23 @@ fn bench_tcbo_step_computes(c: &mut Criterion) {
     });
 }
 
+fn bench_vietoris_rips_summary_budgeted_24(c: &mut Criterion) {
+    let cloud = circle_cloud(64);
+    c.bench_function("vietoris_rips_summary_budgeted_24_points", |b| {
+        b.iter(|| {
+            black_box(vietoris_rips_summary_budgeted(
+                black_box(&cloud),
+                DEFAULT_LIVE_SUBSAMPLE_MAX,
+                DEFAULT_TOPOLOGY_BUDGET_MS,
+            ))
+        })
+    });
+}
+
 criterion_group!(
     benches,
     bench_vietoris_rips_scaling,
+    bench_vietoris_rips_summary_budgeted_24,
     bench_h1_max_lifetime,
     bench_pgbo_compute,
     bench_tcbo_cadence_skipped,

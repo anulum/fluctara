@@ -20,7 +20,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from typing import Any, Final, Literal, TypeGuard
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -28,6 +28,10 @@ from fluctara.db.deps import Session, get_db
 from fluctara.protocols.schumann import SCHUMANN_FUNDAMENTAL_HZ, SCHUMANN_HARMONICS_HZ
 from fluctara.scpn.bridge import (
     _HAS_RUST,
+    DEFAULT_TOPOLOGY_BUDGET_MS,
+    DEFAULT_TOPOLOGY_SUBSAMPLE_MAX,
+    MAX_TOPOLOGY_BUDGET_MS,
+    MAX_TOPOLOGY_SUBSAMPLE_MAX,
     CompiledKuramotoBridge,
     SCPNBridge,
     StochasticSCPNBridge,
@@ -559,6 +563,30 @@ def scpn_sec(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return asdict(sec)
+
+
+@router.get("/topology")
+def scpn_topology(
+    subsample_max: int = Query(DEFAULT_TOPOLOGY_SUBSAMPLE_MAX, ge=2, le=MAX_TOPOLOGY_SUBSAMPLE_MAX),
+    budget_ms: float = Query(DEFAULT_TOPOLOGY_BUDGET_MS, ge=0.1, le=MAX_TOPOLOGY_BUDGET_MS),
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    """Compute a time-budgeted Vietoris-Rips H0/H1 barcode and ``phi_e`` summary."""
+    slot = _registry.get_or_create(user_id)
+    with slot.lock:
+        b = slot.bridge
+        if not isinstance(b, SCPNBridge | CompiledKuramotoBridge):
+            raise HTTPException(
+                status_code=501,
+                detail="Topological persistence summary is not available for this bridge",
+            )
+        try:
+            return b.topology_summary(subsample_max=subsample_max, budget_ms=budget_ms)
+        except RuntimeError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Compiled Vietoris-Rips topology kernel is unavailable",
+            ) from exc
 
 
 @router.post("/reset")

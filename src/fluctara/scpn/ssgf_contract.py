@@ -55,6 +55,7 @@ class SSGFInitParameters(BaseModel):
     noise_amp: float = Field(0.02, ge=0.0, le=1.0)
     pgbo_enabled: bool = True
     seed: int = Field(42, ge=0, le=MAX_SEED)
+    apply_l16_weights: bool = False
 
 
 class SSGFStepParameters(BaseModel):
@@ -77,10 +78,10 @@ class SSGFStepCommand(SSGFStepParameters):
 
 
 class SSGFSimpleCommand(BaseModel):
-    """Read audio intent or discard the current connection's engine."""
+    """Read audio intent, active L16 weights, or discard the current connection's engine."""
 
     model_config = ConfigDict(strict=True, extra="forbid")
-    action: Literal["audio", "reset"]
+    action: Literal["audio", "reset", "weights"]
 
 
 SSGFCommand = Annotated[

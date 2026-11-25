@@ -24,7 +24,7 @@ from fluctara.scpn.ssgf_contract import (
     SSGFRefusal,
     SSGFUnavailable,
 )
-from fluctara.scpn.ssgf_types import SSGFAudioMapping, SSGFRun, SSGFState
+from fluctara.scpn.ssgf_types import SSGFAudioMapping, SSGFL16Weights, SSGFRun, SSGFState
 
 router = APIRouter(prefix="/api/v1/ssgf", tags=["ssgf"])
 router.include_router(workspace_router)
@@ -70,6 +70,7 @@ def ssgf_init(
     noise_amp: float = Query(0.02, ge=0.0, le=1.0),
     pgbo_enabled: bool = True,
     seed: int = Query(42, ge=0, le=MAX_SEED),
+    apply_l16_weights: bool = False,
     user_id: str = Depends(get_current_user_id),
 ) -> InitResponse:
     """Replace the caller's geometry only after successful native construction.
@@ -86,6 +87,9 @@ def ssgf_init(
         Enable the native phase-geometry bridge operator.
     seed : int
         Unsigned 64-bit deterministic seed.
+    apply_l16_weights : bool
+        Apply bounded L16 PI outputs ``(lambda7, lambda8, lambda10)`` to active
+        ``c7/c8/c10`` weights. Defaults to ``False``.
     user_id : str
         Verified authenticated account identity, supplied by the dependency.
 
@@ -112,6 +116,7 @@ def ssgf_init(
             noise_amp=noise_amp,
             pgbo_enabled=pgbo_enabled,
             seed=seed,
+            apply_l16_weights=apply_l16_weights,
         )
     except SSGFUnavailable:
         raise HTTPException(503, "SSGF compiled engine is unavailable.") from None
@@ -191,6 +196,28 @@ def ssgf_audio(user_id: str = Depends(get_current_user_id)) -> SSGFAudioMapping:
         Status 503 when the actual compiled engine is unavailable.
     """
     return _get_bridge(user_id).audio_mapping()
+
+
+@router.get("/weights")
+def ssgf_weights(user_id: str = Depends(get_current_user_id)) -> SSGFL16Weights:
+    """Read the caller's active C7/C8/C10 cost weights and latest L16 PI lambdas.
+
+    Parameters
+    ----------
+    user_id : str
+        Verified authenticated account identity, supplied by the dependency.
+
+    Returns
+    -------
+    SSGFL16Weights
+        Active weight adaptation flag, weights, and latest ``(lambda7, lambda8, lambda10)``.
+
+    Raises
+    ------
+    HTTPException
+        Status 503 when the actual compiled engine is unavailable.
+    """
+    return _get_bridge(user_id).active_weights()
 
 
 @router.post("/reset")

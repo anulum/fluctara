@@ -47,6 +47,7 @@ async def _dispatch(
                 noise_amp=command.noise_amp,
                 pgbo_enabled=command.pgbo_enabled,
                 seed=command.seed,
+                apply_l16_weights=command.apply_l16_weights,
             )
         )
         await ws.send_json({"type": "initialized", **candidate.state()})
@@ -68,6 +69,8 @@ async def _dispatch(
                 "audio_mapping": result["audio_mapping"],
             }
         )
+    elif command.action == "weights":
+        await ws.send_json({"type": "l16_weights", "data": bridge.active_weights()})
     else:
         await ws.send_json({"type": "audio_mapping", "data": bridge.audio_mapping()})
     return bridge

@@ -8,7 +8,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::vietoris_rips::vietoris_rips_persistence;
+use crate::vietoris_rips::{
+    TopologicalSummary, vietoris_rips_persistence, vietoris_rips_summary_budgeted,
+};
 
 /// TCBO observer configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -171,6 +173,25 @@ fn h1_persistence(cloud: &[Vec<f64>], subsample_max: usize) -> f64 {
     vietoris_rips_persistence(cloud).h1_max_lifetime()
 }
 
+/// Map each buffered `n`-channel phase vector onto the unit torus `(cos θ_j, sin θ_j) ∈ R^(2n)`.
+///
+/// Removing the raw `[0, 2π)` branch cut ensures delay-embedded phase trajectories
+/// do not introduce artificial `2π` jumps when oscillators wrap across `0 / 2π`.
+fn embed_phases_on_circle(signal: &[Vec<f64>], n_channels: usize) -> Vec<Vec<f64>> {
+    signal
+        .iter()
+        .map(|row| {
+            let mut out = Vec::with_capacity(n_channels * 2);
+            for ch in 0..n_channels {
+                let th = row.get(ch).copied().unwrap_or(0.0);
+                out.push(th.cos());
+                out.push(th.sin());
+            }
+            out
+        })
+        .collect()
+}
+
 /// Topological Consciousness Boundary Observable.
 ///
 /// Produces p_h1(t) in [0, 1] from multichannel phase data.
@@ -271,6 +292,57 @@ impl TCBOObserver {
     pub fn push_and_compute(&mut self, theta: &[f64], force: bool) -> f64 {
         self.push(theta);
         self.compute(force)
+    }
+
+    /// Compute a time-budgeted Vietoris–Rips H0/H1 barcode summary and `phi_e` proxy
+    /// from the observer's current phase buffer.
+    ///
+    /// Once at least `window_size + (embed_dim - 1) * tau_delay` phase vectors have been
+    /// pushed, maps each phase channel onto the unit circle `(cos θ_j, sin θ_j)` before
+    /// delay-embedding so `2π` phase wraps never create geometric discontinuities
+    /// (`"delay_embedding"`). Otherwise evaluates the instantaneous unit-circle phase cloud
+    /// `[(cos θ_i, sin θ_i)]` of the latest buffered phase vector (`"instantaneous_phases"`),
+    /// or returns an empty summary (`"empty"`) when no phases have been pushed.
+    pub fn topology_summary(
+        &self,
+        subsample_max: usize,
+        budget_ms: f64,
+    ) -> (TopologicalSummary, &'static str) {
+        let min_needed = (self.cfg.embed_dim - 1) * self.cfg.tau_delay + self.cfg.window_size;
+        if self.buffer.len() >= min_needed {
+            let start = self.buffer.len() - min_needed;
+            let signal = &self.buffer[start..];
+            let circle_signal = embed_phases_on_circle(signal, self.n);
+            let z = delay_embed_multi(
+                &circle_signal,
+                self.n * 2,
+                self.cfg.embed_dim,
+                self.cfg.tau_delay,
+            );
+            if !z.is_empty() {
+                let cloud_start = z.len().saturating_sub(self.cfg.window_size);
+                let cloud = &z[cloud_start..];
+                return (
+                    vietoris_rips_summary_budgeted(cloud, subsample_max, budget_ms),
+                    "delay_embedding",
+                );
+            }
+        }
+        if let Some(latest) = self.buffer.last() {
+            let unit_cloud: Vec<Vec<f64>> = latest
+                .iter()
+                .filter(|v| v.is_finite())
+                .map(|&th| vec![th.cos(), th.sin()])
+                .collect();
+            return (
+                vietoris_rips_summary_budgeted(&unit_cloud, subsample_max, budget_ms),
+                "instantaneous_phases",
+            );
+        }
+        (
+            vietoris_rips_summary_budgeted(&[], subsample_max, budget_ms),
+            "empty",
+        )
     }
 
     /// Return serialisable observer state.
@@ -600,5 +672,44 @@ mod tests {
         ctrl.reset();
         assert!(ctrl.last_error.abs() < 1e-9);
         assert!(ctrl.integral.abs() < 1e-9);
+    }
+
+    #[test]
+    fn topology_summary_circular_embedding_has_no_wrap_gap() {
+        // Uniformly rotating phases wrapped into [0, 2π) cross 2π multiple times.
+        // Circular (cos θ, sin θ) embedding preserves uniform adjacent H0 distances
+        // and recovers the single clean H1 circle loop with zero wrap jump.
+        let cfg = TCBOConfig {
+            embed_dim: 2,
+            tau_delay: 1,
+            window_size: 24,
+            subsample_max: 24,
+            ..Default::default()
+        };
+        let mut obs = TCBOObserver::new(4, cfg);
+        for step in 0..30 {
+            let base =
+                (step as f64 * std::f64::consts::TAU / 24.0).rem_euclid(std::f64::consts::TAU);
+            let phases: Vec<f64> = (0..4)
+                .map(|ch| (base + ch as f64 * 0.7).rem_euclid(std::f64::consts::TAU))
+                .collect();
+            obs.push(&phases);
+        }
+        let (summary, source) = obs.topology_summary(24, 60_000.0);
+        assert_eq!(source, "delay_embedding");
+        assert!(!summary.truncated_by_budget);
+        assert_eq!(summary.h0_count, 23);
+        let max_h0 = summary.h0_bars.first().unwrap().death;
+        let min_h0 = summary.h0_bars.last().unwrap().death;
+        assert!(
+            max_h0 / min_h0 < 1.01,
+            "uniformly rotating phase should have zero 2π wrap gap: max_h0={max_h0}, min_h0={min_h0}"
+        );
+        assert_eq!(summary.h1_count, Some(1));
+        assert!(
+            summary.h1_max_lifetime.unwrap() > 1.0,
+            "expected clean circular loop H1 bar, got {:?}",
+            summary.h1_max_lifetime
+        );
     }
 }

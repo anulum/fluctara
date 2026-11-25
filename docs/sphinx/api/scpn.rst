@@ -70,6 +70,17 @@ REST Endpoints
        at the current state. Accepts optional ``dt`` (default 0.01). Returns
        coupling potential, frequency deviation, phase entropy, normalised
        potential, and coherence score.
+   * - GET
+     - ``/topology``
+     - Query params
+     - Compute a time-budgeted (default ``5.0 ms``, ``subsample_max`` in
+       ``2..100`` uniform strided subsampling, default ``24``) Vietoris-Rips
+       :math:`H_0/H_1` persistence barcode and scale-invariant ``phi_e``
+       topological summary from the caller's rolling circular ``(cos theta, sin theta)``
+       delay-embedded phase trajectory (one vector pushed per ``step`` call;
+       H1-derived metrics are withheld as ``null`` when ``truncated_by_budget``
+       is true; tagged ``mathematics`` and ``contested_research``; not
+       consciousness detection).
    * - POST
      - ``/reset``
      - ---
@@ -128,9 +139,11 @@ Actions
      - ``observations``: list of ``{obs_idx, phase_rad, omega_rad_s, quality, latency_s}``
      - ``{"type": "observations_updated", "active_observations": K}``
    * - ``step``
-     - ``n_steps`` (default 1)
+     - ``n_steps`` (default 1), optional ``include_topology`` (bool, default false)
      - Two frames: ``{"type": "upde_snapshot", "data": {...}}`` followed by
-       ``{"type": "audio_mapping", "data": {...}}``.
+       ``{"type": "audio_mapping", "data": {...}}`` (plus a
+       ``{"type": "topology_snapshot", "data": {...}}`` frame when
+       ``include_topology: true``).
    * - ``run``
      - ``n_steps`` (default 100), ``emit_every`` (default 10)
      - One ``upde_snapshot`` frame per ``emit_every`` steps, then a
@@ -139,6 +152,11 @@ Actions
    * - ``sec``
      - ``dt`` (default 0.01)
      - ``{"type": "sec_snapshot", "data": {...}}``
+   * - ``topology``
+     - ``subsample_max`` (default 24), ``budget_ms`` (default 5.0)
+     - ``{"type": "topology_snapshot", "data": {...}}`` carrying Vietoris-Rips
+       :math:`H_0/H_1` bars, persistent entropy, scale-invariant ``phi_e``,
+       and budget telemetry.
    * - ``audio``
      - ---
      - ``{"type": "audio_mapping", "data": {...}}``

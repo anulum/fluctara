@@ -15,12 +15,21 @@ use serde::{Deserialize, Serialize};
 
 use fluctara_consciousness::{PGBOConfig, PGBOEngine};
 use fluctara_physics::L16Controller;
-use fluctara_physics::l16_closure::L16CostInputs;
+use fluctara_physics::l16_closure::{L16CostInputs, L16StepResult};
+
+/// Minimum active cost weight enforced under bounded L16 weight adaptation.
+pub const L16_WEIGHT_MIN: f64 = 0.01;
+/// Maximum active cost weight enforced under bounded L16 weight adaptation.
+pub const L16_WEIGHT_MAX: f64 = 10.0;
+/// First-order slew factor blending `base + lambda` into active `c7/c8/c10` weights.
+pub const L16_WEIGHT_SLEW_ALPHA: f64 = 0.25;
+/// Relaxation factor pulling active weights halfway back toward base weights during refusal.
+pub const L16_REFUSAL_WEIGHT_DAMP: f64 = 0.5;
 
 use crate::costs::{CostBreakdown, CostWeights, compute_costs};
 use crate::decoder::{
-    GradientMethod, decode_gram_softplus, decode_rbf, gradient_analytic_gram,
-    gradient_analytic_rbf, gradient_fd,
+    GradientMethod, SpectralGradInputs, decode_gram_softplus, decode_rbf,
+    gradient_analytic_gram_with_spectral, gradient_analytic_rbf_with_spectral, gradient_fd,
 };
 use crate::micro::MicroCycleEngine;
 use crate::node_space::NodeSpace;
@@ -86,6 +95,11 @@ pub struct SSGFConfig {
     // TCBO (observer runs externally; engine receives p_h1)
     /// Stored flag, default true, currently unused by this orchestrator; does not disable TCBO costs/gates.
     pub tcbo_enabled: bool,
+    /// Apply bounded L16 PI outputs `(lambda7, lambda8, lambda10)` to active `c7/c8/c10` weights.
+    ///
+    /// Default false preserves bit-exact fixed-weight behaviour for existing callers.
+    #[serde(default)]
+    pub apply_l16_weights: bool,
 }
 
 impl Default for SSGFConfig {
@@ -116,6 +130,7 @@ impl Default for SSGFConfig {
             pgbo_u_cap: 10.0,
             pgbo_traceless: false,
             tcbo_enabled: true,
+            apply_l16_weights: false,
         }
     }
 }
@@ -155,6 +170,30 @@ pub struct SSGFStepLog {
     pub tcbo_p_h1: f64,
     /// True when the external scalar is strictly above 0.72, regardless of tcbo_enabled.
     pub tcbo_gate_open: bool,
+    /// Total cost evaluated at the configured fixed base `cost_weights`.
+    ///
+    /// Equals `costs.u_total` bit-for-bit when `apply_l16_weights` is false, and
+    /// separates actual objective movement from adaptive weight scaling when true.
+    #[serde(default)]
+    pub u_total_base_weights: f64,
+    /// Active C7 symbolic cost weight applied during this outer step.
+    #[serde(default)]
+    pub active_c7: f64,
+    /// Active C8 phase cost weight applied during this outer step.
+    #[serde(default)]
+    pub active_c8: f64,
+    /// Active C10 boundary cost weight applied during this outer step.
+    #[serde(default)]
+    pub active_c10: f64,
+    /// Latest L16 PI output lambda7 produced at stage 9 of this step.
+    #[serde(default)]
+    pub l16_lambda7: f64,
+    /// Latest L16 PI output lambda8 produced at stage 9 of this step.
+    #[serde(default)]
+    pub l16_lambda8: f64,
+    /// Latest L16 PI output lambda10 produced at stage 9 of this step.
+    #[serde(default)]
+    pub l16_lambda10: f64,
 }
 
 /// Stateful orchestration of decoded geometry, phases, spectral costs and L16.
@@ -170,6 +209,10 @@ pub struct SSGFEngine {
     micro: MicroCycleEngine,
     spectral: SpectralBridge,
     l16: L16Controller,
+    /// Active bounded cost weights used when `cfg.apply_l16_weights` is enabled.
+    active_weights: CostWeights,
+    /// Most recent `(lambda7, lambda8, lambda10)` returned by `L16Controller::step`.
+    last_l16_lambdas: (f64, f64, f64),
     /// (cos, sin) of the monitored pair's phase difference over the last plv_window outer steps.
     plv_pairs: VecDeque<(f64, f64)>,
     pgbo: Option<PGBOEngine>,
@@ -241,11 +284,14 @@ impl SSGFEngine {
             None
         };
 
+        let active_weights = config.cost_weights.clone();
         let mut engine = Self {
             ns,
             micro,
             spectral,
             l16,
+            active_weights,
+            last_l16_lambdas: (0.0, 0.0, 0.0),
             plv_pairs: VecDeque::new(),
             pgbo,
             tcbo_p_h1: 0.0,
@@ -346,32 +392,104 @@ impl SSGFEngine {
         self.ns.eigvals.windows(2).all(|w| w[0] <= w[1] + 1e-10)
     }
 
+    fn effective_cost_weights(&self) -> &CostWeights {
+        if self.cfg.apply_l16_weights {
+            &self.active_weights
+        } else {
+            &self.cfg.cost_weights
+        }
+    }
+
+    fn adapt_single_weight(current: f64, base: f64, lambda: f64, refusal: bool) -> f64 {
+        let base_safe = if base.is_finite() {
+            base.clamp(L16_WEIGHT_MIN, L16_WEIGHT_MAX)
+        } else {
+            L16_WEIGHT_MIN
+        };
+        let cur_safe = if current.is_finite() {
+            current.clamp(L16_WEIGHT_MIN, L16_WEIGHT_MAX)
+        } else {
+            base_safe
+        };
+        if refusal || !lambda.is_finite() {
+            return (base_safe + L16_REFUSAL_WEIGHT_DAMP * (cur_safe - base_safe))
+                .clamp(L16_WEIGHT_MIN, L16_WEIGHT_MAX);
+        }
+        let target = (base_safe + lambda.max(0.0)).clamp(L16_WEIGHT_MIN, L16_WEIGHT_MAX);
+        (cur_safe + L16_WEIGHT_SLEW_ALPHA * (target - cur_safe))
+            .clamp(L16_WEIGHT_MIN, L16_WEIGHT_MAX)
+    }
+
+    fn update_active_weights(&mut self, l16_result: &L16StepResult) {
+        self.active_weights.micro = self.cfg.cost_weights.micro;
+        self.active_weights.c9 = self.cfg.cost_weights.c9;
+        self.active_weights.reg = self.cfg.cost_weights.reg;
+        self.active_weights.c4_tcbo = self.cfg.cost_weights.c4_tcbo;
+        self.active_weights.pgbo = self.cfg.cost_weights.pgbo;
+        self.active_weights.c7 = Self::adapt_single_weight(
+            self.active_weights.c7,
+            self.cfg.cost_weights.c7,
+            l16_result.lambda7,
+            l16_result.refusal,
+        );
+        self.active_weights.c8 = Self::adapt_single_weight(
+            self.active_weights.c8,
+            self.cfg.cost_weights.c8,
+            l16_result.lambda8,
+            l16_result.refusal,
+        );
+        self.active_weights.c10 = Self::adapt_single_weight(
+            self.active_weights.c10,
+            self.cfg.cost_weights.c10,
+            l16_result.lambda10,
+            l16_result.refusal,
+        );
+    }
+
+    /// Return the currently active cost weights (`cfg.cost_weights` when `apply_l16_weights` is false).
+    pub fn active_cost_weights(&self) -> &CostWeights {
+        self.effective_cost_weights()
+    }
+
+    /// Return the most recent `(lambda7, lambda8, lambda10)` tuple from L16 closure.
+    pub fn last_l16_lambdas(&self) -> (f64, f64, f64) {
+        self.last_l16_lambdas
+    }
+
     // ------------------------------------------------------------------
     // Gradient
     // ------------------------------------------------------------------
 
     fn compute_gradient(&mut self) -> Vec<f64> {
         let n = self.cfg.n;
+        let weights = self.effective_cost_weights().clone();
 
         match self.cfg.gradient_method {
             GradientMethod::Analytic => {
+                let spectral = SpectralGradInputs {
+                    theta: &self.ns.theta,
+                    eigvals: &self.ns.eigvals,
+                    eigvecs: &self.ns.eigvecs,
+                    phi_target: &self.ns.phi_target,
+                    protected_mask: &self.ns.protected_mask,
+                };
                 if self.cfg.decoder == "rbf" {
-                    gradient_analytic_rbf(
+                    gradient_analytic_rbf_with_spectral(
                         &self.ns.z,
                         n,
                         self.cfg.rbf_sigma,
                         &self.ns.w,
-                        &self.ns.protected_mask,
-                        &self.cfg.cost_weights,
+                        &spectral,
+                        &weights,
                         &mut self.du_dw,
                     )
                 } else {
-                    gradient_analytic_gram(
+                    gradient_analytic_gram_with_spectral(
                         &self.ns.z,
                         n,
                         &self.ns.w,
-                        &self.ns.protected_mask,
-                        &self.cfg.cost_weights,
+                        &spectral,
+                        &weights,
                         &mut self.du_dw,
                     )
                 }
@@ -384,7 +502,6 @@ impl SSGFEngine {
                 let theta = self.ns.theta.clone();
                 let phi_target = self.ns.phi_target.clone();
                 let protected_mask = self.ns.protected_mask.clone();
-                let weights = self.cfg.cost_weights.clone();
                 let p_h1 = self.tcbo_p_h1;
 
                 let mut grad_spectral = SpectralBridge::new(n, GaugeMethod::None);
@@ -500,6 +617,10 @@ impl SSGFEngine {
 
         // 7. Compute costs
         let h_slice = self.pgbo.as_ref().map(|p| p.h_munu.as_slice());
+        let active_weights = self.effective_cost_weights();
+        log.active_c7 = active_weights.c7;
+        log.active_c8 = active_weights.c8;
+        log.active_c10 = active_weights.c10;
         let costs = compute_costs(
             &self.ns.theta,
             &self.ns.w,
@@ -508,10 +629,19 @@ impl SSGFEngine {
             &self.ns.eigvecs,
             &self.ns.phi_target,
             &self.ns.protected_mask,
-            &self.cfg.cost_weights,
+            active_weights,
             self.tcbo_p_h1,
             h_slice,
         );
+        let base_w = &self.cfg.cost_weights;
+        log.u_total_base_weights = base_w.micro * costs.c_micro
+            + base_w.c7 * costs.c7_symbolic
+            + base_w.c8 * costs.c8_phase
+            + base_w.c9 * costs.c9_memory
+            + base_w.c10 * costs.c10_boundary
+            + base_w.reg * costs.r_graph
+            + base_w.c4_tcbo * costs.c4_tcbo
+            + base_w.pgbo * costs.c_pgbo;
         log.costs = costs;
 
         // 8. Gradient update on z
@@ -549,6 +679,13 @@ impl SSGFEngine {
         log.h_rec = l16_result.h_rec;
         log.gate_open = l16_result.gate_open;
         log.refusal = l16_result.refusal;
+        log.l16_lambda7 = l16_result.lambda7;
+        log.l16_lambda8 = l16_result.lambda8;
+        log.l16_lambda10 = l16_result.lambda10;
+        self.last_l16_lambdas = (l16_result.lambda7, l16_result.lambda8, l16_result.lambda10);
+        if self.cfg.apply_l16_weights {
+            self.update_active_weights(&l16_result);
+        }
 
         // 10. Adaptive PGBO kappa scaling
         if let Some(ref mut pgbo) = self.pgbo
@@ -873,5 +1010,317 @@ mod tests {
         engine.outer_step();
         let mapping = engine.audio_mapping();
         assert!(!mapping.high_coherence_mode);
+    }
+
+    #[test]
+    fn test_apply_l16_weights_false_is_bit_exact_to_default() {
+        let omega = OMEGA_N.to_vec();
+        let k: Vec<f64> = build_knm_matrix()
+            .iter()
+            .flat_map(|r| r.iter().copied())
+            .collect();
+        let mut default_engine = SSGFEngine::new(&omega, &k, SSGFConfig::default());
+        let mut explicit_false = SSGFEngine::new(
+            &omega,
+            &k,
+            SSGFConfig {
+                apply_l16_weights: false,
+                ..SSGFConfig::default()
+            },
+        );
+        for i in 0..8 {
+            default_engine.ns.protected_mask[i] = true;
+            explicit_false.ns.protected_mask[i] = true;
+        }
+        let logs_a = default_engine.run(15);
+        let logs_b = explicit_false.run(15);
+        for (a, b) in logs_a.iter().zip(logs_b.iter()) {
+            assert_eq!(a.costs.u_total.to_bits(), b.costs.u_total.to_bits());
+            assert_eq!(
+                a.costs.c10_boundary.to_bits(),
+                b.costs.c10_boundary.to_bits()
+            );
+            assert_eq!(a.r_global.to_bits(), b.r_global.to_bits());
+            assert_eq!(a.active_c7, default_engine.cfg.cost_weights.c7);
+            assert_eq!(a.active_c8, default_engine.cfg.cost_weights.c8);
+            assert_eq!(a.active_c10, default_engine.cfg.cost_weights.c10);
+        }
+        assert_eq!(default_engine.ns.z, explicit_false.ns.z);
+        assert_eq!(default_engine.ns.theta, explicit_false.ns.theta);
+    }
+
+    #[test]
+    fn test_apply_l16_weights_true_reduces_boundary_cost_faster_and_stays_bounded() {
+        let omega = OMEGA_N.to_vec();
+        let k: Vec<f64> = build_knm_matrix()
+            .iter()
+            .flat_map(|r| r.iter().copied())
+            .collect();
+        let make_boundary_engine = |apply: bool| {
+            let mut eng = SSGFEngine::new(
+                &omega,
+                &k,
+                SSGFConfig {
+                    lr_z: 0.15,
+                    noise_amp: 0.0,
+                    pgbo_enabled: false,
+                    n_micro: 5,
+                    apply_l16_weights: apply,
+                    ..SSGFConfig::default()
+                },
+            );
+            // Large cross-boundary coupling so c10_boundary starts high and L16 lambda10 responds strongly.
+            eng.ns.z.fill(2.0);
+            for i in 0..8 {
+                eng.ns.protected_mask[i] = true;
+            }
+            eng
+        };
+
+        let mut fixed = make_boundary_engine(false);
+        let mut closed = make_boundary_engine(true);
+        let fixed_logs = fixed.run(100);
+        let closed_logs = closed.run(100);
+
+        // Adaptive L16 weight c10 must rise above the base weight (0.4) when boundary cost is large.
+        let peak_c10 = closed_logs
+            .iter()
+            .map(|l| l.active_c10)
+            .fold(0.0_f64, f64::max);
+        assert!(
+            peak_c10 > fixed.cfg.cost_weights.c10 + 0.1,
+            "expected adaptive active_c10 to exceed base weight, peak={peak_c10}"
+        );
+
+        // Boundary cost must decay strongly and converge strictly lower than fixed weights
+        // while staying finite and bounded across all 100 steps (including multi-objective C7/C8/C10 trade-offs).
+        let initial_c10 = closed_logs[0].costs.c10_boundary;
+        let final_closed_c10 = closed_logs.last().unwrap().costs.c10_boundary;
+        let final_fixed_c10 = fixed_logs.last().unwrap().costs.c10_boundary;
+        assert!(
+            final_closed_c10 < initial_c10 * 0.5,
+            "closed-loop c10_boundary did not decay: initial={initial_c10}, final={final_closed_c10}"
+        );
+        assert!(
+            final_closed_c10 < final_fixed_c10 * 0.9,
+            "closed-loop L16 weights must reduce boundary cost strictly below fixed weights: closed={final_closed_c10}, fixed={final_fixed_c10}"
+        );
+
+        // Strict finite boundedness across every step (Lyapunov/energy-drift invariant).
+        for log in &closed_logs {
+            assert!(log.costs.u_total.is_finite());
+            assert!(log.u_total_base_weights.is_finite());
+            assert!((L16_WEIGHT_MIN..=L16_WEIGHT_MAX).contains(&log.active_c7));
+            assert!((L16_WEIGHT_MIN..=L16_WEIGHT_MAX).contains(&log.active_c8));
+            assert!((L16_WEIGHT_MIN..=L16_WEIGHT_MAX).contains(&log.active_c10));
+        }
+        assert!(closed.ns.z.iter().all(|v| v.is_finite()));
+        assert!(closed.active_cost_weights().c10 >= L16_WEIGHT_MIN);
+        assert!(closed.last_l16_lambdas().2 >= L16_WEIGHT_MIN);
+    }
+
+    #[test]
+    fn test_extreme_public_lr_z_and_noise_remain_finite_for_200_steps() {
+        let omega = OMEGA_N.to_vec();
+        let k: Vec<f64> = build_knm_matrix()
+            .iter()
+            .flat_map(|r| r.iter().copied())
+            .collect();
+        for apply in [false, true] {
+            for seed in [0_u64, 7_u64, 42_u64] {
+                let mut eng = SSGFEngine::new(
+                    &omega,
+                    &k,
+                    SSGFConfig {
+                        lr_z: 1.0,
+                        noise_amp: 1.0,
+                        n_micro: 100,
+                        seed,
+                        apply_l16_weights: apply,
+                        ..SSGFConfig::default()
+                    },
+                );
+                let logs = eng.run(200);
+                assert!(
+                    logs.iter().all(|l| l.costs.u_total.is_finite()
+                        && l.u_total_base_weights.is_finite()
+                        && l.r_global.is_finite()),
+                    "non-finite state for apply={apply} seed={seed}"
+                );
+                assert!(eng.ns.z.iter().all(|v| v.is_finite()));
+            }
+        }
+    }
+
+    #[test]
+    fn test_apply_l16_weights_finite_difference_drives_all_three_weights() {
+        let n = 8;
+        let omega = vec![1.0; n];
+        let k = vec![0.1; n * n];
+        let mut engine = SSGFEngine::new(
+            &omega,
+            &k,
+            SSGFConfig {
+                n,
+                lr_z: 0.05,
+                noise_amp: 0.0,
+                pgbo_enabled: false,
+                n_micro: 3,
+                gradient_method: GradientMethod::FiniteDifference,
+                apply_l16_weights: true,
+                ..SSGFConfig::default()
+            },
+        );
+        for i in 0..4 {
+            engine.ns.protected_mask[i] = true;
+        }
+        // Plant non-zero Fiedler target & phase spread so c7, c8, c10 are all strictly positive.
+        for row in 0..n {
+            engine.ns.phi_target[row * n + 1] = if row < 4 { 0.5 } else { -0.5 };
+        }
+        engine.ns.theta[7] = 1.4;
+        engine.ns.z.fill(1.5);
+        let logs = engine.run(12);
+        let last = logs.last().unwrap();
+        assert!(last.active_c7 > engine.cfg.cost_weights.c7);
+        assert!(last.active_c8 > engine.cfg.cost_weights.c8);
+        assert!(last.active_c10 > engine.cfg.cost_weights.c10);
+        assert!(last.costs.u_total.is_finite());
+    }
+
+    #[test]
+    fn test_l16_refusal_damps_active_weights_toward_base() {
+        let base = 0.4;
+        let elevated = 3.4;
+        let damped = SSGFEngine::adapt_single_weight(elevated, base, 5.0, true);
+        let expected = base + L16_REFUSAL_WEIGHT_DAMP * (elevated - base);
+        assert!((damped - expected).abs() < 1e-12);
+        // Non-finite lambda also fails safe by damping toward base.
+        let safe_nan = SSGFEngine::adapt_single_weight(elevated, base, f64::NAN, false);
+        assert!((safe_nan - expected).abs() < 1e-12);
+        // Non-finite base/current never escape [L16_WEIGHT_MIN, L16_WEIGHT_MAX].
+        let safe_inf = SSGFEngine::adapt_single_weight(f64::INFINITY, f64::NAN, 1e9, false);
+        assert!((L16_WEIGHT_MIN..=L16_WEIGHT_MAX).contains(&safe_inf));
+    }
+
+    #[test]
+    fn test_l16_weight_slew_upper_clamp_and_accumulation() {
+        let base = 0.5;
+        let lambda = 2.0;
+
+        // First step slew must equal exact base + 0.25 * lambda (kills slew alpha = 1).
+        let w1 = SSGFEngine::adapt_single_weight(base, base, lambda, false);
+        let expected_w1 = base + L16_WEIGHT_SLEW_ALPHA * lambda;
+        assert!(
+            (w1 - expected_w1).abs() < 1e-12,
+            "first slew step expected {expected_w1}, got {w1}"
+        );
+
+        // Second step must accumulate from w1 rather than restarting from base.
+        let w2 = SSGFEngine::adapt_single_weight(w1, base, lambda, false);
+        let expected_w2 = w1 + L16_WEIGHT_SLEW_ALPHA * (base + lambda - w1);
+        assert!(
+            (w2 - expected_w2).abs() < 1e-12 && w2 > w1 + 0.1,
+            "second slew step expected {expected_w2} (> {w1}), got {w2}"
+        );
+
+        // Sustained large lambda must clamp strictly at L16_WEIGHT_MAX (10.0).
+        let mut w_cap = base;
+        for _ in 0..80 {
+            w_cap = SSGFEngine::adapt_single_weight(w_cap, base, 50.0, false);
+            assert!(
+                w_cap <= L16_WEIGHT_MAX,
+                "weight escaped L16_WEIGHT_MAX: {w_cap}"
+            );
+        }
+        assert!(
+            (w_cap - L16_WEIGHT_MAX).abs() < 1e-9,
+            "saturated weight expected {L16_WEIGHT_MAX}, got {w_cap}"
+        );
+
+        // Direct live-engine accumulation check on active_c7 across consecutive steps.
+        let omega = OMEGA_N.to_vec();
+        let k: Vec<f64> = build_knm_matrix()
+            .iter()
+            .flat_map(|r| r.iter().copied())
+            .collect();
+        let mut eng = SSGFEngine::new(
+            &omega,
+            &k,
+            SSGFConfig {
+                noise_amp: 0.0,
+                pgbo_enabled: false,
+                seed: 42,
+                apply_l16_weights: true,
+                ..SSGFConfig::default()
+            },
+        );
+        let logs = eng.run(6);
+        let base_c7 = eng.cfg.cost_weights.c7;
+        let expected_step1_c7 = base_c7 + L16_WEIGHT_SLEW_ALPHA * logs[0].l16_lambda7.max(0.0);
+        assert!(
+            (logs[1].active_c7 - expected_step1_c7).abs() < 1e-12,
+            "step 1 active_c7 expected {expected_step1_c7}, got {}",
+            logs[1].active_c7
+        );
+        assert!(
+            logs[2].active_c7 > logs[1].active_c7 + 1e-3,
+            "active_c7 must accumulate across steps: step1={}, step2={}",
+            logs[1].active_c7,
+            logs[2].active_c7
+        );
+    }
+
+    #[test]
+    fn test_apply_l16_weights_lowers_base_weight_cost_on_default_analytic_surface() {
+        let omega = OMEGA_N.to_vec();
+        let k: Vec<f64> = build_knm_matrix()
+            .iter()
+            .flat_map(|r| r.iter().copied())
+            .collect();
+        for seed in [7_u64, 11_u64, 42_u64] {
+            let mut fixed = SSGFEngine::new(
+                &omega,
+                &k,
+                SSGFConfig {
+                    seed,
+                    apply_l16_weights: false,
+                    ..SSGFConfig::default()
+                },
+            );
+            let mut closed = SSGFEngine::new(
+                &omega,
+                &k,
+                SSGFConfig {
+                    seed,
+                    apply_l16_weights: true,
+                    ..SSGFConfig::default()
+                },
+            );
+            let fixed_logs = fixed.run(100);
+            let closed_logs = closed.run(100);
+            let f_last = fixed_logs.last().unwrap();
+            let c_last = closed_logs.last().unwrap();
+            assert_eq!(
+                f_last.u_total_base_weights.to_bits(),
+                f_last.costs.u_total.to_bits()
+            );
+            assert!(
+                c_last.u_total_base_weights < f_last.u_total_base_weights,
+                "seed={seed}: expected apply_l16_weights=true to lower u_total_base_weights: closed={} fixed={} (c7: {} vs {}, c8: {} vs {})",
+                c_last.u_total_base_weights,
+                f_last.u_total_base_weights,
+                c_last.costs.c7_symbolic,
+                f_last.costs.c7_symbolic,
+                c_last.costs.c8_phase,
+                f_last.costs.c8_phase,
+            );
+            assert!(
+                c_last.costs.c7_symbolic < f_last.costs.c7_symbolic,
+                "seed={seed}: expected lower raw c7_symbolic: closed={} fixed={}",
+                c_last.costs.c7_symbolic,
+                f_last.costs.c7_symbolic,
+            );
+        }
     }
 }

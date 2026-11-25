@@ -19,7 +19,12 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 
 from fluctara.db.deps import Session, get_db
-from fluctara.scpn.bridge import CompiledKuramotoBridge, SCPNBridge
+from fluctara.scpn.bridge import (
+    DEFAULT_TOPOLOGY_BUDGET_MS,
+    DEFAULT_TOPOLOGY_SUBSAMPLE_MAX,
+    CompiledKuramotoBridge,
+    SCPNBridge,
+)
 from fluctara.scpn.kuramoto_compiler import (
     CompiledKuramotoRefusalError,
     KuramotoProtocolCompiler,
@@ -281,6 +286,18 @@ async def scpn_stream(ws: WebSocket) -> None:
                 )
                 await ws.send_json({"type": snap_type, "data": snap_data})
                 await ws.send_json({"type": "audio_mapping", "data": bridge.audio_mapping()})
+                if msg.get("include_topology") is True:
+                    try:
+                        topo = await run_in_threadpool(bridge.topology_summary)
+                    except (ValueError, RuntimeError):
+                        await ws.send_json(
+                            {
+                                "type": "error",
+                                "msg": "Topological persistence summary is currently unavailable",
+                            }
+                        )
+                    else:
+                        await ws.send_json({"type": "topology_snapshot", "data": topo})
 
             elif action == "run":
                 if bridge is None:
@@ -328,6 +345,31 @@ async def scpn_stream(ws: WebSocket) -> None:
                     )
                     continue
                 await ws.send_json({"type": "sec_snapshot", "data": asdict(sec)})
+
+            elif action == "topology":
+                if bridge is None:
+                    await ws.send_json({"type": "error", "msg": "not initialized"})
+                    continue
+                raw_sub = msg.get("subsample_max", DEFAULT_TOPOLOGY_SUBSAMPLE_MAX)
+                raw_budget = msg.get("budget_ms", DEFAULT_TOPOLOGY_BUDGET_MS)
+                try:
+                    topo = await run_in_threadpool(
+                        bridge.topology_summary,
+                        subsample_max=raw_sub,
+                        budget_ms=raw_budget,
+                    )
+                except ValueError as exc:
+                    await ws.send_json({"type": "error", "msg": str(exc)})
+                    continue
+                except RuntimeError:
+                    await ws.send_json(
+                        {
+                            "type": "error",
+                            "msg": "Topological persistence summary is currently unavailable",
+                        }
+                    )
+                    continue
+                await ws.send_json({"type": "topology_snapshot", "data": topo})
 
             elif action == "audio":
                 if bridge is None:

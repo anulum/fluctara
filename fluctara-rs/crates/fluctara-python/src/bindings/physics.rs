@@ -207,6 +207,73 @@ impl PyL16Controller {
     }
 }
 
+// ─── Topological Persistence Summary Helper ──────────────────────
+
+fn topological_summary_to_pydict(
+    py: Python<'_>,
+    summary: &TopologicalSummary,
+    cloud_source: &str,
+) -> PyResult<Py<PyAny>> {
+    let dict = PyDict::new(py);
+    let h0_list = pyo3::types::PyList::empty(py);
+    for bar in &summary.h0_bars {
+        let b = PyDict::new(py);
+        b.set_item("birth", bar.birth)?;
+        b.set_item("death", bar.death)?;
+        b.set_item("lifetime", bar.lifetime)?;
+        h0_list.append(b)?;
+    }
+    let h1_list = pyo3::types::PyList::empty(py);
+    for bar in &summary.h1_bars {
+        let b = PyDict::new(py);
+        b.set_item("birth", bar.birth)?;
+        b.set_item("death", bar.death)?;
+        b.set_item("lifetime", bar.lifetime)?;
+        h1_list.append(b)?;
+    }
+    dict.set_item("h0_bars", h0_list)?;
+    dict.set_item("h1_bars", h1_list)?;
+    dict.set_item("h0_count", summary.h0_count)?;
+    dict.set_item("h1_count", summary.h1_count)?;
+    dict.set_item("h0_total_lifetime", summary.h0_total_lifetime)?;
+    dict.set_item("h1_total_lifetime", summary.h1_total_lifetime)?;
+    dict.set_item("h1_max_lifetime", summary.h1_max_lifetime)?;
+    dict.set_item("persistent_entropy_h0", summary.persistent_entropy_h0)?;
+    dict.set_item("persistent_entropy_h1", summary.persistent_entropy_h1)?;
+    dict.set_item("persistent_entropy_total", summary.persistent_entropy_total)?;
+    dict.set_item("normalised_entropy_total", summary.normalised_entropy_total)?;
+    dict.set_item("loop_dominance", summary.loop_dominance)?;
+    dict.set_item("phi_e", summary.phi_e)?;
+    dict.set_item("point_count", summary.point_count)?;
+    dict.set_item("original_point_count", summary.original_point_count)?;
+    dict.set_item("subsampled", summary.subsampled)?;
+    dict.set_item("budget_ms", summary.budget_ms)?;
+    dict.set_item("elapsed_ms", summary.elapsed_ms)?;
+    dict.set_item("within_budget", summary.within_budget)?;
+    dict.set_item("truncated_by_budget", summary.truncated_by_budget)?;
+    dict.set_item("cloud_source", cloud_source)?;
+    dict.set_item("evidence_tier", "mathematics")?;
+    dict.set_item("research_status", "contested_research")?;
+    Ok(dict.into())
+}
+
+/// Compute a time-budgeted Vietoris–Rips H0/H1 barcode summary and `phi_e` proxy for a point cloud.
+#[pyfunction]
+#[pyo3(signature = (
+    cloud,
+    subsample_max = DEFAULT_LIVE_SUBSAMPLE_MAX,
+    budget_ms = DEFAULT_TOPOLOGY_BUDGET_MS,
+))]
+fn compute_topological_summary(
+    py: Python<'_>,
+    cloud: Vec<Vec<f64>>,
+    subsample_max: usize,
+    budget_ms: f64,
+) -> PyResult<Py<PyAny>> {
+    let summary = vietoris_rips_summary_budgeted(&cloud, subsample_max, budget_ms);
+    topological_summary_to_pydict(py, &summary, "point_cloud")
+}
+
 // ─── RustTCBOObserver ─────────────────────────────────────────────
 
 /// TCBO consciousness boundary observer.
@@ -218,17 +285,41 @@ struct PyTCBOObserver {
 #[pymethods]
 impl PyTCBOObserver {
     #[new]
-    #[pyo3(signature = (n = 16, tau_h1 = 0.72, beta = 8.0, window_size = 50))]
-    fn new(n: usize, tau_h1: f64, beta: f64, window_size: usize) -> Self {
+    #[pyo3(signature = (
+        n = 16,
+        tau_h1 = 0.72,
+        beta = 8.0,
+        window_size = 50,
+        embed_dim = 3,
+        tau_delay = 1,
+        subsample_max = 100,
+    ))]
+    fn new(
+        n: usize,
+        tau_h1: f64,
+        beta: f64,
+        window_size: usize,
+        embed_dim: usize,
+        tau_delay: usize,
+        subsample_max: usize,
+    ) -> PyResult<Self> {
+        if embed_dim < 1 || tau_delay < 1 || window_size < 2 {
+            return Err(PyValueError::new_err(
+                "embed_dim >= 1, tau_delay >= 1, and window_size >= 2 are required",
+            ));
+        }
         let cfg = TCBOConfig {
+            embed_dim,
+            tau_delay,
+            window_size,
             tau_h1,
             beta,
-            window_size,
+            subsample_max,
             ..Default::default()
         };
-        Self {
+        Ok(Self {
             inner: TCBOObserver::new(n, cfg),
-        }
+        })
     }
 
     /// Push a phase vector and compute p_h1.
@@ -244,6 +335,21 @@ impl PyTCBOObserver {
     /// Force computation of p_h1.
     fn compute(&mut self) -> f64 {
         self.inner.compute(true)
+    }
+
+    /// Compute a time-budgeted Vietoris–Rips H0/H1 barcode summary and `phi_e` proxy.
+    #[pyo3(signature = (
+        subsample_max = DEFAULT_LIVE_SUBSAMPLE_MAX,
+        budget_ms = DEFAULT_TOPOLOGY_BUDGET_MS,
+    ))]
+    fn topology_summary(
+        &self,
+        py: Python<'_>,
+        subsample_max: usize,
+        budget_ms: f64,
+    ) -> PyResult<Py<PyAny>> {
+        let (summary, source) = self.inner.topology_summary(subsample_max, budget_ms);
+        topological_summary_to_pydict(py, &summary, source)
     }
 
     #[getter]
@@ -379,6 +485,7 @@ impl PySSGFEngine {
         noise_amp = 0.02,
         pgbo_enabled = true,
         seed = 42,
+        apply_l16_weights = false,
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -390,6 +497,7 @@ impl PySSGFEngine {
         noise_amp: f64,
         pgbo_enabled: bool,
         seed: u64,
+        apply_l16_weights: bool,
     ) -> PyResult<Self> {
         use fluctara_physics::params::{OMEGA_N, build_knm_matrix};
 
@@ -421,6 +529,7 @@ impl PySSGFEngine {
             noise_amp,
             pgbo_enabled,
             seed,
+            apply_l16_weights,
             ..SSGFConfig::default()
         };
 
@@ -445,7 +554,17 @@ impl PySSGFEngine {
             dict.set_item("w_valid", log.w_valid)?;
             dict.set_item("eigval_ordered", log.eigval_ordered)?;
             dict.set_item("u_total", log.costs.u_total)?;
+            dict.set_item("u_total_base_weights", log.u_total_base_weights)?;
             dict.set_item("c_micro", log.costs.c_micro)?;
+            dict.set_item("c7_symbolic", log.costs.c7_symbolic)?;
+            dict.set_item("c8_phase", log.costs.c8_phase)?;
+            dict.set_item("c10_boundary", log.costs.c10_boundary)?;
+            dict.set_item("active_c7", log.active_c7)?;
+            dict.set_item("active_c8", log.active_c8)?;
+            dict.set_item("active_c10", log.active_c10)?;
+            dict.set_item("l16_lambda7", log.l16_lambda7)?;
+            dict.set_item("l16_lambda8", log.l16_lambda8)?;
+            dict.set_item("l16_lambda10", log.l16_lambda10)?;
             dict.set_item("pgbo_u_norm", log.pgbo_u_norm)?;
             dict.set_item("pgbo_h_frob", log.pgbo_h_frob)?;
             dict.set_item("tcbo_p_h1", log.tcbo_p_h1)?;
@@ -469,12 +588,50 @@ impl PySSGFEngine {
         dict.set_item("w_valid", log.w_valid)?;
         dict.set_item("eigval_ordered", log.eigval_ordered)?;
         dict.set_item("u_total", log.costs.u_total)?;
+        dict.set_item("u_total_base_weights", log.u_total_base_weights)?;
         dict.set_item("c_micro", log.costs.c_micro)?;
+        dict.set_item("c7_symbolic", log.costs.c7_symbolic)?;
+        dict.set_item("c8_phase", log.costs.c8_phase)?;
+        dict.set_item("c10_boundary", log.costs.c10_boundary)?;
+        dict.set_item("active_c7", log.active_c7)?;
+        dict.set_item("active_c8", log.active_c8)?;
+        dict.set_item("active_c10", log.active_c10)?;
+        dict.set_item("l16_lambda7", log.l16_lambda7)?;
+        dict.set_item("l16_lambda8", log.l16_lambda8)?;
+        dict.set_item("l16_lambda10", log.l16_lambda10)?;
         dict.set_item("pgbo_u_norm", log.pgbo_u_norm)?;
         dict.set_item("pgbo_h_frob", log.pgbo_h_frob)?;
         dict.set_item("tcbo_p_h1", log.tcbo_p_h1)?;
         dict.set_item("tcbo_gate_open", log.tcbo_gate_open)?;
         Ok(dict.into())
+    }
+
+    /// Return the currently active cost weights and latest L16 lambdas.
+    fn active_cost_weights(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let w = self.inner.active_cost_weights();
+        let (l7, l8, l10) = self.inner.last_l16_lambdas();
+        let dict = PyDict::new(py);
+        dict.set_item("apply_l16_weights", self.inner.cfg.apply_l16_weights)?;
+        dict.set_item("c7", w.c7)?;
+        dict.set_item("c8", w.c8)?;
+        dict.set_item("c10", w.c10)?;
+        dict.set_item("lambda7", l7)?;
+        dict.set_item("lambda8", l8)?;
+        dict.set_item("lambda10", l10)?;
+        Ok(dict.into())
+    }
+
+    /// Configure the n-node protected boundary mask for C10 evaluation.
+    fn set_protected_mask(&mut self, mask: Vec<bool>) -> PyResult<()> {
+        if mask.len() != self.inner.cfg.n {
+            return Err(PyValueError::new_err(format!(
+                "protected_mask length {} != n={}",
+                mask.len(),
+                self.inner.cfg.n
+            )));
+        }
+        self.inner.ns.protected_mask = mask;
+        Ok(())
     }
 
     /// Get audio mapping from current state.
@@ -644,6 +801,7 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyTCBOController>()?;
     m.add_class::<PyPGBOEngine>()?;
     m.add_class::<PySSGFEngine>()?;
+    m.add_function(wrap_pyfunction!(compute_topological_summary, m)?)?;
     m.add_class::<PyCompiledKuramoto>()?;
     Ok(())
 }

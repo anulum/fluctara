@@ -442,11 +442,29 @@ criterion_group!(
     bench_gradient_analytic_rbf,
 );
 
+fn bench_engine_outer_step_apply_l16_weights(c: &mut Criterion) {
+    let mut engine = SSGFEngine::new(
+        &make_omega(),
+        &make_knm_flat(),
+        SSGFConfig {
+            apply_l16_weights: true,
+            ..SSGFConfig::default()
+        },
+    );
+    for i in 0..8 {
+        engine.ns.protected_mask[i] = true;
+    }
+    c.bench_function("engine_outer_step_apply_l16_weights", |b| {
+        b.iter(|| black_box(engine.outer_step()))
+    });
+}
+
 criterion_group!(
     engine,
     bench_engine_init,
     bench_engine_outer_step,
     bench_engine_outer_step_analytic,
+    bench_engine_outer_step_apply_l16_weights,
     bench_engine_5_steps,
     bench_engine_audio_mapping,
     bench_deadline_single_outer_step,

@@ -19,6 +19,7 @@ from pydantic import ValidationError
 
 from fluctara.scpn.ssgf_contract import (
     MAX_SESSION_STEPS,
+    SSGF_LAYERS,
     SSGFInitParameters,
     SSGFRefusal,
     SSGFStepParameters,
@@ -28,6 +29,7 @@ from fluctara.scpn.ssgf_types import (
     NativeSSGFEngine,
     NativeStepLog,
     SSGFAudioMapping,
+    SSGFL16Weights,
     SSGFRun,
     SSGFState,
 )
@@ -58,6 +60,7 @@ class SSGFBridge:
         noise_amp: float = 0.02,
         pgbo_enabled: bool = True,
         seed: int = 42,
+        apply_l16_weights: bool = False,
     ) -> None:
         """Create a canonical native engine after validating the whole configuration.
 
@@ -73,6 +76,9 @@ class SSGFBridge:
             Enable the native phase-geometry bridge operator.
         seed : int
             Unsigned 64-bit deterministic seed.
+        apply_l16_weights : bool
+            Apply bounded L16 PI outputs ``(lambda7, lambda8, lambda10)`` to active
+            ``c7/c8/c10`` cost weights. Defaults to ``False`` for bit-exact fixed weights.
 
         Raises
         ------
@@ -90,6 +96,7 @@ class SSGFBridge:
                     "noise_amp": noise_amp,
                     "pgbo_enabled": pgbo_enabled,
                     "seed": seed,
+                    "apply_l16_weights": apply_l16_weights,
                 }
             )
         except ValidationError:
@@ -103,6 +110,7 @@ class SSGFBridge:
             noise_amp=noise_amp,
             pgbo_enabled=pgbo_enabled,
             seed=seed,
+            apply_l16_weights=apply_l16_weights,
         )
 
     def step(self, n_outer: int = 1) -> list[SSGFStepLog]:
@@ -116,7 +124,8 @@ class SSGFBridge:
         Returns
         -------
         list[SSGFStepLog]
-            Unchanged twelve-field projections in native execution order.
+            Thirteen-field projections in native execution order (including
+            ``u_total_base_weights`` alongside ``u_total``).
 
         Raises
         ------
@@ -134,7 +143,7 @@ class SSGFBridge:
 
     @staticmethod
     def _project(logs: list[NativeStepLog]) -> list[SSGFStepLog]:
-        """Preserve the existing native-to-Python field projection exactly."""
+        """Project native outer-cycle logs including fixed base-weight objective parity."""
         return [
             SSGFStepLog(
                 step=log["step"],
@@ -142,6 +151,7 @@ class SSGFBridge:
                 fiedler_value=log["fiedler_value"],
                 spectral_gap=log["spectral_gap"],
                 u_total=log["u_total"],
+                u_total_base_weights=log["u_total_base_weights"],
                 c_micro=log["c_micro"],
                 gate_open=log["gate_open"],
                 refusal=log["refusal"],
@@ -195,6 +205,35 @@ class SSGFBridge:
         """
         with self._lock:
             return {"r_global": self._engine.r_global(), "step_count": self._engine.step_count()}
+
+    def active_weights(self) -> SSGFL16Weights:
+        """Return active bounded C7/C8/C10 cost weights and latest L16 PI lambdas.
+
+        Returns
+        -------
+        SSGFL16Weights
+            Adaptation flag, active weights, and latest ``(lambda7, lambda8, lambda10)``.
+        """
+        with self._lock:
+            return self._engine.active_cost_weights()
+
+    def set_protected_mask(self, mask: list[bool]) -> None:
+        """Configure the canonical 16-node protected boundary mask for C10 evaluation.
+
+        Parameters
+        ----------
+        mask : list[bool]
+            Exactly 16 booleans marking protected nodes.
+
+        Raises
+        ------
+        SSGFRefusal
+            If ``mask`` is not a list of 16 booleans.
+        """
+        if len(mask) != SSGF_LAYERS or not all(isinstance(flag, bool) for flag in mask):
+            raise SSGFRefusal("invalid_init")
+        with self._lock:
+            self._engine.set_protected_mask(list(mask))
 
     @property
     def r_global(self) -> float:

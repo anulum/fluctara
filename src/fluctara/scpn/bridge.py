@@ -31,8 +31,10 @@ if importlib.util.find_spec("fluctara_engine") is not None:
     _engine_mod = importlib.import_module("fluctara_engine")
     RustSECFunctional = _engine_mod.RustSECFunctional
     RustStochasticSCPN = _engine_mod.RustStochasticSCPN
+    RustTCBOObserver = _engine_mod.RustTCBOObserver
     RustUPDEStepper = _engine_mod.RustUPDEStepper
     _RustCompiledKuramoto: Any = getattr(_engine_mod, "RustCompiledKuramoto", None)
+    _compute_topological_summary: Any = getattr(_engine_mod, "compute_topological_summary", None)
     _HAS_RUST = True
 else:
     _RustCompiledKuramoto = None
@@ -40,6 +42,117 @@ else:
 
 
 _SCPN_LAYER_COUNT: Final = 16
+DEFAULT_TOPOLOGY_SUBSAMPLE_MAX: Final = 24
+MAX_TOPOLOGY_SUBSAMPLE_MAX: Final = 100
+DEFAULT_TOPOLOGY_BUDGET_MS: Final = 5.0
+MAX_TOPOLOGY_BUDGET_MS: Final = 50.0
+
+
+class PersistenceBarPayload(TypedDict):
+    """One finite Vietoris-Rips persistence bar."""
+
+    birth: float
+    death: float
+    lifetime: float
+
+
+class TopologicalSummaryPayload(TypedDict):
+    """Time-budgeted Vietoris-Rips H0/H1 persistence barcode and phi_e summary.
+
+    Mathematical topological summary of the phase cloud; does not detect or
+    certify consciousness or any biological state. When ``truncated_by_budget``
+    is ``True``, H1-derived metrics are withheld as ``None`` and ``h1_bars`` is
+    empty so incomplete triangle reductions are never presented as loop data.
+    """
+
+    h0_bars: list[PersistenceBarPayload]
+    h1_bars: list[PersistenceBarPayload]
+    h0_count: int
+    h1_count: int | None
+    h0_total_lifetime: float
+    h1_total_lifetime: float | None
+    h1_max_lifetime: float | None
+    persistent_entropy_h0: float
+    persistent_entropy_h1: float | None
+    persistent_entropy_total: float | None
+    normalised_entropy_total: float | None
+    loop_dominance: float | None
+    phi_e: float | None
+    point_count: int
+    original_point_count: int
+    subsampled: bool
+    budget_ms: float
+    elapsed_ms: float
+    within_budget: bool
+    truncated_by_budget: bool
+    cloud_source: str
+    evidence_tier: str
+    research_status: str
+
+
+def _validate_topology_bounds(subsample_max: int, budget_ms: float) -> tuple[int, float]:
+    if (
+        isinstance(subsample_max, bool)
+        or not isinstance(subsample_max, int)
+        or subsample_max < 2
+        or subsample_max > MAX_TOPOLOGY_SUBSAMPLE_MAX
+    ):
+        raise ValueError(
+            f"subsample_max must be an integer between 2 and {MAX_TOPOLOGY_SUBSAMPLE_MAX}"
+        )
+    budget = _number(budget_ms, "budget_ms")
+    if not math.isfinite(budget) or budget < 0.1 or budget > MAX_TOPOLOGY_BUDGET_MS:
+        raise ValueError(
+            f"budget_ms must be a finite number between 0.1 and {MAX_TOPOLOGY_BUDGET_MS}"
+        )
+    return subsample_max, budget
+
+
+def evaluate_point_cloud_topology(
+    cloud: Sequence[Sequence[float]],
+    *,
+    subsample_max: int = DEFAULT_TOPOLOGY_SUBSAMPLE_MAX,
+    budget_ms: float = DEFAULT_TOPOLOGY_BUDGET_MS,
+) -> TopologicalSummaryPayload:
+    """Compute a time-budgeted Vietoris-Rips H0/H1 barcode and ``phi_e`` summary.
+
+    Parameters
+    ----------
+    cloud
+        Sequence of finite Euclidean coordinate vectors.
+    subsample_max
+        Maximum point count after uniform subsampling, in ``[2, 100]``.
+    budget_ms
+        Wall-clock computation budget in milliseconds, in ``[0.1, 50.0]``.
+
+    Returns
+    -------
+    TopologicalSummaryPayload
+        Exact Vietoris-Rips H0/H1 persistence bars, persistent entropy,
+        scale-invariant ``phi_e`` proxy, timing budget telemetry, and explicit
+        ``mathematics`` / ``contested_research`` evidence metadata.
+
+    Raises
+    ------
+    ValueError
+        If ``subsample_max``, ``budget_ms``, or any coordinate is invalid.
+    RuntimeError
+        If the compiled Rust topology kernel is unavailable.
+    """
+    cap, budget = _validate_topology_bounds(subsample_max, budget_ms)
+    if not _HAS_RUST or _compute_topological_summary is None:
+        raise RuntimeError("Compiled Vietoris-Rips topology kernel is unavailable")
+    points: list[list[float]] = []
+    for row in cloud:
+        coords: list[float] = []
+        for coord in row:
+            val = _number(coord, "coordinate")
+            if not math.isfinite(val):
+                raise ValueError("cloud coordinates must be finite numbers")
+            coords.append(val)
+        points.append(coords)
+    result: TopologicalSummaryPayload = _compute_topological_summary(points, cap, budget)
+    return result
 
 
 class AudioMapping(TypedDict):
@@ -224,6 +337,13 @@ class SCPNBridge:
             raise ValueError("initial_theta must contain 16 finite phase values")
         self._stepper = RustUPDEStepper(step_dt, pressure, noise)
         self._sec = RustSECFunctional()
+        self._tcbo: Any = RustTCBOObserver(
+            n=_SCPN_LAYER_COUNT,
+            window_size=DEFAULT_TOPOLOGY_SUBSAMPLE_MAX,
+            embed_dim=2,
+            tau_delay=1,
+            subsample_max=DEFAULT_TOPOLOGY_SUBSAMPLE_MAX,
+        )
         state = (
             RustUPDEStepper.random_state()
             if phases is None
@@ -234,6 +354,7 @@ class SCPNBridge:
         self._r_global: float = state["r_global"]
         self._step_count: int = state["step_count"]
         self._prev_theta: list[float] | None = None
+        self._tcbo.push(self._theta)
 
     @property
     def theta(self) -> list[float]:
@@ -275,6 +396,7 @@ class SCPNBridge:
         self._t += result["t"]
         self._r_global = result["r_global"]
         self._step_count += result["step_count"]
+        self._tcbo.push(self._theta)
         return UPDESnapshot(
             theta=list(self._theta),
             t=self._t,
@@ -341,6 +463,38 @@ class SCPNBridge:
             "theurgic_mode": r > 0.95,
         }
 
+    def topology_summary(
+        self,
+        *,
+        subsample_max: int = DEFAULT_TOPOLOGY_SUBSAMPLE_MAX,
+        budget_ms: float = DEFAULT_TOPOLOGY_BUDGET_MS,
+    ) -> TopologicalSummaryPayload:
+        """Return a time-budgeted Vietoris-Rips H0/H1 barcode and ``phi_e`` summary.
+
+        Parameters
+        ----------
+        subsample_max
+            Maximum evaluated point count after uniform strided subsampling, in ``[2, 100]``.
+        budget_ms
+            Wall-clock computation budget in milliseconds, in ``[0.1, 50.0]``.
+
+        Notes
+        -----
+        Each :meth:`step` call pushes one post-step phase vector into the observer buffer,
+        so the delay-embedding time step equals the caller's ``n_steps`` stride. Buffered
+        phases are embedded on the unit circle ``(cos θ, sin θ)`` before delay embedding
+        to eliminate ``2π`` wrap discontinuities.
+
+        Returns
+        -------
+        TopologicalSummaryPayload
+            H0/H1 persistence bars, persistent entropy, scale-invariant ``phi_e``
+            proxy, budget telemetry, and explicit research evidence metadata.
+        """
+        cap, budget = _validate_topology_bounds(subsample_max, budget_ms)
+        result: TopologicalSummaryPayload = self._tcbo.topology_summary(cap, budget)
+        return result
+
     def reset(self) -> None:
         """Reset the bridge to a fresh random 16-layer state."""
         state = RustUPDEStepper.random_state()
@@ -349,6 +503,8 @@ class SCPNBridge:
         self._r_global = state["r_global"]
         self._step_count = state["step_count"]
         self._prev_theta = None
+        self._tcbo.reset()
+        self._tcbo.push(self._theta)
 
 
 class StochasticSCPNBridge:
@@ -456,11 +612,20 @@ class CompiledKuramotoBridge:
                 if len(artifact.payload["node_names"]) == _SCPN_LAYER_COUNT
                 else None
             )
+            self._tcbo: Any = RustTCBOObserver(
+                n=len(artifact.payload["node_names"]),
+                window_size=DEFAULT_TOPOLOGY_SUBSAMPLE_MAX,
+                embed_dim=2,
+                tau_delay=1,
+                subsample_max=DEFAULT_TOPOLOGY_SUBSAMPLE_MAX,
+            )
             self._has_rust = True
+            self._tcbo.push(self.theta)
         else:
             self._rust_solver = None
             self._py_solver = ReferenceCompiledKuramotoV1(artifact.payload)
             self._sec = None
+            self._tcbo = None
             self._has_rust = False
 
     @property
@@ -520,6 +685,7 @@ class CompiledKuramotoBridge:
         self._prev_theta = self.theta
         if self._rust_solver is not None:
             raw: dict[str, Any] = self._rust_solver.step(n_steps)
+            self._tcbo.push(list(raw["theta"]))
         else:
             assert self._py_solver is not None
             raw = self._py_solver.step(n_steps)
@@ -570,11 +736,26 @@ class CompiledKuramotoBridge:
             coherence_score=float(result["coherence_score"]),
         )
 
+    def topology_summary(
+        self,
+        *,
+        subsample_max: int = DEFAULT_TOPOLOGY_SUBSAMPLE_MAX,
+        budget_ms: float = DEFAULT_TOPOLOGY_BUDGET_MS,
+    ) -> TopologicalSummaryPayload:
+        """Return a time-budgeted Vietoris-Rips H0/H1 barcode and ``phi_e`` summary."""
+        cap, budget = _validate_topology_bounds(subsample_max, budget_ms)
+        if self._tcbo is None:
+            raise RuntimeError("Compiled Vietoris-Rips topology kernel is unavailable")
+        result: TopologicalSummaryPayload = self._tcbo.topology_summary(cap, budget)
+        return result
+
     def reset(self) -> None:
         """Reset solver state, delay rings, metastability history, and RNG to `t = 0`."""
         self._prev_theta = None
         if self._rust_solver is not None:
             self._rust_solver.reset()
+            self._tcbo.reset()
+            self._tcbo.push(self.theta)
         else:
             assert self._py_solver is not None
             self._py_solver.reset()

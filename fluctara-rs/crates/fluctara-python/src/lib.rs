@@ -48,7 +48,9 @@ use fluctara_audio::{
     observe_codec_survival, plan_mastering_gain,
 };
 use fluctara_consciousness::{
-    PGBOConfig, PGBOEngine, TCBOConfig, TCBOController, TCBOControllerConfig, TCBOObserver,
+    DEFAULT_LIVE_SUBSAMPLE_MAX, DEFAULT_TOPOLOGY_BUDGET_MS, PGBOConfig, PGBOEngine, TCBOConfig,
+    TCBOController, TCBOControllerConfig, TCBOObserver, TopologicalSummary,
+    vietoris_rips_summary_budgeted,
 };
 use fluctara_entrainment::{BrainwaveBand, Protocol, ProtocolRunner, RunnerState, all_protocols};
 use fluctara_evs::{EVSConfig, EVSScorer};

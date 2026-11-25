@@ -63,6 +63,7 @@ EXPECTED_EXPORTS = (
     "RustTCBOObserver",
     "RustUPDEStepper",
     "StreamSession",
+    "compute_topological_summary",
     "fluctara_engine",
     "py_all_positions",
     "py_analytic_gaussian_sigma",

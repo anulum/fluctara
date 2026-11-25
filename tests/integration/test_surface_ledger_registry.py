@@ -194,7 +194,7 @@ def test_browser_sensor_bus_reaches_the_device_socket(surface: _Surface) -> None
 def test_geometry_workbench_consumes_complete_independent_native_operations(
     surface: _Surface,
 ) -> None:
-    """Bind the real app to eight account operations and the separate socket owner."""
+    """Bind the real app to eight account operations; L16 weights stay a server telemetry route."""
     expected = frozenset(
         (
             RouteOperation("POST", "/api/v1/ssgf/init"),
@@ -207,11 +207,13 @@ def test_geometry_workbench_consumes_complete_independent_native_operations(
             RouteOperation("DELETE", "/api/v1/ssgf/workspace"),
         )
     )
+    weights = RouteOperation("GET", "/api/v1/ssgf/weights")
     account = _records()[("fluctara.api.v1.ssgf", "router")]
     connection = _records()[("fluctara.ws.ssgf", "router")]
     assert account.disposition == connection.disposition == SurfaceDisposition.IN_APP
-    assert frozenset(surface.registered[account.selector]) == expected
+    assert frozenset(surface.registered[account.selector]) == expected | {weights}
     assert expected <= surface.app_reached
+    assert weights not in surface.app_reached
     socket = RouteOperation("WS", "/ws/ssgf")
     assert surface.registered[connection.selector] == (socket,)
     assert socket in surface.app_reached

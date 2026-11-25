@@ -237,6 +237,210 @@ fn compute_du_dw(
     }
 }
 
+/// Spectral state inputs for exact first-order `C7`/`C8` analytic gradients.
+pub(crate) struct SpectralGradInputs<'a> {
+    pub theta: &'a [f64],
+    pub eigvals: &'a [f64],
+    pub eigvecs: &'a [f64],
+    pub phi_target: &'a [f64],
+    pub protected_mask: &'a [bool],
+}
+
+/// Accumulate exact first-order spectral partials `∂(w_c7·C7 + w_c8·C8)/∂W` into `du_dw`.
+///
+/// Uses Hellmann–Feynman perturbation (`∂λ₁/∂L = v₁ v₁ᵀ`) for `C8` and
+/// Rayleigh–Schrödinger first-order eigenvector perturbation for `C7` across
+/// non-degenerate eigenpairs (`|λ₁ − λ_k| > 1e-6`), then propagates through the
+/// normalised Laplacian `L = I − D^(−1/2) W D^(−1/2)`.
+pub(crate) fn add_spectral_du_dw(
+    w: &[f64],
+    n: usize,
+    spectral: &SpectralGradInputs<'_>,
+    weights: &CostWeights,
+    du_dw: &mut [f64],
+) {
+    if n < 2
+        || w.len() < n * n
+        || spectral.eigvals.len() < n
+        || spectral.eigvecs.len() < n * n
+        || du_dw.len() < n * n
+    {
+        return;
+    }
+    let need_c7 = weights.c7 != 0.0 && spectral.phi_target.len() >= n * 2;
+    let need_c8 = weights.c8 != 0.0 && spectral.theta.len() > 7 && spectral.eigvals[1] > 1e-12;
+    if !need_c7 && !need_c8 {
+        return;
+    }
+
+    let mut g_l = vec![0.0; n * n];
+    let lam1 = spectral.eigvals[1];
+
+    // ── C8_phase = sin²(θ[7] − mean_phase) / max(λ₁, 1e-12) ───────────
+    if need_c8 {
+        let nf = spectral.theta.len() as f64;
+        let (sum_sin, sum_cos) = spectral
+            .theta
+            .iter()
+            .fold((0.0, 0.0), |(s, c), &th| (s + th.sin(), c + th.cos()));
+        let mean_phase = (sum_sin / nf).atan2(sum_cos / nf);
+        let phase_err = (spectral.theta[7] - mean_phase).sin().powi(2);
+        let coeff = -weights.c8 * phase_err / (lam1 * lam1);
+        if coeff != 0.0 {
+            for a in 0..n {
+                let va = spectral.eigvecs[a * n + 1];
+                for b in 0..n {
+                    g_l[a * n + b] += coeff * va * spectral.eigvecs[b * n + 1];
+                }
+            }
+        }
+    }
+
+    // ── C7_symbolic = Σ_r (v₁[r] − φ_target[r, 1])² ───────────────────
+    if need_c7 {
+        let mut gv = vec![0.0; n];
+        for (r, gv_r) in gv.iter_mut().enumerate() {
+            *gv_r = 2.0 * (spectral.eigvecs[r * n + 1] - spectral.phi_target[r * n + 1]);
+        }
+        let mut u = vec![0.0; n];
+        for k in 0..n {
+            if k == 1 {
+                continue;
+            }
+            let gap = lam1 - spectral.eigvals[k];
+            if gap.abs() <= 1e-6 {
+                continue;
+            }
+            let mut dot = 0.0;
+            for (r, &gv_r) in gv.iter().enumerate() {
+                dot += gv_r * spectral.eigvecs[r * n + k];
+            }
+            let scale = dot / gap;
+            for (r, u_r) in u.iter_mut().enumerate() {
+                *u_r += scale * spectral.eigvecs[r * n + k];
+            }
+        }
+        let half_wc7 = 0.5 * weights.c7;
+        for a in 0..n {
+            let va = spectral.eigvecs[a * n + 1];
+            let ua = u[a];
+            for b in 0..n {
+                g_l[a * n + b] += half_wc7 * (va * u[b] + ua * spectral.eigvecs[b * n + 1]);
+            }
+        }
+    }
+
+    // ── Chain rule from L = I − D^(-1/2) W D^(-1/2) to W ──────────────
+    let mut deg = vec![0.0; n];
+    let mut inv_sqrt = vec![0.0; n];
+    for i in 0..n {
+        let mut d = 0.0;
+        for j in 0..n {
+            d += w[i * n + j];
+        }
+        deg[i] = d;
+        if d > 1e-12 {
+            inv_sqrt[i] = 1.0 / d.sqrt();
+        }
+    }
+
+    let mut q = vec![0.0; n];
+    for i in 0..n {
+        if deg[i] > 1e-12 {
+            let si = inv_sqrt[i];
+            let mut acc = 0.0;
+            for b in 0..n {
+                if b != i {
+                    acc += g_l[i * n + b] * si * w[i * n + b] * inv_sqrt[b];
+                }
+            }
+            q[i] = acc / deg[i];
+        }
+    }
+
+    for i in 0..n {
+        let si = inv_sqrt[i];
+        let qi = q[i];
+        for j in 0..n {
+            if i != j {
+                du_dw[i * n + j] += qi - g_l[i * n + j] * si * inv_sqrt[j];
+            }
+        }
+    }
+}
+
+/// Chain rule from matrix partials `du_dw` through Gram-softplus latents `z`.
+fn chain_rule_gram(z: &[f64], n: usize, du_dw: &[f64]) -> Vec<f64> {
+    let dim_z = n * (n - 1) / 2;
+    debug_assert_eq!(z.len(), dim_z);
+    let mut grad = vec![0.0; dim_z];
+    let mut k = 0;
+    for i in 0..n {
+        for j in (i + 1)..n {
+            let sig = softplus_deriv(z[k]);
+            grad[k] = (du_dw[i * n + j] + du_dw[j * n + i]) * sig;
+            k += 1;
+        }
+    }
+    grad
+}
+
+/// Chain rule from matrix partials `du_dw` through RBF coordinates `z`.
+fn chain_rule_rbf(z: &[f64], n: usize, sigma: f64, w: &[f64], du_dw: &[f64]) -> Vec<f64> {
+    let dim_z = z.len();
+    let d = dim_z / n;
+    let inv_sigma2 = 1.0 / (sigma * sigma);
+    let mut grad = vec![0.0; dim_z];
+    let z_chunks: Vec<&[f64]> = z.chunks_exact(d).collect();
+
+    for i in 0..n {
+        let zi = z_chunks[i];
+        for j in (i + 1)..n {
+            let zj = z_chunks[j];
+            let du_ij = du_dw[i * n + j] + du_dw[j * n + i];
+            let factor = du_ij * w[i * n + j] * inv_sigma2;
+
+            for dd in 0..d {
+                let diff = zj[dd] - zi[dd];
+                grad[i * d + dd] += factor * diff;
+                grad[j * d + dd] -= factor * diff;
+            }
+        }
+    }
+    grad
+}
+
+/// Differentiate C7, C8, C9, C10 and Frobenius costs through Gram-softplus latents.
+pub(crate) fn gradient_analytic_gram_with_spectral(
+    z: &[f64],
+    n: usize,
+    w: &[f64],
+    spectral: &SpectralGradInputs<'_>,
+    weights: &CostWeights,
+    du_dw: &mut [f64],
+) -> Vec<f64> {
+    debug_assert_eq!(du_dw.len(), n * n);
+    compute_du_dw(w, n, spectral.protected_mask, weights, du_dw);
+    add_spectral_du_dw(w, n, spectral, weights, du_dw);
+    chain_rule_gram(z, n, du_dw)
+}
+
+/// Differentiate C7, C8, C9, C10 and Frobenius costs through RBF coordinates.
+pub(crate) fn gradient_analytic_rbf_with_spectral(
+    z: &[f64],
+    n: usize,
+    sigma: f64,
+    w: &[f64],
+    spectral: &SpectralGradInputs<'_>,
+    weights: &CostWeights,
+    du_dw: &mut [f64],
+) -> Vec<f64> {
+    debug_assert_eq!(du_dw.len(), n * n);
+    compute_du_dw(w, n, spectral.protected_mask, weights, du_dw);
+    add_spectral_du_dw(w, n, spectral, weights, du_dw);
+    chain_rule_rbf(z, n, sigma, w, du_dw)
+}
+
 /// Differentiate C9 row 8, C10 boundary and 0.01 Frobenius costs through softplus.
 ///
 /// Require positive n, exactly n*(n-1)/2 z, at least n*n decoded weights,
@@ -258,24 +462,8 @@ pub fn gradient_analytic_gram(
     debug_assert_eq!(z.len(), dim_z);
     debug_assert_eq!(du_dw.len(), n * n);
 
-    // Step 1: Compute ∂U/∂W
     compute_du_dw(w, n, protected_mask, weights, du_dw);
-
-    // Step 2: Chain rule through z → A → softplus(A) → W
-    // z[k] maps to pair (i,j) with i<j.
-    // W[i,j] = softplus(z[k]), W[j,i] = softplus(z[k]), W[i,i]=0.
-    // ∂W[i,j]/∂z[k] = sigmoid(z[k])
-    // ∂U/∂z[k] = (∂U/∂W[i,j] + ∂U/∂W[j,i]) · sigmoid(z[k])
-    let mut grad = vec![0.0; dim_z];
-    let mut k = 0;
-    for i in 0..n {
-        for j in (i + 1)..n {
-            let sig = softplus_deriv(z[k]);
-            grad[k] = (du_dw[i * n + j] + du_dw[j * n + i]) * sig;
-            k += 1;
-        }
-    }
-    grad
+    chain_rule_gram(z, n, du_dw)
 }
 
 /// Differentiate C9/C10/Frobenius costs through the RBF point layout.
@@ -314,31 +502,10 @@ pub fn gradient_analytic_rbf(
     weights: &CostWeights,
     du_dw: &mut [f64],
 ) -> Vec<f64> {
-    let dim_z = z.len();
-    let d = dim_z / n;
     debug_assert_eq!(du_dw.len(), n * n);
 
     compute_du_dw(w, n, protected_mask, weights, du_dw);
-
-    let inv_sigma2 = 1.0 / (sigma * sigma);
-    let mut grad = vec![0.0; dim_z];
-    let z_chunks: Vec<&[f64]> = z.chunks_exact(d).collect();
-
-    for i in 0..n {
-        let zi = z_chunks[i];
-        for j in (i + 1)..n {
-            let zj = z_chunks[j];
-            let du_ij = du_dw[i * n + j] + du_dw[j * n + i];
-            let factor = du_ij * w[i * n + j] * inv_sigma2;
-
-            for dd in 0..d {
-                let diff = zj[dd] - zi[dd];
-                grad[i * d + dd] += factor * diff;
-                grad[j * d + dd] -= factor * diff;
-            }
-        }
-    }
-    grad
+    chain_rule_rbf(z, n, sigma, w, du_dw)
 }
 
 #[cfg(test)]
@@ -606,5 +773,82 @@ mod tests {
         let m = GradientMethod::Analytic;
         let _m2 = m; // Copy
         let _m3 = m; // Copy
+    }
+
+    #[test]
+    fn test_spectral_analytic_c7_c8_matches_finite_differences() {
+        use crate::costs::{cost_c7_symbolic, cost_c8_phase};
+        use crate::spectral::{GaugeMethod, SpectralBridge};
+
+        let n = 10;
+        let z: Vec<f64> = (0..n * (n - 1) / 2)
+            .map(|i| (i as f64 * 0.41).sin() * 0.9 - 0.15)
+            .collect();
+        let mut w = vec![0.0; n * n];
+        decode_gram_softplus(&z, n, &mut w);
+
+        let mut bridge = SpectralBridge::new(n, GaugeMethod::None);
+        let mut eigvals = vec![0.0; n];
+        let mut eigvecs = vec![0.0; n * n];
+        bridge.compute_eigenpairs(&w, &mut eigvals, &mut eigvecs);
+
+        let theta: Vec<f64> = (0..n).map(|i| 0.25 * i as f64).collect();
+        let mut phi_target = vec![0.0; n * n];
+        for i in 0..n {
+            phi_target[i * n + i] = 1.0;
+        }
+        let mask: Vec<bool> = (0..n).map(|i| i < 5).collect();
+        let weights = CostWeights {
+            micro: 0.0,
+            c7: 0.9,
+            c8: 0.6,
+            c9: 0.2,
+            c10: 0.4,
+            reg: 0.1,
+            c4_tcbo: 0.0,
+            pgbo: 0.0,
+        };
+        let spectral = SpectralGradInputs {
+            theta: &theta,
+            eigvals: &eigvals,
+            eigvecs: &eigvecs,
+            phi_target: &phi_target,
+            protected_mask: &mask,
+        };
+        let mut du_dw = vec![0.0; n * n];
+        let grad_a =
+            gradient_analytic_gram_with_spectral(&z, n, &w, &spectral, &weights, &mut du_dw);
+
+        let mut fd_bridge = SpectralBridge::new(n, GaugeMethod::Sign);
+        let mut fd_vals = vec![0.0; n];
+        let mut fd_vecs = vec![0.0; n * n];
+        // Prime gauge sign convention with unperturbed W so FD stays on the same branch.
+        fd_bridge.compute_eigenpairs(&w, &mut fd_vals, &mut fd_vecs);
+        let mut w_scratch = vec![0.0; n * n];
+        let decode_fn = |z_in: &[f64], dim: usize, out: &mut [f64]| {
+            decode_gram_softplus(z_in, dim, out);
+        };
+        let mut loss_fn = |w_in: &[f64]| -> f64 {
+            let mut local_bridge = SpectralBridge::new(n, GaugeMethod::Sign);
+            local_bridge.compute_eigenpairs(&w, &mut fd_vals, &mut fd_vecs);
+            local_bridge.compute_eigenpairs(w_in, &mut fd_vals, &mut fd_vecs);
+            weights.c7 * cost_c7_symbolic(&fd_vecs, &phi_target, n)
+                + weights.c8 * cost_c8_phase(&theta, &fd_vals)
+                + weights.c9 * crate::costs::cost_c9_memory(w_in, n, None)
+                + weights.c10 * crate::costs::cost_c10_boundary(w_in, n, &mask)
+                + weights.reg * crate::costs::regularise_graph(w_in, &[], 0.01, 0.0)
+        };
+        let grad_f = gradient_fd(&z, n, &mut w_scratch, &decode_fn, &mut loss_fn, 1e-6);
+
+        let max_err = grad_a
+            .iter()
+            .zip(grad_f.iter())
+            .map(|(a, f)| (a - f).abs())
+            .fold(0.0_f64, f64::max);
+        assert!(
+            max_err < 1e-7,
+            "exact spectral analytic gradient differed from FD by {max_err}"
+        );
+        assert!(grad_a.iter().any(|v| v.abs() > 1e-3));
     }
 }

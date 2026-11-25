@@ -28,4 +28,8 @@ pub mod vietoris_rips;
 
 pub use pgbo::{PGBOConfig, PGBOEngine};
 pub use tcbo::{TCBOConfig, TCBOController, TCBOControllerConfig, TCBOObserver};
-pub use vietoris_rips::{PersistenceDiagram, PersistencePair, vietoris_rips_persistence};
+pub use vietoris_rips::{
+    DEFAULT_LIVE_SUBSAMPLE_MAX, DEFAULT_TOPOLOGY_BUDGET_MS, MAX_LIVE_SUBSAMPLE_MAX, PersistenceBar,
+    PersistenceDiagram, PersistencePair, TopologicalSummary, persistent_entropy,
+    vietoris_rips_persistence, vietoris_rips_summary_budgeted,
+};

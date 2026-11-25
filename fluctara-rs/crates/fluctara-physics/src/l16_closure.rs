@@ -218,8 +218,9 @@ impl L16Controller {
     /// in 2..100 for a nonvacuous reachable step-based check. Lambda PIs are
     /// reverse acting toward zero cost with gains (0.3,0.03), so a weight grows
     /// while its cost persists (direct-acting, a nonnegative cost pinned them at
-    /// the 0.01 floor); nu_star targets 0.5 with gains (0.5,0.05). The returned
-    /// weights are suggestions: `SSGFEngine` does not apply them to its cost weights.
+    /// the 0.01 floor); nu_star targets 0.5 with gains (0.5,0.05). `SSGFEngine`
+    /// leaves its base cost weights fixed by default and applies bounded
+    /// `(lambda7, lambda8, lambda10)` adaptation when `apply_l16_weights` is enabled.
     /// Public history starts empty.
     pub fn new(
         n: usize,
