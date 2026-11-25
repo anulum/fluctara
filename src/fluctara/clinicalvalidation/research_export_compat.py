@@ -36,7 +36,7 @@ from threading import Lock
 from typing import Any
 
 from fluctara.clinicalvalidation.export import BIDSMetadata
-from fluctara.config import privacy_hmac_key
+from fluctara.config import require_privacy_hmac_key
 
 
 def _now() -> datetime:
@@ -90,11 +90,14 @@ def _named_participants(record: dict[str, Any]) -> set[str]:
     }
 
 
+#: Non-secret research-export key for development only. Production refuses to use it
+#: (:func:`fluctara.config.require_privacy_hmac_key`).
+_DEVELOPMENT_ONLY_HMAC_KEY = b"fluctara-research-export-compat-key"
+
+
 def _default_hmac_key() -> bytes:
-    key = privacy_hmac_key()
-    if key:
-        return key.encode()
-    return b"fluctara-research-export-compat-key"
+    """Return the research-export pseudonymisation key; production refuses a missing one."""
+    return require_privacy_hmac_key("research exports", _DEVELOPMENT_ONLY_HMAC_KEY)
 
 
 _HIPAA_IDENTIFIERS = (
@@ -382,8 +385,13 @@ class Deidentifier:
     def __init__(self, key: bytes | None = None) -> None:
         """Key the pseudonyms with ``key``, else the configured privacy key.
 
-        Without either, a fixed development key is used; production refuses to start without
-        ``FLUCTARA_PRIVACY_HMAC_KEY``.
+        Without either, a fixed development key is used outside production.
+
+        Raises
+        ------
+        RuntimeError
+            In production, when neither is given and ``FLUCTARA_PRIVACY_HMAC_KEY`` is unset
+            or shorter than 32 bytes.
         """
         self._key = key or _default_hmac_key()
         self._id_mapping: dict[str, str] = {}

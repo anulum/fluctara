@@ -502,6 +502,51 @@ def privacy_hmac_key() -> str | None:
     return os.environ.get("FLUCTARA_PRIVACY_HMAC_KEY")
 
 
+def require_privacy_hmac_key(consumer: str, development_only_key: bytes) -> bytes:
+    """Return the pseudonymisation HMAC key as bytes, failing closed in production.
+
+    Server start-up already refuses a production process without the key
+    (:func:`load_config`). This read site gives the same answer to every other caller,
+    such as a script or worker that builds a privacy or research-export service
+    without loading the configuration, so a fixed development key can never
+    pseudonymise production data.
+
+    Parameters
+    ----------
+    consumer:
+        What the key protects, named in the refusal so the operator knows which
+        surface stopped.
+    development_only_key:
+        A non-secret key used only outside production, so development pseudonyms
+        stay stable across restarts.
+
+    Returns
+    -------
+    bytes
+        ``FLUCTARA_PRIVACY_HMAC_KEY`` encoded as UTF-8, or ``development_only_key``
+        outside production when the key is unset.
+
+    Raises
+    ------
+    RuntimeError
+        In production (``FLUCTARA_PRODUCTION``), when the key is unset or shorter
+        than 32 bytes.
+    """
+    configured = privacy_hmac_key()
+    if configured:
+        source = configured.encode("utf-8")
+    elif _production_mode():
+        raise RuntimeError(
+            f"FLUCTARA_PRIVACY_HMAC_KEY must be explicit for {consumer} "
+            "when FLUCTARA_PRODUCTION=true"
+        )
+    else:
+        return development_only_key
+    if _production_mode() and len(source) < 32:
+        raise RuntimeError("FLUCTARA_PRIVACY_HMAC_KEY must contain at least 32 bytes")
+    return source
+
+
 def evidence_findings_min_aggregate_subjects() -> int:
     """Return the bounded privacy threshold for evidence-finding aggregates.
 

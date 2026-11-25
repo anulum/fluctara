@@ -107,8 +107,11 @@ Environment Variables
        only.
    * - ``FLUCTARA_PRIVACY_HMAC_KEY``
      - development fallback only
-     - Key for non-reversible subject references in privacy evidence. Production
-       requires an explicit value of at least 32 bytes, separate from auth keys.
+     - Key for non-reversible subject references in privacy evidence, for
+       pseudonymised records (``/api/v1/privacy/anonymize``) and for research
+       exports. Production requires an explicit value of at least 32 bytes,
+       separate from auth keys: server start-up refuses without it, and so does
+       any other process that pseudonymises (since 2026-11-25).
    * - ``FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY``
      - unset (legacy HMAC minting)
      - Raw 32-byte Ed25519 private seed encoded as unpadded URL-safe base64.

@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-25 — Pseudonymisation never falls back to a fixed key in production)
+
+- The privacy suite and the research export fell back to fixed, published keys whenever `FLUCTARA_PRIVACY_HMAC_KEY` was unset. Server start-up already refused a production process without the key, but a script or worker that built either service without loading the configuration pseudonymised with the fixed key. Both now take the key from one read site (`fluctara.config.require_privacy_hmac_key`), which in production refuses a missing key, or one shorter than 32 bytes, with an operator message naming what stopped. The fixed keys remain for development only and are named so.
+- `/api/v1/privacy/anonymize` treated only names, email, birth data and IP addresses as identifiers. It now also pseudonymises or redacts device and biometric identifiers (HIPAA safe harbour (M) and (P)): `device_id`, `device_serial`, `serial_number`, `mac_address`, `biometric_id` and `audio_samples`, a raw voice recording from which a voice print can be made. The API page now lists the fields and describes the two levels as the code applies them; it used to promise a mapping table and the removal of all quasi-identifiers, which the route never did.
+
 ### Fixed (2026-11-25 — Tinnitus audio no longer plays sound aimed at the tinnitus pitch)
 
 - The compatibility tinnitus route (`/api/v3/clinical-protocols/tinnitus`) rendered `neuromodulation` as tones at the matched tinnitus pitch and at half of it under 8 Hz amplitude modulation, and the native route (`/api/v1/protocols/tinnitus/generate`) rendered brown noise under the same name, documented as frequency-specific neuromodulation of auditory-cortex plasticity. No cited protocol stood behind either. Both routes now refuse the mode with 422 and its reason before anything is queued or charged, the renderers no longer know it, and the tinnitus catalogue (`/api/v1/protocols/info/tinnitus`) lists notched sound, residual inhibition and masking only. Sound aimed at or around the tinnitus pitch waits for an approved, cited protocol.

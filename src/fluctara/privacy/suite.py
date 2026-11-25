@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
-from fluctara.config import privacy_hmac_key
+from fluctara.config import require_privacy_hmac_key
 
 
 class ConsentPurpose(StrEnum):
@@ -33,6 +33,18 @@ class AnonymizationLevel(StrEnum):
     ANONYMIZED = "anonymized"
 
 
+#: Record fields that :meth:`PrivacySuite.anonymize_record` pseudonymises or redacts.
+#:
+#: Besides the direct identifiers, the list holds the device and biometric identifiers
+#: the product's records carry, after HIPAA's safe-harbour list (45 CFR
+#: 164.514(b)(2)(i)(M) device identifiers and serial numbers; (P) biometric
+#: identifiers, including voice prints):
+#:
+#: - ``device_id`` (a client or sensor device, e.g. offline session-history sync),
+#:   ``device_serial`` (a headband serial), ``serial_number`` and ``mac_address``
+#:   (a Bluetooth sensor's hardware address);
+#: - ``biometric_id`` and ``audio_samples``, the raw voice recording the voice
+#:   analysis takes, from which a voice print can be made.
 PII_FIELDS = frozenset(
     {
         "email",
@@ -43,6 +55,12 @@ PII_FIELDS = frozenset(
         "birth_lat",
         "birth_lon",
         "ip_address",
+        "device_id",
+        "device_serial",
+        "serial_number",
+        "mac_address",
+        "biometric_id",
+        "audio_samples",
     }
 )
 
@@ -75,11 +93,14 @@ class AuditRecord:
     ip_address: str | None = None
 
 
+#: Non-secret pseudonymisation key for development only. Production refuses to use it
+#: (:func:`fluctara.config.require_privacy_hmac_key`).
+_DEVELOPMENT_ONLY_HMAC_KEY = b"fluctara-privacy-default-key-change-in-production"
+
+
 def _default_hmac_key() -> bytes:
-    key = privacy_hmac_key()
-    if key:
-        return key.encode()
-    return b"fluctara-privacy-default-key-change-in-production"
+    """Return the pseudonymisation key; production refuses a missing or short one."""
+    return require_privacy_hmac_key("pseudonymisation", _DEVELOPMENT_ONLY_HMAC_KEY)
 
 
 def _hmac_pseudonymize(value: str, key: bytes) -> str:

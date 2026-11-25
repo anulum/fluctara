@@ -84,8 +84,10 @@ Supported `level` values:
 
 | Level           | Behaviour                                                                                                                            |
 |-----------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| `pseudonymized` | Replace direct identifiers (name, email, user_id) with deterministic pseudonyms. Data remains linkable via a separate mapping table. |
-| `anonymized`    | Irreversibly remove all direct and quasi-identifiers. Numeric fields are retained for aggregate analysis.                            |
+| `pseudonymized` | Replace each identifier field with the first 12 hex digits of its HMAC-SHA256 under `FLUCTARA_PRIVACY_HMAC_KEY`. The same value under the same key gives the same token, so records stay linkable. |
+| `anonymized`    | Replace each identifier field with `[REDACTED]`.                                                                                     |
+
+The identifier fields are `email`, `display_name`, `full_name`, `birth_date`, `birth_time`, `birth_lat`, `birth_lon` and `ip_address`, and, since 2026-11-25, the device and biometric identifiers `device_id`, `device_serial`, `serial_number`, `mac_address`, `biometric_id` and `audio_samples` (a raw voice recording, from which a voice print can be made). Every other field is returned unchanged.
 
 ## Profile Field Privacy Architecture
 

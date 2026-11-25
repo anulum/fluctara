@@ -13,11 +13,14 @@ from typing import Any
 import pytest
 
 from fluctara.privacy.suite import (
+    PII_FIELDS,
     AnonymizationLevel,
     PrivacySuite,
     _default_hmac_key,
     _hmac_pseudonymize,
 )
+
+_PRODUCTION_KEY = "p" * 32
 
 
 def _eng() -> Any:
@@ -32,6 +35,59 @@ def test_default_hmac_key_uses_configured_env(monkeypatch: pytest.MonkeyPatch) -
 def test_default_hmac_key_falls_back_when_unset(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("FLUCTARA_PRIVACY_HMAC_KEY", raising=False)
     assert _default_hmac_key() == b"fluctara-privacy-default-key-change-in-production"
+
+
+def test_production_refuses_to_pseudonymise_without_the_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A process that builds the suite without loading the config still fails closed."""
+    monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
+    monkeypatch.delenv("FLUCTARA_PRIVACY_HMAC_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="FLUCTARA_PRIVACY_HMAC_KEY must be explicit"):
+        PrivacySuite()
+
+
+def test_production_refuses_a_short_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
+    monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "short")
+    with pytest.raises(RuntimeError, match="at least 32 bytes"):
+        PrivacySuite()
+
+
+def test_production_pseudonyms_are_stable_and_not_the_development_ones(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    record = {"email": "a@b.com", "device_id": "phone-7"}
+    monkeypatch.delenv("FLUCTARA_PRODUCTION", raising=False)
+    monkeypatch.delenv("FLUCTARA_PRIVACY_HMAC_KEY", raising=False)
+    development = PrivacySuite().anonymize_record(record, AnonymizationLevel.PSEUDONYMIZED)
+    monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
+    monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", _PRODUCTION_KEY)
+    first = PrivacySuite().anonymize_record(record, AnonymizationLevel.PSEUDONYMIZED)
+    again = PrivacySuite().anonymize_record(record, AnonymizationLevel.PSEUDONYMIZED)
+    assert first == again
+    assert first["email"] != development["email"]
+    assert first["device_id"] != development["device_id"]
+
+
+def test_device_and_biometric_identifiers_are_pseudonymised_and_redacted() -> None:
+    """Device ids, serials, hardware addresses and voice recordings are identifiers."""
+    record: dict[str, Any] = {
+        "device_id": "phone-7",
+        "device_serial": "MUSE-1234",
+        "serial_number": "SN-99",
+        "mac_address": "00:11:22:33:44:55",
+        "biometric_id": "bio-1",
+        "audio_samples": [0.1, -0.2, 0.3],
+        "heart_rate": 64.0,
+    }
+    assert set(record) - {"heart_rate"} <= PII_FIELDS
+    pseudonymised = _eng().anonymize_record(record, AnonymizationLevel.PSEUDONYMIZED)
+    redacted = _eng().anonymize_record(record, AnonymizationLevel.ANONYMIZED)
+    for name in set(record) - {"heart_rate"}:
+        assert pseudonymised[name] == _hmac_pseudonymize(str(record[name]), _default_hmac_key())
+        assert redacted[name] == "[REDACTED]"
+    assert pseudonymised["heart_rate"] == redacted["heart_rate"] == 64.0
 
 
 def test_record_consent() -> None:

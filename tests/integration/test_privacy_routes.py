@@ -650,3 +650,18 @@ def test_anonymize_still_pseudonymizes_pii(privacy_app: Any) -> None:
     assert body["email"] != record["email"]
     assert body["display_name"] != record["display_name"]
     assert body["note"] == "keep me"
+
+
+def test_anonymize_pseudonymises_device_and_voice_identifiers(privacy_app: Any) -> None:
+    client = _client(privacy_app, "any-subject")
+    record = {
+        "device_id": "phone-7",
+        "mac_address": "00:11:22:33:44:55",
+        "audio_samples": [0.1, -0.2],
+        "heart_rate": 64.0,
+    }
+    body = client.post("/api/v1/privacy/anonymize", json={"record": record}).json()
+    for name in ("device_id", "mac_address", "audio_samples"):
+        assert body[name] != record[name]
+        assert len(body[name]) == 12
+    assert body["heart_rate"] == 64.0

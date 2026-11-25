@@ -19,7 +19,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.clinicalvalidation.research_export_compat as export_module
-from fluctara.clinicalvalidation.research_export_compat import DataType, _default_hmac_key
+from fluctara.clinicalvalidation.research_export_compat import (
+    DataType,
+    Deidentifier,
+    _default_hmac_key,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -374,3 +378,15 @@ def test_default_hmac_key_uses_configured_env(monkeypatch: pytest.MonkeyPatch) -
 def test_default_hmac_key_falls_back_when_unset(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("FLUCTARA_PRIVACY_HMAC_KEY", raising=False)
     assert _default_hmac_key() == b"fluctara-research-export-compat-key"
+
+
+def test_production_research_export_refuses_without_the_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Research exports follow the same rule as the rest of pseudonymisation."""
+    monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
+    monkeypatch.delenv("FLUCTARA_PRIVACY_HMAC_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="must be explicit for research exports"):
+        Deidentifier()
+    monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "r" * 32)
+    assert Deidentifier().pseudonymize_id("p1") == Deidentifier().pseudonymize_id("p1")
