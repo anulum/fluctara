@@ -53,6 +53,8 @@ class ConnectRequest(BaseModel):
     hr_bpm: float | None = None
     discovery_device_id: str | None = None
     allow_unqualified_device: bool = False
+    lsl_stream_type: str | None = None
+    lsl_stream_name: str | None = None
 
 
 class DisconnectRequest(BaseModel):
@@ -147,6 +149,8 @@ def connect_device(
             hr_config=hr_cfg,
             owner=user_id,
             capability_device_id=capability_device_id,
+            lsl_stream_type=req.lsl_stream_type or "EEG",
+            lsl_stream_name=req.lsl_stream_name,
         )
     except LocalHardwareRuntimeRequiredError as exc:
         # Authored: local hardware adapters are disabled on the hosted production service.

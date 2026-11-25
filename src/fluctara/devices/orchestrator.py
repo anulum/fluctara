@@ -41,6 +41,10 @@ from fluctara.devices.errors import (
 )
 from fluctara.devices.frames import signal_frame_to_device_data
 from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
+from fluctara.devices.neuro.lsl_adapter import (
+    DEFAULT_TIME_CORRECTION_INTERVAL_S,
+    LslAdapter,
+)
 from fluctara.devices.neuro.synthetic import (
     SyntheticDevice,
     SyntheticEEGConfig,
@@ -56,7 +60,7 @@ class DeviceConnection:
     """One live connection, its adapter or synthetic source, and its owner."""
 
     device_info: DeviceInfo
-    adapter: BrainFlowAdapter | None = None
+    adapter: BrainFlowAdapter | LslAdapter | None = None
     synthetic: SyntheticDevice | None = None
     device_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     connected_at: float = field(default_factory=time.time)
@@ -160,6 +164,11 @@ class DeviceOrchestrator:
         owner: str | None = None,
         capability_device_id: str | None = None,
         poll_interval_s: float | None = None,
+        lsl_stream_type: str = "EEG",
+        lsl_stream_name: str | None = None,
+        lsl_resolve_timeout_s: float = 5.0,
+        lsl_stall_timeout_s: float = 2.0,
+        lsl_time_correction_interval_s: float = DEFAULT_TIME_CORRECTION_INTERVAL_S,
     ) -> dict[str, Any]:
         """Connect a device and route its stream into the pipelines.
 
@@ -193,19 +202,30 @@ class DeviceOrchestrator:
             with self._lock:
                 self._connections[conn.device_id] = conn
         else:
-            # Only an implemented local BrainFlow path may open a board; a physical type
-            # never falls back to BrainFlow's synthetic board (board id -1), and local
-            # hardware transports are refused on the hosted production service.
+            # Only an implemented local BrainFlow or LSL path may open a transport; a
+            # physical type never falls back to BrainFlow's synthetic board (board id -1),
+            # and local hardware transports are refused on the hosted production service.
             if not info.server_connectable:
                 raise DeviceNotIntegratedError(info)
             if not local_hardware_transports_enabled():
                 raise LocalHardwareRuntimeRequiredError()
-            adapter = (
-                BrainFlowAdapter(info, poll_interval_s=poll_interval_s)
-                if poll_interval_s is not None
-                else BrainFlowAdapter(info)
-            )
-            adapter.connect(serial_port=serial_port, mac_address=mac_address)
+            adapter: BrainFlowAdapter | LslAdapter
+            if info.lsl_connectable:
+                adapter = LslAdapter(
+                    stream_type=lsl_stream_type,
+                    name=lsl_stream_name,
+                    resolve_timeout=lsl_resolve_timeout_s,
+                    stall_timeout=lsl_stall_timeout_s,
+                    time_correction_interval_s=lsl_time_correction_interval_s,
+                )
+                adapter.connect()
+            else:
+                adapter = (
+                    BrainFlowAdapter(info, poll_interval_s=poll_interval_s)
+                    if poll_interval_s is not None
+                    else BrainFlowAdapter(info)
+                )
+                adapter.connect(serial_port=serial_port, mac_address=mac_address)
             conn.adapter = adapter
             stream_did: str = conn.device_id
             # Registered before the stream starts: a stream lost on its very first poll

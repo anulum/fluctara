@@ -398,7 +398,7 @@ class BrainFlowAdapter:
         RuntimeError
             If the BrainFlow SDK is absent or unusable in this environment.
         """
-        if not self._info.server_connectable:
+        if not self._info.brainflow_connectable:
             raise DeviceNotIntegratedError(self._info)
         if not local_hardware_transports_enabled():
             raise LocalHardwareRuntimeRequiredError()

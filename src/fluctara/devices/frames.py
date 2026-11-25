@@ -113,6 +113,9 @@ class SignalFrameFactory:
         missing: Sequence[MissingSpan] = (),
         quality: Sequence[QualityAnnotation] = (),
         extensions: Mapping[str, Any] | None = None,
+        time_role: TimeRole | None = None,
+        time_origin: TimeOrigin | None = None,
+        uncertainty_ns: int | None = None,
     ) -> SignalFrame:
         """Build one canonical frame from equal-length channel vectors.
 
@@ -131,6 +134,13 @@ class SignalFrameFactory:
         extensions
             Optional bounded forward-compatible v1 extension fields (such as hardware
             ``source_timestamp_ns`` and ``clock_drift_ns``).
+        time_role
+            Optional explicit :class:`TimeRole` override for non-simulated frames
+            (for example :attr:`TimeRole.EXPERIMENT_CORRECTED` after LSL clock sync).
+        time_origin
+            Optional explicit :class:`TimeOrigin` paired with ``time_role``.
+        uncertainty_ns
+            Optional per-frame timing uncertainty override in nanoseconds.
         """
 
         if len(channel_major) != len(self._channels):
@@ -144,9 +154,12 @@ class SignalFrameFactory:
             origin = TimeOrigin.SYNTHETIC
             domain_id = f"simulation:{self._stream_id}"
         else:
-            role = TimeRole.HOST_RECEIVE
-            origin = TimeOrigin.HOST_OBSERVED
+            role = time_role if time_role is not None else TimeRole.HOST_RECEIVE
+            origin = time_origin if time_origin is not None else TimeOrigin.HOST_OBSERVED
             domain_id = "host.monotonic"
+        frame_uncertainty_ns = (
+            uncertainty_ns if uncertainty_ns is not None else self._uncertainty_ns
+        )
         payload: dict[str, Any] = {
             "schema": "fluctara.frame.v1",
             "frame_type": "signal",
@@ -161,7 +174,7 @@ class SignalFrameFactory:
                 epoch_id=self._epoch_id,
                 ticks=ticks,
                 sequence=sequence,
-                uncertainty_ns=self._uncertainty_ns,
+                uncertainty_ns=frame_uncertainty_ns,
             ),
             "privacy_class": self._privacy_class,
             "authorization_refs": self._authorization_refs,

@@ -34,6 +34,7 @@ class DeviceType(Enum):
     EMOTIV_INSIGHT = "emotiv_insight"
     FOCUSCALM = "focuscalm"
     MENDI_FNIRS = "mendi_fnirs"
+    LSL_STREAM = "lsl_stream"
     # Wearables (HR / fitness / cloud API)
     SYNTHETIC_HR = "synthetic_hr"
     OURA_RING = "oura_ring"
@@ -65,6 +66,7 @@ class DeviceTransport(Enum):
 
     SYNTHETIC = "synthetic"
     BRAINFLOW_LOCAL = "brainflow_local"
+    LSL_LOCAL = "lsl_local"
     WEB_BLUETOOTH = "web_bluetooth"
     WEB_SERIAL = "web_serial"
     EMOTIV_CORTEX_LOCAL = "emotiv_cortex_local"
@@ -146,13 +148,27 @@ class DeviceInfo:
         return min((path.status for path in self.paths), key=_STATUS_RANK.__getitem__)
 
     @property
-    def server_connectable(self) -> bool:
-        """Report whether this server process has an adapter that can reach the device."""
+    def brainflow_connectable(self) -> bool:
+        """Report whether a local BrainFlow adapter can open this device."""
         return any(
             path.transport is DeviceTransport.BRAINFLOW_LOCAL
             and path.status is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
             for path in self.paths
         )
+
+    @property
+    def lsl_connectable(self) -> bool:
+        """Report whether a local LSL inlet adapter can open this device."""
+        return any(
+            path.transport is DeviceTransport.LSL_LOCAL
+            and path.status is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
+            for path in self.paths
+        )
+
+    @property
+    def server_connectable(self) -> bool:
+        """Report whether this server process has an adapter that can reach the device."""
+        return self.brainflow_connectable or self.lsl_connectable
 
 
 DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
@@ -411,6 +427,22 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
                 DeviceTransport.WEB_BLUETOOTH,
                 IntegrationStatus.NOT_INTEGRATED,
                 "The vendor's Bluetooth protocol is not published.",
+            ),
+        ),
+    ),
+    DeviceType.LSL_STREAM: DeviceInfo(
+        device_type=DeviceType.LSL_STREAM,
+        category=DeviceCategory.EEG,
+        board_id=-1,
+        eeg_channels=(0,),
+        sample_rate=256,
+        display_name="Lab Streaming Layer (LSL) Stream",
+        paths=(
+            DevicePath(
+                DeviceTransport.LSL_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Local installation on the same LAN as an LSL outlet (EEG, Muse, OpenBCI, "
+                "Neurable or research rig); pass stream type and optional stream name.",
             ),
         ),
     ),

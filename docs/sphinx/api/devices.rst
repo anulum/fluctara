@@ -28,10 +28,10 @@ Integration status
 ^^^^^^^^^^^^^^^^^^
 
 Every catalogue entry lists ``paths``: each way its data could reach FLUCTARA
-(``synthetic``, ``brainflow_local``, ``web_bluetooth``, ``web_serial``,
-``emotiv_cortex_local``, ``cloud_oauth``, ``vendor_sdk``, ``companion_app`` or
-``none``) with a ``status`` and a plain ``requirement``. The entry's
-``integration`` is its strongest path status:
+(``synthetic``, ``brainflow_local``, ``lsl_local``, ``web_bluetooth``,
+``web_serial``, ``emotiv_cortex_local``, ``cloud_oauth``, ``vendor_sdk``,
+``companion_app`` or ``none``) with a ``status`` and a plain ``requirement``.
+The entry's ``integration`` is its strongest path status:
 
 - ``simulated_unqualified`` — a generated source for testing, never a physical
   signal.
@@ -44,12 +44,13 @@ Every catalogue entry lists ``paths``: each way its data could reach FLUCTARA
 
 No device is ``hardware_qualified``; that needs a record in the
 :doc:`qualification` registry. ``server_connectable`` is true only for a
-``brainflow_local`` adapter that a user-local runtime can open with the device
-attached: OpenBCI Cyton (USB dongle, serial port), OpenBCI Cyton+Daisy
-(16-channel USB dongle), OpenBCI Ganglion (BLE dongle or host BLE), Muse 2 and
-Muse S (BrainFlow's native Bluetooth boards), Neurosity Crown (on the same
-network) and EmotiBit (local LAN PPG, EDA, skin temperature and 6-axis IMU).
-Local hardware transports are disabled under the hosted production profile
+``brainflow_local`` or ``lsl_local`` adapter that a user-local runtime can open
+with the device attached: OpenBCI Cyton (USB dongle, serial port), OpenBCI
+Cyton+Daisy (16-channel USB dongle), OpenBCI Ganglion (BLE dongle or host BLE),
+Muse 2 and Muse S (BrainFlow's native Bluetooth boards), Neurosity Crown (on
+the same network), EmotiBit (local LAN PPG, EDA, skin temperature and 6-axis
+IMU) and local-network Lab Streaming Layer (``lsl_stream``) inlets. Local
+hardware transports are disabled under the hosted production profile
 (``FLUCTARA_PRODUCTION=true`` or ``FLUCTARA_LOCAL_HARDWARE_ENABLED=false``),
 where physical opens fail closed with HTTP 409 or a WebSocket error. Every
 other physical type is refused with 409 and its requirements before any
@@ -64,17 +65,30 @@ across default, auxiliary and ancillary presets (``eeg``, ``ppg``, ``eda``,
 polling cadence (6 ms default within 4–8 ms at ``>= 250 Hz``; configurable in
 4–250 ms), and attaches BrainFlow's hardware ``source_timestamp_ns`` and
 measured ``clock_drift_ns`` extensions alongside host-monotonic receipt ticks.
-Every sensor frame arriving on a physical connection (including EEG, PPG, EDA,
-skin temperature, cardiac IBI, IMU and marker channels, regardless of channel
-naming or client-supplied ``frame.source.simulated``) requires an active
-``PUR-BIOMETRIC`` grant ("Optional biometric and sensor processing") before
-admission or retention, and withdrawing ``PUR-BIOMETRIC`` or erasing the
+``LslAdapter`` is wired into ``DeviceOrchestrator`` (``device_type:
+lsl_stream``), polls locally every 10 ms, periodically samples
+``inlet.time_correction()`` (default every 5 s, bounded by
+``min(0.1, stall_timeout / 4)`` s), converts remote LSL timestamps into
+host-monotonic nanoseconds (``TimeRole.EXPERIMENT_CORRECTED``), and records
+``lsl_time_correction_s`` and residual ``lsl_clock_uncertainty_ns`` in frame
+provenance; opt-in local-runtime ``LslStimulusOutlet`` broadcasts synchronised
+``FluctaraStimulus`` (carrier/beat/AM envelope, phase and marker code) and
+``FluctaraMetrics`` (order parameter, trust-gate state, coherence and refusal
+code — omitting raw identity fields, though discoverable on the local LAN and
+carrying biometric-derived metrics, so account-scoped callers enforce
+``PUR-BIOMETRIC`` via ``owner`` and ``biometric_consent_checker`` before
+opening) streams for research rigs. Every sensor frame arriving on a physical
+connection (including BrainFlow modalities and any LSL stream type such as
+``EEG``, ``ExG``, ``PPG``, ``EDA``, ``NIRS``, ``Gaze`` or ``MoCap``, regardless
+of channel naming or client-supplied ``frame.source.simulated``) requires an
+active ``PUR-BIOMETRIC`` grant ("Optional biometric and sensor processing")
+before admission or retention, and withdrawing ``PUR-BIOMETRIC`` or erasing the
 account stops physical streams and clears cached frames on both REST and
-WebSocket device orchestrators via ``BIOMETRIC_FORGETTERS``. The orchestrator's
-compatibility projection retains that record under ``frame`` while exposing the
-older channel-major fields alongside auxiliary modality channels and timestamp
-provenance. Adapter replay certification is documented in
-:doc:`device_conformance`; it is not physical device qualification.
+WebSocket device orchestrators via ``BIOMETRIC_FORGETTERS``. The
+orchestrator's compatibility projection retains that record under ``frame``
+while exposing the older channel-major fields alongside auxiliary modality
+channels and timestamp provenance. Adapter replay certification is documented
+in :doc:`device_conformance`; it is not physical device qualification.
 
 A stream that dies ends instead of freezing (since 2026-11-25). When a BrainFlow
 board's transport fails while streaming (a USB or radio drop, or its session

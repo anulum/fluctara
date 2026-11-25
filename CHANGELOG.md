@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-25 — Local-runtime LSL clock synchronisation, orchestrator wiring and outbound research outlets)
+
+- `LslAdapter` (`src/fluctara/devices/neuro/lsl_adapter.py`) now polls locally at `10 ms`, periodically samples `inlet.time_correction()` (default every `5 s`, bounded by `min(0.1, stall_timeout / 4)` s), converts remote LSL timestamps into host-monotonic nanoseconds (`TimeRole.EXPERIMENT_CORRECTED`, `TimeOrigin.CORRECTED_ESTIMATE`), records `lsl_time_correction_s` and residual `lsl_clock_uncertainty_ns` in canonical `fluctara.frame.v1` frame provenance, and enforces `local_hardware_transports_enabled()` so hosted production profiles refuse local LSL streams.
+- Registered `DeviceType.LSL_STREAM` (`DeviceTransport.LSL_LOCAL`, `adapter_implemented_unqualified`) in `DEVICE_CATALOG`, wired `LslAdapter` into `DeviceOrchestrator.connect()` and `POST /api/v1/devices/connect` (`lsl_stream_type`, `lsl_stream_name`) with `PUR-BIOMETRIC` gating across every LSL stream type (including `EEG`, `ExG`, `PPG`, `EDA`, `NIRS`, `Gaze` and `MoCap`), stream-loss unplugging and withdrawal cleanup, and added opt-in local-LAN `LslStimulusOutlet` publishing synchronised `FluctaraStimulus` and `FluctaraMetrics` streams (omitting raw identity fields and enforcing `PUR-BIOMETRIC` when configured with an account `owner` and consent checker).
+
 ### Added (2026-11-25 — Local-runtime multi-modal BrainFlow ingestion, adaptive polling and hardware timestamps)
 
 - `BrainFlowAdapter` (`src/fluctara/devices/neuro/brainflow_adapter.py`) now queries BrainFlow board descriptors dynamically across default, auxiliary and ancillary presets (`eeg`, `ppg`, `eda`, `temperature`, `accel`, `gyro`, `marker` and `timestamp_channel`) for OpenBCI Cyton, Cyton+Daisy, Ganglion, Muse 2/S, Neurosity Crown, EmotiBit and `SYNTHETIC_BOARD`, adapts its poll interval (`6 ms` default inside `4–8 ms` when `sampling_rate >= 250 Hz`; configurable in `4–250 ms`), and records BrainFlow hardware `source_timestamp_ns` and measured `clock_drift_ns` extensions alongside host-monotonic receipt ticks on canonical `fluctara.frame.v1` `SignalFrame` records.
