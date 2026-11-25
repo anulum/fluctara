@@ -484,15 +484,13 @@ def _ops(args: argparse.Namespace) -> int:
             print(f"Recovery bundle verified: entries={len(verified_manifest.entries)}")
             return 0
         if args.ops_command == "recovery-drill":
+            report_path = _new_artefact_path(args.report)
             recovery_report = run_recovery_drill(
                 load_recovery_plan(Path(args.plan)),
                 Path(args.manifest),
                 Path(args.drill_root),
             )
-            _write_json_atomic(
-                Path(args.report),
-                recovery_report.model_dump(mode="json"),
-            )
+            _write_json_atomic(report_path, recovery_report.model_dump(mode="json"))
             print(
                 "Recovery drill "
                 f"{'passed' if recovery_report.passed else 'failed'}: "
@@ -504,10 +502,11 @@ def _ops(args: argparse.Namespace) -> int:
             print("Recovery drill rolled back")
             return 0
         if args.ops_command == "audio-routing-inventory":
+            inventory_path = _new_artefact_path(args.output)
             routing_inventory = discover_pipewire_inventory(
                 load_audio_routing_plan(Path(args.plan))
             )
-            _write_json_atomic(Path(args.output), routing_inventory.model_dump(mode="json"))
+            _write_json_atomic(inventory_path, routing_inventory.model_dump(mode="json"))
             print(
                 "Audio routing inventory: "
                 f"playback_channels={routing_inventory.playback.channels} "
@@ -515,14 +514,12 @@ def _ops(args: argparse.Namespace) -> int:
             )
             return 0
         if args.ops_command == "audio-routing-probe":
+            probe_receipt = _new_artefact_path(args.receipt)
             routing_envelope = run_audio_routing_probe(
                 load_audio_routing_plan(Path(args.plan)),
                 raw_capture_path=(Path(args.raw_capture) if args.raw_capture is not None else None),
             )
-            _write_json_atomic(
-                Path(args.receipt),
-                routing_envelope.model_dump(mode="json"),
-            )
+            _write_json_atomic(probe_receipt, routing_envelope.model_dump(mode="json"))
             print(
                 "Audio routing probe "
                 f"{'passed' if routing_envelope.receipt.passed else 'failed'}: "
@@ -540,6 +537,7 @@ def _ops(args: argparse.Namespace) -> int:
             )
             return 0 if routing_envelope.receipt.passed else 1
         if args.ops_command == "evidence-migrate":
+            migration_receipt = _new_artefact_path(args.receipt)
             migration = migrate_evidence_store(
                 _database_url_from_env(args.source_url_env),
                 _database_url_from_env(args.target_url_env),
@@ -547,21 +545,23 @@ def _ops(args: argparse.Namespace) -> int:
                 backup_root=Path(args.backup_root) if args.backup_root is not None else None,
                 require_timescale=args.require_timescale,
             )
-            _write_json_atomic(Path(args.receipt), migration.to_json())
+            _write_json_atomic(migration_receipt, migration.to_json())
             print(
                 f"Evidence migration complete: rows={migration.source_rows} "
                 f"sha256={migration.target_sha256}"
             )
             return 0
         if args.ops_command == "evidence-rollback":
+            rollback_receipt = _new_artefact_path(args.receipt)
             rollback = rollback_evidence_migration(
                 _database_url_from_env(args.target_url_env),
                 args.migration_id,
             )
-            _write_json_atomic(Path(args.receipt), rollback.to_json())
+            _write_json_atomic(rollback_receipt, rollback.to_json())
             print(f"Evidence migration rolled back: rows={rollback.removed_rows}")
             return 0
         if args.ops_command == "evidence-export":
+            export_path = _new_artefact_path(args.output)
             engine = create_engine(
                 _database_url_from_env(args.database_url_env), pool_pre_ping=True
             )
@@ -574,7 +574,7 @@ def _ops(args: argparse.Namespace) -> int:
                         end=_parse_utc_datetime(args.end),
                         limit=args.limit,
                     )
-                _write_json_atomic(Path(args.output), exported.to_json())
+                _write_json_atomic(export_path, exported.to_json())
             finally:
                 engine.dispose()
             print(
@@ -638,6 +638,7 @@ def _ops(args: argparse.Namespace) -> int:
             from fluctara.db.engine import default_database_url
             from fluctara.db.phi_reseal import reseal_plaintext_rows, sealed_engine_names
 
+            reseal_receipt = _new_artefact_path(args.receipt)
             # The service's database, resolved as the service resolves it; SQLite waits
             # for the running service's writes instead of failing on a busy file.
             url = default_database_url()
@@ -651,7 +652,7 @@ def _ops(args: argparse.Namespace) -> int:
                     )
             finally:
                 bind.dispose()
-            _write_json_atomic(Path(args.receipt), reseal.to_json())
+            _write_json_atomic(reseal_receipt, reseal.to_json())
             print(
                 f"PHI re-seal ({'applied' if reseal.applied else 'dry run'}): "
                 f"plaintext_rows={reseal.plaintext_rows} sealed_rows={reseal.sealed_rows}"
@@ -715,13 +716,47 @@ def _parse_utc_datetime(value: str | None) -> datetime | None:
     return parsed.astimezone(UTC)
 
 
+def _new_artefact_path(value: str) -> Path:
+    """Return ``value`` as the path of an evidence artefact that does not exist yet.
+
+    Every ops command that writes an artefact calls this before any other work, so a
+    migration, rollback, drill, probe or re-seal never runs only to be refused at
+    the end, with its work done and no artefact recording it.
+
+    Parameters
+    ----------
+    value:
+        The artefact path given on the command line.
+
+    Returns
+    -------
+    Path
+        ``value`` as a path.
+
+    Raises
+    ------
+    RuntimeError
+        If the artefact or its temporary file already exists.
+    """
+
+    path = Path(value)
+    _refuse_existing_artefact(path)
+    return path
+
+
+def _refuse_existing_artefact(path: Path) -> None:
+    """Refuse an artefact path when it, or its temporary file, already exists."""
+
+    if path.exists() or path.with_name(f".{path.name}.tmp").exists():
+        raise RuntimeError(f"refusing to overwrite evidence artefact: {path}")
+
+
 def _write_json_atomic(path: Path, payload: dict[str, object]) -> None:
     """Write one mode-0600 JSON artefact without exposing a partial file."""
 
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.tmp")
-    if path.exists() or temporary.exists():
-        raise RuntimeError(f"refusing to overwrite evidence artefact: {path}")
+    _refuse_existing_artefact(path)
     descriptor: int | None = None
     created = False
     try:

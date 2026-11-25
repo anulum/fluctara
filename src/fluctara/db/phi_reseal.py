@@ -55,7 +55,7 @@ class ResealReport:
     Attributes
     ----------
     engines:
-        The engines the pass covered, sorted.
+        The engines the pass covered, sorted, each named once.
     plaintext_rows:
         Rows found without the sealed-payload prefix.
     sealed_rows:
@@ -232,7 +232,7 @@ def reseal_plaintext_rows(
                 sealed_rows += result.rowcount
             db.commit()
         last_id = rows[-1][0]
-    return ResealReport(tuple(sorted(engines)), plaintext_rows, sealed_rows, apply)
+    return ResealReport(tuple(sorted(set(engines))), plaintext_rows, sealed_rows, apply)
 
 
 __all__ = [

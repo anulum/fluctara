@@ -99,7 +99,7 @@ def test_the_operator_command_counts_then_seals_stored_rows(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Dry run, a refused apply without the key, then an apply that seals every row."""
+    """Dry run, refused applies (no key; an existing receipt), then an apply that seals."""
     with database() as db:
         therapy = TherapySuite(db)
         session = therapy.start_session("owner-a", "cbt")
@@ -120,6 +120,13 @@ def test_the_operator_command_counts_then_seals_stored_rows(
     assert not (tmp_path / "refused.json").exists()
 
     monkeypatch.setenv(KEY_ENV, KEY)
+    taken = tmp_path / "taken.json"
+    taken.write_text("{}\n", encoding="utf-8")
+    assert main(["ops", "phi-reseal", "--apply", "--receipt", str(taken)]) == 1
+    assert "refusing to overwrite evidence artefact" in capsys.readouterr().err
+    # Refused before any database work: every row is still plaintext.
+    assert not any(p.startswith(SEALED_PAYLOAD_PREFIX) for p in _therapy_payloads(database))
+
     applied = ["ops", "phi-reseal", "--apply", "--receipt", str(tmp_path / "applied.json")]
     assert main(applied) == 0
     assert f"plaintext_rows={stored} sealed_rows={stored}" in capsys.readouterr().out

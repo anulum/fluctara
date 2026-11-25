@@ -181,6 +181,18 @@ live session keep ``EdgeRuntime`` in-process and retain their own permission,
 output and stop controls. See :doc:`../api/edge_runtime` for custody, recovery,
 attestation and selective-disclosure boundaries.
 
+ops evidence artefacts
+^^^^^^^^^^^^^^^^^^^^^^
+
+The ops commands that write an evidence artefact never overwrite one:
+``recovery-drill --report``, ``audio-routing-inventory --output``,
+``audio-routing-probe --receipt``, ``evidence-migrate --receipt``,
+``evidence-rollback --receipt``, ``evidence-export --output`` and
+``phi-reseal --receipt``. An existing artefact path, or a temporary file left
+beside it by an interrupted write, is refused before the command does any work,
+so a migration, rollback, drill, probe or re-seal never runs only to end without
+its record.
+
 ops sqlite-backup
 ^^^^^^^^^^^^^^^^^
 
@@ -391,8 +403,8 @@ or while no key was set. Without ``--apply`` the command only counts the rows;
 with it, ``FLUCTARA_PHI_ENCRYPTION_KEY`` must be set. Each row is sealed only if
 it still holds the payload that was read, so rows the service rewrites
 meanwhile keep their new value, and ``updated_at`` is unchanged. The command
-refuses an engine whose classes disagree on sealing and never overwrites an
-existing receipt. The receipt holds counts and engine names only.
+refuses an engine whose classes disagree on sealing, and an existing receipt
+before it reads or seals any row. The receipt holds counts and engine names only.
 
 .. code-block:: bash
 

@@ -232,3 +232,73 @@ def test_conformance_and_edge_sync_stdout_mode_non_suite_rejection_and_module_ma
         with pytest.raises(SystemExit) as exc_info:
             runpy.run_module("fluctara.cli", run_name="__main__")
         assert exc_info.value.code == 0
+
+
+#: Each ops command that writes an evidence artefact, with arguments whose other
+#: inputs do not exist: work started before the artefact check would fail with
+#: a different message.
+_ARTEFACT_COMMANDS: dict[str, list[str]] = {
+    "recovery-drill": [
+        "--plan",
+        "{missing}",
+        "--manifest",
+        "{missing}",
+        "--drill-root",
+        "{missing}",
+        "--report",
+        "{artefact}",
+    ],
+    "audio-routing-inventory": ["--plan", "{missing}", "--output", "{artefact}"],
+    "audio-routing-probe": ["--plan", "{missing}", "--receipt", "{artefact}"],
+    "evidence-migrate": [
+        "--migration-id",
+        "migration-1",
+        "--source-url-env",
+        "FLUCTARA_TEST_UNSET_SOURCE_URL",
+        "--target-url-env",
+        "FLUCTARA_TEST_UNSET_TARGET_URL",
+        "--receipt",
+        "{artefact}",
+    ],
+    "evidence-rollback": [
+        "--migration-id",
+        "migration-1",
+        "--target-url-env",
+        "FLUCTARA_TEST_UNSET_TARGET_URL",
+        "--receipt",
+        "{artefact}",
+    ],
+    "evidence-export": [
+        "--owner-id",
+        "owner-a",
+        "--database-url-env",
+        "FLUCTARA_TEST_UNSET_DATABASE_URL",
+        "--output",
+        "{artefact}",
+    ],
+    "phi-reseal": ["--apply", "--receipt", "{artefact}"],
+}
+
+
+@pytest.mark.parametrize("taken", ["artefact", "temporary file"])
+@pytest.mark.parametrize("command", sorted(_ARTEFACT_COMMANDS))
+def test_an_ops_command_refuses_an_existing_artefact_before_any_work(
+    command: str, taken: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An existing artefact, or its temporary file, is refused before the command works.
+
+    The refusal names the artefact, the existing file is untouched and nothing else is
+    created, so a migration, rollback, drill, probe or re-seal never runs only to be
+    refused at the end.
+    """
+    artefact = tmp_path / "artefact.json"
+    existing = artefact if taken == "artefact" else tmp_path / ".artefact.json.tmp"
+    existing.write_text("kept\n", encoding="utf-8")
+    argv = [
+        value.format(artefact=artefact, missing=tmp_path / "missing.json")
+        for value in _ARTEFACT_COMMANDS[command]
+    ]
+    assert main(["ops", command, *argv]) == 1
+    assert f"refusing to overwrite evidence artefact: {artefact}" in capsys.readouterr().err
+    assert existing.read_text(encoding="utf-8") == "kept\n"
+    assert [path.name for path in tmp_path.iterdir()] == [existing.name]

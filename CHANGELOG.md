@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-25 — Ops commands refuse an existing evidence artefact before they work)
+
+- `fluctara ops phi-reseal --apply --receipt FILE` sealed the stored rows first and only then refused a receipt path that already existed, so it exited with an error, rows sealed and no receipt. The same order held for `recovery-drill`, `audio-routing-inventory`, `audio-routing-probe`, `evidence-migrate`, `evidence-rollback` and `evidence-export`. Each now refuses an existing artefact path, or a temporary file left beside it, before it does any work. The refusal at write time stays as well.
+- `reseal_plaintext_rows` reports each engine once when a caller names one twice.
+
 ### Fixed (2026-11-25 — Marketplace reviews no longer hang on a shared lock stripe)
 
 - `POST /api/v1/marketplace/plugins/{plugin_id}/reviews` held the stripe lock of the plugin and account pair while it took the stripe of the pair's review claim and then of the review. The 64 stripe locks are shared by every key and are not reentrant, so when two of those keys hashed to the same stripe, about one pair in 32, the request blocked for ever and kept the stripe, stalling every other write that hashed to it. A review now takes one stripe at a time: the claim decides the pair's review id, and one atomic write on that id creates or revises the review. A legacy duplicate of the pair that lists before the claimed review no longer gets the claimed review deleted and recreated without its helpful votes while the duplicate stays counted.

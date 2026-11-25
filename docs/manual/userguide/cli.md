@@ -120,6 +120,10 @@ python -m fluctara.edge_runtime [shared options] \
 
 Every invocation opens and verifies encrypted custody in safe `idle` state. The `compile` command proves that one exact request compiles but does not leave output running after the process exits. Approved applications that regulate a live session keep `EdgeRuntime` in-process and retain their own permission, output and stop controls. See [Privacy-Sovereign Edge Runtime](../api/edge_runtime.md) for custody, recovery, attestation and selective-disclosure boundaries.
 
+### ops evidence artefacts
+
+The ops commands that write an evidence artefact never overwrite one: `recovery-drill --report`, `audio-routing-inventory --output`, `audio-routing-probe --receipt`, `evidence-migrate --receipt`, `evidence-rollback --receipt`, `evidence-export --output` and `phi-reseal --receipt`. An existing artefact path, or a temporary file left beside it by an interrupted write, is refused before the command does any work, so a migration, rollback, drill, probe or re-seal never runs only to end without its record.
+
 ### ops sqlite-backup
 
 Create verified online backups of one or more SQLite databases. This command uses SQLite's backup API, writes one backup file per role, and creates a `manifest.json` containing file sizes, SHA-256 checksums, integrity-check results, host, timestamp, and operational reason.
@@ -272,7 +276,7 @@ fluctara ops audio-routing-verify \
 
 ### ops phi-reseal
 
-Seal stored plaintext rows of every store that seals protected health information at rest, for example rows written before a store started sealing or while no key was set. Without `--apply` the command only counts the rows; with it, `FLUCTARA_PHI_ENCRYPTION_KEY` must be set. Each row is sealed only if it still holds the payload that was read, so rows the service rewrites meanwhile keep their new value, and `updated_at` is unchanged. The command refuses an engine whose classes disagree on sealing and never overwrites an existing receipt. The receipt holds counts and engine names only.
+Seal stored plaintext rows of every store that seals protected health information at rest, for example rows written before a store started sealing or while no key was set. Without `--apply` the command only counts the rows; with it, `FLUCTARA_PHI_ENCRYPTION_KEY` must be set. Each row is sealed only if it still holds the payload that was read, so rows the service rewrites meanwhile keep their new value, and `updated_at` is unchanged. The command refuses an engine whose classes disagree on sealing, and an existing receipt before it reads or seals any row. The receipt holds counts and engine names only.
 
 ``` bash
 fluctara ops phi-reseal --receipt /var/lib/fluctara/evidence/phi-reseal-dry-run.json

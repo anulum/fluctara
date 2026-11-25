@@ -214,6 +214,18 @@ class _EngineOutsideThePackage(PersistentEngineMixin):
     _seal_at_rest = True
 
 
+def test_a_caller_naming_an_engine_twice_gets_it_counted_and_reported_once(
+    database: sessionmaker[Session],
+) -> None:
+    """Duplicate engine names change neither the counts nor the report's engine list."""
+    _seed(database)
+    stored = len(_payloads(database, "therapy", "fnirs"))
+    with database() as db:
+        report = reseal_plaintext_rows(db, ("therapy", "fnirs", "therapy"))
+    assert report.engines == ("fnirs", "therapy")
+    assert report.plaintext_rows == stored
+
+
 def test_engines_outside_the_package_are_not_counted() -> None:
     """Only the package's own stores define which engines the pass may seal."""
     assert _EngineOutsideThePackage.__subclasses__() == []
