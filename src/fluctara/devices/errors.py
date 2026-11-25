@@ -18,6 +18,12 @@ from fluctara.devices.catalog import DeviceInfo
 DEVICE_CONNECT_UNAVAILABLE = "The device could not be connected right now. Please try again later."
 """Caller text when a connection fails for a reason only the operator can fix (logged)."""
 
+STREAM_LOST_TRANSPORT_ERROR = "transport_error"
+"""Loss reason: the device transport raised while streaming (unplug, radio drop, released board)."""
+
+STREAM_LOST_STALLED = "stalled"
+"""Loss reason: a regular-rate stream delivered no sample within its stall bound."""
+
 
 class DeviceNotIntegratedError(RuntimeError):
     """The device has no adapter this server process can use to reach it."""

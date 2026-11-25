@@ -5,7 +5,13 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Device Orchestrator
-"""Central device orchestrator — routes data to EVS + biometrics pipelines."""
+"""Central device orchestrator — routes data to EVS + biometrics pipelines.
+
+A physical device whose stream is lost (its adapter reports a transport failure) is
+dropped at once: its connection and its latest sample are forgotten, so nothing serves
+the stale reading, the closed-loop coordinator unplugs its stream through the existing
+hot-unplug path, and the loss is recorded for the owner. Reconnecting is explicit.
+"""
 
 from __future__ import annotations
 
@@ -13,6 +19,8 @@ import contextlib
 import threading
 import time
 import uuid
+from collections import deque
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import partial
 from queue import Full, Queue
@@ -34,6 +42,9 @@ from fluctara.devices.neuro.synthetic import (
     SyntheticHRConfig,
 )
 
+#: How many stream losses the orchestrator keeps for owners to read back.
+MAX_RECORDED_LOSSES = 64
+
 
 @dataclass
 class DeviceConnection:
@@ -53,8 +64,18 @@ class DeviceConnection:
 class DeviceOrchestrator:
     """Own device connections and route their samples to the analysis pipelines."""
 
-    def __init__(self) -> None:
-        """Start with no connections, listeners or attached engines."""
+    def __init__(self, catalog: Mapping[DeviceType, DeviceInfo] | None = None) -> None:
+        """Start with no connections, listeners or attached engines.
+
+        Parameters
+        ----------
+        catalog:
+            The device catalogue to connect from; ``None`` is the product catalogue.
+        """
+        self._catalog: Mapping[DeviceType, DeviceInfo] = (
+            DEVICE_CATALOG if catalog is None else catalog
+        )
+        self._losses: deque[dict[str, Any]] = deque(maxlen=MAX_RECORDED_LOSSES)
         self._connections: dict[str, DeviceConnection] = {}
         self._lock = threading.Lock()
         self._listeners: list[Queue[Any]] = []
@@ -109,7 +130,7 @@ class DeviceOrchestrator:
                     for path in info.paths
                 ],
             }
-            for info in DEVICE_CATALOG.values()
+            for info in self._catalog.values()
         ]
 
     def connect(
@@ -132,7 +153,7 @@ class DeviceOrchestrator:
         authenticated user, so one account can neither read nor disconnect
         another's device.
         """
-        info = DEVICE_CATALOG.get(device_type)
+        info = self._catalog.get(device_type)
         if info is None:
             raise ValueError(f"Unknown device type: {device_type}")
 
@@ -151,6 +172,8 @@ class DeviceOrchestrator:
             conn.synthetic = SyntheticDevice(eeg_config=eeg_config, hr_config=hr_config)
             cb_did: str = conn.device_id
             conn.synthetic.start(partial(self._on_device_data, cb_did))
+            with self._lock:
+                self._connections[conn.device_id] = conn
         else:
             # Only an implemented local BrainFlow path may open a board; a physical type
             # never falls back to BrainFlow's synthetic board (board id -1).
@@ -160,10 +183,21 @@ class DeviceOrchestrator:
             adapter.connect(serial_port=serial_port, mac_address=mac_address)
             conn.adapter = adapter
             stream_did: str = conn.device_id
-            adapter.start_stream(partial(self._on_device_data, stream_did))
-
-        with self._lock:
-            self._connections[conn.device_id] = conn
+            # Registered before the stream starts: a stream lost on its very first poll
+            # then finds its connection to drop, unplug and record.
+            with self._lock:
+                self._connections[stream_did] = conn
+            try:
+                adapter.start_stream(
+                    partial(self._on_device_data, stream_did),
+                    on_lost=partial(self._on_device_lost, stream_did),
+                )
+            except BaseException:
+                # A stream that did not start is dropped and its board released; a
+                # concurrent disconnect may already have done both.
+                with contextlib.suppress(KeyError):
+                    self.disconnect(stream_did)
+                raise
 
         return {
             "device_id": conn.device_id,
@@ -191,17 +225,69 @@ class DeviceOrchestrator:
             if conn is None or (owner is not None and conn.owner != owner):
                 raise KeyError(f"No device with id: {device_id}")
             del self._connections[device_id]
-            if (
-                conn.owner is not None
-                and self._owner_latest.get(conn.owner, {}).get("device_id") == device_id
-            ):
-                self._owner_latest.pop(conn.owner, None)
-            if self._latest_data is not None and self._latest_data.get("device_id") == device_id:
-                self._latest_data = None
+            self._forget_latest_locked(device_id, conn)
         if conn.synthetic is not None:
             conn.synthetic.stop()
         if conn.adapter is not None:
             conn.adapter.disconnect()
+
+    def _forget_latest_locked(self, device_id: str, conn: DeviceConnection) -> None:
+        """Drop the latest sample of ``device_id`` wherever it is held (caller holds the lock)."""
+        if (
+            conn.owner is not None
+            and self._owner_latest.get(conn.owner, {}).get("device_id") == device_id
+        ):
+            self._owner_latest.pop(conn.owner, None)
+        if self._latest_data is not None and self._latest_data.get("device_id") == device_id:
+            self._latest_data = None
+
+    def _on_device_lost(self, device_id: str, reason: str) -> None:
+        """Drop a device whose stream was lost, unplug it and record the loss.
+
+        Called once by the adapter, on its polling thread, after it has marked itself
+        disconnected. The connection and its latest sample are forgotten so no caller
+        reads the stale value, the coordinator's hot-unplug zeroes any Kuramoto slots bound
+        to the stream, and the adapter releases what the transport left.
+        """
+        with self._lock:
+            conn = self._connections.pop(device_id, None)
+        # A deliberate disconnect that raced the failure has already dropped the connection
+        # and released its adapter; there is nothing left to stop.
+        if conn is not None:
+            self._release_lost(device_id, conn, reason)
+
+    def _release_lost(self, device_id: str, conn: DeviceConnection, reason: str) -> None:
+        """Forget a lost connection's latest sample, record the loss, unplug and release it."""
+        adapter = conn.adapter
+        assert adapter is not None  # only an adapter's stream can be lost
+        with self._lock:
+            self._forget_latest_locked(device_id, conn)
+            self._losses.append(
+                {
+                    "device_id": device_id,
+                    "device_type": conn.device_info.device_type.value,
+                    "reason": reason,
+                    "lost_at": time.time(),
+                    "owner": conn.owner,
+                }
+            )
+        if self._coordinator is not None:
+            self._coordinator.unplug_sensor_stream(adapter.stream_id)
+        adapter.disconnect()
+
+    def lost_devices(self, owner: str | None = None) -> list[dict[str, Any]]:
+        """Return recorded stream losses, oldest first, scoped to ``owner`` when supplied.
+
+        ``owner=None`` (trusted in-process) returns every recorded loss; a scoped caller
+        sees only its own. The owner is never part of the returned records.
+        """
+        with self._lock:
+            losses = list(self._losses)
+        return [
+            {key: value for key, value in loss.items() if key != "owner"}
+            for loss in losses
+            if owner is None or loss["owner"] == owner
+        ]
 
     def disconnect_physical(self, owner: str) -> int:
         """Disconnect every physical device owned by one account."""
@@ -279,12 +365,12 @@ class DeviceOrchestrator:
             n = len(eeg[0]) if eeg else 0
             conn.samples_received += n
             conn.last_sample_time = time.time()
-            owner = conn.owner
-
-        projected["device_id"] = device_id
-        self._latest_data = projected
-        if owner is not None:
-            self._owner_latest[owner] = projected
+            # Stored under the lock, so a disconnect or a loss that forgets this device's
+            # latest sample cannot be followed by this one.
+            projected["device_id"] = device_id
+            self._latest_data = projected
+            if conn.owner is not None:
+                self._owner_latest[conn.owner] = projected
 
         if eeg and self._evs_engine is not None:
             for voltage in eeg[0]:

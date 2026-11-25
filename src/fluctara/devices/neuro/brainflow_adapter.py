@@ -10,10 +10,16 @@
 A device is opened only when the catalogue records a local BrainFlow path for it. Without
 that guard a device whose catalogue entry carries no board — ``board_id`` ``-1`` — would open
 BrainFlow's synthetic board and stream generated samples under that device's name.
+
+A transport failure while streaming (a USB or radio drop, or a board session released
+underneath the adapter) ends the stream instead of leaving it frozen: the adapter marks
+itself disconnected, records the reason and reports the loss once, so a closed loop never
+keeps running on the last samples it received.
 """
 
 from __future__ import annotations
 
+import contextlib
 import sys
 import threading
 import time
@@ -24,16 +30,21 @@ from uuid import uuid4
 
 from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.catalog import DeviceInfo
-from fluctara.devices.errors import DeviceNotIntegratedError
+from fluctara.devices.errors import STREAM_LOST_TRANSPORT_ERROR, DeviceNotIntegratedError
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 
 try:
     import brainflow.board_shim as board_shim
-    from brainflow.board_shim import BoardShim, BrainFlowInputParams
+    from brainflow.board_shim import BoardShim, BrainFlowError, BrainFlowInputParams
 
     HAS_BRAINFLOW = True
 except ImportError:
     HAS_BRAINFLOW = False
+
+#: Errors a board's transport raises while streaming; each ends the stream as lost.
+_TRANSPORT_ERRORS: tuple[type[Exception], ...] = (
+    (BrainFlowError, OSError) if HAS_BRAINFLOW else (OSError,)
+)
 
 
 def _brainflow_package_files(_module: str) -> Traversable:
@@ -52,6 +63,7 @@ if HAS_BRAINFLOW and sys.version_info < (3, 12):
         _module.files = _brainflow_package_files
 
 FrameSink = Callable[[SignalFrame], None]
+LossSink = Callable[[str], None]
 
 
 class BrainFlowAdapter:
@@ -70,6 +82,7 @@ class BrainFlowAdapter:
         self._session = 0
         self._frame_factory = self._new_frame_factory()
         self._sequence = 0
+        self._lost_reason: str | None = None
 
     @property
     def is_connected(self) -> bool:
@@ -85,6 +98,16 @@ class BrainFlowAdapter:
     def samples_received(self) -> int:
         """Number of EEG samples polled from the board so far."""
         return self._samples_received
+
+    @property
+    def lost_reason(self) -> str | None:
+        """Why the last stream ended on its own, or ``None`` while none has been lost."""
+        return self._lost_reason
+
+    @property
+    def stream_id(self) -> str:
+        """The ``stream_id`` every frame of this adapter carries."""
+        return f"brainflow:{self._info.device_type.value}"
 
     def connect(self, serial_port: str | None = None, mac_address: str | None = None) -> None:
         """Open the catalogued BrainFlow board for this device.
@@ -122,48 +145,95 @@ class BrainFlowAdapter:
         self._session += 1
         self._frame_factory = self._new_frame_factory()
         self._sequence = 0
+        self._lost_reason = None
         self._connected = True
 
     def disconnect(self) -> None:
-        """Stop the stream, release the board session and forget the board."""
+        """Stop the stream, release the board session and forget the board.
+
+        A board lost mid-stream may already be released by its transport, so releasing
+        it is best effort; a board that was never lost releases normally and raises.
+        """
         self.stop_stream()
-        if self._board is not None and self._connected:
-            self._board.release_session()
+        board = self._board
+        if board is not None and self._connected:
+            board.release_session()
+        elif board is not None and self._lost_reason is not None:
+            with contextlib.suppress(*_TRANSPORT_ERRORS):
+                board.release_session()
         self._connected = False
         self._board = None
 
-    def start_stream(self, callback: FrameSink) -> None:
+    def start_stream(self, callback: FrameSink, on_lost: LossSink | None = None) -> None:
         """Begin delivering canonical frames on a background polling thread.
+
+        Parameters
+        ----------
+        callback:
+            Receives every frame.
+        on_lost:
+            Called once, with the loss reason, when the board's transport fails while
+            streaming. It runs on the polling thread after the adapter has marked itself
+            disconnected. A failure that races a deliberate stop is still reported,
+            because the transport did fail.
 
         Raises
         ------
         RuntimeError
             If called before a successful :meth:`connect`.
+        BrainFlowError, OSError
+            If the board's transport fails as the stream starts. The adapter is then lost
+            (:attr:`lost_reason` is ``"transport_error"``); ``on_lost`` is not called,
+            because the caller learns of the loss from the exception.
         """
         if not self._connected or self._board is None:
             raise RuntimeError("Not connected")
-        self._board.start_stream()
+        try:
+            self._board.start_stream()
+        except _TRANSPORT_ERRORS:
+            self._lost_reason = STREAM_LOST_TRANSPORT_ERROR
+            self._connected = False
+            raise
         self._streaming = True
         self._stop_event.clear()
-        self._thread = threading.Thread(target=self._poll_loop, args=(callback,), daemon=True)
+        self._thread = threading.Thread(
+            target=self._poll_loop, args=(callback, on_lost), daemon=True
+        )
         self._thread.start()
 
     def stop_stream(self) -> None:
-        """Stop the polling thread (waiting up to 2 s) and the board's stream."""
+        """Stop the polling thread (waiting up to 2 s) and the board's stream.
+
+        Called from ``on_lost`` on the polling thread itself, it does not wait for that
+        thread, which is already ending.
+        """
         self._stop_event.set()
         if self._thread is not None:
-            self._thread.join(timeout=2.0)
+            if self._thread is not threading.current_thread():
+                self._thread.join(timeout=2.0)
             self._thread = None
         if self._board is not None and self._streaming:
             self._board.stop_stream()
         self._streaming = False
 
-    def _poll_loop(self, callback: FrameSink) -> None:
+    def _mark_lost(self, reason: str, on_lost: LossSink | None) -> None:
+        """End the stream as lost, record why, and report it to ``on_lost`` once."""
+        self._lost_reason = reason
+        self._connected = False
+        self._streaming = False
+        if on_lost is not None:
+            on_lost(reason)
+
+    def _poll_loop(self, callback: FrameSink, on_lost: LossSink | None) -> None:
         eeg_ch = list(self._info.eeg_channels)
         board = self._board
         assert board is not None
         while not self._stop_event.is_set():
-            data = board.get_board_data()
+            try:
+                data = board.get_board_data()
+            except _TRANSPORT_ERRORS:
+                self._mark_lost(STREAM_LOST_TRANSPORT_ERROR, on_lost)
+                return
             n_samples = data.shape[1] if data.ndim == 2 else 0
             if n_samples > 0:
                 self._samples_received += n_samples
@@ -184,7 +254,7 @@ class BrainFlowAdapter:
         if not self._info.eeg_channels:
             return None
         return SignalFrameFactory(
-            stream_id=f"brainflow:{self._info.device_type.value}",
+            stream_id=self.stream_id,
             source_id=f"brainflow:{self._info.device_type.value}",
             source_kind="brainflow.eeg",
             channels=[

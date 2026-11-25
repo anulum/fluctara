@@ -58,6 +58,21 @@ frames. The orchestrator's compatibility projection retains that record under
 certification is documented in :doc:`device_conformance`; it is not physical
 device qualification.
 
+A stream that dies ends instead of freezing (since 2026-11-25). When a BrainFlow
+board's transport fails while streaming (a USB or radio drop, or its session
+released), the adapter marks itself disconnected and reports the loss once.
+The orchestrator then drops the connection and its latest sample, so neither
+the device status nor the latest reading shows it and ``/ws/devices`` stops
+sending its frames; it unplugs the stream from the closed-loop coordinator,
+which zeroes any Kuramoto slots bound to it; and it records the loss for the
+device's owner. This holds from the stream's first poll, and a board whose
+stream fails to start is released and its connect fails. Reconnecting is an
+explicit connect. The LSL adapter, not yet behind a route, opens its inlet
+without automatic recovery and ends the same way when its source vanishes or
+the stream stays silent past its stall bound (2 s by default); a stream without
+a positive, finite nominal sample rate is refused at connect, since canonical
+frames need one.
+
 Smartwatch acquisition and recovery constraints differ by platform and mode.
 The vendor-neutral edge-node contract, official-source matrix, bounded offline
 buffer and cursor replay are documented in :doc:`edge_sync`.

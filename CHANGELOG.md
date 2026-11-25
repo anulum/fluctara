@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-25 — A dead sensor stream stops the loop instead of freezing it)
+
+- A BrainFlow board whose transport failed while streaming ended its polling thread with an exception and stayed `is_connected`, so the device kept its connection and its last sample, and a closed loop could keep running on stale data. The adapter now catches the transport error, marks itself disconnected, records the reason and reports the loss once. `DeviceOrchestrator` then drops the connection and its latest sample, unplugs the stream from the closed-loop coordinator (the existing hot-unplug, which zeroes bound Kuramoto slots), releases the adapter and records the loss for the owner (`lost_devices`). This holds from the stream's first poll: the connection is registered before its stream starts, so a loss reported at once still finds it. A board whose stream fails to start is released, its connection dropped, and the connect raises. Reconnecting is an explicit connect.
+- The LSL adapter opens its inlet without automatic recovery, so a vanished source raises instead of leaving a silently empty inlet; that error, or a stream silent past its stall bound (2 s by default), ends the stream the same way. A stream without a positive, finite nominal sample rate is refused at connect: canonical frames need a rate, and such a stream used to end the polling thread at its first chunk. The adapter has no route yet.
+
 ### Fixed (2026-11-25 — Breathing patterns breathe out where they say they do)
 
 - The native breath pacer (`/api/v1/protocols/breath/*`, `/ws/breath-pacer`) timed the physiological sigh as inhale 1.5 s, exhale 1.5 s and a 6 s hold on empty lungs. Cyclic sighing (Balban et al. 2023, *Cell Reports Medicine*) is a slow inhale, a second inhale that fills the lungs, then a slow, full exhale. Both pacers now serve one catalogue (`fluctara.protocols.breath_patterns`) in which a pattern is an ordered list of phases, so the sigh is inhale 1.5 s, a topping-up inhale 1.5 s and a 6 s exhale, and a pattern whose exhale should be longest cannot be built otherwise.
