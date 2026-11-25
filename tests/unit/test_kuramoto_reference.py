@@ -211,3 +211,15 @@ def test_reference_type_i_monophasic_vs_type_ii_biphasic_prc_and_passport_invari
     stray_uncal["program_sha256"] = compute_program_sha256(stray_uncal)
     with pytest.raises(CompiledKuramotoRefusalError, match="uncalibrated"):
         ReferenceCompiledKuramotoV1(stray_uncal)
+
+    # node_roles validation parity with Rust CompiledKuramotoV1.
+    for bad_roles, pattern in (
+        ("theta", "list of role labels"),
+        (["theta"], "node_roles length"),
+        (["bogus", None], "unsupported oscillator role"),
+        (["theta", "theta"], "same role to multiple"),
+    ):
+        bad = dict(base, node_roles=bad_roles)
+        bad["program_sha256"] = compute_program_sha256(bad)
+        with pytest.raises(CompiledKuramotoRefusalError, match=pattern):
+            ReferenceCompiledKuramotoV1(bad)

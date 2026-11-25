@@ -32,7 +32,7 @@ pub use state::{SessionState, SessionStateMachine};
 pub use worklet_engine::{
     AudioRouteLatencyProfile, CLOSEDLOOP_TELEMETRY_LEN, ClosedLoopActuationMode,
     ClosedLoopAudioEngine, ClosedLoopEngineError, ClosedLoopTrustGate, GATE_SLEW_SECONDS,
-    MAX_STAGED_SENSOR_SAMPLES, MAX_WORKLET_QUANTUM_FRAMES, RouteRefusalCode,
-    SWS_PLAS_BURST_SECONDS, SWS_PLAS_EDGE_SECONDS, SensorSlotConfig, TIER1_MAX_TOTAL_LATENCY_MS,
-    TrustAdmissionCode,
+    MAX_STAGED_SENSOR_SAMPLES, MAX_WORKLET_QUANTUM_FRAMES, RR_ARTEFACT_MAX_RELATIVE_DEVIATION,
+    RR_BASELINE_WARMUP_BEATS, RR_BASELINE_WINDOW_BEATS, RouteRefusalCode, SWS_PLAS_BURST_SECONDS,
+    SWS_PLAS_EDGE_SECONDS, SensorSlotConfig, TIER1_MAX_TOTAL_LATENCY_MS, TrustAdmissionCode,
 };

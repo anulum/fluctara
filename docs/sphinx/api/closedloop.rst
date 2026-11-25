@@ -88,6 +88,23 @@ positive overflow delta in the SPSC ``SharedArrayBuffer`` ring counter
 reset; a zero-delta report carries no frame and delegates to silence staleness
 enforcement (never admitting on its own). Both the Rust and Python trust-gate
 twins are verified against ``tests/fixtures/closedloop_trust_vectors.json``.
+Closed-loop rhythm coupling resolves its Kuramoto oscillator indices from the
+loaded program's declared ``node_roles`` metadata (``OscillatorRole``:
+``slow_oscillation``, ``theta``, ``gamma``, ``respiratory``, emitted on
+compiled 16-node connectomes by ``KuramotoProtocolCompiler`` and validated for
+uniqueness in both Rust and ``ReferenceCompiledKuramotoV1``) rather than fixed
+array positions: ``Theta-Gamma PAC`` binds to the ``theta`` node and ``0.1 Hz``
+RSA binds to the ``respiratory`` node. Requesting a mode whose role is absent
+in the loaded network is refused with a caller-safe error
+(``ClosedLoopEngineError::MissingOscillatorRole`` / ``mode_refused``) and held
+silent at render time (``RouteRefusalCode::MissingOscillatorRole``, code
+``5``). Cardiac IBI coupling in RSA mode measures deviations against a per-slot
+artefact-gated RR interval baseline (5-beat median warm-up, ±25% successive
+beat-to-beat missed-peak/ectopic gating against the preceding normal RR
+interval per Malik et al. 1996 / Clifford 2002 / Lipponen & Tarvainen 2019 with
+5-beat sustained-shift re-seeding, keeping the 60-beat moving mean strictly as
+the deviation reference so large-amplitude ±35% RSA passes unclipped) rather
+than a fixed 1000 ms constant.
 
 Reproducible WebAssembly Build
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

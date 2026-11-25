@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from fluctara.scpn.kuramoto_compiler import (
+    _VALID_OSCILLATOR_ROLES,
     COMPILED_KURAMOTO_SCHEMA_V1,
     MAX_COUPLING_RAD_S,
     MAX_DELAY_S,
@@ -127,6 +128,26 @@ class ReferenceCompiledKuramotoV1:
 
     def _init_runtime_state(self) -> None:
         self._n = len(self._program["node_names"])
+        raw_roles = self._program.get("node_roles", [])
+        if not isinstance(raw_roles, list):
+            raise CompiledKuramotoRefusalError("node_roles must be a list of role labels or null")
+        self._node_roles: list[str | None] = []
+        if raw_roles:
+            if len(raw_roles) != self._n:
+                raise CompiledKuramotoRefusalError("node_roles length must match node_names length")
+            seen_roles: set[str] = set()
+            for entry in raw_roles:
+                if entry is None:
+                    self._node_roles.append(None)
+                elif isinstance(entry, str) and entry in _VALID_OSCILLATOR_ROLES:
+                    if entry in seen_roles:
+                        raise CompiledKuramotoRefusalError(
+                            "node_roles must not assign the same role to multiple oscillators"
+                        )
+                    seen_roles.add(entry)
+                    self._node_roles.append(entry)
+                else:
+                    raise CompiledKuramotoRefusalError("unsupported oscillator role label")
         self._dt = float(self._program["dt_s"])
         self._sqrt_dt = math.sqrt(self._dt)
         self._omega = [float(x) for x in self._program["omega_rad_s"]]
@@ -474,3 +495,22 @@ class ReferenceCompiledKuramotoV1:
             "active_observations": active_obs,
             "recommended_carrier_omegas": rec_omegas,
         }
+
+    def node_index_for_role(self, role: str) -> int | None:
+        """Return the unique oscillator index declaring ``role``, or ``None`` if absent.
+
+        Parameters
+        ----------
+        role
+            Canonical closed-loop oscillator role (``"slow_oscillation"``, ``"theta"``,
+            ``"gamma"``, or ``"respiratory"``).
+
+        Returns
+        -------
+        int | None
+            Zero-based oscillator index when declared, else ``None``.
+        """
+        for idx, entry in enumerate(self._node_roles):
+            if entry == role:
+                return idx
+        return None

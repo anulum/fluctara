@@ -59,8 +59,16 @@ MAX_OMEGA_RAD_S: Final = 2_000.0
 MAX_SHRINKAGE_LAMBDA: Final = 0.85
 
 PrcKindLiteral = Literal["type_i", "type_ii"]
+OscillatorRoleLiteral = Literal["slow_oscillation", "theta", "gamma", "respiratory"]
 ObjectiveLiteral = Literal["phase_synchronisation", "cluster_desynchronisation"]
 EstimatorLiteral = Literal["wpli", "icoh", "psi"]
+
+_VALID_OSCILLATOR_ROLES: Final = frozenset({"slow_oscillation", "theta", "gamma", "respiratory"})
+_DEFAULT_CONNECTOME_NODE_ROLES: Final[dict[str, OscillatorRoleLiteral]] = {
+    "auditory_belt_assoc": "gamma",
+    "hippocampal_theta": "theta",
+    "respiratory_pacer": "respiratory",
+}
 
 _PRIOR_PATH: Final = (
     Path(__file__).resolve().parent / "data/neuro_autonomic_connectome_prior_v1.json"
@@ -503,6 +511,11 @@ class CustomStructuralPrior:
     illustrative
         `False` only when derived from measured empirical tractography/latency data;
         defaults to `True`.
+    node_roles
+        Optional per-oscillator closed-loop rhythm roles of length $N$ (`"slow_oscillation"`,
+        `"theta"`, `"gamma"`, `"respiratory"`, or `None`). At most one oscillator may declare
+        each role; omitting `node_roles` leaves the compiled network untagged for closed-loop
+        role lookup.
     """
 
     node_names: Sequence[str]
@@ -511,6 +524,7 @@ class CustomStructuralPrior:
     weights: Sequence[Sequence[float]]
     delays_s: Sequence[Sequence[float]]
     illustrative: bool = True
+    node_roles: Sequence[OscillatorRoleLiteral | None] | None = None
 
 
 def load_connectome_prior_v1(path: Path = _PRIOR_PATH) -> dict[str, Any]:
@@ -671,11 +685,42 @@ class KuramotoProtocolCompiler:
         return bands, is_calibrated, left_gain, right_gain, passport_meta
 
     @staticmethod
+    def _validate_node_roles(
+        raw_roles: Sequence[OscillatorRoleLiteral | None] | None,
+        n: int,
+    ) -> list[OscillatorRoleLiteral | None]:
+        if raw_roles is None:
+            return []
+        if len(raw_roles) != n:
+            raise CompiledKuramotoRefusalError("node_roles length must match node_names length")
+        seen: set[str] = set()
+        resolved: list[OscillatorRoleLiteral | None] = []
+        for entry in raw_roles:
+            if entry is None:
+                resolved.append(None)
+                continue
+            if entry not in _VALID_OSCILLATOR_ROLES:
+                raise CompiledKuramotoRefusalError("unsupported oscillator role label")
+            if entry in seen:
+                raise CompiledKuramotoRefusalError(
+                    "node_roles must not assign the same role to multiple oscillators"
+                )
+            seen.add(entry)
+            resolved.append(entry)
+        return resolved
+
+    @staticmethod
     def _extract_prior_matrices(
         custom_prior: CustomStructuralPrior | None,
         axon_velocity_m_s: float,
     ) -> tuple[
-        list[str], list[str], list[PrcKindLiteral], list[list[float]], list[list[float]], bool
+        list[str],
+        list[OscillatorRoleLiteral | None],
+        list[str],
+        list[PrcKindLiteral],
+        list[list[float]],
+        list[list[float]],
+        bool,
     ]:
         vel = _bounded_float(axon_velocity_m_s, "axon_velocity_m_s", 1.0, 50.0)
         if custom_prior is not None:
@@ -685,6 +730,7 @@ class KuramotoProtocolCompiler:
             names = [str(x).strip() for x in custom_prior.node_names]
             if any(not x for x in names):
                 raise CompiledKuramotoRefusalError("node_names must contain non-empty labels")
+            node_roles = KuramotoProtocolCompiler._validate_node_roles(custom_prior.node_roles, n)
             if len(custom_prior.band_anchors) != n or len(custom_prior.prc_kinds) != n:
                 raise CompiledKuramotoRefusalError(
                     "band_anchors and prc_kinds must match node_names length"
@@ -728,12 +774,13 @@ class KuramotoProtocolCompiler:
                         )
                     c_mat[dst][src] = w
                     d_mat[dst][src] = 0.0 if src == dst else d
-            return names, anchors, prcs, c_mat, d_mat, bool(custom_prior.illustrative)
+            return names, node_roles, anchors, prcs, c_mat, d_mat, bool(custom_prior.illustrative)
 
         doc = load_connectome_prior_v1()
         nodes = doc["nodes"]
         n = len(nodes)
         names = [str(node["id"]) for node in nodes]
+        node_roles = [_DEFAULT_CONNECTOME_NODE_ROLES.get(name) for name in names]
         anchors = [str(node["band_anchor"]) for node in nodes]
         prcs = [node["prc_kind"] for node in nodes]
         c_mat = [[0.0] * n for _ in range(n)]
@@ -753,7 +800,7 @@ class KuramotoProtocolCompiler:
             dst = int(link["dst"])
             c_mat[dst][src] = float(link["weight"])
             d_mat[dst][src] = min(MAX_DELAY_S, float(link["delay_s"]))
-        return names, anchors, prcs, c_mat, d_mat, bool(doc["illustrative"])
+        return names, node_roles, anchors, prcs, c_mat, d_mat, bool(doc["illustrative"])
 
     @staticmethod
     def _apply_empirical_shrinkage(
@@ -916,8 +963,8 @@ class KuramotoProtocolCompiler:
             right_sl,
             (passport_sha, iaf_rec_id, breath_rec_id),
         ) = cls._resolve_band_frequencies(calibration)
-        names, anchors, prcs, c_mat, d_mat, is_illustrative = cls._extract_prior_matrices(
-            custom_prior, axon_velocity_m_s
+        names, node_roles, anchors, prcs, c_mat, d_mat, is_illustrative = (
+            cls._extract_prior_matrices(custom_prior, axon_velocity_m_s)
         )
         n = len(names)
         k_mat = cls._apply_empirical_shrinkage(
@@ -1120,6 +1167,7 @@ class KuramotoProtocolCompiler:
             "dt_s": dt,
             "objective": objective,
             "node_names": names,
+            "node_roles": node_roles,
             "omega_rad_s": omega_rad_s,
             "sigma": [sigma_val] * n,
             "prc_kinds": list(prcs),

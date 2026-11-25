@@ -54,8 +54,8 @@ use fluctara_audio::{
 use fluctara_physics::{
     COMPILED_KURAMOTO_MODEL_NAME, COMPILED_KURAMOTO_MODEL_VERSION, COMPILED_KURAMOTO_SCHEMA_V1,
     CompiledDirectedEdge, CompiledKuramotoProgramV1, CompiledKuramotoV1, CompiledObjectiveKind,
-    ObservationProjectionLink, PrcKind, RuntimeSensorObservation, StimulusChannelSpec,
-    StimulusCouplingLink,
+    ObservationProjectionLink, OscillatorRole, PrcKind, RuntimeSensorObservation,
+    StimulusChannelSpec, StimulusCouplingLink,
 };
 use fluctara_signal::{
     ChannelProjectionConfig, MAX_REALTIME_SLOTS, PhaseEstimatorMode, RealtimeChannelProjection,
@@ -82,6 +82,174 @@ pub const SWS_PLAS_BURST_SECONDS: f64 = 0.050;
 
 /// Default `5 ms` raised-cosine onset/offset edge in seconds for Slow-Wave Sleep `PLAS`.
 pub const SWS_PLAS_EDGE_SECONDS: f64 = 0.005;
+
+/// Running-mean window length (in valid cardiac beats) for adaptive RR baseline tracking.
+///
+/// After the 5-beat median warm-up ([`RR_BASELINE_WARMUP_BEATS`]), valid `[200, 3000] ms`
+/// normal-to-normal beats update the exact arithmetic mean across the first `60` beats
+/// (~1 minute) and thereafter a `1/60`-per-beat moving mean (~6× slower than the `0.10 Hz`
+/// respiratory sinus arrhythmia cycle) so steady heart-rate drift is tracked without
+/// cancelling respiratory modulation.
+pub const RR_BASELINE_WINDOW_BEATS: u64 = 60;
+
+/// Number of initial valid cardiac beats aggregated via median warm-up before switching to
+/// the running-mean baseline tracker, shielding warm-up from single missed-peak artefacts.
+pub const RR_BASELINE_WARMUP_BEATS: usize = 5;
+
+/// Maximum relative beat-to-beat deviation (`±25%`) from the preceding normal RR interval
+/// admitted into normal-to-normal RR baseline updates.
+///
+/// Follows standard HRV ectopic/missed-peak editing rules (Malik et al., Task Force of
+/// ESC/NASPE, *Circulation* 93(5):1043–1065, 1996; Clifford GD, *Signal Processing Methods
+/// for Heart Rate Variability*, Ch. 3, 2002; Lipponen & Tarvainen, *J. Med. Eng. Technol.*
+/// 43(3):173–181, 2019). Gating against the preceding accepted normal RR interval rather
+/// than the slow 60-beat mean admits large-amplitude `0.10 Hz` respiratory sinus arrhythmia
+/// (up to `±35%` RR swings, where successive beats differ by `< 20%`) while rejecting single
+/// or interleaved missed R-peaks and ectopic intervals. Five consecutive mutually consistent
+/// beats outside the gate re-seed the tracker so genuine sustained heart-rate shifts never
+/// lock out updates, and any in-gate normal beat resets the outlier run.
+pub const RR_ARTEFACT_MAX_RELATIVE_DEVIATION: f64 = 0.25;
+
+#[derive(Debug, Clone, Copy)]
+struct RrBaselineTracker {
+    warmup: [f64; RR_BASELINE_WARMUP_BEATS],
+    warmup_len: usize,
+    mean_ms: f64,
+    last_normal_ms: f64,
+    count: u64,
+    outliers: [f64; RR_BASELINE_WARMUP_BEATS],
+    outlier_len: usize,
+}
+
+impl RrBaselineTracker {
+    const fn new() -> Self {
+        Self {
+            warmup: [0.0; RR_BASELINE_WARMUP_BEATS],
+            warmup_len: 0,
+            mean_ms: 0.0,
+            last_normal_ms: 0.0,
+            count: 0,
+            outliers: [0.0; RR_BASELINE_WARMUP_BEATS],
+            outlier_len: 0,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.warmup = [0.0; RR_BASELINE_WARMUP_BEATS];
+        self.warmup_len = 0;
+        self.mean_ms = 0.0;
+        self.last_normal_ms = 0.0;
+        self.count = 0;
+        self.outliers = [0.0; RR_BASELINE_WARMUP_BEATS];
+        self.outlier_len = 0;
+    }
+
+    const fn baseline_ms(&self) -> Option<f64> {
+        if self.count > 0 {
+            Some(self.mean_ms)
+        } else {
+            None
+        }
+    }
+
+    fn median_small(values: &[f64]) -> f64 {
+        let n = values.len();
+        debug_assert!((1..=RR_BASELINE_WARMUP_BEATS).contains(&n));
+        if n == 1 {
+            return values[0];
+        }
+        let mut sorted = [0.0_f64; RR_BASELINE_WARMUP_BEATS];
+        sorted[..n].copy_from_slice(values);
+        for i in 1..n {
+            let key = sorted[i];
+            let mut j = i;
+            while j > 0 && sorted[j - 1] > key {
+                sorted[j] = sorted[j - 1];
+                j -= 1;
+            }
+            sorted[j] = key;
+        }
+        if n == 2 {
+            // Hold beat 1 when beat 2 jumps >25% so a single beat-2 missed R-peak
+            // does not drag the baseline before beat 3 breaks the tie.
+            if (sorted[1] - sorted[0]) / sorted[0].max(1.0) > RR_ARTEFACT_MAX_RELATIVE_DEVIATION {
+                return values[0];
+            }
+            return 0.5 * (sorted[0] + sorted[1]);
+        }
+        if n % 2 == 1 {
+            sorted[n / 2]
+        } else {
+            0.5 * (sorted[n / 2 - 1] + sorted[n / 2])
+        }
+    }
+
+    /// Extract the most recent normal beat from a 5-beat warm-up or re-seed window.
+    ///
+    /// Anchors on the sample closest to the window median (shielding against late-window
+    /// artefacts) and walks forward accepting successive beats within ±25% so warm-up
+    /// ending on a steep large-amplitude RSA slope hands off the latest normal RR rather
+    /// than a 3-beat-stale median.
+    fn latest_normal_from_window(values: &[f64; RR_BASELINE_WARMUP_BEATS], median: f64) -> f64 {
+        let mut anchor_idx = 0_usize;
+        let mut best_dist = (values[0] - median).abs();
+        for (idx, &v) in values.iter().enumerate().skip(1) {
+            let dist = (v - median).abs();
+            if dist < best_dist {
+                best_dist = dist;
+                anchor_idx = idx;
+            }
+        }
+        let mut last = values[anchor_idx];
+        for &v in &values[anchor_idx + 1..] {
+            if (v - last).abs() / last.max(1.0) <= RR_ARTEFACT_MAX_RELATIVE_DEVIATION {
+                last = v;
+            }
+        }
+        last
+    }
+
+    fn observe(&mut self, ibi_ms: f64) {
+        if !ibi_ms.is_finite() || !(200.0..=3_000.0).contains(&ibi_ms) {
+            return;
+        }
+        if self.warmup_len < RR_BASELINE_WARMUP_BEATS {
+            self.warmup[self.warmup_len] = ibi_ms;
+            self.warmup_len += 1;
+            self.mean_ms = Self::median_small(&self.warmup[..self.warmup_len]);
+            self.count = self.warmup_len as u64;
+            if self.warmup_len == RR_BASELINE_WARMUP_BEATS {
+                self.last_normal_ms = Self::latest_normal_from_window(&self.warmup, self.mean_ms);
+            }
+            return;
+        }
+        let rel_dev = (ibi_ms - self.last_normal_ms).abs() / self.last_normal_ms.max(1.0);
+        if rel_dev <= RR_ARTEFACT_MAX_RELATIVE_DEVIATION {
+            self.outlier_len = 0;
+            self.last_normal_ms = ibi_ms;
+            self.count = self.count.saturating_add(1);
+            let denom = self.count.min(RR_BASELINE_WINDOW_BEATS) as f64;
+            self.mean_ms += (ibi_ms - self.mean_ms) / denom;
+            return;
+        }
+        self.outliers[self.outlier_len] = ibi_ms;
+        self.outlier_len += 1;
+        if self.outlier_len == RR_BASELINE_WARMUP_BEATS {
+            let med = Self::median_small(&self.outliers);
+            let consistent = self
+                .outliers
+                .iter()
+                .filter(|&&v| (v - med).abs() / med.max(1.0) <= RR_ARTEFACT_MAX_RELATIVE_DEVIATION)
+                .count();
+            if consistent >= 3 {
+                self.mean_ms = med;
+                self.last_normal_ms = Self::latest_normal_from_window(&self.outliers, med);
+                self.count = RR_BASELINE_WARMUP_BEATS as u64;
+            }
+            self.outlier_len = 0;
+        }
+    }
+}
 
 #[inline]
 fn wrap_tau(angle: f64) -> f64 {
@@ -139,6 +307,16 @@ impl ClosedLoopActuationMode {
             Self::RsaBaroreflex => 2,
         }
     }
+
+    /// Return the Kuramoto [`OscillatorRole`] required to phase-couple this mode, if any.
+    #[must_use]
+    pub const fn required_oscillator_role(self) -> Option<OscillatorRole> {
+        match self {
+            Self::SwsPlas => None,
+            Self::ThetaGammaPac => Some(OscillatorRole::Theta),
+            Self::RsaBaroreflex => Some(OscillatorRole::Respiratory),
+        }
+    }
 }
 
 /// Numeric wire encoding of [`ClosedLoopTrustGate`] admission decisions.
@@ -167,6 +345,8 @@ pub enum RouteRefusalCode {
     Tier2InsufficientForSubCycle = 3,
     /// Audio output latency was not measured by the host and no calibrated `< 40 ms` loopback receipt was supplied.
     RouteLatencyUnmeasured = 4,
+    /// Loaded oscillator network does not declare the rhythm node role required by the active mode.
+    MissingOscillatorRole = 5,
 }
 
 /// Configuration parameters for one preallocated real-time sensor slot (`0..8`).
@@ -376,6 +556,8 @@ pub enum ClosedLoopEngineError {
     Projector(SensorProjectorError),
     /// Compiled Kuramoto program JSON failed schema or invariant validation.
     InvalidKuramotoProgram(&'static str),
+    /// Loaded oscillator network does not declare the rhythm role required by the requested mode.
+    MissingOscillatorRole(OscillatorRole),
 }
 
 impl core::fmt::Display for ClosedLoopEngineError {
@@ -393,6 +575,11 @@ impl core::fmt::Display for ClosedLoopEngineError {
             Self::InvalidParameter(msg) => write!(f, "invalid closed-loop parameter: {msg}"),
             Self::Projector(err) => write!(f, "{err}"),
             Self::InvalidKuramotoProgram(msg) => write!(f, "{msg}"),
+            Self::MissingOscillatorRole(role) => write!(
+                f,
+                "loaded oscillator network does not declare the {} role required for this closed-loop mode",
+                role.as_str()
+            ),
         }
     }
 }
@@ -525,6 +712,8 @@ pub struct ClosedLoopAudioEngine {
     trust_gate: ClosedLoopTrustGate,
     projector: SensorProjector,
     kuramoto: CompiledKuramotoV1,
+    theta_node_idx: Option<usize>,
+    rsa_node_idx: Option<usize>,
     kuramoto_accum_s: f64,
     tonal_stream: StudioTonalStream,
     noise_stream: StudioNoiseStream,
@@ -532,6 +721,9 @@ pub struct ClosedLoopAudioEngine {
     pac: PacParams,
     rsa: RsaParams,
     slot_projections: [Option<RealtimeChannelProjection>; MAX_REALTIME_SLOTS],
+    slot_is_ibi: [bool; MAX_REALTIME_SLOTS],
+    slot_unit_is_seconds: [bool; MAX_REALTIME_SLOTS],
+    rr_baselines: [RrBaselineTracker; MAX_REALTIME_SLOTS],
     gate_gain: f64,
     gate_slew_step: f64,
     last_packet_enqueue_ms: Option<f64>,
@@ -639,9 +831,13 @@ impl ClosedLoopAudioEngine {
 
         let kuramoto = CompiledKuramotoV1::from_program(default_worklet_kuramoto_program())
             .map_err(ClosedLoopEngineError::InvalidKuramotoProgram)?;
+        let theta_node_idx = kuramoto.node_index_for_role(OscillatorRole::Theta);
+        let rsa_node_idx = kuramoto.node_index_for_role(OscillatorRole::Respiratory);
         let stim_len = kuramoto.program().stimulus_channels.len();
 
         let gate_slew_step = 1.0 / (GATE_SLEW_SECONDS * f64::from(sample_rate)).max(1.0);
+        let mut slot_is_ibi = [false; MAX_REALTIME_SLOTS];
+        slot_is_ibi[2] = true;
 
         let mut engine = Self {
             sample_rate,
@@ -650,6 +846,8 @@ impl ClosedLoopAudioEngine {
             trust_gate: ClosedLoopTrustGate::default(),
             projector,
             kuramoto,
+            theta_node_idx,
+            rsa_node_idx,
             kuramoto_accum_s: 0.0,
             tonal_stream,
             noise_stream,
@@ -657,6 +855,9 @@ impl ClosedLoopAudioEngine {
             pac: PacParams::default(),
             rsa: RsaParams::default(),
             slot_projections: [None; MAX_REALTIME_SLOTS],
+            slot_is_ibi,
+            slot_unit_is_seconds: [false; MAX_REALTIME_SLOTS],
+            rr_baselines: [RrBaselineTracker::new(); MAX_REALTIME_SLOTS],
             gate_gain: 0.0,
             gate_slew_step,
             last_packet_enqueue_ms: None,
@@ -692,9 +893,57 @@ impl ClosedLoopAudioEngine {
         self.mode
     }
 
+    /// Return the resolved oscillator index in the loaded Kuramoto network for `role`, if declared.
+    #[must_use]
+    pub fn resolved_node_index(&self, role: OscillatorRole) -> Option<usize> {
+        match role {
+            OscillatorRole::Theta => self.theta_node_idx,
+            OscillatorRole::Respiratory => self.rsa_node_idx,
+            other => self.kuramoto.node_index_for_role(other),
+        }
+    }
+
+    /// Return the measured RR interval baseline in milliseconds for the active RSA IBI slot, if observed.
+    #[must_use]
+    pub fn rr_baseline_mean_ms(&self) -> Option<f64> {
+        if let Some(ms) = self.rr_baselines[2].baseline_ms() {
+            return Some(ms);
+        }
+        if let Some(ms) = self.rr_baselines[3].baseline_ms() {
+            return Some(ms);
+        }
+        for slot in 0..MAX_REALTIME_SLOTS {
+            if self.slot_is_ibi[slot]
+                && let Some(ms) = self.rr_baselines[slot].baseline_ms()
+            {
+                return Some(ms);
+            }
+        }
+        None
+    }
+
+    /// Return the measured RR interval baseline in milliseconds for a specific sensor slot, if observed.
+    #[must_use]
+    pub fn slot_rr_baseline_mean_ms(&self, slot_idx: usize) -> Option<f64> {
+        self.rr_baselines
+            .get(slot_idx)
+            .and_then(RrBaselineTracker::baseline_ms)
+    }
+
     /// Switch actuation mode without resetting oscillator or filter state.
-    pub fn set_mode(&mut self, mode: ClosedLoopActuationMode) {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ClosedLoopEngineError::MissingOscillatorRole`] when the loaded oscillator network
+    /// does not declare the rhythm role required by `mode`, leaving the previous mode active.
+    pub fn set_mode(&mut self, mode: ClosedLoopActuationMode) -> Result<(), ClosedLoopEngineError> {
+        if let Some(role) = mode.required_oscillator_role()
+            && self.resolved_node_index(role).is_none()
+        {
+            return Err(ClosedLoopEngineError::MissingOscillatorRole(role));
+        }
         self.mode = mode;
+        Ok(())
     }
 
     /// Update the observed audio output route latency profile (`outputLatency`, Bluetooth `A2DP`).
@@ -781,6 +1030,8 @@ impl ClosedLoopAudioEngine {
             .map_err(ClosedLoopEngineError::InvalidKuramotoProgram)?;
         let stim_len = next.program().stimulus_channels.len();
         self.stim_drive_scratch.resize(stim_len.max(1), 0.0);
+        self.theta_node_idx = next.node_index_for_role(OscillatorRole::Theta);
+        self.rsa_node_idx = next.node_index_for_role(OscillatorRole::Respiratory);
         self.kuramoto = next;
         self.kuramoto_accum_s = 0.0;
         Ok(())
@@ -809,6 +1060,14 @@ impl ClosedLoopAudioEngine {
             config.center_hz,
             config.unit_is_seconds,
         )?;
+        let is_ibi = config.mode == PhaseEstimatorMode::IntervalBeatToPhase;
+        if slot_idx < MAX_REALTIME_SLOTS {
+            if self.slot_is_ibi[slot_idx] || is_ibi {
+                self.rr_baselines[slot_idx].reset();
+            }
+            self.slot_is_ibi[slot_idx] = is_ibi;
+            self.slot_unit_is_seconds[slot_idx] = config.unit_is_seconds;
+        }
         Ok(())
     }
 
@@ -816,6 +1075,9 @@ impl ClosedLoopAudioEngine {
     pub fn unplug_sensor_slot(&mut self, slot_idx: usize) {
         if slot_idx < MAX_REALTIME_SLOTS {
             self.slot_projections[slot_idx] = None;
+            if self.slot_is_ibi[slot_idx] {
+                self.rr_baselines[slot_idx].reset();
+            }
         }
         if let Some(obs) = self.projector.unplug_realtime_slot(slot_idx)
             && obs.obs_idx < self.kuramoto.program().observation_channel_count
@@ -866,6 +1128,9 @@ impl ClosedLoopAudioEngine {
         self.noise_stream.reset();
         self.plas.reset();
         self.slot_projections = [None; MAX_REALTIME_SLOTS];
+        for tracker in &mut self.rr_baselines {
+            tracker.reset();
+        }
         self.gate_gain = 0.0;
         self.last_packet_enqueue_ms = None;
         self.last_actuation_latency_ms = 0.0;
@@ -906,6 +1171,16 @@ impl ClosedLoopAudioEngine {
             quality_flag,
         )?;
         self.slot_projections[slot_idx] = Some(proj);
+        if self.slot_is_ibi[slot_idx] && quality_flag != RealtimeQualityFlag::Invalid {
+            let unit_scale_ms = if self.slot_unit_is_seconds[slot_idx] {
+                1_000.0
+            } else {
+                1.0
+            };
+            for &raw in samples {
+                self.rr_baselines[slot_idx].observe(raw * unit_scale_ms);
+            }
+        }
         self.trust_gate
             .evaluate_packet(quality_flag, host_enqueue_ms);
         if host_enqueue_ms.is_finite() {
@@ -970,8 +1245,15 @@ impl ClosedLoopAudioEngine {
                 None => (SensorRoutingTier::Inactive, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
             };
 
+        let missing_role = match self.mode {
+            ClosedLoopActuationMode::SwsPlas => false,
+            ClosedLoopActuationMode::ThetaGammaPac => self.theta_node_idx.is_none(),
+            ClosedLoopActuationMode::RsaBaroreflex => self.rsa_node_idx.is_none(),
+        };
         let total_latency_ms = sensor_lat_s * 1_000.0 + self.route_profile.output_latency_ms;
-        let refusal = if self.mode.requires_tier1_latency() {
+        let refusal = if missing_role {
+            RouteRefusalCode::MissingOscillatorRole
+        } else if self.mode.requires_tier1_latency() {
             if self.route_profile.is_bluetooth_a2dp {
                 RouteRefusalCode::BluetoothA2dpRefused
             } else if !self.route_profile.latency_measured {
@@ -1081,9 +1363,14 @@ impl ClosedLoopAudioEngine {
                     .tonal_stream
                     .generate_into(&mut self.left_buf[..frames], &mut self.right_buf[..frames]);
 
-                // Blend forward-projected EEG theta phase with CompiledKuramotoV1 theta node (idx 1)
-                // weighted by estimator quality for smooth flywheel continuity across packet boundaries.
-                let kuramoto_theta = self.kuramoto.phases().get(1).copied().unwrap_or(0.0);
+                // Blend forward-projected EEG theta phase with the CompiledKuramotoV1 oscillator
+                // declared as OscillatorRole::Theta, weighted by estimator quality for flywheel
+                // continuity across packet boundaries. When the role is absent, `refusal` already
+                // holds `target_gate = 0.0` (MissingOscillatorRole) and output slews to silence.
+                let kuramoto_theta = self
+                    .theta_node_idx
+                    .and_then(|idx| self.kuramoto.phases().get(idx).copied())
+                    .unwrap_or(0.0);
 
                 for idx in 0..frames {
                     self.slew_gate(target_gate);
@@ -1113,9 +1400,13 @@ impl ClosedLoopAudioEngine {
             ClosedLoopActuationMode::RsaBaroreflex => {
                 // Convert cardiac beat rate (~1 Hz IBI) or direct 0.1 Hz respiratory wave into
                 // 0.1 Hz baroreflex pacing phase; when driven by cardiac RR intervals (~0.8-1.5 Hz),
-                // fold harmonic cardiac phase onto the 6-breaths/min (0.10 Hz) Vaschillo resonance
-                // coupled to the autonomic Kuramoto oscillator (idx 3).
-                let kuramoto_rsa = self.kuramoto.phases().get(3).copied().unwrap_or(0.0);
+                // fold live deviation from the measured running mean RR baseline onto the 6-breaths/min
+                // (0.10 Hz) Vaschillo resonance coupled to the oscillator declared as
+                // OscillatorRole::Respiratory.
+                let kuramoto_rsa = self
+                    .rsa_node_idx
+                    .and_then(|idx| self.kuramoto.phases().get(idx).copied())
+                    .unwrap_or(0.0);
                 let breath_omega = if omega_rad_s > TAU * 0.35 {
                     TAU * 0.10
                 } else if omega_rad_s > 0.0 {
@@ -1124,8 +1415,17 @@ impl ClosedLoopAudioEngine {
                     TAU * 0.10
                 };
                 let start_phase = if omega_rad_s > TAU * 0.35 {
-                    // Couple live cardiac IBI variability (deviation from 1000 ms) into Kuramoto RSA phase.
-                    let rr_dev_rad = ((amplitude - 1_000.0) / 250.0).clamp(-1.0, 1.0) * 0.5;
+                    // Couple live cardiac IBI variability (deviation from measured RR baseline
+                    // on the active RSA slot) into the Kuramoto respiratory oscillator phase.
+                    let active_rsa_slot = if self.slot_projections[2].is_some() {
+                        2
+                    } else {
+                        3
+                    };
+                    let baseline_ms = self.rr_baselines[active_rsa_slot]
+                        .baseline_ms()
+                        .unwrap_or(amplitude);
+                    let rr_dev_rad = ((amplitude - baseline_ms) / 250.0).clamp(-1.0, 1.0) * 0.5;
                     wrap_tau(kuramoto_rsa + rr_dev_rad)
                 } else {
                     wrap_tau(phase_rad + breath_omega * total_lat_s)
@@ -1336,6 +1636,12 @@ fn default_worklet_kuramoto_program() -> CompiledKuramotoProgramV1 {
             "hippocampal_cortical_theta".to_owned(),
             "auditory_cortical_gamma".to_owned(),
             "cardiorespiratory_baroreflex".to_owned(),
+        ],
+        node_roles: vec![
+            Some(OscillatorRole::SlowOscillation),
+            Some(OscillatorRole::Theta),
+            Some(OscillatorRole::Gamma),
+            Some(OscillatorRole::Respiratory),
         ],
         omega_rad_s: vec![TAU * 0.85, TAU * 6.0, TAU * 40.0, TAU * 0.10],
         sigma: vec![0.02, 0.03, 0.04, 0.01],
@@ -1581,7 +1887,9 @@ mod tests {
         );
 
         // 4. Switching to 0.1 Hz RSA Baroreflex admits even on A2DP wireless or unmeasured routes.
-        engine.set_mode(ClosedLoopActuationMode::RsaBaroreflex);
+        engine
+            .set_mode(ClosedLoopActuationMode::RsaBaroreflex)
+            .expect("rsa role present in default 4-node network");
         engine
             .set_route_profile(AudioRouteLatencyProfile::unmeasured(true))
             .expect("a2dp rsa");
@@ -1903,5 +2211,681 @@ mod tests {
                 );
             }
         }
+    }
+
+    fn build_16_node_connectome_json(
+        theta_role_idx: Option<usize>,
+        resp_role_idx: Option<usize>,
+        initial_phases: &[f64; 16],
+    ) -> String {
+        let mut node_roles = vec![None; 16];
+        node_roles[2] = Some(OscillatorRole::Gamma);
+        if let Some(idx) = theta_role_idx {
+            node_roles[idx] = Some(OscillatorRole::Theta);
+        }
+        if let Some(idx) = resp_role_idx {
+            node_roles[idx] = Some(OscillatorRole::Respiratory);
+        }
+        let mut omega_rad_s = vec![TAU * 10.0; 16];
+        omega_rad_s[2] = TAU * 40.0;
+        omega_rad_s[3] = TAU * 40.0;
+        omega_rad_s[6] = TAU * 6.0;
+        omega_rad_s[15] = TAU * 0.10;
+        let prog = CompiledKuramotoProgramV1 {
+            schema: COMPILED_KURAMOTO_SCHEMA_V1.to_owned(),
+            model_name: COMPILED_KURAMOTO_MODEL_NAME.to_owned(),
+            model_version: COMPILED_KURAMOTO_MODEL_VERSION.to_owned(),
+            program_sha256: "f".repeat(64),
+            calibrated: false,
+            passport_sha256: None,
+            iaf_source_record_id: None,
+            breath_resonance_source_record_id: None,
+            illustrative: true,
+            frequency_recipe: "connectome_16_role_binding_test_v1".to_owned(),
+            seed: 42,
+            dt_s: 0.001,
+            objective: CompiledObjectiveKind::PhaseSynchronisation,
+            node_names: vec![
+                "auditory_a1_left".to_owned(),
+                "auditory_a1_right".to_owned(),
+                "auditory_belt_assoc".to_owned(),
+                "visual_v1_calcarine".to_owned(),
+                "visual_extrastriate".to_owned(),
+                "thalamocortical_relay".to_owned(),
+                "hippocampal_theta".to_owned(),
+                "prefrontal_dlpf".to_owned(),
+                "parietal_precuneus".to_owned(),
+                "sensorimotor_c3c4".to_owned(),
+                "anterior_insula_salience".to_owned(),
+                "posterior_cingulate_dmn".to_owned(),
+                "locus_coeruleus_arousal".to_owned(),
+                "vagal_nts_nucleus".to_owned(),
+                "cardiac_sa_pacemaker".to_owned(),
+                "respiratory_pacer".to_owned(),
+            ],
+            node_roles,
+            omega_rad_s,
+            sigma: vec![0.0; 16],
+            prc_kinds: vec![PrcKind::TypeIi; 16],
+            initial_phases_rad: initial_phases.to_vec(),
+            edges: vec![],
+            stimulus_channels: vec![],
+            stimulus_links: vec![],
+            observation_channel_count: 6,
+            observation_links: vec![],
+            target_indices: (0..9).collect(),
+            cluster_indices: vec![],
+            metastability_window: 16,
+            plasticity_enabled: false,
+            plasticity_eta: 0.0,
+            plasticity_decay: 0.0,
+            plasticity_beta_rad: 0.0,
+        };
+        serde_json::to_string(&prog).expect("serialise 16-node program")
+    }
+
+    #[test]
+    fn default_four_node_network_binds_named_roles_with_unchanged_indices() {
+        let engine =
+            ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::SwsPlas).expect("engine");
+        assert_eq!(
+            engine.resolved_node_index(OscillatorRole::SlowOscillation),
+            Some(0)
+        );
+        assert_eq!(engine.resolved_node_index(OscillatorRole::Theta), Some(1));
+        assert_eq!(engine.resolved_node_index(OscillatorRole::Gamma), Some(2));
+        assert_eq!(
+            engine.resolved_node_index(OscillatorRole::Respiratory),
+            Some(3)
+        );
+        assert_eq!(engine.rr_baseline_mean_ms(), None);
+    }
+
+    #[test]
+    fn sixteen_node_connectome_binds_pac_to_theta_node_and_rsa_to_respiratory_node() {
+        // Place distinct phases on hippocampal_theta (idx 6 = 2.40 rad) and respiratory_pacer
+        // (idx 15 = 4.10 rad), while legacy hardcoded decoy indices 1 and 3 sit at 0.0 rad.
+        let mut init_phases = [0.0_f64; 16];
+        init_phases[1] = 0.0;
+        init_phases[3] = 0.0;
+        init_phases[6] = 2.40;
+        init_phases[15] = 4.10;
+        let json = build_16_node_connectome_json(Some(6), Some(15), &init_phases);
+
+        // 1. Theta-Gamma PAC follows node 6 (theta), NOT decoy index 1 (auditory_a1_right).
+        let mut pac_engine = ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::SwsPlas)
+            .expect("pac engine");
+        pac_engine
+            .load_compiled_program_json(&json)
+            .expect("load 16-node");
+        assert_eq!(
+            pac_engine.resolved_node_index(OscillatorRole::Theta),
+            Some(6)
+        );
+        assert_eq!(
+            pac_engine.resolved_node_index(OscillatorRole::Respiratory),
+            Some(15)
+        );
+        pac_engine
+            .set_mode(ClosedLoopActuationMode::ThetaGammaPac)
+            .expect("theta role declared");
+        pac_engine
+            .set_route_profile(AudioRouteLatencyProfile::measured(8.0, false))
+            .expect("wired route");
+        // Single short burst gives finite positive quality (< 0.5), so Kuramoto flywheel weight
+        // (1 - w_s) visibly steers the blended ear phase toward node 6 (2.40 rad) rather than 0.0.
+        let theta_short: Vec<f64> = (0..12)
+            .map(|n| 35.0 * libm::cos(TAU * 6.0 * (n as f64) / 250.0))
+            .collect();
+        pac_engine
+            .ingest_samples(
+                1,
+                &theta_short,
+                250.0,
+                500_000,
+                RealtimeQualityFlag::Normal,
+                10.0,
+            )
+            .expect("theta ingest");
+        pac_engine.render_quantum(128, 10.5).expect("render pac");
+        assert_eq!(
+            pac_engine.telemetry()[3] as u32,
+            RouteRefusalCode::None as u32
+        );
+        let ear_phase_pac = pac_engine.telemetry()[5];
+        // Decoy index 1 at 0.0 rad would pull blended phase near ~0.2 rad; node 6 at 2.40 rad
+        // pulls blended phase well above 1.2 rad.
+        assert!(
+            ear_phase_pac > 1.2 && ear_phase_pac < 3.0,
+            "expected PAC ear phase to follow declared theta node (idx 6, 2.40 rad), got {ear_phase_pac}"
+        );
+
+        // 2. RSA Baroreflex follows node 15 (respiratory), NOT decoy index 3 (visual_v1_calcarine).
+        let mut rsa_engine = ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::SwsPlas)
+            .expect("rsa engine");
+        rsa_engine
+            .load_compiled_program_json(&json)
+            .expect("load 16-node");
+        rsa_engine
+            .set_mode(ClosedLoopActuationMode::RsaBaroreflex)
+            .expect("respiratory role declared");
+        // Steady 70 bpm RR stream -> zero deviation from measured mean, so start_phase == kuramoto_rsa.
+        let rr_70bpm = 60_000.0 / 70.0;
+        rsa_engine
+            .ingest_samples(
+                2,
+                &[rr_70bpm, rr_70bpm, rr_70bpm],
+                1.0,
+                1_000_000,
+                RealtimeQualityFlag::Normal,
+                10.0,
+            )
+            .expect("rr ingest");
+        rsa_engine.render_quantum(128, 10.5).expect("render rsa");
+        assert_eq!(
+            rsa_engine.telemetry()[3] as u32,
+            RouteRefusalCode::None as u32
+        );
+        let ear_phase_rsa = rsa_engine.telemetry()[5];
+        let expected_rsa_end = wrap_tau(4.10 + (127.0 / 48_000.0) * TAU * 0.10);
+        let err_rsa = wrap_signed_pi(ear_phase_rsa - expected_rsa_end).abs();
+        assert!(
+            err_rsa < 1.0e-3,
+            "expected RSA ear phase near node 15 ({expected_rsa_end:.6} rad), got {ear_phase_rsa:.6} (err={err_rsa:.6})"
+        );
+    }
+
+    #[test]
+    fn missing_oscillator_role_refuses_mode_switch_and_holds_render_silent() {
+        let init_phases = [0.0_f64; 16];
+        // Network declaring respiratory (idx 15) but NO theta role.
+        let no_theta_json = build_16_node_connectome_json(None, Some(15), &init_phases);
+        // Network declaring theta (idx 6) but NO respiratory role.
+        let no_resp_json = build_16_node_connectome_json(Some(6), None, &init_phases);
+
+        let mut engine =
+            ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::SwsPlas).expect("engine");
+        engine
+            .load_compiled_program_json(&no_theta_json)
+            .expect("load no-theta");
+
+        // Switching to ThetaGammaPac is refused with a caller-safe message and preserves SwsPlas.
+        let err = engine
+            .set_mode(ClosedLoopActuationMode::ThetaGammaPac)
+            .expect_err("missing theta role must be refused");
+        assert_eq!(
+            err,
+            ClosedLoopEngineError::MissingOscillatorRole(OscillatorRole::Theta)
+        );
+        assert!(err.to_string().contains("theta"));
+        assert_eq!(engine.mode(), ClosedLoopActuationMode::SwsPlas);
+
+        // Switching to RsaBaroreflex succeeds because respiratory role IS declared.
+        engine
+            .set_mode(ClosedLoopActuationMode::RsaBaroreflex)
+            .expect("respiratory role present");
+
+        // Loading a network that lacks the currently active mode's role refuses render_quantum
+        // with RouteRefusalCode::MissingOscillatorRole and keeps output strictly silent.
+        engine
+            .load_compiled_program_json(&no_resp_json)
+            .expect("load no-resp");
+        engine
+            .ingest_samples(
+                2,
+                &[857.0, 857.0],
+                1.0,
+                0,
+                RealtimeQualityFlag::Normal,
+                10.0,
+            )
+            .expect("ingest rr");
+        engine
+            .render_quantum(128, 12.0)
+            .expect("render refused missing role");
+        assert_eq!(
+            engine.telemetry()[3] as u32,
+            RouteRefusalCode::MissingOscillatorRole as u32
+        );
+        assert!(engine.left_output(128).iter().all(|&s| s == 0.0));
+        assert!(engine.right_output(128).iter().all(|&s| s == 0.0));
+
+        // Now switching to ThetaGammaPac succeeds, while switching back to RsaBaroreflex refuses.
+        engine
+            .set_mode(ClosedLoopActuationMode::ThetaGammaPac)
+            .expect("theta now declared");
+        let rsa_err = engine
+            .set_mode(ClosedLoopActuationMode::RsaBaroreflex)
+            .expect_err("missing respiratory role must be refused");
+        assert_eq!(
+            rsa_err,
+            ClosedLoopEngineError::MissingOscillatorRole(OscillatorRole::Respiratory)
+        );
+        assert!(rsa_err.to_string().contains("respiratory"));
+    }
+
+    #[test]
+    fn seventy_bpm_rr_stream_keeps_deviation_centred_around_measured_mean() {
+        let mut engine = ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::RsaBaroreflex)
+            .expect("rsa engine");
+        // Use a 16-node zero-coupling network with respiratory node fixed at phase 1.50 rad and
+        // omega = 0 on that node so we measure the exact RR deviation directly from telemetry[5].
+        let mut init_phases = [0.0_f64; 16];
+        init_phases[15] = 1.50;
+        let json = build_16_node_connectome_json(Some(6), Some(15), &init_phases);
+        engine
+            .load_compiled_program_json(&json)
+            .expect("load 16-node");
+
+        let mean_70bpm_ms = 60_000.0 / 70.0; // 857.1428571428571 ms
+        // Constant 70 bpm RR stream produces exact zero phase deviation (whereas a hardcoded
+        // 1000 ms baseline introduced a permanent -0.2857 rad bias).
+        engine
+            .ingest_samples(
+                2,
+                &[mean_70bpm_ms, mean_70bpm_ms],
+                1.0,
+                0,
+                RealtimeQualityFlag::Normal,
+                0.0,
+            )
+            .expect("ingest constant 70bpm");
+        let k_const_before = engine.kuramoto.phases()[15];
+        engine
+            .render_quantum(128, 1.0)
+            .expect("render constant 70bpm");
+        let quantum_advance = (127.0 / 48_000.0) * TAU * 0.10;
+        let const_start = wrap_tau(engine.telemetry()[5] - quantum_advance);
+        let const_dev = wrap_signed_pi(const_start - k_const_before);
+        assert!(
+            const_dev.abs() < 1.0e-9,
+            "expected zero phase deviation at steady 70 bpm, got {const_dev:.9} rad"
+        );
+
+        // Reset and warm up over 60 beats (6 symmetric 0.1 Hz respiratory cycles around 70 bpm),
+        // then verify a full subsequent cycle keeps phase deviation symmetrically centred near 0.
+        engine.reset();
+        let mut signed_devs = Vec::new();
+        let mut now_ms = 0.0;
+        for beat in 0..70 {
+            let phase_cycle = TAU * (beat as f64) / 10.0;
+            let rr_ms = mean_70bpm_ms + 40.0 * libm::sin(phase_cycle);
+            engine
+                .ingest_samples(2, &[rr_ms], 1.0, 0, RealtimeQualityFlag::Normal, now_ms)
+                .expect("ingest 70bpm beat");
+            if beat >= 60 {
+                let k_rsa_before = engine.kuramoto.phases()[15];
+                engine
+                    .render_quantum(128, now_ms + 1.0)
+                    .expect("render 70bpm");
+                let observed_start = wrap_tau(engine.telemetry()[5] - quantum_advance);
+                signed_devs.push(wrap_signed_pi(observed_start - k_rsa_before));
+            }
+            now_ms += 100.0;
+        }
+        let baseline = engine.rr_baseline_mean_ms().expect("measured baseline");
+        assert!(
+            (baseline - mean_70bpm_ms).abs() < 2.0,
+            "expected measured baseline near {mean_70bpm_ms:.6} ms, got {baseline:.6} ms"
+        );
+        let mean_dev: f64 = signed_devs.iter().sum::<f64>() / (signed_devs.len() as f64);
+        let max_pos = signed_devs
+            .iter()
+            .copied()
+            .fold(f64::NEG_INFINITY, f64::max);
+        let min_neg = signed_devs.iter().copied().fold(f64::INFINITY, f64::min);
+        assert!(
+            mean_dev.abs() < 5.0e-3,
+            "expected 70 bpm RR phase deviation centred near 0, got mean={mean_dev:.6} rad (min={min_neg:.4}, max={max_pos:.4})"
+        );
+        assert!(
+            max_pos > 0.05 && min_neg < -0.05,
+            "expected symmetric bidirectional RSA excursion around 70 bpm mean, got [{min_neg:.4}, {max_pos:.4}]"
+        );
+    }
+
+    #[test]
+    fn rr_baseline_covers_seconds_unit_invalid_exclusion_lifecycle_resets_and_moving_window() {
+        let mut engine = ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::RsaBaroreflex)
+            .expect("rsa engine");
+
+        // (NC-6) Seconds-unit IBI slot scales 0.857 s -> 857.0 ms with zero RSA phase deviation.
+        engine
+            .configure_sensor_slot(
+                2,
+                SensorSlotConfig {
+                    mode: PhaseEstimatorMode::IntervalBeatToPhase,
+                    center_hz: 0.10,
+                    transport_latency_s: 0.015,
+                    transport_jitter_s: 0.003,
+                    kuramoto_obs_idx: Some(2),
+                    unit_is_seconds: true,
+                },
+            )
+            .expect("configure seconds IBI slot");
+        for beat in 0..8 {
+            engine
+                .ingest_samples(
+                    2,
+                    &[0.857],
+                    1.0,
+                    0,
+                    RealtimeQualityFlag::Normal,
+                    (beat as f64) * 857.0,
+                )
+                .expect("ingest seconds beat");
+        }
+        let sec_base = engine.rr_baseline_mean_ms().expect("seconds baseline");
+        assert!(
+            (sec_base - 857.0).abs() < 1.0e-9,
+            "expected 857.0 ms from 0.857 s beats, got {sec_base}"
+        );
+
+        // (NC-7) Invalid quality beats must never move the RR baseline.
+        engine
+            .ingest_samples(2, &[0.950], 1.0, 0, RealtimeQualityFlag::Invalid, 8_000.0)
+            .expect("ingest invalid beat");
+        assert!(
+            (engine.rr_baseline_mean_ms().expect("still 857") - 857.0).abs() < 1.0e-9,
+            "Invalid beat contaminated RR baseline"
+        );
+
+        // Independent per-slot baseline: configuring slot 3 as non-IBI preserves slot 2's baseline,
+        // and unplugging another IBI slot (slot 3 configured as IBI) does not wipe slot 2.
+        engine
+            .configure_sensor_slot(
+                3,
+                SensorSlotConfig {
+                    mode: PhaseEstimatorMode::IntervalBeatToPhase,
+                    center_hz: 0.10,
+                    transport_latency_s: 0.010,
+                    transport_jitter_s: 0.002,
+                    kuramoto_obs_idx: Some(2),
+                    unit_is_seconds: false,
+                },
+            )
+            .expect("configure second IBI slot");
+        engine
+            .ingest_samples(3, &[700.0], 1.0, 0, RealtimeQualityFlag::Normal, 8_500.0)
+            .expect("ingest slot 3 beat");
+        assert_eq!(engine.slot_rr_baseline_mean_ms(3), Some(700.0));
+        engine.unplug_sensor_slot(3);
+        assert_eq!(engine.slot_rr_baseline_mean_ms(3), None);
+        assert!(
+            (engine.slot_rr_baseline_mean_ms(2).expect("slot 2 intact") - 857.0).abs() < 1.0e-9
+        );
+
+        // (NC-8) Unplugging the IBI slot clears its RR baseline.
+        engine.unplug_sensor_slot(2);
+        assert_eq!(engine.rr_baseline_mean_ms(), None);
+
+        // (NC-9) Reconfiguring the IBI slot clears its RR baseline.
+        engine
+            .ingest_samples(2, &[0.857], 1.0, 0, RealtimeQualityFlag::Normal, 9_000.0)
+            .expect("re-seed slot 2");
+        assert!(engine.rr_baseline_mean_ms().is_some());
+        engine
+            .configure_sensor_slot(
+                2,
+                SensorSlotConfig {
+                    mode: PhaseEstimatorMode::IntervalBeatToPhase,
+                    center_hz: 0.10,
+                    transport_latency_s: 0.015,
+                    transport_jitter_s: 0.003,
+                    kuramoto_obs_idx: Some(2),
+                    unit_is_seconds: false,
+                },
+            )
+            .expect("reconfigure slot 2 to ms");
+        assert_eq!(engine.rr_baseline_mean_ms(), None);
+
+        // (NC-10) Engine reset clears the RR baseline.
+        engine
+            .ingest_samples(2, &[800.0], 1.0, 0, RealtimeQualityFlag::Normal, 10_000.0)
+            .expect("seed 800 ms");
+        assert_eq!(engine.rr_baseline_mean_ms(), Some(800.0));
+        engine.reset();
+        assert_eq!(engine.rr_baseline_mean_ms(), None);
+
+        // (NC-11) Moving 60-beat window tracks gradual physiological HR drift (800 -> 920 ms, +15%)
+        // after > 60 beats, whereas an unbounded cumulative average lags far behind.
+        let mut t_ms = 0.0;
+        for _ in 0..300 {
+            engine
+                .ingest_samples(2, &[800.0], 1.0, 0, RealtimeQualityFlag::Normal, t_ms)
+                .expect("steady 800 ms");
+            t_ms += 800.0;
+        }
+        assert!((engine.rr_baseline_mean_ms().expect("800") - 800.0).abs() < 1.0e-9);
+        for _ in 0..120 {
+            engine
+                .ingest_samples(2, &[920.0], 1.0, 0, RealtimeQualityFlag::Normal, t_ms)
+                .expect("drifted 920 ms");
+            t_ms += 920.0;
+        }
+        // Moving EMA (1/60) after 120 beats: 800 + 120 * (1 - (59/60)^120) ~= 904.0 ms.
+        // Unbounded cumulative average after 300+120 beats would sit at 834.3 ms (< 840 ms).
+        let drifted = engine.rr_baseline_mean_ms().expect("drifted baseline");
+        assert!(
+            drifted > 895.0 && drifted <= 920.0,
+            "expected 60-beat moving window to converge near 904 ms, got {drifted:.3} ms"
+        );
+    }
+
+    #[test]
+    fn rr_baseline_rejects_missed_peak_artefacts_during_warmup_and_steady_state() {
+        let mean_70bpm_ms = 60_000.0 / 70.0;
+        let quantum_advance = (127.0 / 48_000.0) * TAU * 0.10;
+        let mut engine = ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::RsaBaroreflex)
+            .expect("rsa engine");
+
+        // Case 1: single 2900 ms missed-peak artefact as beat 2 during warm-up.
+        // Beat 2 itself holds beat 1, and every subsequent normal beat stays locked on
+        // 70 bpm (857.14 ms) with zero RSA phase bias.
+        let mut t_ms = 0.0;
+        for beat in 1..=25 {
+            let rr = if beat == 2 { 2_900.0 } else { mean_70bpm_ms };
+            engine
+                .ingest_samples(2, &[rr], 1.0, 0, RealtimeQualityFlag::Normal, t_ms)
+                .expect("ingest beat");
+            let base = engine.rr_baseline_mean_ms().expect("baseline");
+            assert!(
+                (base - mean_70bpm_ms).abs() < 1.0e-9,
+                "beat-2 artefact corrupted baseline at beat {beat}: got {base:.3} ms"
+            );
+            let k_before = engine.kuramoto.phases()[3];
+            engine.render_quantum(128, t_ms + 1.0).expect("render rsa");
+            if beat >= 3 {
+                let start_phase = wrap_tau(engine.telemetry()[5] - quantum_advance);
+                let dev = wrap_signed_pi(start_phase - k_before);
+                assert!(
+                    dev.abs() < 1.0e-9,
+                    "beat-2 artefact biased RSA phase at beat {beat}: got {dev:.6} rad"
+                );
+            }
+            t_ms += 100.0;
+        }
+
+        // Case 2: single 2900 ms artefact after 70 steady beats must produce 0.000 ms shift.
+        for _ in 0..50 {
+            engine
+                .ingest_samples(
+                    2,
+                    &[mean_70bpm_ms],
+                    1.0,
+                    0,
+                    RealtimeQualityFlag::Normal,
+                    t_ms,
+                )
+                .expect("steady beat");
+            t_ms += 100.0;
+        }
+        engine
+            .ingest_samples(2, &[2_900.0], 1.0, 0, RealtimeQualityFlag::Warning, t_ms)
+            .expect("artefact beat at 75+");
+        t_ms += 100.0;
+        let after_artefact = engine
+            .rr_baseline_mean_ms()
+            .expect("post-artefact baseline");
+        assert!(
+            (after_artefact - mean_70bpm_ms).abs() < 1.0e-9,
+            "single post-warmup 2900 ms artefact shifted baseline to {after_artefact:.3} ms"
+        );
+
+        // Case 3: interleaved artefacts (every other beat is an 1800 ms missed peak)
+        // must never accumulate to re-seed the baseline because each normal beat clears the run.
+        for _ in 0..6 {
+            engine
+                .ingest_samples(2, &[1_800.0], 1.0, 0, RealtimeQualityFlag::Normal, t_ms)
+                .expect("interleaved artefact");
+            t_ms += 100.0;
+            engine
+                .ingest_samples(
+                    2,
+                    &[mean_70bpm_ms],
+                    1.0,
+                    0,
+                    RealtimeQualityFlag::Normal,
+                    t_ms,
+                )
+                .expect("interleaved normal beat");
+            t_ms += 100.0;
+            let base = engine.rr_baseline_mean_ms().expect("interleaved baseline");
+            assert!(
+                (base - mean_70bpm_ms).abs() < 1.0e-9,
+                "interleaved artefacts corrupted or re-seeded baseline to {base:.3} ms"
+            );
+        }
+
+        // Case 4: genuine sustained physiological HR jump (857 ms -> 600 ms, -30% > 25%)
+        // re-seeds cleanly after 5 consecutive consistent beats so the tracker never locks up.
+        for _ in 0..RR_BASELINE_WARMUP_BEATS {
+            engine
+                .ingest_samples(2, &[600.0], 1.0, 0, RealtimeQualityFlag::Normal, t_ms)
+                .expect("sustained 100 bpm beat");
+            t_ms += 100.0;
+        }
+        let reseeded = engine.rr_baseline_mean_ms().expect("reseeded baseline");
+        assert!(
+            (reseeded - 600.0).abs() < 1.0e-9,
+            "expected sustained 5-beat shift to re-seed at 600 ms, got {reseeded:.3} ms"
+        );
+    }
+
+    #[test]
+    fn rr_baseline_tracks_large_amplitude_rsa_without_clamp_pinning() {
+        // Large-amplitude 0.1 Hz RSA: RR(t) = 900 * (1 + 0.35 * sin(2*pi*t / 10 s)) over 240
+        // physical beats, tested from both zero-crossing and steepest rising slope.
+        let quantum_advance = (127.0 / 48_000.0) * TAU * 0.10;
+        for &phi0 in &[0.0_f64, 1.5 * PI] {
+            let mut engine =
+                ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::RsaBaroreflex)
+                    .expect("rsa engine");
+            let mut init_phases = [0.0_f64; 16];
+            init_phases[15] = 1.50;
+            let json = build_16_node_connectome_json(Some(6), Some(15), &init_phases);
+            engine
+                .load_compiled_program_json(&json)
+                .expect("load 16-node");
+
+            let mut t_s = 0.0_f64;
+            let mut tail_rrs = Vec::with_capacity(120);
+            let mut tail_devs = Vec::with_capacity(120);
+            let mut clamped_pos = 0_usize;
+            let mut clamped_neg = 0_usize;
+
+            for beat in 0..240_usize {
+                let rr_ms = 900.0 * (1.0 + 0.35 * libm::sin(TAU * t_s / 10.0 + phi0));
+                let now_ms = t_s * 1_000.0;
+                engine
+                    .ingest_samples(2, &[rr_ms], 1.0, 0, RealtimeQualityFlag::Normal, now_ms)
+                    .expect("ingest rsa beat");
+                let k_before = engine.kuramoto.phases()[15];
+                engine
+                    .render_quantum(128, now_ms + 1.0)
+                    .expect("render rsa");
+                if beat >= 120 {
+                    tail_rrs.push(rr_ms);
+                    let start_phase = wrap_tau(engine.telemetry()[5] - quantum_advance);
+                    let dev = wrap_signed_pi(start_phase - k_before);
+                    tail_devs.push(dev);
+                    if dev >= 0.499_999 {
+                        clamped_pos += 1;
+                    } else if dev <= -0.499_999 {
+                        clamped_neg += 1;
+                    }
+                }
+                t_s += rr_ms * 1.0e-3;
+            }
+
+            let true_mean = tail_rrs.iter().sum::<f64>() / (tail_rrs.len() as f64);
+            let baseline = engine.rr_baseline_mean_ms().expect("large-rsa baseline");
+            let rel_err = (baseline - true_mean).abs() / true_mean;
+            assert!(
+                rel_err < 0.03,
+                "phi0={phi0:.2}: expected baseline within 3% of true mean ({true_mean:.2} ms), got {baseline:.2} ms ({:.2}%)",
+                rel_err * 100.0
+            );
+
+            // Must not pin at either +-0.5 rad clamp (a baseline-referenced gate pins 74/120 beats).
+            assert!(
+                clamped_pos <= 36 && clamped_neg <= 36,
+                "phi0={phi0:.2}: clamp pinning detected (pos={clamped_pos}/120, neg={clamped_neg}/120, base={baseline:.2} ms)"
+            );
+            let mean_dev = tail_devs.iter().sum::<f64>() / (tail_devs.len() as f64);
+            assert!(
+                mean_dev.abs() < 0.08,
+                "phi0={phi0:.2}: expected centred RSA phase deviation, got mean={mean_dev:.4} rad"
+            );
+        }
+
+        // Beat-5 artefact during warm-up must not poison last_normal_ms: beat 6 (900 ms, +12.5%
+        // from normal 800 ms) must be accepted rather than rejected against the 2900 ms outlier.
+        let mut engine = ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::RsaBaroreflex)
+            .expect("rsa engine");
+        for (i, &rr) in [800.0, 800.0, 800.0, 800.0, 2_900.0, 900.0]
+            .iter()
+            .enumerate()
+        {
+            engine
+                .ingest_samples(
+                    2,
+                    &[rr],
+                    1.0,
+                    0,
+                    RealtimeQualityFlag::Normal,
+                    (i as f64) * 100.0,
+                )
+                .expect("warmup beat-5 artefact");
+        }
+        let after_beat6 = engine.rr_baseline_mean_ms().expect("beat-6 accepted");
+        assert!(
+            (after_beat6 - (800.0 + 100.0 / 6.0)).abs() < 1.0e-9,
+            "expected beat 6 (900 ms) accepted after beat-5 artefact, got {after_beat6:.4} ms"
+        );
+
+        // Steep rising RSA warm-up must hand off the latest normal beat (1060 ms) rather than
+        // the 3-beat-stale median (840 ms) so beat 6 (1145 ms, +8% from 1060) is accepted.
+        engine.reset();
+        for (i, &rr) in [650.0, 740.0, 840.0, 950.0, 1_060.0, 1_145.0]
+            .iter()
+            .enumerate()
+        {
+            engine
+                .ingest_samples(
+                    2,
+                    &[rr],
+                    1.0,
+                    0,
+                    RealtimeQualityFlag::Normal,
+                    (i as f64) * 100.0,
+                )
+                .expect("steep warmup slope");
+        }
+        let after_steep = engine.rr_baseline_mean_ms().expect("steep beat-6 accepted");
+        assert!(
+            (after_steep - (840.0 + (1_145.0 - 840.0) / 6.0)).abs() < 1.0e-9,
+            "expected steep beat 6 (1145 ms) accepted via latest normal handoff, got {after_steep:.4} ms"
+        );
     }
 }

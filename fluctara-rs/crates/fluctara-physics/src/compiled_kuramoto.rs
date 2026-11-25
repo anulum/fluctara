@@ -138,6 +138,76 @@ pub enum CompiledObjectiveKind {
     ClusterDesynchronisation,
 }
 
+/// Semantic closed-loop rhythm role declared on an oscillator node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OscillatorRole {
+    /// Cortical slow oscillation (`0.5–2.0 Hz`) for Slow-Wave Sleep PLAS.
+    SlowOscillation,
+    /// Hippocampal or cortical theta rhythm (`4–8 Hz`) for Theta-Gamma PAC.
+    Theta,
+    /// Auditory or cortical gamma carrier node (`30–80 Hz`).
+    Gamma,
+    /// Cardiorespiratory baroreflex / respiratory pacing rhythm (`~0.10 Hz`) for RSA.
+    Respiratory,
+}
+
+impl OscillatorRole {
+    #[inline]
+    const fn bit_mask(self) -> u8 {
+        match self {
+            Self::SlowOscillation => 1 << 0,
+            Self::Theta => 1 << 1,
+            Self::Gamma => 1 << 2,
+            Self::Respiratory => 1 << 3,
+        }
+    }
+
+    /// Return the stable snake-case wire label for this oscillator role.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::SlowOscillation => "slow_oscillation",
+            Self::Theta => "theta",
+            Self::Gamma => "gamma",
+            Self::Respiratory => "respiratory",
+        }
+    }
+
+    /// Parse a canonical snake-case wire label into an [`OscillatorRole`].
+    #[must_use]
+    pub fn from_label(label: &str) -> Option<Self> {
+        match label {
+            "slow_oscillation" => Some(Self::SlowOscillation),
+            "theta" => Some(Self::Theta),
+            "gamma" => Some(Self::Gamma),
+            "respiratory" => Some(Self::Respiratory),
+            _ => None,
+        }
+    }
+}
+
+impl Serialize for OscillatorRole {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for OscillatorRole {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct RoleVisitor;
+        impl serde::de::Visitor<'_> for RoleVisitor {
+            type Value = OscillatorRole;
+            fn expecting(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                f.write_str("oscillator role label")
+            }
+            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
+                OscillatorRole::from_label(v).ok_or_else(|| E::custom("unknown oscillator role"))
+            }
+        }
+        deserializer.deserialize_str(RoleVisitor)
+    }
+}
+
 /// Directed structural/functional coupling edge $j \to i$ in a compiled program.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CompiledDirectedEdge {
@@ -244,6 +314,13 @@ pub struct CompiledKuramotoProgramV1 {
     pub objective: CompiledObjectiveKind,
     /// Oscillator labels of length $N$.
     pub node_names: Vec<String>,
+    /// Optional per-oscillator closed-loop rhythm role metadata of length `0` or $N$.
+    ///
+    /// When non-empty, each entry declares whether oscillator $i$ serves a canonical closed-loop
+    /// rhythm role (`slow_oscillation`, `theta`, `gamma`, `respiratory`) or `None` for an
+    /// auxiliary node. At most one oscillator may declare each role.
+    #[serde(default)]
+    pub node_roles: Vec<Option<OscillatorRole>>,
     /// Natural angular velocities $\omega_i$ of length $N$, in radians per second.
     pub omega_rad_s: Vec<f64>,
     /// Additive Wiener diffusion scales $\sigma_i \ge 0$ of length $N$, in $\text{rad}/\sqrt{\text{s}}$.
@@ -285,6 +362,16 @@ pub struct CompiledKuramotoProgramV1 {
     /// STDP phase-window offset $\beta_{\text{stdp}} \in [-\pi, \pi]$, in radians.
     #[serde(default)]
     pub plasticity_beta_rad: f64,
+}
+
+impl CompiledKuramotoProgramV1 {
+    /// Return the unique oscillator index declaring `role`, or `None` when absent.
+    #[must_use]
+    pub fn node_index_for_role(&self, role: OscillatorRole) -> Option<usize> {
+        self.node_roles
+            .iter()
+            .position(|entry| *entry == Some(role))
+    }
 }
 
 /// Observable state emitted after stepping or inspecting [`CompiledKuramotoV1`].
@@ -724,6 +811,19 @@ impl CompiledKuramotoV1 {
         }
         if p.node_names.iter().any(|name| name.trim().is_empty()) {
             return Err("node_names must contain non-empty labels");
+        }
+        if !p.node_roles.is_empty() {
+            if p.node_roles.len() != n {
+                return Err("node_roles length must match node_names length");
+            }
+            let mut seen_roles: u8 = 0;
+            for role in p.node_roles.iter().flatten() {
+                let mask = role.bit_mask();
+                if (seen_roles & mask) != 0 {
+                    return Err("node_roles must not assign the same role to multiple oscillators");
+                }
+                seen_roles |= mask;
+            }
         }
         if p.omega_rad_s.len() != n
             || p.sigma.len() != n
@@ -1362,6 +1462,12 @@ impl CompiledKuramotoV1 {
         &self.program
     }
 
+    /// Return the unique oscillator index declaring `role`, or `None` when absent.
+    #[must_use]
+    pub fn node_index_for_role(&self, role: OscillatorRole) -> Option<usize> {
+        self.program.node_index_for_role(role)
+    }
+
     /// Evaluate the exact single-point deterministic drift at `theta` when all delays are zero.
     ///
     /// Provided for mathematical verification of CSR $(A_e, B_e)$ algebraic equivalence
@@ -1424,6 +1530,7 @@ mod tests {
             dt_s: 0.001,
             objective: CompiledObjectiveKind::PhaseSynchronisation,
             node_names: (0..n).map(|idx| format!("node_{idx}")).collect(),
+            node_roles: Vec::new(),
             omega_rad_s: (0..n).map(|idx| TAU * (8.0 + 0.4 * (idx as f64))).collect(),
             sigma: vec![sigma; n],
             prc_kinds: (0..n)
@@ -1561,6 +1668,7 @@ mod tests {
             dt_s: dt,
             objective: CompiledObjectiveKind::PhaseSynchronisation,
             node_names: vec!["source_a1".to_string(), "target_v1".to_string()],
+            node_roles: Vec::new(),
             // Natural rate 34 Hz lies inside the g = 50 rad/s (~7.96 Hz) Adler tongue of 40 Hz.
             omega_rad_s: vec![TAU * 34.0, TAU * 40.0],
             sigma: vec![0.0, 0.0],
@@ -1653,6 +1761,7 @@ mod tests {
                     dt_s: dt,
                     objective: CompiledObjectiveKind::PhaseSynchronisation,
                     node_names: vec!["w0".to_string(), "w1".to_string()],
+                    node_roles: Vec::new(),
                     omega_rad_s: vec![0.0, 0.0],
                     sigma: vec![sigma, sigma],
                     prc_kinds: vec![PrcKind::TypeIi, PrcKind::TypeIi],
@@ -1738,6 +1847,7 @@ mod tests {
             dt_s: 0.002,
             objective: CompiledObjectiveKind::ClusterDesynchronisation,
             node_names: (0..4).map(|i| format!("c_{i}")).collect(),
+            node_roles: Vec::new(),
             omega_rad_s: vec![TAU * 11.1, TAU * 11.7, TAU * 12.4, TAU * 13.3],
             sigma: vec![0.15; 4],
             prc_kinds: vec![PrcKind::TypeIi; 4],
@@ -1935,6 +2045,58 @@ mod tests {
         assert_eq!(
             CompiledKuramotoV1::from_program(empty_iaf_rec).err(),
             Some("iaf_source_record_id must be a non-empty identifier")
+        );
+    }
+
+    #[test]
+    fn node_roles_validate_and_resolve_named_oscillator_indices() {
+        let mut prog = sample_program(16, 0.005, 0.01);
+        let mut roles = vec![None; 16];
+        roles[2] = Some(OscillatorRole::Gamma);
+        roles[6] = Some(OscillatorRole::Theta);
+        roles[15] = Some(OscillatorRole::Respiratory);
+        prog.node_roles = roles;
+
+        let json = serde_json::to_string(&prog).expect("serialise");
+        let eng = CompiledKuramotoV1::from_json(&json).expect("valid roles");
+        assert_eq!(
+            eng.node_index_for_role(OscillatorRole::SlowOscillation),
+            None
+        );
+        assert_eq!(eng.node_index_for_role(OscillatorRole::Gamma), Some(2));
+        assert_eq!(eng.node_index_for_role(OscillatorRole::Theta), Some(6));
+        assert_eq!(
+            eng.node_index_for_role(OscillatorRole::Respiratory),
+            Some(15)
+        );
+        assert_eq!(OscillatorRole::SlowOscillation.as_str(), "slow_oscillation");
+        assert_eq!(OscillatorRole::Theta.as_str(), "theta");
+        assert_eq!(OscillatorRole::Gamma.as_str(), "gamma");
+        assert_eq!(OscillatorRole::Respiratory.as_str(), "respiratory");
+        assert_eq!(
+            OscillatorRole::from_label("slow_oscillation"),
+            Some(OscillatorRole::SlowOscillation)
+        );
+        assert_eq!(OscillatorRole::from_label("invalid_role"), None);
+
+        // Unknown role label in JSON is refused at deserialisation time.
+        let bad_json = json.replace("\"respiratory\"", "\"invalid_role\"");
+        assert!(CompiledKuramotoV1::from_json(&bad_json).is_err());
+
+        // Length mismatch refused.
+        let mut bad_len = prog.clone();
+        bad_len.node_roles = vec![Some(OscillatorRole::Theta)];
+        assert_eq!(
+            CompiledKuramotoV1::from_program(bad_len).err(),
+            Some("node_roles length must match node_names length")
+        );
+
+        // Duplicate role assignment refused.
+        let mut dup_role = prog;
+        dup_role.node_roles[7] = Some(OscillatorRole::Theta);
+        assert_eq!(
+            CompiledKuramotoV1::from_program(dup_role).err(),
+            Some("node_roles must not assign the same role to multiple oscillators")
         );
     }
 }

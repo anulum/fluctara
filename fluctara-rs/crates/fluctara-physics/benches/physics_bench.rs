@@ -56,6 +56,7 @@ fn build_bench_program(n: usize, dense: bool) -> CompiledKuramotoProgramV1 {
         dt_s: 0.001,
         objective: CompiledObjectiveKind::PhaseSynchronisation,
         node_names: (0..n).map(|idx| format!("n_{idx}")).collect(),
+        node_roles: Vec::new(),
         omega_rad_s: (0..n)
             .map(|idx| TAU * (8.0 + 0.25 * (idx as f64)))
             .collect(),

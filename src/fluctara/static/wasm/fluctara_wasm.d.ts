@@ -82,6 +82,9 @@ export class WasmClosedLoopEngine {
     ring_overflow_slots(): number;
     /**
      * Update the active closed-loop mode (`0..=2`).
+     *
+     * Refuses with a caller-safe message when the loaded oscillator network does not declare
+     * the rhythm role required by the requested mode.
      */
     set_mode(mode_code: number): void;
     /**
@@ -278,6 +281,9 @@ export function closedloop_worklet_right_out_ptr(handle: number): number;
 
 /**
  * Switch closed-loop actuation mode (`0 = SwsPlas`, `1 = ThetaGammaPac`, `2 = RsaBaroreflex`).
+ *
+ * Returns `1` on success, or `0` if `handle` or `mode_code` is invalid or if the loaded
+ * oscillator network does not declare the rhythm role required by the requested mode.
  */
 export function closedloop_worklet_set_mode(handle: number, mode_code: number): number;
 

@@ -145,15 +145,15 @@ pub fn closedloop_worklet_report_ring_overflow(
 }
 
 /// Switch closed-loop actuation mode (`0 = SwsPlas`, `1 = ThetaGammaPac`, `2 = RsaBaroreflex`).
+///
+/// Returns `1` on success, or `0` if `handle` or `mode_code` is invalid or if the loaded
+/// oscillator network does not declare the rhythm role required by the requested mode.
 #[wasm_bindgen]
 pub fn closedloop_worklet_set_mode(handle: u32, mode_code: u32) -> u32 {
     let Some(mode) = ClosedLoopActuationMode::from_code(mode_code) else {
         return 0;
     };
-    with_slot_mut(handle, |slot| {
-        slot.engine.set_mode(mode);
-        1
-    })
+    with_slot_mut(handle, |slot| u32::from(slot.engine.set_mode(mode).is_ok()))
 }
 
 /// Update observed audio output route latency (ms), Bluetooth `A2DP` flag, and latency-measured flag.
@@ -436,11 +436,15 @@ impl WasmClosedLoopEngine {
     }
 
     /// Update the active closed-loop mode (`0..=2`).
+    ///
+    /// Refuses with a caller-safe message when the loaded oscillator network does not declare
+    /// the rhythm role required by the requested mode.
     pub fn set_mode(&mut self, mode_code: u32) -> Result<(), JsValue> {
         let mode = ClosedLoopActuationMode::from_code(mode_code)
             .ok_or_else(|| JsValue::from_str("mode_code must be 0, 1, or 2"))?;
-        self.inner.set_mode(mode);
-        Ok(())
+        self.inner
+            .set_mode(mode)
+            .map_err(|e| JsValue::from_str(&e.to_string()))
     }
 
     /// Update observed output route latency (ms), Bluetooth `A2DP` flag, and latency-measured flag.
@@ -604,6 +608,20 @@ mod tests {
         assert_eq!(closedloop_worklet_unplug_slot(h, 1), 1);
         assert_eq!(closedloop_worklet_reset_trust(h), 1);
         assert_eq!(closedloop_worklet_set_mode(h, 2), 1);
+        // Load a 2-node network without a respiratory role: switching to RSA must return 0.
+        let no_resp_json = br#"{"schema":"fluctara.compiled-kuramoto-program.v1","model_name":"fluctara.compiled-kuramoto-sakaguchi-prc","model_version":"1.0.0","program_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","calibrated":false,"illustrative":true,"frequency_recipe":"wasm_role_test","seed":1,"dt_s":0.001,"objective":"phase_synchronisation","node_names":["theta_n","gamma_n"],"node_roles":["theta","gamma"],"omega_rad_s":[37.7,251.3],"sigma":[0.0,0.0],"prc_kinds":["type_ii","type_ii"],"initial_phases_rad":[0.0,0.0],"edges":[],"target_indices":[0,1],"metastability_window":8}"#;
+        {
+            let mut guard = WORKLET_SLOTS.lock().expect("lock");
+            let slot = guard[(h - 1) as usize].as_mut().expect("slot");
+            slot.program_scratch[..no_resp_json.len()].copy_from_slice(no_resp_json);
+        }
+        assert_eq!(closedloop_worklet_set_mode(h, 0), 1);
+        assert_eq!(
+            closedloop_worklet_load_program_utf8(h, no_resp_json.len()),
+            1
+        );
+        assert_eq!(closedloop_worklet_set_mode(h, 1), 1); // theta role declared
+        assert_eq!(closedloop_worklet_set_mode(h, 2), 0); // respiratory role absent -> refused
         assert_eq!(closedloop_worklet_reset(h), 1);
         assert_eq!(closedloop_worklet_destroy(h), 1);
         assert_eq!(closedloop_worklet_destroy(h), 0);

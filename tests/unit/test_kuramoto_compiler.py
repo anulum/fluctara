@@ -660,3 +660,85 @@ def test_compiled_kuramoto_bridge_rust_and_python_reference_parity(
     )
     with pytest.raises(CompiledKuramotoRefusalError, match="program_sha256"):
         CompiledKuramotoBridge(bad_art)
+
+
+def test_compiled_program_emits_and_validates_named_oscillator_roles() -> None:
+    """Default 16-node connectome tags theta, gamma, and respiratory roles; invalid roles refuse."""
+    art = KuramotoProtocolCompiler.compile()
+    roles = art.payload["node_roles"]
+    assert len(roles) == 16
+    assert roles[2] == "gamma"
+    assert roles[6] == "theta"
+    assert roles[15] == "respiratory"
+    assert roles[1] is None
+    assert roles[3] is None
+
+    ref = ReferenceCompiledKuramotoV1(art.payload)
+    assert ref.node_index_for_role("theta") == 6
+    assert ref.node_index_for_role("respiratory") == 15
+    assert ref.node_index_for_role("gamma") == 2
+    assert ref.node_index_for_role("slow_oscillation") is None
+
+    # Custom prior without node_roles stays untagged (empty list).
+    untagged = KuramotoProtocolCompiler.compile(
+        custom_prior=CustomStructuralPrior(
+            node_names=("n0", "n1"),
+            band_anchors=("theta", "gamma"),
+            prc_kinds=("type_ii", "type_ii"),
+            weights=((0.0, 0.5), (0.5, 0.0)),
+            delays_s=((0.0, 0.004), (0.004, 0.0)),
+        )
+    )
+    assert untagged.payload["node_roles"] == []
+    assert ReferenceCompiledKuramotoV1(untagged.payload).node_index_for_role("theta") is None
+
+    # Custom prior with explicit valid node_roles (including None auxiliary nodes) preserves them.
+    tagged = KuramotoProtocolCompiler.compile(
+        custom_prior=CustomStructuralPrior(
+            node_names=("n0", "n_aux", "n1"),
+            band_anchors=("theta", "alpha", "respiratory"),
+            prc_kinds=("type_ii", "type_i", "type_i"),
+            weights=((0.0, 0.2, 0.5), (0.2, 0.0, 0.2), (0.5, 0.2, 0.0)),
+            delays_s=((0.0, 0.004, 0.004), (0.004, 0.0, 0.004), (0.004, 0.004, 0.0)),
+            node_roles=("theta", None, "respiratory"),
+        )
+    )
+    assert tagged.payload["node_roles"] == ["theta", None, "respiratory"]
+    ref_tagged = ReferenceCompiledKuramotoV1(tagged.payload)
+    assert ref_tagged.node_index_for_role("theta") == 0
+    assert ref_tagged.node_index_for_role("respiratory") == 2
+
+    # Invalid node_roles length, unknown label, and duplicate roles are refused.
+    with pytest.raises(CompiledKuramotoRefusalError, match="node_roles length"):
+        KuramotoProtocolCompiler.compile(
+            custom_prior=CustomStructuralPrior(
+                ("n0", "n1"),
+                ("theta", "gamma"),
+                ("type_ii", "type_ii"),
+                ((0.0, 0.0), (0.0, 0.0)),
+                ((0.0, 0.0), (0.0, 0.0)),
+                node_roles=("theta",),
+            )
+        )
+    with pytest.raises(CompiledKuramotoRefusalError, match="unsupported oscillator role"):
+        KuramotoProtocolCompiler.compile(
+            custom_prior=CustomStructuralPrior(
+                ("n0", "n1"),
+                ("theta", "gamma"),
+                ("type_ii", "type_ii"),
+                ((0.0, 0.0), (0.0, 0.0)),
+                ((0.0, 0.0), (0.0, 0.0)),
+                node_roles=(cast(Any, "alpha_unknown"), None),
+            )
+        )
+    with pytest.raises(CompiledKuramotoRefusalError, match="same role to multiple"):
+        KuramotoProtocolCompiler.compile(
+            custom_prior=CustomStructuralPrior(
+                ("n0", "n1"),
+                ("theta", "theta"),
+                ("type_ii", "type_ii"),
+                ((0.0, 0.0), (0.0, 0.0)),
+                ((0.0, 0.0), (0.0, 0.0)),
+                node_roles=("theta", "theta"),
+            )
+        )
