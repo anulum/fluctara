@@ -38,6 +38,7 @@ from fluctara.contracts.commerce import (
     OrderCreated,
     OrderState,
     OrderView,
+    PartialRefundRecord,
     PaymentAttemptCreate,
     PaymentEventApply,
     PaymentState,
@@ -213,6 +214,41 @@ def _event(
             reason_code=f"provider.{target.value}",
         ),
     )
+
+
+def _partial_refund(store: CommerceStore, order_id: str, event_id: str) -> OrderView:
+    return store.record_partial_refund(
+        MERCHANT,
+        "provider:polar:sandbox",
+        order_id,
+        PartialRefundRecord(
+            event_id=event_id,
+            refunded_amount_minor=100,
+            occurred_at=START + timedelta(seconds=10),
+        ),
+    )
+
+
+def test_a_partial_refund_is_recorded_without_any_state_change(
+    commerce: tuple[sessionmaker[Session], CommerceStore, Clock, Path],
+) -> None:
+    """The refund joins the audit chain; order, payment and entitlement are unchanged."""
+    _factory, store, _clock, _db_path = commerce
+    order_id = _create_order(store).order.order_id
+    attempt_id = _attempt(store, order_id)
+    with pytest.raises(CommerceTransitionError, match="entitlement is missing"):
+        _partial_refund(store, order_id, "partial-before-capture")
+    _event(store, order_id, attempt_id, 2, PaymentState.PENDING)
+    captured = _event(store, order_id, attempt_id, 3, PaymentState.CAPTURED)
+    recorded = _partial_refund(store, order_id, "partial-1")
+    assert recorded.events[-1].action == "payment.partial_refund"
+    assert recorded.events[-1].reason_code == "provider.order_partially_refunded"
+    assert recorded.order == captured.order
+    assert recorded.payment_attempts == captured.payment_attempts
+    assert recorded.entitlements == captured.entitlements
+    assert _partial_refund(store, order_id, "partial-1") == recorded
+    with pytest.raises(CommerceNotFoundError):
+        _partial_refund(store, "missing-order", "partial-2")
 
 
 def test_account_order_capture_grant_replay_dispute_refund_and_restart(

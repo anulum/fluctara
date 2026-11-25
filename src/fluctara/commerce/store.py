@@ -26,6 +26,7 @@ from fluctara.contracts.commerce import (
     OrderCreated,
     OrderState,
     OrderView,
+    PartialRefundRecord,
     PaymentAttempt,
     PaymentAttemptCreate,
     PaymentEventApply,
@@ -301,6 +302,54 @@ class CommerceStore(CommerceGrantStore):
             view = self._view(merchant_id, order_id)
             self._remember(merchant_id, key, action, request, view)
             self._commit("provider event identity or transition conflict")
+            return view
+
+    def record_partial_refund(
+        self,
+        merchant_id: str,
+        actor_id: str,
+        order_id: str,
+        request: PartialRefundRecord,
+    ) -> OrderView:
+        """Record a provider refund smaller than the order total without any state change.
+
+        The refund joins the order's audit chain as ``payment.partial_refund`` under the
+        provider's event id; the order, its payment attempt and its entitlement stay as
+        they are, because whether a partial refund ends access has not been decided. The
+        same provider event recorded again returns the same view.
+
+        Raises
+        ------
+        CommerceNotFoundError
+            If the order is unknown.
+        CommerceTransitionError
+            If the order was never captured, so a refund cannot belong to it yet.
+        CommerceConflictError
+            If the provider event id was already used for another command.
+        """
+
+        key = f"provider:{request.event_id}"
+        action = f"partial-refund:{order_id}"
+        with self._lock(merchant_id, order_id):
+            replay = self._replay(merchant_id, key, action, request, OrderView)
+            if replay is not None:
+                return replay
+            self._order_row(merchant_id, order_id)
+            if self._entitlement_for_order(merchant_id, order_id) is None:
+                raise CommerceTransitionError("captured order entitlement is missing")
+            self._audit(
+                merchant_id,
+                actor_id,
+                "payment.partial_refund",
+                order_id,
+                "provider.order_partially_refunded",
+                event_id=request.event_id,
+                occurred_at=request.occurred_at,
+            )
+            self._flush("provider event identity already exists")
+            view = self._view(merchant_id, order_id)
+            self._remember(merchant_id, key, action, request, view)
+            self._commit("provider event identity already exists")
             return view
 
     def claim_order(self, merchant_id: str, user_id: str, request: ClaimOrder) -> OrderView:

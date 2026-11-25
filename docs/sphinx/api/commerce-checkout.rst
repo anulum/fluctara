@@ -83,6 +83,17 @@ amount, and receipt-availability flag. Customer name, email, address, tax ID,
 payment details, raw request bytes, provider token, webhook secret, client
 secret, receipt PDF, and presigned receipt URL are not persisted.
 
+``order.refunded`` carries the cumulative refunded amount. When it equals the
+order total, the payment and order become ``refunded`` and access ends. When it
+is smaller, the refund is recorded and processed: the order's audit chain gains
+``payment.partial_refund`` (reason ``provider.order_partially_refunded``) under
+the provider's event ID, the journal row keeps the amount, and the order,
+payment attempt and entitlement stay as they are, because whether a partial
+refund ends access has not been decided. A refund of zero or above the total,
+or one for an order that was never captured, is refused and retried like any
+other inconsistent event. Until 2026-11-25 every partial refund was refused
+and, after five retries, dead-lettered.
+
 The raw-body SHA-256 digest binds each journal row to its delivery. Reusing one
 provider event ID with different bytes fails with ``409``. Duplicate identical
 deliveries return the prior journal state and never create a second

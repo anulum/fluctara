@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-25 — A partial refund is recorded instead of dead-lettered)
+
+- `order.refunded` events whose refunded amount was smaller than the order total were refused as a conflict ("provider refund is not the immutable order total"), retried and, after five attempts, dead-lettered, so a partial refund was lost from the commerce record. Such a refund is now recorded and processed: `CommerceStore.record_partial_refund` appends `payment.partial_refund` to the order's audit chain under the provider's event ID (replays return the same view), the journal row keeps the amount, and the order, payment attempt and entitlement stay as they are, because whether a partial refund ends access has not been decided. A refund equal to the total still refunds the order and ends access; a refund of zero or above the total, or one for an order never captured, is still refused and retried.
+
 ### Fixed (2026-11-25 — Adverse-event severity is never downgraded)
 
 - `fluctara.clinical.outcomes.AdverseEventTracker.record` recorded any unknown severity as `mild`, and its severity defaulted to `mild`. `POST /api/v1/clinicalvalidation/adverse-events/report` stored `mild` when the reporter left severity out, and the store behind it accepted any text. All three now take the product's reported-severity labels (`mild`, `moderate`, `severe`, `urgent_help_suggested`) with no default: the route answers an unknown or omitted value with 422 listing the accepted values, and the tracker and the store refuse it, so nothing is stored as a milder label. Accepted labels are stored verbatim. Stopping a participant's sessions after a severe report awaits the owner's lockout decision.

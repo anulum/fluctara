@@ -190,6 +190,25 @@ class PaymentAttempt(CommerceModel):
         return _aware(value, getattr(info, "field_name", "timestamp"))
 
 
+class PartialRefundRecord(CommerceModel):
+    """One verified provider refund smaller than the order total.
+
+    The refund is recorded in the order's audit chain and changes no order, payment or
+    entitlement state: whether a partial refund also ends access has not been decided.
+    """
+
+    event_id: Identifier
+    refunded_amount_minor: int = Field(ge=1, le=2_147_483_647)
+    occurred_at: datetime
+
+    @field_validator("occurred_at")
+    @classmethod
+    def aware_occurred_at(cls, value: datetime) -> datetime:
+        """Require explicit absolute provider event time."""
+
+        return _aware(value, "occurred_at")
+
+
 class PaymentEventApply(CommerceModel):
     """Apply one signed-provider event after the provider signature boundary verifies it."""
 

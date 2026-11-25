@@ -637,8 +637,23 @@ def test_taxed_payment_and_full_refund_preserve_exact_terms(tax_behaviour: TaxBe
         partial = json.loads(json.dumps(refund))
         partial["id"] = "partial-tax-refund"
         partial["data"]["refunded_tax_amount"] = 349
-        assert _signed_post(client, partial).json()["state"] == "retry"
-        assert client.get(f"/api/v1/orders/{order_id}").json()["order"]["state"] == "fulfilled"
+        # A refund one minor unit short of the total is a partial refund: recorded and
+        # processed, never dead-lettered, and the order and its access stay as they are.
+        assert _signed_post(client, partial).json()["state"] == "processed"
+        assert _signed_post(client, partial).json()["duplicate"] is True
+        after_partial = client.get(f"/api/v1/orders/{order_id}").json()
+        assert after_partial["order"]["state"] == "fulfilled"
+        assert after_partial["entitlements"] == view["entitlements"]
+        assert after_partial["events"][-1]["action"] == "payment.partial_refund"
+        too_much = json.loads(json.dumps(refund))
+        too_much["id"] = "refund-above-total"
+        too_much["data"]["refunded_tax_amount"] = 351
+        assert _signed_post(client, too_much).json()["state"] == "retry"
+        nothing = json.loads(json.dumps(refund))
+        nothing["id"] = "refund-of-nothing"
+        nothing["data"]["refunded_amount"] = 0
+        nothing["data"]["refunded_tax_amount"] = 0
+        assert _signed_post(client, nothing).json()["state"] == "retry"
         assert _signed_post(client, refund).json()["state"] == "processed"
         assert _signed_post(client, refund).json()["duplicate"] is True
         assert client.get(f"/api/v1/orders/{order_id}").json()["order"]["state"] == "refunded"

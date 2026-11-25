@@ -37,6 +37,7 @@ from fluctara.contracts.checkout import (
 )
 from fluctara.contracts.commerce import (
     Order,
+    PartialRefundRecord,
     PaymentAttemptCreate,
     PaymentEventApply,
     PaymentState,
@@ -370,7 +371,27 @@ class CommerceFulfilment:
             )
             if target is PaymentState.CAPTURED and not event.paid:
                 raise CommerceTransitionError("paid event does not report a paid order")
-            self._validate_terms(row.merchant_id, event)
+            expected_total = self._validate_terms(row.merchant_id, event)
+            if target is PaymentState.REFUNDED:
+                refunded = event.receipt.refunded_amount_minor
+                if not 0 < refunded <= expected_total:
+                    raise CommerceConflictError(
+                        "provider refund is outside the immutable order total"
+                    )
+                if refunded < expected_total:
+                    # A partial refund is recorded; whether it ends access is undecided,
+                    # so the order, the payment and the entitlement stay as they are.
+                    self._store.record_partial_refund(
+                        row.merchant_id,
+                        f"provider:polar:{self._provider.environment}",
+                        event.order_id,
+                        PartialRefundRecord(
+                            event_id=event.event_id,
+                            refunded_amount_minor=refunded,
+                            occurred_at=event.occurred_at,
+                        ),
+                    )
+                    return self._finish(row, JournalState.PROCESSED)
             sequence = max(2, int(event.occurred_at.timestamp() * 1_000_000))
             view = self._store.apply_payment_event(
                 row.merchant_id,
@@ -531,7 +552,8 @@ class CommerceFulfilment:
             raise CommerceConflictError("recovered checkout identity already exists") from exc
         return row
 
-    def _validate_terms(self, merchant_id: str, event: ProviderEvent) -> None:
+    def _validate_terms(self, merchant_id: str, event: ProviderEvent) -> int:
+        """Check the provider's currency and totals against the order; return its total."""
         row = (
             self._db.query(CommerceOrderRecord)
             .filter(
@@ -565,11 +587,7 @@ class CommerceFulfilment:
             expected_total += event.receipt.tax_amount_minor
         if event.receipt.total_amount_minor != expected_total:
             raise CommerceConflictError("provider total does not match immutable order terms")
-        if (
-            event.event_type == "order.refunded"
-            and event.receipt.refunded_amount_minor != expected_total
-        ):
-            raise CommerceConflictError("provider refund is not the immutable order total")
+        return expected_total
 
     def _mark_checkout_succeeded(self, merchant_id: str, provider_checkout_id: str) -> None:
         row = (
