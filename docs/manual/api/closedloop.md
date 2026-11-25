@@ -58,14 +58,23 @@ Rule-engine outcomes that target `param_index = 0` are applied through `Frequenc
 
 ### Reproducible WebAssembly build
 
-Rebuild `fluctara_wasm_bg.wasm` reproducibly (stripping local `rust-src` sysroot paths) from `fluctara-rs/`:
+Rebuild `fluctara_wasm_bg.wasm` reproducibly (stripping local `rust-src` sysroot paths) from `fluctara-rs/`, on the toolchain the manifest records (the bytes depend on the rustc version; the engine now shipped was built with 1.98.1):
 
 ```bash
+export RUSTUP_TOOLCHAIN=1.98.1  # before the remap below reads the sysroot
 RUSTFLAGS="--remap-path-prefix=$(rustc --print sysroot)/lib/rustlib/src/rust=/rustc/$(rustc -vV | awk '/commit-hash/{print $2}') --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}/registry/src=/cargo/registry/src" \
   wasm-pack build crates/fluctara-wasm --target web --release
 ```
 
 Copy the resulting `fluctara_wasm_bg.wasm`, `fluctara_wasm.js`, `fluctara_wasm.d.ts`, and `fluctara_wasm_bg.wasm.d.ts` into `src/fluctara/static/wasm/` and the byte-identical `fluctara_wasm_bg.wasm` into `fluctara-app/public/`.
+
+The shipped engine is tied to the Rust sources it compiles by `src/fluctara/static/wasm/PROVENANCE.json`: the digest of each artefact, the toolchain that built them, and a fingerprint of every input of `fluctara-wasm` — the crate and its non-dev path dependencies (followed through the workspace), the workspace manifest, and the `Cargo.lock` entries the engine can reach. Tests, benches, examples and build output are not inputs. After a rebuild, record it from the repository root, writing the app's copy too:
+
+```bash
+python tools/wasm_provenance.py record --rustc 1.98.1 --wasm-pack 0.15.1 --app ../fluctara-app
+```
+
+`python tools/wasm_provenance.py check` fails when an artefact differs from its record or when any input changed since the engine was built; `tests/unit/test_wasm_provenance.py` runs it on every test run, and the app's `src/lib/wasm-provenance.test.ts` checks `public/fluctara_wasm_bg.wasm` against `config/wasm-provenance.json`. `python tools/wasm_provenance.py rebuild` runs the recipe above with the recorded toolchain, in a copy of `fluctara-rs/` with a new target directory so no earlier build is reused, and fails unless every artefact it produces is byte-identical to the shipped one (`--workdir` keeps that copy and target off `TMPDIR`). A manifest that leaves out any artefact, its inputs or its toolchain is refused rather than compared partially.
 
 **Client messages:**
 

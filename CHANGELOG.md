@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-25 — The shipped WebAssembly engine is tied to the sources it compiles)
+
+- The checked-in browser engine had gone stale once already: a change to `fluctara-audio`, which `fluctara-wasm` compiles, landed without a rebuild, so until the next rebuild the shipped `fluctara_wasm_bg.wasm` (`f901e9c5…`) no longer matched the Rust sources (the documented recipe built `38b15db3…`). Added `tools/wasm_provenance.py` and `src/fluctara/static/wasm/PROVENANCE.json`, which record the artefact digests, the toolchain that built them (rustc 1.98.1 for the engine now shipped) and a fingerprint of every Rust input of `fluctara-wasm`. `check`, run by `tests/unit/test_wasm_provenance.py`, fails when an artefact or an input changes without a rebuild or when the record is incomplete; `rebuild` runs the documented recipe in a fresh target directory and compares the bytes.
+
 ### Changed (2026-11-25 — Default SSGF analytic gradient includes spectral C7/C8 partials)
 
 - `fluctara_ssgf::SSGFEngine::compute_gradient` now includes the exact first-order spectral partials of `C7` (Rayleigh–Schrödinger eigenvector perturbation) and `C8` (Hellmann–Feynman eigenvalue perturbation) through the normalised Laplacian for every analytic-gradient run rather than holding the spectrum frozen. Default seeded sessions (`apply_l16_weights: false`) therefore follow a new, lower-cost trajectory that descends the true gradient of the reported objective rather than replaying the earlier frozen-spectrum path.

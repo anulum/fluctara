@@ -1,0 +1,38 @@
+{
+  "artefacts": {
+    "fluctara_wasm.d.ts": {
+      "bytes": 19445,
+      "sha256": "696a2720667cd69226de4bf26b597215508e85d515d2e8e3f9a12486b72f114d"
+    },
+    "fluctara_wasm.js": {
+      "bytes": 44029,
+      "sha256": "a7bb07b6b6714d1bae618cdff76f26c6a996844e21205247b4b8080e67e4745c"
+    },
+    "fluctara_wasm_bg.wasm": {
+      "bytes": 526046,
+      "sha256": "9d0ea9cc3d40c81110e1a86151e144385a60e0d8547e23709c7a9be5e57f1e4e"
+    },
+    "fluctara_wasm_bg.wasm.d.ts": {
+      "bytes": 5441,
+      "sha256": "fc3b33e6dc655952227baa2310f19f6ff4b1275a8e9debbda4c3b18fe1a7f178"
+    }
+  },
+  "inputs": {
+    "crates": [
+      "fluctara-audio",
+      "fluctara-closedloop",
+      "fluctara-onnx",
+      "fluctara-physics",
+      "fluctara-signal",
+      "fluctara-types",
+      "fluctara-wasm"
+    ],
+    "sha256": "518c54940732fd154e73feb97439ca28016fa11c23c5e528a09e231d5670f461"
+  },
+  "recipe": "docs/manual/api/closedloop.md#reproducible-webassembly-build",
+  "schema": "fluctara.wasm-provenance.v1",
+  "toolchain": {
+    "rustc": "1.98.1",
+    "wasm_pack": "0.15.1"
+  }
+}
