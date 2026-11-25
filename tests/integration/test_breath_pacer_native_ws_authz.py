@@ -114,6 +114,15 @@ class TestNativeSessionOwnership:
         assert phase["phase"] != "idle"
 
 
+class TestNativeSessionStart:
+    def test_start_sends_the_patterns_ordered_phases(self) -> None:
+        """The socket names each phase in order, so the sigh's second inhale is visible."""
+        started = _op(_ALICE, "seed", "start", pattern_id="physiological_sigh")
+        assert started["type"] == "started"
+        assert started["phases"] == [["inhale", 1.5], ["inhale_top_up", 1.5], ["exhale", 6.0]]
+        assert "timings" not in started
+
+
 class TestNativeResonanceOwnership:
     def test_owner_drives_own_test(self) -> None:
         test_id = _start_resonance(_ALICE)

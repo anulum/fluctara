@@ -23,7 +23,7 @@ from typing import Any
 
 import pytest
 
-from fluctara.protocols import breath_pacer
+from fluctara.protocols import breath_pacer, breath_patterns
 from fluctara.protocols.breath_pacer import (
     INVALID_RR_ERROR,
     RESONANCE_TEST_FREQS,
@@ -47,14 +47,29 @@ class TestBreathPacer:
 
     def test_get_patterns_returns_copy(self) -> None:
         p = self.engine.get_patterns()
-        assert "coherence" in p
-        assert "box" in p
-        assert "relaxation_478" in p
-        assert "energizing" in p
-        assert "physiological_sigh" in p
-        assert "vagal_toning" in p
+        assert set(p) == set(breath_patterns.PATTERNS)
+        # Patterns without a source for their timing are not served.
+        assert "energizing" not in p
+        assert "vagal_toning" not in p
         p["fake"] = {}
         assert "fake" not in self.engine.get_patterns()
+
+    def test_every_served_pattern_names_its_source(self) -> None:
+        for pattern_id, served in self.engine.get_patterns().items():
+            cited = breath_patterns.PATTERNS[pattern_id]
+            assert served["phases"] == tuple((p.kind.value, p.seconds) for p in cited.phases)
+            assert served["citation"] == cited.citation
+            assert served["timing_source"] == cited.timing_source.value
+
+    def test_cyclic_sighing_inhales_twice_then_exhales_longest(self) -> None:
+        session = self.engine.create_session("physiological_sigh")
+        seen = []
+        for offset in (0.5, 2.0, 4.0, 8.5):
+            session.start_time = time.monotonic() - offset
+            seen.append(self.engine.get_phase(session.session_id)["phase"])
+        assert seen == ["inhale", "inhale_top_up", "exhale", "exhale"]
+        longest = max(session.phases, key=lambda phase: phase[1])
+        assert longest[0] == "exhale"
 
     def test_create_session_known_pattern(self) -> None:
         session = self.engine.create_session("coherence", duration_min=5)
@@ -76,7 +91,9 @@ class TestBreathPacer:
     def test_create_session_user_resonance_scaling(self) -> None:
         self.engine.set_user_resonance("u2", 0.05)
         session = self.engine.create_session("box", user_id="u2")
-        assert session.timings is not None
+        # One cycle lasts one 0.05 Hz period, and box breathing keeps its equal phases.
+        assert sum(seconds for _, seconds in session.phases) == pytest.approx(20.0)
+        assert [seconds for _, seconds in session.phases] == pytest.approx([5.0] * 4)
 
     def test_get_phase_nonexistent_session(self) -> None:
         result = self.engine.get_phase("no-such-id")

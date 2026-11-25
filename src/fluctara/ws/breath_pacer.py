@@ -75,7 +75,7 @@ async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
                         "type": "started",
                         "session_id": session.session_id,
                         "pattern_id": session.pattern_id,
-                        "timings": list(session.timings),
+                        "phases": [list(phase) for phase in session.phases],
                         "duration_s": session.duration_s,
                     }
                 )

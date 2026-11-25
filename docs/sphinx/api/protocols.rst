@@ -128,12 +128,14 @@ Endpoints
      - ``/breath/start``
      - ``BreathStartRequest``
      - Create a breath pacer session with the specified breathing
-       pattern (e.g. ``coherence``, ``4-7-8``, ``box``).
+       pattern (``coherence``, ``box``, ``relaxation_478``,
+       ``physiological_sigh``); the session carries the pattern's ordered
+       ``phases``.
    * - GET
      - ``/breath/patterns``
      - —
-     - List all available breathing patterns with inhale/exhale/hold
-       timing definitions.
+     - List the breathing patterns: ordered ``phases`` in seconds, rate,
+       name, ``citation``, ``timing_source`` and ``source_protocol``.
    * - POST
      - ``/sessions/start``
      - ``SessionStartRequest``

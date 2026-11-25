@@ -41,6 +41,7 @@ from sqlalchemy.pool import StaticPool
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
+from fluctara.protocols.breath_patterns import PATTERNS as CITED_PATTERNS
 from fluctara.server import _AUTH_SECRET, create_app
 
 _BASE = "/api/v1/protocols"
@@ -123,6 +124,21 @@ class TestReferenceCatalogues:
         patterns = _as().get(f"{_BASE}/breath/patterns").json()["patterns"]
         assert {"coherence", "box"} <= set(patterns)
         assert patterns["coherence"]["freq_hz"] == 0.1
+
+    def test_breath_patterns_serve_each_cited_phase_sequence(self, app: FastAPI) -> None:
+        patterns = _as().get(f"{_BASE}/breath/patterns").json()["patterns"]
+        assert set(patterns) == set(CITED_PATTERNS)
+        for pattern_id, cited in CITED_PATTERNS.items():
+            served = patterns[pattern_id]
+            assert served["phases"] == [[p.kind.value, p.seconds] for p in cited.phases]
+            assert served["citation"] == cited.citation
+        sigh = patterns["physiological_sigh"]["phases"]
+        assert [kind for kind, _ in sigh] == ["inhale", "inhale_top_up", "exhale"]
+        assert max(sigh, key=lambda phase: phase[1])[0] == "exhale"
+
+    def test_breath_start_paces_the_sigh_with_two_inhales(self, app: FastAPI) -> None:
+        body = _as().post(f"{_BASE}/breath/start", json={"pattern": "physiological_sigh"}).json()
+        assert body["phases"] == [["inhale", 1.5], ["inhale_top_up", 1.5], ["exhale", 6.0]]
 
 
 class TestCalculators:

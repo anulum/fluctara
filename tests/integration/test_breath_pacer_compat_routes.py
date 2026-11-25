@@ -66,8 +66,14 @@ def test_breath_pacer_status_patterns_and_recommendation(client: TestClient) -> 
     patterns = client.get("/api/v2/breath-pacer/patterns")
     assert patterns.status_code == 200
     patterns_data = patterns.json()
-    assert patterns_data["count"] >= 6
-    assert "coherence" in patterns_data["patterns"]
+    assert patterns_data["count"] == 5
+    assert set(patterns_data["patterns"]) == {
+        "coherence",
+        "box",
+        "relaxation",
+        "physiological_sigh",
+        "resonance_test",
+    }
 
     recommendation = client.get(
         "/api/v2/breath-pacer/recommend",
@@ -200,6 +206,24 @@ def test_breath_pacer_custom_pattern_resonance_test_and_ws(
             assert "coherence" in message
 
 
+def test_breath_pacer_patterns_follow_their_sources(client: TestClient) -> None:
+    """Cyclic sighing is two inhales, then its longest phase, an exhale; uncited ones are gone."""
+    patterns = client.get("/api/v2/breath-pacer/patterns").json()["patterns"]
+    sigh = patterns["physiological_sigh"]
+    assert (sigh["inhale"], sigh["inhale2"], sigh["exhale"], sigh["hold_out"]) == (
+        1.5,
+        1.5,
+        6.0,
+        0.0,
+    )
+    assert sigh["phases"] == [["inhale", 1.5], ["inhale2", 1.5], ["exhale", 6.0]]
+    assert sigh["timing_source"] == "self_paced"
+    assert sigh["citation"].startswith("Balban MY")
+    assert patterns["box"]["citation"] == sigh["citation"]
+    for uncited in ("energizing", "vagal_toning"):
+        assert client.get(f"/api/v2/breath-pacer/patterns/{uncited}").status_code == 404
+
+
 def test_breath_pacer_unknown_pattern_is_404(client: TestClient) -> None:
     resp = client.get("/api/v2/breath-pacer/patterns/does-not-exist")
     assert resp.status_code == 404
@@ -209,15 +233,18 @@ def test_breath_pacer_unknown_pattern_is_404(client: TestClient) -> None:
 def test_breath_pacer_recommendation_covers_each_goal_branch(client: TestClient) -> None:
     cases = {
         "calm my panic": "physiological_sigh",
-        "morning energy": "energizing",
+        "morning energy": "coherence",
         "focus at work": "box",
-        "vagal recovery": "vagal_toning",
+        "vagal recovery": "coherence",
         "something unlabelled": "coherence",
     }
     for goal, expected in cases.items():
         resp = client.get("/api/v2/breath-pacer/recommend", params={"goal": goal})
         assert resp.status_code == 200
         assert resp.json()["recommended_pattern"]["id"] == expected
+    # Energy and vagal tone have no cited pattern; the reason says the default was chosen.
+    energy = client.get("/api/v2/breath-pacer/recommend", params={"goal": "morning energy"})
+    assert energy.json()["reason"].startswith("No pattern is matched to the goal")
 
 
 def test_breath_pacer_recommendation_applies_own_stored_resonance(client: TestClient) -> None:

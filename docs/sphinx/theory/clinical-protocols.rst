@@ -192,8 +192,45 @@ Guided resonance breathing with real-time coherence feedback.
 Biofeedback*, 2000 — resonance frequency discovery sweeping
 0.04–0.15 Hz to find individual optimal breathing rate.
 
-**Breathing phases:** idle → inhale → hold_in → exhale → hold_out →
-(repeat)
+**Breathing phases:** idle → inhale → (inhale_top_up) → hold_in → exhale →
+hold_out → (repeat). A pattern lists only the phases it uses.
+
+**Patterns and their sources.** Every pattern is served from one catalogue
+(``src/fluctara/protocols/breath_patterns.py``), and each names the source of
+its timing. A pattern whose timing no source supports is not served.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Pattern
+     - Phases (seconds)
+     - Source
+     - What the source specifies
+   * - ``coherence``
+     - inhale 5, exhale 5
+     - Lehrer & Gevirtz 2014, *Frontiers in Psychology* 5:756; Lin, Tai &
+       Fan 2014, *Int. J. Psychophysiol.* 91(3):206–211
+     - Resonance breathing near 0.1 Hz (6 per minute), inhale and exhale of
+       equal length
+   * - ``box``
+     - inhale 4, hold 4, exhale 4, hold 4
+     - Balban et al. 2023, *Cell Reports Medicine* 4(1):100895
+     - Equal inhale, hold, exhale and hold for 5 min, e.g. 4 s each
+   * - ``relaxation_478``
+     - inhale 4, hold 7, exhale 8
+     - Vierra, Boonla & Prasertsri 2022, *Physiological Reports*
+       10(13):e15389
+     - Inhale for a count of 4, hold 7 s, exhale for a count of 8
+   * - ``physiological_sigh`` (cyclic sighing)
+     - inhale 1.5, inhale again 1.5, exhale 6
+     - Balban et al. 2023
+     - A slow inhale, a second inhale that fills the lungs, then a slow,
+       full exhale, self-paced for 5 min. The paper gives no seconds; these
+       are the app's default pace, with the exhale the longest phase
+
+The ``/api/v2/breath-pacer`` patterns keep their keys (``relaxation`` for
+``relaxation_478``; ``inhale2`` for the second inhale) and add ``phases``,
+``citation``, ``timing_source`` and ``source_protocol``.
 
 **Coherence thresholds:**
 
@@ -211,8 +248,9 @@ Biofeedback*, 2000 — resonance frequency discovery sweeping
    * - Low
      - ≥ 0.30
 
-The default coherence breathing rate (HeartMath standard) is 0.1 Hz
-(6 bpm). The resonance-frequency discovery mode sweeps the 0.04–0.15 Hz
+The default coherence breathing rate is 0.1 Hz (6 bpm), inside the
+4.5–6.5 breaths per minute where most adults' resonance lies (Lehrer &
+Gevirtz 2014). The resonance-frequency discovery mode sweeps the 0.04–0.15 Hz
 range over a calibration session to find each user's individual
 resonance frequency.
 

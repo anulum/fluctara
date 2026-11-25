@@ -23,6 +23,8 @@ from fluctara.protocols.breath_pacer import (
     valid_rr_chunk,
     window_coherence,
 )
+from fluctara.protocols.breath_patterns import PATTERNS as CITED_PATTERNS
+from fluctara.protocols.breath_patterns import CitedBreathPattern, PhaseKind
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -67,101 +69,98 @@ class ResonanceTestPhase(StrEnum):
     COMPLETE = "complete"
 
 
+#: The phase names this engine reports where they differ from the catalogue's.
+_COMPAT_PHASE_NAMES: dict[PhaseKind, str] = {PhaseKind.INHALE_TOP_UP: "inhale2"}
+
+#: This engine's id for each pattern of the cited catalogue, and the texts it has always
+#: shown with it. Timing, rate, name and source come from the catalogue.
+_COMPAT_PATTERNS: dict[str, tuple[str, dict[str, Any]]] = {
+    "coherence": (
+        "coherence",
+        {
+            "description": "Optimal 0.1 Hz resonance for HRV synchronisation",
+            "benefits": ["Heart-brain sync", "Stress reduction", "Emotional balance"],
+            "recommended_for": ["daily_practice", "stress_relief", "meditation"],
+        },
+    ),
+    "box": (
+        "box",
+        {
+            "description": "Equal phases for calm focus",
+            "benefits": ["Acute stress relief", "Mental clarity", "Parasympathetic activation"],
+            "recommended_for": ["anxiety", "focus", "performance"],
+        },
+    ),
+    "relaxation_478": (
+        "relaxation",
+        {
+            "description": "Extended exhale for deep relaxation and sleep",
+            "benefits": ["Sleep preparation", "Anxiety relief", "Vagal tone"],
+            "recommended_for": ["sleep", "anxiety", "evening"],
+        },
+    ),
+    "physiological_sigh": (
+        "physiological_sigh",
+        {
+            "description": "Double inhale plus long exhale for rapid calm",
+            "benefits": ["Rapid stress relief", "CO2 offload", "Immediate calm"],
+            "recommended_for": ["acute_stress", "panic", "quick_relief"],
+        },
+    ),
+}
+
+
+def _compat_pattern(
+    compat_id: str, pattern: CitedBreathPattern, texts: dict[str, Any]
+) -> dict[str, Any]:
+    """Project a catalogue pattern into this engine's pattern shape.
+
+    The four classic keys keep their meaning; a topping-up inhale is ``inhale2`` with
+    ``has_double_inhale``, and ``phases`` carries the whole cycle in order under the phase
+    names this engine reports (``inhale2`` for the topping-up inhale).
+    """
+    served: dict[str, Any] = {
+        "id": compat_id,
+        "name": pattern.name,
+        "description": texts["description"],
+        "inhale": pattern.seconds(PhaseKind.INHALE),
+        "hold_in": pattern.seconds(PhaseKind.HOLD_IN),
+        "exhale": pattern.seconds(PhaseKind.EXHALE),
+        "hold_out": pattern.seconds(PhaseKind.HOLD_OUT),
+        "frequency_hz": round(pattern.frequency_hz, 4),
+        "breaths_per_min": round(pattern.breaths_per_minute, 2),
+        "benefits": list(texts["benefits"]),
+        "recommended_for": list(texts["recommended_for"]),
+        "phases": [
+            [_COMPAT_PHASE_NAMES.get(phase.kind, phase.kind.value), phase.seconds]
+            for phase in pattern.phases
+        ],
+        "citation": pattern.citation,
+        "timing_source": pattern.timing_source.value,
+        "source_protocol": pattern.source_protocol,
+    }
+    top_up = pattern.seconds(PhaseKind.INHALE_TOP_UP)
+    if top_up > 0:
+        served["inhale2"] = top_up
+        served["has_double_inhale"] = True
+    return served
+
+
+#: Every pattern of the cited catalogue under this engine's ids, plus the adaptive
+#: resonance test that paces like ``coherence``. A pattern without a source supporting
+#: its timing is not served.
 BREATH_PATTERNS: dict[str, dict[str, Any]] = {
-    "coherence": {
-        "id": "coherence",
-        "name": "Heart Coherence",
-        "description": "Optimal 0.1 Hz resonance for HRV synchronisation",
-        "inhale": 5.0,
-        "hold_in": 0.0,
-        "exhale": 5.0,
-        "hold_out": 0.0,
-        "frequency_hz": 0.1,
-        "breaths_per_min": 6.0,
-        "benefits": ["Heart-brain sync", "Stress reduction", "Emotional balance"],
-        "recommended_for": ["daily_practice", "stress_relief", "meditation"],
-    },
-    "box": {
-        "id": "box",
-        "name": "Box Breathing",
-        "description": "Equal phases for calm focus",
-        "inhale": 4.0,
-        "hold_in": 4.0,
-        "exhale": 4.0,
-        "hold_out": 4.0,
-        "frequency_hz": 0.0625,
-        "breaths_per_min": 3.75,
-        "benefits": ["Acute stress relief", "Mental clarity", "Parasympathetic activation"],
-        "recommended_for": ["anxiety", "focus", "performance"],
-    },
-    "relaxation": {
-        "id": "relaxation",
-        "name": "4-7-8 Relaxation",
-        "description": "Extended exhale for deep relaxation and sleep",
-        "inhale": 4.0,
-        "hold_in": 7.0,
-        "exhale": 8.0,
-        "hold_out": 0.0,
-        "frequency_hz": 0.053,
-        "breaths_per_min": 3.16,
-        "benefits": ["Sleep preparation", "Anxiety relief", "Vagal tone"],
-        "recommended_for": ["sleep", "anxiety", "evening"],
-    },
-    "energizing": {
-        "id": "energizing",
-        "name": "Energizing Breath",
-        "description": "Quick inhale, slow exhale for alertness",
-        "inhale": 2.0,
-        "hold_in": 0.0,
-        "exhale": 4.0,
-        "hold_out": 0.0,
-        "frequency_hz": 0.167,
-        "breaths_per_min": 10.0,
-        "benefits": ["Energy boost", "Mental alertness", "Morning activation"],
-        "recommended_for": ["morning", "energy", "focus"],
-    },
-    "physiological_sigh": {
-        "id": "physiological_sigh",
-        "name": "Physiological Sigh",
-        "description": "Double inhale plus long exhale for rapid calm",
-        "inhale": 1.5,
-        "hold_in": 0.0,
-        "inhale2": 1.5,
-        "exhale": 6.0,
-        "hold_out": 0.0,
-        "frequency_hz": 0.111,
-        "breaths_per_min": 6.67,
-        "benefits": ["Rapid stress relief", "CO2 offload", "Immediate calm"],
-        "recommended_for": ["acute_stress", "panic", "quick_relief"],
-        "has_double_inhale": True,
-    },
-    "vagal_toning": {
-        "id": "vagal_toning",
-        "name": "Vagal Toning",
-        "description": "Extended exhale with holds for vagal stimulation",
-        "inhale": 4.0,
-        "hold_in": 2.0,
-        "exhale": 6.0,
-        "hold_out": 2.0,
-        "frequency_hz": 0.071,
-        "breaths_per_min": 4.3,
-        "benefits": ["Vagal tone", "Parasympathetic dominance", "Stress resilience"],
-        "recommended_for": ["recovery", "parasympathetic", "long_term"],
-    },
-    "resonance_test": {
-        "id": "resonance_test",
-        "name": "Find Your Resonance",
-        "description": "Discover your personal resonance frequency",
-        "inhale": 5.0,
-        "hold_in": 0.0,
-        "exhale": 5.0,
-        "hold_out": 0.0,
-        "frequency_hz": 0.1,
-        "breaths_per_min": 6.0,
-        "benefits": ["Personalised optimisation", "HRV analysis", "Peak coherence"],
-        "recommended_for": ["initial_assessment", "optimisation"],
-        "is_adaptive": True,
-    },
+    compat_id: _compat_pattern(compat_id, CITED_PATTERNS[catalogue_id], texts)
+    for catalogue_id, (compat_id, texts) in _COMPAT_PATTERNS.items()
+}
+BREATH_PATTERNS["resonance_test"] = {
+    **BREATH_PATTERNS["coherence"],
+    "id": "resonance_test",
+    "name": "Find Your Resonance",
+    "description": "Discover your personal resonance frequency",
+    "benefits": ["Personalised optimisation", "HRV analysis", "Peak coherence"],
+    "recommended_for": ["initial_assessment", "optimisation"],
+    "is_adaptive": True,
 }
 
 
@@ -709,19 +708,19 @@ class BreathPacerCompatibilityService:
         user_id: str | None = None,
         store: BreathResonanceStore | None = None,
     ) -> dict[str, Any]:
-        """Recommend a built-in pattern by the goal's keywords, retimed to the user's resonance."""
+        """Recommend a built-in pattern by the goal's keywords, retimed to the user's resonance.
+
+        A goal no cited pattern is matched to (energy or vagal tone, for example) gets the
+        default ``coherence`` pattern, and the reason says it is the default.
+        """
         self._ensure_resonance_loaded(user_id, store)
         goal_lower = goal.lower()
         if any(word in goal_lower for word in ("sleep", "night", "rest")):
             pattern_id = "relaxation"
         elif any(word in goal_lower for word in ("stress", "anxiety", "calm", "panic")):
             pattern_id = "physiological_sigh"
-        elif any(word in goal_lower for word in ("energy", "wake", "morning", "alert")):
-            pattern_id = "energizing"
         elif any(word in goal_lower for word in ("focus", "concentrate", "work")):
             pattern_id = "box"
-        elif any(word in goal_lower for word in ("vagal", "parasympathetic", "recovery")):
-            pattern_id = "vagal_toning"
         else:
             pattern_id = "coherence"
         pattern = dict(BREATH_PATTERNS[pattern_id])
@@ -732,7 +731,12 @@ class BreathPacerCompatibilityService:
             )
         return {
             "recommended_pattern": pattern,
-            "reason": f"Recommended '{pattern['name']}' for goal: {goal}",
+            "reason": (
+                f"Recommended '{pattern['name']}' for goal: {goal}"
+                if pattern_id != "coherence"
+                else f"No pattern is matched to the goal '{goal}'; recommended the default "
+                f"'{pattern['name']}'"
+            ),
             "user_resonance_applied": bool(user_id and user_id in self._user_resonance_frequencies),
         }
 

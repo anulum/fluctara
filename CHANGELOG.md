@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-25 — Breathing patterns breathe out where they say they do)
+
+- The native breath pacer (`/api/v1/protocols/breath/*`, `/ws/breath-pacer`) timed the physiological sigh as inhale 1.5 s, exhale 1.5 s and a 6 s hold on empty lungs. Cyclic sighing (Balban et al. 2023, *Cell Reports Medicine*) is a slow inhale, a second inhale that fills the lungs, then a slow, full exhale. Both pacers now serve one catalogue (`fluctara.protocols.breath_patterns`) in which a pattern is an ordered list of phases, so the sigh is inhale 1.5 s, a topping-up inhale 1.5 s and a 6 s exhale, and a pattern whose exhale should be longest cannot be built otherwise.
+- Every pattern now names its source and says whether that source gives the seconds: coherence (Lehrer & Gevirtz 2014; Lin, Tai & Fan 2014), box breathing (Balban et al. 2023), 4-7-8 (Vierra, Boonla & Prasertsri 2022) and cyclic sighing. Balban et al. give cyclic sighing no seconds, so its timing is marked as the app's default pace. The `energizing` and `vagal_toning` patterns had no source for their timing and are no longer served; the compatibility recommender answers those goals with the default `coherence` pattern and says it is the default.
+- The native listing, sessions and the socket's `started` message carry ordered `phases` instead of the four-value `timings`. The `/api/v2/breath-pacer` patterns keep their keys and add `phases`, `citation`, `timing_source` and `source_protocol`; the sigh is listed as Cyclic Sighing, the name its source uses, and rates are given to four decimals. The app's breathing page paces the second inhale and shows each pattern's source.
+
 ### Fixed (2026-11-24 — Notification WebSocket requires the biometric choice for body-reading keys)
 
 - `/ws/notifications` actions `send` (`context`) and `evaluate_rules` (`metrics`) previously stored and broadcast body-reading-named metadata without checking `PUR-BIOMETRIC`, bypassing the consent gate enforced on REST `POST /api/v1/notifications/send` and `POST /api/v1/notifications/rules/evaluate`.

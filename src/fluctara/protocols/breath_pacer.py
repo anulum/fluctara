@@ -7,7 +7,9 @@
 # Fluctara — Breath Pacer
 """Breath pacer — HRV resonance breathing patterns and frequency discovery.
 
-Coherence breathing at 0.1 Hz (6 bpm) — HeartMath Institute standard.
+The patterns come from :mod:`fluctara.protocols.breath_patterns`, where each names the
+published source of its timing; a session walks a pattern's phases in order, so cyclic
+sighing paces its second, topping-up inhale before the long exhale.
 Resonance frequency testing: sweep 0.04–0.15 Hz, find peak HRV coherence
 (Lehrer et al. 2000).
 """
@@ -21,6 +23,8 @@ from collections import deque
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
+
+from fluctara.protocols import breath_patterns
 
 try:
     from fluctara_engine import py_compute_hrv_coherence as _rust_hrv_coherence
@@ -170,6 +174,7 @@ class BreathPhase(StrEnum):
 
     IDLE = "idle"
     INHALE = "inhale"
+    INHALE_TOP_UP = "inhale_top_up"
     HOLD_IN = "hold_in"
     EXHALE = "exhale"
     HOLD_OUT = "hold_out"
@@ -177,30 +182,25 @@ class BreathPhase(StrEnum):
 
 COHERENCE_THRESHOLDS = {"excellent": 0.85, "high": 0.70, "medium": 0.50, "low": 0.30}
 
-# (inhale_s, hold_in_s, exhale_s, hold_out_s, freq_hz, description)
+Phases = tuple[tuple[str, float], ...]
+
+
+def _served(pattern: breath_patterns.CitedBreathPattern) -> dict[str, Any]:
+    """Project a catalogue pattern into this pacer's listing."""
+    return {
+        "phases": tuple((phase.kind.value, phase.seconds) for phase in pattern.phases),
+        "freq_hz": round(pattern.frequency_hz, 4),
+        "desc": pattern.name,
+        "citation": pattern.citation,
+        "timing_source": pattern.timing_source.value,
+        "source_protocol": pattern.source_protocol,
+    }
+
+
+#: Every pattern of the cited catalogue: ordered ``(phase, seconds)`` pairs, rate, name
+#: and source. A pattern without a source supporting its timing is not served.
 PATTERNS: dict[str, dict[str, Any]] = {
-    "coherence": {"timings": (5.0, 0, 5.0, 0), "freq_hz": 0.1, "desc": "HeartMath 6 bpm coherence"},
-    "box": {"timings": (4.0, 4.0, 4.0, 4.0), "freq_hz": 0.0625, "desc": "Navy SEAL box breathing"},
-    "relaxation_478": {
-        "timings": (4.0, 7.0, 8.0, 0),
-        "freq_hz": 0.053,
-        "desc": "Dr. Weil 4-7-8 for sleep",
-    },
-    "energizing": {
-        "timings": (2.0, 0, 4.0, 0),
-        "freq_hz": 0.167,
-        "desc": "10 bpm morning activation",
-    },
-    "physiological_sigh": {
-        "timings": (1.5, 0, 1.5, 6.0),
-        "freq_hz": 0.111,
-        "desc": "Huberman double-inhale rapid calm",
-    },
-    "vagal_toning": {
-        "timings": (4.0, 2.0, 6.0, 2.0),
-        "freq_hz": 0.071,
-        "desc": "Extended exhale for vagal dominance",
-    },
+    pattern_id: _served(pattern) for pattern_id, pattern in breath_patterns.PATTERNS.items()
 }
 
 RESONANCE_TEST_FREQS = [0.05, 0.067, 0.083, 0.1, 0.117, 0.133]  # Hz
@@ -208,11 +208,11 @@ RESONANCE_TEST_FREQS = [0.05, 0.067, 0.083, 0.1, 0.117, 0.133]  # Hz
 
 @dataclass
 class BreathSession:
-    """A paced-breathing session: pattern, phase timings in seconds, clock, cycles and scores."""
+    """A paced-breathing session: pattern, ordered phases in seconds, clock, cycles and scores."""
 
     session_id: str
     pattern_id: str
-    timings: tuple[float, float, float, float]
+    phases: Phases
     start_time: float
     duration_s: float
     cycle_count: int = 0
@@ -283,23 +283,22 @@ class BreathPacer:
     ) -> BreathSession:
         """Start a session of a built-in pattern, retimed to ``user_id``'s resonance when stored.
 
+        Retiming scales every phase by one factor, so the cycle lasts one period of the
+        stored resonance rate and the pattern keeps its proportions.
+
         Raises ``ValueError`` for an unknown pattern.
         """
         pattern = PATTERNS.get(pattern_id)
         if not pattern:
             raise ValueError(f"Unknown pattern: {pattern_id}")
-        timings = pattern["timings"]
+        phases: Phases = pattern["phases"]
         if user_id and user_id in self._user_resonance:
-            freq = self._user_resonance[user_id]
-            cycle = 1.0 / freq
-            ratio = timings[0] + timings[2]
-            if ratio > 0:
-                scale = cycle / (ratio + timings[1] + timings[3])
-                timings = tuple(t * scale for t in timings)
+            scale = (1.0 / self._user_resonance[user_id]) / sum(s for _, s in phases)
+            phases = tuple((kind, seconds * scale) for kind, seconds in phases)
         session = BreathSession(
             session_id=uuid.uuid4().hex[:12],
             pattern_id=pattern_id,
-            timings=timings,
+            phases=phases,
             start_time=time.monotonic(),
             duration_s=duration_min * 60,
         )
@@ -317,20 +316,20 @@ class BreathPacer:
         if elapsed >= s.duration_s:
             s.is_active = False
             return {"phase": "complete", "progress": 1.0}
-        inh, hi, exh, ho = s.timings
-        cycle = inh + hi + exh + ho
+        cycle = sum(seconds for _, seconds in s.phases)
         pos = elapsed % cycle
         s.cycle_count = int(elapsed / cycle)
-        if pos < inh:
-            return {"phase": "inhale", "progress": pos / inh, "cycle": s.cycle_count}
-        pos -= inh
-        if hi > 0 and pos < hi:
-            return {"phase": "hold_in", "progress": pos / hi, "cycle": s.cycle_count}
-        pos -= hi
-        if pos < exh:
-            return {"phase": "exhale", "progress": pos / exh, "cycle": s.cycle_count}
-        pos -= exh
-        return {"phase": "hold_out", "progress": pos / max(ho, 0.01), "cycle": s.cycle_count}
+        *leading, (last_kind, last_seconds) = s.phases
+        for kind, seconds in leading:
+            if pos < seconds:
+                return {"phase": kind, "progress": pos / seconds, "cycle": s.cycle_count}
+            pos -= seconds
+        # The last phase takes the rest of the cycle, rounding included.
+        return {
+            "phase": last_kind,
+            "progress": min(1.0, pos / last_seconds),
+            "cycle": s.cycle_count,
+        }
 
     def add_hrv(
         self, session_id: str, rr_intervals_ms: list[float], owner: str | None = None
