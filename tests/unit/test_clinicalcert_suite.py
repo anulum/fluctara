@@ -9,6 +9,11 @@
 
 from __future__ import annotations
 
+import json
+
+import pytest
+
+from fluctara.clinicalcert.reference import FDA_510K_CONTENTS, mdr_requirements, procedure_codes
 from fluctara.clinicalcert.suite import (
     ClinicalCertificationSuite,
     ClinicalTrialManager,
@@ -41,37 +46,25 @@ def test_regulatory_get_submission() -> None:
     assert mgr.get_submission("nonexistent") is None
 
 
-def test_510k_checklist() -> None:
+def test_510k_checklist_is_the_reference_contents_with_no_status() -> None:
+    assert RegulatoryPathwayManager().get_510k_checklist() == list(FDA_510K_CONTENTS)
+
+
+def test_ce_marking_requirements_name_their_articles() -> None:
+    reqs = RegulatoryPathwayManager().get_ce_marking_requirements()
+    assert reqs == mdr_requirements()
+    assert all("2017/745" in r["source"] for r in reqs)
+
+
+def test_compliance_gap_names_what_was_not_reported_and_scores_nothing() -> None:
     mgr = RegulatoryPathwayManager()
-    checklist = mgr.get_510k_checklist()
-    assert len(checklist) == 10
-    required = [item for item in checklist if item["required"]]
-    assert len(required) == 9
-
-
-def test_ce_marking_requirements() -> None:
-    mgr = RegulatoryPathwayManager()
-    reqs = mgr.get_ce_marking_requirements()
-    assert len(reqs) == 9
-    assert any("MDR" in r["regulation"] for r in reqs)
-
-
-def test_compliance_gap_none_completed() -> None:
-    mgr = RegulatoryPathwayManager()
-    result = mgr.assess_compliance_gap([])
-    assert result["total_items"] == 10
-    assert result["completed"] < 10
-    assert not result["ready_to_submit"]
-    assert result["compliance_score_pct"] < 100
-
-
-def test_compliance_gap_all_completed() -> None:
-    mgr = RegulatoryPathwayManager()
-    checklist = mgr.get_510k_checklist()
-    all_items = [item["item"] for item in checklist]
-    result = mgr.assess_compliance_gap(all_items)
-    assert result["ready_to_submit"]
-    assert result["compliance_score_pct"] == 100.0
+    none_done = mgr.assess_compliance_gap([])
+    assert none_done["outstanding"] == list(FDA_510K_CONTENTS)
+    assert none_done["total"] == len(FDA_510K_CONTENTS)
+    assert "no regulatory submission" in none_done["regulatory_status"]
+    all_done = mgr.assess_compliance_gap([f" {item.upper()} " for item in FDA_510K_CONTENTS])
+    assert all_done["outstanding"] == []
+    assert not {"compliance_score_pct", "ready_to_submit"} & set(all_done)
 
 
 def test_trial_create() -> None:
@@ -83,10 +76,49 @@ def test_trial_create() -> None:
         sites=["Site A", "Site B"],
     )
     assert trial.trial_id
-    assert trial.nct_number.startswith("NCT")
+    assert trial.nct_number is None
+    assert trial.nct_number_verified is False
     assert trial.target_enrollment == 120
     assert trial.current_enrollment == 0
     assert len(trial.primary_endpoints) == 2
+
+
+def test_a_supplied_registry_number_is_stored_unverified() -> None:
+    trial = ClinicalTrialManager().create_trial(
+        template="efficacy_study",
+        sponsor="Anulum Labs",
+        principal_investigator="Dr. Smith",
+        sites=["Site A"],
+        nct_number="NCT04055376",
+    )
+    assert (trial.nct_number, trial.nct_number_verified) == ("NCT04055376", False)
+
+
+@pytest.mark.parametrize(
+    "malformed", ["NCT123", "nct04055376", "NCT0405537X", "NCT040553761", "ISRCTN12345678", ""]
+)
+def test_a_malformed_registry_number_is_refused(malformed: str) -> None:
+    with pytest.raises(ValueError, match="NCT followed by eight digits"):
+        ClinicalTrialManager().create_trial(
+            template="efficacy_study",
+            sponsor="S",
+            principal_investigator="PI",
+            sites=[],
+            nct_number=malformed,
+        )
+
+
+def test_no_trial_output_carries_a_generated_registry_number() -> None:
+    """Many trials, listed and fetched: no NCT value appears unless a caller gave one."""
+    mgr = ClinicalTrialManager()
+    trials = [
+        mgr.create_trial(
+            template="efficacy_study", sponsor=f"S{n}", principal_investigator="PI", sites=[]
+        )
+        for n in range(50)
+    ]
+    outputs = mgr.list_trials() + [mgr.get_trial(t.trial_id) for t in trials]
+    assert "NCT" not in json.dumps(outputs)
 
 
 def test_trial_enroll() -> None:
@@ -148,14 +180,13 @@ def test_trial_get_and_list() -> None:
     assert len(mgr.list_trials()) == 1
 
 
-def test_insurance_get_applicable_codes() -> None:
+def test_insurance_codes_apply_by_their_descriptor() -> None:
+    """Every reference descriptor names biofeedback; none names neurofeedback."""
     mgr = InsuranceCodeLibrary()
-    codes = mgr.get_applicable_codes("biofeedback")
-    assert len(codes) == 2
-    code_ids = {c["code"] for c in codes}
-    assert "90901" in code_ids
-
-    assert mgr.get_applicable_codes("nonexistent") == []
+    codes = mgr.get_applicable_codes("Biofeedback")
+    assert {c["code"] for c in codes} == {"90901", "90875", "90876"}
+    assert mgr.get_applicable_codes("neurofeedback") == []
+    assert mgr.get_applicable_codes("  ") == []
 
 
 def test_insurance_calculate_reimbursement_is_refused() -> None:
@@ -167,16 +198,18 @@ def test_insurance_calculate_reimbursement_is_refused() -> None:
     assert not {"gross_charge", "estimated_reimbursement"} & set(result)
 
 
-def test_insurance_unknown_code() -> None:
-    mgr = InsuranceCodeLibrary()
-    result = mgr.calculate_reimbursement("FAKE", units=1, payer="medicare")
+@pytest.mark.parametrize("code", ["FAKE", "96152", "S9470", "90912"])
+def test_insurance_unknown_or_unsourced_code(code: str) -> None:
+    """A deleted or misdescribed code from the old table is no longer known."""
+    result = InsuranceCodeLibrary().calculate_reimbursement(code, units=1, payer="medicare")
     assert "error" in result
 
 
-def test_insurance_get_all_codes() -> None:
-    mgr = InsuranceCodeLibrary()
-    codes = mgr.get_all_codes()
-    assert len(codes) == 4
+def test_insurance_codes_are_the_reference_list_without_rates() -> None:
+    codes = InsuranceCodeLibrary().get_all_codes()
+    assert codes == procedure_codes()
+    assert all(set(code) == {"code", "code_system", "description", "unit"} for code in codes)
+    assert "rate" not in json.dumps(codes)
 
 
 def test_certification_manager_roadmap() -> None:

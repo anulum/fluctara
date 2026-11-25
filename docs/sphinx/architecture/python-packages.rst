@@ -257,7 +257,9 @@ Clinical & Protocols
    * - ``clinical``
      - Outcome tracking (PHQ-9, GAD-7, ISI instruments), FHIR R4 export
    * - ``clinicalcert``
-     - FDA/CE regulatory pathways, clinical trials, insurance codes
+     - Regulatory reference content with sources; trial records as supplied (a
+       ClinicalTrials.gov number only if the caller gives one, stored
+       unverified); procedure codes without rates
    * - ``clinicalvalidation``
      - Instruments, randomisation, adverse events, statistical analysis
    * - ``protocols``

@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-25 — Clinical trial records never invent registry identifiers)
+
+- `fluctara.clinicalcert.ClinicalTrialManager.create_trial` wrote `NCT` and eight random digits into every trial, which read as a ClinicalTrials.gov registration. It now stores a number only when the caller gives one in the registry's published format (`NCT` and eight digits), marks it unverified because nothing checks it against the registry, and refuses a malformed one.
+- The suite's procedure-code table carried invented rates and payer coverage fractions, the deleted CPT code 96152, 90912 described as a 30-minute biofeedback session, and HCPCS S9470 (nutritional counselling) described as neurofeedback. The table is gone: the suite serves the reference codes without rates, and applies a code to a service only where the code's descriptor names it. Its 510(k) checklist, CE requirements and gap answer now come from the reference content with sources; the gap answer names what the caller has not reported and no longer scores readiness. An unused roadmap table with invented phase costs is removed. The reference descriptor of 90875 now reads 30 minutes, as the current code does.
+
 ### Fixed (2026-11-25 — Pseudonymisation never falls back to a fixed key in production)
 
 - The privacy suite and the research export fell back to fixed, published keys whenever `FLUCTARA_PRIVACY_HMAC_KEY` was unset. Server start-up already refused a production process without the key, but a script or worker that built either service without loading the configuration pseudonymised with the fixed key. Both now take the key from one read site (`fluctara.config.require_privacy_hmac_key`), which in production refuses a missing key, or one shorter than 32 bytes, with an operator message naming what stopped. The fixed keys remain for development only and are named so.

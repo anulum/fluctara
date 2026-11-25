@@ -110,7 +110,7 @@ Typed objects retain exact versions and distinguish present, missing and withdra
 | Package              | Description                                                                                                    |
 |----------------------|----------------------------------------------------------------------------------------------------------------|
 | `clinical`           | Outcome tracking (PHQ-9, GAD-7, ISI instruments), FHIR R4 export                                               |
-| `clinicalcert`       | FDA/CE regulatory pathways, clinical trials, insurance codes                                                   |
+| `clinicalcert`       | Regulatory reference content with sources; trial records as supplied (a ClinicalTrials.gov number only if the caller gives one, stored unverified); procedure codes without rates |
 | `clinicalvalidation` | Instruments, randomisation, adverse events, statistical analysis                                               |
 | `protocols`          | 10+ protocol definitions (gamma, vagus, HRV, tinnitus, ANS, breath, chronotype, cross-modal, IAF, theta-gamma) |
 | `protocolgen`        | Dynamic protocol generation/synthesis engine                                                                   |

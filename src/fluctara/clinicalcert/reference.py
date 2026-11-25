@@ -163,7 +163,7 @@ PROCEDURE_CODES: tuple[dict[str, str], ...] = (
         "code": "90875",
         "code_system": "CPT",
         "description": "Individual psychophysiological therapy incorporating biofeedback, "
-        "20-30 minutes",
+        "30 minutes",
         "unit": "session",
     },
     {

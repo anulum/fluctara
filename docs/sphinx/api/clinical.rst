@@ -102,6 +102,16 @@ each item. No amount of money is stated: procedure codes are published without
 rates and a reimbursement calculation answers 501, because an amount depends on a
 payer contract or the Physician Fee Schedule for the year and locality.
 
+No registry identifier is invented. These routes put no ClinicalTrials.gov number
+on a trial. The in-process ``fluctara.clinicalcert.ClinicalTrialManager`` stores
+one only when the caller gives it in the registry's published format (``NCT`` and
+eight digits), marks it unverified (``nct_number_verified: false``, since nothing
+checks it against the registry) and refuses a malformed one. Until 2026-11-25 it
+wrote ``NCT`` and eight random digits into every trial, and its code table carried
+invented rates, payer coverage fractions, the deleted code 96152 and a nutrition
+code described as neurofeedback; it now serves the reference codes. The 90875
+descriptor reads 30 minutes, as the current code does.
+
 Endpoints
 ~~~~~~~~~
 
