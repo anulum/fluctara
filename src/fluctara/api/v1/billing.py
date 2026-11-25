@@ -403,6 +403,10 @@ def _handle_polar_webhook(engine: SubscriptionBilling, raw: bytes, request: Requ
     except PolarWebhookError as exc:
         raise HTTPException(status_code=400, detail="Invalid webhook signature") from exc
     outcome = PolarWebhookProcessor(_billing_notification_flow(), get_user_store()).process(event)
+    # Any verified event about an account may change its membership: drop the cached
+    # answer so the next admission asks Polar.
+    if outcome.user_id:
+        engine.invalidate_subscription(outcome.user_id)
     # Record each provider event under its own audit key: the Standard Webhooks
     # message id identifies one event, so a redelivery keeps one row while repeated
     # updates of the same object each keep theirs. The Polar object id is kept for

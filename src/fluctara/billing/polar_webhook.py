@@ -107,13 +107,15 @@ class PolarWebhookOutcome:
     ``entity_id`` is the Polar object identifier (subscription or order id) the
     event was about. It is carried out so the caller can record each event under
     a distinct audit key: without it, every event of a given type would collapse
-    onto one webhook-audit row.
+    onto one webhook-audit row. ``user_id`` is the account the event names, empty
+    when it names none; the caller drops that account's cached membership answer.
     """
 
     event_type: str
     action: str
     ok: bool = True
     entity_id: str = ""
+    user_id: str = ""
 
 
 def verify_polar_event(payload: bytes, headers: Mapping[str, str], secret: str) -> dict[str, Any]:
@@ -206,10 +208,13 @@ class PolarWebhookProcessor:
         data = _attr(event, "data", None)
         entity_id = str(_attr(data, "id", ""))
 
-        def outcome(action: str) -> PolarWebhookOutcome:
-            return PolarWebhookOutcome(event_type, action, entity_id=entity_id)
-
         user_id = _resolve_user_id(data)
+
+        def outcome(action: str) -> PolarWebhookOutcome:
+            return PolarWebhookOutcome(
+                event_type, action, entity_id=entity_id, user_id=user_id or ""
+            )
+
         if user_id is None:
             return outcome("ignored_no_user_reference")
         user = self._users.get_user(user_id)

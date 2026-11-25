@@ -1198,6 +1198,7 @@ class _RevokingPolarBilling:
 
     def __init__(self) -> None:
         self.audited: list[tuple[str, dict[str, object]]] = []
+        self.invalidated: list[str] = []
 
     def get_subscription(self, user_id: str) -> dict[str, object]:
         """Return the live provider subscription captured before revocation."""
@@ -1221,6 +1222,10 @@ class _RevokingPolarBilling:
     ) -> None:
         """Keep the audit payload the route produced."""
         self.audited.append((event_type, data))
+
+    def invalidate_subscription(self, user_id: str) -> None:
+        """Record that the route dropped the account's cached membership answer."""
+        self.invalidated.append(user_id)
 
 
 def test_polar_cancel_announces_the_end_of_access_once_with_the_provider_events(
@@ -1258,6 +1263,18 @@ def test_polar_cancel_announces_the_end_of_access_once_with_the_provider_events(
             client, engine.polar_webhook_secret, {"type": event_type, "data": ended}, msg_id
         )
         assert response.json()["action"] == "subscription_ended_notified"
+    # Each verified event naming the account drops its cached membership answer; an event
+    # naming no account drops nothing.
+    assert engine.invalidated == [user.id, user.id]
+    anonymous = {"id": "polar-sub-anon", "status": "canceled", "metadata": {}}
+    response = _polar_signed_post(
+        client,
+        engine.polar_webhook_secret,
+        {"type": "subscription.updated", "data": anonymous},
+        "msg-a",
+    )
+    assert response.json()["action"] == "ignored_no_user_reference"
+    assert engine.invalidated == [user.id, user.id]
 
     with sqlite3.connect(tmp_path / "mail.db") as conn:
         rows = conn.execute(
@@ -1269,6 +1286,7 @@ def test_polar_cancel_announces_the_end_of_access_once_with_the_provider_events(
     assert engine.audited == [
         ("subscription.canceled", {"id": "msg-c", "object_id": "polar-sub-revoke"}),
         ("subscription.revoked", {"id": "msg-r", "object_id": "polar-sub-revoke"}),
+        ("subscription.updated", {"id": "msg-a", "object_id": "polar-sub-anon"}),
     ]
     reset_user_store()
     reset_mail_provider(close_store=True)

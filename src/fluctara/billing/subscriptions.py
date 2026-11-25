@@ -19,7 +19,9 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import math
 import os
+import threading
 import time
 import uuid
 from dataclasses import asdict, dataclass
@@ -63,6 +65,13 @@ from fluctara.platform.membership import PRICING, PRICING_CURRENCY, Tier
 # protection), matching Stripe's default tolerance.
 WEBHOOK_TOLERANCE_S = 300
 
+#: How long one Polar answer naming an account's subscription is reused, in seconds.
+#: Within it, admission and quota checks read the cached answer instead of calling Polar
+#: (whose timeout is 10 s) on every request. An answer that names no subscription is not
+#: cached, so a new or renewed subscription counts at once. A Polar webhook about the
+#: account, or a cancellation made here, drops the cached answer at once.
+SUBSCRIPTION_CACHE_TTL_S = 60.0
+
 __all__ = [
     "DEFAULT_POLAR_API_BASE",
     "DEFAULT_POLAR_RETURN_URL",
@@ -71,6 +80,7 @@ __all__ = [
     "GRANTED_ACCESS_JSON_ENV",
     "GRANTED_ACCESS_TIER_ENV",
     "POLAR_PRODUCT_ENV",
+    "SUBSCRIPTION_CACHE_TTL_S",
     "WEBHOOK_TOLERANCE_S",
     "BillingInterval",
     "BillingProvider",
@@ -125,10 +135,54 @@ class Invoice:
     created_at: str = ""
 
 
-class SubscriptionBilling:
-    """Manages subscriptions, checkout sessions, and invoice history."""
+def _paid_period_lasts(subscription: dict[str, Any]) -> bool:
+    """Return whether a cached Polar subscription's paid period has not yet ended.
 
-    def __init__(self) -> None:
+    Only a readable, timezone-aware ``current_period_end`` in the future qualifies;
+    anything else fails closed.
+    """
+    end = subscription.get("current_period_end")
+    if not isinstance(end, str) or not end:
+        return False
+    try:
+        period_end = datetime.fromisoformat(end)
+    except ValueError:
+        return False
+    if period_end.tzinfo is None:
+        return False
+    return period_end > datetime.now(UTC)
+
+
+class SubscriptionBilling:
+    """Manages subscriptions, checkout sessions, and invoice history.
+
+    Polar answers naming an account's subscription are cached per account for
+    ``subscription_cache_ttl_s`` seconds (:data:`SUBSCRIPTION_CACHE_TTL_S` by default) and
+    kept through a Polar outage while the cached subscription's paid period lasts; see
+    :meth:`get_subscription`. The cache lives in this process: in a deployment with
+    several workers, a webhook reaches one of them, and the others notice the change
+    within one TTL.
+    """
+
+    def __init__(self, *, subscription_cache_ttl_s: float = SUBSCRIPTION_CACHE_TTL_S) -> None:
+        """Open the billing store and read the provider configuration.
+
+        Raises
+        ------
+        ValueError
+            If ``subscription_cache_ttl_s`` is not a positive, finite number of seconds.
+        """
+        if not (math.isfinite(subscription_cache_ttl_s) and subscription_cache_ttl_s > 0):
+            raise ValueError(
+                "subscription_cache_ttl_s must be a positive, finite number of seconds"
+            )
+        self._subscription_cache_ttl_s = subscription_cache_ttl_s
+        # Per account: when the answer was asked for, and the subscription Polar named.
+        self._subscription_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        # Per account: bumped by every invalidation, so an answer that was in flight when
+        # a webhook arrived is not stored over the invalidation.
+        self._subscription_generation: dict[str, int] = {}
+        self._subscription_cache_lock = threading.Lock()
         self._store = SQLiteBillingStore(billing_db_path())
         self._stripe_key: str | None = os.environ.get("STRIPE_SECRET_KEY")
         self._webhook_secret: str | None = os.environ.get("STRIPE_WEBHOOK_SECRET")
@@ -401,9 +455,21 @@ class SubscriptionBilling:
 
         A confirmed Polar absence permits only an independent access grant.
         Retained local records remain available as history, not entitlement.
+
+        An answer naming a subscription is reused for one cache TTL; an answer naming none
+        is not cached, so a new or renewed subscription counts at once. When Polar cannot
+        be reached after the TTL, a cached subscription whose paid period has not ended is
+        still served, so an outage does not stop a paying account's playback. Without such
+        an entry the provider error propagates: nothing is granted that Polar did not
+        confirm.
+
+        Raises
+        ------
+        BillingProviderError
+            Polar fails and no cached subscription is still within its paid period.
         """
         if self.provider == "polar":
-            polar_subscription = self._polar().customer_subscription(user_id)
+            polar_subscription = self._polar_subscription(user_id)
             if polar_subscription is not None:
                 return polar_subscription
             return self.get_access_grant(user_id)
@@ -411,6 +477,41 @@ class SubscriptionBilling:
         if sub is None:
             return self.get_access_grant(user_id)
         return sub
+
+    def invalidate_subscription(self, user_id: str) -> None:
+        """Drop the cached Polar answer for ``user_id``, so the next read asks Polar.
+
+        Called for every verified Polar webhook about the account and after a
+        cancellation made here.
+        """
+        with self._subscription_cache_lock:
+            self._subscription_cache.pop(user_id, None)
+            self._subscription_generation[user_id] = (
+                self._subscription_generation.get(user_id, 0) + 1
+            )
+
+    def _polar_subscription(self, user_id: str) -> dict[str, Any] | None:
+        """Return Polar's answer for ``user_id``: cached, fresh, or kept through an outage."""
+        now = time.monotonic()
+        with self._subscription_cache_lock:
+            cached = self._subscription_cache.get(user_id)
+            generation = self._subscription_generation.get(user_id, 0)
+        if cached is not None and now - cached[0] < self._subscription_cache_ttl_s:
+            return cached[1]
+        try:
+            answer = self._polar().customer_subscription(user_id)
+        except BillingProviderError:
+            if cached is not None and _paid_period_lasts(cached[1]):
+                return cached[1]
+            raise
+        with self._subscription_cache_lock:
+            if answer is None:
+                # Polar names no subscription: forget any older one, so a later outage
+                # cannot serve it.
+                self._subscription_cache.pop(user_id, None)
+            elif self._subscription_generation.get(user_id, 0) == generation:
+                self._subscription_cache[user_id] = (now, answer)
+        return answer
 
     def stripe_subscription(self, stripe_subscription_id: str) -> Subscription | None:
         """Return the local subscription bound to a Stripe subscription, if any."""
@@ -428,7 +529,11 @@ class SubscriptionBilling:
             sub = self._polar().customer_subscription(user_id)
             if not sub or not sub.get("subscription_id"):
                 return False
-            return self._polar().revoke_subscription(cast(str, sub["subscription_id"]))
+            try:
+                return self._polar().revoke_subscription(cast(str, sub["subscription_id"]))
+            finally:
+                # Revoked, refused or unknown: the cached answer is stale either way.
+                self.invalidate_subscription(user_id)
         latest = self._store.get_latest_subscription_for_user(user_id)
         if latest is None or latest.get("status") != "active":
             return False
