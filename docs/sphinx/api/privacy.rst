@@ -244,6 +244,22 @@ Erasure removes no billing row. When the account has any, the component is
 accounting and result retention. Its count equals the rows an export returns,
 and erasure does not need the encryption key.
 
+**Evidence stores (``CMP-INTEGRITY``, since component manifest
+``2026-11-24.4``).** Delivery receipts (``delivery.db``), evidence graphs
+(``evidence-graph.db``) and claim lifecycles (``claim-lifecycle.db``) are
+append-only, and each owner's revisions are HMAC-chained, so deleting one would
+break the verification of the rest; before this version no component reached
+them. Access and portability export the subject's receipts with their events,
+their graphs as the pseudonymous ``GET /api/v1/evidence-graphs/{graph_id}/export``
+document (no subject mapping) and every revision of their claims, oldest first.
+Erasure deletes none of them: the component is ``retained`` with
+``integrity.retained_under_ret-integrity`` and counts one per receipt, graph and
+claim. The retention profile ``RET-INTEGRITY`` (retention registry
+``2026-11-24.1``) states the basis; its exact text and period await the owner's
+confirmation, so until it is approved the review date is
+``owner_decision_required``. A store that was never created is not created by a
+rights job.
+
 **AnonymizeRequest:**
 
 .. code-block:: json

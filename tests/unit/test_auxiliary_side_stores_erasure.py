@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -36,10 +37,10 @@ from fluctara.privacy.rights import ComponentStatus, RightsOperation
 
 
 def test_the_component_names_both_side_stores() -> None:
-    """The manifest lists the outcome and ARSIS families under ``CMP-AUXILIARY``."""
+    """The manifest lists the outcome and ARSIS families under ``CMP-AUXILIARY`` since ``.3``."""
     families = COMPONENT_BY_ID["CMP-AUXILIARY"].families
     assert {"clinical_session_outcomes", "arsis_profiles"} <= set(families)
-    assert MANIFEST_VERSION == "2026-11-24.3"
+    assert tuple(int(part) for part in re.split(r"[-.]", MANIFEST_VERSION)) >= (2026, 11, 24, 3)
 
 
 def test_the_adapter_exports_and_erases_only_the_subjects_side_rows(

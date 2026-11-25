@@ -117,7 +117,7 @@ def _adapters(replacement: StubAdapter | None = None) -> list[StubAdapter]:
 def test_registry_is_closed_and_privacy_copy_is_generated_from_it() -> None:
     """The registry projection is closed and the privacy copy is derived from it."""
     projection = registry_projection()
-    assert len(projection["components"]) == 12
+    assert len(projection["components"]) == 13
     assert {row["id"] for row in projection["purposes"]} == set(PURPOSES)
     assert {row["id"] for row in projection["retention_profiles"]} == set(RETENTION_PROFILES)
     copy = generate_privacy_copy()
@@ -131,7 +131,13 @@ def test_the_collective_room_retention_decision_is_recorded_and_approved() -> No
     assert group.approved and group.action == "delete"
     assert group.period == "kept_until_the_host_deletes_the_room"
     assert RETENTION_PROFILES["RET-SESSION"].approved is False
-    assert registry_projection()["retention_registry_version"] == "2026-11-23.1"
+    assert registry_projection()["retention_registry_version"] == "2026-11-24.1"
+    integrity = RETENTION_PROFILES["RET-INTEGRITY"]
+    assert (integrity.action, integrity.period, integrity.approved) == (
+        "retain_under_stated_legal_basis",
+        "owner_decision_required",
+        False,
+    )
 
 
 def test_production_rights_authority_requires_explicit_hmac_key(

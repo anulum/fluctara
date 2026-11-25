@@ -17,7 +17,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.devices as devices_mod
+from fluctara.api.v1.claims import existing_claim_lifecycle_store, reset_claim_lifecycle_store
 from fluctara.api.v1.clinical import existing_outcome_tracker, reset_outcome_tracker
+from fluctara.api.v1.delivery import existing_delivery_store, reset_delivery_store
+from fluctara.api.v1.evidence_graph import (
+    existing_evidence_graph_store,
+    reset_evidence_graph_store,
+)
 from fluctara.api.v1.multiprotocolentrainmentcompat import forget_session_biofeedback
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.db import engine as engine_mod
@@ -30,6 +36,15 @@ from fluctara.privacy.adapters import BiometricForgetterRightsAdapter
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.privacy.rights import ComponentStatus, RightsOperation
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.evidence_rights_support import seed_evidence
+
+EVIDENCE_STORE_FILES = ("delivery.db", "evidence-graph.db", "claim-lifecycle.db")
+
+
+def _reset_evidence_stores() -> None:
+    reset_delivery_store()
+    reset_evidence_graph_store()
+    reset_claim_lifecycle_store()
 
 
 @pytest.fixture
@@ -42,16 +57,24 @@ def privacy_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any
     monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(tmp_path / "mail.db"))
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    for name in (
+        "FLUCTARA_DELIVERY_DB_PATH",
+        "FLUCTARA_EVIDENCE_GRAPH_DB_PATH",
+        "FLUCTARA_CLAIM_LIFECYCLE_DB_PATH",
+    ):
+        monkeypatch.delenv(name, raising=False)
     provider.reset_user_store()
     reset_rights_store()
     reset_outcome_tracker()
     reset_arsis_service()
+    _reset_evidence_stores()
     engine_mod.init_db(f"sqlite:///{app_db}")
     try:
         yield create_app()
     finally:
         reset_outcome_tracker()
         reset_arsis_service()
+        _reset_evidence_stores()
         reset_rights_store()
         engine_mod._engine = saved_engine
         engine_mod._SessionLocal = saved_factory
@@ -107,7 +130,7 @@ def test_export_returns_subject_profile_and_value_free_receipt(privacy_app: Any)
     ]
     assert body["receipt"]["status"] == "completed"
     assert user_id not in str(body["receipt"])
-    assert len(body["receipt"]["components"]) == 12
+    assert len(body["receipt"]["components"]) == 13
 
 
 def test_export_is_scoped_to_jwt_subject_and_requires_authentication(privacy_app: Any) -> None:
@@ -540,10 +563,64 @@ def test_export_and_erasure_create_no_side_store_that_was_never_used(
         if row["component_id"] == "CMP-AUXILIARY"
     )
     assert (auxiliary["component_status"], auxiliary["record_count"]) == ("completed", 0)
-    assert not (tmp_path / "outcomes.db").exists()
-    assert not (tmp_path / "arsis_profiles.db").exists()
+    integrity = next(
+        row
+        for row in erased.json()["receipt"]["components"]
+        if row["component_id"] == "CMP-INTEGRITY"
+    )
+    assert (integrity["component_status"], integrity["action_code"]) == (
+        "completed",
+        "integrity.no_subject_rows",
+    )
+    for name in ("outcomes.db", "arsis_profiles.db", *EVIDENCE_STORE_FILES):
+        assert not (tmp_path / name).exists(), name
     assert existing_outcome_tracker() is None
     assert existing_arsis_service() is None
+    assert existing_delivery_store() is None
+    assert existing_evidence_graph_store() is None
+    assert existing_claim_lifecycle_store() is None
+
+
+def test_export_and_erasure_reach_the_evidence_stores(privacy_app: Any) -> None:
+    """Export lists the subject's receipt, graph and claim; erasure keeps them under a basis."""
+    alice_id = _seed_user("alice-evidence@example.com")
+    bob_id = _seed_user("bob-evidence@example.com")
+    alice, bob = _client(privacy_app, alice_id), _client(privacy_app, bob_id)
+    mine = seed_evidence(alice, "alice")
+    theirs = seed_evidence(bob, "bob")
+
+    exported = alice.get("/api/v1/privacy/export?idempotency_key=evidence-export")
+    assert exported.status_code == 200
+    records = exported.json()["artifacts"]["CMP-INTEGRITY"]
+    assert [row["receipt_id"] for row in records["delivery_receipts"]] == [mine["receipt_id"]]
+    assert [row["graph_id"] for row in records["evidence_graphs"]] == [mine["graph_id"]]
+    assert [history[-1]["claim_id"] for history in records["claim_lifecycles"]] == [
+        mine["claim_id"]
+    ]
+    assert bob_id not in str(records)
+    assert not set(theirs.values()) & set(str(records).split("'"))
+
+    erased = alice.delete("/api/v1/privacy/data?idempotency_key=evidence-erase")
+    assert erased.status_code == 200
+    integrity = next(
+        row
+        for row in erased.json()["receipt"]["components"]
+        if row["component_id"] == "CMP-INTEGRITY"
+    )
+    assert (
+        integrity["component_status"],
+        integrity["action_code"],
+        integrity["record_count"],
+        integrity["next_review_at"],
+    ) == ("retained", "integrity.retained_under_ret-integrity", 3, "owner_decision_required")
+    delivery = existing_delivery_store()
+    graphs = existing_evidence_graph_store()
+    claims = existing_claim_lifecycle_store()
+    assert delivery is not None and graphs is not None and claims is not None
+    assert delivery.get_receipt(alice_id, mine["receipt_id"]) is not None
+    assert graphs.export_graph(alice_id, mine["graph_id"]) is not None
+    assert claims.get_claim(alice_id, mine["claim_id"]) is not None
+    assert bob.get(f"/api/v1/delivery/receipts/{theirs['receipt_id']}").status_code == 200
 
 
 def test_delete_requires_an_explicit_idempotency_key(privacy_app: Any) -> None:

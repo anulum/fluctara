@@ -14,8 +14,8 @@ from enum import StrEnum
 from typing import Any
 
 PURPOSE_REGISTRY_VERSION = "2026-07-30.1"
-RETENTION_REGISTRY_VERSION = "2026-11-23.1"
-MANIFEST_VERSION = "2026-11-24.3"
+RETENTION_REGISTRY_VERSION = "2026-11-24.1"
+MANIFEST_VERSION = "2026-11-24.4"
 
 
 class ProcessingAction(StrEnum):
@@ -324,6 +324,16 @@ RETENTION_PROFILES: dict[str, RetentionDefinition] = {
         _retention(
             "RET-RIGHTS", "request_close", "owner_decision_required", "owner_decision_required"
         ),
+        # Owner decision 2026-11-24: the authenticated evidence stores (delivery receipts,
+        # evidence graphs, claim lifecycles) are retained under a stated legal basis rather
+        # than deleted, since their records are HMAC-chained. The basis text and the period
+        # await the owner's confirmation; until then the profile stays unapproved.
+        _retention(
+            "RET-INTEGRITY",
+            "account_closure_or_valid_erasure",
+            "retain_under_stated_legal_basis",
+            "owner_decision_required",
+        ),
     )
 }
 
@@ -421,6 +431,19 @@ COMPONENTS: tuple[ComponentDefinition, ...] = (
         ),
         "AuxiliaryStoreRightsAdapter",
         _STANDARD_RIGHTS - {"objection"},
+    ),
+    # Since manifest 2026-11-24.4: exported on access and portability, retained under
+    # RET-INTEGRITY on erasure (fluctara.privacy.integrity_adapter).
+    ComponentDefinition(
+        "CMP-INTEGRITY",
+        "CTX-EVIDENCE",
+        (
+            "delivery_receipts_and_events",
+            "evidence_graph_heads_revisions_subject_mappings",
+            "claim_lifecycle_heads_revisions",
+        ),
+        "IntegrityEvidenceRightsAdapter",
+        frozenset({"access", "portability", "erasure"}),
     ),
     ComponentDefinition(
         "CMP-GENERIC",

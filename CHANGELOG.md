@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — Access requests reach the evidence stores; erasure states what it keeps)
+
+- Delivery receipts (`delivery.db`), evidence graphs (`evidence-graph.db`) and claim lifecycles (`claim-lifecycle.db`) hold `owner_id` rows that no rights component exported or answered for on erasure. Their revisions are HMAC-chained per owner, so deleting one breaks the verification of the rest.
+- New component `CMP-INTEGRITY` (component manifest `2026-11-24.4`): access and portability export the subject's receipts with events, pseudonymous graph exports and full claim histories, oldest first; account erasure keeps them and reports `retained` with `integrity.retained_under_ret-integrity`. The new retention profile `RET-INTEGRITY` (retention registry `2026-11-24.1`) awaits the owner's confirmation of its basis text and period, so the review date stays `owner_decision_required`. A store that was never created is not created by a rights job.
+
 ### Fixed (2026-11-25 — A Polar outage no longer stops a paying account's playback)
 
 - Every admission, tier and listening check called Polar for the account's customer state, with a 10-second timeout, so an outage answered 503 for paying accounts on every request. `SubscriptionBilling` now reuses a Polar answer that names the account's subscription for 60 seconds (`SUBSCRIPTION_CACHE_TTL_S`); an answer that names none is not cached, so a new or renewed subscription counts at once, and it forgets an older cached one. When Polar cannot be reached after the 60 seconds, a cached subscription whose current period has not ended is still served; one whose period has ended, or whose end is missing, unreadable or without a timezone, is not, and an account without a cached subscription stays unavailable, so an outage grants nothing new. A verified Polar webhook naming the account, or a cancellation made through Fluctara (even one Polar refuses), drops the cached answer at once, and an answer that was in flight when the webhook arrived is not kept.

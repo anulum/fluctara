@@ -525,6 +525,34 @@ class EvidenceGraphStore:
         history = self.list_history(owner_id, graph_id)
         if history is None:
             return None
+        return self._export_document(graph_id, history)
+
+    def export_owner(self, owner_id: str) -> list[dict[str, Any]]:
+        """Every graph of ``owner_id``, oldest first, each as :meth:`export_graph` exports it.
+
+        Access and portability requests use this (since 2026-11-24). The subject
+        mappings stay out, as in a single export, and a graph whose chain no longer
+        verifies raises :class:`EvidenceIntegrityError` instead of being left out.
+        """
+        with self._lock, self._connection() as conn:
+            heads = conn.execute(
+                "SELECT * FROM evidence_graph_heads WHERE owner_id=? ORDER BY created_at, graph_id",
+                (owner_id,),
+            ).fetchall()
+            documents = []
+            for head in heads:
+                self._require_integrity(conn, head)
+                rows = conn.execute(
+                    "SELECT * FROM evidence_graph_revisions WHERE graph_id=? ORDER BY revision",
+                    (str(head["graph_id"]),),
+                ).fetchall()
+                history = [self._revision_payload(row) for row in rows]
+                documents.append(self._export_document(str(head["graph_id"]), history))
+            return documents
+
+    @staticmethod
+    def _export_document(graph_id: str, history: list[dict[str, Any]]) -> dict[str, Any]:
+        """The pseudonymous export document of one graph's verified history."""
         return {
             "schema": "fluctara.evidence-graph-export.v1",
             "graph_id": graph_id,

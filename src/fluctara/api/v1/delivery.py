@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import threading
 from dataclasses import asdict
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -77,6 +78,20 @@ def reset_delivery_store() -> None:
             _delivery_store.close()
         _delivery_store = None
         _delivery_store_path = None
+
+
+def existing_delivery_store() -> DeliveryReceiptStore | None:
+    """The delivery store when receipts can exist: the live one, or one over its file.
+
+    ``None`` when no store is live for the configured path and ``delivery.db`` does not
+    exist there, so a rights job does not create an empty database (since 2026-11-24).
+    """
+    path = delivery_db_path()
+    with _store_lock:
+        live = _delivery_store is not None and _delivery_store_path == path
+    if not live and not Path(path).is_file():
+        return None
+    return get_delivery_store()
 
 
 @router.post("/receipts", status_code=status.HTTP_201_CREATED)
@@ -158,4 +173,4 @@ async def verify_delivery_receipt(
     return asdict(integrity)
 
 
-__all__ = ["get_delivery_store", "reset_delivery_store", "router"]
+__all__ = ["existing_delivery_store", "get_delivery_store", "reset_delivery_store", "router"]

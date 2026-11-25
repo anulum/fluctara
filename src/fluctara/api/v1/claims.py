@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Sequence
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
@@ -70,6 +71,20 @@ def reset_claim_lifecycle_store() -> None:
             _claim_store.close()
         _claim_store = None
         _claim_store_path = None
+
+
+def existing_claim_lifecycle_store() -> ClaimLifecycleStore | None:
+    """The claim lifecycle store when claims can exist: the live one, or one over its file.
+
+    ``None`` when no store is live for the configured path and ``claim-lifecycle.db`` does not
+    exist there, so a rights job does not create an empty database (since 2026-11-24).
+    """
+    path = claim_lifecycle_db_path()
+    with _store_lock:
+        live = _claim_store is not None and _claim_store_path == path
+    if not live and not Path(path).is_file():
+        return None
+    return get_claim_lifecycle_store()
 
 
 def _evidence_is_clear(
@@ -295,4 +310,9 @@ def revoke_claim(
         raise _write_refusal(exc) from exc
 
 
-__all__ = ["get_claim_lifecycle_store", "reset_claim_lifecycle_store", "router"]
+__all__ = [
+    "existing_claim_lifecycle_store",
+    "get_claim_lifecycle_store",
+    "reset_claim_lifecycle_store",
+    "router",
+]

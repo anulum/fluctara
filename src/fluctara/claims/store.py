@@ -283,6 +283,21 @@ class ClaimLifecycleStore(ClaimLifecyclePersistence):
             head = self._owned_head(connection, owner_id, claim_id)
             return None if head is None else self._verify_history(connection, head)
 
+    def export_owner(self, owner_id: str) -> tuple[tuple[ClaimLifecycleRevision, ...], ...]:
+        """Every claim of ``owner_id``, oldest first, each as its whole authenticated history.
+
+        Access and portability requests use this (since 2026-11-24); the routes list
+        current claims and one claim's history at a time.
+        """
+
+        with self._lock, self._connection() as connection:
+            heads = connection.execute(
+                "SELECT * FROM claim_lifecycle_heads WHERE owner_id=? "
+                "ORDER BY created_at, claim_id",
+                (owner_id,),
+            ).fetchall()
+            return tuple(self._verify_history(connection, head) for head in heads)
+
     def authorise_build(
         self,
         claim_id: str,

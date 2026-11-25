@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import threading
 from dataclasses import asdict
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -118,6 +119,20 @@ def reset_evidence_graph_store() -> None:
             _evidence_store.close()
         _evidence_store = None
         _evidence_store_path = None
+
+
+def existing_evidence_graph_store() -> EvidenceGraphStore | None:
+    """The evidence graph store when graphs can exist: the live one, or one over its file.
+
+    ``None`` when no store is live for the configured path and ``evidence-graph.db`` does not
+    exist there, so a rights job does not create an empty database (since 2026-11-24).
+    """
+    path = evidence_graph_db_path()
+    with _store_lock:
+        live = _evidence_store is not None and _evidence_store_path == path
+    if not live and not Path(path).is_file():
+        return None
+    return get_evidence_graph_store()
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -332,4 +347,9 @@ async def verify_evidence_graph(
     return asdict(integrity)
 
 
-__all__ = ["get_evidence_graph_store", "reset_evidence_graph_store", "router"]
+__all__ = [
+    "existing_evidence_graph_store",
+    "get_evidence_graph_store",
+    "reset_evidence_graph_store",
+    "router",
+]

@@ -469,6 +469,19 @@ class DeliveryReceiptStore:
             ).fetchall()
             return [self._receipt_from_row(conn, row) for row in rows]
 
+    def export_owner(self, owner_id: str) -> list[dict[str, Any]]:
+        """Every receipt of ``owner_id``, oldest first, each as :meth:`get_receipt` returns it.
+
+        Access and portability requests use this (since 2026-11-24); the routes page
+        through :meth:`list_receipts` instead, at most 200 a page.
+        """
+        with self._lock, self._connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM delivery_receipts WHERE owner_id=? ORDER BY created_at, receipt_id",
+                (owner_id,),
+            ).fetchall()
+            return [self._receipt_from_row(conn, row) for row in rows]
+
     def verify_integrity(
         self,
         owner_id: str,

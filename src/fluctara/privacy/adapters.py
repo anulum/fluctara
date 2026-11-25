@@ -58,6 +58,7 @@ from fluctara.db.models import (
     User,
 )
 from fluctara.platform.erasure_tombstones import account_epoch, record_erasure
+from fluctara.privacy.integrity_adapter import build_integrity_adapter
 from fluctara.privacy.registry import MANIFEST_VERSION
 from fluctara.privacy.rights import (
     AdapterResult,
@@ -1382,6 +1383,7 @@ def build_default_adapters(db: Session, store: RightsJobStore) -> list[RightsAda
         AuxiliaryStoreRightsAdapter(
             get_session_store, _existing_outcome_tracker, _existing_arsis_service
         ),
+        build_integrity_adapter(),
         GenericStoreRightsAdapter(db),
         DeviceRightsAdapter(get_wearables_compat_service),
         ProcessorRightsAdapter(enabled_telemetry_processors),
