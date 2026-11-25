@@ -259,7 +259,7 @@ fn py_fuse_weighted(weighted: Vec<(f64, f64)>, outlier_z: f64) -> (f64, f64, usi
 }
 
 /// Measure phase-amplitude coupling between theta and gamma bands.
-/// Returns (modulation_index, preferred_phase, coupling_strength, theta_power, gamma_power).
+/// Returns (modulation_index, preferred_phase, coupling_strength, theta_power, gamma_power, raw_mvl).
 #[pyfunction]
 #[pyo3(signature = (eeg_data, sample_rate=256.0, theta_band=(4.0, 8.0), gamma_band=(30.0, 100.0)))]
 fn py_measure_pac(
@@ -267,7 +267,7 @@ fn py_measure_pac(
     sample_rate: f64,
     theta_band: (f64, f64),
     gamma_band: (f64, f64),
-) -> (f64, f64, f64, f64, f64) {
+) -> (f64, f64, f64, f64, f64, f64) {
     let result = pac::measure_pac(&eeg_data, sample_rate, theta_band, gamma_band);
     (
         result.modulation_index,
@@ -275,6 +275,7 @@ fn py_measure_pac(
         result.coupling_strength,
         result.theta_power,
         result.gamma_power,
+        result.raw_mvl,
     )
 }
 

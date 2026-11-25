@@ -380,6 +380,9 @@ class TestIAFAndPACInputBounds:
             ({"signal": [0.1] * 8, "bandwidth": 0.0}, "bandwidth"),
             ({"signal": [0.1] * 8, "bandwidth": 50_001.0}, "bandwidth"),
             ({"signal": [0.1] * 8, "bandwidth": True}, "bandwidth"),
+            ({"signal": [0.1] * 8, "gamma_bandwidth": 0.0}, "gamma_bandwidth"),
+            ({"signal": [0.1] * 8, "gamma_bandwidth": 50_001.0}, "gamma_bandwidth"),
+            ({"signal": [0.1] * 8, "gamma_bandwidth": True}, "gamma_bandwidth"),
         ],
     )
     def test_pac_rejects_out_of_bounds_or_boolean_inputs(

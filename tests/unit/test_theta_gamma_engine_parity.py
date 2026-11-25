@@ -46,14 +46,29 @@ if theta_gamma._HAS_RUST:
     def test_both_implementations_measure_the_same_coupling(
         monkeypatch: pytest.MonkeyPatch, name: str
     ) -> None:
-        """Modulation index, preferred phase, strength and band powers agree."""
+        """Modulation index, preferred phase, strength, band powers and raw MVL agree."""
         native = _measured(monkeypatch, True, SIGNALS[name])
         python = _measured(monkeypatch, False, SIGNALS[name])
-        assert python.modulation_index == pytest.approx(native.modulation_index, abs=1e-4)
+        assert python.modulation_index == pytest.approx(native.modulation_index, abs=1e-5)
         assert python.preferred_phase == pytest.approx(native.preferred_phase, abs=1e-4)
-        assert python.coupling_strength == pytest.approx(native.coupling_strength, abs=1e-3)
+        assert python.coupling_strength == pytest.approx(native.coupling_strength, abs=1e-5)
         assert python.theta_power == pytest.approx(native.theta_power, abs=1e-2)
         assert python.gamma_power == pytest.approx(native.gamma_power, abs=1e-2)
+        assert python.raw_mvl == pytest.approx(native.raw_mvl, abs=1e-4)
+
+    def test_both_implementations_match_exact_18bin_tort_mi_ground_truth(
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Compiled Rust and NumPy fallback both match exact 18-bin Tort MI to +-2e-4."""
+        from fluctara.biometrics.demo_signals import coupled_theta_gamma
+
+        for coupling, expected_mi in ((0.5, 0.002901), (1.0, 0.008348)):
+            sig = np.array(coupled_theta_gamma(6.0, 40.0, coupling, RATE, 2048), dtype=float)
+            for native in (True, False):
+                monkeypatch.setattr(theta_gamma, "_HAS_RUST", native)
+                res = measure_pac(sig, RATE, (4.0, 8.0), (30.0, 50.0))
+                assert res.modulation_index == pytest.approx(expected_mi, abs=2e-4)
+                assert res.coupling_strength == res.modulation_index
 
     def test_coupling_is_found_only_where_it_was_put(monkeypatch: pytest.MonkeyPatch) -> None:
         """On both implementations the coupled signal scores above the independent one."""
@@ -61,6 +76,42 @@ if theta_gamma._HAS_RUST:
             coupled = _measured(monkeypatch, native, SIGNALS["theta-coupled gamma"])
             independent = _measured(monkeypatch, native, SIGNALS["independent theta and gamma"])
             assert coupled.modulation_index > 2 * independent.modulation_index
+
+    def test_tort_mi_is_scale_invariant_and_white_noise_never_saturates(
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """50 uV EEG and 50 uV white noise match unit-scale Tort MI and never saturate at 1.0."""
+        for native in (True, False):
+            c_unit = _measured(monkeypatch, native, SIGNALS["theta-coupled gamma"])
+            c_uv = _measured(monkeypatch, native, 50.0 * SIGNALS["theta-coupled gamma"])
+            c_volts = _measured(monkeypatch, native, 50e-6 * SIGNALS["theta-coupled gamma"])
+            assert c_uv.modulation_index == pytest.approx(c_unit.modulation_index, abs=1e-4)
+            assert c_volts.modulation_index == pytest.approx(c_unit.modulation_index, abs=1e-4)
+            assert c_uv.coupling_strength == c_uv.modulation_index
+            assert c_uv.coupling_strength < 0.5
+            assert c_uv.raw_mvl == pytest.approx(50.0 * c_unit.raw_mvl, rel=1e-2)
+
+            n_unit = _measured(monkeypatch, native, SIGNALS["noise only"])
+            n_uv = _measured(monkeypatch, native, 50.0 * SIGNALS["noise only"])
+            assert n_unit.modulation_index < 0.002
+            assert n_uv.modulation_index == pytest.approx(n_unit.modulation_index, abs=1e-5)
+            assert n_uv.coupling_strength < 0.002
+            assert n_uv.raw_mvl > 0.1  # old min(raw_mvl * 10, 1) saturated to 1.0 here
+
+    def test_pure_theta_and_dc_band_edges_agree(monkeypatch: pytest.MonkeyPatch) -> None:
+        """Pure theta returns 0 MI (no FFT dust); DC-inclusive bands and short clips match."""
+        pure_theta = 50.0 * THETA
+        short_eight = SIGNALS["theta-coupled gamma"][:8]
+        for sig, tb in ((pure_theta, (4.0, 8.0)), (short_eight, (0.0, 8.0))):
+            monkeypatch.setattr(theta_gamma, "_HAS_RUST", True)
+            native = measure_pac(sig, RATE, tb, (30.0, 100.0))
+            monkeypatch.setattr(theta_gamma, "_HAS_RUST", False)
+            python = measure_pac(sig, RATE, tb, (30.0, 100.0))
+            assert python.modulation_index == pytest.approx(native.modulation_index, abs=1e-4)
+            assert python.coupling_strength == pytest.approx(native.coupling_strength, abs=1e-4)
+            assert python.raw_mvl == pytest.approx(native.raw_mvl, abs=1e-4)
+        assert _measured(monkeypatch, False, pure_theta).modulation_index == 0.0
+        assert _measured(monkeypatch, True, pure_theta).modulation_index == 0.0
 
     @pytest.mark.parametrize(
         ("signal", "sr", "theta", "gamma"),

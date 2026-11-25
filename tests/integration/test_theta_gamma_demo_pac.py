@@ -89,7 +89,90 @@ def test_the_same_signal_measures_the_same_on_the_reading_route(client: TestClie
         },
     )
     assert reading.status_code == 200, reading.text
-    assert {key: demo[key] for key in reading.json()} == pytest.approx(reading.json())
+    payload = reading.json()
+    assert "raw_mvl" in payload
+    assert {key: demo[key] for key in payload} == pytest.approx(payload)
+
+
+def test_reading_route_is_scale_invariant_and_rejects_microvolt_white_noise(
+    client: TestClient,
+) -> None:
+    """50 uV EEG matches unit-scale Tort MI and 2048-sample 50 uV noise stays below 0.002."""
+    import numpy as np
+
+    given = client.post(
+        "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
+    )
+    assert given.status_code == 200, given.text
+    unit_sig = coupled_theta_gamma(6.0, 40.0, 0.5, 256.0, 2048)
+    uv_sig = [v * 50.0 for v in unit_sig]
+    noise_uv = (50.0 * np.random.default_rng(20261125).standard_normal(2048)).tolist()
+
+    r_unit = client.post(
+        "/api/v1/protocols/theta-gamma/pac",
+        json={"signal": unit_sig, "sample_rate": 256.0},
+    )
+    r_uv = client.post(
+        "/api/v1/protocols/theta-gamma/pac",
+        json={"signal": uv_sig, "sample_rate": 256.0},
+    )
+    r_noise = client.post(
+        "/api/v1/protocols/theta-gamma/pac",
+        json={"signal": noise_uv, "sample_rate": 256.0},
+    )
+    assert r_unit.status_code == 200 and r_uv.status_code == 200 and r_noise.status_code == 200
+    j_unit, j_uv, j_noise = r_unit.json(), r_uv.json(), r_noise.json()
+    # Coupled c=0.5 matches analytic 18-bin Tort MI (0.002901 +- 2e-4), exceeding the noise bound.
+    assert j_unit["modulation_index"] == pytest.approx(0.002901, abs=2e-4)
+    assert j_uv["modulation_index"] == pytest.approx(j_unit["modulation_index"], abs=1e-5)
+    assert j_uv["coupling_strength"] == j_uv["modulation_index"]
+    assert j_uv["raw_mvl"] == pytest.approx(50.0 * j_unit["raw_mvl"], rel=1e-2)
+    # 2048-sample white noise stays tightly below 0.002 (a c=0.5 coupled signal fails this bound).
+    assert j_noise["modulation_index"] < 0.002
+    assert j_noise["coupling_strength"] < 0.002
+    assert j_noise["raw_mvl"] > 0.1
+
+
+def test_reading_route_default_bands_measure_pac_and_refuse_clipped_sidebands(
+    client: TestClient,
+) -> None:
+    """Default gamma_bandwidth=theta_hz+4 preserves sidebands; gamma_bandwidth<=theta_hz is 422."""
+    given = client.post(
+        "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
+    )
+    assert given.status_code == 200, given.text
+    full_sig = coupled_theta_gamma(6.0, 40.0, 1.0, 256.0, 2048)
+
+    # Default parameters (theta_hz=6, gamma_hz=40, bandwidth=2, gamma_bandwidth omitted -> 10)
+    # retain the 34 Hz / 46 Hz sidebands while keeping theta strictly in 4–8 Hz.
+    r_default = client.post(
+        "/api/v1/protocols/theta-gamma/pac",
+        json={"signal": full_sig, "sample_rate": 256.0},
+    )
+    assert r_default.status_code == 200, r_default.text
+    assert r_default.json()["modulation_index"] == pytest.approx(0.008348, abs=2e-4)
+
+    # Explicit gamma_bandwidth > theta_hz is accepted and measures exact coupling.
+    r_explicit = client.post(
+        "/api/v1/protocols/theta-gamma/pac",
+        json={"signal": full_sig, "sample_rate": 256.0, "gamma_bandwidth": 12.0},
+    )
+    assert r_explicit.status_code == 200, r_explicit.text
+    assert r_explicit.json()["modulation_index"] == pytest.approx(0.008348, abs=2e-4)
+
+    # Explicit gamma_bandwidth <= theta_hz clips gamma +/- theta sidebands -> refused with 422.
+    for bad_gbw in (2.0, 6.0):
+        r_bad = client.post(
+            "/api/v1/protocols/theta-gamma/pac",
+            json={
+                "signal": full_sig,
+                "sample_rate": 256.0,
+                "theta_hz": 6.0,
+                "gamma_bandwidth": bad_gbw,
+            },
+        )
+        assert r_bad.status_code == 422, r_bad.text
+        assert "gamma_bandwidth must exceed theta_hz" in r_bad.text
 
 
 def test_a_reading_cannot_ride_along(client: TestClient) -> None:

@@ -586,6 +586,26 @@ class PACRequest(BaseModel):
     theta_hz: _StrictNumber = Field(6.0, gt=0.0, le=MAX_EEG_SAMPLE_RATE_HZ / 2.0)
     gamma_hz: _StrictNumber = Field(40.0, gt=0.0, le=MAX_EEG_SAMPLE_RATE_HZ / 2.0)
     bandwidth: _StrictNumber = Field(2.0, gt=0.0, le=MAX_EEG_SAMPLE_RATE_HZ / 2.0)
+    gamma_bandwidth: _StrictNumber | None = Field(
+        None,
+        gt=0.0,
+        le=MAX_EEG_SAMPLE_RATE_HZ / 2.0,
+        description=(
+            "Gamma (amplitude) band half-width in Hz. Defaults to theta_hz + 4.0 Hz "
+            "so modulation sidebands at gamma_hz +/- theta_hz remain inside the "
+            "amplitude band; explicit values <= theta_hz are refused with 422."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _validate_gamma_sideband_width(self) -> PACRequest:
+        """Ensure explicit gamma_bandwidth exceeds theta_hz to preserve PAC sidebands."""
+        if self.gamma_bandwidth is not None and float(self.gamma_bandwidth) <= float(self.theta_hz):
+            raise ValueError(
+                "gamma_bandwidth must exceed theta_hz so modulation sidebands at "
+                "gamma_hz +/- theta_hz remain inside the amplitude band"
+            )
+        return self
 
 
 @router.post("/theta-gamma/pac", summary="Measure theta-gamma PAC")
@@ -593,7 +613,9 @@ def measure_pac(req: PACRequest, user_id: str = Depends(get_current_user_id)) ->
     """Measure theta-gamma phase-amplitude coupling of the caller's EEG signal.
 
     The signal is a reading, so the route needs a signed-in caller with the biometric choice;
-    the demonstration lives at ``/theta-gamma/demo/pac``.
+    the demonstration lives at ``/theta-gamma/demo/pac``. ``bandwidth`` sets the theta phase
+    half-width; ``gamma_bandwidth`` sets the gamma amplitude half-width and defaults to
+    ``theta_hz + 4.0`` Hz so the ``gamma_hz +/- theta_hz`` modulation sidebands are preserved.
     """
     require_biometric_choice(user_id)
     from dataclasses import asdict
@@ -605,11 +627,16 @@ def measure_pac(req: PACRequest, user_id: str = Depends(get_current_user_id)) ->
     theta_hz = float(req.theta_hz)
     gamma_hz = float(req.gamma_hz)
     bandwidth = float(req.bandwidth)
+    gamma_bandwidth = (
+        float(req.gamma_bandwidth)
+        if req.gamma_bandwidth is not None
+        else theta_hz + DEMO_PAC_BAND_MARGIN_HZ
+    )
     result = measure_pac(
         np.array(req.signal, dtype=float),
         float(req.sample_rate),
         (theta_hz - bandwidth, theta_hz + bandwidth),
-        (gamma_hz - bandwidth, gamma_hz + bandwidth),
+        (gamma_hz - gamma_bandwidth, gamma_hz + gamma_bandwidth),
     )
     return asdict(result)
 

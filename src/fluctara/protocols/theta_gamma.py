@@ -8,8 +8,10 @@
 """Theta-gamma coupling — phase-amplitude coupling for memory and cognition.
 
 Theta (4–8 Hz) temporal organisation; gamma (30–100 Hz) local computation.
-PAC measured via mean vector length (Canolty et al., Nature Neuroscience 2006).
-Coupling supports memory encoding/retrieval (Lisman & Jensen, Neuron 2013).
+PAC is measured via the scale-invariant Tort et al. (2010) 18-bin
+Kullback–Leibler Modulation Index alongside the raw Canolty et al. (2006)
+Mean Vector Length (``raw_mvl``). Coupling supports memory encoding/retrieval
+(Lisman & Jensen, Neuron 2013).
 """
 
 from __future__ import annotations
@@ -79,6 +81,10 @@ CONFIGS: dict[CouplingMode, dict[str, Any]] = {
 }
 
 
+TORT_MI_PHASE_BINS = 18
+"""Number of equal-width (20 deg) phase bins for Tort et al. (2010) Modulation Index."""
+
+
 @dataclass
 class PACResult:
     """Theta-phase to gamma-amplitude coupling of a signal, with the two band powers."""
@@ -88,6 +94,7 @@ class PACResult:
     coupling_strength: float
     theta_power: float
     gamma_power: float
+    raw_mvl: float = 0.0
 
 
 def measure_pac(
@@ -96,18 +103,27 @@ def measure_pac(
     theta_band: tuple[float, float] = (4, 8),
     gamma_band: tuple[float, float] = (30, 100),
 ) -> PACResult:
-    """Phase-amplitude coupling via mean vector length (Canolty et al. 2006).
+    """Phase-amplitude coupling via Tort et al. (2010) MI and Canolty et al. (2006) raw MVL.
 
     Delegates to Rust ``py_measure_pac`` when the compiled extension is
-    available, falling back to numpy otherwise. Fewer than eight samples, a
-    non-positive or non-finite ``sample_rate``, or any non-finite sample or
-    band edge return an all-zero :class:`PACResult`.
+    available, falling back to a bit-compatible NumPy implementation otherwise.
+    ``modulation_index`` and ``coupling_strength`` report the scale-invariant
+    Tort et al. (2010) 18-bin Kullback-Leibler Modulation Index in ``[0, 1]``
+    rounded to six decimals; ``raw_mvl`` preserves the amplitude-unnormalised
+    Canolty et al. (2006) Mean Vector Length. Because finite-length uncoupled
+    noise carries a small positive bias (e.g. 1024-sample white noise has median
+    MI around 0.0014 and 95th percentile around 0.0027; 4096 samples fall to
+    median ~0.0004 and 95th percentile ~0.0006), values near 0.001 on short
+    windows should not be taken as coupling without a longer window or surrogate
+    control. Fewer than eight samples, a non-positive or non-finite
+    ``sample_rate``, or any non-finite sample or band edge return an all-zero
+    :class:`PACResult`.
     """
     if _HAS_RUST:
-        mi, pref, cs, tp, gp = _rust_measure_pac(
+        mi, pref, cs, tp, gp, raw_mvl = _rust_measure_pac(
             eeg_data.tolist(), sample_rate, theta_band, gamma_band
         )
-        return PACResult(mi, pref, cs, tp, gp)
+        return PACResult(mi, pref, cs, tp, gp, raw_mvl)
 
     samples = np.asarray(eeg_data, dtype=float)
     n = len(samples)
@@ -118,39 +134,67 @@ def measure_pac(
         or not bool(np.all(np.isfinite(samples)))
         or not all(math.isfinite(v) for v in (*theta_band, *gamma_band))
     ):
-        return PACResult(0.0, 0.0, 0.0, 0.0, 0.0)
+        return PACResult(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 
-    freqs = np.fft.fftfreq(n, d=1.0 / sample_rate)
-    spectrum = np.fft.fft(samples)
+    fft_size = 1 << (n - 1).bit_length()
+    padded = np.zeros(fft_size, dtype=float)
+    padded[:n] = samples
+    freqs = np.fft.fftfreq(fft_size, d=1.0 / sample_rate)
+    spectrum = np.fft.fft(padded)
 
     def _analytic_band(lo: float, hi: float) -> npt.NDArray[np.complex128]:
-        mask = (np.abs(freqs) >= lo) & (np.abs(freqs) <= hi)
-        filtered = np.zeros_like(spectrum)
-        filtered[mask] = spectrum[mask]
-        pos_mask = mask & (freqs >= 0)
         analytic = np.zeros_like(spectrum)
-        analytic[pos_mask] = 2 * filtered[pos_mask]
-        analytic[0] = filtered[0]
-        return np.fft.ifft(analytic)
+        pos_mask = (freqs > 0.0) & (freqs >= lo) & (freqs <= hi)
+        analytic[pos_mask] = 2.0 * spectrum[pos_mask]
+        if lo <= 0.0 <= hi:
+            analytic[0] = spectrum[0]
+        return np.fft.ifft(analytic)[:n]
 
     theta_analytic = _analytic_band(*theta_band)
     gamma_analytic = _analytic_band(*gamma_band)
 
-    theta_phase = np.angle(theta_analytic)
+    theta_norm = np.abs(theta_analytic)
     gamma_amp = np.abs(gamma_analytic)
+    theta_power = float(np.mean(theta_norm**2))
+    gamma_power = float(np.mean(gamma_amp**2))
+    theta_floor = max(1e-12 * math.sqrt(theta_power), 1e-30)
 
-    z = np.mean(gamma_amp * np.exp(1j * theta_phase))
-    mi = float(np.abs(z))
+    valid = theta_norm > theta_floor
+    z_sum = (
+        complex(np.sum((theta_analytic[valid] / theta_norm[valid]) * gamma_amp[valid]))
+        if bool(np.any(valid))
+        else 0j
+    )
+    raw_mvl = float(abs(z_sum) / n)
+    preferred_phase = float(np.angle(z_sum))
 
-    theta_power = float(np.mean(np.abs(theta_analytic) ** 2))
-    gamma_power = float(np.mean(np.abs(gamma_analytic) ** 2))
+    tort_mi = 0.0
+    if theta_power > 0.0 and gamma_power > 1e-24 * theta_power and bool(np.any(valid)):
+        phases = np.angle(theta_analytic[valid])
+        bins = np.clip(
+            np.floor((phases + math.pi) / (2.0 * math.pi) * TORT_MI_PHASE_BINS).astype(int),
+            0,
+            TORT_MI_PHASE_BINS - 1,
+        )
+        counts = np.bincount(bins, minlength=TORT_MI_PHASE_BINS)
+        if bool(np.all(counts > 0)):
+            amp_sums = np.bincount(bins, weights=gamma_amp[valid], minlength=TORT_MI_PHASE_BINS)
+            mean_amps = amp_sums / counts
+            amp_total = float(np.sum(mean_amps))
+            probs = mean_amps / max(amp_total, 1e-30)
+            nz = probs[probs > 0.0]
+            entropy = -float(np.sum(nz * np.log(nz)))
+            max_entropy = math.log(TORT_MI_PHASE_BINS)
+            tort_mi = max(0.0, min(1.0, (max_entropy - entropy) / max_entropy))
 
+    mi_rounded = round(tort_mi, 6)
     return PACResult(
-        modulation_index=round(mi, 4),
-        preferred_phase=round(float(np.angle(z)), 4),
-        coupling_strength=round(min(1.0, mi * 10), 3),
+        modulation_index=mi_rounded,
+        preferred_phase=round(preferred_phase, 4),
+        coupling_strength=mi_rounded,
         theta_power=round(theta_power, 2),
         gamma_power=round(gamma_power, 2),
+        raw_mvl=round(raw_mvl, 4),
     )
 
 

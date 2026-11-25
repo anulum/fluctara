@@ -89,13 +89,26 @@ Endpoints
      - ``/theta-gamma/pac``
      - ``PACRequest``
      - Measure phase-amplitude coupling (PAC) between theta phase and
-       gamma amplitude in an EEG signal of 1–65 536 finite numeric samples
-       with ``sample_rate`` above 0 and at most 100 000 Hz and ``theta_hz``,
-       ``gamma_hz``, and ``bandwidth`` above 0 and at most 50 000 Hz
-       (booleans or out-of-range values are 422, since 2026-11-24). Signed
-       in; the signal is a reading, so it needs the explicit
-       ``PUR-BIOMETRIC`` choice (403 ``privacy_choice_required`` without
-       it, since 2026-11-22).
+       gamma amplitude via the scale-invariant Tort et al. (2010) 18-bin
+       KL-divergence Modulation Index (``modulation_index`` and
+       ``coupling_strength`` in ``[0, 1]``, rounded to 6 decimals)
+       alongside raw Canolty et al. (2006) Mean Vector Length
+       (``raw_mvl``) in an EEG signal of 1–65 536 finite numeric samples
+       with ``sample_rate`` above 0 and at most 100 000 Hz and
+       ``theta_hz``, ``gamma_hz``, ``bandwidth`` (theta half-width,
+       default 2.0 Hz), and optional ``gamma_bandwidth`` (amplitude
+       half-width, default ``theta_hz + 4.0`` Hz so
+       ``gamma_hz ± theta_hz`` modulation sidebands stay inside the
+       band; explicit values ``<= theta_hz`` are refused with 422) above
+       0 and at most 50 000 Hz (booleans or out-of-range values are 422,
+       since 2026-11-24). Finite-length uncoupled noise carries a small
+       positive bias (at ``n = 1024`` samples, white-noise median MI is
+       ~0.0014 and 95th percentile ~0.0027; at ``n = 4096``, median is
+       ~0.0004 and 95th percentile ~0.0006), so values near 0.001 on
+       short windows should not be treated as coupling without a longer
+       window or surrogate control. Signed in; the signal is a reading,
+       so it needs the explicit ``PUR-BIOMETRIC`` choice (403
+       ``privacy_choice_required`` without it, since 2026-11-22).
    * - POST
      - ``/theta-gamma/demo/pac``
      - ``DemoPACRequest``
@@ -336,8 +349,14 @@ the migration had reduced to returning peak statistics without audio.
      "sample_rate": 256.0,
      "theta_hz": 6.0,
      "gamma_hz": 40.0,
-     "bandwidth": 2.0
+     "bandwidth": 2.0,
+     "gamma_bandwidth": 10.0
    }
+
+``gamma_bandwidth`` is optional and defaults to ``theta_hz + 4.0`` Hz so
+amplitude modulation sidebands at ``gamma_hz ± theta_hz`` remain inside the
+gamma band while theta stays at ``theta_hz ± bandwidth``. Explicit
+``gamma_bandwidth <= theta_hz`` is refused with HTTP 422.
 
 **ANSSelectRequest:**
 

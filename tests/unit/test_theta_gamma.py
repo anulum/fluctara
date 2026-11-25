@@ -38,8 +38,10 @@ def test_pac_synthetic_signal_contract() -> None:
     assert result.modulation_index >= 0
     assert -np.pi <= result.preferred_phase <= np.pi
     assert 0.0 <= result.coupling_strength <= 1.0
+    assert result.coupling_strength == result.modulation_index
     assert result.theta_power >= 0
     assert result.gamma_power >= 0
+    assert result.raw_mvl >= 0.0
 
 
 def test_coupling_configs_defined() -> None:
@@ -81,3 +83,45 @@ def test_numpy_pac_guards_short_non_positive_and_non_finite_inputs(
     """NumPy PAC fallback returns all zeros on short, non-positive, or non-finite inputs."""
     monkeypatch.setattr(theta_gamma_module, "_HAS_RUST", False)
     assert measure_pac(signal, sr, theta, gamma) == PACResult(0.0, 0.0, 0.0, 0.0, 0.0)
+
+
+def test_import_fallback_without_compiled_engine(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Loading theta_gamma without fluctara_engine selects the NumPy implementation cleanly."""
+    import importlib.util
+    import sys
+
+    monkeypatch.setitem(sys.modules, "fluctara_engine", None)
+    spec = importlib.util.spec_from_file_location(
+        "_theta_gamma_no_rust_test", theta_gamma_module.__file__
+    )
+    assert spec is not None and spec.loader is not None
+    loaded = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = loaded
+    try:
+        spec.loader.exec_module(loaded)
+        assert loaded._HAS_RUST is False
+        sr = 256.0
+        t = np.arange(0, 2, 1 / sr)
+        theta = np.sin(2 * np.pi * 6 * t)
+        sig = theta + (1.0 + theta) * 0.3 * np.sin(2 * np.pi * 40 * t)
+        res = loaded.measure_pac(sig, sr)
+        assert res.modulation_index > 0.05
+    finally:
+        sys.modules.pop(spec.name, None)
+
+
+def test_exact_18bin_tort_mi_ground_truth_on_rust_and_python_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Both compiled Rust and NumPy fallback match exact 18-bin Tort MI at c=0.5 and c=1.0."""
+    from fluctara.biometrics.demo_signals import coupled_theta_gamma
+
+    expected_by_coupling = {0.5: 0.002901, 1.0: 0.008348}
+    backends: tuple[bool, ...] = (True, False) if theta_gamma_module._HAS_RUST else (False,)
+    for use_rust in backends:
+        monkeypatch.setattr(theta_gamma_module, "_HAS_RUST", use_rust)
+        for coupling, expected_mi in expected_by_coupling.items():
+            sig = np.array(coupled_theta_gamma(6.0, 40.0, coupling, 256.0, 2048), dtype=float)
+            res = measure_pac(sig, 256.0, (4.0, 8.0), (30.0, 50.0))
+            assert res.modulation_index == pytest.approx(expected_mi, abs=2e-4)
+            assert res.coupling_strength == res.modulation_index
