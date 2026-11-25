@@ -124,9 +124,38 @@ visual actuator and the active qualification names that actuator.
 These profiles make calibrated browser execution possible; they do not qualify
 a display or make a photosensitivity or exposure-safety claim. A missing,
 expired, stale, non-instrumented, or tuple-mismatched profile must result in no
-flicker output. ``POST`` appends or exactly replays a revision, ``GET`` lists
-the authenticated owner's current profiles, and
-``GET /visual-calibrations/{profile_id}`` remains owner scoped.
+flicker output. Spatial-pattern photosensitivity screening
+(``fluctara.visualization.photosensitivity.screen_frame``, ``screen``,
+``screen_rgb_frame_spatial``, and the matching browser guard
+``screenSpatialPatternFrame`` / ``screenRgbaFrameSpatialPattern``) scans every
+horizontal row and every vertical column across the whole frame together with
+sixteen centred diametric traverses (``k*pi/16``) and three concentric
+azimuthal rings (``25 %``, ``50 %``, ``75 %`` of the inscribed radius) centred
+on the frame midpoint (fitting centred cymatic figures while rows and columns
+cover off-centre gratings). Resampled radial and azimuthal traverses apply a
+3-tap transverse median filter (``+/-1.5 px``) and 5-tap longitudinal binomial
+anti-aliasing, with double-angle nematic coherence and radial-spoke alignment
+rejecting closed-ring double counting of parallel gratings while still catching
+radial pinwheels. Contrast is measured absolutely per traverse via a
+peak/trough Schmitt trigger requiring at least ``0.10`` bar-to-bar difference
+with the darker bar below ``0.80`` (``20 cd/m^2`` below ``160 cd/m^2`` on a
+``200 cd/m^2`` SDR reference display per ITU-R BT.1702-3 Annex 1, Guideline 1
+and informative Attachment 1; HDR displays above ``160 cd/m^2`` require the
+stricter ``1/17`` Michelson contrast rule, which is not yet enforced here), so
+bright overlays elsewhere in the frame cannot mask a grating, and ``lit_fraction`` reports the contrast-binarised lit-bar
+pixel fraction rather than mean luminance (isoluminant fields with luminance
+range below ``0.10`` carry zero luminance stripe pairs). Results are evaluated
+against ITU-R BT.1702-3 Annex 1 Guideline 2 / Attachment 1 area and pair limits
+(``> 5`` pairs above ``25 %`` oscillating or ``40 %`` stationary), the Epilepsy
+Foundation stripe-pair caps (``<= 5`` oscillating, ``<= 8`` drifting), and the
+``[1.0, 8.0]`` cycles-per-degree provocative grating band; pending an explicit
+owner policy decision between single-cycle whole-frame enforcement (which fails
+every delivered cymatic figure at some viewing distance) and a
+sustained-grating rule, ``MINIMUM_PROVOCATIVE_CYCLES`` currently requires five
+contiguous in-band cycles (matching the ``> 5``-pair broadcast trigger rather
+than acting as a stricter independent axis below six pairs). ``POST`` appends or
+exactly replays a revision, ``GET`` lists the authenticated owner's current
+profiles, and ``GET /visual-calibrations/{profile_id}`` remains owner scoped.
 
 REST Endpoints
 ^^^^^^^^^^^^^^
