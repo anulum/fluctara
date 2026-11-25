@@ -40,14 +40,28 @@ from typing import Literal
 import numpy as np
 
 from fluctara.contracts.ambient_playback import MIN_BED_GAIN_DB, AmbientCarrier, CarrierScene
-from fluctara.contracts.ambient_scene import TransitionCurve, scene_peak
+from fluctara.contracts.ambient_scene import (
+    BinauralBody,
+    IsochronicBody,
+    NoiseBody,
+    SolfeggioBody,
+    TransitionCurve,
+    scene_peak,
+)
 
 #: The curves a boundary can actually schedule.
 #:
 #: "hold" is absent by construction rather than by omission: :func:`audible_curve`
 #: substitutes the linear pair for it before any curve is evaluated, so a shape
 #: reading a held boundary would be unreachable code pretending to be a case.
-AudibleCurve = Literal["linear", "logarithmic", "raised-cosine"]
+#: "equal-gain" is the C1-smooth Hann pair selected automatically by
+#: :func:`boundary_curve` when an authored raised-cosine boundary joins two
+#: phase-correlated tonal scenes.
+AudibleCurve = Literal["linear", "logarithmic", "raised-cosine", "equal-gain"]
+
+#: Carrier-frequency tolerance in hertz within which two phase-continuous tonal
+#: scenes remain phase-correlated across a crossfade boundary.
+CORRELATED_CARRIER_TOLERANCE_HZ = 0.5
 
 #: Ceiling for the summed peak of carrier and bed, in dBFS.
 #:
@@ -113,6 +127,8 @@ def _fade_gain(curve: AudibleCurve, progress: float) -> float:
     ratio = _clamp01(progress)
     if curve == "linear":
         return ratio
+    if curve == "equal-gain":
+        return 0.5 * (1.0 - math.cos(math.pi * ratio))
     if curve == "logarithmic":
         # 20·log10(p) mapped into [0, 1] against the floor below.
         if ratio == 0:
@@ -129,6 +145,8 @@ def _complementary_fade_gain(curve: AudibleCurve, progress: float) -> float:
     ratio = _clamp01(progress)
     if curve == "linear":
         return 1 - ratio
+    if curve == "equal-gain":
+        return 0.5 * (1.0 + math.cos(math.pi * ratio))
     if curve == "logarithmic":
         return _fade_gain("logarithmic", 1 - ratio)
     return math.cos((math.pi * ratio) / 2)
@@ -187,6 +205,79 @@ def audible_curve(curve: TransitionCurve) -> AudibleCurve:
     return "linear" if curve == "hold" else curve
 
 
+def _tonal_carriers(
+    body: BinauralBody | IsochronicBody | SolfeggioBody | NoiseBody,
+) -> tuple[float, float] | None:
+    """Return stereo carrier frequencies ``(left_hz, right_hz)`` for tonal bodies."""
+    if isinstance(body, BinauralBody):
+        return body.carrier_hz, body.carrier_hz + body.beat_hz
+    if isinstance(body, IsochronicBody):
+        return body.carrier_hz, body.carrier_hz
+    if isinstance(body, SolfeggioBody):
+        return body.frequency_hz, body.frequency_hz + 0.1
+    return None
+
+
+def scenes_are_correlated(
+    outgoing: BinauralBody | IsochronicBody | SolfeggioBody | NoiseBody,
+    incoming: BinauralBody | IsochronicBody | SolfeggioBody | NoiseBody,
+) -> bool:
+    """Return True when two adjacent scenes share a phase-correlated carrier channel.
+
+    Tonal scenes inherit continuous oscillator phase across scene boundaries. When
+    either stereo channel stays within :data:`CORRELATED_CARRIER_TOLERANCE_HZ`,
+    summing both scenes with an equal-power ``sin``/``cos`` crossfade adds coherently
+    and produces up to a +3 dB midpoint level bump. Noise scenes carry independent
+    xorshift32 seeds and are always uncorrelated.
+
+    Parameters
+    ----------
+    outgoing : BinauralBody or IsochronicBody or SolfeggioBody or NoiseBody
+        The scene fading out across the boundary.
+    incoming : BinauralBody or IsochronicBody or SolfeggioBody or NoiseBody
+        The scene fading in across the boundary.
+
+    Returns
+    -------
+    bool
+        True when an equal-gain crossfade is required to hold peak level flat.
+    """
+    out_carriers = _tonal_carriers(outgoing)
+    in_carriers = _tonal_carriers(incoming)
+    if out_carriers is None or in_carriers is None:
+        return False
+    return (
+        abs(out_carriers[0] - in_carriers[0]) <= CORRELATED_CARRIER_TOLERANCE_HZ
+        or abs(out_carriers[1] - in_carriers[1]) <= CORRELATED_CARRIER_TOLERANCE_HZ
+    )
+
+
+def boundary_curve(curve: TransitionCurve, *, correlated: bool = False) -> AudibleCurve:
+    """Select the scheduled crossfade curve for a boundary, accounting for correlation.
+
+    Authored ``"raised-cosine"`` boundaries stay equal-power (``sin``/``cos``) for
+    uncorrelated adjacent scenes and switch to the C1-smooth ``"equal-gain"`` Hann
+    pair (``0.5 * (1 ∓ cos(π·p))``, whose weights sum identically to unity) when
+    adjacent scenes share a phase-correlated carrier channel.
+
+    Parameters
+    ----------
+    curve : TransitionCurve
+        The curve the incoming scene was authored with.
+    correlated : bool, default False
+        Whether the outgoing and incoming scenes are phase-correlated.
+
+    Returns
+    -------
+    AudibleCurve
+        The curve both sides of the boundary schedule.
+    """
+    base = audible_curve(curve)
+    if correlated and base == "raised-cosine":
+        return "equal-gain"
+    return base
+
+
 @dataclass(frozen=True)
 class _Occurrence:
     """One scheduled occurrence of a scene, mirroring what ``armScene`` schedules."""
@@ -238,7 +329,9 @@ def _gain_at(occurrence: _Occurrence, moment: float) -> float:
     return gain
 
 
-def _cycle_occurrences(carrier: AmbientCarrier, cycle_start_s: float) -> list[_Occurrence]:
+def _cycle_occurrences(
+    carrier: AmbientCarrier, cycle_start_s: float, cycle_index: int = 0
+) -> list[_Occurrence]:
     """Build the occurrences one cycle of the carrier schedules, at ``cycle_start_s``."""
     occurrences: list[_Occurrence] = []
     offset_ms = 0
@@ -247,8 +340,12 @@ def _cycle_occurrences(carrier: AmbientCarrier, cycle_start_s: float) -> list[_O
         start_s = cycle_start_s + offset_ms / 1_000
         offset_ms += scene.duration_ms
         boundary_s = start_s + scene.duration_ms / 1_000
+        has_prev = index > 0 or (carrier.loop and cycle_index > 0)
+        previous = scenes[(index - 1) % len(scenes)]
+        in_correlated = has_prev and scenes_are_correlated(previous.body, scene.body)
         has_next = index + 1 < len(scenes) or carrier.loop
         following = scenes[(index + 1) % len(scenes)]
+        out_correlated = has_next and scenes_are_correlated(scene.body, following.body)
         fade_in_s = max(MIN_FADE_S, scene.transition_in_ms / 1_000)
         fade_out_s = max(MIN_FADE_S, following.transition_in_ms / 1_000)
         occurrences.append(
@@ -260,11 +357,17 @@ def _cycle_occurrences(carrier: AmbientCarrier, cycle_start_s: float) -> list[_O
                 fade_in_s=fade_in_s,
                 fade_out_s=fade_out_s,
                 fade_in=tuple(
-                    fade_curve_table(audible_curve(scene.transition_curve), outgoing=False)
+                    fade_curve_table(
+                        boundary_curve(scene.transition_curve, correlated=in_correlated),
+                        outgoing=False,
+                    )
                 ),
                 fade_out=(
                     tuple(
-                        fade_curve_table(audible_curve(following.transition_curve), outgoing=True)
+                        fade_curve_table(
+                            boundary_curve(following.transition_curve, correlated=out_correlated),
+                            outgoing=True,
+                        )
                     )
                     if has_next
                     else None
@@ -309,7 +412,7 @@ def carrier_worst_case_peak(carrier: AmbientCarrier) -> CarrierPeak:
     cycle_s = sum(scene.duration_ms for scene in carrier.scenes) / 1_000
     occurrences: list[_Occurrence] = []
     for cycle in range(passes):
-        occurrences.extend(_cycle_occurrences(carrier, cycle * cycle_s))
+        occurrences.extend(_cycle_occurrences(carrier, cycle * cycle_s, cycle))
     knots: set[float] = set()
     for occurrence in occurrences:
         in_steps = len(occurrence.fade_in) - 1

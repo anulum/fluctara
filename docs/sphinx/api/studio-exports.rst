@@ -104,7 +104,18 @@ Procedural parity and cost measurements
 The native backend uses the maintained ``RustStudioTonalStream`` and
 ``RustStudioNoiseStream`` bindings. Each call generates at most 65536 frames;
 consecutive calls retain phase or random/filter state, and reset restores the
-original state. The explicitly selected Python backend is a numerical reference.
+original state. Live frequency and amplitude retuning
+(``set_frequencies_and_amplitude``, ``set_amplitude``, browser worklet
+``update`` messages, and ``WasmAudioSynthesizer`` block updates) glides
+linearly per sample across 12 ms so parameter steps emit no click or zipper
+artefact while constant-parameter renders remain bit-identical. Scene crossfade
+boundaries apply correlation-aware curve selection (``boundary_curve`` /
+``scenes_are_correlated``): authored ``raised-cosine`` boundaries retain
+equal-power ``sin``/``cos`` weights for uncorrelated scenes and switch to the
+C1-smooth ``equal-gain`` Hann pair when adjacent tonal scenes share a carrier
+within 0.5 Hz (on a binaural boundary where only one ear matches within 0.5 Hz,
+both channels use ``equal-gain`` to keep the correlated ear peak-safe, trading
+an approximate -3 dB midpoint power dip on the uncorrelated ear). The explicitly selected Python backend is a numerical reference.
 Native absence or an older extension cannot silently substitute that reference
 for required timeline rendering. Shipped browser worklets replay a duplicate
 quantum's PCM and refuse contradictory same-quantum output shapes.

@@ -146,3 +146,128 @@ def test_unknown_backend_is_not_a_silent_reference_fallback() -> None:
         TonalStream(tonal_config(44100, 1.6, True), backend=unknown)
     with pytest.raises(ValueError, match="backend"):
         NoiseStream(NoiseConfiguration(color="pink", amplitude=0.25), backend=unknown)
+
+
+def test_native_and_reference_tonal_streams_match_across_smoothed_parameter_ramps() -> None:
+    """Mid-stream frequency and amplitude steps ramp identically across Rust and Python."""
+    config = TonalConfiguration(
+        sample_rate=48000,
+        left_hz=200.0,
+        right_hz=210.0,
+        pulse_hz=10.0,
+        amplitude=0.1,
+        isochronic=False,
+        duty_cycle=0.5,
+        edge_samples=220,
+        initial_phase=(math.pi / 2, math.pi / 2, 0.0),
+    )
+    native, reference = TonalStream(config), TonalStream(config, backend="python")
+    assert native.ramp_frames() == reference.ramp_frames() == 576
+
+    pre_n, pre_r = native.generate(1), reference.generate(1)
+    np.testing.assert_array_equal(pre_n, pre_r)
+
+    for stream in (native, reference):
+        # Hostile retune refuses without disturbing state.
+        with pytest.raises(ValueError):
+            stream.set_frequencies_and_amplitude(0.0, 210.0, 10.0, 0.5)
+        with pytest.raises(ValueError):
+            stream.set_frequencies_and_amplitude(200.0, 210.0, 10.0, 1.5)
+        with pytest.raises(ValueError):
+            stream.set_frequencies_and_amplitude(cast(float, True), 210.0, 10.0, 0.5)
+        stream.set_frequencies_and_amplitude(260.0, 272.0, 12.0, 0.9)
+
+    chunk_a_n, chunk_a_r = native.generate(128), reference.generate(128)
+    np.testing.assert_allclose(chunk_a_n, chunk_a_r, atol=1e-6, rtol=0.0)
+    # Re-applying identical targets mid-ramp does not reset progression.
+    native.set_frequencies_and_amplitude(260.0, 272.0, 12.0, 0.9)
+    reference.set_frequencies_and_amplitude(260.0, 272.0, 12.0, 0.9)
+    chunk_b_n, chunk_b_r = native.generate(600), reference.generate(600)
+    np.testing.assert_allclose(chunk_b_n, chunk_b_r, atol=1e-6, rtol=0.0)
+
+    joined = np.concatenate((pre_n, chunk_a_n, chunk_b_n), axis=1)
+    ramp_bound = (math.tau * 260.0 / 48000.0) * 0.9 + (0.8 / 576.0) + 1e-4
+    max_jump = float(np.max(np.abs(np.diff(joined[0]))))
+    assert max_jump <= ramp_bound
+    assert float(np.max(np.abs(joined[0, 577:]))) == pytest.approx(0.9, abs=0.01)
+
+
+def test_native_and_reference_noise_streams_match_across_smoothed_amplitude_ramp() -> None:
+    """Mid-stream noise amplitude changes ramp identically without resetting filter state."""
+    config = NoiseConfiguration(color="pink", seed=42, amplitude=0.1)
+    native, reference = NoiseStream(config), NoiseStream(config, backend="python")
+    assert native.ramp_frames() == reference.ramp_frames() == 576
+
+    pre_n, pre_r = native.generate(64), reference.generate(64)
+    np.testing.assert_array_equal(pre_n, pre_r)
+    for stream in (native, reference):
+        with pytest.raises(ValueError):
+            stream.set_amplitude(float("nan"))
+        with pytest.raises(ValueError):
+            stream.set_amplitude(1.2)
+        with pytest.raises(ValueError):
+            stream.set_amplitude(cast(float, True))
+        stream.set_amplitude(0.8)
+
+    ramped_n, ramped_r = native.generate(700), reference.generate(700)
+    np.testing.assert_allclose(ramped_n, ramped_r, atol=1e-6, rtol=0.0)
+
+
+def test_timeline_wav_export_correlated_crossfade_holds_unity_peak() -> None:
+    """Correlated raised-cosine scenes in Studio WAV export crossfade without a +3 dB bump."""
+    from fluctara.contracts.studio_timeline import StudioTimelineContent
+    from fluctara.studio.export_timeline import timeline_wav_stream
+
+    content = StudioTimelineContent.model_validate(
+        {
+            "schema_version": "fluctara.studio-project.v2",
+            "title": "Correlated crossfade parity",
+            "sample_rate_hz": 48000,
+            "master_volume": 1.0,
+            "loop": False,
+            "scenes": [
+                {
+                    "id": "a",
+                    "label": "A",
+                    "duration_frames": 4800,
+                    "transition_frames": 2400,
+                    "transition_curve": "raised-cosine",
+                    "body": {
+                        "type": "binaural",
+                        "carrier_hz": 200.0,
+                        "beat_hz": 12.0,
+                        "amplitude": 0.6,
+                    },
+                    "muted": False,
+                    "solo": False,
+                    "volume": [{"frame": 0, "value": 1.0, "rule": "step"}],
+                },
+                {
+                    "id": "b",
+                    "label": "B",
+                    "duration_frames": 4800,
+                    "transition_frames": 2400,
+                    "transition_curve": "raised-cosine",
+                    "body": {
+                        "type": "binaural",
+                        "carrier_hz": 200.0,
+                        "beat_hz": 10.0,
+                        "amplitude": 0.6,
+                    },
+                    "muted": False,
+                    "solo": False,
+                    "volume": [{"frame": 0, "value": 1.0, "rule": "step"}],
+                },
+            ],
+            "markers": [],
+        }
+    )
+    for backend in ("native", "python"):
+        stream = timeline_wav_stream(
+            content, cycles=1, bit_depth=32, checkpoint=lambda: None, backend=backend
+        )
+        rendered = np.concatenate(list(stream.blocks()), axis=1)
+        # Correlated left channel (both 200 Hz, phase-continuous) stays at unity <= 0.6;
+        # an equal-power sin/cos crossfade would spike to 0.6 * sqrt(2) ~= 0.8485.
+        assert float(np.max(np.abs(rendered[0]))) <= 0.6 + 1e-5
+        assert float(np.max(np.abs(rendered[0]))) >= 0.59

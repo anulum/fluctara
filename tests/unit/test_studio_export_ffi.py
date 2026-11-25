@@ -35,6 +35,28 @@ class RawTonalStream(RawStudioStream, Protocol):
         """Read the actual current left, right and pulse phase in radians."""
         ...
 
+    def ramp_frames(self) -> int:
+        """Read the configured parameter ramp length in frames."""
+        ...
+
+    def set_frequencies_and_amplitude(
+        self, left_hz: object, right_hz: object, pulse_hz: object, amplitude: object
+    ) -> None:
+        """Retune rates and amplitude smoothly or refuse hostile input."""
+        ...
+
+
+class RawNoiseStream(RawStudioStream, Protocol):
+    """Native noise interface with smoothed live amplitude retuning."""
+
+    def ramp_frames(self) -> int:
+        """Read the configured amplitude ramp length in frames."""
+        ...
+
+    def set_amplitude(self, amplitude: object) -> None:
+        """Glide amplitude smoothly or refuse hostile input."""
+        ...
+
 
 def constructor(name: str) -> Callable[..., RawStudioStream]:
     """Resolve the actual extension class; absence fails rather than substituting a mock."""
@@ -168,6 +190,39 @@ def test_raw_unknown_noise_colour_refuses_without_a_white_noise_fallback() -> No
     """The actual compiled constructor rejects an unsupported colour rather than replacing it."""
     with pytest.raises(ValueError, match="Unsupported Studio noise colour"):
         constructor("RustStudioNoiseStream")(42, "unqualified", 0.25)
+
+
+def test_raw_retune_methods_refuse_hostile_inputs_and_preserve_state() -> None:
+    """Direct PyO3 set_frequencies_and_amplitude and set_amplitude enforce strict numeric checks."""
+    tonal_factory = constructor("RustStudioTonalStream")
+    tonal = cast(
+        RawTonalStream,
+        tonal_factory(48000, (200.0, 210.0, 10.0), 0.25, (False, 0.5, 220), (0.0, 0.0, 0.0)),
+    )
+    pristine_tonal = tonal_factory(
+        48000, (200.0, 210.0, 10.0), 0.25, (False, 0.5, 220), (0.0, 0.0, 0.0)
+    )
+    assert tonal.ramp_frames() == 576
+    for bad in (
+        (True, 210.0, 10.0, 0.25),
+        (200.0, True, 10.0, 0.25),
+        (200.0, 210.0, True, 0.25),
+        (200.0, 210.0, 10.0, True),
+        (0.0, 210.0, 10.0, 0.25),
+        (200.0, 210.0, 10.0, 1.5),
+    ):
+        with pytest.raises(ValueError):
+            tonal.set_frequencies_and_amplitude(*bad)
+    assert tonal.generate(128) == pristine_tonal.generate(128)
+
+    noise_factory = constructor("RustStudioNoiseStream")
+    noise = cast(RawNoiseStream, noise_factory(42, "pink", 0.25))
+    pristine_noise = noise_factory(42, "pink", 0.25)
+    assert noise.ramp_frames() == 576
+    for bad_amp in (True, "0.5", -0.1, 1.1, float("nan")):
+        with pytest.raises(ValueError):
+            noise.set_amplitude(bad_amp)
+    assert noise.generate(128) == pristine_noise.generate(128)
 
 
 _REFUSED_MODULE = """

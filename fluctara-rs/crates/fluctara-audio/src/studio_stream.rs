@@ -19,6 +19,106 @@ use std::fmt;
 /// Largest allocation accepted by a single stream call, in sample frames.
 pub const MAX_STUDIO_BLOCK_FRAMES: usize = 65_536;
 
+/// Default per-sample linear ramp duration for live parameter changes, in seconds.
+///
+/// Twelve milliseconds exceeds the ~5–10 ms click threshold for abrupt gain or
+/// carrier jumps while remaining responsive to real-time closed-loop updates.
+pub const STUDIO_PARAMETER_RAMP_SECONDS: f64 = 0.012;
+
+/// Default noise-stream amplitude ramp length in sample frames (12 ms at 48 kHz).
+pub const DEFAULT_STUDIO_NOISE_RAMP_FRAMES: usize = 576;
+
+/// Compute the default per-sample linear ramp length in frames for `sample_rate` Hz.
+#[must_use]
+#[inline]
+pub fn studio_parameter_ramp_frames(sample_rate: u32) -> usize {
+    ((STUDIO_PARAMETER_RAMP_SECONDS * f64::from(sample_rate)).round() as usize).max(1)
+}
+
+/// Deterministic per-sample linear parameter smoother with exact endpoint landing.
+///
+/// Holds `current == target` with zero floating-point drift once `remaining`
+/// reaches zero, so constant-parameter renders preserve bit-exact arithmetic.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LinearParameterRamp {
+    current: f64,
+    target: f64,
+    step: f64,
+    remaining: usize,
+}
+
+impl LinearParameterRamp {
+    /// Construct a settled ramp at `initial`.
+    #[must_use]
+    #[inline]
+    pub const fn new(initial: f64) -> Self {
+        Self {
+            current: initial,
+            target: initial,
+            step: 0.0,
+            remaining: 0,
+        }
+    }
+
+    /// Snap immediately to `value` and cancel any active glide.
+    #[inline]
+    pub fn snap(&mut self, value: f64) {
+        self.current = value;
+        self.target = value;
+        self.step = 0.0;
+        self.remaining = 0;
+    }
+
+    /// Retarget toward `target` linearly over `ramp_frames` samples (clamped to at least 1).
+    ///
+    /// Calling with the already-active target leaves any in-progress ramp untouched.
+    #[inline]
+    pub fn set_target(&mut self, target: f64, ramp_frames: usize) {
+        if target == self.target {
+            return;
+        }
+        let frames = ramp_frames.max(1);
+        self.target = target;
+        self.remaining = frames;
+        self.step = (target - self.current) / (frames as f64);
+    }
+
+    /// Advance by one sample and return the smoothed parameter value.
+    #[inline]
+    pub fn next_sample(&mut self) -> f64 {
+        if self.remaining > 0 {
+            self.remaining -= 1;
+            if self.remaining == 0 {
+                self.current = self.target;
+            } else {
+                self.current += self.step;
+            }
+        }
+        self.current
+    }
+
+    /// Return the current smoothed parameter value without advancing.
+    #[must_use]
+    #[inline]
+    pub const fn current(&self) -> f64 {
+        self.current
+    }
+
+    /// Return the active target parameter value.
+    #[must_use]
+    #[inline]
+    pub const fn target(&self) -> f64 {
+        self.target
+    }
+
+    /// Return how many samples remain in the active glide (`0` when settled).
+    #[must_use]
+    #[inline]
+    pub const fn remaining(&self) -> usize {
+        self.remaining
+    }
+}
+
 /// A stream declaration or allocation bound failed before state advanced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StudioStreamError {
@@ -65,10 +165,15 @@ pub struct StudioTonalConfig {
     pub initial_phase: [f64; 3],
 }
 
-/// Bounded phase-continuous stereo generator with the player's per-frame arithmetic.
+/// Bounded phase-continuous stereo generator with per-sample parameter smoothing.
 pub struct StudioTonalStream {
     config: StudioTonalConfig,
     phase: [f64; 3],
+    ramp_frames: usize,
+    left_hz: LinearParameterRamp,
+    right_hz: LinearParameterRamp,
+    pulse_hz: LinearParameterRamp,
+    amplitude: LinearParameterRamp,
 }
 
 impl StudioTonalStream {
@@ -97,15 +202,38 @@ impl StudioTonalStream {
         if !config.amplitude.is_finite() || !(0.0..=1.0).contains(&config.amplitude) {
             return Err(StudioStreamError::InvalidAmplitude);
         }
+        let ramp_frames = studio_parameter_ramp_frames(config.sample_rate);
         Ok(Self {
             phase: config.initial_phase,
+            ramp_frames,
+            left_hz: LinearParameterRamp::new(config.left_hz),
+            right_hz: LinearParameterRamp::new(config.right_hz),
+            pulse_hz: LinearParameterRamp::new(config.pulse_hz),
+            amplitude: LinearParameterRamp::new(config.amplitude),
             config,
         })
     }
 
-    /// Restore the exact declared initial phase without changing the frozen config.
+    /// Override the per-sample parameter ramp length in frames (clamped to at least 1).
+    #[must_use]
+    pub fn with_ramp_frames(mut self, ramp_frames: usize) -> Self {
+        self.ramp_frames = ramp_frames.max(1);
+        self
+    }
+
+    /// Return the configured parameter ramp length in sample frames.
+    #[must_use]
+    pub const fn ramp_frames(&self) -> usize {
+        self.ramp_frames
+    }
+
+    /// Restore the exact declared initial phase and settle active parameter ramps.
     pub fn reset(&mut self) {
         self.phase = self.config.initial_phase;
+        self.left_hz.snap(self.config.left_hz);
+        self.right_hz.snap(self.config.right_hz);
+        self.pulse_hz.snap(self.config.pulse_hz);
+        self.amplitude.snap(self.config.amplitude);
     }
 
     /// Read wrapped left, right and pulse phases in radians after emitted frames.
@@ -113,10 +241,12 @@ impl StudioTonalStream {
         self.phase
     }
 
-    /// Retune left carrier, right carrier, pulse rate, and amplitude without resetting phase.
+    /// Retune left carrier, right carrier, pulse rate, and amplitude smoothly without phase jumps.
     ///
     /// Applies the identical Nyquist and full-scale validation bounds as [`Self::new`];
-    /// invalid arguments return an error without modifying the active configuration or phase.
+    /// invalid arguments return an error without modifying active targets, ramps, or phase.
+    /// Changed values glide linearly per sample across [`Self::ramp_frames`] frames so
+    /// amplitude or carrier updates introduce no step click or zipper noise.
     pub fn set_frequencies_and_amplitude(
         &mut self,
         left_hz: f64,
@@ -143,6 +273,10 @@ impl StudioTonalStream {
         self.config.right_hz = right_hz;
         self.config.pulse_hz = pulse_hz;
         self.config.amplitude = amplitude;
+        self.left_hz.set_target(left_hz, self.ramp_frames);
+        self.right_hz.set_target(right_hz, self.ramp_frames);
+        self.pulse_hz.set_target(pulse_hz, self.ramp_frames);
+        self.amplitude.set_target(amplitude, self.ramp_frames);
         Ok(())
     }
 
@@ -163,18 +297,22 @@ impl StudioTonalStream {
         }
         let rate = f64::from(self.config.sample_rate);
         for (l_dst, r_dst) in left_out.iter_mut().zip(right_out.iter_mut()) {
+            let left_hz = self.left_hz.next_sample();
+            let right_hz = self.right_hz.next_sample();
+            let pulse_hz = self.pulse_hz.next_sample();
+            let amplitude = self.amplitude.next_sample();
             let envelope = if self.config.isochronic {
-                self.envelope()
+                self.envelope(pulse_hz)
             } else {
                 1.0
             };
-            *l_dst = (self.phase[0].sin() * self.config.amplitude * envelope) as f32;
-            *r_dst = (self.phase[1].sin() * self.config.amplitude * envelope) as f32;
+            *l_dst = (self.phase[0].sin() * amplitude * envelope) as f32;
+            *r_dst = (self.phase[1].sin() * amplitude * envelope) as f32;
             // Keep operation order equal to tonal-worklet.js, including modulo
             // after every sample rather than a duration-dependent phase shortcut.
-            self.phase[0] = (self.phase[0] + TAU * self.config.left_hz / rate) % TAU;
-            self.phase[1] = (self.phase[1] + TAU * self.config.right_hz / rate) % TAU;
-            self.phase[2] = (self.phase[2] + TAU * self.config.pulse_hz / rate) % TAU;
+            self.phase[0] = (self.phase[0] + TAU * left_hz / rate) % TAU;
+            self.phase[1] = (self.phase[1] + TAU * right_hz / rate) % TAU;
+            self.phase[2] = (self.phase[2] + TAU * pulse_hz / rate) % TAU;
         }
         Ok(())
     }
@@ -190,11 +328,11 @@ impl StudioTonalStream {
         Ok((left, right))
     }
 
-    fn envelope(&self) -> f64 {
+    fn envelope(&self, pulse_hz: f64) -> f64 {
         let cycle = ((self.phase[2] / TAU) % 1.0 + 1.0) % 1.0;
         let duty = self.config.duty_cycle;
         let edge = (f64::from(self.config.edge_samples) / f64::from(self.config.sample_rate)
-            * self.config.pulse_hz)
+            * pulse_hz)
             .min(duty * 0.5);
         if cycle >= duty {
             0.0
@@ -213,7 +351,8 @@ pub struct StudioNoiseStream {
     initial_seed: u32,
     state: u32,
     color: NoiseColor,
-    amplitude: f64,
+    amplitude: LinearParameterRamp,
+    ramp_frames: usize,
     pink: [f64; 3],
     brown: f64,
     previous_white: f64,
@@ -231,7 +370,8 @@ impl StudioNoiseStream {
             initial_seed,
             state: initial_seed,
             color,
-            amplitude,
+            amplitude: LinearParameterRamp::new(amplitude),
+            ramp_frames: DEFAULT_STUDIO_NOISE_RAMP_FRAMES,
             pink: [0.0; 3],
             brown: 0.0,
             previous_white: 0.0,
@@ -239,21 +379,36 @@ impl StudioNoiseStream {
         })
     }
 
-    /// Restore both random and filter states so subsequent output replays exactly.
+    /// Override the per-sample amplitude ramp length in frames (clamped to at least 1).
+    #[must_use]
+    pub fn with_ramp_frames(mut self, ramp_frames: usize) -> Self {
+        self.ramp_frames = ramp_frames.max(1);
+        self
+    }
+
+    /// Return the configured amplitude ramp length in sample frames.
+    #[must_use]
+    pub const fn ramp_frames(&self) -> usize {
+        self.ramp_frames
+    }
+
+    /// Restore random/filter states and settle any active amplitude ramp for exact replay.
     pub fn reset(&mut self) {
         self.state = self.initial_seed;
+        let target = self.amplitude.target();
+        self.amplitude.snap(target);
         self.pink = [0.0; 3];
         self.brown = 0.0;
         self.previous_white = 0.0;
         self.previous_blue = 0.0;
     }
 
-    /// Update output amplitude without resetting random or shaping filter state.
+    /// Smoothly glide output amplitude over [`Self::ramp_frames`] frames without resetting filters.
     pub fn set_amplitude(&mut self, amplitude: f64) -> Result<(), StudioStreamError> {
         if !amplitude.is_finite() || !(0.0..=1.0).contains(&amplitude) {
             return Err(StudioStreamError::InvalidAmplitude);
         }
-        self.amplitude = amplitude;
+        self.amplitude.set_target(amplitude, self.ramp_frames);
         Ok(())
     }
 
@@ -263,6 +418,7 @@ impl StudioNoiseStream {
             return Err(StudioStreamError::TooManyFrames);
         }
         for dst in out.iter_mut() {
+            let amplitude = self.amplitude.next_sample();
             let mut state = self.state;
             state ^= state << 13;
             state ^= state >> 17;
@@ -294,7 +450,7 @@ impl StudioNoiseStream {
                     value
                 }
             };
-            *dst = (shaped * self.amplitude) as f32;
+            *dst = (shaped * amplitude) as f32;
         }
         Ok(())
     }
@@ -379,5 +535,153 @@ mod tests {
         s2.set_amplitude(0.25).expect("valid amplitude");
         s2.generate_into(&mut got).expect("inplace after retune");
         assert!(got.iter().any(|&v| v != 0.0));
+    }
+
+    #[test]
+    fn tonal_amplitude_and_frequency_steps_ramp_without_discontinuity() {
+        let sr = 48_000_u32;
+        let ramp_frames = studio_parameter_ramp_frames(sr);
+        assert_eq!(ramp_frames, 576);
+        // Start right at sin(pi/2) = 1.0 so an unsmoothed 0.1 -> 0.9 amplitude jump
+        // would produce an immediate ~0.8 sample click at the boundary.
+        let cfg = StudioTonalConfig {
+            sample_rate: sr,
+            left_hz: 200.0,
+            right_hz: 210.0,
+            pulse_hz: 10.0,
+            amplitude: 0.1,
+            isochronic: false,
+            duty_cycle: 0.5,
+            edge_samples: 220,
+            initial_phase: [
+                std::f64::consts::FRAC_PI_2,
+                std::f64::consts::FRAC_PI_2,
+                0.0,
+            ],
+        };
+        let mut stream = StudioTonalStream::new(cfg).expect("valid tonal config");
+        assert_eq!(stream.ramp_frames(), ramp_frames);
+        let (pre_l, _pre_r) = stream.generate(1).expect("pre block");
+        let prev_sample = pre_l[0];
+
+        stream
+            .set_frequencies_and_amplitude(260.0, 272.0, 12.0, 0.9)
+            .expect("valid retune");
+        // Calling again with identical target must NOT restart or extend the ramp.
+        let (chunk_a_l, _) = stream.generate(128).expect("chunk a");
+        stream
+            .set_frequencies_and_amplitude(260.0, 272.0, 12.0, 0.9)
+            .expect("idempotent retune");
+        let (chunk_b_l, _) = stream.generate(ramp_frames).expect("chunk b");
+
+        let max_carrier_step = (TAU * 260.0 / f64::from(sr)) * 0.9;
+        let max_amp_step = (0.9 - 0.1) / (ramp_frames as f64);
+        let ramp_bound = (max_carrier_step + max_amp_step) as f32 + 1e-4;
+
+        let boundary_jump = (chunk_a_l[0] - prev_sample).abs();
+        assert!(
+            boundary_jump <= ramp_bound,
+            "boundary jump {boundary_jump} exceeded ramp bound {ramp_bound}"
+        );
+        // After ramp_frames samples total, amplitude must have converged to exact 0.9.
+        let mut all = Vec::with_capacity(128 + ramp_frames);
+        all.extend_from_slice(&chunk_a_l);
+        all.extend_from_slice(&chunk_b_l);
+        let settled_peak = all[ramp_frames..]
+            .iter()
+            .fold(0.0_f32, |acc, &s| acc.max(s.abs()));
+        assert!(
+            (settled_peak - 0.9).abs() < 0.01,
+            "settled peak {settled_peak} did not converge to 0.9"
+        );
+        // Verify every consecutive delta through the transition respects the ramp bound.
+        let worst_delta = all
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            worst_delta <= ramp_bound,
+            "worst_delta {worst_delta} exceeded ramp_bound {ramp_bound}"
+        );
+    }
+
+    #[test]
+    fn linear_parameter_ramp_lands_on_exact_target_bits() {
+        // Non-dyadic step counts where repeated `current += step` accumulates IEEE-754 drift
+        // and would fail exact equality without the final `remaining == 0` target landing.
+        for &(start, target, frames) in &[
+            (0.1_f64, 0.3_f64, 576_usize),
+            (0.0_f64, 0.7_f64, 529_usize),
+            (200.0_f64, 260.3_f64, 576_usize),
+            (0.9_f64, 0.1_f64, 576_usize),
+        ] {
+            let mut ramp = LinearParameterRamp::new(start);
+            ramp.set_target(target, frames);
+            assert_eq!(ramp.remaining(), frames);
+            for _ in 0..(frames - 1) {
+                let _ = ramp.next_sample();
+            }
+            assert_eq!(ramp.remaining(), 1);
+            assert_ne!(ramp.current().to_bits(), target.to_bits());
+            let final_val = ramp.next_sample();
+            assert_eq!(ramp.remaining(), 0);
+            assert_eq!(
+                final_val.to_bits(),
+                target.to_bits(),
+                "ramp {start} -> {target} over {frames} frames must land on exact target bits"
+            );
+            assert_eq!(ramp.current().to_bits(), target.to_bits());
+            // Subsequent settled calls must keep exact target bits with zero drift.
+            assert_eq!(ramp.next_sample().to_bits(), target.to_bits());
+        }
+    }
+
+    #[test]
+    fn noise_amplitude_step_ramps_smoothly_and_converges() {
+        // Exercise StudioNoiseStream::new directly without `.with_ramp_frames(...)` so the
+        // default 12 ms (576-frame at 48 kHz) ramp length is pinned.
+        let mut ramped = StudioNoiseStream::new(9876, NoiseColor::White, 0.0).expect("valid noise");
+        let ramp_frames = ramped.ramp_frames();
+        assert_eq!(ramp_frames, DEFAULT_STUDIO_NOISE_RAMP_FRAMES);
+        assert_eq!(ramp_frames, 576);
+        let mut ref_unit =
+            StudioNoiseStream::new(9876, NoiseColor::White, 1.0).expect("valid unit noise");
+
+        ramped.set_amplitude(0.8).expect("retune noise");
+        // Idempotent call mid-ramp does not reset progression.
+        let first_half = ramped.generate(288).expect("first half");
+        ramped.set_amplitude(0.8).expect("idempotent retune");
+        let second_half = ramped.generate(ramp_frames).expect("second half");
+        let unit = ref_unit
+            .generate(288 + ramp_frames)
+            .expect("unit reference");
+
+        let mut combined = Vec::with_capacity(288 + ramp_frames);
+        combined.extend_from_slice(&first_half);
+        combined.extend_from_slice(&second_half);
+
+        // First sample must be scaled by 0.8 / 576, not 0.8 (kills 1-frame snap mutations).
+        let first_ratio = (combined[0] as f64) / (unit[0] as f64);
+        assert!(
+            (first_ratio - 0.8 / (ramp_frames as f64)).abs() < 1e-5,
+            "first sample ratio {first_ratio}"
+        );
+        // Mid-ramp sample must sit near 0.4, well below target 0.8.
+        let mid_idx = (ramp_frames / 2) - 1;
+        let mid_ratio = (combined[mid_idx] as f64) / (unit[mid_idx] as f64);
+        assert!(
+            (mid_ratio - 0.4).abs() < 1e-4,
+            "mid-ramp ratio {mid_ratio} != 0.4"
+        );
+        // After ramp_frames samples, scaling equals exact 0.8.
+        for i in ramp_frames..combined.len() {
+            if unit[i].abs() > 0.1 {
+                let ratio = (combined[i] as f64) / (unit[i] as f64);
+                assert!(
+                    (ratio - 0.8).abs() < 1e-5,
+                    "post-ramp sample {i} ratio {ratio} != 0.8"
+                );
+            }
+        }
     }
 }

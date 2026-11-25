@@ -95,6 +95,28 @@ impl PyStudioTonalStream {
         (phase[0], phase[1], phase[2])
     }
 
+    /// Return the configured per-sample linear parameter ramp length in frames.
+    fn ramp_frames(&self) -> usize {
+        self.inner.ramp_frames()
+    }
+
+    /// Retune left/right/pulse rates and amplitude smoothly over the configured ramp.
+    fn set_frequencies_and_amplitude(
+        &mut self,
+        left_hz: &Bound<'_, PyAny>,
+        right_hz: &Bound<'_, PyAny>,
+        pulse_hz: &Bound<'_, PyAny>,
+        amplitude: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        let left_hz = real(left_hz)?;
+        let right_hz = real(right_hz)?;
+        let pulse_hz = real(pulse_hz)?;
+        let amplitude = real(amplitude)?;
+        self.inner
+            .set_frequencies_and_amplitude(left_hz, right_hz, pulse_hz, amplitude)
+            .map_err(|error| PyValueError::new_err(error.to_string()))
+    }
+
     /// Restore the declared initial phase so consecutive calls replay exactly.
     fn reset(&mut self) {
         self.inner.reset();
@@ -132,6 +154,19 @@ impl PyStudioNoiseStream {
     fn generate(&mut self, py: Python<'_>, frames: &Bound<'_, PyAny>) -> PyResult<Vec<f32>> {
         let frames = integer(frames)? as usize;
         py.detach(|| self.inner.generate(frames))
+            .map_err(|error| PyValueError::new_err(error.to_string()))
+    }
+
+    /// Return the configured per-sample amplitude ramp length in frames.
+    fn ramp_frames(&self) -> usize {
+        self.inner.ramp_frames()
+    }
+
+    /// Smoothly glide output amplitude over the configured ramp without resetting filters.
+    fn set_amplitude(&mut self, amplitude: &Bound<'_, PyAny>) -> PyResult<()> {
+        let amplitude = real(amplitude)?;
+        self.inner
+            .set_amplitude(amplitude)
             .map_err(|error| PyValueError::new_err(error.to_string()))
     }
 

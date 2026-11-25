@@ -146,8 +146,9 @@ pub use soundscape_library::{
 };
 pub use spatial::{Position3D, SpatialProcessor};
 pub use studio_stream::{
-    MAX_STUDIO_BLOCK_FRAMES, StudioNoiseStream, StudioStreamError, StudioTonalConfig,
-    StudioTonalStream,
+    DEFAULT_STUDIO_NOISE_RAMP_FRAMES, LinearParameterRamp, MAX_STUDIO_BLOCK_FRAMES,
+    STUDIO_PARAMETER_RAMP_SECONDS, StudioNoiseStream, StudioStreamError, StudioTonalConfig,
+    StudioTonalStream, studio_parameter_ramp_frames,
 };
 pub use webxr::{XRMapper, XRNode};
 

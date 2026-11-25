@@ -22,6 +22,9 @@ export class WasmAudioSynthesizer {
     }
     /**
      * Generate a phase-continuous block of binaural audio as interleaved stereo `Float32Array`.
+     *
+     * Changes to `carrier_hz`, `beat_hz`, or `amplitude` between consecutive blocks glide
+     * linearly per sample over 12 ms so live parameter updates produce no click or zipper noise.
      * @param {number} carrier_hz
      * @param {number} beat_hz
      * @param {number} amplitude
@@ -34,6 +37,9 @@ export class WasmAudioSynthesizer {
     }
     /**
      * Generate a phase-continuous block of isochronic audio as mono `Float32Array`.
+     *
+     * Changes to `carrier_hz`, `pulse_hz`, or `amplitude` between consecutive blocks glide
+     * linearly per sample over 12 ms so live parameter updates produce no click or zipper noise.
      * @param {number} carrier_hz
      * @param {number} pulse_hz
      * @param {number} amplitude
@@ -63,7 +69,7 @@ export class WasmAudioSynthesizer {
         return this;
     }
     /**
-     * Reset binaural and isochronic oscillator phases to time zero.
+     * Reset binaural and isochronic oscillator phases and parameter smoothers to time zero.
      */
     reset() {
         wasm.wasmaudiosynthesizer_reset(this.__wbg_ptr);

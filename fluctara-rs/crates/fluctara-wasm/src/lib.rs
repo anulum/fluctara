@@ -29,7 +29,9 @@
 /// Sub-5 ms `AudioWorkletGlobalScope` and typed WebAssembly closed-loop engine bindings.
 pub mod closedloop;
 
-use fluctara_audio::{BinauralGenerator, IsochronicGenerator};
+use fluctara_audio::{
+    studio_parameter_ramp_frames, BinauralGenerator, IsochronicGenerator, LinearParameterRamp,
+};
 use fluctara_physics::{CompiledKuramotoV1, RuntimeSensorObservation};
 use fluctara_signal::SensorProjector;
 use wasm_bindgen::prelude::*;
@@ -57,12 +59,21 @@ pub use closedloop::{
 #[wasm_bindgen]
 pub struct WasmAudioSynthesizer {
     sample_rate: u32,
+    ramp_frames: usize,
     binaural: BinauralGenerator,
     isochronic: IsochronicGenerator,
     binaural_phase_l: u32,
     binaural_phase_r: u32,
+    binaural_initialized: bool,
+    binaural_carrier_hz: LinearParameterRamp,
+    binaural_beat_hz: LinearParameterRamp,
+    binaural_amplitude: LinearParameterRamp,
     isochronic_carrier_phase: f64,
     isochronic_pulse_cycle: f64,
+    isochronic_initialized: bool,
+    isochronic_carrier_hz: LinearParameterRamp,
+    isochronic_pulse_hz: LinearParameterRamp,
+    isochronic_amplitude: LinearParameterRamp,
 }
 
 #[wasm_bindgen]
@@ -80,12 +91,21 @@ impl WasmAudioSynthesizer {
         console_error_panic_hook::set_once();
         Self {
             sample_rate,
+            ramp_frames: studio_parameter_ramp_frames(sample_rate),
             binaural: BinauralGenerator::new(sample_rate),
             isochronic: IsochronicGenerator::new(sample_rate),
             binaural_phase_l: 0,
             binaural_phase_r: 0,
+            binaural_initialized: false,
+            binaural_carrier_hz: LinearParameterRamp::new(0.0),
+            binaural_beat_hz: LinearParameterRamp::new(0.0),
+            binaural_amplitude: LinearParameterRamp::new(0.0),
             isochronic_carrier_phase: 0.0,
             isochronic_pulse_cycle: 0.0,
+            isochronic_initialized: false,
+            isochronic_carrier_hz: LinearParameterRamp::new(0.0),
+            isochronic_pulse_hz: LinearParameterRamp::new(0.0),
+            isochronic_amplitude: LinearParameterRamp::new(0.0),
         }
     }
 
@@ -94,15 +114,26 @@ impl WasmAudioSynthesizer {
         self.sample_rate
     }
 
-    /// Reset binaural and isochronic oscillator phases to time zero.
+    /// Reset binaural and isochronic oscillator phases and parameter smoothers to time zero.
     pub fn reset(&mut self) {
         self.binaural_phase_l = 0;
         self.binaural_phase_r = 0;
+        self.binaural_initialized = false;
+        self.binaural_carrier_hz.snap(0.0);
+        self.binaural_beat_hz.snap(0.0);
+        self.binaural_amplitude.snap(0.0);
         self.isochronic_carrier_phase = 0.0;
         self.isochronic_pulse_cycle = 0.0;
+        self.isochronic_initialized = false;
+        self.isochronic_carrier_hz.snap(0.0);
+        self.isochronic_pulse_hz.snap(0.0);
+        self.isochronic_amplitude.snap(0.0);
     }
 
     /// Generate a phase-continuous block of binaural audio as interleaved stereo `Float32Array`.
+    ///
+    /// Changes to `carrier_hz`, `beat_hz`, or `amplitude` between consecutive blocks glide
+    /// linearly per sample over 12 ms so live parameter updates produce no click or zipper noise.
     pub fn generate_binaural(
         &mut self,
         carrier_hz: f64,
@@ -110,12 +141,61 @@ impl WasmAudioSynthesizer {
         amplitude: f32,
         num_samples: usize,
     ) -> js_sys::Float32Array {
+        let interleaved = self.generate_binaural_vec(carrier_hz, beat_hz, amplitude, num_samples);
+        js_sys::Float32Array::from(interleaved.as_slice())
+    }
+
+    /// Generate a phase-continuous block of isochronic audio as mono `Float32Array`.
+    ///
+    /// Changes to `carrier_hz`, `pulse_hz`, or `amplitude` between consecutive blocks glide
+    /// linearly per sample over 12 ms so live parameter updates produce no click or zipper noise.
+    pub fn generate_isochronic(
+        &mut self,
+        carrier_hz: f64,
+        pulse_hz: f64,
+        amplitude: f32,
+        duty_cycle: f64,
+        num_samples: usize,
+    ) -> js_sys::Float32Array {
+        let mono =
+            self.generate_isochronic_vec(carrier_hz, pulse_hz, amplitude, duty_cycle, num_samples);
+        js_sys::Float32Array::from(mono.as_slice())
+    }
+}
+
+impl WasmAudioSynthesizer {
+    fn generate_binaural_vec(
+        &mut self,
+        carrier_hz: f64,
+        beat_hz: f64,
+        amplitude: f32,
+        num_samples: usize,
+    ) -> Vec<f32> {
         let mut left = vec![0.0f32; num_samples];
         let mut right = vec![0.0f32; num_samples];
-        self.binaural.generate_into_stateful(
-            carrier_hz,
-            beat_hz,
-            amplitude,
+        let amp_f64 = f64::from(amplitude);
+        if !self.binaural_initialized {
+            self.binaural_carrier_hz.snap(carrier_hz);
+            self.binaural_beat_hz.snap(beat_hz);
+            self.binaural_amplitude.snap(amp_f64);
+            self.binaural_initialized = true;
+        } else {
+            if carrier_hz.is_finite() {
+                self.binaural_carrier_hz
+                    .set_target(carrier_hz, self.ramp_frames);
+            }
+            if beat_hz.is_finite() {
+                self.binaural_beat_hz.set_target(beat_hz, self.ramp_frames);
+            }
+            if amp_f64.is_finite() {
+                self.binaural_amplitude
+                    .set_target(amp_f64, self.ramp_frames);
+            }
+        }
+        self.binaural.generate_into_stateful_smoothed(
+            &mut self.binaural_carrier_hz,
+            &mut self.binaural_beat_hz,
+            &mut self.binaural_amplitude,
             &mut self.binaural_phase_l,
             &mut self.binaural_phase_r,
             &mut left,
@@ -126,30 +206,48 @@ impl WasmAudioSynthesizer {
             interleaved[i * 2] = left[i];
             interleaved[i * 2 + 1] = right[i];
         }
-        js_sys::Float32Array::from(interleaved.as_slice())
+        interleaved
     }
 
-    /// Generate a phase-continuous block of isochronic audio as mono `Float32Array`.
-    pub fn generate_isochronic(
+    fn generate_isochronic_vec(
         &mut self,
         carrier_hz: f64,
         pulse_hz: f64,
         amplitude: f32,
         duty_cycle: f64,
         num_samples: usize,
-    ) -> js_sys::Float32Array {
+    ) -> Vec<f32> {
         let mut mono = vec![0.0f32; num_samples];
-        self.isochronic.generate_into_stateful(
-            carrier_hz,
-            pulse_hz,
-            amplitude,
+        if !pulse_hz.is_finite() || pulse_hz <= 0.0 || !carrier_hz.is_finite() {
+            return mono;
+        }
+        let amp_f64 = f64::from(amplitude);
+        if !self.isochronic_initialized {
+            self.isochronic_carrier_hz.snap(carrier_hz);
+            self.isochronic_pulse_hz.snap(pulse_hz);
+            self.isochronic_amplitude.snap(amp_f64);
+            self.isochronic_initialized = true;
+        } else {
+            self.isochronic_carrier_hz
+                .set_target(carrier_hz, self.ramp_frames);
+            self.isochronic_pulse_hz
+                .set_target(pulse_hz, self.ramp_frames);
+            if amp_f64.is_finite() {
+                self.isochronic_amplitude
+                    .set_target(amp_f64, self.ramp_frames);
+            }
+        }
+        self.isochronic.generate_into_stateful_smoothed(
+            &mut self.isochronic_carrier_hz,
+            &mut self.isochronic_pulse_hz,
+            &mut self.isochronic_amplitude,
             duty_cycle,
             220,
             &mut self.isochronic_carrier_phase,
             &mut self.isochronic_pulse_cycle,
             &mut mono,
         );
-        js_sys::Float32Array::from(mono.as_slice())
+        mono
     }
 }
 
@@ -315,5 +413,98 @@ impl WasmSensorProjector {
     /// Clear all active stream states and empirical shrinkage accumulators.
     pub fn reset(&mut self) {
         self.inner.reset();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wasm_binaural_amplitude_and_frequency_steps_ramp_smoothly() {
+        let sr = 48_000_u32;
+        let ramp_frames = studio_parameter_ramp_frames(sr);
+        assert_eq!(ramp_frames, 576);
+
+        let mut synth = WasmAudioSynthesizer::new(sr);
+        // Prime binaural state to 60 samples (right near the 200 Hz quarter-cycle peak sin(pi/2)=1)
+        // so an unsmoothed 0.1 -> 0.9 amplitude snap creates an immediate ~0.8 step click.
+        let pre = synth.generate_binaural_vec(200.0, 10.0, 0.1, 60);
+        let prev_left = pre[(60 - 1) * 2];
+
+        // Retune across two blocks with an idempotent mid-ramp call; must glide linearly over 576 frames.
+        let chunk_a = synth.generate_binaural_vec(260.0, 12.0, 0.9, 128);
+        let chunk_b = synth.generate_binaural_vec(260.0, 12.0, 0.9, ramp_frames + 128);
+
+        let mut left = Vec::with_capacity(128 + ramp_frames + 128);
+        for chunk in [&chunk_a, &chunk_b] {
+            for frame in chunk.as_chunks::<2>().0 {
+                left.push(frame[0]);
+            }
+        }
+
+        let max_carrier_step = (core::f64::consts::TAU * 266.0 / f64::from(sr)) * 0.9;
+        let max_amp_step = (0.9 - 0.1) / (ramp_frames as f64);
+        let ramp_bound = (max_carrier_step + max_amp_step) as f32 + 1e-4;
+
+        let boundary_jump = (left[0] - prev_left).abs();
+        assert!(
+            boundary_jump <= ramp_bound,
+            "binaural boundary jump {boundary_jump} exceeded smooth ramp bound {ramp_bound}"
+        );
+        // Peak inside the first 128 samples (~22% into the 576-frame ramp) must stay below 0.35;
+        // an unsmoothed amplitude snap jumps immediately to ~0.9.
+        let early_peak = left[..128].iter().fold(0.0_f32, |acc, &s| acc.max(s.abs()));
+        assert!(
+            early_peak < 0.35,
+            "early ramp peak {early_peak} indicates unsmoothed amplitude snap"
+        );
+        // After 576 frames, the ramp must have settled cleanly to 0.9.
+        let settled_peak = left[ramp_frames..]
+            .iter()
+            .fold(0.0_f32, |acc, &s| acc.max(s.abs()));
+        assert!(
+            (settled_peak - 0.9).abs() < 0.01,
+            "settled peak {settled_peak} did not converge to 0.9"
+        );
+        // Reset snaps cleanly on the next initial block.
+        synth.reset();
+        let after_reset = synth.generate_binaural_vec(200.0, 10.0, 0.8, 120);
+        let reset_peak = after_reset
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|f| f[0].abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            (reset_peak - 0.8).abs() < 0.02,
+            "post-reset first block peak {reset_peak} != 0.8"
+        );
+    }
+
+    #[test]
+    fn wasm_isochronic_amplitude_and_frequency_steps_ramp_smoothly() {
+        let sr = 48_000_u32;
+        let ramp_frames = studio_parameter_ramp_frames(sr);
+        let mut synth = WasmAudioSynthesizer::new(sr);
+        let pre = synth.generate_isochronic_vec(200.0, 10.0, 0.1, 0.5, 600);
+        let prev = pre[599];
+
+        let block = synth.generate_isochronic_vec(260.0, 12.0, 0.9, 0.5, ramp_frames + 480);
+        let max_carrier_step = (core::f64::consts::TAU * 260.0 / f64::from(sr)) * 0.9;
+        let max_amp_step = (0.9 - 0.1) / (ramp_frames as f64);
+        let ramp_bound = (max_carrier_step + max_amp_step) as f32 + 5e-3;
+        assert!(
+            (block[0] - prev).abs() <= ramp_bound,
+            "isochronic boundary jump {} exceeded {ramp_bound}",
+            (block[0] - prev).abs()
+        );
+        let early_peak = block[..128]
+            .iter()
+            .fold(0.0_f32, |acc, &s| acc.max(s.abs()));
+        assert!(
+            early_peak < 0.35,
+            "isochronic early peak {early_peak} indicates unsmoothed amplitude snap"
+        );
     }
 }

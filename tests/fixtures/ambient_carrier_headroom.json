@@ -424,6 +424,84 @@
         "outcome": "clamped",
         "gain_db": -14.367928516918557
       }
+    },
+    {
+      "name": "two correlated scenes use equal-gain Hann boundary",
+      "carrier": {
+        "scenes": [
+          {
+            "duration_ms": 30000,
+            "transition_in_ms": 2000,
+            "transition_curve": "raised-cosine",
+            "body": {
+              "type": "binaural",
+              "carrier_hz": 200,
+              "beat_hz": 12,
+              "amplitude": 0.6
+            }
+          },
+          {
+            "duration_ms": 30000,
+            "transition_in_ms": 2000,
+            "transition_curve": "raised-cosine",
+            "body": {
+              "type": "binaural",
+              "carrier_hz": 200,
+              "beat_hz": 10,
+              "amplitude": 0.7
+            }
+          }
+        ],
+        "loop": false
+      },
+      "requested_gain_db": -20,
+      "expected": {
+        "carrier_peak_linear": 0.7,
+        "carrier_peak_at_seconds": 32,
+        "overlapping_scenes": 1,
+        "max_admissible_bed_gain_db": -14.367928516918557,
+        "outcome": "admitted",
+        "gain_db": -20
+      }
+    },
+    {
+      "name": "looping correlated scenes keep unity across wrap",
+      "carrier": {
+        "scenes": [
+          {
+            "duration_ms": 15000,
+            "transition_in_ms": 2000,
+            "transition_curve": "raised-cosine",
+            "body": {
+              "type": "binaural",
+              "carrier_hz": 180,
+              "beat_hz": 10,
+              "amplitude": 0.55
+            }
+          },
+          {
+            "duration_ms": 15000,
+            "transition_in_ms": 2000,
+            "transition_curve": "raised-cosine",
+            "body": {
+              "type": "binaural",
+              "carrier_hz": 180,
+              "beat_hz": 6,
+              "amplitude": 0.75
+            }
+          }
+        ],
+        "loop": true
+      },
+      "requested_gain_db": -20,
+      "expected": {
+        "carrier_peak_linear": 0.75,
+        "carrier_peak_at_seconds": 17,
+        "overlapping_scenes": 1,
+        "max_admissible_bed_gain_db": -17.000173181681134,
+        "outcome": "admitted",
+        "gain_db": -20
+      }
     }
   ]
 }

@@ -19,19 +19,30 @@ import pytest
 
 from fluctara.audio.ambient_headroom import (
     BED_SAMPLE_PEAK_BOUND,
+    CORRELATED_CARRIER_TOLERANCE_HZ,
     FADE_TABLE_STEPS,
     LOGARITHMIC_FADE_FLOOR_DB,
     MIN_FADE_S,
     PEAK_SUM_CEILING_LINEAR,
+    _complementary_fade_gain,
     _fade_gain,
     admit_bed,
     audible_curve,
     bed_headroom_linear,
+    boundary_curve,
     carrier_worst_case_peak,
+    fade_curve_table,
     max_admissible_bed_gain_db,
+    scenes_are_correlated,
     unqualifiable_scenes,
 )
 from fluctara.contracts.ambient_playback import MIN_BED_GAIN_DB, AmbientCarrier
+from fluctara.contracts.ambient_scene import (
+    BinauralBody,
+    IsochronicBody,
+    NoiseBody,
+    SolfeggioBody,
+)
 
 #: The parity fixture, pinned by content.
 #:
@@ -40,7 +51,7 @@ from fluctara.contracts.ambient_playback import MIN_BED_GAIN_DB, AmbientCarrier
 #: because the two repositories share no CI and nothing else compares the copies.
 #: Editing either one to suit a changed implementation fails on that side's digest
 #: rather than silently letting the two verdicts diverge.
-FIXTURE_SHA256 = "7560f7f71feb82be16e22af59e666c0fd27801b0d7c17fb4d1ade96829da419b"
+FIXTURE_SHA256 = "86e3611017401206acc680f58df9f4c548b40146707d477eeb95fffebb883b43"
 FIXTURE = Path(__file__).parents[1] / "fixtures/ambient_carrier_headroom.json"
 
 
@@ -348,3 +359,51 @@ class TestCurveShapes:
         assert _fade_gain("logarithmic", 0.0) == 0.0
         assert _fade_gain("logarithmic", 1.0) == 1.0
         assert _fade_gain("logarithmic", 0.1) < _fade_gain("logarithmic", 0.5)
+
+    def test_equal_gain_hann_sums_to_unity_without_midpoint_bump(self) -> None:
+        """Correlated raised-cosine boundaries switch to equal-gain Hann so level stays flat."""
+        assert CORRELATED_CARRIER_TOLERANCE_HZ == 0.5
+        assert boundary_curve("raised-cosine", correlated=True) == "equal-gain"
+        assert boundary_curve("raised-cosine", correlated=False) == "raised-cosine"
+        assert boundary_curve("linear", correlated=True) == "linear"
+        assert boundary_curve("hold", correlated=True) == "linear"
+
+        for step in range(FADE_TABLE_STEPS + 1):
+            p = step / FADE_TABLE_STEPS
+            assert _fade_gain("equal-gain", p) + _complementary_fade_gain(
+                "equal-gain", p
+            ) == pytest.approx(1.0, abs=1e-15)
+        inc = fade_curve_table("equal-gain", outgoing=False)
+        out = fade_curve_table("equal-gain", outgoing=True)
+        for a, b in zip(inc, out, strict=True):
+            assert a + b == pytest.approx(1.0, abs=1e-6)
+
+    def test_scenes_are_correlated_distinguishes_shared_carriers_from_distinct_or_noise(
+        self,
+    ) -> None:
+        """Shared left or right carrier within 0.5 Hz is correlated; distinct or noise is not."""
+        b200_10 = BinauralBody(type="binaural", carrier_hz=200.0, beat_hz=10.0, amplitude=0.6)
+        b200_12 = BinauralBody(type="binaural", carrier_hz=200.0, beat_hz=12.0, amplitude=0.7)
+        b300_10 = BinauralBody(type="binaural", carrier_hz=300.0, beat_hz=10.0, amplitude=0.7)
+        iso210 = IsochronicBody(
+            type="isochronic", carrier_hz=210.0, pulse_hz=8.0, amplitude=0.5, duty_cycle=0.5
+        )
+        sol528 = SolfeggioBody(type="solfeggio", frequency_hz=528.0, amplitude=0.4)
+        noise = NoiseBody(type="noise", color="pink", amplitude=0.3)
+
+        assert scenes_are_correlated(b200_10, b200_12)
+        assert scenes_are_correlated(b200_10, iso210)  # right channel 210 Hz matches
+        assert not scenes_are_correlated(b200_10, b300_10)
+        assert not scenes_are_correlated(b200_10, sol528)
+        assert not scenes_are_correlated(b200_10, noise)
+        assert not scenes_are_correlated(noise, noise)
+
+    def test_correlated_raised_cosine_boundary_keeps_peak_at_unity_without_3db_bump(self) -> None:
+        """Same-carrier binaural transitions stay at max(a1, a2) instead of sqrt(a1^2 + a2^2)."""
+        declared = carrier([scene(0.6), scene(0.7)])
+        peak = carrier_worst_case_peak(declared)
+        assert peak.linear == pytest.approx(0.7, abs=1e-6)
+        assert peak.linear < PEAK_SUM_CEILING_LINEAR
+        # Equal amplitudes stay at unity (0.6) through the entire midpoint rather than 0.6*sqrt(2).
+        equal_peak = carrier_worst_case_peak(carrier([scene(0.6), scene(0.6)]))
+        assert equal_peak.linear == pytest.approx(0.6, abs=1e-6)

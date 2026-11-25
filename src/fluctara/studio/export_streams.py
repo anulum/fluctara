@@ -24,9 +24,62 @@ import numpy.typing as npt
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 MAX_STREAM_FRAMES = 65536
+STUDIO_PARAMETER_RAMP_SECONDS = 0.012
+DEFAULT_STUDIO_NOISE_RAMP_FRAMES = 576
 StreamBackend = Literal["native", "python"]
 NoiseColour = Literal["white", "pink", "brown", "blue", "violet"]
 Phase = tuple[float, float, float]
+
+
+def studio_parameter_ramp_frames(sample_rate: int) -> int:
+    """Return the default 12 ms per-sample linear ramp length in frames."""
+    return max(1, round(STUDIO_PARAMETER_RAMP_SECONDS * sample_rate))
+
+
+class _LinearRamp:
+    """Deterministic per-sample linear smoother matching Rust ``LinearParameterRamp``."""
+
+    def __init__(self, initial: float) -> None:
+        self.current = initial
+        self.target = initial
+        self.step = 0.0
+        self.remaining = 0
+
+    def snap(self, value: float) -> None:
+        """Settle immediately to ``value`` with no active glide."""
+        self.current = value
+        self.target = value
+        self.step = 0.0
+        self.remaining = 0
+
+    def set_target(self, target: float, ramp_frames: int) -> None:
+        """Glide linearly to ``target`` across ``ramp_frames`` samples."""
+        if target == self.target:
+            return
+        frames = max(1, ramp_frames)
+        self.target = target
+        self.remaining = frames
+        self.step = (target - self.current) / frames
+
+    def next_sample(self) -> float:
+        """Advance by one sample and return the smoothed value."""
+        if self.remaining > 0:
+            self.remaining -= 1
+            if self.remaining == 0:
+                self.current = self.target
+            else:
+                self.current += self.step
+        return self.current
+
+
+def _real(value: float, message: str) -> float:
+    """Validate a finite Python real number while refusing booleans."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(message)
+    numeric = float(value)
+    if not math.isfinite(numeric):
+        raise ValueError(message)
+    return numeric
 
 
 class StudioNativeUnavailable(RuntimeError):
@@ -82,6 +135,16 @@ class _NativeTonal(Protocol):
         """Return wrapped left, right and pulse phases in radians."""
         ...
 
+    def ramp_frames(self) -> int:
+        """Return the per-sample linear parameter ramp length in frames."""
+        ...
+
+    def set_frequencies_and_amplitude(
+        self, left_hz: float, right_hz: float, pulse_hz: float, amplitude: float
+    ) -> None:
+        """Smoothly retune left/right/pulse frequencies and amplitude."""
+        ...
+
     def reset(self) -> None:
         """Restore construction phase."""
         ...
@@ -92,6 +155,14 @@ class _NativeNoise(Protocol):
 
     def generate(self, frames: int) -> list[float]:
         """Return one bounded consecutive mono block."""
+        ...
+
+    def ramp_frames(self) -> int:
+        """Return the per-sample amplitude ramp length in frames."""
+        ...
+
+    def set_amplitude(self, amplitude: float) -> None:
+        """Smoothly glide output amplitude without resetting random or filter state."""
         ...
 
     def reset(self) -> None:
@@ -126,6 +197,11 @@ class TonalStream:
             raise ValueError("Unsupported Studio stream backend")
         self._config = config
         self._phase = list(config.initial_phase)
+        self._ramp_frames = studio_parameter_ramp_frames(config.sample_rate)
+        self._left_hz = _LinearRamp(float(config.left_hz))
+        self._right_hz = _LinearRamp(float(config.right_hz))
+        self._pulse_hz = _LinearRamp(float(config.pulse_hz))
+        self._amplitude = _LinearRamp(float(config.amplitude))
         self._native: _NativeTonal | None = None
         if backend == "native":
             constructor = cast(
@@ -141,10 +217,47 @@ class TonalStream:
             )
 
     def reset(self) -> None:
-        """Restore the declared initial phase on the selected backend."""
+        """Restore the declared initial phase and settle active parameter ramps."""
         self._phase = list(self._config.initial_phase)
+        self._left_hz.snap(self._left_hz.target)
+        self._right_hz.snap(self._right_hz.target)
+        self._pulse_hz.snap(self._pulse_hz.target)
+        self._amplitude.snap(self._amplitude.target)
         if self._native is not None:
             self._native.reset()
+
+    def ramp_frames(self) -> int:
+        """Return the configured per-sample linear parameter ramp length in frames."""
+        if self._native is not None:
+            return self._native.ramp_frames()
+        return self._ramp_frames
+
+    def set_frequencies_and_amplitude(
+        self, left_hz: float, right_hz: float, pulse_hz: float, amplitude: float
+    ) -> None:
+        """Smoothly retune rates and amplitude over the 12 ms per-sample ramp."""
+        if self._native is not None:
+            self._native.set_frequencies_and_amplitude(left_hz, right_hz, pulse_hz, amplitude)
+            return
+        left = _real(left_hz, "Invalid Studio tonal configuration")
+        right = _real(right_hz, "Invalid Studio tonal configuration")
+        pulse = _real(pulse_hz, "Invalid Studio tonal configuration")
+        amp = _real(amplitude, "Studio amplitude must be finite and within zero to one")
+        nyquist = self._config.sample_rate / 2
+        if (
+            left <= 0
+            or right <= 0
+            or left > nyquist
+            or right > nyquist
+            or not 0 <= pulse <= nyquist
+        ):
+            raise ValueError("Invalid Studio tonal configuration")
+        if not 0 <= amp <= 1:
+            raise ValueError("Studio amplitude must be finite and within zero to one")
+        self._left_hz.set_target(left, self._ramp_frames)
+        self._right_hz.set_target(right, self._ramp_frames)
+        self._pulse_hz.set_target(pulse, self._ramp_frames)
+        self._amplitude.set_target(amp, self._ramp_frames)
 
     def phase(self) -> Phase:
         """Inspect wrapped left, right and pulse phase after previously emitted frames."""
@@ -160,11 +273,15 @@ class TonalStream:
         config = self._config
         output = np.empty((2, frames), dtype=np.float32)
         for index in range(frames):
+            left_hz = self._left_hz.next_sample()
+            right_hz = self._right_hz.next_sample()
+            pulse_hz = self._pulse_hz.next_sample()
+            amplitude = self._amplitude.next_sample()
             envelope = 1.0
             if config.isochronic:
                 cycle = ((self._phase[2] / math.tau) % 1 + 1) % 1
                 edge = min(
-                    config.edge_samples / config.sample_rate * config.pulse_hz,
+                    config.edge_samples / config.sample_rate * pulse_hz,
                     config.duty_cycle * 0.5,
                 )
                 if cycle >= config.duty_cycle:
@@ -173,17 +290,11 @@ class TonalStream:
                     envelope = 0.5 * (1 - math.cos(math.pi * cycle / edge))
                 elif edge > 0 and cycle > config.duty_cycle - edge:
                     envelope = 0.5 * (1 - math.cos(math.pi * (config.duty_cycle - cycle) / edge))
-            output[0, index] = math.sin(self._phase[0]) * config.amplitude * envelope
-            output[1, index] = math.sin(self._phase[1]) * config.amplitude * envelope
-            self._phase[0] = (
-                self._phase[0] + math.tau * config.left_hz / config.sample_rate
-            ) % math.tau
-            self._phase[1] = (
-                self._phase[1] + math.tau * config.right_hz / config.sample_rate
-            ) % math.tau
-            self._phase[2] = (
-                self._phase[2] + math.tau * config.pulse_hz / config.sample_rate
-            ) % math.tau
+            output[0, index] = math.sin(self._phase[0]) * amplitude * envelope
+            output[1, index] = math.sin(self._phase[1]) * amplitude * envelope
+            self._phase[0] = (self._phase[0] + math.tau * left_hz / config.sample_rate) % math.tau
+            self._phase[1] = (self._phase[1] + math.tau * right_hz / config.sample_rate) % math.tau
+            self._phase[2] = (self._phase[2] + math.tau * pulse_hz / config.sample_rate) % math.tau
         return output
 
 
@@ -195,6 +306,8 @@ class NoiseStream:
         if backend not in ("native", "python"):
             raise ValueError("Unsupported Studio stream backend")
         self._config = config
+        self._ramp_frames = DEFAULT_STUDIO_NOISE_RAMP_FRAMES
+        self._amplitude = _LinearRamp(float(config.amplitude))
         self._native: _NativeNoise | None = None
         if backend == "native":
             constructor = cast(
@@ -204,14 +317,31 @@ class NoiseStream:
         self.reset()
 
     def reset(self) -> None:
-        """Restore seed and every filter state so a new pass replays construction exactly."""
+        """Restore seed, filters and settle any active amplitude ramp for exact replay."""
         self._state = self._config.seed or 0x6D2B79F5
+        self._amplitude.snap(self._amplitude.target)
         self._pink = [0.0, 0.0, 0.0]
         self._brown = 0.0
         self._previous_white = 0.0
         self._previous_blue = 0.0
         if self._native is not None:
             self._native.reset()
+
+    def ramp_frames(self) -> int:
+        """Return the configured per-sample amplitude ramp length in frames."""
+        if self._native is not None:
+            return self._native.ramp_frames()
+        return self._ramp_frames
+
+    def set_amplitude(self, amplitude: float) -> None:
+        """Smoothly glide output amplitude over the configured ramp without resetting filters."""
+        if self._native is not None:
+            self._native.set_amplitude(amplitude)
+            return
+        amp = _real(amplitude, "Studio amplitude must be finite and within zero to one")
+        if not 0 <= amp <= 1:
+            raise ValueError("Studio amplitude must be finite and within zero to one")
+        self._amplitude.set_target(amp, self._ramp_frames)
 
     def generate(self, frames: int) -> npt.NDArray[np.float32]:
         """Emit ``(frames,)`` mono PCM; callers duplicate it into the same stereo route."""
@@ -221,6 +351,7 @@ class NoiseStream:
         config = self._config
         output = np.empty(frames, dtype=np.float32)
         for index in range(frames):
+            amplitude = self._amplitude.next_sample()
             state = self._state
             state = (state ^ (state << 13)) & 0xFFFFFFFF
             state = (state ^ (state >> 17)) & 0xFFFFFFFF
@@ -245,5 +376,5 @@ class NoiseStream:
                 shaped = (blue - self._previous_blue) * 0.25
                 self._previous_white = white
                 self._previous_blue = blue
-            output[index] = shaped * config.amplitude
+            output[index] = shaped * amplitude
         return output

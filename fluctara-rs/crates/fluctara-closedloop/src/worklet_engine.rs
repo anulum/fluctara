@@ -50,6 +50,7 @@
 use core::f64::consts::{PI, TAU};
 use fluctara_audio::{
     MAX_STUDIO_BLOCK_FRAMES, NoiseColor, StudioNoiseStream, StudioTonalConfig, StudioTonalStream,
+    studio_parameter_ramp_frames,
 };
 use fluctara_physics::{
     COMPILED_KURAMOTO_MODEL_NAME, COMPILED_KURAMOTO_MODEL_VERSION, COMPILED_KURAMOTO_SCHEMA_V1,
@@ -769,7 +770,8 @@ impl ClosedLoopAudioEngine {
         .map_err(|_| ClosedLoopEngineError::InvalidSampleRate(sample_rate))?;
 
         let noise_stream = StudioNoiseStream::new(0x51F1_7A33, NoiseColor::Pink, 0.35)
-            .map_err(|_| ClosedLoopEngineError::InvalidSampleRate(sample_rate))?;
+            .map_err(|_| ClosedLoopEngineError::InvalidSampleRate(sample_rate))?
+            .with_ramp_frames(studio_parameter_ramp_frames(sample_rate));
 
         let mut projector = SensorProjector::new();
         // Slot 0: Slow-wave sleep SO frontal EEG (0.85 Hz nominal, bound to Kuramoto obs 0).
@@ -2887,5 +2889,41 @@ mod tests {
             (after_steep - (840.0 + (1_145.0 - 840.0) / 6.0)).abs() < 1.0e-9,
             "expected steep beat 6 (1145 ms) accepted via latest normal handoff, got {after_steep:.4} ms"
         );
+    }
+
+    #[test]
+    fn closedloop_noise_stream_ramp_scales_with_sample_rate() {
+        for &(sr, expected_frames) in &[
+            (44_100_u32, 529_usize),
+            (48_000_u32, 576_usize),
+            (96_000_u32, 1_152_usize),
+        ] {
+            let mut engine = ClosedLoopAudioEngine::new(sr, ClosedLoopActuationMode::RsaBaroreflex)
+                .expect("valid sample rate");
+            assert_eq!(
+                engine.noise_stream.ramp_frames(),
+                studio_parameter_ramp_frames(sr)
+            );
+            assert_eq!(engine.noise_stream.ramp_frames(), expected_frames);
+            assert_eq!(engine.tonal_stream.ramp_frames(), expected_frames);
+
+            // Verify actual rendered sample glide scales with sample rate rather than a fixed 576.
+            let mut ref_unit = StudioNoiseStream::new(0x51F1_7A33, NoiseColor::Pink, 1.0)
+                .expect("reference pink stream");
+            engine.noise_stream.set_amplitude(0.95).expect("step amp");
+            let mut got = [0.0_f32; 8];
+            let mut unit = [0.0_f32; 8];
+            engine
+                .noise_stream
+                .generate_into(&mut got)
+                .expect("render ramped noise");
+            ref_unit.generate_into(&mut unit).expect("render ref noise");
+            let expected_first_amp = 0.35 + (0.95 - 0.35) / (expected_frames as f64);
+            let actual_first_amp = f64::from(got[0]) / f64::from(unit[0]);
+            assert!(
+                (actual_first_amp - expected_first_amp).abs() < 1e-5,
+                "sr={sr}: first sample gain {actual_first_amp} != expected {expected_first_amp}"
+            );
+        }
     }
 }

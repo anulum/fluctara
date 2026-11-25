@@ -10,6 +10,7 @@
 
 use crate::DEFAULT_SAMPLE_RATE;
 use crate::SIN_LUT;
+use crate::studio_stream::LinearParameterRamp;
 use std::f64::consts::TAU;
 
 /// Fixed-clock stereo oscillator using wrapping 32-bit phase accumulators.
@@ -134,6 +135,46 @@ impl BinauralGenerator {
 
             pl = pl.wrapping_add(d_phase_l);
             pr = pr.wrapping_add(d_phase_r);
+        }
+        *phase_l = pl;
+        *phase_r = pr;
+    }
+
+    /// Render a phase-continuous binaural block with per-sample smoothed carrier, beat, and gain.
+    ///
+    /// When all ramps have zero remaining frames, every sample uses the exact same arithmetic
+    /// as [`Self::generate_into_stateful`]. When a ramp is active, amplitude and carrier/beat
+    /// increments glide linearly per sample so block-to-block parameter changes emit no click.
+    #[allow(clippy::too_many_arguments)]
+    pub fn generate_into_stateful_smoothed(
+        &self,
+        carrier_hz: &mut LinearParameterRamp,
+        beat_hz: &mut LinearParameterRamp,
+        amplitude: &mut LinearParameterRamp,
+        phase_l: &mut u32,
+        phase_r: &mut u32,
+        left: &mut [f32],
+        right: &mut [f32],
+    ) {
+        debug_assert_eq!(left.len(), right.len());
+        let sr = self.sample_rate as f64;
+        let scale = 4294967296.0;
+        let mut pl = *phase_l;
+        let mut pr = *phase_r;
+        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+            let c_hz = carrier_hz.next_sample();
+            let b_hz = beat_hz.next_sample();
+            let amp = amplitude.next_sample() as f32;
+            let idx_l = (pl >> 19) as usize;
+            let frac_bits_l = (pl & 0x7FFFF) as f32;
+            *l = amp * (SIN_LUT[idx_l * 2] + SIN_LUT[idx_l * 2 + 1] * frac_bits_l);
+
+            let idx_r = (pr >> 19) as usize;
+            let frac_bits_r = (pr & 0x7FFFF) as f32;
+            *r = amp * (SIN_LUT[idx_r * 2] + SIN_LUT[idx_r * 2 + 1] * frac_bits_r);
+
+            pl = pl.wrapping_add((c_hz / sr * scale) as u32);
+            pr = pr.wrapping_add(((c_hz + b_hz) / sr * scale) as u32);
         }
         *phase_l = pl;
         *phase_r = pr;
@@ -479,5 +520,52 @@ mod tests {
         );
         let max_step = (TAU * 310.0 / 48_000.0) as f32 * 0.75 + 0.01;
         assert!((next_l[0] - last_l).abs() <= max_step);
+    }
+
+    #[test]
+    fn stateful_smoothed_ramps_amplitude_and_matches_unsmoothed_when_settled() {
+        let bg = BinauralGenerator::new(48_000);
+        let mut c = LinearParameterRamp::new(200.0);
+        let mut b = LinearParameterRamp::new(10.0);
+        let mut a = LinearParameterRamp::new(0.1);
+        let mut pl = (0.25_f64 * 4294967296.0) as u32; // sin = 1.0 peak
+        let mut pr = pl;
+        let mut pre_l = [0.0f32; 1];
+        let mut pre_r = [0.0f32; 1];
+        bg.generate_into_stateful_smoothed(
+            &mut c, &mut b, &mut a, &mut pl, &mut pr, &mut pre_l, &mut pre_r,
+        );
+        let ramp = crate::studio_parameter_ramp_frames(48_000);
+        a.set_target(0.9, ramp);
+        c.set_target(240.0, ramp);
+        let mut out_l = vec![0.0f32; ramp + 256];
+        let mut out_r = vec![0.0f32; ramp + 256];
+        bg.generate_into_stateful_smoothed(
+            &mut c, &mut b, &mut a, &mut pl, &mut pr, &mut out_l, &mut out_r,
+        );
+        let bound = ((TAU * 250.0 / 48_000.0) * 0.9 + (0.8 / ramp as f64)) as f32 + 1e-3;
+        assert!((out_l[0] - pre_l[0]).abs() <= bound);
+        assert_eq!(a.remaining(), 0);
+        // Once settled, smoothed path is bit-exact identical to generate_into_stateful.
+        let mut pl_ref = pl;
+        let mut pr_ref = pr;
+        let mut sm_l = [0.0f32; 128];
+        let mut sm_r = [0.0f32; 128];
+        let mut ref_l = [0.0f32; 128];
+        let mut ref_r = [0.0f32; 128];
+        bg.generate_into_stateful_smoothed(
+            &mut c, &mut b, &mut a, &mut pl, &mut pr, &mut sm_l, &mut sm_r,
+        );
+        bg.generate_into_stateful(
+            240.0,
+            10.0,
+            0.9,
+            &mut pl_ref,
+            &mut pr_ref,
+            &mut ref_l,
+            &mut ref_r,
+        );
+        assert_eq!(sm_l, ref_l);
+        assert_eq!(sm_r, ref_r);
     }
 }

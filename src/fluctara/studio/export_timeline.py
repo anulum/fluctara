@@ -16,7 +16,11 @@ from dataclasses import dataclass
 import numpy as np
 import numpy.typing as npt
 
-from fluctara.audio.ambient_headroom import audible_curve, fade_curve_table
+from fluctara.audio.ambient_headroom import (
+    boundary_curve,
+    fade_curve_table,
+    scenes_are_correlated,
+)
 from fluctara.audio.block_render import block_ranges
 from fluctara.audio.pcm_stream import BitDepth, PcmWavStream
 from fluctara.contracts.ambient_scene import BinauralBody, IsochronicBody, NoiseBody, SolfeggioBody
@@ -40,6 +44,7 @@ class _Occurrence:
     boundary: int
     stop: int
     phase: Phase
+    fade_in: tuple[float, ...]
     fade_out: tuple[float, ...] | None
     fade_out_frames: int
     noise_seed: int
@@ -70,10 +75,25 @@ def _occurrences(content: StudioTimelineContent, cycles: int) -> list[_Occurrenc
     for cycle in range(cycles):
         for index, scene in enumerate(content.scenes):
             boundary = start + scene.duration_frames
+            has_prev = index > 0 or (content.loop and cycle > 0)
+            previous = content.scenes[(index - 1) % len(content.scenes)]
+            in_correlated = has_prev and scenes_are_correlated(previous.body, scene.body)
+            fade_in = tuple(
+                fade_curve_table(
+                    boundary_curve(scene.transition_curve, correlated=in_correlated),
+                    outgoing=False,
+                )
+            )
             following = content.scenes[(index + 1) % len(content.scenes)]
             has_next = index + 1 < len(content.scenes) or content.loop
+            out_correlated = has_next and scenes_are_correlated(scene.body, following.body)
             fade_out = (
-                tuple(fade_curve_table(audible_curve(following.transition_curve), outgoing=True))
+                tuple(
+                    fade_curve_table(
+                        boundary_curve(following.transition_curve, correlated=out_correlated),
+                        outgoing=True,
+                    )
+                )
                 if has_next
                 else None
             )
@@ -84,6 +104,7 @@ def _occurrences(content: StudioTimelineContent, cycles: int) -> list[_Occurrenc
                     boundary,
                     min(total, boundary + following.transition_frames) if has_next else boundary,
                     phase,
+                    fade_in,
                     fade_out,
                     following.transition_frames,
                     (42 + (index + 1) * 0x9E3779B1 + cycle) & 0xFFFFFFFF,
@@ -119,7 +140,7 @@ def _volume(points: list[VolumePoint], positions: npt.NDArray[np.int64]) -> npt.
 def _fade(occurrence: _Occurrence, positions: npt.NDArray[np.int64]) -> npt.NDArray[np.float32]:
     """Read the exact shared float32 curve tables at each sample-clock position."""
     scene = occurrence.scene
-    table = fade_curve_table(audible_curve(scene.transition_curve), outgoing=False)
+    table = occurrence.fade_in
     knots = np.linspace(0.0, 1.0, len(table))
     relative = positions - occurrence.start
     result = np.interp(relative / scene.transition_frames, knots, table)
