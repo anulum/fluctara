@@ -9,7 +9,9 @@
 
 Covers ``_store_if_absent`` (get-or-create without clobber), ``_mutate``
 (create-default, abort, and missing-without-default paths), ``_key_lock``
-striping determinism, and — the reason the primitives exist — that concurrent
+striping determinism, the refusal of a nested stripe acquisition in one thread
+(whether or not the two keys share a stripe, with nothing written and the held
+stripe released), and — the reason the primitives exist — that concurrent
 mutations through both the SQLite and in-memory backends lose no increment.
 The concurrency tests use a file-backed WAL database with one session per
 thread, mirroring the per-request engine construction in the API layer.
@@ -17,17 +19,19 @@ thread, mirroring the per-request engine construction in the API layer.
 
 from __future__ import annotations
 
+import itertools
 import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
 from fluctara.db.models import Base
-from fluctara.db.persistent import PersistentEngineMixin
+from fluctara.db.persistent import NestedStripeLockError, PersistentEngineMixin
 from tests.unit._optional import must
 
 
@@ -156,6 +160,78 @@ class TestKeyLock:
         eng = _Engine()
         locks = {id(eng._key_lock("t", str(i))) for i in range(200)}
         assert 1 < len(locks) <= eng._MUTATION_STRIPES
+
+
+# --- nested stripe acquisition ------------------------------------------------
+
+
+class TestStripeLockNesting:
+    """A thread that holds a stripe is refused every further stripe at once."""
+
+    def test_nested_mutate_raises_and_writes_nothing(self) -> None:
+        eng = _Engine(_mem_db())
+        eng._store("c", "outer", {"n": 0})
+
+        def _nest(d: dict[str, Any]) -> dict[str, Any]:
+            eng._mutate("c", "inner", lambda x: x, create_default=dict)
+            return {**d, "n": 1}
+
+        with pytest.raises(NestedStripeLockError, match="leaf locks"):
+            eng._mutate("c", "outer", _nest)
+        assert eng._load("c", "outer") == {"n": 0}
+        assert eng._load("c", "inner") is None
+        # The outer stripe was released and the thread's marker cleared.
+        assert must(eng._mutate("c", "outer", lambda d: {**d, "n": 2}))["n"] == 2
+
+    def test_refused_whether_or_not_the_keys_share_a_stripe(self) -> None:
+        # Without the refusal, a key on the held stripe blocks this thread for
+        # ever; a key on another stripe risks a deadlock between two threads.
+        eng = _Engine()
+        outer = eng._key_lock("outer", "k")
+        keys = (str(i) for i in itertools.count())
+        same = next(k for k in keys if eng._key_lock("inner", k) is outer)
+        other = next(k for k in keys if eng._key_lock("inner", k) is not outer)
+        for inner in (same, other):
+            with outer, pytest.raises(NestedStripeLockError):
+                eng._store_if_absent("inner", inner, {"n": 1})
+            assert eng._load("inner", inner) is None
+        assert eng._store_if_absent("inner", same, {"n": 1}) == {"n": 1}
+
+    def test_other_threads_wait_instead_of_failing(self) -> None:
+        eng = _Engine()
+        holding, release, acquired = threading.Event(), threading.Event(), threading.Event()
+
+        def holder() -> None:
+            with eng._key_lock("c", "k"):
+                holding.set()
+                release.wait(5)
+
+        def waiter() -> None:
+            with eng._key_lock("c", "k"):
+                acquired.set()
+
+        first = threading.Thread(target=holder)
+        first.start()
+        assert holding.wait(5)
+        second = threading.Thread(target=waiter)
+        second.start()
+        # The second thread blocks on the held stripe; it is not refused.
+        assert not acquired.wait(0.2)
+        release.set()
+        assert acquired.wait(5)
+        first.join(5)
+        second.join(5)
+
+    def test_message_names_stripes_not_entity_keys(self) -> None:
+        eng = _Engine()
+        with (
+            eng._key_lock("profile", "outer-account"),
+            pytest.raises(NestedStripeLockError) as refused,
+        ):
+            eng._store_if_absent("profile", "inner-account", {})
+        message = str(refused.value)
+        assert "mutation stripe" in message
+        assert "account" not in message
 
 
 # --- concurrency: no lost updates --------------------------------------------

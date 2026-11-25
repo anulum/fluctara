@@ -11,21 +11,29 @@ Covers developer registration with revenue stats, plugin publishing,
 versioning, slug lookup and search across query/category/pricing filters,
 featured and trending listings, install/uninstall with user-install
 listings, reviews with helpful votes (per-voter dedup via the review_vote
-claim entity, idempotent repeats, no voter leak), collections, and the
-not-found returns
+claim entity, idempotent repeats, no voter leak), reviews that never nest
+stripe locks (many accounts, concurrent repeats by one account, the claimed
+review kept over a newer legacy duplicate, the record shape on create and
+revision), collections, and the not-found returns
 across every developer- and plugin-bound operation. Each test runs against a
-fresh in-memory SQLite database via the PersistentEngineMixin.
+fresh in-memory SQLite database via the PersistentEngineMixin; the concurrency
+test uses a file-backed WAL database with one session per thread.
 """
 
 from __future__ import annotations
 
 import json
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from fluctara.db.models import Base, GenericStore
 from fluctara.marketplace.orm_store import ORMPluginStore
@@ -41,6 +49,30 @@ def _db() -> Session:
 
 def _engine() -> ORMPluginStore:
     return ORMPluginStore(db=_db())
+
+
+def _file_sessionmaker(tmp_path: Path) -> sessionmaker[Session]:
+    """WAL file-backed session factory for one engine instance per thread."""
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'marketplace.db'}",
+        connect_args={"check_same_thread": False},
+        poolclass=NullPool,
+    )
+
+    @event.listens_for(engine, "connect")
+    def _pragmas(dbapi_conn: Any, _record: Any) -> None:
+        cur = dbapi_conn.cursor()
+        cur.execute("PRAGMA journal_mode=WAL")
+        cur.execute("PRAGMA busy_timeout=5000")
+        cur.close()
+
+    Base.metadata.create_all(engine)
+    return sessionmaker(bind=engine)
+
+
+def _plugin_id(eng: ORMPluginStore) -> str:
+    developer = must(eng.register_developer("u1", "Dev"))
+    return str(must(eng.publish_plugin(developer["developer_id"], "Tool", "D"))["plugin_id"])
 
 
 class TestORMMarketplaceDevelopers:
@@ -274,6 +306,97 @@ class TestORMMarketplaceInstalls:
         (listed,) = eng.list_reviews(must(p)["plugin_id"])
         assert listed["helpful_votes"] == 1
         assert "voter-secret" not in repr(listed)
+
+    def test_reviews_by_many_accounts_never_nest_stripe_locks(self) -> None:
+        # add_review once held the pair's stripe while it took the claim and the
+        # review stripes. Keys share 64 stripes, so about one pair in 32 hung
+        # for ever. A reintroduced nesting now fails at the first review.
+        eng = _engine()
+        pid = _plugin_id(eng)
+        ratings = [1 + i % 5 for i in range(96)]
+        ids = {
+            must(eng.add_review(pid, f"acct-{i}", rating))["review_id"]
+            for i, rating in enumerate(ratings)
+        }
+        assert len(ids) == len(ratings)
+        plugin = must(eng.get_plugin(pid))
+        assert plugin["rating_count"] == len(ratings)
+        assert plugin["rating"] == round(sum(ratings) / len(ratings), 2)
+
+    def test_concurrent_repeats_by_one_account_keep_one_review(self, tmp_path: Path) -> None:
+        maker = _file_sessionmaker(tmp_path)
+        pid = _plugin_id(ORMPluginStore(db=maker()))
+        workers = 8
+        barrier = threading.Barrier(workers, timeout=30)
+
+        def review(i: int) -> str:
+            barrier.wait()
+            store = ORMPluginStore(db=maker())
+            return str(must(store.add_review(pid, "u2", 1 + i % 5))["review_id"])
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            ids = set(pool.map(review, range(workers)))
+        # Every submission adopted the one review id the pair's claim names.
+        assert len(ids) == 1
+        final = ORMPluginStore(db=maker())
+        assert [r["review_id"] for r in final.list_reviews(pid)] == list(ids)
+        assert must(final.get_plugin(pid))["rating_count"] == 1
+
+    def test_claimed_review_is_kept_over_a_newer_legacy_duplicate(self) -> None:
+        db = _db()
+        eng = ORMPluginStore(db=db)
+        pid = _plugin_id(eng)
+        rid = must(eng.add_review(pid, "u2", 2))["review_id"]
+        assert eng.vote_helpful(rid, "u3") is True
+        db.add(
+            GenericStore(
+                engine="marketplace",
+                entity_type="review",
+                entity_id="leg-newer",
+                user_id="u2",
+                created_at=datetime(2099, 1, 1, tzinfo=UTC),
+                data_json=json.dumps(
+                    {
+                        "review_id": "leg-newer",
+                        "plugin_id": pid,
+                        "user_id": "u2",
+                        "rating": 1,
+                        "title": "",
+                        "body": "",
+                        "helpful_votes": 0,
+                    }
+                ),
+            )
+        )
+        db.commit()
+        # The legacy row lists first (newest), but the pair's claim names rid:
+        # the claimed review keeps its votes and the duplicate is deleted.
+        kept = must(eng.add_review(pid, "u2", 4))
+        assert kept["review_id"] == rid
+        assert kept["helpful_votes"] == 1
+        assert [r["review_id"] for r in eng.list_reviews(pid)] == [rid]
+        plugin = must(eng.get_plugin(pid))
+        assert (plugin["rating"], plugin["rating_count"]) == (4.0, 1)
+
+    def test_review_record_on_create_and_on_revision(self) -> None:
+        eng = _engine()
+        pid = _plugin_id(eng)
+        first = must(eng.add_review(pid, "u2", 3, title="T", body="B"))
+        assert set(first) == {
+            "review_id",
+            "plugin_id",
+            "user_id",
+            "rating",
+            "title",
+            "body",
+            "helpful_votes",
+            "created_at",
+        }
+        revised = must(eng.add_review(pid, "u2", 5, title="T2"))
+        assert revised["review_id"] == first["review_id"]
+        assert revised["created_at"] == first["created_at"]
+        assert revised["updated_at"] >= first["created_at"]
+        assert (revised["rating"], revised["title"], revised["body"]) == (5, "T2", "")
 
 
 class TestORMMarketplaceCollections:

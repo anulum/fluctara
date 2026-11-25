@@ -334,6 +334,13 @@ class ORMPluginStore(PersistentEngineMixin):
         Repeated submissions by the same user replace their existing review rather
         than adding extra rows, preventing rating-count stuffing while preserving
         the review's opaque ``review_id`` and ``helpful_votes``.
+
+        The ``review_author`` claim, keyed by the pair, is the single authority
+        for which ``review_id`` the pair owns: the first writer's get-or-create
+        wins and every concurrent submission adopts its id. The review is then
+        written by one ``_mutate`` on that id. Each step takes one stripe lock
+        and releases it before the next, so no stripe is ever nested. Legacy
+        duplicate reviews of the pair other than the claimed one are deleted.
         """
         if isinstance(rating, bool) or not isinstance(rating, int) or not 1 <= rating <= 5:
             raise ValueError("rating must be an integer between 1 and 5")
@@ -341,47 +348,45 @@ class ORMPluginStore(PersistentEngineMixin):
             return None
         pair_key = f"{plugin_id}:{user_id}"
         now = datetime.now(UTC).isoformat()
-        with self._key_lock("review_pair", pair_key):
-            existing = [
-                r
-                for r in self._list_entities("review", user_id=user_id, limit=None)
-                if r.get("plugin_id") == plugin_id
-            ]
-            candidate_rid = str(existing[0]["review_id"]) if existing else uuid.uuid4().hex[:16]
-            for dup in existing[1:]:
+        existing = [
+            r
+            for r in self._list_entities("review", user_id=user_id, limit=None)
+            if r.get("plugin_id") == plugin_id
+        ]
+        candidate_rid = str(existing[0]["review_id"]) if existing else uuid.uuid4().hex[:16]
+        claim = self._store_if_absent(
+            "review_author",
+            pair_key,
+            {"review_id": candidate_rid},
+            user_id=user_id,
+        )
+        rid = str(claim["review_id"])
+        for dup in existing:
+            if str(dup["review_id"]) != rid:
                 self._delete("review", str(dup["review_id"]))
-            claim = self._store_if_absent(
-                "review_author",
-                pair_key,
-                {"review_id": candidate_rid},
-                user_id=user_id,
-            )
-            rid = str(claim["review_id"])
-            updated = self._mutate(
-                "review",
-                rid,
-                lambda cur: {
-                    **cur,
-                    "rating": rating,
-                    "title": title,
-                    "body": body,
-                    "updated_at": now,
-                },
-            )
-            if updated is None:
-                data: dict[str, Any] = {
-                    "review_id": rid,
-                    "plugin_id": plugin_id,
-                    "user_id": user_id,
-                    "rating": rating,
-                    "title": title,
-                    "body": body,
-                    "helpful_votes": 0,
-                    "created_at": now,
-                }
-                self._store("review", rid, data, user_id=user_id)
-            else:
-                data = updated
+        created = False
+
+        def _new_review() -> dict[str, Any]:
+            nonlocal created
+            created = True
+            return {
+                "review_id": rid,
+                "plugin_id": plugin_id,
+                "user_id": user_id,
+                "rating": rating,
+                "title": title,
+                "body": body,
+                "helpful_votes": 0,
+                "created_at": now,
+            }
+
+        def _apply(cur: dict[str, Any]) -> dict[str, Any]:
+            if created:
+                return cur
+            return {**cur, "rating": rating, "title": title, "body": body, "updated_at": now}
+
+        data = self._mutate("review", rid, _apply, user_id=user_id, create_default=_new_review)
+        assert data is not None  # create_default and _apply always yield a review
 
         def _recalc(cur: dict[str, Any]) -> dict[str, Any]:
             reviews = [

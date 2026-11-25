@@ -19,6 +19,7 @@ import json
 import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
+from types import TracebackType
 from typing import Any
 
 from sqlalchemy import func
@@ -36,6 +37,74 @@ _UPSERT_INSERT_BY_DIALECT: dict[str, Callable[..., Any]] = {
     "sqlite": sqlite_insert,
     "postgresql": postgresql_insert,
 }
+
+
+class NestedStripeLockError(RuntimeError):
+    """A thread that holds a mutation stripe lock asked for another one.
+
+    Stripe locks are leaf locks. They are not reentrant, and two keys can share
+    a stripe, so a nested acquisition hangs whenever the two keys hash to the
+    same stripe; nesting different stripes in opposite orders can also deadlock
+    two threads. :class:`StripeLock` therefore refuses every nested acquisition
+    in the same thread, whichever stripes are involved, so the fault shows up on
+    the first call instead of as a rare hang in production.
+    """
+
+
+class StripeLock:
+    """One process-wide mutation stripe; a context manager that refuses nesting.
+
+    It wraps a non-reentrant :class:`threading.Lock`. Entering it while the
+    current thread already holds any stripe raises
+    :class:`NestedStripeLockError` before waiting, so the caller fails at once
+    and the held stripe is released by its own ``with`` block. Other threads
+    wait for the stripe as before.
+
+    Parameters
+    ----------
+    index:
+        Position of this stripe in the mixin's stripe array, quoted in the
+        error message (entity keys are not, since they can name an account).
+    """
+
+    __slots__ = ("_index", "_lock")
+
+    # Which stripe the current thread holds, shared by every stripe so a thread
+    # holding stripe A is refused stripe B as well as stripe A.
+    _held = threading.local()
+
+    def __init__(self, index: int) -> None:
+        self._index = index
+        self._lock = threading.Lock()
+
+    def __enter__(self) -> StripeLock:
+        """Acquire the stripe, refusing a thread that already holds one.
+
+        Raises
+        ------
+        NestedStripeLockError
+            If the current thread already holds a stripe lock.
+        """
+        held: StripeLock | None = getattr(StripeLock._held, "stripe", None)
+        if held is not None:
+            raise NestedStripeLockError(
+                f"mutation stripe {self._index} requested while this thread holds "
+                f"stripe {held._index}; stripe locks are leaf locks, so release "
+                "the held one before taking another"
+            )
+        self._lock.acquire()
+        StripeLock._held.stripe = self
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        """Release the stripe and clear the thread's held marker."""
+        StripeLock._held.stripe = None
+        self._lock.release()
 
 
 class PersistentEngineMixin:
@@ -71,10 +140,12 @@ class PersistentEngineMixin:
     # same locks within the process; the key includes ``_engine_name`` so the
     # gamification and community stores do not collide on identifiers. Distinct
     # keys may share a stripe (harmless extra serialisation), but a given key
-    # always maps to one lock, which is what serialises its mutations.
+    # always maps to one lock, which is what serialises its mutations. Because
+    # keys share stripes, a thread must never hold two: StripeLock refuses a
+    # nested acquisition with NestedStripeLockError.
     _MUTATION_STRIPES: int = 64
-    _mutation_locks: tuple[threading.Lock, ...] = tuple(
-        threading.Lock() for _ in range(_MUTATION_STRIPES)
+    _mutation_locks: tuple[StripeLock, ...] = tuple(
+        StripeLock(index) for index in range(_MUTATION_STRIPES)
     )
 
     def _init_persistent(self, db: Session | None = None) -> None:
@@ -193,8 +264,13 @@ class PersistentEngineMixin:
                 f"GenericStore upsert supports sqlite and postgresql, not '{dialect}'"
             ) from None
 
-    def _key_lock(self, entity_type: str, entity_id: str) -> threading.Lock:
+    def _key_lock(self, entity_type: str, entity_id: str) -> StripeLock:
         """Return the stripe lock guarding one entity key.
+
+        Use it only as ``with self._key_lock(...):``, and call nothing inside
+        that takes another stripe (``_mutate``, ``_store_if_absent`` or another
+        ``_key_lock``): the nested acquisition raises
+        :class:`NestedStripeLockError`.
 
         Parameters
         ----------
@@ -204,7 +280,7 @@ class PersistentEngineMixin:
 
         Returns
         -------
-        threading.Lock
+        StripeLock
             One of the fixed :data:`_MUTATION_STRIPES` process-wide locks.
         """
         name = f"{self._engine_name}:{entity_type}:{entity_id}"
@@ -249,6 +325,11 @@ class PersistentEngineMixin:
         -------
         dict
             The pre-existing entity, or ``data`` when it was just inserted.
+
+        Raises
+        ------
+        NestedStripeLockError
+            If the calling thread already holds a stripe lock.
         """
         with self._key_lock(entity_type, entity_id):
             existing = self._authoritative_load(entity_type, entity_id)
@@ -276,8 +357,10 @@ class PersistentEngineMixin:
         ``(engine, entity_type, entity_id)`` are serialised and every increment
         survives.
 
-        The ``mutate`` callback must not call back into ``_mutate`` (the stripe
-        lock is non-reentrant); all current callers are pure dict updates.
+        The ``mutate`` callback runs while the stripe lock is held, so it must
+        not take another stripe: a nested ``_mutate``, ``_store_if_absent`` or
+        ``_key_lock`` raises :class:`NestedStripeLockError` and nothing is
+        written.
 
         Parameters
         ----------
@@ -301,6 +384,12 @@ class PersistentEngineMixin:
         dict or None
             The persisted entity, or ``None`` when the entity was absent with
             no default, or ``mutate`` aborted.
+
+        Raises
+        ------
+        NestedStripeLockError
+            If the calling thread already holds a stripe lock, or ``mutate``
+            takes one.
         """
         with self._key_lock(entity_type, entity_id):
             current = self._authoritative_load(entity_type, entity_id)

@@ -72,7 +72,7 @@ The Python package follows domain-driven design. Each domain gets its own packag
 Each domain package typically contains:
 
 - `engine.py` — stateless or in-memory engine with domain logic
-- `orm_engine.py` — persistent variant using `PersistentEngineMixin` for transparent database storage via the `GenericStore` table
+- `orm_engine.py` — persistent variant using `PersistentEngineMixin` for transparent database storage via the `GenericStore` table. Its read-modify-write helpers (`_mutate`, `_store_if_absent`, `_key_lock`) serialise each entity key on one of 64 process-wide stripe locks. Distinct keys can share a stripe, so a stripe lock is a leaf lock: a thread that holds one and asks for another gets `NestedStripeLockError` (`src/fluctara/db/persistent.py`) at once, instead of a hang that depends on how the two keys hash
 - Additional modules as needed (e.g., `parameters.py`, `models.py`)
 
 ## Server Assembly

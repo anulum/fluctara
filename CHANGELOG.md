@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-25 — Marketplace reviews no longer hang on a shared lock stripe)
+
+- `POST /api/v1/marketplace/plugins/{plugin_id}/reviews` held the stripe lock of the plugin and account pair while it took the stripe of the pair's review claim and then of the review. The 64 stripe locks are shared by every key and are not reentrant, so when two of those keys hashed to the same stripe, about one pair in 32, the request blocked for ever and kept the stripe, stalling every other write that hashed to it. A review now takes one stripe at a time: the claim decides the pair's review id, and one atomic write on that id creates or revises the review. A legacy duplicate of the pair that lists before the claimed review no longer gets the claimed review deleted and recreated without its helpful votes while the duplicate stays counted.
+- A thread that holds a stripe lock and asks for another one now gets `NestedStripeLockError` at once, whichever stripes the two keys use, so a nested acquisition fails on its first call in tests rather than as a rare hang in production. A scan of every lock region and mutation callback in `src/fluctara` found the review route as the only nesting.
+
 ### Fixed (2026-11-25 — Therapy conversations and fNIRS records are sealed at rest)
 
 - `TherapySuite` stored whole therapy sessions, every message included, as plaintext in `generic_store.data_json`, while the outcome rows of the same `therapy` engine were sealed; `FNIRSSuite` likewise stored devices and recording sessions in plaintext beside the sealed neurofeedback trainings of the `fnirs` engine. Both now seal with AES-GCM under `FLUCTARA_PHI_ENCRYPTION_KEY`, and in production refuse to write unsealed.
