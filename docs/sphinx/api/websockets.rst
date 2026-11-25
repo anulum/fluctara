@@ -651,6 +651,12 @@ Actions
        connections for the target user, then returns
        ``{"type": "sent", "notification_id": "abc123"}`` to the sender.
        If ``target_user_id`` is omitted, sends to the subscribed user.
+       Because ``context`` is stored as the notification's metadata, any
+       key named like a body reading at any depth (``heart_rate``,
+       ``HRV``, a ``pulse`` inside a list …) needs the explicit
+       ``PUR-BIOMETRIC`` choice; without it the socket answers
+       ``{"type": "error", "code": "privacy_choice_required", "purpose": "PUR-BIOMETRIC", "reason": "missing_grant"}``,
+       stores nothing, and stays open (since 2026-11-24).
    * - ``mark_read``
      - ``{"action": "mark_read", "notification_id": "abc123"}``
      - ``{"type": "marked_read", "ok": true}``
@@ -666,10 +672,15 @@ Actions
      - ``{"type": "stats", "total": 12, "unread": 3, "read": 7, "dismissed": 2}``
    * - ``evaluate_rules``
      - ``{"action": "evaluate_rules", "metrics": {"evs": 0.85}}``
-     - Evaluates alert rules against the provided metrics. Fires
-       matching rules (respecting cooldowns) and broadcasts resulting
+     - Evaluates alert rules against the provided finite numeric metrics
+       (JSON booleans and non-finite values are ignored). Fires matching
+       rules (respecting cooldowns) and broadcasts resulting
        notifications. Returns
-       ``{"type": "rules_evaluated", "fired_count": 1}``.
+       ``{"type": "rules_evaluated", "fired_count": 1}``. Any metric key
+       named like a body reading (``hrv_rmssd``, ``Heart_Rate``, ``hr``,
+       … at any depth) needs the explicit ``PUR-BIOMETRIC`` choice;
+       without it the socket answers the ``privacy_choice_required`` error
+       frame, fires nothing, and stays open (since 2026-11-24).
 
 Built-in notification templates: ``session_complete``, ``evs_milestone``,
 ``device_disconnect``, ``system_alert``.

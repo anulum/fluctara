@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — Notification WebSocket requires the biometric choice for body-reading keys)
+
+- `/ws/notifications` actions `send` (`context`) and `evaluate_rules` (`metrics`) previously stored and broadcast body-reading-named metadata without checking `PUR-BIOMETRIC`, bypassing the consent gate enforced on REST `POST /api/v1/notifications/send` and `POST /api/v1/notifications/rules/evaluate`.
+- Both actions now inspect keys at any depth via `nested_keys` and `is_biometric_name`, answering the shared `privacy_choice_required` (`PUR-BIOMETRIC`) error frame without storing or firing notifications when the choice is absent while keeping the socket open.
+- `/ws/notifications` `evaluate_rules` also ignores JSON booleans and non-finite floats when extracting numeric metrics.
+
 ### Fixed (2026-11-25 — The evidence-store coverage gate no longer depends on threads colliding)
 
 - The branch where an evidence frame's insert loses a race to an identical frame, and the store returns the stored frame, was reached only when the threaded idempotency test's threads happened to collide. One CI run measured 99.40% against the 99.80% gate for that reason. A new test drives the same interleaving every time through two real sessions: the second looks the key up, the first commits from the second's `before_commit` event, and the second's insert then fails on the unique key. The threaded test and the 99.80% threshold are unchanged.

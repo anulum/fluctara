@@ -9,19 +9,23 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from fluctara.api.v1.deps import MAX_LIST_LIMIT
+from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.db.engine import get_session
 from fluctara.notifications.center import NotificationCenter
+from fluctara.notifications.metadata_keys import nested_keys
 from fluctara.notifications.orm_preferences import ORMNotificationPreferenceStore, apply_preferences
 from fluctara.notifications.orm_rules import ORMNotificationRuleStore
 from fluctara.notifications.orm_store import ORMNotificationStore
 from fluctara.platform.orm_identity import ensure_orm_user
+from fluctara.privacy.biometric_routes import is_biometric_name
 from fluctara.ws import backplane
-from fluctara.ws.auth import authenticate_ws
+from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
 
 router = APIRouter()
 
@@ -71,6 +75,10 @@ async def notifications_stream(ws: WebSocket) -> None:
     A frame that is not a JSON object, a ``list.limit`` that is not an integer from 1 to 200
     and a ``list.status`` that is not a string answer an error frame and keep the socket
     open (since 2026-11-24; before, they ended the socket, and ``limit: -1`` read every row).
+    ``send`` (``context``) and ``evaluate_rules`` (``metrics``) inspect keys at any depth via
+    :func:`fluctara.privacy.biometric_routes.is_biometric_name` and require the explicit
+    ``PUR-BIOMETRIC`` choice; without it they answer :data:`BIOMETRIC_CHOICE_REQUIRED`, store
+    nothing, and keep the socket open (since 2026-11-24).
     """
     auth_user_id = await authenticate_ws(ws)
     if auth_user_id is None:
@@ -134,11 +142,13 @@ async def notifications_stream(ws: WebSocket) -> None:
                     continue
                 template_id = msg.get("template_id", "system_alert")
                 context = msg.get("context", {})
-                notif = _send_notification(
-                    target,
-                    str(template_id),
-                    context if isinstance(context, dict) else {},
-                )
+                context_dict = context if isinstance(context, dict) else {}
+                if any(
+                    is_biometric_name(key) for key in nested_keys(context_dict)
+                ) and not biometric_choice_given(auth_user_id):
+                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                    continue
+                notif = _send_notification(target, str(template_id), context_dict)
                 payload = {"type": "notification", "data": notif}
                 await broadcast_to_user(target, payload)
                 await ws.send_json({"type": "sent", "notification_id": notif["notification_id"]})
@@ -169,7 +179,13 @@ async def notifications_stream(ws: WebSocket) -> None:
 
             elif action == "evaluate_rules":
                 metrics = msg.get("metrics", {})
-                fired = _evaluate_rules(user_id, metrics if isinstance(metrics, dict) else {})
+                metrics_dict = metrics if isinstance(metrics, dict) else {}
+                if any(
+                    is_biometric_name(key) for key in nested_keys(metrics_dict)
+                ) and not biometric_choice_given(auth_user_id):
+                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                    continue
+                fired = _evaluate_rules(user_id, metrics_dict)
                 for notif in fired:
                     await broadcast_to_user(
                         user_id,
@@ -262,11 +278,14 @@ def _stats(user_id: str) -> dict[str, int]:
 
 
 def _evaluate_rules(user_id: str, metrics: dict[str, Any]) -> list[dict[str, Any]]:
-    """Evaluate durable alert rules and persist fired WebSocket notifications."""
+    """Evaluate durable alert rules over finite numeric metrics and persist fired alerts."""
     numeric_metrics = {
         key: float(value)
         for key, value in metrics.items()
-        if isinstance(key, str) and isinstance(value, int | float)
+        if isinstance(key, str)
+        and not isinstance(value, bool)
+        and isinstance(value, int | float)
+        and math.isfinite(value)
     }
     with get_session() as db:
         ensure_orm_user(db, user_id)

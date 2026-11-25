@@ -19,23 +19,29 @@ from fastapi import WebSocket
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from fluctara.api.v1.privacy import reset_rights_store
 from fluctara.db import engine as engine_mod
 from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.ws import notifications as ws_notifications
+from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED
 
 
 @pytest.fixture
 def durable_ws_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
-    """Create a WebSocket-capable client backed by isolated ORM and auth stores."""
+    """Create a WebSocket-capable client backed by isolated ORM, auth, and rights stores."""
     saved_engine = engine_mod._engine
     saved_factory = engine_mod._SessionLocal
     app_db = tmp_path / "app.db"
     auth_db = tmp_path / "auth.db"
+    rights_db = tmp_path / "rights.db"
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(app_db))
     monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(auth_db))
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(rights_db))
     provider.reset_user_store()
+    reset_rights_store()
     ws_notifications._engine = None
     ws_notifications._subscribers.clear()
     engine_mod.init_db(f"sqlite:///{app_db}")
@@ -45,6 +51,7 @@ def durable_ws_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterat
         engine_mod._engine = saved_engine
         engine_mod._SessionLocal = saved_factory
         provider.reset_user_store()
+        reset_rights_store()
         ws_notifications._engine = None
         ws_notifications._subscribers.clear()
 
@@ -300,3 +307,140 @@ def test_ws_notification_mutations_are_owner_scoped(
         owner_stats = ws.receive_json()
 
     assert owner_stats["unread"] == 1
+
+
+def _grant_biometric_via_http(client: TestClient, user_id: str) -> None:
+    """Grant ``PUR-BIOMETRIC`` through the public consent route."""
+    token = create_token(user_id, _AUTH_SECRET)
+    resp = client.post(
+        "/api/v1/privacy/consent",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "purpose": "PUR-BIOMETRIC",
+            "granted": True,
+            "notice_version": PURPOSE_REGISTRY_VERSION,
+        },
+    )
+    assert resp.status_code == 200, resp.text
+
+
+def test_ws_send_with_biometric_context_needs_choice_and_leaves_with_it(
+    durable_ws_client: TestClient,
+) -> None:
+    """Biometric ``send.context`` keys need ``PUR-BIOMETRIC`` and leave on withdrawal."""
+    user_id = "ws_bio_send"
+    token = create_token(user_id, _AUTH_SECRET)
+    headers = {"Authorization": f"Bearer {token}"}
+    nested_context = {"alert_title": "Check-in", "vitals": [{"Pulse": 61}]}
+    plain_context = {"alert_title": "Plain", "alert_body": "Calm"}
+
+    with durable_ws_client.websocket_connect(_ws_url(user_id)) as ws:
+        ws.send_json({"action": "subscribe", "user_id": user_id})
+        assert ws.receive_json()["type"] == "subscribed"
+
+        ws.send_json({"action": "send", "template_id": "system_alert", "context": nested_context})
+        assert ws.receive_json() == BIOMETRIC_CHOICE_REQUIRED
+
+        ws.send_json({"action": "send", "template_id": "system_alert", "context": plain_context})
+        assert ws.receive_json()["type"] == "notification"
+        assert ws.receive_json()["type"] == "sent"
+
+        ws.send_json({"action": "list"})
+        listed = ws.receive_json()
+        assert [item["metadata"] for item in listed["items"]] == [plain_context]
+
+        _grant_biometric_via_http(durable_ws_client, user_id)
+        ws.send_json({"action": "send", "template_id": "system_alert", "context": nested_context})
+        broadcast = ws.receive_json()
+        sent = ws.receive_json()
+        assert broadcast["type"] == "notification"
+        assert sent["type"] == "sent"
+
+    withdrawn = durable_ws_client.post(
+        "/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC",
+        headers=headers,
+    )
+    assert withdrawn.status_code == 200, withdrawn.text
+    assert withdrawn.json() == {"withdrawn": True}
+
+    kept = durable_ws_client.get("/api/v1/notifications", headers=headers).json()["notifications"]
+    assert [item["metadata"] for item in kept] == [plain_context]
+
+
+@pytest.mark.parametrize("metric", ["hrv_rmssd", "HRV_RMSSD", "Heart_Rate"])
+def test_ws_evaluate_rules_with_biometric_metric_needs_choice_and_leaves_with_it(
+    durable_ws_client: TestClient, metric: str
+) -> None:
+    """Biometric ``evaluate_rules`` metrics need ``PUR-BIOMETRIC`` and leave on withdrawal."""
+    user_id = f"ws_bio_rule_{metric.lower()}"
+    token = create_token(user_id, _AUTH_SECRET)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    for name, field in (("Bio rule", metric), ("Plain rule", "streak_days")):
+        created = durable_ws_client.post(
+            "/api/v1/notifications/rules",
+            headers=headers,
+            json={
+                "name": name,
+                "conditions": [{"metric": field, "operator": "gt", "threshold": 0}],
+                "template_id": "evs_milestone",
+                "channels": ["in_app"],
+                "cooldown_seconds": 0,
+            },
+        )
+        assert created.status_code == 200, created.text
+
+    with durable_ws_client.websocket_connect(_ws_url(user_id)) as ws:
+        ws.send_json({"action": "subscribe", "user_id": user_id})
+        assert ws.receive_json()["type"] == "subscribed"
+
+        ws.send_json({"action": "evaluate_rules", "metrics": {metric: 20}})
+        assert ws.receive_json() == BIOMETRIC_CHOICE_REQUIRED
+
+        ws.send_json({"action": "evaluate_rules", "metrics": {"streak_days": 3}})
+        assert ws.receive_json()["type"] == "notification"
+        assert ws.receive_json() == {"type": "rules_evaluated", "fired_count": 1}
+
+        _grant_biometric_via_http(durable_ws_client, user_id)
+        ws.send_json({"action": "evaluate_rules", "metrics": {metric: 20}})
+        assert ws.receive_json()["type"] == "notification"
+        assert ws.receive_json() == {"type": "rules_evaluated", "fired_count": 1}
+
+    withdrawn = durable_ws_client.post(
+        "/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC",
+        headers=headers,
+    )
+    assert withdrawn.status_code == 200, withdrawn.text
+    assert withdrawn.json() == {"withdrawn": True}
+
+    kept = durable_ws_client.get("/api/v1/notifications", headers=headers).json()["notifications"]
+    assert [item["metadata"] for item in kept] == [{"streak_days": 3.0}]
+
+
+def test_ws_evaluate_rules_ignores_boolean_and_non_finite_metric_values(
+    durable_ws_client: TestClient,
+) -> None:
+    """Booleans and non-finite numbers do not trigger alert rules over ``/ws/notifications``."""
+    user_id = "ws_strict_metrics"
+    token = create_token(user_id, _AUTH_SECRET)
+    headers = {"Authorization": f"Bearer {token}"}
+    created = durable_ws_client.post(
+        "/api/v1/notifications/rules",
+        headers=headers,
+        json={
+            "name": "Score positive",
+            "conditions": [{"metric": "score", "operator": "gt", "threshold": 0}],
+            "template_id": "evs_milestone",
+            "channels": ["in_app"],
+            "cooldown_seconds": 0,
+        },
+    )
+    assert created.status_code == 200, created.text
+
+    with durable_ws_client.websocket_connect(_ws_url(user_id)) as ws:
+        ws.send_json({"action": "evaluate_rules", "metrics": {"score": True}})
+        assert ws.receive_json() == {"type": "rules_evaluated", "fired_count": 0}
+        ws.send_text('{"action": "evaluate_rules", "metrics": {"score": Infinity}}')
+        assert ws.receive_json() == {"type": "rules_evaluated", "fired_count": 0}
+        ws.send_json({"action": "evaluate_rules", "metrics": ["not-a-dict"]})
+        assert ws.receive_json() == {"type": "rules_evaluated", "fired_count": 0}

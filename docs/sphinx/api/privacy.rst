@@ -382,9 +382,10 @@ Sending & Managing Notifications
        explicit ``PUR-BIOMETRIC`` choice; withdrawing the choice deletes such
        notifications (since 2026-11-21). The v3 compatibility routes ``POST
        /api/v3/notifications/send``, ``/send-template`` and
-       ``/rules/{rule_id}/evaluate`` follow the same rule for their metadata,
-       variables and metric values; a fired v3 alert keeps its metric values
-       in its metadata.
+       ``/rules/{rule_id}/evaluate``, and ``/ws/notifications`` ``send`` and
+       ``evaluate_rules`` (since 2026-11-24), follow the same rule for their
+       metadata, variables, context and metric values; a fired alert keeps
+       its metric values in its metadata.
    * - GET
      - ``/{user_id}``
      - ---
