@@ -246,9 +246,15 @@ def test_pings_unknown_actions_and_malformed_messages_are_answered(
         assert ws.receive_json()["type"] == status
 
 
-def _exchange(path: str, subject: str, message: dict[str, Any]) -> dict[str, Any]:
-    """Open ``path`` as ``subject``, send ``message`` and return the answer."""
-    with TestClient(create_app()).websocket_connect(_socket_url(path, subject)) as ws:
+def _exchange(
+    path: str, subject: str, message: dict[str, Any], client: TestClient | None = None
+) -> dict[str, Any]:
+    """Open ``path`` as ``subject``, send ``message`` and return the answer.
+
+    ``client`` reuses one application for several exchanges; without it each
+    exchange builds its own, as a single check needs nothing more.
+    """
+    with (client or TestClient(create_app())).websocket_connect(_socket_url(path, subject)) as ws:
         ws.receive_json()
         ws.send_json(message)
         answer: dict[str, Any] = ws.receive_json()
@@ -256,30 +262,38 @@ def _exchange(path: str, subject: str, message: dict[str, Any]) -> dict[str, Any
 
 
 def test_biometric_actions_need_the_choice_and_withdrawal_drops_them() -> None:
-    """Readings need PUR-BIOMETRIC; withdrawing it drops them, and the sessions stay."""
+    """Readings need PUR-BIOMETRIC; withdrawing it drops them, and the sessions stay.
+
+    One application serves all nine socket exchanges and the withdrawal: building
+    one per exchange took most of the test's time and brought it near the 30 s
+    per-test limit on a slow runner.
+    """
     user = "ws-withdraw"
+    client = TestClient(create_app())
     sends = (
         ("/ws/biometrics", {"action": "update", "data": {"heart_rate": 99}}),
         ("/ws/adaptation", {"action": "sample", "data": {"stress_index": 0.9}}),
         ("/ws/audio", {"action": "biofeedback_update", "biofeedback": {"hrv_rmssd": 41}}),
     )
     for path, message in sends:
-        assert _exchange(path, user, message) == BIOMETRIC_CHOICE_REQUIRED
+        assert _exchange(path, user, message, client) == BIOMETRIC_CHOICE_REQUIRED
 
     _grant(user)
-    assert _exchange(sends[0][0], user, sends[0][1])["biometrics"]["heart_rate"] == 99
-    assert _exchange(sends[1][0], user, sends[1][1])["biometrics"]["stress_index"] == 0.9
-    assert _exchange(sends[2][0], user, sends[2][1])["biofeedback"] == {"hrv_rmssd": 41}
+    assert _exchange(sends[0][0], user, sends[0][1], client)["biometrics"]["heart_rate"] == 99
+    assert _exchange(sends[1][0], user, sends[1][1], client)["biometrics"]["stress_index"] == 0.9
+    assert _exchange(sends[2][0], user, sends[2][1], client)["biofeedback"] == {"hrv_rmssd": 41}
 
-    client = TestClient(create_app())
-    client.headers["Authorization"] = f"Bearer {create_token(user, _AUTH_SECRET)}"
-    withdrawn = client.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC")
+    withdrawn = client.post(
+        "/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC",
+        headers={"Authorization": f"Bearer {create_token(user, _AUTH_SECRET)}"},
+    )
     assert withdrawn.json() == {"withdrawn": True}
 
-    assert _exchange("/ws/biometrics", user, {"action": "status"})["biometrics"]["heart_rate"] == 70
-    adaptation = _exchange("/ws/adaptation", user, {"action": "status"})
+    status = _exchange("/ws/biometrics", user, {"action": "status"}, client)
+    assert status["biometrics"]["heart_rate"] == 70
+    adaptation = _exchange("/ws/adaptation", user, {"action": "status"}, client)
     assert adaptation["biometrics"]["stress_index"] == 0.3
-    audio = _exchange("/ws/audio", user, {"action": "status"})
+    audio = _exchange("/ws/audio", user, {"action": "status"}, client)
     assert "last_biofeedback" not in audio["session"]
 
 

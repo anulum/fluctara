@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-25 — The socket withdrawal test stays well inside the per-test time limit)
+
+- `tests/integration/test_ws_compat_routes.py::test_biometric_actions_need_the_choice_and_withdrawal_drops_them` built a new application for each of its nine socket exchanges and for the consent withdrawal, and once exceeded the 30-second per-test limit on a CI runner. It now uses one application for all of them, with every assertion kept. On the same host, the median of six alternating runs fell from 69.1 s to 21.4 s.
+
 ### Fixed (2026-11-25 — A test run that hangs shows where it is stuck)
 
 - A CI test job could stall without a word. The per-test limit works by an alarm signal, and when that signal cannot reach the main thread the test neither fails nor reports; one 3.13 job printed nothing for 64 minutes until its 90-minute step limit. `faulthandler_timeout = 360` now writes the stack of every thread for any test still running after 360 s. That is above every per-test limit used in CI or the preflight gates (at most 300 s) and below every job and step limit (at least 15 minutes).
