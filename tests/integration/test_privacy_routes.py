@@ -17,10 +17,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.devices as devices_mod
+from fluctara.api.v1.clinical import existing_outcome_tracker, reset_outcome_tracker
 from fluctara.api.v1.multiprotocolentrainmentcompat import forget_session_biofeedback
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.db import engine as engine_mod
 from fluctara.db.models import Profile
+from fluctara.intelligence.arsis import existing_arsis_service, reset_arsis_service
 from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
 from fluctara.platform.orm_store import ORMUserStore
@@ -42,10 +44,14 @@ def privacy_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     provider.reset_user_store()
     reset_rights_store()
+    reset_outcome_tracker()
+    reset_arsis_service()
     engine_mod.init_db(f"sqlite:///{app_db}")
     try:
         yield create_app()
     finally:
+        reset_outcome_tracker()
+        reset_arsis_service()
         reset_rights_store()
         engine_mod._engine = saved_engine
         engine_mod._SessionLocal = saved_factory
@@ -475,6 +481,69 @@ def test_erasure_clears_compat_memory_and_preserves_other_accounts(privacy_app: 
         for mod in (contentcompat, communitycompat, mobilecompat):
             mod.erase_user_data(alice_id)
             mod.erase_user_data(bob_id)
+
+
+def test_export_and_erasure_reach_the_outcome_and_arsis_side_stores(privacy_app: Any) -> None:
+    """Access exports the outcome rows and ARSIS profile; erasure removes them, others stay."""
+    alice_id = _seed_user("alice-side@example.com")
+    bob_id = _seed_user("bob-side@example.com")
+    alice, bob = _client(privacy_app, alice_id), _client(privacy_app, bob_id)
+    for client in (alice, bob):
+        record = {"protocol_id": "calm", "duration_s": 600}
+        assert client.post("/api/v1/clinical/record", json=record).status_code == 200
+        goals = {"preferred_goals": ["focus"]}
+        assert client.post("/api/v1/arsis/preferences", json=goals).status_code == 200
+
+    exported = alice.get("/api/v1/privacy/export?idempotency_key=side-export")
+    assert exported.status_code == 200
+    rows = exported.json()["artifacts"]["CMP-AUXILIARY"]
+    outcomes = [
+        row["clinical_session_outcome"] for row in rows if "clinical_session_outcome" in row
+    ]
+    assert [outcome["protocol_id"] for outcome in outcomes] == ["calm"]
+    assert [row["arsis_profile"]["user_id"] for row in rows if "arsis_profile" in row] == [alice_id]
+    assert bob_id not in str(rows)
+
+    erased = alice.delete("/api/v1/privacy/data?idempotency_key=side-erase")
+    assert erased.status_code == 200
+    auxiliary = next(
+        row
+        for row in erased.json()["receipt"]["components"]
+        if row["component_id"] == "CMP-AUXILIARY"
+    )
+    assert (auxiliary["component_status"], auxiliary["action_code"], auxiliary["record_count"]) == (
+        "completed",
+        "auxiliary.erased",
+        2,
+    )
+
+    tracker, arsis = existing_outcome_tracker(), existing_arsis_service()
+    assert tracker is not None and arsis is not None
+    assert tracker.export_subject(alice_id) == []
+    assert arsis.export_user(alice_id) is None
+    kept = bob.get("/api/v1/clinical/outcomes").json()["outcomes"]
+    assert [outcome["protocol_id"] for outcome in kept] == ["calm"]
+    assert bob.get("/api/v1/arsis/preferences").json()["preferred_goals"] == ["focus"]
+
+
+def test_export_and_erasure_create_no_side_store_that_was_never_used(
+    privacy_app: Any, tmp_path: Path
+) -> None:
+    """With neither side store in use, a full export and erasure leave no new database behind."""
+    client = _client(privacy_app, _seed_user())
+    assert client.get("/api/v1/privacy/export?idempotency_key=none-export").status_code == 200
+    erased = client.delete("/api/v1/privacy/data?idempotency_key=none-erase")
+    assert erased.status_code == 200
+    auxiliary = next(
+        row
+        for row in erased.json()["receipt"]["components"]
+        if row["component_id"] == "CMP-AUXILIARY"
+    )
+    assert (auxiliary["component_status"], auxiliary["record_count"]) == ("completed", 0)
+    assert not (tmp_path / "outcomes.db").exists()
+    assert not (tmp_path / "arsis_profiles.db").exists()
+    assert existing_outcome_tracker() is None
+    assert existing_arsis_service() is None
 
 
 def test_delete_requires_an_explicit_idempotency_key(privacy_app: Any) -> None:

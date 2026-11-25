@@ -14,6 +14,7 @@ import uuid
 from collections import Counter
 from copy import deepcopy
 from datetime import UTC, datetime
+from pathlib import Path
 from threading import RLock
 from typing import Any
 
@@ -77,6 +78,23 @@ class ARSISService:
         with self._lock:
             self._profile_store.close()
             self._initialized = False
+
+    def export_user(self, user_id: str) -> dict[str, Any] | None:
+        """``user_id``'s profile for an access export, the held one first; ``None`` without one."""
+        with self._lock:
+            profile = self._profiles.get(user_id) or self._profile_store.load(user_id)
+            return None if profile is None else profile.to_dict()
+
+    def forget_user(self, user_id: str) -> int:
+        """Delete ``user_id``'s stored profile and drop it from this process; 1 when one existed.
+
+        Account erasure uses this (since 2026-11-24); before, no rights component reached
+        ``arsis_profiles.db``.
+        """
+        with self._lock:
+            cached = self._profiles.pop(user_id, None)
+            stored = self._profile_store.delete(user_id)
+        return int(cached is not None or stored)
 
     def status(self) -> dict[str, Any]:
         """Report service availability and counts of profiles loaded this process.
@@ -605,6 +623,25 @@ class ARSISService:
 
 
 _service: ARSISService | None = None
+
+
+def existing_arsis_service() -> ARSISService | None:
+    """The service when profiles can exist: the live one, or one over an existing database.
+
+    ``None`` when the service was never made and ``arsis_profiles.db`` does not exist, so a
+    rights job does not create an empty database.
+    """
+    if _service is None and not Path(sibling_db_path("arsis_profiles.db")).is_file():
+        return None
+    return get_arsis_service()
+
+
+def reset_arsis_service() -> None:
+    """Close and drop the process's ARSIS service, for isolated app and test lifecycles."""
+    global _service
+    if _service is not None:
+        _service.close()
+    _service = None
 
 
 def get_arsis_service() -> ARSISService:

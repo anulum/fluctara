@@ -34,7 +34,12 @@ serving process without importing dormant routers. Rooms, channels, and sessions
 account in compatibility stores are erased whole (matching ``CMP-GENERIC``),
 while references left on other accounts' items are removed and derived
 aggregates recomputed. Because process memory is local to the serving
-worker process, clearing it does not affect separate worker processes. A job is
+worker process, clearing it does not affect separate worker processes. The
+auxiliary component (``CMP-AUXILIARY``) also exports and erases the subject's
+session outcomes in ``outcomes.db`` (protocol, duration, time; its readings were
+already reset by ``CMP-BIOMETRIC``) and their ARSIS profile in
+``arsis_profiles.db`` (since component manifest ``2026-11-24.3``; before,
+account erasure reached neither file and neither was in the export). A job is
 ``partial`` only when some component did its part; failures beside components
 the operation does not apply to make it ``failed``.
 

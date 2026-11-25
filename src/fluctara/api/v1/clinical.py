@@ -53,6 +53,29 @@ def _lazy_tracker() -> OutcomeTracker:
     return _tracker
 
 
+def existing_outcome_tracker() -> OutcomeTracker | None:
+    """The outcome store when outcomes can exist: the live tracker, or one over the file.
+
+    ``None`` when no tracker was made and ``outcomes.db`` does not exist, so a rights job
+    does not create an empty database.
+    """
+    from pathlib import Path
+
+    from fluctara.config import sibling_db_path
+
+    if _tracker is None and not Path(sibling_db_path("outcomes.db")).is_file():
+        return None
+    return _lazy_tracker()
+
+
+def reset_outcome_tracker() -> None:
+    """Close and drop the process's outcome tracker, for isolated app and test lifecycles."""
+    global _tracker
+    if _tracker is not None:
+        _tracker.close()
+    _tracker = None
+
+
 class RecordRequest(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
     protocol_id: str
@@ -72,10 +95,12 @@ _READING_FIELDS = frozenset({"evs_grade", "evs_avg", "evs_peak", "band_powers_av
 def forget_outcome_readings(user_id: str, db: Session) -> int:
     """Reset the readings of ``user_id``'s recorded outcomes; returns how many changed.
 
-    The outcome store is a file beside the ORM database, so ``db`` is not needed.
+    The outcome store is a file beside the ORM database, so ``db`` is not needed. When no
+    store exists there is nothing to reset, and none is created (since 2026-11-24).
     """
     del db
-    return _lazy_tracker().forget_biometrics(user_id)
+    tracker = existing_outcome_tracker()
+    return 0 if tracker is None else tracker.forget_biometrics(user_id)
 
 
 @router.post("/record")

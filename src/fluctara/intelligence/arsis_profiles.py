@@ -204,6 +204,12 @@ class _ARSISProfileStore:
             return None
         return ARSISUserProfile.from_dict(json.loads(row["profile_json"]))
 
+    def delete(self, user_id: str) -> bool:
+        """Delete ``user_id``'s stored profile; ``True`` when there was one."""
+        with self._conn:
+            cursor = self._conn.execute("DELETE FROM arsis_profiles WHERE user_id = ?", (user_id,))
+        return cursor.rowcount > 0
+
     def close(self) -> None:
         """Release this profile store's SQLite connection."""
         self._conn.close()

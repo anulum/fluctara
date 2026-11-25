@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-24 — Account erasure and export reach the outcome and ARSIS side databases)
+
+- Two SQLite files beside the main database were outside every rights component: `outcomes.db` (session outcomes recorded through `/api/v1/clinical` and read by `/api/v1/intelligence`) and `arsis_profiles.db` (the profile `/api/v1/arsis` keeps per account). On account erasure `CMP-BIOMETRIC` only reset an outcome's readings, so the row with its protocol, duration and time stayed, and the ARSIS profile stayed whole; neither appeared in the access or portability export.
+- `CMP-AUXILIARY` now exports both (`clinical_session_outcome` and `arsis_profile` entries) and erases both on account erasure, with the legacy-ARSIS annotations of the subject's outcomes and the in-process ARSIS cache (component manifest `2026-11-24.3`, families `clinical_session_outcomes` and `arsis_profiles`). A store that was never created is not created by a rights job.
+
 ### Fixed (2026-11-24 — Process-memory erasers fully covered)
 
 - The coverage gate (100% per file group) failed on main for two lines of the process-memory erasers added with `CMP-COMPAT-MEMORY`: no test erased a stored coach profile (`fluctara.api.v1.coachcompat.state.erase_user_data`), and `AIVoiceCompatService.erase_user` counted an engine twin kept under the bare account id, which no code path creates (every twin in the service's private engine is created with its profile, and the profile loop already deletes it).

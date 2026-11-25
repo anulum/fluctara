@@ -346,6 +346,44 @@ class OutcomeTracker:
         self._conn.commit()
         return cursor.rowcount
 
+    def export_subject(self, user_id: str) -> list[dict[str, Any]]:
+        """Every outcome ``user_id`` recorded, oldest first, for an access or portability export.
+
+        Rows annotated as legacy ARSIS fabrications are included too (they are the subject's
+        data) and say so in ``legacy_arsis_annotation``.
+        """
+        annotated = {
+            str(row["session_id"])
+            for row in self._conn.execute(
+                "SELECT session_id FROM arsis_synthetic_outcomes WHERE user_id = ?", (user_id,)
+            )
+        }
+        rows = self._conn.execute(
+            "SELECT * FROM outcomes WHERE user_id = ? ORDER BY timestamp, rowid", (user_id,)
+        ).fetchall()
+        return [
+            {
+                **self.to_dict(_row_to_outcome(row)),
+                "legacy_arsis_annotation": row["session_id"] in annotated,
+            }
+            for row in rows
+        ]
+
+    def erase_subject(self, user_id: str) -> int:
+        """Delete ``user_id``'s outcomes and their legacy-ARSIS annotations; returns how many rows.
+
+        Account erasure uses this (since 2026-11-24). Before, only the readings were reset by
+        :meth:`forget_biometrics`, so each row's protocol, duration and time stayed.
+        """
+        with self._conn:
+            annotations = self._conn.execute(
+                "DELETE FROM arsis_synthetic_outcomes WHERE user_id = ?", (user_id,)
+            ).rowcount
+            outcomes = self._conn.execute(
+                "DELETE FROM outcomes WHERE user_id = ?", (user_id,)
+            ).rowcount
+        return outcomes + annotations
+
     def to_dict(self, outcome: SessionOutcome) -> dict[str, Any]:
         """Serialise supplied outcome fields without qualifying them as measurements.
 

@@ -165,6 +165,9 @@ by loaded compatibility routers and services in the serving process
 (``CMP-COMPAT-MEMORY``, declared in
 ``fluctara.privacy.compat_memory_erasure.COMPAT_MEMORY_ERASERS``, manifest
 ``2026-11-24.2``). Process-memory erasure applies to the serving process only.
+The session outcomes in ``outcomes.db`` and the ARSIS profile in
+``arsis_profiles.db`` are exported and erased with the account too
+(``CMP-AUXILIARY``, manifest ``2026-11-24.3``).
 Clients must display component states honestly and must not collapse them into
 a claim that data was “deleted everywhere.”
 

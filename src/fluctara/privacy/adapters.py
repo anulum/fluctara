@@ -424,14 +424,34 @@ class GenericStoreRightsAdapter:
 
 
 class AuxiliaryStoreRightsAdapter:
-    """Cover the raw SQLite session/recording store used by session routes."""
+    """Cover the raw SQLite side stores: sessions with recordings, session outcomes, ARSIS profiles.
+
+    Since component manifest ``2026-11-24.3`` the component also exports and erases the
+    subject's rows in ``outcomes.db`` (:class:`fluctara.clinical.outcomes.OutcomeTracker`) and
+    their profile in ``arsis_profiles.db`` (:class:`fluctara.intelligence.arsis.ARSISService`);
+    before, account erasure reached neither. A getter that answers ``None`` means the store
+    was never created, so there is nothing to export or erase.
+    """
 
     component_id = "CMP-AUXILIARY"
     manifest_version = MANIFEST_VERSION
 
-    def __init__(self, store_getter: Callable[[], Any]) -> None:
-        """Bind a getter that returns the current session and recording store."""
+    def __init__(
+        self,
+        store_getter: Callable[[], Any],
+        outcome_tracker_getter: Callable[[], Any | None] | None = None,
+        arsis_service_getter: Callable[[], Any | None] | None = None,
+    ) -> None:
+        """Bind the session-store getter and, optionally, the outcome and ARSIS getters."""
         self._store_getter = store_getter
+        self._outcome_tracker_getter = outcome_tracker_getter
+        self._arsis_service_getter = arsis_service_getter
+
+    def _side_stores(self) -> tuple[Any | None, Any | None]:
+        """The outcome tracker and the ARSIS service that exist now; ``None`` for a missing one."""
+        tracker = self._outcome_tracker_getter() if self._outcome_tracker_getter else None
+        arsis = self._arsis_service_getter() if self._arsis_service_getter else None
+        return tracker, arsis
 
     def process(
         self,
@@ -443,8 +463,9 @@ class AuxiliaryStoreRightsAdapter:
         del job_id
         store = self._store_getter()
         sessions = store.list_recent_for_user(subject_id, limit=2_147_483_647)
+        tracker, arsis = self._side_stores()
         if operation in _READ_OPERATIONS:
-            artifact = []
+            artifact: list[dict[str, Any]] = []
             count = 0
             for session in sessions:
                 recordings = [
@@ -452,6 +473,15 @@ class AuxiliaryStoreRightsAdapter:
                 ]
                 artifact.append({"session": store.to_dict(session), "recording": recordings})
                 count += 1 + len(recordings)
+            if tracker is not None:
+                for outcome in tracker.export_subject(subject_id):
+                    artifact.append({"clinical_session_outcome": outcome})
+                    count += 1
+            if arsis is not None:
+                profile = arsis.export_user(subject_id)
+                if profile is not None:
+                    artifact.append({"arsis_profile": profile})
+                    count += 1
             return AdapterResult(
                 ComponentStatus.COMPLETED,
                 "auxiliary.exported",
@@ -463,6 +493,10 @@ class AuxiliaryStoreRightsAdapter:
             for session in sessions:
                 count += store.recording_sample_count(session.id)
                 count += int(store.delete(session.id))
+            if tracker is not None:
+                count += int(tracker.erase_subject(subject_id))
+            if arsis is not None:
+                count += int(arsis.forget_user(subject_id))
             return AdapterResult(ComponentStatus.COMPLETED, "auxiliary.erased", count)
         return AdapterResult(ComponentStatus.COMPLETED, "auxiliary.central_state_applied")
 
@@ -1314,6 +1348,20 @@ def enabled_telemetry_processors() -> list[str]:
     return enabled
 
 
+def _existing_outcome_tracker() -> Any | None:
+    """The clinical outcome store if it exists (imported on first use, as routes do)."""
+    from fluctara.api.v1.clinical import existing_outcome_tracker
+
+    return existing_outcome_tracker()
+
+
+def _existing_arsis_service() -> Any | None:
+    """The ARSIS profile service if its store exists (imported on first use)."""
+    from fluctara.intelligence.arsis import existing_arsis_service
+
+    return existing_arsis_service()
+
+
 def build_default_adapters(db: Session, store: RightsJobStore) -> list[RightsAdapter]:
     """Build every mandatory manifest adapter from current authorities."""
 
@@ -1331,7 +1379,9 @@ def build_default_adapters(db: Session, store: RightsJobStore) -> list[RightsAda
         SQLiteAuthRightsAdapter(auth_db_path()),
         SQLiteMailRightsAdapter(mail_db_path()),
         SQLiteBillingRightsAdapter(billing_db_path(), email_for_subject),
-        AuxiliaryStoreRightsAdapter(get_session_store),
+        AuxiliaryStoreRightsAdapter(
+            get_session_store, _existing_outcome_tracker, _existing_arsis_service
+        ),
         GenericStoreRightsAdapter(db),
         DeviceRightsAdapter(get_wearables_compat_service),
         ProcessorRightsAdapter(enabled_telemetry_processors),

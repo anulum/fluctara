@@ -15,7 +15,7 @@ from typing import Any
 
 PURPOSE_REGISTRY_VERSION = "2026-07-30.1"
 RETENTION_REGISTRY_VERSION = "2026-11-23.1"
-MANIFEST_VERSION = "2026-11-24.2"
+MANIFEST_VERSION = "2026-11-24.3"
 
 
 class ProcessingAction(StrEnum):
@@ -412,7 +412,13 @@ COMPONENTS: tuple[ComponentDefinition, ...] = (
     ComponentDefinition(
         "CMP-AUXILIARY",
         "CTX-SESSION",
-        ("session_recordings", "clinical_adverse_events", "research_exports"),
+        (
+            "session_recordings",
+            "clinical_adverse_events",
+            "research_exports",
+            "clinical_session_outcomes",
+            "arsis_profiles",
+        ),
         "AuxiliaryStoreRightsAdapter",
         _STANDARD_RIGHTS - {"objection"},
     ),
