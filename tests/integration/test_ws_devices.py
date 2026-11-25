@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -138,135 +139,260 @@ def test_ws_connect_unconnectable_device_keeps_the_catalogue_sentence() -> None:
 
 
 def _live_ble_rr_frame_payload(
-    sequence: int = 1, num_hz: int = 1, den: int = 1
+    sequence: int = 1,
+    num_hz: int = 1,
+    den: int = 1,
+    *,
+    simulated: bool = True,
 ) -> dict[str, object]:
     from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 
     frame = SignalFrameFactory(
         stream_id="ble.hr",
-        source_id="polar-h10-sim",
+        source_id="polar-h10-sim" if simulated else "polar-h10-hw",
         source_kind="wearable.ble",
         channels=[SignalChannel("rr", "cardiac.rr", "ms")],
         sample_rate_hz=1,
         epoch_id="ep-ble",
-        simulated=True,
+        simulated=simulated,
     ).build([[840.0, 860.0]], ticks=sequence * 1_000_000_000, sequence=sequence)
     payload: dict[str, object] = frame.model_dump(mode="json", by_alias=True)
     payload["sampling_rate"] = {"numerator_hz": num_hz, "denominator": den}
     return payload
 
 
-def test_ws_devices_sensor_bus_configure_ingest_summary_and_unplug() -> None:
+def test_ws_devices_sensor_bus_configure_ingest_summary_and_unplug(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     """`/ws/devices` supports live `SignalFrame` setup, ingestion, summary, and hot-unplug."""
+    from fluctara.api.v1.privacy import reset_rights_store
     from fluctara.closedloop.provider import reset_coordinators
 
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    reset_rights_store()
     reset_coordinators()
     client = _fresh_client()
-    with client.websocket_connect(_ws_url("/ws/devices")) as ws:
-        ws.send_json([1, 2, 3])
-        assert ws.receive_json() == {"type": "error", "msg": "message must be an object"}
+    try:
+        grant = client.post(
+            "/api/v1/privacy/consent",
+            json={"purpose": "PUR-BIOMETRIC", "granted": True},
+        )
+        assert grant.status_code == 200
+        with client.websocket_connect(_ws_url("/ws/devices")) as ws:
+            ws.send_json([1, 2, 3])
+            assert ws.receive_json() == {"type": "error", "msg": "message must be an object"}
 
-        ws.send_json(
-            {
-                "action": "configure_sensor_bus",
+            ws.send_json(
+                {
+                    "action": "configure_sensor_bus",
+                    "stream_id": "ble.hr",
+                    "channel_index": 0,
+                    "mode": "interval_beat_to_phase",
+                    "center_hz": 1.2,
+                    "transport_latency_s": 0.015,
+                    "transport_jitter_s": 0.004,
+                    "kuramoto_obs_idx": 2,
+                }
+            )
+            assert ws.receive_json() == {
+                "type": "sensor_bus_configured",
                 "stream_id": "ble.hr",
                 "channel_index": 0,
-                "mode": "interval_beat_to_phase",
-                "center_hz": 1.2,
-                "transport_latency_s": 0.015,
-                "transport_jitter_s": 0.004,
-                "kuramoto_obs_idx": 2,
             }
-        )
-        assert ws.receive_json() == {
-            "type": "sensor_bus_configured",
-            "stream_id": "ble.hr",
-            "channel_index": 0,
-        }
 
-        ws.send_json({"action": "ingest_frame", "frame": _live_ble_rr_frame_payload(sequence=1)})
-        ingested = ws.receive_json()
-        assert ingested["type"] == "frame_ingested"
-        assert ingested["admitted"] is True
-        assert ingested["projection"]["channels"][0]["resolved_mode"] == "interval_beat_to_phase"
+            ws.send_json(
+                {"action": "ingest_frame", "frame": _live_ble_rr_frame_payload(sequence=1)}
+            )
+            ingested = ws.receive_json()
+            assert ingested["type"] == "frame_ingested"
+            assert ingested["admitted"] is True
+            assert (
+                ingested["projection"]["channels"][0]["resolved_mode"] == "interval_beat_to_phase"
+            )
 
-        ws.send_json({"action": "sensor_bus_summary"})
-        summary = ws.receive_json()
-        assert summary["type"] == "sensor_bus_summary"
-        assert summary["data"]["active_stream_count"] == 1
+            ws.send_json({"action": "sensor_bus_summary"})
+            summary = ws.receive_json()
+            assert summary["type"] == "sensor_bus_summary"
+            assert summary["data"]["active_stream_count"] == 1
 
-        ws.send_json({"action": "unplug_sensor_stream", "stream_id": "ble.hr"})
-        unplugged = ws.receive_json()
-        assert unplugged == {
-            "type": "sensor_stream_unplugged",
-            "stream_id": "ble.hr",
-            "detached_kuramoto_slots": [2],
-        }
+            ws.send_json({"action": "unplug_sensor_stream", "stream_id": "ble.hr"})
+            unplugged = ws.receive_json()
+            assert unplugged == {
+                "type": "sensor_stream_unplugged",
+                "stream_id": "ble.hr",
+                "detached_kuramoto_slots": [2],
+            }
+    finally:
+        reset_rights_store()
+        reset_coordinators()
 
 
 def test_ws_devices_sensor_bus_validation_and_engine_fault_refusals(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Malformed sensor-bus inputs and unavailable engines return safe error frames."""
     import fluctara.closedloop.provider as provider_mod
+    from fluctara.api.v1.privacy import reset_rights_store
 
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    reset_rights_store()
     provider_mod.reset_coordinators()
     client = _fresh_client()
-    with client.websocket_connect(_ws_url("/ws/devices")) as ws:
-        ws.send_json({"action": "ingest_frame", "frame": "bad"})
-        assert ws.receive_json() == {"type": "error", "msg": "ingest_frame.frame must be an object"}
-
-        ws.send_json({"action": "ingest_frame", "frame": {"schema": "broken"}})
-        assert ws.receive_json() == {"type": "error", "msg": "invalid signal frame"}
-
-        ws.send_json(
-            {
-                "action": "ingest_frame",
-                "frame": _live_ble_rr_frame_payload(sequence=1, num_hz=1, den=2),
-            }
+    try:
+        grant = client.post(
+            "/api/v1/privacy/consent",
+            json={"purpose": "PUR-BIOMETRIC", "granted": True},
         )
-        rate_err = ws.receive_json()
-        assert rate_err["type"] == "error"
-        assert "outside supported" in rate_err["msg"]
-
-        for bad_cfg in (
-            {"action": "configure_sensor_bus", "stream_id": ""},
-            {"action": "configure_sensor_bus", "stream_id": "s", "channel_index": True},
-            {"action": "configure_sensor_bus", "stream_id": "s", "mode": 123},
-            {"action": "configure_sensor_bus", "stream_id": "s", "center_hz": True},
-            {"action": "configure_sensor_bus", "stream_id": "s", "center_hz": 10**400},
-            {"action": "configure_sensor_bus", "stream_id": "s", "transport_latency_s": -1.0},
-            {"action": "configure_sensor_bus", "stream_id": "s", "kuramoto_obs_idx": "0"},
-            {"action": "unplug_sensor_stream", "stream_id": ""},
-        ):
-            ws.send_json(bad_cfg)
-            assert ws.receive_json()["type"] == "error"
-        ws.send_text('{"action": "configure_sensor_bus", "stream_id": "s", "center_hz": 1e400}')
-        assert ws.receive_json()["type"] == "error"
-
-    class _FaultingCoord:
-        def ingest_sensor_frame(self, _frame: object) -> dict[str, object]:
-            raise RuntimeError("stale binary")
-
-        def configure_sensor_channel(self, *_args: object) -> None:
-            raise RuntimeError("stale binary")
-
-        def unplug_sensor_stream(self, _stream_id: str) -> list[object]:
-            raise RuntimeError("stale binary")
-
-        def sensor_bus_summary(self) -> dict[str, object]:
-            raise RuntimeError("stale binary")
-
-    monkeypatch.setattr(provider_mod, "get_coordinator", lambda _uid: _FaultingCoord())
-    with client.websocket_connect(_ws_url("/ws/devices")) as ws:
-        for cmd in (
-            {"action": "ingest_frame", "frame": _live_ble_rr_frame_payload(sequence=2)},
-            {"action": "configure_sensor_bus", "stream_id": "s"},
-            {"action": "unplug_sensor_stream", "stream_id": "s"},
-            {"action": "sensor_bus_summary"},
-        ):
-            ws.send_json(cmd)
+        assert grant.status_code == 200
+        with client.websocket_connect(_ws_url("/ws/devices")) as ws:
+            ws.send_json({"action": "ingest_frame", "frame": "bad"})
             assert ws.receive_json() == {
                 "type": "error",
-                "msg": "Sensor projection engine is currently unavailable",
+                "msg": "ingest_frame.frame must be an object",
             }
+
+            ws.send_json({"action": "ingest_frame", "frame": {"schema": "broken"}})
+            assert ws.receive_json() == {"type": "error", "msg": "invalid signal frame"}
+
+            ws.send_json(
+                {
+                    "action": "ingest_frame",
+                    "frame": _live_ble_rr_frame_payload(sequence=1, num_hz=1, den=2),
+                }
+            )
+            rate_err = ws.receive_json()
+            assert rate_err["type"] == "error"
+            assert "outside supported" in rate_err["msg"]
+
+            for bad_cfg in (
+                {"action": "configure_sensor_bus", "stream_id": ""},
+                {"action": "configure_sensor_bus", "stream_id": "s", "channel_index": True},
+                {"action": "configure_sensor_bus", "stream_id": "s", "mode": 123},
+                {"action": "configure_sensor_bus", "stream_id": "s", "center_hz": True},
+                {"action": "configure_sensor_bus", "stream_id": "s", "center_hz": 10**400},
+                {"action": "configure_sensor_bus", "stream_id": "s", "transport_latency_s": -1.0},
+                {"action": "configure_sensor_bus", "stream_id": "s", "kuramoto_obs_idx": "0"},
+                {"action": "unplug_sensor_stream", "stream_id": ""},
+            ):
+                ws.send_json(bad_cfg)
+                assert ws.receive_json()["type"] == "error"
+            ws.send_text('{"action": "configure_sensor_bus", "stream_id": "s", "center_hz": 1e400}')
+            assert ws.receive_json()["type"] == "error"
+
+        class _FaultingCoord:
+            def ingest_sensor_frame(self, _frame: object) -> dict[str, object]:
+                raise RuntimeError("stale binary")
+
+            def configure_sensor_channel(self, *_args: object) -> None:
+                raise RuntimeError("stale binary")
+
+            def unplug_sensor_stream(self, _stream_id: str) -> list[object]:
+                raise RuntimeError("stale binary")
+
+            def sensor_bus_summary(self) -> dict[str, object]:
+                raise RuntimeError("stale binary")
+
+        monkeypatch.setattr(provider_mod, "get_coordinator", lambda _uid: _FaultingCoord())
+        with client.websocket_connect(_ws_url("/ws/devices")) as ws:
+            for cmd in (
+                {"action": "ingest_frame", "frame": _live_ble_rr_frame_payload(sequence=2)},
+                {"action": "configure_sensor_bus", "stream_id": "s"},
+                {"action": "unplug_sensor_stream", "stream_id": "s"},
+                {"action": "sensor_bus_summary"},
+            ):
+                ws.send_json(cmd)
+                assert ws.receive_json() == {
+                    "type": "error",
+                    "msg": "Sensor projection engine is currently unavailable",
+                }
+    finally:
+        reset_rights_store()
+        provider_mod.reset_coordinators()
+
+
+def test_ws_devices_ingest_frame_requires_biometric_choice_even_when_marked_simulated(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Every ``ingest_frame`` into the account coordinator requires ``PUR-BIOMETRIC``."""
+    from fluctara.api.v1.privacy import reset_rights_store
+    from fluctara.closedloop.provider import reset_coordinators
+    from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED
+
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    reset_rights_store()
+    reset_coordinators()
+    ws_devices_mod._manager = DeviceOrchestrator()
+    client = TestClient(create_app())
+    uid = "ws-devices-biometric-gate-user"
+    tok = create_token(uid, _AUTH_SECRET)
+    headers = {"Authorization": f"Bearer {tok}"}
+
+    try:
+        with client.websocket_connect(f"/ws/devices?token={tok}") as ws:
+            # Both live and client-marked simulated frames are refused without PUR-BIOMETRIC.
+            for simulated in (False, True):
+                ws.send_json(
+                    {
+                        "action": "ingest_frame",
+                        "frame": _live_ble_rr_frame_payload(sequence=1, simulated=simulated),
+                    }
+                )
+                assert ws.receive_json() == BIOMETRIC_CHOICE_REQUIRED
+
+            ws.send_json({"action": "sensor_bus_summary"})
+            summary = ws.receive_json()
+            assert summary["type"] == "sensor_bus_summary"
+            assert summary["data"]["active_stream_count"] == 0
+
+            # Grant PUR-BIOMETRIC and verify frames are now admitted.
+            grant = client.post(
+                "/api/v1/privacy/consent",
+                json={"purpose": "PUR-BIOMETRIC", "granted": True},
+                headers=headers,
+            )
+            assert grant.status_code == 200, grant.text
+
+            ws.send_json(
+                {
+                    "action": "ingest_frame",
+                    "frame": _live_ble_rr_frame_payload(sequence=1, simulated=True),
+                }
+            )
+            sim_reply = ws.receive_json()
+            assert sim_reply["type"] == "frame_ingested"
+            assert sim_reply["admitted"] is True
+
+            ws.send_json(
+                {
+                    "action": "ingest_frame",
+                    "frame": _live_ble_rr_frame_payload(sequence=2, simulated=False),
+                }
+            )
+            live_reply = ws.receive_json()
+            assert live_reply["type"] == "frame_ingested"
+            assert live_reply["admitted"] is True
+
+            # Withdraw PUR-BIOMETRIC: coordinator state is forgotten and all frames are refused.
+            withdrawn = client.post(
+                "/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC",
+                headers=headers,
+            )
+            assert withdrawn.status_code == 200
+            assert withdrawn.json() == {"withdrawn": True}
+
+            ws.send_json({"action": "sensor_bus_summary"})
+            after_withdraw = ws.receive_json()
+            assert after_withdraw["type"] == "sensor_bus_summary"
+            assert after_withdraw["data"]["active_stream_count"] == 0
+
+            for simulated in (False, True):
+                ws.send_json(
+                    {
+                        "action": "ingest_frame",
+                        "frame": _live_ble_rr_frame_payload(sequence=3, simulated=simulated),
+                    }
+                )
+                assert ws.receive_json() == BIOMETRIC_CHOICE_REQUIRED
+    finally:
+        reset_rights_store()
+        reset_coordinators()

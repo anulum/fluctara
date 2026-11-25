@@ -34,6 +34,14 @@ BIOMETRIC_CHOICE_REQUIRED = {
 }
 """Socket answer to an action carrying biometric values without the ``PUR-BIOMETRIC`` choice."""
 
+DEVICE_CHOICE_REQUIRED = {
+    "type": "error",
+    "code": "privacy_choice_required",
+    "purpose": "PUR-DEVICE",
+    "reason": "missing_grant",
+}
+"""Socket answer to a physical-device action without the ``PUR-DEVICE`` choice."""
+
 
 def _ws_secret() -> str:
     return get_auth_secret()

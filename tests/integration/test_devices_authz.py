@@ -19,6 +19,7 @@ and the owner is never affected by another account."""
 from __future__ import annotations
 
 import time
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
@@ -479,30 +480,117 @@ class TestPhysicalConnectThroughDescriptor:
         }
 
     def test_websocket_connects_a_discovered_device(
-        self, app_client: TestClient, monkeypatch: pytest.MonkeyPatch
+        self,
+        app_client: TestClient,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
     ) -> None:
-        """A recorded descriptor lets the WebSocket connect a physical device."""
-        from unittest.mock import MagicMock
+        """WebSocket physical connect requires PUR-DEVICE and stops on withdrawal."""
+        from fluctara.api.v1.privacy import reset_rights_store
+        from fluctara.ws.auth import DEVICE_CHOICE_REQUIRED
 
-        monkeypatch.setattr(
-            "fluctara.devices.orchestrator.BrainFlowAdapter", MagicMock(return_value=MagicMock())
-        )
+        monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+        reset_rights_store()
+
+        class _StubAdapter:
+            def __init__(self, *_args: Any, **_kwargs: Any) -> None:
+                self.disconnected = False
+
+            def connect(self, *_args: Any, **_kwargs: Any) -> None:
+                return None
+
+            def disconnect(self) -> None:
+                self.disconnected = True
+
+            def start_stream(self, *_args: Any, **_kwargs: Any) -> None:
+                return None
+
+            def stop_stream(self) -> None:
+                return None
+
+        adapters: list[_StubAdapter] = []
+
+        def _make_adapter(*args: Any, **kwargs: Any) -> _StubAdapter:
+            inst = _StubAdapter(*args, **kwargs)
+            adapters.append(inst)
+            return inst
+
+        monkeypatch.setattr("fluctara.devices.orchestrator.BrainFlowAdapter", _make_adapter)
         client = app_client
-        client.post(
-            "/api/v1/capabilities/devices", json=_known_descriptor(), headers=_auth(client, _ALICE)
-        )
-        with client.websocket_connect(f"/ws/devices?token={_ALICE}") as ws:
-            ws.send_json(
-                {"action": "connect", "device_type": "muse_2", "discovery_device_id": "device_nope"}
+        try:
+            client.post(
+                "/api/v1/capabilities/devices",
+                json=_known_descriptor(),
+                headers=_auth(client, _ALICE),
             )
-            assert ws.receive_json()["type"] == "error"
-            ws.send_json(
-                {
-                    "action": "connect",
-                    "device_type": "muse_2",
-                    "discovery_device_id": "device_alpha",
-                }
-            )
-            reply = ws.receive_json()
-            assert reply["type"] == "connected"
-            assert reply["qualification"] == "adapter_implemented_unqualified"
+            with client.websocket_connect(f"/ws/devices?token={_ALICE}") as ws:
+                # Without PUR-DEVICE, physical connect is refused with privacy_choice_required.
+                ws.send_json(
+                    {
+                        "action": "connect",
+                        "device_type": "muse_2",
+                        "discovery_device_id": "device_alpha",
+                    }
+                )
+                assert ws.receive_json() == DEVICE_CHOICE_REQUIRED
+                assert adapters == []
+
+                # Grant PUR-DEVICE and verify unknown descriptor refusal + valid connect.
+                self._grant_devices(client, _ALICE)
+                ws.send_json(
+                    {
+                        "action": "connect",
+                        "device_type": "muse_2",
+                        "discovery_device_id": "device_nope",
+                    }
+                )
+                assert ws.receive_json()["type"] == "error"
+                ws.send_json(
+                    {
+                        "action": "connect",
+                        "device_type": "muse_2",
+                        "discovery_device_id": "device_alpha",
+                    }
+                )
+                reply = ws.receive_json()
+                assert reply["type"] == "connected"
+                assert reply["qualification"] == "adapter_implemented_unqualified"
+                physical_id = reply["device_id"]
+
+                # Connect a synthetic device on the same socket so withdrawal must spare it.
+                ws.send_json({"action": "connect", "device_type": "synthetic_eeg"})
+                syn_reply = ws.receive_json()
+                while syn_reply["type"] != "connected":
+                    syn_reply = ws.receive_json()
+                synthetic_id = syn_reply["device_id"]
+
+                # Withdrawing PUR-DEVICE stops the WebSocket manager's physical connection only.
+                withdrawn = client.post(
+                    "/api/v1/privacy/consent/withdraw/PUR-DEVICE",
+                    headers=_auth(client, _ALICE),
+                )
+                assert withdrawn.status_code == 200
+                assert withdrawn.json() == {"withdrawn": True}
+                assert len(adapters) == 1 and adapters[0].disconnected is True
+
+                ws.send_json({"action": "status"})
+                status_reply = ws.receive_json()
+                while status_reply["type"] != "status":
+                    status_reply = ws.receive_json()
+                assert physical_id not in status_reply["connections"]
+                assert synthetic_id in status_reply["connections"]
+
+                # Re-connecting a physical device after withdrawal is refused again.
+                ws.send_json(
+                    {
+                        "action": "connect",
+                        "device_type": "muse_2",
+                        "discovery_device_id": "device_alpha",
+                    }
+                )
+                refused_after = ws.receive_json()
+                while refused_after["type"] == "eeg_data":
+                    refused_after = ws.receive_json()
+                assert refused_after == DEVICE_CHOICE_REQUIRED
+        finally:
+            reset_rights_store()

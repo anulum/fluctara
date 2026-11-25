@@ -214,6 +214,30 @@ def biometric_choice_given(user_id: str) -> bool:
     return decision.allowed
 
 
+def device_choice_given(user_id: str) -> bool:
+    """Say whether ``PUR-DEVICE`` allows connecting physical hardware for ``user_id``.
+
+    Parameters
+    ----------
+    user_id
+        Authenticated account identifier requesting physical-device collection.
+
+    Returns
+    -------
+    bool
+        ``True`` when ``PUR-DEVICE`` is actively granted and unrestricted for
+        ``ProcessingAction.COLLECT``.
+    """
+    decision = ProcessingGate(get_rights_store()).check(
+        user_id,
+        "PUR-DEVICE",
+        PURPOSE_REGISTRY_VERSION,
+        ProcessingAction.COLLECT,
+        requested_subject_id=user_id,
+    )
+    return decision.allowed
+
+
 def _consent_expiry(duration_days: int) -> str:
     return (datetime.now(UTC) + timedelta(days=duration_days)).isoformat()
 
@@ -327,8 +351,14 @@ async def withdraw_consent(
         )
         if purpose == "PUR-DEVICE":
             from fluctara.api.v1.devices import disconnect_physical_devices
+            from fluctara.ws.devices import (
+                disconnect_physical_devices as disconnect_ws_physical_devices,
+            )
 
-            disconnect_physical_devices(user_id)
+            try:
+                disconnect_physical_devices(user_id)
+            finally:
+                disconnect_ws_physical_devices(user_id)
         if purpose == "PUR-BIOMETRIC":
             from fluctara.privacy.biometric_retention import forget_biometric_data
 

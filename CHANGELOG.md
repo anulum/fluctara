@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-25 — Device WebSocket enforces PUR-DEVICE, PUR-BIOMETRIC, and withdrawal)
+
+- `/ws/devices` previously permitted physical-device `connect` actions without checking `PUR-DEVICE`, left physical connections on `fluctara.ws.devices._manager` open when `POST /api/v1/privacy/consent/withdraw/PUR-DEVICE` ran, and forwarded client `SignalFrame` payloads from `ingest_frame` into the account's own closed-loop coordinator without checking `PUR-BIOMETRIC`. Physical `connect` now requires `PUR-DEVICE` (answering `privacy_choice_required` for `PUR-DEVICE` otherwise), withdrawing `PUR-DEVICE` disconnects physical connections on both the REST and WebSocket device managers (running the socket disconnect even if the REST disconnect raises), and every `ingest_frame` payload requires `PUR-BIOMETRIC` regardless of client-supplied `frame.source.simulated` (answering `privacy_choice_required` for `PUR-BIOMETRIC` without touching the coordinator, matching `/ws/closedloop`, while server-generated synthetic devices stay outside `PUR-DEVICE`).
+
 ### Fixed (2026-11-24 — Access requests reach the evidence stores; erasure states what it keeps)
 
 - Delivery receipts (`delivery.db`), evidence graphs (`evidence-graph.db`) and claim lifecycles (`claim-lifecycle.db`) hold `owner_id` rows that no rights component exported or answered for on erasure. Their revisions are HMAC-chained per owner, so deleting one breaks the verification of the rest.

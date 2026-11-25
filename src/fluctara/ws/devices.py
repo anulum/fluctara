@@ -19,7 +19,8 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
-from fluctara.ws.auth import authenticate_ws
+from fluctara.api.v1.privacy import biometric_choice_given, device_choice_given
+from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, DEVICE_CHOICE_REQUIRED, authenticate_ws
 
 if TYPE_CHECKING:
     from fluctara.devices.orchestrator import DeviceOrchestrator
@@ -37,6 +38,24 @@ def _lazy_manager() -> DeviceOrchestrator:
 
         _manager = DeviceOrchestrator()
     return _manager
+
+
+def disconnect_physical_devices(user_id: str) -> int:
+    """Stop physical-device connections on the socket manager after purpose withdrawal.
+
+    Parameters
+    ----------
+    user_id
+        Authenticated account whose ``PUR-DEVICE`` grant was withdrawn.
+
+    Returns
+    -------
+    int
+        Number of physical device connections stopped on the WebSocket orchestrator.
+    """
+    if _manager is None:
+        return 0
+    return _manager.disconnect_physical(user_id)
 
 
 def _finite_number(value: object, name: str, refusal_cls: type[ValueError]) -> float:
@@ -80,6 +99,8 @@ def _handle_sensor_bus_action(
             parsed = SignalFrame.model_validate(raw_frame)
         except (ValidationError, ValueError, TypeError):
             return [{"type": "error", "msg": "invalid signal frame"}], False
+        if not biometric_choice_given(user_id):
+            return [BIOMETRIC_CHOICE_REQUIRED], False
         try:
             outcome = get_coordinator(user_id).ingest_sensor_frame(parsed)
         except SensorProjectorRefusalError as exc:
@@ -225,6 +246,8 @@ def _handle_action(
             info = DEVICE_CATALOG[dt]
             if not info.server_connectable:
                 return [{"type": "error", "msg": str(DeviceNotIntegratedError(info))}], False
+            if not device_choice_given(user_id):
+                return [DEVICE_CHOICE_REQUIRED], False
             from fluctara.devices.capability import (
                 CapabilityDiscoveryService,
                 CapabilityNotFoundError,
@@ -297,7 +320,19 @@ def _handle_action(
 
 @router.websocket("/ws/devices")
 async def devices_stream(ws: WebSocket) -> None:
-    """Serve owner-scoped device actions and forward the owner's samples."""
+    """Serve owner-scoped device actions and forward the owner's samples.
+
+    Physical device ``connect`` actions require the explicit ``PUR-DEVICE``
+    choice (otherwise answering :data:`DEVICE_CHOICE_REQUIRED`, matching REST
+    ``POST /api/v1/devices/connect``), and withdrawing ``PUR-DEVICE`` stops
+    physical connections on this socket manager via
+    :func:`disconnect_physical_devices`. Every ``ingest_frame`` payload targets
+    the account's own closed-loop coordinator and therefore requires
+    ``PUR-BIOMETRIC`` regardless of client-supplied ``frame.source.simulated``
+    (otherwise answering :data:`BIOMETRIC_CHOICE_REQUIRED` without touching the
+    coordinator, matching ``/ws/closedloop``). Server-generated synthetic
+    devices (``synthetic_eeg``, ``synthetic_hr``) need no ``PUR-DEVICE`` choice.
+    """
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return

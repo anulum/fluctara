@@ -13,7 +13,10 @@ deterministically without the WebSocket portal thread."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, cast
+
+import pytest
 
 import fluctara.ws.devices as ws_devices
 from fluctara.devices.orchestrator import DeviceOrchestrator
@@ -107,19 +110,66 @@ def test_connect_unknown_type_returns_error() -> None:
     assert start_drain is False
 
 
-def test_connect_physical_requires_discovered_descriptor() -> None:
-    """A physical device without a discovery id answers an error."""
+def test_connect_physical_requires_device_choice_and_discovered_descriptor(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A physical device requires PUR-DEVICE before checking for a discovery id."""
+    from datetime import UTC, datetime, timedelta
+
+    from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
+    from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+    from fluctara.ws.auth import DEVICE_CHOICE_REQUIRED
+
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    reset_rights_store()
     stub = _StubManager()
     mgr = cast(DeviceOrchestrator, stub)
-    responses, start_drain = _handle_action(
-        mgr,
-        "alice",
-        {"action": "connect", "device_type": "muse_2"},
-        set(),
-    )
-    assert responses[0]["type"] == "error"
-    assert "discovered capability descriptor" in responses[0]["msg"]
-    assert start_drain is False
+    uid = "alice-ws-unit-purpose"
+    try:
+        responses, start_drain = _handle_action(
+            mgr,
+            uid,
+            {"action": "connect", "device_type": "muse_2"},
+            set(),
+        )
+        assert responses == [DEVICE_CHOICE_REQUIRED]
+        assert start_drain is False
+
+        get_rights_store().record_grant(
+            uid,
+            "PUR-DEVICE",
+            PURPOSE_REGISTRY_VERSION,
+            granted=True,
+            decision_code="user.choice",
+            policy_region="CH",
+            decision_source="test",
+            expires_at=(datetime.now(UTC) + timedelta(days=1)).isoformat(),
+        )
+        responses, start_drain = _handle_action(
+            mgr,
+            uid,
+            {"action": "connect", "device_type": "muse_2"},
+            set(),
+        )
+        assert responses[0]["type"] == "error"
+        assert "discovered capability descriptor" in responses[0]["msg"]
+        assert start_drain is False
+    finally:
+        reset_rights_store()
+
+
+def test_disconnect_physical_devices_handles_uninitialised_and_active_manager() -> None:
+    """Withdrawal helper returns 0 when no socket manager exists and delegates when active."""
+    previous = ws_devices._manager
+    try:
+        ws_devices._manager = None
+        assert ws_devices.disconnect_physical_devices("alice") == 0
+
+        orch = DeviceOrchestrator()
+        ws_devices._manager = orch
+        assert ws_devices.disconnect_physical_devices("alice") == 0
+    finally:
+        ws_devices._manager = previous
 
 
 def test_connect_physical_without_an_adapter_is_refused_before_discovery() -> None:

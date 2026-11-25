@@ -205,6 +205,21 @@ The ``device_type`` value must be a valid ``DeviceType`` enum member
 ``polar_h10``). The ``eeg_frequency_hz`` and ``hr_bpm`` fields are
 only used with synthetic device types for test/demo purposes.
 
+Connecting a physical device (``device_type`` other than ``synthetic_eeg``
+or ``synthetic_hr``) requires the explicit ``PUR-DEVICE`` choice (since
+2026-11-25); without it the socket answers the ``privacy_choice_required``
+error frame for ``PUR-DEVICE`` and stays open, and withdrawing
+``PUR-DEVICE`` disconnects physical connections held by both the REST and
+WebSocket device managers (check-then-connect is non-atomic as on REST, and
+withdrawal disconnects established physical connections). Every
+``ingest_frame`` payload targets the account's own closed-loop coordinator
+and requires the explicit ``PUR-BIOMETRIC`` choice regardless of
+client-supplied ``frame.source.simulated`` (since 2026-11-25); without it the
+socket answers the ``privacy_choice_required`` error frame for
+``PUR-BIOMETRIC``, updates nothing, and stays open (matching
+``/ws/closedloop``). Server-generated synthetic devices (``synthetic_eeg``,
+``synthetic_hr``) need no ``PUR-DEVICE`` choice.
+
 Server-pushed frames
 ~~~~~~~~~~~~~~~~~~~~
 

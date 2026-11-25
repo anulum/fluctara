@@ -81,6 +81,8 @@ Controls device connections (EEG headbands, HR monitors) and streams real-time d
 
 The `device_type` value must be a valid `DeviceType` enum member (e.g., `synthetic_eeg`, `muse_2`, `neurosity_crown`, `polar_h10`). The `eeg_frequency_hz` and `hr_bpm` fields are only used with synthetic device types for test/demo purposes.
 
+Connecting a physical device (`device_type` other than `synthetic_eeg` or `synthetic_hr`) requires the explicit `PUR-DEVICE` choice (since 2026-11-25); without it the socket answers `{"type": "error", "code": "privacy_choice_required", "purpose": "PUR-DEVICE", "reason": "missing_grant"}` and stays open, and withdrawing `PUR-DEVICE` disconnects physical connections held by both the REST and WebSocket device managers (check-then-connect is non-atomic as on REST, and withdrawal disconnects established physical connections). Every `ingest_frame` payload targets the account's own closed-loop coordinator and requires the explicit `PUR-BIOMETRIC` choice regardless of client-supplied `frame.source.simulated` (since 2026-11-25); without it the socket answers `{"type": "error", "code": "privacy_choice_required", "purpose": "PUR-BIOMETRIC", "reason": "missing_grant"}`, updates nothing, and stays open (matching `/ws/closedloop`). Server-generated synthetic devices (`synthetic_eeg`, `synthetic_hr`) need no `PUR-DEVICE` choice.
+
 ### Server-pushed frames
 
 Once a device is connected, the server continuously pushes data frames:
