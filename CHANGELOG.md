@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-25 — The membership cache gives way to every invalidation)
+
+- Three edges of the Polar membership cache. A cancellation for which Polar names no subscription now drops the cached answer too, instead of leaving a premium answer for up to 60 seconds. When Polar fails a read that a webhook or cancellation invalidated while it was in flight, the read no longer serves the entry it saw before the call. `SubscriptionBilling(subscription_cache_ttl_s=True)` is refused like any other invalid TTL instead of passing as one second.
+
 ### Added (2026-11-25 — Local-runtime LSL clock synchronisation, orchestrator wiring and outbound research outlets)
 
 - `LslAdapter` (`src/fluctara/devices/neuro/lsl_adapter.py`) now polls locally at `10 ms`, periodically samples `inlet.time_correction()` (default every `5 s`, bounded by `min(0.1, stall_timeout / 4)` s), converts remote LSL timestamps into host-monotonic nanoseconds (`TimeRole.EXPERIMENT_CORRECTED`, `TimeOrigin.CORRECTED_ESTIMATE`), records `lsl_time_correction_s` and residual `lsl_clock_uncertainty_ns` in canonical `fluctara.frame.v1` frame provenance, and enforces `local_hardware_transports_enabled()` so hosted production profiles refuse local LSL streams.

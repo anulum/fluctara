@@ -170,9 +170,12 @@ class SubscriptionBilling:
         Raises
         ------
         ValueError
-            If ``subscription_cache_ttl_s`` is not a positive, finite number of seconds.
+            If ``subscription_cache_ttl_s`` is a boolean, or not a positive, finite number of
+            seconds.
         """
-        if not (math.isfinite(subscription_cache_ttl_s) and subscription_cache_ttl_s > 0):
+        if isinstance(subscription_cache_ttl_s, bool) or not (
+            math.isfinite(subscription_cache_ttl_s) and subscription_cache_ttl_s > 0
+        ):
             raise ValueError(
                 "subscription_cache_ttl_s must be a positive, finite number of seconds"
             )
@@ -501,7 +504,11 @@ class SubscriptionBilling:
         try:
             answer = self._polar().customer_subscription(user_id)
         except BillingProviderError:
-            if cached is not None and _paid_period_lasts(cached[1]):
+            # A webhook or cancellation that invalidated the entry while Polar was being
+            # asked wins: the entry read before the call is no longer served.
+            with self._subscription_cache_lock:
+                still_current = self._subscription_generation.get(user_id, 0) == generation
+            if still_current and cached is not None and _paid_period_lasts(cached[1]):
                 return cached[1]
             raise
         with self._subscription_cache_lock:
@@ -528,6 +535,8 @@ class SubscriptionBilling:
         if self.provider == "polar":
             sub = self._polar().customer_subscription(user_id)
             if not sub or not sub.get("subscription_id"):
+                # Polar names nothing to cancel, so a cached subscription is stale.
+                self.invalidate_subscription(user_id)
                 return False
             try:
                 return self._polar().revoke_subscription(cast(str, sub["subscription_id"]))

@@ -239,7 +239,90 @@ def test_a_cancellation_drops_the_cached_answer_even_when_polar_refuses(
     assert [request.get("path", "").endswith("/state") for request in requests] == [True] * 3
 
 
-@pytest.mark.parametrize("ttl", [0.0, -1.0, math.inf, math.nan])
+def test_a_cancellation_polar_finds_nothing_to_cancel_drops_the_cached_answer(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Polar names no subscription when asked to cancel: the cached premium answer goes."""
+    with _switching_provider(_state(_future())) as (base, answer):
+        _configure(monkeypatch, base)
+        engine = SubscriptionBilling()
+        monkeypatch.setattr(billing, "_engine", engine)
+        assert client.get("/api/v1/billing/tier").json() == {"tier": "PREMIUM"}
+        answer["payload"] = _NO_SUBSCRIPTION
+        assert engine.cancel_subscription(_USER) is False
+        assert client.get("/api/v1/billing/tier").json() == {"tier": "FREE"}
+
+
+@contextmanager
+def _failing_provider(
+    first: bytes, held: tuple[Event, Event]
+) -> Iterator[tuple[str, dict[str, bool]]]:
+    """A local Polar stand-in that answers ``first`` until told to hold a request and fail it."""
+    mode = {"fail": False}
+    entered, release = held
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if mode["fail"]:
+                entered.set()
+                release.wait(timeout=5)
+                self.send_response(503)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(first)))
+            self.end_headers()
+            self.wfile.write(first)
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}", mode
+    finally:
+        release.set()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_an_outage_read_in_flight_during_an_invalidation_serves_nothing(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Polar fails a read a webhook overtook: the entry read before the call is not served."""
+    entered, release = Event(), Event()
+    with _failing_provider(_state(_future()), (entered, release)) as (base, mode):
+        _configure(monkeypatch, base)
+        engine = _short_ttl_engine(monkeypatch)
+        assert engine.get_subscription(_USER) is not None
+        time.sleep(_SHORT_TTL_S * 2)
+        mode["fail"] = True
+        outcome: dict[str, object] = {}
+
+        def read() -> None:
+            try:
+                outcome["answer"] = engine.get_subscription(_USER)
+            except BillingProviderError as exc:
+                outcome["error"] = exc
+
+        reader = Thread(target=read, daemon=True)
+        reader.start()
+        assert entered.wait(timeout=5)
+        engine.invalidate_subscription(_USER)
+        release.set()
+        reader.join(timeout=5)
+        assert not reader.is_alive()
+    assert "answer" not in outcome
+    assert isinstance(outcome["error"], BillingProviderError)
+
+
+@pytest.mark.parametrize("ttl", [0.0, -1.0, math.inf, math.nan, True])
 def test_the_cache_ttl_must_be_positive_and_finite(ttl: float) -> None:
+    """A boolean is refused too: ``True`` would otherwise pass as one second."""
     with pytest.raises(ValueError, match="subscription_cache_ttl_s"):
         SubscriptionBilling(subscription_cache_ttl_s=ttl)
