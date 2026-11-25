@@ -463,6 +463,14 @@ Request Models
      "relatedness": "possibly_related"
    }
 
+``severity`` is required and is one of ``mild``, ``moderate``, ``severe`` and
+``urgent_help_suggested``, the reporter's own label (no diagnosis). An unknown
+or omitted value is answered 422 with the accepted values and nothing is
+stored; until 2026-11-25 the route stored ``mild`` when the field was omitted,
+and the in-process ``AdverseEventTracker`` recorded any unknown label as
+``mild``. A reported event does not yet stop the participant's sessions: that
+lockout policy awaits an owner decision.
+
 **EffectSizeRequest:**
 
 .. code-block:: json

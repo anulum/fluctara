@@ -188,6 +188,33 @@ class TestParticipantOwnerConfinement:
             == 404
         )
 
+    def test_an_unknown_or_missing_severity_is_422_with_the_accepted_values(
+        self, alice: TestClient
+    ) -> None:
+        """Nothing is stored as a milder label: unknown and omitted severities are refused."""
+        sid = _make_study(alice, "Severity RCT")
+        pid = _enrol(alice, sid)
+        report = f"{_BASE}/adverse-events/report"
+        unknown = alice.post(
+            report, json={"participant_id": pid, "description": "fall", "severity": "catastrophic"}
+        )
+        assert unknown.status_code == 422
+        for label in ("mild", "moderate", "severe", "urgent_help_suggested"):
+            assert label in unknown.text
+        missing = alice.post(report, json={"participant_id": pid, "description": "fall"})
+        assert missing.status_code == 422
+        assert "severity" in missing.text
+        assert alice.get(f"{_BASE}/studies/{sid}/adverse-events").json() == {"adverse_events": []}
+        stored = alice.post(
+            report,
+            json={
+                "participant_id": pid,
+                "description": "fall",
+                "severity": "urgent_help_suggested",
+            },
+        )
+        assert stored.json()["severity"] == "urgent_help_suggested"
+
     def test_owner_reports_ae_linked_to_the_participants_study(self, alice: TestClient) -> None:
         sid = _make_study(alice)
         pid = _enrol(alice, sid)

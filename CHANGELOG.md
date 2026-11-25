@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-25 — Adverse-event severity is never downgraded)
+
+- `fluctara.clinical.outcomes.AdverseEventTracker.record` recorded any unknown severity as `mild`, and its severity defaulted to `mild`. `POST /api/v1/clinicalvalidation/adverse-events/report` stored `mild` when the reporter left severity out, and the store behind it accepted any text. All three now take the product's reported-severity labels (`mild`, `moderate`, `severe`, `urgent_help_suggested`) with no default: the route answers an unknown or omitted value with 422 listing the accepted values, and the tracker and the store refuse it, so nothing is stored as a milder label. Accepted labels are stored verbatim. Stopping a participant's sessions after a severe report awaits the owner's lockout decision.
+
 ### Fixed (2026-11-25 — Clinical trial records never invent registry identifiers)
 
 - `fluctara.clinicalcert.ClinicalTrialManager.create_trial` wrote `NCT` and eight random digits into every trial, which read as a ClinicalTrials.gov registration. It now stores a number only when the caller gives one in the registry's published format (`NCT` and eight digits), marks it unverified because nothing checks it against the registry, and refuses a malformed one.

@@ -48,6 +48,7 @@ from fluctara.api.v1.deps import get_current_user_id
 from fluctara.clinicalvalidation.orm_studies import ORMValidationStudyStore
 from fluctara.clinicalvalidation.statistics_inputs import StatisticsInputError
 from fluctara.clinicalvalidation.suite import StatisticalAnalyzer
+from fluctara.contracts.self_tracking_study import AdverseSeverity
 from fluctara.db.deps import Session, get_db
 from fluctara.wellness.questionnaires.scoring import QuestionnaireUnavailableError, ResponseError
 
@@ -147,7 +148,9 @@ class AERequest(BaseModel):
 
     participant_id: str
     description: str
-    severity: str = "mild"
+    #: Required and one of the reported-severity labels; an unknown or omitted one is
+    #: answered 422 with the accepted values, never stored as a milder label.
+    severity: AdverseSeverity
     seriousness: str = "non_serious"
     relatedness: str = "unrelated"
 
@@ -335,7 +338,7 @@ def report_ae(
     participant = _require_participant(eng, req.participant_id, user_id)
     study_id = str(participant.get("study_id", ""))
     return eng.report_adverse_event(
-        study_id, req.participant_id, req.severity, req.description, user_id=user_id
+        study_id, req.participant_id, req.severity.value, req.description, user_id=user_id
     )
 
 

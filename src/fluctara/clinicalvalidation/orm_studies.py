@@ -38,6 +38,7 @@ from fluctara.clinicalvalidation.instrument_scoring import (
     catalogue_terms,
     score_catalogued,
 )
+from fluctara.contracts.self_tracking_study import AdverseSeverity
 from fluctara.db.persistent import PersistentEngineMixin
 
 
@@ -149,7 +150,17 @@ class ORMValidationStudyStore(PersistentEngineMixin):
         description: str,
         user_id: str | None = None,
     ) -> dict[str, Any]:
-        """Record an adverse event with the severity as given, owned by ``user_id``."""
+        """Record an adverse event with the severity as given, owned by ``user_id``.
+
+        Raises
+        ------
+        ValueError
+            If ``severity`` is not an ``AdverseSeverity`` label. An unknown label is
+            refused rather than stored, so nothing downstream reads it as milder.
+        """
+        accepted = tuple(level.value for level in AdverseSeverity)
+        if severity not in accepted:
+            raise ValueError(f"severity must be one of {', '.join(accepted)}; got {severity!r}")
         eid = uuid.uuid4().hex[:16]
         data = {
             "event_id": eid,

@@ -8,7 +8,7 @@
 """Tests for the clinical adverse-event tracker.
 
 Covers recording an event with its returned record and persisted retrieval, the
-invalid-severity fallback to ``mild``, optional notes, and the rate computation
+refusal of an unknown severity, optional notes, and the rate computation
 with its symptom/severity breakdowns and the empty short-circuit. Each test runs
 against a fresh in-memory SQLite database.
 
@@ -44,9 +44,22 @@ def test_record_and_list(tracker: AdverseEventTracker) -> None:
     assert events[0].id == ae.id
 
 
-def test_invalid_severity_defaults_to_mild(tracker: AdverseEventTracker) -> None:
-    ae = tracker.record("dizziness", "extreme")
-    assert ae.severity == "mild"
+@pytest.mark.parametrize("severity", ["extreme", "", "MILD", "critical"])
+def test_an_unknown_severity_is_refused_and_nothing_is_stored(
+    tracker: AdverseEventTracker, severity: str
+) -> None:
+    """An unknown label is refused, never recorded as a milder one."""
+    with pytest.raises(ValueError, match="severity must be one of"):
+        tracker.record("dizziness", severity)
+    assert tracker.list_recent() == []
+
+
+@pytest.mark.parametrize("severity", ["mild", "moderate", "severe", "urgent_help_suggested"])
+def test_every_accepted_severity_is_stored_verbatim(
+    tracker: AdverseEventTracker, severity: str
+) -> None:
+    assert tracker.record("dizziness", severity).severity == severity
+    assert tracker.list_recent()[0].severity == severity
 
 
 def test_notes_stored(tracker: AdverseEventTracker) -> None:

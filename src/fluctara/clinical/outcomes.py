@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from fluctara.clinical.arsis_quarantine import annotate_legacy_arsis
+from fluctara.contracts.self_tracking_study import AdverseSeverity
 
 _CREATE_OUTCOMES = """
 CREATE TABLE IF NOT EXISTS outcomes (
@@ -456,7 +457,8 @@ class AdverseEventTracker:
         SQLite file path, or :memory: for a process-local database.
     """
 
-    VALID_SEVERITIES = ("mild", "moderate", "severe")
+    #: The product's reported-severity labels (``AdverseSeverity``), least to most severe.
+    VALID_SEVERITIES = tuple(level.value for level in AdverseSeverity)
 
     def __init__(self, db_path: str | Path = ":memory:"):
         """Open the reported adverse-event store."""
@@ -468,18 +470,19 @@ class AdverseEventTracker:
     def record(
         self,
         symptom: str,
-        severity: str = "mild",
+        severity: str,
         session_id: str | None = None,
         notes: str | None = None,
     ) -> AdverseEvent:
-        """Persist a reported symptom, normalising unsupported severity to mild.
+        """Persist a reported symptom with its severity exactly as reported.
 
         Parameters
         ----------
         symptom : str
             Caller-reported symptom text; no diagnosis is performed.
         severity : str
-            Reported mild, moderate or severe label; unsupported labels become mild.
+            One of :attr:`VALID_SEVERITIES`. There is no default and no mapping: an
+            omitted or unknown label is refused rather than recorded as a milder one.
         session_id : str | None
             Optional caller-supplied session association; omission retains None.
         notes : str | None
@@ -488,16 +491,20 @@ class AdverseEventTracker:
         Returns
         -------
         AdverseEvent
-            Persisted caller-reported symptom with generated id and UTC timestamp; severity
-            normalisation is not a diagnosis.
+            Persisted caller-reported symptom with generated id and UTC timestamp; the
+            severity is the reporter's label, not a diagnosis.
 
         Raises
         ------
+        ValueError
+            If ``severity`` is not one of :attr:`VALID_SEVERITIES`.
         sqlite3.Error
             SQLite cannot complete the requested read or write.
         """
         if severity not in self.VALID_SEVERITIES:
-            severity = "mild"
+            raise ValueError(
+                f"severity must be one of {', '.join(self.VALID_SEVERITIES)}; got {severity!r}"
+            )
         ae_id = uuid.uuid4().hex[:16]
         now = datetime.now(UTC).isoformat()
         self._conn.execute(

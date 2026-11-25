@@ -62,6 +62,15 @@ class TestORMClinicalValidation:
         ]
         assert len(eng.list_participants(study_id=other["study_id"], limit=5)) == 5
 
+    def test_an_unknown_adverse_event_severity_is_refused(self) -> None:
+        eng = ORMValidationStudyStore(db=_db())
+        s = eng.create_study("T", "PI")
+        with pytest.raises(ValueError, match="severity must be one of"):
+            eng.report_adverse_event(s["study_id"], "p1", "catastrophic", "fall")
+        assert eng.list_adverse_events() == []
+        severe = eng.report_adverse_event(s["study_id"], "p1", "severe", "fall")
+        assert severe["severity"] == "severe"
+
     def test_adverse_events_and_assessments(self) -> None:
         db = _db()
         eng = ORMValidationStudyStore(db=db)
