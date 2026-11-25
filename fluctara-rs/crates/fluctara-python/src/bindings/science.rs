@@ -486,20 +486,75 @@ struct PyStochasticSCPN {
 #[pymethods]
 impl PyStochasticSCPN {
     #[new]
-    #[pyo3(signature = (num_oscillators, bit_len = 1024, dt = 0.01))]
-    fn new(num_oscillators: usize, bit_len: usize, dt: f64) -> Self {
-        Self {
-            inner: StochasticSCPN::new(num_oscillators, bit_len, dt),
-        }
+    #[pyo3(signature = (num_oscillators, bit_len = 1024, dt = 0.01, seed = None))]
+    fn new(num_oscillators: usize, bit_len: usize, dt: f64, seed: Option<u64>) -> PyResult<Self> {
+        let inner = match seed {
+            Some(s) => StochasticSCPN::new_seeded(num_oscillators, bit_len, dt, s)
+                .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?,
+            None => StochasticSCPN::new(num_oscillators, bit_len, dt),
+        };
+        Ok(Self { inner })
     }
 
-    fn step(&mut self) {
-        self.inner.step();
+    fn step(&mut self) -> PyResult<()> {
+        self.inner
+            .try_step()
+            .map(|_| ())
+            .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
     }
 
     #[getter]
     fn phases(&self) -> Vec<f64> {
         self.inner.phases.clone()
+    }
+
+    #[getter]
+    fn last_coupling_scale(&self) -> f64 {
+        self.inner.last_coupling_scale()
+    }
+
+    fn set_phases(&mut self, phases: Vec<f64>) -> PyResult<()> {
+        if phases.len() != self.inner.num_oscillators || !phases.iter().all(|v| v.is_finite()) {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "phases must be finite and match num_oscillators",
+            ));
+        }
+        self.inner.phases = phases;
+        Ok(())
+    }
+
+    fn set_omegas(&mut self, omegas: Vec<f64>) -> PyResult<()> {
+        if omegas.len() != self.inner.num_oscillators || !omegas.iter().all(|v| v.is_finite()) {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "omegas must be finite and match num_oscillators",
+            ));
+        }
+        self.inner.omegas = omegas;
+        Ok(())
+    }
+
+    fn set_coupling_matrix(&mut self, matrix: Vec<Vec<f64>>) -> PyResult<f64> {
+        let n = self.inner.num_oscillators;
+        if matrix.len() != n || matrix.iter().any(|row| row.len() != n) {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "coupling_matrix must be num_oscillators x num_oscillators",
+            ));
+        }
+        let mut max_abs = 0.0_f64;
+        for (i, row) in matrix.iter().enumerate() {
+            for (j, &val) in row.iter().enumerate() {
+                if !val.is_finite() {
+                    return Err(pyo3::exceptions::PyValueError::new_err(
+                        "coupling_matrix entries must be finite",
+                    ));
+                }
+                if i != j {
+                    max_abs = max_abs.max(val.abs());
+                }
+            }
+        }
+        self.inner.coupling_matrix = matrix;
+        Ok(if max_abs > 1.0 { max_abs } else { 1.0 })
     }
 }
 

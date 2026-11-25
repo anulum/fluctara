@@ -197,5 +197,12 @@ Source Files
      - ``src/fluctara/scpn/bridge.py``
    * - UPDE integrator (Rust)
      - ``fluctara-rs/crates/fluctara-physics/src/upde.rs``
+   * - Stochastic SCPN (Rust)
+     - ``fluctara-rs/crates/fluctara-sc/src/{bipolar.rs,kuramoto.rs}`` (bipolar
+       streams represent the closed interval ``[-1.0, 1.0]``; zero xorshift64
+       seeds and non-finite ``phases``/``omegas``/``dt``/couplings are refused
+       before mutating state; ``|K_ij| > 1.0`` couplings rescale explicitly by
+       ``max |K_ij|`` with ``last_coupling_scale`` reported, and decoded
+       coupling noise scales proportionally with ``coupling_scale``)
    * - SEC functional (Rust)
      - ``fluctara-rs/crates/fluctara-physics/src/sec_functional.rs``

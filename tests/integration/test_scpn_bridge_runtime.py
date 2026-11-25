@@ -227,6 +227,45 @@ def test_compiled_stochastic_bridge_rejects_a_non_positive_step_count() -> None:
         bridge.step(0)
 
 
+def test_compiled_stochastic_bridge_refuses_zero_seed_and_rescales_supercritical_coupling() -> None:
+    """Zero xorshift64 seeds are refused and |K_ij| > 1.0 rescales with reported factor."""
+    for bad_seed in (0, -1, True, 2**64):
+        with pytest.raises(ValueError, match="seed must be a non-zero unsigned 64-bit integer"):
+            StochasticSCPNBridge(num_oscillators=4, bit_len=1024, dt=0.01, seed=bad_seed)
+
+    # Deterministic seeded replay with K = 4.0 across 4 oscillators:
+    # sin(theta_j - theta_0) = 0.5 for j in 1..3 => exact delta_theta_0 = 0.1 * (6.0 / 4) = 0.15.
+    bridge_a = StochasticSCPNBridge(num_oscillators=4, bit_len=1 << 16, dt=0.1, seed=20261125)
+    bridge_b = StochasticSCPNBridge(num_oscillators=4, bit_len=1 << 16, dt=0.1, seed=20261125)
+    init_phases = [0.0, math.asin(0.5), math.asin(0.5), math.asin(0.5)]
+    zeros = [0.0, 0.0, 0.0, 0.0]
+    strong_k = [[4.0] * 4 for _ in range(4)]
+
+    for b in (bridge_a, bridge_b):
+        b.set_phases(init_phases)
+        b.set_omegas(zeros)
+        assert b.set_coupling_matrix(strong_k) == pytest.approx(4.0)
+
+    snap_a = bridge_a.step(1)
+    snap_b = bridge_b.step(1)
+    assert snap_a.theta == snap_b.theta
+    assert bridge_a.last_coupling_scale == pytest.approx(4.0)
+    assert abs(snap_a.theta[0] - 0.15) < 0.015
+
+    # In-range coupling reports scale 1.0 and refuses non-finite or mismatched inputs.
+    assert bridge_a.set_coupling_matrix([[0.5] * 4 for _ in range(4)]) == pytest.approx(1.0)
+    bridge_a.step(1)
+    assert bridge_a.last_coupling_scale == pytest.approx(1.0)
+    with pytest.raises(ValueError, match="finite"):
+        bridge_a.set_coupling_matrix([[float("nan")] * 4 for _ in range(4)])
+    with pytest.raises(ValueError, match="num_oscillators"):
+        bridge_a.set_coupling_matrix([[0.5, 0.5]])
+    with pytest.raises(ValueError, match="phases"):
+        bridge_a.set_phases([0.0, 0.1])
+    with pytest.raises(ValueError, match="omegas"):
+        bridge_a.set_omegas([0.0, float("inf"), 0.0, 0.0])
+
+
 def test_compiled_kuramoto_bridge_runtime_and_fallback_parity(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

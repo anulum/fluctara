@@ -510,6 +510,15 @@ class SCPNBridge:
 class StochasticSCPNBridge:
     """Bridge for the compiled bit-stream stochastic SCPN engine.
 
+    Bipolar stochastic streams represent values within the closed interval
+    ``[-1.0, 1.0]``. Off-diagonal couplings with ``|K_ij| > 1.0`` are
+    automatically rescaled by ``max_{i != j} |K_ij|`` before bitstream encoding
+    and restored on decode, with the applied scale factor exposed on
+    :attr:`last_coupling_scale`. Because the decoded sum is multiplied back by
+    ``coupling_scale``, decoded coupling approximation noise scales
+    proportionally with ``coupling_scale`` (increase ``bit_len`` to hold
+    absolute phase noise constant at large ``|K_ij|``).
+
     Parameters
     ----------
     num_oscillators
@@ -518,16 +527,48 @@ class StochasticSCPNBridge:
         Positive stochastic bit-stream length.
     dt
         Positive integration interval, in seconds.
+    seed
+        Optional non-zero unsigned 64-bit xorshift64 seed for deterministic
+        replay. Zero seeds are refused because xorshift64 locks at zero.
     """
 
-    def __init__(self, num_oscillators: int = 16, bit_len: int = 1024, dt: float = 0.01) -> None:
+    def __init__(
+        self,
+        num_oscillators: int = 16,
+        bit_len: int = 1024,
+        dt: float = 0.01,
+        *,
+        seed: int | None = None,
+    ) -> None:
         _require_rust()
         _require_positive_integer(num_oscillators, "num_oscillators")
         _require_positive_integer(bit_len, "bit_len")
         _require_positive_finite(dt, "dt")
-        self._engine = RustStochasticSCPN(num_oscillators, bit_len, dt)
+        if seed is not None:
+            if isinstance(seed, bool) or not isinstance(seed, int) or seed <= 0 or seed >= 2**64:
+                raise ValueError("seed must be a non-zero unsigned 64-bit integer")
+            self._engine = RustStochasticSCPN(num_oscillators, bit_len, dt, seed)
+        else:
+            self._engine = RustStochasticSCPN(num_oscillators, bit_len, dt)
         self._step_count = 0
         self._dt = dt
+
+    @property
+    def last_coupling_scale(self) -> float:
+        """Return the explicit coupling rescale factor (``>= 1.0``) from the latest step."""
+        return float(self._engine.last_coupling_scale)
+
+    def set_phases(self, phases: list[float]) -> None:
+        """Replace oscillator phases with finite radians matching ``num_oscillators``."""
+        self._engine.set_phases([float(p) for p in phases])
+
+    def set_omegas(self, omegas: list[float]) -> None:
+        """Replace natural angular frequencies with finite values matching ``num_oscillators``."""
+        self._engine.set_omegas([float(w) for w in omegas])
+
+    def set_coupling_matrix(self, matrix: list[list[float]]) -> float:
+        """Set the ``N x N`` coupling matrix and return its active rescale factor (``>= 1.0``)."""
+        return float(self._engine.set_coupling_matrix([[float(v) for v in row] for row in matrix]))
 
     @property
     def theta(self) -> list[float]:

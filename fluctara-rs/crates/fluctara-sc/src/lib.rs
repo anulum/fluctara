@@ -8,10 +8,16 @@
 
 //! Stochastic bitstream and Kuramoto-model approximations.
 //!
-//! Bipolar values are represented by finite pseudo-random bitstreams, so length
-//! and seed affect approximation error and reproducibility. The Kuramoto surface
-//! applies those conventions to oscillator calculations. Inputs remain numeric
-//! model parameters; the crate does not acquire or calibrate physical signals.
+//! Bipolar values are represented by finite pseudo-random bitstreams within the
+//! closed interval `[-1.0, 1.0]`, so length and non-zero xorshift64 seed govern
+//! approximation error and reproducibility. Zero seeds are refused because
+//! xorshift64 locks permanently at zero, and Kuramoto couplings beyond unit
+//! magnitude are explicitly rescaled by `max_{i != j} |K_ij|` (with the factor
+//! reported by [`StochasticSCPN::last_coupling_scale`]) rather than silently
+//! clamped; because the decoded sum is multiplied back by `coupling_scale`,
+//! decoded coupling approximation noise scales proportionally with
+//! `coupling_scale`. Inputs remain numeric model parameters; the crate does not
+//! acquire or calibrate physical signals.
 //!
 //! Agreement between a stochastic approximation and its software reference is
 //! not evidence of a biological mechanism, consciousness state, or intervention
@@ -28,5 +34,5 @@ pub mod bipolar;
 /// Kuramoto oscillator integration carried out through the bipolar bitstreams.
 pub mod kuramoto;
 
-pub use bipolar::{BipolarStochastic, Bitstream};
+pub use bipolar::{BipolarStochastic, Bitstream, StochasticError, NONZERO_DEFAULT_SEED};
 pub use kuramoto::StochasticSCPN;
