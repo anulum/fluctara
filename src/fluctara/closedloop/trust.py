@@ -146,11 +146,17 @@ class ControlTrustGate:
     _consecutive_untrusted: int = field(default=0, init=False)
     _last_admitted_ns: int | None = field(default=None, init=False)
     _latched_off: bool = field(default=False, init=False)
+    _ring_overflow_slots: int = field(default=0, init=False)
 
     @property
     def is_off(self) -> bool:
         """Return whether the gate has latched ``OFF`` and needs a reset."""
         return self._latched_off
+
+    @property
+    def ring_overflow_slots(self) -> int:
+        """Return the cumulative dropped sensor ring slots observed since reset."""
+        return self._ring_overflow_slots
 
     def reset(self) -> None:
         """Clear all trust state, including a latched ``OFF``.
@@ -162,6 +168,42 @@ class ControlTrustGate:
         self._consecutive_untrusted = 0
         self._last_admitted_ns = None
         self._latched_off = False
+        self._ring_overflow_slots = 0
+
+    def report_ring_overflow(self, dropped_slots: int, now_ns: int) -> TrustDecision:
+        """Latch ``OFF`` when a lock-free sensor ring drops one or more slots.
+
+        Parameters
+        ----------
+        dropped_slots:
+            Non-negative delta of dropped slots observed since the previous drain.
+            Any positive count signals a real-time stream discontinuity and latches
+            ``OFF`` until :meth:`reset` is invoked. A zero count carries no frame
+            and delegates to :meth:`evaluate_silence` at ``now_ns``, latching
+            ``OFF`` if the stream has gone stale and never admitting on its own.
+        now_ns:
+            Current host-monotonic timestamp in nanoseconds used for staleness
+            enforcement and to populate :attr:`TrustDecision.stale_ns`.
+
+        Returns
+        -------
+        TrustDecision
+            ``OFF`` with reason ``"ring_overflow"`` when ``dropped_slots > 0``, or
+            the :meth:`evaluate_silence` decision at ``now_ns`` when
+            ``dropped_slots == 0``.
+
+        Raises
+        ------
+        ValueError
+            If ``dropped_slots`` is negative.
+        """
+        if dropped_slots < 0:
+            raise ValueError("dropped_slots must be non-negative")
+        if dropped_slots > 0:
+            self._ring_overflow_slots += dropped_slots
+            self._latched_off = True
+            return self._decision(ControlAdmission.OFF, "ring_overflow", None, now_ns)
+        return self.evaluate_silence(now_ns)
 
     def evaluate(self, observation: AcquisitionObservation) -> TrustDecision:
         """Decide admission for one observed frame.

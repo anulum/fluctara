@@ -372,6 +372,7 @@ dependencies = [
  "fluctara-physics",
  "fluctara-signal",
  "libm",
+ "serde_json",
 ]
 
 [[package]]

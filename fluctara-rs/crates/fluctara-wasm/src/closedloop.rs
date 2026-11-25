@@ -127,6 +127,23 @@ pub fn closedloop_worklet_reset_trust(handle: u32) -> u32 {
     })
 }
 
+/// Report `dropped_slots` dropped by the lock-free sensor ring at `host_now_ms`.
+///
+/// Positive deltas immediately latch the trust gate `Off`; a zero delta delegates to silence
+/// staleness checks at `host_now_ms` and never admits on its own. Executes with zero heap
+/// allocations. Returns `1` on a valid handle, `0` otherwise.
+#[wasm_bindgen]
+pub fn closedloop_worklet_report_ring_overflow(
+    handle: u32,
+    dropped_slots: u32,
+    host_now_ms: f64,
+) -> u32 {
+    with_slot_mut(handle, |slot| {
+        let _ = slot.engine.report_ring_overflow(dropped_slots, host_now_ms);
+        1
+    })
+}
+
 /// Switch closed-loop actuation mode (`0 = SwsPlas`, `1 = ThetaGammaPac`, `2 = RsaBaroreflex`).
 #[wasm_bindgen]
 pub fn closedloop_worklet_set_mode(handle: u32, mode_code: u32) -> u32 {
@@ -139,12 +156,16 @@ pub fn closedloop_worklet_set_mode(handle: u32, mode_code: u32) -> u32 {
     })
 }
 
-/// Update observed audio output route latency (ms) and Bluetooth `A2DP` transport flag (`1` = A2DP).
+/// Update observed audio output route latency (ms), Bluetooth `A2DP` flag, and latency-measured flag.
+///
+/// Passing `latency_measured == false` refuses Tier-1 sub-cycle modes with
+/// `RouteRefusalCode::RouteLatencyUnmeasured` (`4`) while still admitting `0.1 Hz` RSA pacing.
 #[wasm_bindgen]
 pub fn closedloop_worklet_set_route_profile(
     handle: u32,
     output_latency_ms: f64,
     is_bluetooth_a2dp: bool,
+    latency_measured: bool,
 ) -> u32 {
     with_slot_mut(handle, |slot| {
         u32::from(
@@ -152,6 +173,7 @@ pub fn closedloop_worklet_set_route_profile(
                 .set_route_profile(AudioRouteLatencyProfile {
                     output_latency_ms,
                     is_bluetooth_a2dp,
+                    latency_measured,
                 })
                 .is_ok(),
         )
@@ -421,18 +443,30 @@ impl WasmClosedLoopEngine {
         Ok(())
     }
 
-    /// Update observed output route latency (ms) and Bluetooth `A2DP` transport flag.
+    /// Update observed output route latency (ms), Bluetooth `A2DP` flag, and latency-measured flag.
     pub fn set_route_profile(
         &mut self,
         output_latency_ms: f64,
         is_bluetooth_a2dp: bool,
+        latency_measured: bool,
     ) -> Result<(), JsValue> {
         self.inner
             .set_route_profile(AudioRouteLatencyProfile {
                 output_latency_ms,
                 is_bluetooth_a2dp,
+                latency_measured,
             })
             .map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    /// Report `dropped_slots` lost in the lock-free sensor ring at `host_now_ms` and return the trust admission code (`0 = Admit`, `1 = Hold`, `2 = Off`).
+    pub fn report_ring_overflow(&mut self, dropped_slots: u32, host_now_ms: f64) -> u32 {
+        self.inner.report_ring_overflow(dropped_slots, host_now_ms) as u32
+    }
+
+    /// Return the cumulative count of dropped sensor ring slots observed since the last reset.
+    pub fn ring_overflow_slots(&self) -> u32 {
+        u32::try_from(self.inner.ring_overflow_slots()).unwrap_or(u32::MAX)
     }
 
     /// Load a validated `CompiledKuramotoProgramV1` JSON string into the internal oscillator twin.
@@ -521,7 +555,17 @@ mod tests {
         assert!(h >= 1);
         assert_eq!(closedloop_worklet_telemetry_len(), 16);
         assert_eq!(closedloop_worklet_max_quantum_frames(), 4_096);
-        assert_eq!(closedloop_worklet_set_route_profile(h, 8.0, false), 1);
+        assert_eq!(
+            closedloop_worklet_set_route_profile(h, 0.0, false, false),
+            1
+        );
+        assert_eq!(closedloop_worklet_render_quantum(h, 128, 1.0), 1);
+        {
+            let guard = WORKLET_SLOTS.lock().expect("lock");
+            let slot = guard[(h - 1) as usize].as_ref().expect("slot");
+            assert_eq!(slot.engine.telemetry()[3] as u32, 4); // RouteLatencyUnmeasured
+        }
+        assert_eq!(closedloop_worklet_set_route_profile(h, 8.0, false, true), 1);
         assert_eq!(closedloop_worklet_set_pac_parameters(h, 0.0, 0.8), 1);
         assert_eq!(closedloop_worklet_set_plas_thresholds(h, 0.0, 15.0), 1);
         assert_eq!(
@@ -545,6 +589,17 @@ mod tests {
         assert!(!closedloop_worklet_left_out_ptr(h).is_null());
         assert!(!closedloop_worklet_right_out_ptr(h).is_null());
         assert!(!closedloop_worklet_telemetry_ptr(h).is_null());
+
+        // Ring overflow latches trust gate Off (telemetry[1] == 2) until explicit reset_trust.
+        assert_eq!(closedloop_worklet_report_ring_overflow(0, 1, 13.0), 0);
+        assert_eq!(closedloop_worklet_report_ring_overflow(h, 2, 13.0), 1);
+        assert_eq!(closedloop_worklet_render_quantum(h, 128, 14.0), 1);
+        {
+            let guard = WORKLET_SLOTS.lock().expect("lock");
+            let slot = guard[(h - 1) as usize].as_ref().expect("slot");
+            assert_eq!(slot.engine.telemetry()[1] as u32, 2); // Off
+            assert_eq!(slot.engine.ring_overflow_slots(), 2);
+        }
 
         assert_eq!(closedloop_worklet_unplug_slot(h, 1), 1);
         assert_eq!(closedloop_worklet_reset_trust(h), 1);

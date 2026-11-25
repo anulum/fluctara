@@ -14,6 +14,9 @@ labels invented for the test.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from fluctara.closedloop.trust import (
@@ -252,3 +255,116 @@ def test_a_policy_that_could_never_refuse_is_rejected(kwargs: dict[str, int], me
     """A bound of zero would disable a refusal path, so construction fails."""
     with pytest.raises(ValueError, match=message):
         TrustPolicy(**kwargs)
+
+
+def test_ring_overflow_delta_latches_off_until_explicit_reset() -> None:
+    """Positive overflow latches OFF; zero delta delegates to silence staleness checks."""
+    monitor = AcquisitionMonitor()
+    gate = ControlTrustGate(TrustPolicy(max_consecutive_untrusted=3, max_stale_ns=2_000_000_000))
+
+    with pytest.raises(ValueError, match="non-negative"):
+        gate.report_ring_overflow(-1, now_ns=0)
+
+    initial = gate.report_ring_overflow(0, now_ns=0)
+    assert initial.admission is ControlAdmission.HOLD
+    assert initial.reason == "awaiting_frame"
+    assert gate.ring_overflow_slots == 0
+
+    gate.evaluate(_observe(monitor, _frame(sequence=1, ticks=100), arrival_ns=1_000))
+    # Zero delta carries no frame: holds while fresh and never admits on its own.
+    fresh_zero = gate.report_ring_overflow(0, now_ns=1_100)
+    assert fresh_zero.admission is ControlAdmission.HOLD
+    assert fresh_zero.reason == "awaiting_frame"
+    assert fresh_zero.stale_ns == 100
+
+    fault = gate.report_ring_overflow(2, now_ns=1_250)
+    assert fault.admission is ControlAdmission.OFF
+    assert fault.reason == "ring_overflow"
+    assert fault.stale_ns == 250
+    assert gate.is_off is True
+    assert gate.ring_overflow_slots == 2
+
+    assert gate.report_ring_overflow(0, now_ns=1_300).reason == "latched_off"
+    assert (
+        gate.evaluate(_observe(monitor, _frame(sequence=2, ticks=200), arrival_ns=1_400)).admission
+        is ControlAdmission.OFF
+    )
+
+    gate.reset()
+    assert gate.is_off is False
+    assert gate.ring_overflow_slots == 0
+    assert (
+        gate.evaluate(
+            _observe(AcquisitionMonitor(), _frame(sequence=1, ticks=100), arrival_ns=2_000)
+        ).admission
+        is ControlAdmission.ADMIT
+    )
+
+    # Zero delta after staleness bound latches OFF with stale_beyond_bound.
+    stale_zero = gate.report_ring_overflow(0, now_ns=20_000_002_000)
+    assert stale_zero.admission is ControlAdmission.OFF
+    assert stale_zero.reason == "stale_beyond_bound"
+    assert gate.is_off is True
+
+
+def test_trust_gate_matches_shared_rust_python_parity_vectors() -> None:
+    """Python and Rust trust-gate twins agree after every event in the shared vector table."""
+    vectors_path = (
+        Path(__file__).resolve().parents[1] / "fixtures" / "closedloop_trust_vectors.json"
+    )
+    doc = json.loads(vectors_path.read_text(encoding="utf-8"))
+    assert doc["schema"] == "fluctara.closedloop-trust-parity-vectors.v1"
+    expected_map = {
+        "admit": ControlAdmission.ADMIT,
+        "hold": ControlAdmission.HOLD,
+        "off": ControlAdmission.OFF,
+    }
+
+    for scenario in doc["scenarios"]:
+        name = scenario["name"]
+        gate = ControlTrustGate(
+            TrustPolicy(
+                max_consecutive_untrusted=int(scenario["max_consecutive_untrusted"]),
+                max_stale_ns=int(scenario["max_stale_ms"]) * 1_000_000,
+            )
+        )
+        monitor = AcquisitionMonitor()
+        seq = 0
+        for idx, event in enumerate(scenario["events"]):
+            op = event["op"]
+            if op == "packet":
+                seq += 1
+                frame = _frame(sequence=seq, ticks=seq * 100)
+                quality = event["quality"]
+                if quality == "warning":
+                    frame.missing.append(MissingSpan(offset=0, length=1, reason="dropout"))
+                elif quality == "invalid":
+                    frame.quality.append(
+                        QualityAnnotation(
+                            channel_index=0,
+                            code="artefact",
+                            severity=QualitySeverity.INVALID,
+                        )
+                    )
+                decision = gate.evaluate(
+                    _observe(monitor, frame, arrival_ns=int(event["now_ms"]) * 1_000_000)
+                )
+                assert decision.admission is expected_map[event["expect"]], f"{name}[{idx}]"
+            elif op == "silence":
+                decision = gate.evaluate_silence(int(event["now_ms"]) * 1_000_000)
+                assert decision.admission is expected_map[event["expect"]], f"{name}[{idx}]"
+            elif op == "ring_overflow":
+                decision = gate.report_ring_overflow(
+                    int(event["dropped_slots"]),
+                    now_ns=int(event["now_ms"]) * 1_000_000,
+                )
+                assert decision.admission is expected_map[event["expect"]], f"{name}[{idx}]"
+            elif op == "reset":
+                gate.reset()
+                monitor = AcquisitionMonitor()
+                seq = 0
+            else:
+                pytest.fail(f"Unknown parity op {op!r} in {name}[{idx}]")
+
+            assert gate.is_off is bool(event["is_off"]), f"{name}[{idx}] is_off"
+            assert gate.ring_overflow_slots == int(event["overflow_slots"]), f"{name}[{idx}] slots"

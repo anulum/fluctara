@@ -65,6 +65,10 @@ export class WasmClosedLoopEngine {
      */
     render_interleaved(frames: number, host_now_ms: number): Float32Array;
     /**
+     * Report `dropped_slots` lost in the lock-free sensor ring at `host_now_ms` and return the trust admission code (`0 = Admit`, `1 = Hold`, `2 = Off`).
+     */
+    report_ring_overflow(dropped_slots: number, host_now_ms: number): number;
+    /**
      * Reset all internal engine states to `t = 0`.
      */
     reset(): void;
@@ -73,13 +77,17 @@ export class WasmClosedLoopEngine {
      */
     reset_trust(): void;
     /**
+     * Return the cumulative count of dropped sensor ring slots observed since the last reset.
+     */
+    ring_overflow_slots(): number;
+    /**
      * Update the active closed-loop mode (`0..=2`).
      */
     set_mode(mode_code: number): void;
     /**
-     * Update observed output route latency (ms) and Bluetooth `A2DP` transport flag.
+     * Update observed output route latency (ms), Bluetooth `A2DP` flag, and latency-measured flag.
      */
-    set_route_profile(output_latency_ms: number, is_bluetooth_a2dp: boolean): void;
+    set_route_profile(output_latency_ms: number, is_bluetooth_a2dp: boolean, latency_measured: boolean): void;
     /**
      * Return a copy of the 16-element telemetry vector as a `Float64Array`.
      */
@@ -245,6 +253,15 @@ export function closedloop_worklet_program_scratch_ptr(handle: number): number;
 export function closedloop_worklet_render_quantum(handle: number, frames: number, host_now_ms: number): number;
 
 /**
+ * Report `dropped_slots` dropped by the lock-free sensor ring at `host_now_ms`.
+ *
+ * Positive deltas immediately latch the trust gate `Off`; a zero delta delegates to silence
+ * staleness checks at `host_now_ms` and never admits on its own. Executes with zero heap
+ * allocations. Returns `1` on a valid handle, `0` otherwise.
+ */
+export function closedloop_worklet_report_ring_overflow(handle: number, dropped_slots: number, host_now_ms: number): number;
+
+/**
  * Reset oscillator, filter, trust, and telemetry states on `handle`. Returns `1` on success.
  */
 export function closedloop_worklet_reset(handle: number): number;
@@ -275,9 +292,12 @@ export function closedloop_worklet_set_pac_parameters(handle: number, target_the
 export function closedloop_worklet_set_plas_thresholds(handle: number, target_phase_rad: number, min_amplitude_uv: number): number;
 
 /**
- * Update observed audio output route latency (ms) and Bluetooth `A2DP` transport flag (`1` = A2DP).
+ * Update observed audio output route latency (ms), Bluetooth `A2DP` flag, and latency-measured flag.
+ *
+ * Passing `latency_measured == false` refuses Tier-1 sub-cycle modes with
+ * `RouteRefusalCode::RouteLatencyUnmeasured` (`4`) while still admitting `0.1 Hz` RSA pacing.
  */
-export function closedloop_worklet_set_route_profile(handle: number, output_latency_ms: number, is_bluetooth_a2dp: boolean): number;
+export function closedloop_worklet_set_route_profile(handle: number, output_latency_ms: number, is_bluetooth_a2dp: boolean, latency_measured: boolean): number;
 
 /**
  * Return the number of `f64` elements in the telemetry vector (`16`).
@@ -312,13 +332,14 @@ export interface InitOutput {
     readonly closedloop_worklet_max_quantum_frames: () => number;
     readonly closedloop_worklet_program_scratch_ptr: (a: number) => number;
     readonly closedloop_worklet_render_quantum: (a: number, b: number, c: number) => number;
+    readonly closedloop_worklet_report_ring_overflow: (a: number, b: number, c: number) => number;
     readonly closedloop_worklet_reset: (a: number) => number;
     readonly closedloop_worklet_reset_trust: (a: number) => number;
     readonly closedloop_worklet_right_out_ptr: (a: number) => number;
     readonly closedloop_worklet_set_mode: (a: number, b: number) => number;
     readonly closedloop_worklet_set_pac_parameters: (a: number, b: number, c: number) => number;
     readonly closedloop_worklet_set_plas_thresholds: (a: number, b: number, c: number) => number;
-    readonly closedloop_worklet_set_route_profile: (a: number, b: number, c: number) => number;
+    readonly closedloop_worklet_set_route_profile: (a: number, b: number, c: number, d: number) => number;
     readonly closedloop_worklet_telemetry_len: () => number;
     readonly closedloop_worklet_telemetry_ptr: (a: number) => number;
     readonly closedloop_worklet_unplug_slot: (a: number, b: number) => number;
@@ -331,10 +352,12 @@ export interface InitOutput {
     readonly wasmclosedloopengine_load_compiled_program: (a: number, b: number, c: number, d: number) => void;
     readonly wasmclosedloopengine_new: (a: number, b: number, c: number) => void;
     readonly wasmclosedloopengine_render_interleaved: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmclosedloopengine_report_ring_overflow: (a: number, b: number, c: number) => number;
     readonly wasmclosedloopengine_reset: (a: number) => void;
     readonly wasmclosedloopengine_reset_trust: (a: number) => void;
+    readonly wasmclosedloopengine_ring_overflow_slots: (a: number) => number;
     readonly wasmclosedloopengine_set_mode: (a: number, b: number, c: number) => void;
-    readonly wasmclosedloopengine_set_route_profile: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmclosedloopengine_set_route_profile: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmclosedloopengine_telemetry: (a: number) => number;
     readonly wasmcompiledkuramoto_clear_observations: (a: number) => void;
     readonly wasmcompiledkuramoto_new: (a: number, b: number, c: number) => void;

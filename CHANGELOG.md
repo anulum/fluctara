@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-25 — Closed-loop audio route gate refuses unmeasured latency and worklet honours ring overflow)
+
+- `AudioRouteLatencyProfile` (`fluctara-closedloop`) now carries `latency_measured` (defaulting fail-closed to `false`) and refuses Tier-1 cortical phase-locking modes (`SwsPlas`, `ThetaGammaPac`) with `RouteRefusalCode::RouteLatencyUnmeasured` (`4`) whenever audio output latency is not positively measured and no calibrated `< 40 ms` loopback receipt is supplied; `0.1 Hz` RSA baroreflex pacing remains admissible.
+- `ClosedLoopTrustGate`, `ClosedLoopAudioEngine`, `fluctara-wasm` (`closedloop_worklet_report_ring_overflow` and `WasmClosedLoopEngine::report_ring_overflow`), and Python `ControlTrustGate.report_ring_overflow` now latch `Off` on any positive SPSC ring overflow delta until an explicit operator reset, and delegate zero-delta reports to silence staleness checks at the current monotonic timestamp (never admitting on their own). Shared cross-language parity vectors (`tests/fixtures/closedloop_trust_vectors.json`) lock both Rust (`x86_64`/`wasm32`) and Python twins to the same state machine; static `fluctara_wasm` artefacts are rebuilt reproducibly with `--remap-path-prefix` (zero local host paths).
+
 ### Fixed (2026-11-25 — A partial refund is recorded instead of dead-lettered)
 
 - `order.refunded` events whose refunded amount was smaller than the order total were refused as a conflict ("provider refund is not the immutable order total"), retried and, after five attempts, dead-lettered, so a partial refund was lost from the commerce record. Such a refund is now recorded and processed: `CommerceStore.record_partial_refund` appends `payment.partial_refund` to the order's audit chain under the provider's event ID (replays return the same view), the journal row keeps the amount, and the order, payment attempt and entitlement stay as they are, because whether a partial refund ends access has not been decided. A refund equal to the total still refunds the order and ends access; a refund of zero or above the total, or one for an order never captured, is still refused and retried.

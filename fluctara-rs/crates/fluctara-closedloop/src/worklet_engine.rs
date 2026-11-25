@@ -165,6 +165,8 @@ pub enum RouteRefusalCode {
     TotalLatencyExceeded40Ms = 2,
     /// Sensor phase uncertainty $\Delta\phi_k > \pi/6$ (`Tier2MacroControl` / `Inactive`) cannot phase-lock Tier-1 modes.
     Tier2InsufficientForSubCycle = 3,
+    /// Audio output latency was not measured by the host and no calibrated `< 40 ms` loopback receipt was supplied.
+    RouteLatencyUnmeasured = 4,
 }
 
 /// Configuration parameters for one preallocated real-time sensor slot (`0..8`).
@@ -191,14 +193,36 @@ pub struct AudioRouteLatencyProfile {
     pub output_latency_ms: f64,
     /// True when the active sink uses uncalibrated Bluetooth `A2DP` transport.
     pub is_bluetooth_a2dp: bool,
+    /// True when `output_latency_ms` reflects a positive host latency measurement or a calibrated `< 40 ms` loopback receipt.
+    pub latency_measured: bool,
+}
+
+impl AudioRouteLatencyProfile {
+    /// Construct a measured audio route latency profile.
+    #[must_use]
+    pub const fn measured(output_latency_ms: f64, is_bluetooth_a2dp: bool) -> Self {
+        Self {
+            output_latency_ms,
+            is_bluetooth_a2dp,
+            latency_measured: true,
+        }
+    }
+
+    /// Construct a fail-closed profile whose output latency could not be measured by the host.
+    #[must_use]
+    pub const fn unmeasured(is_bluetooth_a2dp: bool) -> Self {
+        Self {
+            output_latency_ms: 0.0,
+            is_bluetooth_a2dp,
+            latency_measured: false,
+        }
+    }
 }
 
 impl Default for AudioRouteLatencyProfile {
     fn default() -> Self {
-        Self {
-            output_latency_ms: 8.0,
-            is_bluetooth_a2dp: false,
-        }
+        // Fail closed until the host reports a measured route latency or calibrated loopback.
+        Self::unmeasured(false)
     }
 }
 
@@ -210,6 +234,7 @@ pub struct ClosedLoopTrustGate {
     consecutive_untrusted: u32,
     last_admitted_ms: Option<f64>,
     latched_off: bool,
+    ring_overflow_slots: u64,
 }
 
 impl Default for ClosedLoopTrustGate {
@@ -232,6 +257,7 @@ impl ClosedLoopTrustGate {
             consecutive_untrusted: 0,
             last_admitted_ms: None,
             latched_off: false,
+            ring_overflow_slots: 0,
         }
     }
 
@@ -241,11 +267,51 @@ impl ClosedLoopTrustGate {
         self.latched_off
     }
 
+    /// Return the cumulative count of dropped sensor ring slots observed since the last reset.
+    #[must_use]
+    pub const fn ring_overflow_slots(&self) -> u64 {
+        self.ring_overflow_slots
+    }
+
     /// Clear all trust counters and unlatch [`TrustAdmissionCode::Off`].
     pub fn reset(&mut self) {
         self.consecutive_untrusted = 0;
         self.last_admitted_ms = None;
         self.latched_off = false;
+        self.ring_overflow_slots = 0;
+    }
+
+    /// Latch [`TrustAdmissionCode::Off`] when the lock-free sensor ring drops one or more slots.
+    ///
+    /// Any positive `dropped_slots` delta indicates a real-time stream discontinuity before the
+    /// estimator saw those samples, so the gate latches `Off` until [`Self::reset`] is invoked.
+    /// A zero delta carries no frame and delegates to [`Self::evaluate_silence`] at `now_ms`,
+    /// latching `Off` once the stream exceeds `max_stale_ms` and never admitting on its own.
+    pub fn report_ring_overflow(&mut self, dropped_slots: u32, now_ms: f64) -> TrustAdmissionCode {
+        if dropped_slots > 0 {
+            self.ring_overflow_slots = self
+                .ring_overflow_slots
+                .saturating_add(u64::from(dropped_slots));
+            self.latched_off = true;
+            return TrustAdmissionCode::Off;
+        }
+        self.evaluate_silence(now_ms)
+    }
+
+    /// Evaluate admission when no sensor frame has arrived at `now_ms`.
+    ///
+    /// Matches `fluctara.closedloop.trust.ControlTrustGate.evaluate_silence`: returns
+    /// [`TrustAdmissionCode::Off`] when latched or stale beyond `max_stale_ms`, otherwise
+    /// [`TrustAdmissionCode::Hold`]. Silence never admits on its own.
+    pub fn evaluate_silence(&mut self, now_ms: f64) -> TrustAdmissionCode {
+        if self.latched_off {
+            return TrustAdmissionCode::Off;
+        }
+        if self.is_stale(now_ms) {
+            self.latched_off = true;
+            return TrustAdmissionCode::Off;
+        }
+        TrustAdmissionCode::Hold
     }
 
     /// Update trust state on an incoming sensor packet at `now_ms`.
@@ -293,7 +359,7 @@ impl ClosedLoopTrustGate {
         let Some(last) = self.last_admitted_ms else {
             return false;
         };
-        now_ms.is_finite() && (now_ms - last) > self.max_stale_ms
+        !now_ms.is_finite() || (now_ms - last) > self.max_stale_ms
     }
 }
 
@@ -769,6 +835,27 @@ impl ClosedLoopAudioEngine {
         self.trust_gate.reset();
     }
 
+    /// Record `dropped_slots` lost in the lock-free sensor ring at `now_ms`.
+    ///
+    /// When `dropped_slots > 0`, immediately latches the internal [`ClosedLoopTrustGate`] to `Off`
+    /// and updates telemetry slot `1` (`trust_state`) so subsequent quanta slew output smoothly to
+    /// silence until [`Self::reset_trust`] or [`Self::reset`] is explicitly invoked. When
+    /// `dropped_slots == 0`, delegates to [`ClosedLoopTrustGate::evaluate_silence`] at `now_ms`:
+    /// latches `Off` (and updates `telemetry[1]`) if stale, and never publishes `Admit` on its own.
+    pub fn report_ring_overflow(&mut self, dropped_slots: u32, now_ms: f64) -> TrustAdmissionCode {
+        let state = self.trust_gate.report_ring_overflow(dropped_slots, now_ms);
+        if state == TrustAdmissionCode::Off {
+            self.telemetry[1] = (TrustAdmissionCode::Off as u32) as f64;
+        }
+        state
+    }
+
+    /// Return the cumulative count of dropped sensor ring slots observed since the last reset.
+    #[must_use]
+    pub const fn ring_overflow_slots(&self) -> u64 {
+        self.trust_gate.ring_overflow_slots()
+    }
+
     /// Reset all audio generators, sensor states, trust counters, and Kuramoto oscillators to `t = 0`.
     pub fn reset(&mut self) {
         self.trust_gate.reset();
@@ -887,6 +974,8 @@ impl ClosedLoopAudioEngine {
         let refusal = if self.mode.requires_tier1_latency() {
             if self.route_profile.is_bluetooth_a2dp {
                 RouteRefusalCode::BluetoothA2dpRefused
+            } else if !self.route_profile.latency_measured {
+                RouteRefusalCode::RouteLatencyUnmeasured
             } else if total_latency_ms > TIER1_MAX_TOTAL_LATENCY_MS {
                 RouteRefusalCode::TotalLatencyExceeded40Ms
             } else if active_proj.is_some() && tier != SensorRoutingTier::Tier1SubCyclePhaseLock {
@@ -1365,10 +1454,7 @@ mod tests {
         let mut engine =
             ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::SwsPlas).expect("engine");
         engine
-            .set_route_profile(AudioRouteLatencyProfile {
-                output_latency_ms: 6.0,
-                is_bluetooth_a2dp: false,
-            })
+            .set_route_profile(AudioRouteLatencyProfile::measured(6.0, false))
             .expect("route");
 
         // Stream 8 seconds of 0.85 Hz 60 uV slow-oscillation EEG at 250 Hz in 25-sample (100 ms) chunks,
@@ -1443,12 +1529,19 @@ mod tests {
             )
             .expect("theta ingest");
 
+        // 0. Default unmeasured route is refused on ThetaGammaPac -> strict silence.
+        engine
+            .render_quantum(128, 100.5)
+            .expect("render unmeasured");
+        assert_eq!(
+            engine.telemetry()[3] as u32,
+            RouteRefusalCode::RouteLatencyUnmeasured as u32
+        );
+        assert!(engine.left_output(128).iter().all(|&s| s == 0.0));
+
         // 1. Bluetooth A2DP refused on ThetaGammaPac -> slews/stays at 0 output.
         engine
-            .set_route_profile(AudioRouteLatencyProfile {
-                output_latency_ms: 15.0,
-                is_bluetooth_a2dp: true,
-            })
+            .set_route_profile(AudioRouteLatencyProfile::measured(15.0, true))
             .expect("a2dp profile");
         engine.render_quantum(128, 101.0).expect("render a2dp");
         assert_eq!(
@@ -1459,10 +1552,7 @@ mod tests {
 
         // 2. Wired route with > 40 ms total latency (4 ms sensor + 38 ms output = 42 ms) refused.
         engine
-            .set_route_profile(AudioRouteLatencyProfile {
-                output_latency_ms: 38.0,
-                is_bluetooth_a2dp: false,
-            })
+            .set_route_profile(AudioRouteLatencyProfile::measured(38.0, false))
             .expect("high latency profile");
         engine.render_quantum(128, 103.0).expect("render >40ms");
         assert_eq!(
@@ -1470,12 +1560,9 @@ mod tests {
             RouteRefusalCode::TotalLatencyExceeded40Ms as u32
         );
 
-        // 3. Wired route with 8 ms output latency (12 ms total <= 40 ms) admits ThetaGammaPac!
+        // 3. Wired route with 8 ms measured output latency (12 ms total <= 40 ms) admits ThetaGammaPac!
         engine
-            .set_route_profile(AudioRouteLatencyProfile {
-                output_latency_ms: 8.0,
-                is_bluetooth_a2dp: false,
-            })
+            .set_route_profile(AudioRouteLatencyProfile::measured(8.0, false))
             .expect("wired low-latency profile");
         for step in 0..6 {
             engine
@@ -1493,13 +1580,10 @@ mod tests {
             "dichotic 40 Hz binaural offset must preserve distinct L/R channels"
         );
 
-        // 4. Switching to 0.1 Hz RSA Baroreflex admits even on A2DP wireless headphones.
+        // 4. Switching to 0.1 Hz RSA Baroreflex admits even on A2DP wireless or unmeasured routes.
         engine.set_mode(ClosedLoopActuationMode::RsaBaroreflex);
         engine
-            .set_route_profile(AudioRouteLatencyProfile {
-                output_latency_ms: 120.0,
-                is_bluetooth_a2dp: true,
-            })
+            .set_route_profile(AudioRouteLatencyProfile::unmeasured(true))
             .expect("a2dp rsa");
         engine
             .ingest_samples(
@@ -1605,10 +1689,7 @@ mod tests {
         engine.set_pac_parameters(PI, 0.7).expect("pac ok");
         assert!(
             engine
-                .set_route_profile(AudioRouteLatencyProfile {
-                    output_latency_ms: -1.0,
-                    is_bluetooth_a2dp: false,
-                })
+                .set_route_profile(AudioRouteLatencyProfile::measured(-1.0, false))
                 .is_err()
         );
         assert!(engine.load_compiled_program_json("{not-json}").is_err());
@@ -1634,5 +1715,193 @@ mod tests {
             Some(ClosedLoopActuationMode::SwsPlas)
         );
         assert_eq!(ClosedLoopActuationMode::from_code(9), None);
+    }
+
+    #[test]
+    fn ring_overflow_delta_latches_trust_gate_off_and_slews_output_to_silence() {
+        let mut engine = ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::ThetaGammaPac)
+            .expect("engine");
+        engine
+            .set_route_profile(AudioRouteLatencyProfile::measured(8.0, false))
+            .expect("measured wired route");
+
+        // Zero overflow delta before any packet returns Hold (silence semantics).
+        assert_eq!(
+            engine.report_ring_overflow(0, 0.0),
+            TrustAdmissionCode::Hold
+        );
+        assert_eq!(engine.ring_overflow_slots(), 0);
+
+        let theta: Vec<f64> = (0..125)
+            .map(|n| 35.0 * libm::cos(TAU * 6.0 * (n as f64) / 250.0))
+            .collect();
+        engine
+            .ingest_samples(1, &theta, 250.0, 500_000, RealtimeQualityFlag::Normal, 10.0)
+            .expect("admit theta");
+        for step in 0..8 {
+            engine
+                .render_quantum(128, 12.0 + (step as f64) * 2.66)
+                .expect("admitted pac");
+        }
+        assert_eq!(
+            engine.telemetry()[1] as u32,
+            TrustAdmissionCode::Admit as u32
+        );
+        assert!(engine.left_output(128).iter().any(|&s| s.abs() > 0.01));
+
+        // Zero overflow delta carries no frame: returns Hold while fresh and leaves telemetry[1] intact.
+        assert_eq!(
+            engine.report_ring_overflow(0, 35.0),
+            TrustAdmissionCode::Hold
+        );
+        assert_eq!(
+            engine.telemetry()[1] as u32,
+            TrustAdmissionCode::Admit as u32
+        );
+
+        // Zero overflow delta on a stale gate latches Off and updates telemetry[1] immediately.
+        let mut stale_engine =
+            ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::ThetaGammaPac)
+                .expect("stale engine");
+        stale_engine
+            .set_route_profile(AudioRouteLatencyProfile::measured(8.0, false))
+            .expect("measured");
+        stale_engine
+            .ingest_samples(1, &theta, 250.0, 500_000, RealtimeQualityFlag::Normal, 10.0)
+            .expect("admit stale");
+        stale_engine.render_quantum(128, 12.0).expect("render");
+        assert_eq!(
+            stale_engine.report_ring_overflow(0, 20_010.0),
+            TrustAdmissionCode::Off
+        );
+        assert_eq!(
+            stale_engine.telemetry()[1] as u32,
+            TrustAdmissionCode::Off as u32
+        );
+
+        // Positive overflow delta immediately latches Off and records dropped slots.
+        assert_eq!(
+            engine.report_ring_overflow(3, 36.0),
+            TrustAdmissionCode::Off
+        );
+        assert_eq!(engine.ring_overflow_slots(), 3);
+        assert_eq!(engine.telemetry()[1] as u32, TrustAdmissionCode::Off as u32);
+
+        // Zero delta while already latched stays Off; subsequent Normal packets stay latched Off.
+        assert_eq!(
+            engine.report_ring_overflow(0, 37.0),
+            TrustAdmissionCode::Off
+        );
+        engine
+            .ingest_samples(
+                1,
+                &theta[..10],
+                250.0,
+                500_000,
+                RealtimeQualityFlag::Normal,
+                40.0,
+            )
+            .expect("normal after overflow");
+        // Render 8 quanta (~21.3 ms > 12 ms slew ramp) -> audio must reach strict silence.
+        for step in 0..8 {
+            engine
+                .render_quantum(128, 42.0 + (step as f64) * 2.66)
+                .expect("slew to silence");
+        }
+        assert_eq!(engine.telemetry()[1] as u32, TrustAdmissionCode::Off as u32);
+        assert!(engine.left_output(128).iter().all(|&s| s == 0.0));
+        assert!(engine.right_output(128).iter().all(|&s| s == 0.0));
+
+        // Explicit operator reset_trust clears the latch and overflow count.
+        engine.reset_trust();
+        assert_eq!(engine.ring_overflow_slots(), 0);
+        engine
+            .ingest_samples(
+                1,
+                &theta[..25],
+                250.0,
+                500_000,
+                RealtimeQualityFlag::Normal,
+                70.0,
+            )
+            .expect("recovered packet");
+        engine.render_quantum(128, 72.0).expect("recovered quantum");
+        assert_eq!(
+            engine.telemetry()[1] as u32,
+            TrustAdmissionCode::Admit as u32
+        );
+        assert!(engine.left_output(128).iter().any(|&s| s.abs() > 0.001));
+    }
+
+    #[test]
+    fn trust_gate_matches_shared_python_rust_parity_vectors() {
+        let raw = include_str!("../../../../tests/fixtures/closedloop_trust_vectors.json");
+        let doc: serde_json::Value = serde_json::from_str(raw).expect("valid parity vectors JSON");
+        assert_eq!(
+            doc["schema"].as_str(),
+            Some("fluctara.closedloop-trust-parity-vectors.v1")
+        );
+        let scenarios = doc["scenarios"].as_array().expect("scenarios array");
+        assert!(!scenarios.is_empty());
+
+        for scenario in scenarios {
+            let name = scenario["name"].as_str().expect("scenario name");
+            let max_untrusted = scenario["max_consecutive_untrusted"]
+                .as_u64()
+                .expect("max_consecutive_untrusted") as u32;
+            let max_stale_ms = scenario["max_stale_ms"].as_f64().expect("max_stale_ms");
+            let mut gate = ClosedLoopTrustGate::new(max_untrusted, max_stale_ms);
+
+            for (idx, ev) in scenario["events"]
+                .as_array()
+                .expect("events")
+                .iter()
+                .enumerate()
+            {
+                let op = ev["op"].as_str().expect("op");
+                let actual = match op {
+                    "packet" => {
+                        let flag = match ev["quality"].as_str().expect("quality") {
+                            "normal" => RealtimeQualityFlag::Normal,
+                            "warning" => RealtimeQualityFlag::Warning,
+                            "invalid" => RealtimeQualityFlag::Invalid,
+                            other => panic!("unknown quality {other} in {name}[{idx}]"),
+                        };
+                        Some(gate.evaluate_packet(flag, ev["now_ms"].as_f64().expect("now_ms")))
+                    }
+                    "silence" => {
+                        Some(gate.evaluate_silence(ev["now_ms"].as_f64().expect("now_ms")))
+                    }
+                    "ring_overflow" => Some(gate.report_ring_overflow(
+                        ev["dropped_slots"].as_u64().expect("dropped_slots") as u32,
+                        ev["now_ms"].as_f64().expect("now_ms"),
+                    )),
+                    "reset" => {
+                        gate.reset();
+                        None
+                    }
+                    other => panic!("unknown op {other} in {name}[{idx}]"),
+                };
+                if let Some(code) = actual {
+                    let expected = match ev["expect"].as_str().expect("expect") {
+                        "admit" => TrustAdmissionCode::Admit,
+                        "hold" => TrustAdmissionCode::Hold,
+                        "off" => TrustAdmissionCode::Off,
+                        other => panic!("unknown expect {other} in {name}[{idx}]"),
+                    };
+                    assert_eq!(code, expected, "admission mismatch in {name}[{idx}]");
+                }
+                assert_eq!(
+                    gate.is_off(),
+                    ev["is_off"].as_bool().expect("is_off"),
+                    "is_off mismatch in {name}[{idx}]"
+                );
+                assert_eq!(
+                    gate.ring_overflow_slots(),
+                    ev["overflow_slots"].as_u64().expect("overflow_slots"),
+                    "overflow_slots mismatch in {name}[{idx}]"
+                );
+            }
+        }
     }
 }

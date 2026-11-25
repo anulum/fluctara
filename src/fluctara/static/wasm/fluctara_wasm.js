@@ -180,6 +180,16 @@ export class WasmClosedLoopEngine {
         }
     }
     /**
+     * Report `dropped_slots` lost in the lock-free sensor ring at `host_now_ms` and return the trust admission code (`0 = Admit`, `1 = Hold`, `2 = Off`).
+     * @param {number} dropped_slots
+     * @param {number} host_now_ms
+     * @returns {number}
+     */
+    report_ring_overflow(dropped_slots, host_now_ms) {
+        const ret = wasm.wasmclosedloopengine_report_ring_overflow(this.__wbg_ptr, dropped_slots, host_now_ms);
+        return ret >>> 0;
+    }
+    /**
      * Reset all internal engine states to `t = 0`.
      */
     reset() {
@@ -190,6 +200,14 @@ export class WasmClosedLoopEngine {
      */
     reset_trust() {
         wasm.wasmclosedloopengine_reset_trust(this.__wbg_ptr);
+    }
+    /**
+     * Return the cumulative count of dropped sensor ring slots observed since the last reset.
+     * @returns {number}
+     */
+    ring_overflow_slots() {
+        const ret = wasm.wasmclosedloopengine_ring_overflow_slots(this.__wbg_ptr);
+        return ret >>> 0;
     }
     /**
      * Update the active closed-loop mode (`0..=2`).
@@ -209,14 +227,15 @@ export class WasmClosedLoopEngine {
         }
     }
     /**
-     * Update observed output route latency (ms) and Bluetooth `A2DP` transport flag.
+     * Update observed output route latency (ms), Bluetooth `A2DP` flag, and latency-measured flag.
      * @param {number} output_latency_ms
      * @param {boolean} is_bluetooth_a2dp
+     * @param {boolean} latency_measured
      */
-    set_route_profile(output_latency_ms, is_bluetooth_a2dp) {
+    set_route_profile(output_latency_ms, is_bluetooth_a2dp, latency_measured) {
         try {
             const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-            wasm.wasmclosedloopengine_set_route_profile(retptr, this.__wbg_ptr, output_latency_ms, is_bluetooth_a2dp);
+            wasm.wasmclosedloopengine_set_route_profile(retptr, this.__wbg_ptr, output_latency_ms, is_bluetooth_a2dp, latency_measured);
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
@@ -669,6 +688,22 @@ export function closedloop_worklet_render_quantum(handle, frames, host_now_ms) {
 }
 
 /**
+ * Report `dropped_slots` dropped by the lock-free sensor ring at `host_now_ms`.
+ *
+ * Positive deltas immediately latch the trust gate `Off`; a zero delta delegates to silence
+ * staleness checks at `host_now_ms` and never admits on its own. Executes with zero heap
+ * allocations. Returns `1` on a valid handle, `0` otherwise.
+ * @param {number} handle
+ * @param {number} dropped_slots
+ * @param {number} host_now_ms
+ * @returns {number}
+ */
+export function closedloop_worklet_report_ring_overflow(handle, dropped_slots, host_now_ms) {
+    const ret = wasm.closedloop_worklet_report_ring_overflow(handle, dropped_slots, host_now_ms);
+    return ret >>> 0;
+}
+
+/**
  * Reset oscillator, filter, trust, and telemetry states on `handle`. Returns `1` on success.
  * @param {number} handle
  * @returns {number}
@@ -734,14 +769,18 @@ export function closedloop_worklet_set_plas_thresholds(handle, target_phase_rad,
 }
 
 /**
- * Update observed audio output route latency (ms) and Bluetooth `A2DP` transport flag (`1` = A2DP).
+ * Update observed audio output route latency (ms), Bluetooth `A2DP` flag, and latency-measured flag.
+ *
+ * Passing `latency_measured == false` refuses Tier-1 sub-cycle modes with
+ * `RouteRefusalCode::RouteLatencyUnmeasured` (`4`) while still admitting `0.1 Hz` RSA pacing.
  * @param {number} handle
  * @param {number} output_latency_ms
  * @param {boolean} is_bluetooth_a2dp
+ * @param {boolean} latency_measured
  * @returns {number}
  */
-export function closedloop_worklet_set_route_profile(handle, output_latency_ms, is_bluetooth_a2dp) {
-    const ret = wasm.closedloop_worklet_set_route_profile(handle, output_latency_ms, is_bluetooth_a2dp);
+export function closedloop_worklet_set_route_profile(handle, output_latency_ms, is_bluetooth_a2dp, latency_measured) {
+    const ret = wasm.closedloop_worklet_set_route_profile(handle, output_latency_ms, is_bluetooth_a2dp, latency_measured);
     return ret >>> 0;
 }
 

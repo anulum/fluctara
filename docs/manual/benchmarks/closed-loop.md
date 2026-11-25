@@ -19,15 +19,15 @@ Rule evaluation is the only call whose two branches differ materially: firing co
 
 ## Real-time AudioWorklet quantum cost (`ClosedLoopAudioEngine`)
 
-`ClosedLoopAudioEngine::render_quantum` synthesises a 128-frame stereo audio quantum (`2,666.7 µs` real-time budget at `48 kHz`) while co-evolving the internal 4-node conduction-delayed `CompiledKuramotoV1` oscillator twin (`dt = 1 ms`) and evaluating `ClosedLoopTrustGate` plus `40 ms` / Bluetooth `A2DP` route admission. Figures below were measured with Criterion (`rustc 1.98.1`, release LTO) on a shared non-isolated dual Intel Xeon E5-2640 @ 2.50 GHz server (`loadavg` recorded in the session evidence; non-isolated smoke/parity context):
+`ClosedLoopAudioEngine::render_quantum` synthesises a 128-frame stereo audio quantum (`2,666.7 µs` real-time budget at `48 kHz`) while co-evolving the internal 4-node conduction-delayed `CompiledKuramotoV1` oscillator twin (`dt = 1 ms`) and evaluating `ClosedLoopTrustGate` (including SPSC ring overflow latching) plus `40 ms` / measured-route / Bluetooth `A2DP` route admission. Figures below report five alternating `base`/`head` pairs on non-isolated hosts: native Criterion (`rustc 1.99.1`, release LTO) on the workstation (loadavg `7.37–13.13`), and the V8 WebAssembly `AudioWorkletGlobalScope` SPSC `SharedArrayBuffer` harness (`fluctara-app/benchmarks/closedloop-worklet.mjs`, Node `v24.22.3`) on a dual Intel Xeon E5-2640 @ 2.50 GHz server (loadavg `28.5–28.7`):
 
-| 128-frame `48 kHz` quantum (`2,666.7 µs` budget) | Native Criterion Median | 95% CI           | V8 WASM Worklet Median | Budget share (native / WASM) |
-|--------------------------------------------------|-------------------------|------------------|------------------------|------------------------------|
-| `SwsPlas` (`0.85 Hz` SO + pink-noise burst)      | `10.67 µs`              | `10.65–10.69 µs` | `28.50 µs`             | `0.40 %` / `1.07 %`          |
-| `RsaBaroreflex` (`0.1 Hz` tonal + pink bed)      | `24.75 µs`              | `24.71–24.79 µs` | `42.79 µs`             | `0.93 %` / `1.60 %`          |
-| `ThetaGammaPac` (`6→40 Hz` dichotic PAC)         | `39.12 µs`              | `39.05–39.20 µs` | `65.22 µs`             | `1.47 %` / `2.45 %`          |
+| 128-frame `48 kHz` quantum (`2,666.7 µs` budget) | Native Criterion Median (95% CI, paired delta) | V8 WASM Node `v24.22.3` Median (paired delta) | Budget share (native / WASM) |
+|--------------------------------------------------|------------------------------------------------|-----------------------------------------------|------------------------------|
+| `SwsPlas` (`0.85 Hz` SO + pink-noise burst)      | `3.00 µs` (`2.84–3.21 µs`, `-0.20 µs`)         | `29.72 µs` (`+0.37 µs` / `+1.2 %`)            | `0.11 %` / `1.11 %`          |
+| `RsaBaroreflex` (`0.1 Hz` tonal + pink bed)      | `6.70 µs` (`6.29–7.19 µs`, `-0.83 µs`)         | `46.36 µs` (`+3.53 µs` / `+8.3 %`)            | `0.25 %` / `1.74 %`          |
+| `ThetaGammaPac` (`6→40 Hz` dichotic PAC)         | `12.21 µs` (`11.62–12.83 µs`, `-1.37 µs`)      | `68.10 µs` (`+2.53 µs` / `+3.9 %`)            | `0.46 %` / `2.55 %`          |
 
-In the V8 WebAssembly `AudioWorkletGlobalScope` SPSC `SharedArrayBuffer` harness (`fluctara-app/benchmarks/closedloop-worklet.mjs`, Node `v24.22.3`, non-isolated dual Xeon E5-2640 @ 2.50 GHz), measured packet-enqueue-to-quantum actuation latency on the `48 kHz` hardware sample clock is `2.667 ms` (`128 / 48,000 s`, below the `5 ms` ceiling).
+Measured packet-enqueue-to-quantum actuation latency on the `48 kHz` hardware sample clock is `2.667 ms` (`128 / 48,000 s`, below the `5 ms` ceiling), with bit-identical PCM digests across both hosts and strict silence for both Bluetooth `A2DP` (code `1`, `70.63 µs`, `+0.46 µs`) and unmeasured-route (`route_latency_unmeasured`, code `4`, `66.73 µs`) refusals.
 
 ## Scope and limits
 

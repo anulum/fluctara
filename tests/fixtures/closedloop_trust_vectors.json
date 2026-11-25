@@ -1,0 +1,80 @@
+{
+  "schema": "fluctara.closedloop-trust-parity-vectors.v1",
+  "scenarios": [
+    {
+      "name": "stale_zero_delta_overflow_latches_off",
+      "max_consecutive_untrusted": 3,
+      "max_stale_ms": 2000,
+      "events": [
+        { "op": "packet", "quality": "normal", "now_ms": 1000, "expect": "admit", "is_off": false, "overflow_slots": 0 },
+        { "op": "ring_overflow", "dropped_slots": 0, "now_ms": 1500, "expect": "hold", "is_off": false, "overflow_slots": 0 },
+        { "op": "ring_overflow", "dropped_slots": 0, "now_ms": 20001, "expect": "off", "is_off": true, "overflow_slots": 0 },
+        { "op": "packet", "quality": "normal", "now_ms": 20100, "expect": "off", "is_off": true, "overflow_slots": 0 },
+        { "op": "reset", "is_off": false, "overflow_slots": 0 },
+        { "op": "silence", "now_ms": 20200, "expect": "hold", "is_off": false, "overflow_slots": 0 },
+        { "op": "packet", "quality": "normal", "now_ms": 20250, "expect": "admit", "is_off": false, "overflow_slots": 0 }
+      ]
+    },
+    {
+      "name": "positive_ring_overflow_latches_off_until_reset",
+      "max_consecutive_untrusted": 3,
+      "max_stale_ms": 2000,
+      "events": [
+        { "op": "ring_overflow", "dropped_slots": 0, "now_ms": 0, "expect": "hold", "is_off": false, "overflow_slots": 0 },
+        { "op": "packet", "quality": "normal", "now_ms": 1000, "expect": "admit", "is_off": false, "overflow_slots": 0 },
+        { "op": "ring_overflow", "dropped_slots": 3, "now_ms": 1100, "expect": "off", "is_off": true, "overflow_slots": 3 },
+        { "op": "ring_overflow", "dropped_slots": 0, "now_ms": 1150, "expect": "off", "is_off": true, "overflow_slots": 3 },
+        { "op": "ring_overflow", "dropped_slots": 2, "now_ms": 1200, "expect": "off", "is_off": true, "overflow_slots": 5 },
+        { "op": "packet", "quality": "normal", "now_ms": 1300, "expect": "off", "is_off": true, "overflow_slots": 5 },
+        { "op": "reset", "is_off": false, "overflow_slots": 0 },
+        { "op": "packet", "quality": "normal", "now_ms": 2000, "expect": "admit", "is_off": false, "overflow_slots": 0 }
+      ]
+    },
+    {
+      "name": "untrusted_run_recovery_then_latch",
+      "max_consecutive_untrusted": 2,
+      "max_stale_ms": 5000,
+      "events": [
+        { "op": "packet", "quality": "normal", "now_ms": 1000, "expect": "admit", "is_off": false, "overflow_slots": 0 },
+        { "op": "packet", "quality": "warning", "now_ms": 1100, "expect": "hold", "is_off": false, "overflow_slots": 0 },
+        { "op": "packet", "quality": "invalid", "now_ms": 1200, "expect": "hold", "is_off": false, "overflow_slots": 0 },
+        { "op": "packet", "quality": "normal", "now_ms": 1300, "expect": "admit", "is_off": false, "overflow_slots": 0 },
+        { "op": "packet", "quality": "warning", "now_ms": 1400, "expect": "hold", "is_off": false, "overflow_slots": 0 },
+        { "op": "packet", "quality": "invalid", "now_ms": 1500, "expect": "hold", "is_off": false, "overflow_slots": 0 },
+        { "op": "packet", "quality": "invalid", "now_ms": 1600, "expect": "off", "is_off": true, "overflow_slots": 0 },
+        { "op": "packet", "quality": "normal", "now_ms": 1700, "expect": "off", "is_off": true, "overflow_slots": 0 },
+        { "op": "reset", "is_off": false, "overflow_slots": 0 },
+        { "op": "packet", "quality": "normal", "now_ms": 2000, "expect": "admit", "is_off": false, "overflow_slots": 0 }
+      ]
+    },
+    {
+      "name": "silence_exact_bound_holds_and_exceeding_latches_off",
+      "max_consecutive_untrusted": 3,
+      "max_stale_ms": 2000,
+      "events": [
+        { "op": "packet", "quality": "normal", "now_ms": 1000, "expect": "admit", "is_off": false, "overflow_slots": 0 },
+        { "op": "silence", "now_ms": 3000, "expect": "hold", "is_off": false, "overflow_slots": 0 },
+        { "op": "silence", "now_ms": 3001, "expect": "off", "is_off": true, "overflow_slots": 0 },
+        { "op": "silence", "now_ms": 3002, "expect": "off", "is_off": true, "overflow_slots": 0 }
+      ]
+    },
+    {
+      "name": "untrusted_stale_latches_before_run_limit",
+      "max_consecutive_untrusted": 10,
+      "max_stale_ms": 500,
+      "events": [
+        { "op": "packet", "quality": "normal", "now_ms": 1000, "expect": "admit", "is_off": false, "overflow_slots": 0 },
+        { "op": "packet", "quality": "invalid", "now_ms": 1501, "expect": "off", "is_off": true, "overflow_slots": 0 }
+      ]
+    },
+    {
+      "name": "overflow_before_first_packet_latches_off",
+      "max_consecutive_untrusted": 3,
+      "max_stale_ms": 2000,
+      "events": [
+        { "op": "ring_overflow", "dropped_slots": 1, "now_ms": 500, "expect": "off", "is_off": true, "overflow_slots": 1 },
+        { "op": "packet", "quality": "normal", "now_ms": 600, "expect": "off", "is_off": true, "overflow_slots": 1 }
+      ]
+    }
+  ]
+}

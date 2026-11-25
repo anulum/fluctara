@@ -86,10 +86,7 @@ fn bench_worklet_quantum_sws_plas(c: &mut Criterion) {
     let mut engine =
         ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::SwsPlas).expect("engine");
     engine
-        .set_route_profile(AudioRouteLatencyProfile {
-            output_latency_ms: 6.0,
-            is_bluetooth_a2dp: false,
-        })
+        .set_route_profile(AudioRouteLatencyProfile::measured(6.0, false))
         .expect("route");
     let eeg: Vec<f64> = (0..64)
         .map(|n| 55.0 * (2.0 * std::f64::consts::PI * 0.85 * (n as f64) / 250.0).cos())
@@ -122,6 +119,9 @@ fn bench_worklet_quantum_sws_plas(c: &mut Criterion) {
 fn bench_worklet_quantum_theta_gamma_pac(c: &mut Criterion) {
     let mut engine =
         ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::ThetaGammaPac).expect("engine");
+    engine
+        .set_route_profile(AudioRouteLatencyProfile::measured(8.0, false))
+        .expect("route");
     let eeg: Vec<f64> = (0..125)
         .map(|n| 35.0 * (2.0 * std::f64::consts::PI * 6.0 * (n as f64) / 250.0).cos())
         .collect();

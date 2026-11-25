@@ -54,7 +54,18 @@ on no data at all.
 
 ## Frequency Adaptation
 
-Rule-engine outcomes that target `param_index = 0` are applied through `FrequencyController` rather than an inline clamp in the coordinator. The shared controller clamps every requested delta to the supported 0.5–40 Hz beat band, records the accepted adjustment, and resets to the configured base frequency when a new closed-loop session starts. REST status exposes `target_frequency`, `frequency_adjustment_count`, `control_admission_off`, `trust_receipt_count`, `active_sensor_streams`, and `has_kuramoto`. Once `ControlTrustGate` latches `OFF` (persistent stream discontinuity or staleness), every command path — including legacy dictionary mappings and `evaluate_ingested` — is held and recorded as a `latched_off` trust receipt until `start` resets the session. Admitted canonical `fluctara.frame.v1` frames also feed `SensorBusRouter` (`Tier 1` `delta_phi <= pi/6` sub-cycle Kuramoto $H_{ik}$ phase lock, `Tier 2` `delta_phi > pi/6` macro adaptation, and `Tier 3` `PLV`/`wPLI` shrinkage).
+Rule-engine outcomes that target `param_index = 0` are applied through `FrequencyController` rather than an inline clamp in the coordinator. The shared controller clamps every requested delta to the supported 0.5–40 Hz beat band, records the accepted adjustment, and resets to the configured base frequency when a new closed-loop session starts. REST status exposes `target_frequency`, `frequency_adjustment_count`, `control_admission_off`, `trust_receipt_count`, `active_sensor_streams`, and `has_kuramoto`. Once `ControlTrustGate` latches `OFF` (persistent stream discontinuity, lock-free ring overflow reported via `report_ring_overflow`, or staleness), every command path — including legacy dictionary mappings and `evaluate_ingested` — is held and recorded as a `latched_off` trust receipt until `start` resets the session. Admitted canonical `fluctara.frame.v1` frames also feed `SensorBusRouter` (`Tier 1` `delta_phi <= pi/6` sub-cycle Kuramoto $H_{ik}$ phase lock, `Tier 2` `delta_phi > pi/6` macro adaptation, and `Tier 3` `PLV`/`wPLI` shrinkage). In the browser `AudioWorklet` closed-loop engine (`fluctara-closedloop` / `fluctara-wasm`), Tier-1 cortical phase-locking modes (`SWS PLAS`, `Theta-Gamma PAC`) fail closed with `RouteRefusalCode::RouteLatencyUnmeasured` (`route_latency_unmeasured`, code `4`) whenever audio output latency is not positively measured by the host and no calibrated `< 40 ms` acoustic loopback receipt is supplied (since 2026-11-25), while `0.1 Hz` RSA baroreflex pacing remains admissible. Any positive overflow delta in the SPSC `SharedArrayBuffer` ring counter (`header[2]`) latches `ClosedLoopTrustGate` to `Off` and emits a `trust_fault` (`ring_overflow`) notice until an explicit operator trust reset; a zero-delta report carries no frame and delegates to silence staleness enforcement (never admitting on its own). Both the Rust and Python trust-gate twins are verified against the shared vector table `tests/fixtures/closedloop_trust_vectors.json`.
+
+### Reproducible WebAssembly build
+
+Rebuild `fluctara_wasm_bg.wasm` reproducibly (stripping local `rust-src` sysroot paths) from `fluctara-rs/`:
+
+```bash
+RUSTFLAGS="--remap-path-prefix=$(rustc --print sysroot)/lib/rustlib/src/rust=/rustc/$(rustc -vV | awk '/commit-hash/{print $2}') --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}/registry/src=/cargo/registry/src" \
+  wasm-pack build crates/fluctara-wasm --target web --release
+```
+
+Copy the resulting `fluctara_wasm_bg.wasm`, `fluctara_wasm.js`, `fluctara_wasm.d.ts`, and `fluctara_wasm_bg.wasm.d.ts` into `src/fluctara/static/wasm/` and the byte-identical `fluctara_wasm_bg.wasm` into `fluctara-app/public/`.
 
 **Client messages:**
 
