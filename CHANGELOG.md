@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-25 — A test run that hangs shows where it is stuck)
+
+- A CI test job could stall without a word. The per-test limit works by an alarm signal, and when that signal cannot reach the main thread the test neither fails nor reports; one 3.13 job printed nothing for 64 minutes until its 90-minute step limit. `faulthandler_timeout = 360` now writes the stack of every thread for any test still running after 360 s. That is above every per-test limit used in CI or the preflight gates (at most 300 s) and below every job and step limit (at least 15 minutes).
+
 ### Fixed (2026-11-25 — Ops commands refuse an existing evidence artefact before they work)
 
 - `fluctara ops phi-reseal --apply --receipt FILE` sealed the stored rows first and only then refused a receipt path that already existed, so it exited with an error, rows sealed and no receipt. The same order held for `recovery-drill`, `audio-routing-inventory`, `audio-routing-probe`, `evidence-migrate`, `evidence-rollback` and `evidence-export`. Each now refuses an existing artefact path, or a temporary file left beside it, before it does any work. The refusal at write time stays as well.

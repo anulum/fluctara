@@ -184,6 +184,12 @@ testpaths = ["tests"]
 # raises ModuleNotFoundError in the CI jobs that call `pytest` directly.
 pythonpath = ["."]
 asyncio_mode = "auto"
+# A test still running after 360 s gets the stack of every thread written to
+# stderr. pytest-timeout's per-test limit (at most 300 s in any CI step or
+# preflight gate) reports a slow test first; this catches the hang it cannot
+# report, where its alarm never reaches the main thread and a job would
+# otherwise run silently into its step limit (15 minutes at the shortest).
+faulthandler_timeout = 360
 markers = [
     "perf: wall-clock performance budget (flaky under machine load; run a quiet box or `-m \"not perf\"`)",
 ]

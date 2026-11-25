@@ -46,6 +46,11 @@ ruff check src/ tests/
 ruff format --check src/ tests/
 ```
 
+CI runs the suite with a per-test limit (`--timeout=30` for the main run). A test
+that is still running after 360 s also has the stack of every thread written to
+stderr (`faulthandler_timeout` in `pyproject.toml`), so a hang that the per-test
+limit cannot interrupt still shows where it is stuck.
+
 ## Disposable browser APIs
 
 The Findings, Progress, neuron-model, Learn and visual browser launchers in
