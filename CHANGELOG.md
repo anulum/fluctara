@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-25 — The evidence-store coverage gate no longer depends on threads colliding)
+
+- The branch where an evidence frame's insert loses a race to an identical frame, and the store returns the stored frame, was reached only when the threaded idempotency test's threads happened to collide. One CI run measured 99.40% against the 99.80% gate for that reason. A new test drives the same interleaving every time through two real sessions: the second looks the key up, the first commits from the second's `before_commit` event, and the second's insert then fails on the unique key. The threaded test and the 99.80% threshold are unchanged.
+
 ### Fixed (2026-11-25 — The socket withdrawal test stays well inside the per-test time limit)
 
 - `tests/integration/test_ws_compat_routes.py::test_biometric_actions_need_the_choice_and_withdrawal_drops_them` built a new application for each of its nine socket exchanges and for the consent withdrawal, and once exceeded the 30-second per-test limit on a CI runner. It now uses one application for all of them, with every assertion kept. On the same host, the median of six alternating runs fell from 69.1 s to 21.4 s.

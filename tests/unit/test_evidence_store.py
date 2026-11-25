@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine, select, text
+from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -26,6 +26,7 @@ from fluctara.evidence.store import (
     EvidenceFrameConflict,
     EvidenceFrameStore,
     EvidenceIntegrityError,
+    StoredEvidenceFrame,
 )
 
 
@@ -247,6 +248,33 @@ def test_concurrent_identical_ingest_collapses_to_one_row(
     with ThreadPoolExecutor(max_workers=8) as executor:
         digests = list(executor.map(lambda _: ingest(), range(16)))
     assert len(set(digests)) == 1
+    with _session(database) as session:
+        assert EvidenceFrameStore(session).count("owner-a") == 1
+
+
+def test_an_ingest_that_loses_the_insert_race_returns_the_winners_frame(
+    database: Path,
+    examples: list[FrameEnvelope],
+) -> None:
+    """A session that misses the key and then loses the insert returns the stored frame.
+
+    The second session looks the key up before the first commits and inserts after it:
+    the interleaving the threaded test above reaches only when its threads collide. The
+    first session's ingest runs from the second's ``before_commit`` event, after the
+    lookup and before the insert is flushed, so the order is the same on every run.
+    """
+
+    frame = examples[0]
+    winner: list[StoredEvidenceFrame] = []
+    with _session(database) as first, _session(database) as second:
+
+        def commit_the_twin_first(_committing: Session) -> None:
+            winner.append(EvidenceFrameStore(first).ingest("owner-a", frame))
+
+        event.listen(second, "before_commit", commit_the_twin_first, once=True)
+        loser = EvidenceFrameStore(second).ingest("owner-a", frame)
+    assert len(winner) == 1
+    assert loser == winner[0]
     with _session(database) as session:
         assert EvidenceFrameStore(session).count("owner-a") == 1
 
