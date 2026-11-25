@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-25 — Every breathing pattern the API serves has a source)
+
+- `GET /api/v1/ans/breath-patterns` listed four patterns of its own: `standard` and `coherence` (both 5 s in, 5 s out), and `relaxing` (4.5 s in, 6.5 s out) and `vagal` (6 s in, 7 s out), which no source supported. It now lists the cited catalogue the breath pacers serve, each pattern with its ordered `phases`, `citation`, `timing_source` and `source_protocol`; `inhalation_seconds` counts both inhales of cyclic sighing.
+- The guided-session scripts of `/api/v5/ai-content` spoke uncited timings (relaxation 4-4-6-2, energy 3-3, sleep 4-7-8 with a 4 s pause, stress relief 4-4-8-2). A script now breathes the cited pattern its intent is paired with, as the breath pacer recommends: relaxation coherence, focus box breathing, sleep 4-7-8, stress relief cyclic sighing. Focus used to speak 4-7-8, which is cited, but the pacer recommends box breathing for focus and 4-7-8 for sleep, so focus now follows the pacer. The segment says the phases in order ("Breathe in for 1.5 s, breathe in again for 1.5 s, breathe out for 6 s."), and the segment and the breathing guide carry the pattern's phases, citation and timing source. Energy has no cited pattern, so its scripts have no breathing segment.
+- A catalogue pattern's phases must last a positive, finite time: an infinite or undefined (NaN) length is refused like a zero one.
+
 ### Fixed (2026-11-25 — A dead sensor stream stops the loop instead of freezing it)
 
 - A BrainFlow board whose transport failed while streaming ended its polling thread with an exception and stayed `is_connected`, so the device kept its connection and its last sample, and a closed loop could keep running on stale data. The adapter now catches the transport error, marks itself disconnected, records the reason and reports the loss once. `DeviceOrchestrator` then drops the connection and its latest sample, unplugs the stream from the closed-loop coordinator (the existing hot-unplug, which zeroes bound Kuramoto slots), releases the adapter and records the loss for the owner (`lost_devices`). This holds from the stream's first poll: the connection is registered before its stream starts, so a loss reported at once still finds it. A board whose stream fails to start is released, its connection dropped, and the connect raises. Reconnecting is an explicit connect.

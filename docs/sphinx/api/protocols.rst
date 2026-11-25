@@ -428,6 +428,13 @@ ANS sessions: ``/api/v1/ans``
 URL, so they stay out of proxy and access logs — the former ``GET /classify?…``
 answers 405). A session belongs to the account that started it; another account's session
 answers 404 like a missing one. Sessions live in the serving process.
+``GET /breath-patterns`` lists the cited breathing patterns of the breath pacer
+(:doc:`../theory/clinical-protocols`): each with ``breathing_rate_bpm``,
+``inhalation_seconds`` (every inhale, the second inhale of cyclic sighing
+included), ``exhalation_seconds``, ordered ``phases``, ``citation``,
+``timing_source`` and ``source_protocol``. The former ``standard``,
+``relaxing`` and ``vagal`` entries are gone: ``standard`` repeated
+``coherence``, and the other two had no source for their timing.
 
 **Biometric choice.** LF/HF power, RMSSD, coherence, heart rate and breathing
 rate are biometric, so a session started with ``initial_metrics``,

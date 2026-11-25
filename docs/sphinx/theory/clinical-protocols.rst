@@ -230,7 +230,13 @@ its timing. A pattern whose timing no source supports is not served.
 
 The ``/api/v2/breath-pacer`` patterns keep their keys (``relaxation`` for
 ``relaxation_478``; ``inhale2`` for the second inhale) and add ``phases``,
-``citation``, ``timing_source`` and ``source_protocol``.
+``citation``, ``timing_source`` and ``source_protocol``. The ANS listing
+``/api/v1/ans/breath-patterns`` and the guided-session scripts of
+``/api/v5/ai-content`` take their patterns from the same catalogue. A script
+pairs its intent with a pattern the way the breath pacer recommends (sleep with
+4-7-8, stress relief with cyclic sighing, focus with box breathing, relaxation
+with coherence); an intent with no cited pattern, such as energy, has no
+breathing segment.
 
 **Coherence thresholds:**
 

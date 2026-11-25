@@ -11,6 +11,12 @@ A script is assembled from a written template library: an opening, a breathing p
 a visualisation theme and a closing, chosen by the intent and the requested duration. No
 model writes anything, and the routes say so (:data:`SCRIPT_METHOD`).
 
+The breathing pattern is one of the cited catalogue of
+:mod:`fluctara.protocols.breath_patterns`, paired with the intent the way the
+compatibility breath pacer recommends (sleep → 4-7-8, stress relief → cyclic sighing,
+focus → box breathing, relaxation → coherence). An intent without a cited pattern, such
+as ``energy``, gets no breathing segment and no breathing guide.
+
 The biometric labels (``stressed``, ``anxious``, ``flow`` and the rest) are threshold
 rules over the values the client sends, stated with :data:`STATE_BASIS` wherever a label
 is published; they are product design thresholds, not clinical criteria, and the wording
@@ -50,6 +56,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
+from fluctara.protocols.breath_patterns import PATTERNS as CITED_PATTERNS
+from fluctara.protocols.breath_patterns import CitedBreathPattern, PhaseKind
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -119,12 +127,42 @@ _MEDITATION_OPENINGS: tuple[str, ...] = (
     "As you settle into stillness, notice the sensations in your body.",
 )
 
-_BREATHING_PATTERNS: dict[str, dict[str, int]] = {
-    "relaxation": {"inhale": 4, "hold": 4, "exhale": 6, "pause": 2},
-    "focus": {"inhale": 4, "hold": 7, "exhale": 8, "pause": 0},
-    "energy": {"inhale": 3, "hold": 0, "exhale": 3, "pause": 0},
-    "sleep": {"inhale": 4, "hold": 7, "exhale": 8, "pause": 4},
-    "stress_relief": {"inhale": 4, "hold": 4, "exhale": 8, "pause": 2},
+#: How each phase of a cited pattern is spoken in a script.
+_PHASE_WORDS: dict[PhaseKind, str] = {
+    PhaseKind.INHALE: "breathe in",
+    PhaseKind.INHALE_TOP_UP: "breathe in again",
+    PhaseKind.HOLD_IN: "hold",
+    PhaseKind.EXHALE: "breathe out",
+    PhaseKind.HOLD_OUT: "pause",
+}
+
+
+def _script_pattern(pattern: CitedBreathPattern) -> dict[str, Any]:
+    """Project a catalogue pattern into the shape a script and its guide carry."""
+    return {
+        "pattern_id": pattern.pattern_id,
+        "name": pattern.name,
+        "phases": [[phase.kind.value, phase.seconds] for phase in pattern.phases],
+        "citation": pattern.citation,
+        "timing_source": pattern.timing_source.value,
+    }
+
+
+def _spoken(pattern: CitedBreathPattern) -> str:
+    """Say a pattern's cycle in order, e.g. "Breathe in for 4 s, hold for 7 s, ..."."""
+    said = ", ".join(
+        f"{_PHASE_WORDS[phase.kind]} for {phase.seconds:g} s" for phase in pattern.phases
+    )
+    return f"{said[:1].upper()}{said[1:]}."
+
+
+#: The cited pattern each intent breathes, by catalogue id. An intent without one gets no
+#: breathing segment: no cited pattern is matched to energy, for example.
+_INTENT_PATTERNS: dict[str, CitedBreathPattern] = {
+    "relaxation": CITED_PATTERNS["coherence"],
+    "focus": CITED_PATTERNS["box"],
+    "sleep": CITED_PATTERNS["relaxation_478"],
+    "stress_relief": CITED_PATTERNS["physiological_sigh"],
 }
 
 _VISUALIZATION_THEMES: dict[str, list[str]] = {
@@ -248,19 +286,16 @@ def _generate_script(
             "adaptation_point": False,
         }
     ]
-    if include_breathing and intent.value in _BREATHING_PATTERNS:
-        pattern = _BREATHING_PATTERNS[intent.value]
+    if include_breathing and intent.value in _INTENT_PATTERNS:
+        pattern = _INTENT_PATTERNS[intent.value]
         segments.append(
             {
                 "index": 1,
                 "type": "breathing",
-                "text": (
-                    f"Breathe in for {pattern['inhale']}, hold for {pattern['hold']}, "
-                    f"out for {pattern['exhale']}, pause for {pattern['pause']}."
-                ),
+                "text": _spoken(pattern),
                 "duration_seconds": 60.0,
                 "adaptation_point": True,
-                "pattern": pattern,
+                "pattern": _script_pattern(pattern),
             }
         )
     if include_visualization and intent.value in _VISUALIZATION_THEMES:
@@ -295,12 +330,16 @@ def _audio_parameters(intent: SessionIntent) -> dict[str, Any]:
 
 
 def _breathing_guide(intent: SessionIntent, duration_minutes: float) -> dict[str, Any] | None:
-    pattern = _BREATHING_PATTERNS.get(intent.value)
+    """Return the intent's cited pattern with its cycle length and whole cycles, or ``None``."""
+    pattern = _INTENT_PATTERNS.get(intent.value)
     if pattern is None:
         return None
-    cycle_seconds = sum(pattern.values())
-    cycles = int((duration_minutes * 60) / max(cycle_seconds, 1))
-    return {"pattern": pattern, "cycle_seconds": cycle_seconds, "total_cycles": cycles}
+    cycle_seconds = pattern.cycle_seconds
+    return {
+        "pattern": _script_pattern(pattern),
+        "cycle_seconds": cycle_seconds,
+        "total_cycles": int((duration_minutes * 60) / cycle_seconds),
+    }
 
 
 def _visualization_prompts(intent: SessionIntent) -> list[str] | None:

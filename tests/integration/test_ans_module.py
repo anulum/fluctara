@@ -17,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token
+from fluctara.protocols.breath_patterns import PATTERNS as CITED_PATTERNS
 from fluctara.server import _AUTH_SECRET, create_app
 from tests.unit._perf_budget import perf_budget
 
@@ -164,17 +165,29 @@ def test_session_end_unknown_session_returns_404(client: TestClient) -> None:
     assert response.status_code == 404
 
 
-def test_breath_patterns_lists_four_entries(client: TestClient) -> None:
+def test_breath_patterns_list_the_cited_catalogue(client: TestClient) -> None:
+    """Each listed pattern is a cited one, with its phases in order and its source."""
     response = client.get("/api/v1/ans/breath-patterns")
     assert response.status_code == 200
-    payload = response.json()
-    assert len(payload["patterns"]) == 4
-    assert {item["pattern"] for item in payload["patterns"]} == {
-        "standard",
-        "relaxing",
-        "coherence",
-        "vagal",
+    patterns = {item["pattern"]: item for item in response.json()["patterns"]}
+    assert set(patterns) == set(CITED_PATTERNS)
+    for pattern_id, cited in CITED_PATTERNS.items():
+        listed = patterns[pattern_id]
+        assert listed["phases"] == [[p.kind.value, p.seconds] for p in cited.phases]
+        assert listed["citation"] == cited.citation
+        assert listed["timing_source"] == cited.timing_source.value
+        assert listed["breathing_rate_bpm"] == round(cited.breaths_per_minute, 2)
+    sigh = patterns["physiological_sigh"]
+    assert (sigh["inhalation_seconds"], sigh["exhalation_seconds"]) == (3.0, 6.0)
+    assert patterns["coherence"]["breathing_rate_bpm"] == 6.0
+
+
+def test_breath_patterns_without_a_source_are_not_listed(client: TestClient) -> None:
+    """The former uncited ``relaxing`` (4.5/6.5 s) and ``vagal`` (6/7 s) are gone."""
+    listed = {
+        item["pattern"] for item in client.get("/api/v1/ans/breath-patterns").json()["patterns"]
     }
+    assert listed.isdisjoint({"standard", "relaxing", "vagal"})
 
 
 def test_classify_returns_state(client: TestClient) -> None:

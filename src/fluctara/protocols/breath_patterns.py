@@ -36,6 +36,7 @@ Sources
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -76,7 +77,7 @@ class CitedBreathPattern:
     name:
         Display name.
     phases:
-        The cycle in order; every phase lasts a positive number of seconds.
+        The cycle in order; every phase lasts a positive, finite number of seconds.
     citation:
         The published source of the pattern.
     timing_source:
@@ -93,7 +94,7 @@ class CitedBreathPattern:
     Raises
     ------
     ValueError
-        If the pattern has no phases, a phase is not positive, or a constraint the
+        If the pattern has no phases, a phase is not positive and finite, or a constraint the
         source sets is broken.
     """
 
@@ -110,8 +111,8 @@ class CitedBreathPattern:
         """Refuse a pattern that its own source does not support."""
         if not self.phases:
             raise ValueError(f"{self.pattern_id}: a pattern needs at least one phase")
-        if any(not phase.seconds > 0 for phase in self.phases):
-            raise ValueError(f"{self.pattern_id}: every phase must last a positive time")
+        if any(not (math.isfinite(phase.seconds) and phase.seconds > 0) for phase in self.phases):
+            raise ValueError(f"{self.pattern_id}: every phase must last a positive, finite time")
         if self.exhale_longest:
             exhale = self.seconds(PhaseKind.EXHALE)
             others = [p.seconds for p in self.phases if p.kind is not PhaseKind.EXHALE]

@@ -708,7 +708,10 @@ and rules, and each answer states which:
   (``method: template_library``). The state labels (``stressed``, ``flow``, …)
   are threshold rules over the values the client reports, published with
   ``state_basis``, and an adaptation answer says ``applied: false`` because the
-  client applies it.
+  client applies it. A script's breathing segment and breathing guide follow a
+  cited pattern of the breath pacer's catalogue, with its phases, ``citation``
+  and ``timing_source``; an intent with no cited pattern, such as ``energy``,
+  has neither.
 - **``/api/v2/natural-language``** matches keywords: ``confidence`` is 1.0 or 0.0
   and ``matched`` says which. A reply states what the text was understood to ask
   for and carries ``performed: false``; it no longer answers "Starting a focus

@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.aicontentcompat as ai_module
 from fluctara.platform.auth import create_token
+from fluctara.protocols.breath_patterns import PATTERNS as CITED_PATTERNS
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -102,6 +103,55 @@ class TestAIContentGenerate:
         body = r.json()
         assert body["visualization_prompts"] is None
         assert not any(s["type"] == "visualization" for s in body["segments"])
+
+    @pytest.mark.parametrize(
+        ("intent", "pattern_id", "spoken"),
+        [
+            ("relaxation", "coherence", "Breathe in for 5 s, breathe out for 5 s."),
+            (
+                "focus",
+                "box",
+                "Breathe in for 4 s, hold for 4 s, breathe out for 4 s, pause for 4 s.",
+            ),
+            ("sleep", "relaxation_478", "Breathe in for 4 s, hold for 7 s, breathe out for 8 s."),
+            (
+                "stress_relief",
+                "physiological_sigh",
+                "Breathe in for 1.5 s, breathe in again for 1.5 s, breathe out for 6 s.",
+            ),
+        ],
+    )
+    def test_breathing_follows_the_cited_pattern_of_its_intent(
+        self, client: TestClient, intent: str, pattern_id: str, spoken: str
+    ) -> None:
+        """The segment says the cited phases in order; the guide counts whole cycles."""
+        body = client.post(
+            "/api/v5/ai-content/generate",
+            json={"user_id": "b", "intent": intent, "duration_minutes": 10},
+        ).json()
+        cited = CITED_PATTERNS[pattern_id]
+        (segment,) = [s for s in body["segments"] if s["type"] == "breathing"]
+        assert segment["text"] == spoken
+        assert segment["pattern"] == {
+            "pattern_id": pattern_id,
+            "name": cited.name,
+            "phases": [[p.kind.value, p.seconds] for p in cited.phases],
+            "citation": cited.citation,
+            "timing_source": cited.timing_source.value,
+        }
+        guide = body["breathing_guide"]
+        assert guide["pattern"] == segment["pattern"]
+        assert guide["cycle_seconds"] == cited.cycle_seconds
+        assert guide["total_cycles"] == int(600 / cited.cycle_seconds)
+
+    def test_energy_has_no_cited_pattern_so_no_breathing(self, client: TestClient) -> None:
+        """The former 3 s / 3 s energy breathing had no source; the intent now has none."""
+        body = client.post(
+            "/api/v5/ai-content/generate",
+            json={"user_id": "e", "intent": "energy", "duration_minutes": 10},
+        ).json()
+        assert body["breathing_guide"] is None
+        assert not any(s["type"] == "breathing" for s in body["segments"])
 
     def test_generate_intent_without_breathing_template(self, client: TestClient) -> None:
         """meditation lacks a breathing pattern — breathing guide should be None."""

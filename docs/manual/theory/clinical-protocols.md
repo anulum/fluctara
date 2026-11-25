@@ -107,7 +107,7 @@ Guided resonance breathing with real-time coherence feedback.
 | `relaxation_478` | inhale 4, hold 7, exhale 8 | Vierra, Boonla & Prasertsri 2022, *Physiological Reports* 10(13):e15389 | Inhale for a count of 4, hold 7 s, exhale for a count of 8 |
 | `physiological_sigh` (cyclic sighing) | inhale 1.5, inhale again 1.5, exhale 6 | Balban et al. 2023 | A slow inhale, a second inhale that fills the lungs, then a slow, full exhale, self-paced for 5 min. The paper gives no seconds; these are the app's default pace, with the exhale the longest phase |
 
-The `/api/v2/breath-pacer` patterns keep their keys (`relaxation` for `relaxation_478`; `inhale2` for the second inhale) and add `phases`, `citation`, `timing_source` and `source_protocol`.
+The `/api/v2/breath-pacer` patterns keep their keys (`relaxation` for `relaxation_478`; `inhale2` for the second inhale) and add `phases`, `citation`, `timing_source` and `source_protocol`. The ANS listing `/api/v1/ans/breath-patterns` and the guided-session scripts of `/api/v5/ai-content` take their patterns from the same catalogue. A script pairs its intent with a pattern the way the breath pacer recommends (sleep with 4-7-8, stress relief with cyclic sighing, focus with box breathing, relaxation with coherence); an intent with no cited pattern, such as energy, has no breathing segment.
 
 **Coherence thresholds:**
 

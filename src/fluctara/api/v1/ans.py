@@ -25,6 +25,12 @@ refused byte-identically to a missing one (constant 404, no existence
 oracle). The protocol catalogue, goal recommendation, breath-pattern
 lookup and state classifier hold no per-user data and stay shared.
 
+Breath patterns
+---------------
+``GET /breath-patterns`` lists the cited catalogue of
+:mod:`fluctara.protocols.breath_patterns`, the one both breath pacers serve: each
+pattern's ordered phases, its source and whether that source gives the seconds.
+
 Biometric choice
 ----------------
 LF/HF power, RMSSD, coherence, heart rate and breathing rate are biometric.
@@ -49,6 +55,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
+from fluctara.protocols.breath_patterns import PATTERNS as CITED_PATTERNS
+from fluctara.protocols.breath_patterns import CitedBreathPattern, PhaseKind
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -90,36 +98,32 @@ _PHASE_PROFILES: dict[str, tuple[tuple[str, float], ...]] = {
     ),
 }
 
-_BREATH_PATTERNS: list[dict[str, Any]] = [
-    {
-        "pattern": "standard",
-        "breathing_rate_bpm": 6.0,
-        "inhalation_seconds": 5.0,
-        "exhalation_seconds": 5.0,
-        "description": "Even rhythm for baseline coherence training.",
-    },
-    {
-        "pattern": "relaxing",
-        "breathing_rate_bpm": 5.5,
-        "inhalation_seconds": 4.5,
-        "exhalation_seconds": 6.5,
-        "description": "Longer exhale to support parasympathetic settling.",
-    },
-    {
-        "pattern": "coherence",
-        "breathing_rate_bpm": 6.0,
-        "inhalation_seconds": 5.0,
-        "exhalation_seconds": 5.0,
-        "description": "Balanced breathing at the resonance sweet spot.",
-    },
-    {
-        "pattern": "vagal",
-        "breathing_rate_bpm": 4.5,
-        "inhalation_seconds": 6.0,
-        "exhalation_seconds": 7.0,
-        "description": "Slower pacing for strong vagal tone support.",
-    },
-]
+
+def _listed(pattern: CitedBreathPattern) -> dict[str, Any]:
+    """Project a catalogue pattern into this router's listing.
+
+    ``inhalation_seconds`` counts every inhale (cyclic sighing's topping-up inhale
+    included) and ``exhalation_seconds`` the exhale; ``phases`` gives the whole cycle in
+    order, holds included.
+    """
+    return {
+        "pattern": pattern.pattern_id,
+        "breathing_rate_bpm": round(pattern.breaths_per_minute, 2),
+        "inhalation_seconds": (
+            pattern.seconds(PhaseKind.INHALE) + pattern.seconds(PhaseKind.INHALE_TOP_UP)
+        ),
+        "exhalation_seconds": pattern.seconds(PhaseKind.EXHALE),
+        "description": pattern.name,
+        "phases": [[phase.kind.value, phase.seconds] for phase in pattern.phases],
+        "citation": pattern.citation,
+        "timing_source": pattern.timing_source.value,
+        "source_protocol": pattern.source_protocol,
+    }
+
+
+#: The cited catalogue in this router's listing shape. A pattern without a source
+#: supporting its timing is not listed.
+_BREATH_PATTERNS: list[dict[str, Any]] = [_listed(p) for p in CITED_PATTERNS.values()]
 
 
 class ANSMetricsInput(BaseModel):
@@ -442,6 +446,7 @@ def end_session(
 
 @router.get("/breath-patterns")
 def breath_patterns() -> dict[str, Any]:
+    """List the cited breathing patterns with their phases and sources."""
     return {"patterns": list(_BREATH_PATTERNS)}
 
 

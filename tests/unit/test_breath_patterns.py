@@ -15,6 +15,8 @@ hold), and box breathing must keep equal phases.
 
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from fluctara.protocols.breath_patterns import (
@@ -81,8 +83,13 @@ def test_box_breathing_keeps_equal_phases_and_refuses_unequal_ones() -> None:
 
 @pytest.mark.parametrize(
     "phases",
-    [(), ((PhaseKind.INHALE, 0.0), (PhaseKind.EXHALE, 6.0))],
-    ids=["no phases", "a zero-length phase"],
+    [
+        (),
+        ((PhaseKind.INHALE, 0.0), (PhaseKind.EXHALE, 6.0)),
+        ((PhaseKind.INHALE, math.inf), (PhaseKind.EXHALE, 6.0)),
+        ((PhaseKind.INHALE, 4.0), (PhaseKind.EXHALE, math.nan)),
+    ],
+    ids=["no phases", "a zero-length phase", "an endless phase", "an undefined phase"],
 )
 def test_a_pattern_needs_positive_phases(phases: tuple[tuple[PhaseKind, float], ...]) -> None:
     with pytest.raises(ValueError, match="phase"):
