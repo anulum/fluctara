@@ -216,13 +216,46 @@ class TestTrials:
         )
         assert r.json()["status"] == "reported"
 
+    def test_adverse_event_severity_outside_the_vocabulary_is_refused(
+        self, client: TestClient
+    ) -> None:
+        """An unknown or omitted severity answers 422 with the labels; the counter stays."""
+        create = client.post(
+            "/api/v3/clinical-cert/trials",
+            json={
+                "template": "efficacy_study",
+                "sponsor": "A",
+                "principal_investigator": "B",
+                "sites": [],
+            },
+        )
+        tid = create.json()["trial_id"]
+        event = {
+            "participant_id": "P001",
+            "event_type": "headache",
+            "description": "headache",
+            "onset_date": "2026-04-02",
+        }
+        url = f"/api/v3/clinical-cert/trials/{tid}/adverse-event"
+        unknown = client.post(url, json={**event, "severity": "Mild"})
+        assert unknown.status_code == 422
+        assert all(
+            label in unknown.text
+            for label in ("mild", "moderate", "severe", "urgent_help_suggested")
+        )
+        assert client.post(url, json=event).status_code == 422
+        metrics = client.get(f"/api/v3/clinical-cert/trials/{tid}/metrics").json()
+        assert metrics["adverse_events"] == 0
+        urgent = client.post(url, json={**event, "severity": "urgent_help_suggested"})
+        assert urgent.json()["severity"] == "urgent_help_suggested"
+
     def test_adverse_event_unknown(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/clinical-cert/trials/nonexistent/adverse-event",
             json={
                 "participant_id": "X",
                 "event_type": "x",
-                "severity": "x",
+                "severity": "mild",
                 "description": "x",
                 "onset_date": "2026-04-01",
             },

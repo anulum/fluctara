@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from fluctara.research.suite import ResearchSuite
 
 
@@ -119,7 +121,19 @@ def test_record_adverse_event() -> None:
     event = eng.record_adverse_event(p.participant_id, "Headache", "mild")
     assert event is not None
     assert event["severity"] == "mild"
-    assert eng.record_adverse_event("bad", "X") is None
+    assert eng.record_adverse_event("bad", "X", "mild") is None
+
+
+def test_an_adverse_event_severity_outside_the_vocabulary_is_refused() -> None:
+    """The suite no longer records an omitted or unknown severity as mild."""
+    eng, inst, researcher = _setup()
+    study = eng.create_study("T", researcher.researcher_id, inst.institution_id)
+    p = eng.enroll_participant(study.study_id)
+    with pytest.raises(ValueError, match="urgent_help_suggested"):
+        eng.record_adverse_event(p.participant_id, "Headache", "grade 2")
+    assert p.adverse_events == []
+    urgent = eng.record_adverse_event(p.participant_id, "Chest pain", "urgent_help_suggested")
+    assert urgent is not None and urgent["severity"] == "urgent_help_suggested"
 
 
 def test_record_and_get_datapoints() -> None:

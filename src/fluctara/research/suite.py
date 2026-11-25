@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+from fluctara.contracts.self_tracking_study import adverse_severity_label
 from fluctara.research.summary import summarise_metric
 
 
@@ -350,16 +351,24 @@ class ResearchSuite:
         return p
 
     def record_adverse_event(
-        self, participant_id: str, description: str, severity: str = "mild"
+        self, participant_id: str, description: str, severity: str
     ) -> dict[str, Any] | None:
-        """Record an adverse event for a participant; ``None`` when unknown."""
+        """Record an adverse event for a participant; ``None`` when unknown.
+
+        Raises
+        ------
+        ValueError
+            If ``severity`` is not an ``AdverseSeverity`` label. There is no default:
+            an omitted or unknown severity is refused rather than recorded as mild.
+        """
+        label = adverse_severity_label(severity)
         p = self._participants.get(participant_id)
         if not p:
             return None
         event = {
             "event_id": uuid.uuid4().hex[:8],
             "description": description,
-            "severity": severity,
+            "severity": label,
             "recorded_at": datetime.now(UTC).isoformat(),
         }
         p.adverse_events.append(event)

@@ -107,9 +107,9 @@ Participants
    * - POST
      - ``/participants/{participant_id}/adverse-event``
      - ``AdverseEventRequest``
-     - Record an adverse event for a participant. Accepts a
-       description and severity level (``mild``, ``moderate``,
-       ``severe``, ``serious``).
+     - Record an adverse event for a participant with a description and
+       a required severity (``mild``, ``moderate``, ``severe``,
+       ``urgent_help_suggested``); 422 otherwise.
 
 Data Collection & Analysis
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -256,6 +256,11 @@ Research Request Models
      "description": "Mild headache reported after 40-Hz session",
      "severity": "mild"
    }
+
+``severity`` is required and is one of ``mild``, ``moderate``, ``severe`` and
+``urgent_help_suggested``, the reporter's own label (no diagnosis). An unknown
+or omitted value is answered 422 with the accepted values and nothing is
+recorded; until 2026-11-25 an omitted value was recorded as ``mild``.
 
 **DataPointRequest:**
 

@@ -34,7 +34,7 @@ All endpoints are ORM-backed via `ORMResearchStore`.
 | POST   | `/studies/{study_id}/participants`             | `EnrollRequest`       | Enroll a participant in a study. Accepts an optional demographic group designation.                                            |
 | GET    | `/studies/{study_id}/participants`             | ---                   | List all participants enrolled in a study.                                                                                     |
 | POST   | `/participants/{participant_id}/withdraw`      | ---                   | Withdraw a participant from their study. Updates status and records the withdrawal timestamp.                                  |
-| POST   | `/participants/{participant_id}/adverse-event` | `AdverseEventRequest` | Record an adverse event for a participant. Accepts a description and severity level (`mild`, `moderate`, `severe`, `serious`). |
+| POST   | `/participants/{participant_id}/adverse-event` | `AdverseEventRequest` | Record an adverse event for a participant with a description and a required severity (`mild`, `moderate`, `severe`, `urgent_help_suggested`); 422 otherwise. |
 
 ### Data Collection & Analysis
 
@@ -126,6 +126,8 @@ All endpoints are ORM-backed via `ORMResearchStore`.
   "severity": "mild"
 }
 ```
+
+`severity` is required and is one of `mild`, `moderate`, `severe` and `urgent_help_suggested`, the reporter's own label (no diagnosis). An unknown or omitted value is answered 422 with the accepted values and nothing is recorded; until 2026-11-25 an omitted value was recorded as `mild`.
 
 **DataPointRequest:**
 

@@ -248,6 +248,24 @@ class TestParticipantOwnerConfinement:
         # The event is bound to the participant's real study, not a placeholder.
         assert ae.json()["study_id"] == sid
 
+    def test_a_severity_outside_the_vocabulary_is_refused(self, alice: TestClient) -> None:
+        """An unknown or omitted severity answers 422 with the labels; nothing is recorded."""
+        sid = _make_study(alice)
+        pid = _enrol(alice, sid)
+        url = f"{_BASE}/participants/{pid}/adverse-event"
+        unknown = alice.post(url, json={"description": "x", "severity": "grade 3"})
+        assert unknown.status_code == 422
+        assert all(
+            label in unknown.text
+            for label in ("mild", "moderate", "severe", "urgent_help_suggested")
+        )
+        omitted = alice.post(url, json={"description": "x"})
+        assert omitted.status_code == 422
+        assert "severity" in omitted.text
+        urgent = alice.post(url, json={"description": "x", "severity": "urgent_help_suggested"})
+        assert urgent.status_code == 200
+        assert urgent.json()["severity"] == "urgent_help_suggested"
+
 
 class TestPublicationsAndDashboardScoping:
     def test_publications_are_scoped_to_the_caller(self, alice: TestClient) -> None:

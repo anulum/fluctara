@@ -33,6 +33,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.clinicalcert.orm_store import ORMCertificationStore
 from fluctara.clinicalcert.suite import DeviceClass, RegulatoryRegion
+from fluctara.contracts.self_tracking_study import AdverseSeverity
 from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v1/clinicalcert", tags=["clinicalcert"])
@@ -79,7 +80,7 @@ class AdverseEventRequest(BaseModel):
     """Payload for reporting an adverse event on an owned clinical trial."""
 
     description: str
-    severity: str = "mild"
+    severity: AdverseSeverity
     serious: bool = False
     site: str = ""
     relatedness: str = "unrelated"
@@ -210,7 +211,7 @@ def report_adverse_event(
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
     """Record an adverse event against a trial owned by the caller, or HTTP 404."""
-    result = eng.report_adverse_event(trial_id, req.model_dump(), user_id=user_id)
+    result = eng.report_adverse_event(trial_id, req.model_dump(mode="json"), user_id=user_id)
     if not result:
         raise HTTPException(404, "Trial not found")
     return result

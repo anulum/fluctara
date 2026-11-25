@@ -150,17 +150,31 @@ def test_trial_enroll_full() -> None:
 def test_trial_report_adverse_event() -> None:
     mgr = ClinicalTrialManager()
     trial = mgr.create_trial("efficacy_study", "X", "Dr. X", ["S1"])
-    ae = mgr.report_adverse_event(trial.trial_id, {"description": "Nausea", "serious": False})
+    ae = mgr.report_adverse_event(
+        trial.trial_id, {"description": "Nausea", "serious": False, "severity": "mild"}
+    )
     assert ae is not None
     assert ae["description"] == "Nausea"
-    assert mgr.report_adverse_event("fake", {}) is None
+    assert mgr.report_adverse_event("fake", {"severity": "mild"}) is None
+
+
+def test_trial_adverse_event_severity_outside_the_vocabulary_is_refused() -> None:
+    """A missing or unknown severity raises and the trial records nothing."""
+    mgr = ClinicalTrialManager()
+    trial = mgr.create_trial("efficacy_study", "X", "Dr. X", ["S1"])
+    for event in ({"description": "Nausea"}, {"description": "Nausea", "severity": "low"}):
+        with pytest.raises(ValueError, match="urgent_help_suggested"):
+            mgr.report_adverse_event(trial.trial_id, event)
+    assert trial.adverse_events == []
 
 
 def test_trial_metrics() -> None:
     mgr = ClinicalTrialManager()
     trial = mgr.create_trial("efficacy_study", "X", "Dr. X", ["S1", "S2"])
     mgr.enroll_participant(trial.trial_id, {})
-    mgr.report_adverse_event(trial.trial_id, {"description": "Headache", "serious": True})
+    mgr.report_adverse_event(
+        trial.trial_id, {"description": "Headache", "serious": True, "severity": "severe"}
+    )
 
     metrics = mgr.get_trial_metrics(trial.trial_id)
     assert metrics is not None

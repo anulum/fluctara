@@ -22,6 +22,7 @@ from fluctara.clinicalcert.reference import (
     certification_route,
     mdr_requirements,
 )
+from fluctara.contracts.self_tracking_study import adverse_severity_label
 from fluctara.db.persistent import PersistentEngineMixin
 
 
@@ -148,12 +149,21 @@ class ORMCertificationStore(PersistentEngineMixin):
     def report_adverse_event(
         self, trial_id: str, data: dict[str, Any], user_id: str | None = None
     ) -> dict[str, Any] | None:
-        """Record an adverse event for a trial and atomically increment its counter."""
+        """Record an adverse event for a trial and atomically increment its counter.
+
+        Raises
+        ------
+        ValueError
+            If ``data["severity"]`` is missing or not an ``AdverseSeverity`` label;
+            nothing is stored and the counter is unchanged.
+        """
+        label = adverse_severity_label(data.get("severity"))
         if self.get_trial(trial_id, user_id=user_id) is None:
             return None
         eid = uuid.uuid4().hex[:16]
         rec = {
             **data,
+            "severity": label,
             "event_id": eid,
             "trial_id": trial_id,
             "reported_at": datetime.now(UTC).isoformat(),

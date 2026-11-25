@@ -80,6 +80,7 @@ from scipy import stats as _scipy_stats
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.clinical.orm_scip_compat_store import ORMScipCompatStore, verify_audit_chain
+from fluctara.contracts.self_tracking_study import AdverseSeverity
 from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v3/scip", tags=["scip"])
@@ -221,7 +222,7 @@ class AdverseEventRecordRequest(BaseModel):
     session_id: str | None = None
     event_type: str
     description: str
-    severity: str = "mild"
+    severity: AdverseSeverity
     causality: str = "possible"
     onset_datetime: datetime = Field(default_factory=lambda: datetime.now(UTC))
     resolved_datetime: datetime | None = None
@@ -672,7 +673,7 @@ def record_adverse_event(
         "session_id": request.session_id,
         "event_type": request.event_type,
         "description": request.description,
-        "severity": request.severity,
+        "severity": request.severity.value,
         "causality": request.causality,
         "onset_datetime": request.onset_datetime.isoformat(),
         "resolved_datetime": (

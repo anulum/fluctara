@@ -15,6 +15,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from fluctara.contracts.self_tracking_study import adverse_severity_label
 from fluctara.db.persistent import PersistentEngineMixin
 from fluctara.research.export import ExportResult, ResearchExporter
 from fluctara.research.summary import summarise_metric
@@ -221,14 +222,21 @@ class ORMResearchStore(PersistentEngineMixin):
         study_id: str = "",
         user_id: str | None = None,
     ) -> dict[str, Any]:
-        """Record an adverse event with the severity as given, owned by ``user_id`` when given."""
+        """Record an adverse event, owned by ``user_id`` when given.
+
+        Raises
+        ------
+        ValueError
+            If ``severity`` is not an ``AdverseSeverity`` label; nothing is stored.
+        """
+        label = adverse_severity_label(severity)
         eid = uuid.uuid4().hex[:16]
         data = {
             "event_id": eid,
             "participant_id": participant_id,
             "study_id": study_id,
             "description": description,
-            "severity": severity,
+            "severity": label,
             "recorded_at": datetime.now(UTC).isoformat(),
         }
         self._store("adverse_event", eid, data, user_id=user_id)

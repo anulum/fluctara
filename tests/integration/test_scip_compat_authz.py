@@ -180,7 +180,7 @@ class TestSessionsOutcomesOwnership:
         pid = _create_patient(client, ALICE)
         r = client.post(
             "/api/v3/scip/adverse-events/record",
-            json={"patient_id": pid, "event_type": "x", "description": "y"},
+            json={"patient_id": pid, "event_type": "x", "description": "y", "severity": "mild"},
             headers=BOB,
         )
         assert r.status_code == 404

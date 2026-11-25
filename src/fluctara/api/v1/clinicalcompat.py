@@ -65,6 +65,7 @@ from fluctara.clinicalvalidation.statistics_inputs import (
     require_group_spread,
     require_positive_threshold,
 )
+from fluctara.contracts.self_tracking_study import AdverseSeverity
 from fluctara.wellness.questionnaires.catalogue import questionnaire
 from fluctara.wellness.questionnaires.scoring import ResponseError
 
@@ -223,7 +224,7 @@ class AdverseEventRequest(BaseModel):
 
     participant_id: str
     description: str
-    severity: str
+    severity: AdverseSeverity
     seriousness: str
     relatedness: str
     reporter: str
@@ -702,7 +703,7 @@ def report_adverse_event(
             "study_id": participant["study_id"],
             "reported_at": _now_iso(),
             "description": request.description,
-            "severity": request.severity,
+            "severity": request.severity.value,
             "seriousness": request.seriousness,
             "relatedness": request.relatedness,
             "reporter": request.reporter,

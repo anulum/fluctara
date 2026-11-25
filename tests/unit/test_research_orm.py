@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import time
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -85,6 +86,14 @@ class TestORMResearchData:
         assert irb["protocol_number"] == "IRB-001"
         ae = eng.record_adverse_event("p1", "headache", "mild")
         assert ae["severity"] == "mild"
+
+    def test_an_adverse_event_severity_outside_the_vocabulary_stores_nothing(self) -> None:
+        """An unknown severity raises before anything is stored for the study."""
+        eng = _engine()
+        sid = eng.create_study("S")["study_id"]
+        with pytest.raises(ValueError, match="urgent_help_suggested"):
+            eng.record_adverse_event("p1", "headache", "Mild", study_id=sid)
+        assert eng.get_study_statistics(sid)["adverse_events"] == 0
 
     def test_datapoints_with_filters(self) -> None:
         eng = _engine()

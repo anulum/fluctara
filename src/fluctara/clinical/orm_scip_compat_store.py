@@ -74,6 +74,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from fluctara.contracts.self_tracking_study import adverse_severity_label
 from fluctara.db.persistent import PersistentEngineMixin
 
 _CHAIN_GENESIS = "0" * 64
@@ -275,8 +276,18 @@ class ORMScipCompatStore(PersistentEngineMixin):
         return [o for o in outcomes if o.get("patient_id") in members]
 
     def record_adverse_event(self, user_id: str, entry: dict[str, Any]) -> None:
-        """Persist an adverse-event record owned by ``user_id``."""
-        self._store("adverse_event", str(entry["ae_id"]), entry, user_id=user_id)
+        """Persist an adverse-event record owned by ``user_id``.
+
+        Raises
+        ------
+        ValueError
+            If ``entry["severity"]`` is missing or not an ``AdverseSeverity`` label;
+            nothing is stored.
+        """
+        label = adverse_severity_label(entry.get("severity"))
+        self._store(
+            "adverse_event", str(entry["ae_id"]), {**entry, "severity": label}, user_id=user_id
+        )
 
     def adverse_events_for_patient(self, user_id: str, patient_id: str) -> list[dict[str, Any]]:
         """The caller's adverse-event records for one patient."""

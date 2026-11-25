@@ -17,6 +17,8 @@ path.
 
 from __future__ import annotations
 
+import pytest
+
 from fluctara.clinicalcert.orm_store import ORMCertificationStore
 from tests.unit._optional import must
 
@@ -82,7 +84,16 @@ class TestTrials:
         assert must(eng.get_trial_metrics(trial["trial_id"], user_id="u1"))["adverse_events"] == 1
 
     def test_report_adverse_event_missing_trial(self) -> None:
-        assert _eng().report_adverse_event("nope", {}) is None
+        assert _eng().report_adverse_event("nope", {"severity": "mild"}) is None
+
+    def test_an_adverse_event_severity_outside_the_vocabulary_counts_nothing(self) -> None:
+        """A missing or unknown severity raises; the trial's counter is unchanged."""
+        eng = _eng()
+        trial = eng.register_trial("Study", "Sponsor", owner_id="u1")
+        for data in ({"description": "x"}, {"description": "x", "severity": "fatal"}):
+            with pytest.raises(ValueError, match="urgent_help_suggested"):
+                eng.report_adverse_event(trial["trial_id"], data, user_id="u1")
+        assert must(eng.get_trial_metrics(trial["trial_id"], user_id="u1"))["adverse_events"] == 0
 
     def test_trial_metrics(self) -> None:
         eng = _eng()

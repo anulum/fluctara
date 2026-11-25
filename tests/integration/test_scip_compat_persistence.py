@@ -119,7 +119,12 @@ class TestRestartSurvival:
         )
         client.post(
             f"{_BASE}/adverse-events/record",
-            json={"patient_id": pid, "event_type": "headache", "description": "mild"},
+            json={
+                "patient_id": pid,
+                "event_type": "headache",
+                "description": "mild",
+                "severity": "mild",
+            },
         )
 
         sessions = _fresh_store_read("sessions_for_patient", "sp_alice", pid)
@@ -221,7 +226,12 @@ class TestGDPRDeleteScope:
         )
         client.post(
             f"{_BASE}/adverse-events/record",
-            json={"patient_id": pid, "event_type": "nausea", "description": "mild"},
+            json={
+                "patient_id": pid,
+                "event_type": "nausea",
+                "description": "mild",
+                "severity": "mild",
+            },
         )
         client.post(
             f"{_BASE}/import/fhir",

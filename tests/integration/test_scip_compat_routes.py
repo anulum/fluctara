@@ -282,10 +282,34 @@ class TestSessionsOutcomesAEs:
                 "patient_id": pid,
                 "event_type": "headache",
                 "description": "mild",
+                "severity": "mild",
                 "resolved_datetime": "2026-04-10T12:00:00+00:00",
             },
         )
         assert "ae_id" in r.json()
+
+    def test_record_ae_severity_is_required_and_from_the_vocabulary(
+        self, client: TestClient
+    ) -> None:
+        """An omitted severity was stored as mild; now it and an unknown one answer 422."""
+        pid = _create_patient(client)
+        event = {"patient_id": pid, "event_type": "headache", "description": "x"}
+        omitted = client.post("/api/v3/scip/adverse-events/record", json=event)
+        assert omitted.status_code == 422
+        assert "severity" in omitted.text
+        unknown = client.post(
+            "/api/v3/scip/adverse-events/record", json={**event, "severity": "minor"}
+        )
+        assert unknown.status_code == 422
+        assert all(
+            label in unknown.text
+            for label in ("mild", "moderate", "severe", "urgent_help_suggested")
+        )
+        urgent = client.post(
+            "/api/v3/scip/adverse-events/record",
+            json={**event, "severity": "urgent_help_suggested"},
+        )
+        assert urgent.json()["severity"] == "urgent_help_suggested"
 
     def test_record_ae_unknown(self, client: TestClient) -> None:
         r = client.post(
@@ -294,6 +318,7 @@ class TestSessionsOutcomesAEs:
                 "patient_id": "nonexistent",
                 "event_type": "x",
                 "description": "y",
+                "severity": "mild",
             },
         )
         assert r.status_code == 404

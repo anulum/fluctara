@@ -21,12 +21,14 @@ from fluctara.contracts.self_tracking_results import (
     StudyExport,
 )
 from fluctara.contracts.self_tracking_study import (
+    AdverseSeverity,
     ConditionCode,
     PeriodPhase,
     PeriodPlan,
     ProgrammeSelection,
     StudyProtocol,
     StudyStatus,
+    adverse_severity_label,
 )
 from fluctara.experiments.assignment import build_protocol
 from tests.unit.test_experiment_assignment import NOW, _outcome, _programme, _request
@@ -315,3 +317,19 @@ def test_export_digest_detects_tampering() -> None:
         StudyExport.model_validate(
             {**valid.model_dump(mode="python"), "exported_at": datetime.now(UTC)}
         )
+
+
+@pytest.mark.parametrize("label", [level.value for level in AdverseSeverity])
+def test_every_adverse_severity_label_is_returned_as_given(label: str) -> None:
+    """Each vocabulary label, as text or as the enum member, comes back as plain text."""
+    assert adverse_severity_label(label) == label
+    assert type(adverse_severity_label(AdverseSeverity(label))) is str
+
+
+@pytest.mark.parametrize("value", ["MILD", "", "critical", "life_threatening", None, 2])
+def test_a_label_outside_the_vocabulary_is_refused_with_the_accepted_values(
+    value: object,
+) -> None:
+    """No default and no mapping: anything else raises and names the four labels."""
+    with pytest.raises(ValueError, match="mild, moderate, severe, urgent_help_suggested"):
+        adverse_severity_label(value)

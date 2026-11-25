@@ -72,6 +72,34 @@ class AdverseSeverity(StrEnum):
     URGENT_HELP_SUGGESTED = "urgent_help_suggested"
 
 
+def adverse_severity_label(value: object) -> str:
+    """Return ``value`` as an :class:`AdverseSeverity` label, refusing anything else.
+
+    There is no default and no mapping: an unknown, missing or differently written
+    label raises and names the accepted values, so nothing is recorded as a milder
+    severity than the one reported.
+
+    Parameters
+    ----------
+    value
+        The reported severity, a label or an :class:`AdverseSeverity` member.
+
+    Returns
+    -------
+    str
+        The label, exactly as one of the :class:`AdverseSeverity` values.
+
+    Raises
+    ------
+    ValueError
+        If ``value`` is not one of the :class:`AdverseSeverity` labels.
+    """
+    accepted = tuple(level.value for level in AdverseSeverity)
+    if isinstance(value, str) and value in accepted:
+        return str(AdverseSeverity(value).value)
+    raise ValueError(f"severity must be one of {', '.join(accepted)}; got {value!r}")
+
+
 class EventKind(StrEnum):
     """Append-only event categories available in a personal study."""
 

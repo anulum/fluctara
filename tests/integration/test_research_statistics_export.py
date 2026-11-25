@@ -92,7 +92,11 @@ class TestStatistics:
         sid = _study(alice)
         p1, p2, p3 = (_participant(alice, sid) for _ in range(3))
         _post(alice, f"/participants/{p3}/withdraw", {})
-        _post(alice, f"/participants/{p1}/adverse-event", {"description": "headache"})
+        _post(
+            alice,
+            f"/participants/{p1}/adverse-event",
+            {"description": "headache", "severity": "mild"},
+        )
         _data(alice, sid, p1, "hr", 60.0)
         _data(alice, sid, p1, "hr", 70.0)
         _data(alice, sid, p2, "hr", 80.0)

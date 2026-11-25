@@ -164,11 +164,24 @@ class TestOutcomesAndAdverseEvents:
 
     def test_adverse_events_for_patient(self, store: ORMScipCompatStore) -> None:
         store.record_adverse_event(
-            "owner", {"ae_id": "a1", "patient_id": "p1", "event_type": "headache"}
+            "owner",
+            {"ae_id": "a1", "patient_id": "p1", "event_type": "headache", "severity": "mild"},
         )
         events = store.adverse_events_for_patient("owner", "p1")
         assert [a["ae_id"] for a in events] == ["a1"]
         assert store.adverse_events_for_patient("owner", "p2") == []
+
+    def test_an_adverse_event_severity_outside_the_vocabulary_stores_nothing(
+        self, store: ORMScipCompatStore
+    ) -> None:
+        """A missing or unknown severity raises; the patient has no adverse event."""
+        for entry in (
+            {"ae_id": "a1", "patient_id": "p1"},
+            {"ae_id": "a2", "patient_id": "p1", "severity": "MODERATE"},
+        ):
+            with pytest.raises(ValueError, match="urgent_help_suggested"):
+                store.record_adverse_event("owner", entry)
+        assert store.adverse_events_for_patient("owner", "p1") == []
 
 
 class TestCohortsAndJobs:
@@ -257,7 +270,7 @@ class TestGDPRCascade:
         store.record_session("owner", "s2", {"session_id": "s2", "patient_id": "p1"})
         store.record_session("owner", "keep", {"session_id": "keep", "patient_id": "p2"})
         store.record_outcome("owner", {"outcome_id": "o1", "patient_id": "p1"})
-        store.record_adverse_event("owner", {"ae_id": "a1", "patient_id": "p1"})
+        store.record_adverse_event("owner", {"ae_id": "a1", "patient_id": "p1", "severity": "mild"})
 
         assert store.delete_patient_cascade("owner", "p1") == (2, 1)
         assert store.get_patient("owner", "p1") is None

@@ -40,6 +40,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.contracts.self_tracking_study import AdverseSeverity
 from fluctara.db.deps import Session, get_db
 from fluctara.research.orm_store import ORMResearchStore
 
@@ -107,7 +108,7 @@ class EnrollRequest(BaseModel):
 
 class AdverseEventRequest(BaseModel):
     description: str
-    severity: str = "mild"
+    severity: AdverseSeverity
 
 
 class DataPointRequest(BaseModel):
@@ -265,7 +266,7 @@ def adverse_event(
     return eng.record_adverse_event(
         participant_id,
         req.description,
-        req.severity,
+        req.severity.value,
         study_id=str(participant.get("study_id", "")),
         user_id=user_id,
     )

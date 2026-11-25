@@ -43,6 +43,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.contracts.self_tracking_study import AdverseSeverity
 
 router = APIRouter(prefix="/api/v3/research", tags=["research-v3"])
 
@@ -154,7 +155,7 @@ class UpdateParticipantRequest(BaseModel):
 class ReportAdverseEventRequest(BaseModel):
     event_type: str
     description: str
-    severity: str
+    severity: AdverseSeverity
 
 
 class RecordDataPointRequest(BaseModel):
@@ -683,11 +684,11 @@ def report_participant_adverse_event(
             {
                 "event_type": request.event_type,
                 "description": request.description,
-                "severity": request.severity,
+                "severity": request.severity.value,
                 "reported_at": _now_iso(),
             }
         )
-    return {"status": "reported", "severity": request.severity}
+    return {"status": "reported", "severity": request.severity.value}
 
 
 # -----------------------------------------------------------------------------

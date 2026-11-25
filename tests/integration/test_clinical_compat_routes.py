@@ -422,6 +422,35 @@ class TestAssessmentsAndAdverseEvents:
         )
         assert r.json()["success"] is True
 
+    def test_report_ae_severity_outside_the_vocabulary_is_refused(self, client: TestClient) -> None:
+        """Free text is no longer stored: unknown or omitted severity answers 422."""
+        pid = self._create_participant(client)
+        event = {
+            "participant_id": pid,
+            "description": "x",
+            "seriousness": "non-serious",
+            "relatedness": "possible",
+            "reporter": "A",
+        }
+        unknown = client.post(
+            "/api/v3/clinical/adverse-events/report", json={**event, "severity": "severe-ish"}
+        )
+        assert unknown.status_code == 422
+        assert all(
+            label in unknown.text
+            for label in ("mild", "moderate", "severe", "urgent_help_suggested")
+        )
+        assert client.post("/api/v3/clinical/adverse-events/report", json=event).status_code == 422
+        sid = cc_module._participants[pid]["study_id"]
+        assert (
+            client.get(f"/api/v3/clinical/studies/{sid}/adverse-events").json()["total_count"] == 0
+        )
+        urgent = client.post(
+            "/api/v3/clinical/adverse-events/report",
+            json={**event, "severity": "urgent_help_suggested"},
+        )
+        assert urgent.json()["adverse_event"]["severity"] == "urgent_help_suggested"
+
     def test_report_ae_unknown_participant(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/clinical/adverse-events/report",

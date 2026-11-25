@@ -175,10 +175,9 @@ class TestTrialOwnerConfinement:
     def test_outsider_cannot_report_ae_on_a_foreign_trial(self, alice: TestClient) -> None:
         tid = _make_trial(alice)
         bob = _as("bob")
-        foreign = bob.post(f"{_BASE}/trials/{tid}/adverse-event", json={"description": "forged"})
-        missing = bob.post(
-            f"{_BASE}/trials/does_not_exist/adverse-event", json={"description": "forged"}
-        )
+        forged = {"description": "forged", "severity": "mild"}
+        foreign = bob.post(f"{_BASE}/trials/{tid}/adverse-event", json=forged)
+        missing = bob.post(f"{_BASE}/trials/does_not_exist/adverse-event", json=forged)
         assert foreign.status_code == missing.status_code == 404
         assert foreign.json() == missing.json()
         assert alice.get(f"{_BASE}/trials/{tid}/metrics").json()["adverse_events"] == 0
@@ -191,10 +190,39 @@ class TestTrialOwnerConfinement:
         assert got["sites"] == ["S1"]
         _enrol(alice, tid, "p1")
         _enrol(alice, tid, "p2")
-        alice.post(f"{_BASE}/trials/{tid}/adverse-event", json={"description": "headache"})
+        alice.post(
+            f"{_BASE}/trials/{tid}/adverse-event",
+            json={"description": "headache", "severity": "mild"},
+        )
         metrics = alice.get(f"{_BASE}/trials/{tid}/metrics").json()
         assert metrics["enrollment"] == 2
         assert metrics["adverse_events"] == 1
+
+    def test_a_severity_outside_the_vocabulary_is_refused_and_counted_nowhere(
+        self, alice: TestClient
+    ) -> None:
+        """An unknown or omitted severity answers 422 with the labels; nothing is counted."""
+        tid = _make_trial(alice)
+        unknown = alice.post(
+            f"{_BASE}/trials/{tid}/adverse-event",
+            json={"description": "x", "severity": "life_threatening"},
+        )
+        assert unknown.status_code == 422
+        assert all(
+            label in unknown.text
+            for label in ("mild", "moderate", "severe", "urgent_help_suggested")
+        )
+        omitted = alice.post(f"{_BASE}/trials/{tid}/adverse-event", json={"description": "x"})
+        assert omitted.status_code == 422
+        assert "severity" in omitted.text
+        assert alice.get(f"{_BASE}/trials/{tid}/metrics").json()["adverse_events"] == 0
+        urgent = alice.post(
+            f"{_BASE}/trials/{tid}/adverse-event",
+            json={"description": "chest pain", "severity": "urgent_help_suggested"},
+        )
+        assert urgent.status_code == 200
+        assert urgent.json()["severity"] == "urgent_help_suggested"
+        assert alice.get(f"{_BASE}/trials/{tid}/metrics").json()["adverse_events"] == 1
 
 
 class TestSharedReferenceDirectory:

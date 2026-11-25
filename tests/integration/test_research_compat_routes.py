@@ -444,6 +444,28 @@ class TestParticipants:
         )
         assert r.json()["status"] == "reported"
 
+    def test_adverse_event_severity_outside_the_vocabulary_is_refused(
+        self, client: TestClient
+    ) -> None:
+        """An unknown or omitted severity answers 422 with the labels."""
+        sid = self._create_study(client)
+        create = client.post(
+            f"/api/v3/research/studies/{sid}/participants", json={"demographics": {}}
+        )
+        url = f"/api/v3/research/participants/{create.json()['participant_id']}/adverse-event"
+        unknown = client.post(url, json={"event_type": "x", "description": "y", "severity": "4"})
+        assert unknown.status_code == 422
+        assert all(
+            label in unknown.text
+            for label in ("mild", "moderate", "severe", "urgent_help_suggested")
+        )
+        assert client.post(url, json={"event_type": "x", "description": "y"}).status_code == 422
+        urgent = client.post(
+            url,
+            json={"event_type": "x", "description": "y", "severity": "urgent_help_suggested"},
+        )
+        assert urgent.json() == {"status": "reported", "severity": "urgent_help_suggested"}
+
     def test_adverse_event_unknown(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/research/participants/nonexistent/adverse-event",

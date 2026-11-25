@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-25 — Every adverse-event surface takes the reported severity as given)
+
+- Six more adverse-event routes defaulted an omitted severity to `mild` or stored any text: `/api/v1/clinicalcert/trials/{id}/adverse-event`, `/api/v1/research/participants/{id}/adverse-event`, `/api/v3/scip/adverse-events/record`, `/api/v3/clinical/adverse-events/report`, `/api/v3/clinical-cert/trials/{id}/adverse-event` and `/api/v3/research/participants/{id}/adverse-event`. All of them now take the product's reported-severity labels (`mild`, `moderate`, `severe`, `urgent_help_suggested`) with no default and answer an unknown or omitted value with 422 listing them. The stores and suites behind them (`ResearchSuite`, `ORMResearchStore`, `ORMCertificationStore`, `ClinicalTrialManager`, `ORMScipCompatStore`) refuse any other label, so nothing is recorded as a milder severity than reported.
+
 ### Fixed (2026-11-25 — The membership cache gives way to every invalidation)
 
 - Three edges of the Polar membership cache. A cancellation for which Polar names no subscription now drops the cached answer too, instead of leaving a premium answer for up to 60 seconds. When Polar fails a read that a webhook or cancellation invalidated while it was in flight, the read no longer serves the entry it saw before the call. `SubscriptionBilling(subscription_cache_ttl_s=True)` is refused like any other invalid TTL instead of passing as one second.

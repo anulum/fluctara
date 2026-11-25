@@ -50,6 +50,7 @@ from fluctara.clinicalcert.reference import (
     mdr_requirements,
     procedure_codes,
 )
+from fluctara.contracts.self_tracking_study import AdverseSeverity
 
 router = APIRouter(prefix="/api/v3/clinical-cert", tags=["clinical-cert"])
 
@@ -146,7 +147,7 @@ class EnrollmentRequest(BaseModel):
 class AdverseEventRequest(BaseModel):
     participant_id: str
     event_type: str
-    severity: str
+    severity: AdverseSeverity
     description: str
     onset_date: str
 
@@ -363,7 +364,7 @@ def report_adverse_event(
         "status": "reported",
         "trial_id": trial_id,
         "event_type": request.event_type,
-        "severity": request.severity,
+        "severity": request.severity.value,
     }
 
 

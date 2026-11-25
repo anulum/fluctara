@@ -42,6 +42,7 @@ from fluctara.clinicalcert.reference import (
     mdr_requirements,
     procedure_codes,
 )
+from fluctara.contracts.self_tracking_study import adverse_severity_label
 
 #: The ClinicalTrials.gov identifier as the registry publishes it: ``NCT`` and eight digits.
 NCT_NUMBER_PATTERN = re.compile(r"NCT[0-9]{8}")
@@ -260,10 +261,19 @@ class ClinicalTrialManager:
         }
 
     def report_adverse_event(self, trial_id: str, event: dict[str, Any]) -> dict[str, Any] | None:
+        """Record an adverse event on a trial; ``None`` when the trial is unknown.
+
+        Raises
+        ------
+        ValueError
+            If ``event["severity"]`` is missing or not an ``AdverseSeverity`` label;
+            nothing is recorded.
+        """
+        label = adverse_severity_label(event.get("severity"))
         trial = self._trials.get(trial_id)
         if not trial:
             return None
-        ae = {"ae_id": _uid(), "reported_at": _now(), **event}
+        ae = {"ae_id": _uid(), "reported_at": _now(), **event, "severity": label}
         trial.adverse_events.append(ae)
         return ae
 

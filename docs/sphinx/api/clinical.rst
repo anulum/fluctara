@@ -248,6 +248,11 @@ Request Models
      "relatedness": "possibly_related"
    }
 
+``severity`` is required and is one of ``mild``, ``moderate``, ``severe`` and
+``urgent_help_suggested``, the reporter's own label (no diagnosis). An unknown
+or omitted value is answered 422 with the accepted values and nothing is
+recorded or counted; until 2026-11-25 an omitted value was recorded as ``mild``.
+
 **ReimbursementRequest:**
 
 .. code-block:: json
