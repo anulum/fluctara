@@ -22,6 +22,8 @@ from enum import StrEnum
 import numpy as np
 import numpy.typing as npt
 
+from fluctara.audio.rate_profiles import audio_rate_profile
+
 FloatArray = npt.NDArray[np.float64]
 
 
@@ -309,6 +311,25 @@ _TRUE_PEAK_FIR = np.array(
 )
 
 
+_TRUE_PEAK_FIR_2X = np.array(
+    [
+        -0.004_843_869_890_06,
+        0.016_329_486_995_672,
+        -0.039_836_273_402_2,
+        0.085_150_469_560_678,
+        -0.184_445_325_535_391,
+        0.627_645_512_271_302,
+        0.627_645_512_271_302,
+        -0.184_445_325_535_391,
+        0.085_150_469_560_678,
+        -0.039_836_273_402_2,
+        0.016_329_486_995_672,
+        -0.004_843_869_890_06,
+    ],
+    dtype=np.float64,
+)
+
+
 def four_phase_true_peak_estimate(samples: FloatArray) -> float:
     """Return the deterministic Annex-2 four-phase FIR estimate."""
     samples = np.asarray(samples, dtype=np.float64)
@@ -323,11 +344,32 @@ def four_phase_true_peak_estimate(samples: FloatArray) -> float:
     return peak
 
 
+def two_phase_true_peak_estimate(samples: FloatArray) -> float:
+    """Return the deterministic half-sample 2x FIR true-peak estimate for 88.2/96 kHz PCM."""
+    samples = np.asarray(samples, dtype=np.float64)
+    if samples.ndim != 2 or not samples.shape[0] or not samples.shape[1]:
+        raise ValueError("samples must be a non-empty frame-by-channel array")
+    if not np.all(np.isfinite(samples)):
+        raise ValueError("all samples must be finite")
+    peak = float(np.max(np.abs(samples)))
+    for channel in samples.T:
+        peak = max(peak, float(np.max(np.abs(np.convolve(channel, _TRUE_PEAK_FIR_2X)))))
+    return peak
+
+
 def true_peak_linear(samples: FloatArray, sample_rate_hz: int) -> float:
-    """Measure true peak for the validated 44.1 kHz and 48 kHz four-phase profiles."""
-    if sample_rate_hz not in (44_100, 48_000):
-        raise ValueError("true-peak conformance is validated only at 44100 or 48000 Hz")
-    return four_phase_true_peak_estimate(samples)
+    """Measure true peak using the rate-matched oversampling factor in ``audio_rate_profile``."""
+    profile = audio_rate_profile(sample_rate_hz)
+    if profile.true_peak_oversampling_factor == 4:
+        return four_phase_true_peak_estimate(samples)
+    if profile.true_peak_oversampling_factor == 2:
+        return two_phase_true_peak_estimate(samples)
+    validated = np.asarray(samples, dtype=np.float64)
+    if validated.ndim != 2 or not validated.shape[0] or not validated.shape[1]:
+        raise ValueError("samples must be a non-empty frame-by-channel array")
+    if not np.all(np.isfinite(validated)):
+        raise ValueError("all samples must be finite")
+    return float(np.max(np.abs(validated)))
 
 
 def _validated_samples(

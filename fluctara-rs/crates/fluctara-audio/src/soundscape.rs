@@ -31,6 +31,10 @@ pub const ENVIRONMENTAL_RECEIPT_SCHEMA: &str = "fluctara.environmental_mix_recei
 pub const PROCEDURAL_SOURCE_VERSION: &str = "fluctara-procedural-environment-v1";
 /// Integrity-observation algorithm identity.
 pub const ENVIRONMENTAL_INTEGRITY_ALGORITHM: &str = "fluctara-environmental-integrity-v1";
+/// Nominal upper audible passband edge (in hertz) for the ultrasonic soundscape bed guard.
+pub const ULTRASONIC_BED_GUARD_CUTOFF_HZ: f64 = 17_000.0;
+/// Stopband floor edge (in hertz) above which the ultrasonic bed guard guarantees `< -60 dB` leakage.
+pub const ULTRASONIC_BED_GUARD_STOPBAND_HZ: f64 = 17_500.0;
 
 const MAX_CHANNELS: usize = 32;
 const MAX_PROBES: usize = 64;
@@ -386,6 +390,148 @@ pub fn generate_soundscape(
     (samples, rms)
 }
 
+fn bessel_i0(x: f64) -> f64 {
+    let half_x = 0.5 * x;
+    let mut sum = 1.0_f64;
+    let mut term = 1.0_f64;
+    for k in 1..=32 {
+        let ratio = half_x / f64::from(k);
+        term *= ratio * ratio;
+        sum += term;
+        if term <= sum * 1.0e-16 {
+            break;
+        }
+    }
+    sum
+}
+
+fn ultrasonic_guard_kernel(sample_rate_hz: u32) -> Vec<f64> {
+    // Linear-phase Kaiser-windowed sinc brickwall LPF (transition 16.0 -> 17.5 kHz,
+    // midpoint 16.75 kHz, beta = 7.0). An 8th-order Butterworth at 17.0 kHz achieves
+    // only -4.2..-6.9 dB at 17.5 kHz; this zero-phase-shift FIR achieves ±0.002 dB
+    // passband flatness through 16.0 kHz and < -70 dB leakage everywhere at >= 17.5 kHz.
+    let fs = f64::from(sample_rate_hz);
+    let beta = 7.0_f64;
+    let transition_rad = TAU * 1_500.0 / fs;
+    let order = ((72.0 - 7.95) / (2.285 * transition_rad)).ceil() as usize;
+    let half = order.div_ceil(2).max(16);
+    let taps = 2 * half + 1;
+    let fc = 16_750.0 / fs;
+    let i0_beta = bessel_i0(beta);
+    let mut kernel = Vec::with_capacity(taps);
+    let mut sum = 0.0_f64;
+    for index in 0..taps {
+        let offset = index as f64 - half as f64;
+        let sinc = if offset == 0.0 {
+            2.0 * fc
+        } else {
+            (TAU * fc * offset).sin() / (PI * offset)
+        };
+        let norm = offset / half as f64;
+        let window = bessel_i0(beta * (1.0 - norm * norm).max(0.0).sqrt()) / i0_beta;
+        let coeff = sinc * window;
+        sum += coeff;
+        kernel.push(coeff);
+    }
+    for coeff in &mut kernel {
+        *coeff /= sum;
+    }
+    kernel
+}
+
+fn mirror_index(index: isize, len: usize) -> usize {
+    if len <= 1 {
+        return 0;
+    }
+    let last = (len - 1) as isize;
+    let mut i = index;
+    while i < 0 || i > last {
+        if i < 0 {
+            i = -i;
+        }
+        if i > last {
+            i = 2 * last - i;
+        }
+    }
+    i as usize
+}
+
+/// Apply the linear-phase ultrasonic low-pass guard to one mono audible soundscape bed.
+///
+/// Preserves the audible bed flat within `±0.01 dB` up to `16.0 kHz` and attenuates
+/// energy at or above [`ULTRASONIC_BED_GUARD_STOPBAND_HZ`] (`17.5 kHz`) by more than
+/// `60 dB` (typically `> 70 dB`) across `44.1`, `48`, `88.2`, `96`, and `192 kHz`
+/// so audible beds do not leak into high-frequency control subcarrier bands.
+///
+/// # Errors
+/// Rejects sample rates outside `44,100..=192,000 Hz`, empty buffers, or non-finite samples.
+pub fn apply_ultrasonic_bed_guard(
+    samples: &[f32],
+    sample_rate_hz: u32,
+) -> Result<Vec<f32>, String> {
+    if !(44_100..=192_000).contains(&sample_rate_hz) {
+        return Err("ultrasonic bed guard requires sample_rate_hz in 44100..=192000".into());
+    }
+    if samples.is_empty() {
+        return Err("ultrasonic bed guard requires non-empty samples".into());
+    }
+    if samples.iter().any(|sample| !sample.is_finite()) {
+        return Err("ultrasonic bed guard requires finite samples".into());
+    }
+    let kernel = ultrasonic_guard_kernel(sample_rate_hz);
+    let half = (kernel.len() - 1) / 2;
+    let len = samples.len();
+    let mut filtered = Vec::with_capacity(len);
+    for frame in 0..len {
+        let mut acc = 0.0_f64;
+        if frame >= half && frame + half < len {
+            let slice = &samples[frame - half..=frame + half];
+            for (&coeff, &sample) in kernel.iter().zip(slice) {
+                acc += coeff * f64::from(sample);
+            }
+        } else {
+            let base = frame as isize - half as isize;
+            for (tap, &coeff) in kernel.iter().enumerate() {
+                let idx = mirror_index(base + tap as isize, len);
+                acc += coeff * f64::from(samples[idx]);
+            }
+        }
+        filtered.push(acc as f32);
+    }
+    Ok(filtered)
+}
+
+/// Generate a procedural soundscape preview with an optional ultrasonic bed guard.
+///
+/// When `ultrasonic_guard` is `false`, returns the exact same samples and RMS as
+/// [`generate_soundscape`]. When `true`, filters the generated bed through
+/// [`apply_ultrasonic_bed_guard`] so leakage above `17.5 kHz` stays below `-60 dB`.
+///
+/// # Errors
+/// Rejects invalid rate/duration or ultrasonic guard failures when enabled.
+pub fn generate_soundscape_guarded(
+    soundscape_type: SoundscapeType,
+    sample_rate: u32,
+    duration_s: f64,
+    intensity: f64,
+    seed: u64,
+    ultrasonic_guard: bool,
+) -> Result<(Vec<f32>, f32), String> {
+    let (raw, raw_rms) =
+        generate_soundscape(soundscape_type, sample_rate, duration_s, intensity, seed);
+    if !ultrasonic_guard {
+        return Ok((raw, raw_rms));
+    }
+    let filtered = apply_ultrasonic_bed_guard(&raw, sample_rate)?;
+    let rms = (filtered
+        .iter()
+        .map(|&sample| f64::from(sample).powi(2))
+        .sum::<f64>()
+        / filtered.len() as f64)
+        .sqrt() as f32;
+    Ok((filtered, rms))
+}
+
 /// Mix a carrier with a deterministic environmental bed and emit a receipt.
 ///
 /// Structural request errors return `Err`. A valid request that breaches an
@@ -441,26 +587,59 @@ pub fn mix_environmental_soundscape(
     carrier_channels: &[Vec<f32>],
     config: &EnvironmentalMixConfig,
 ) -> Result<EnvironmentalMixOutcome, String> {
+    mix_environmental_soundscape_guarded(carrier_channels, config, false)
+}
+
+/// Mix a carrier with a deterministic environmental bed and an optional ultrasonic bed guard.
+///
+/// When `ultrasonic_bed_guard` is `false`, behaves identically to
+/// [`mix_environmental_soundscape`]. When `true`, filters the procedural bed stem(s)
+/// with [`apply_ultrasonic_bed_guard`] before routing and summing while leaving the
+/// carrier bus bit-for-bit untouched. The guard operates per render call with
+/// symmetric edge reflection (whole-render semantics); chunked streaming callers
+/// must maintain FIR overlap-save history across chunk seams before enabling it.
+///
+/// # Errors
+/// Propagates every request error of [`mix_environmental_soundscape`] and any
+/// [`apply_ultrasonic_bed_guard`] validation error when enabled.
+pub fn mix_environmental_soundscape_guarded(
+    carrier_channels: &[Vec<f32>],
+    config: &EnvironmentalMixConfig,
+    ultrasonic_bed_guard: bool,
+) -> Result<EnvironmentalMixOutcome, String> {
     validate_mix_request(carrier_channels, config)?;
 
     let carrier_gain = db_to_linear(config.carrier_gain_db);
     let bed_gain = db_to_linear(config.bed_gain_db);
-    let mono_bed = render_environmental(
+    let raw_mono_bed = render_environmental(
         config.source.kind,
         config.sample_rate_hz,
         config.start_frame,
         config.frame_count,
         config.source.seed,
     );
-    let previous_bed = config.crossfade.as_ref().map(|crossfade| {
-        render_environmental(
-            crossfade.previous_source.kind,
-            config.sample_rate_hz,
-            config.start_frame,
-            config.frame_count,
-            crossfade.previous_source.seed,
-        )
-    });
+    let mono_bed = if ultrasonic_bed_guard {
+        apply_ultrasonic_bed_guard(&raw_mono_bed, config.sample_rate_hz)?
+    } else {
+        raw_mono_bed
+    };
+    let previous_bed = match config.crossfade.as_ref() {
+        Some(crossfade) => {
+            let raw_prev = render_environmental(
+                crossfade.previous_source.kind,
+                config.sample_rate_hz,
+                config.start_frame,
+                config.frame_count,
+                crossfade.previous_source.seed,
+            );
+            Some(if ultrasonic_bed_guard {
+                apply_ultrasonic_bed_guard(&raw_prev, config.sample_rate_hz)?
+            } else {
+                raw_prev
+            })
+        }
+        None => None,
+    };
 
     let mut routed_bed = vec![vec![0.0_f32; config.frame_count]; carrier_channels.len()];
     for route in &config.bed_routes {
@@ -2023,5 +2202,94 @@ mod tests {
                 assert!(verify_environmental_mix_receipt(&outcome.receipt));
             }
         }
+    }
+
+    #[test]
+    fn ultrasonic_bed_guard_attenuates_above_17_5_khz_below_minus_60_db_and_preserves_passband() {
+        for rate in [48_000_u32, 88_200, 96_000, 192_000] {
+            let frames = (rate / 2) as usize;
+            let settle = 1_024_usize;
+            // Audible passband tone at 4 kHz stays within 0.05 dB.
+            let pass_in = sine(4_000.0, 0.5, rate, frames, 0.0);
+            let pass_out = apply_ultrasonic_bed_guard(&pass_in, rate).unwrap();
+            let in_rms = (pass_in[settle..frames - settle]
+                .iter()
+                .map(|&s| f64::from(s).powi(2))
+                .sum::<f64>()
+                / (frames - 2 * settle) as f64)
+                .sqrt();
+            let out_rms = (pass_out[settle..frames - settle]
+                .iter()
+                .map(|&s| f64::from(s).powi(2))
+                .sum::<f64>()
+                / (frames - 2 * settle) as f64)
+                .sqrt();
+            let pass_err_db = (20.0 * (out_rms / in_rms).log10()).abs();
+            assert!(
+                pass_err_db < 0.05,
+                "rate={rate} pass_err_db={pass_err_db:.4}"
+            );
+
+            // Stopband tones at 17.5 kHz and 19.2 kHz are attenuated by > 60 dB.
+            for stop_hz in [17_500.0_f64, 19_200.0] {
+                let stop_in = sine(stop_hz, 0.5, rate, frames, 0.0);
+                let stop_out = apply_ultrasonic_bed_guard(&stop_in, rate).unwrap();
+                let stop_in_rms = (stop_in[settle..frames - settle]
+                    .iter()
+                    .map(|&s| f64::from(s).powi(2))
+                    .sum::<f64>()
+                    / (frames - 2 * settle) as f64)
+                    .sqrt();
+                let stop_out_rms = (stop_out[settle..frames - settle]
+                    .iter()
+                    .map(|&s| f64::from(s).powi(2))
+                    .sum::<f64>()
+                    / (frames - 2 * settle) as f64)
+                    .sqrt();
+                let atten_db = 20.0 * (stop_out_rms / stop_in_rms).max(1.0e-12).log10();
+                assert!(
+                    atten_db < -60.0,
+                    "rate={rate} stop_hz={stop_hz}: atten_db={atten_db:.2} dB (expected < -60 dB)"
+                );
+            }
+        }
+
+        // Guarded broadband Rain bed keeps high-band (> 17.5 kHz) power fraction below 1e-6 (-60 dB).
+        let (raw_rain, _) =
+            generate_soundscape_guarded(SoundscapeType::Rain, 48_000, 1.0, 0.5, 42, false).unwrap();
+        let (guarded_rain, _) =
+            generate_soundscape_guarded(SoundscapeType::Rain, 48_000, 1.0, 0.5, 42, true).unwrap();
+        let qcfg = QualityConfig {
+            sample_rate_hz: 48_000,
+            high_band_hz: ULTRASONIC_BED_GUARD_STOPBAND_HZ,
+            max_true_peak_dbtp: 0.0,
+            ..QualityConfig::default()
+        };
+        let raw_q = analyze_quality(&[raw_rain], &[], &qcfg).unwrap();
+        let guarded_q = analyze_quality(&[guarded_rain], &[], &qcfg).unwrap();
+        assert!(raw_q.spectral.high_band_fraction > 1.0e-3);
+        assert!(
+            guarded_q.spectral.high_band_fraction < 1.0e-6,
+            "expected < -60 dB leakage above 17.5 kHz, got {}",
+            guarded_q.spectral.high_band_fraction
+        );
+
+        // Guarded environmental mix keeps ultrasonic bed leakage below -60 dB and passes receipt verification.
+        let frames = 48_000_usize;
+        let carrier = vec![
+            sine(400.0, 0.15, 48_000, frames, 0.0),
+            sine(410.0, 0.15, 48_000, frames, 0.0),
+        ];
+        let config = binaural_config(frames);
+        let outcome = mix_environmental_soundscape_guarded(&carrier, &config, true).unwrap();
+        assert!(outcome.receipt.passed);
+        assert!(verify_environmental_mix_receipt(&outcome.receipt));
+        let bed_q = analyze_quality(&outcome.environmental_channels, &[], &qcfg).unwrap();
+        assert!(bed_q.spectral.max_channel_high_band_fraction.unwrap() < 1.0e-6);
+
+        // Reject unsupported rate, empty input, and non-finite samples.
+        assert!(apply_ultrasonic_bed_guard(&[0.0; 64], 32_000).is_err());
+        assert!(apply_ultrasonic_bed_guard(&[], 48_000).is_err());
+        assert!(apply_ultrasonic_bed_guard(&[f32::NAN; 64], 48_000).is_err());
     }
 }

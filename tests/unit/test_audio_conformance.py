@@ -87,7 +87,7 @@ def test_silence_short_files_and_invalid_inputs_fail_closed() -> None:
 
 
 def test_true_peak_support_remains_bounded_to_validated_rate() -> None:
-    """True-peak and EBU Mode accept 44.1 kHz and 48 kHz and reject unvalidated rates."""
+    """True-peak and EBU Mode accept declared rate profiles and reject unsupported rates."""
     samples = _stereo_tone(-6.0, 0.1)
     assert true_peak_linear(samples, 48_000) > 0.0
     samples_44k1 = _stereo_tone(-20.0, 4.0, sample_rate=44_100)
@@ -98,15 +98,23 @@ def test_true_peak_support_remains_bounded_to_validated_rate() -> None:
 
     # At 10 kHz the BS.1770-4 K-weighting high-shelf boosts by +4.04 dB over the
     # unweighted -20.691 LUFS stereo sine (-16.65 LUFS); bilinear tan(pi * f / fs)
-    # adaptation keeps 44.1 kHz and 48 kHz within 0.12 LU.
+    # adaptation keeps 44.1 kHz, 48 kHz, and high rates within 0.12 LU.
     shelf_48k = measure_ebu_mode(_stereo_tone(-20.0, 4.0, 48_000, 10_000.0), 48_000)
     shelf_44k1 = measure_ebu_mode(_stereo_tone(-20.0, 4.0, 44_100, 10_000.0), 44_100)
     assert shelf_48k.integrated_lufs is not None
     assert shelf_44k1.integrated_lufs is not None
     assert shelf_48k.integrated_lufs == pytest.approx(-16.65, abs=0.2)
     assert shelf_44k1.integrated_lufs == pytest.approx(shelf_48k.integrated_lufs, abs=0.12)
-    with pytest.raises(ValueError, match="44100 or 48000 Hz"):
-        true_peak_linear(samples, 96_000)
+
+    for high_rate in (88_200, 96_000, 192_000):
+        high_tone = _stereo_tone(-20.0, 1.0, sample_rate=high_rate)
+        assert true_peak_linear(high_tone, high_rate) > 0.0
+        ebu_high = measure_ebu_mode(high_tone, high_rate)
+        assert ebu_high.integrated_lufs == pytest.approx(-20.0, abs=0.15)
+        assert ebu_high.maximum_true_peak_dbtp == pytest.approx(-20.0, abs=0.1)
+
+    with pytest.raises(ValueError, match="unsupported audio quality rate"):
+        true_peak_linear(samples, 32_000)
     with pytest.raises(ValueError, match="frame-by-channel"):
         four_phase_true_peak_estimate(np.zeros(10))
     invalid = np.zeros((10, 1))

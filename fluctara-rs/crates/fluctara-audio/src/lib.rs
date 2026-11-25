@@ -111,10 +111,11 @@ pub use isochronic::IsochronicGenerator;
 pub use mixer::{CarrierConfig, CarrierType, MixerConfig, MultiCarrierMixer};
 pub use noise::{NoiseColor, NoiseGenerator};
 pub use quality::{
-    ChannelObservation, ChannelPairObservation, CodecSurvivalObservation, MasteringPlan,
-    QualityConfig, QualityReport, QualityViolation, SeamObservation, SpectralObservation,
-    analyze_quality, apply_mastering_gain, cycle_alignment_error, observe_channel,
-    observe_codec_survival, observe_seam, plan_mastering_gain, verify_quality_report,
+    ChannelObservation, ChannelPairObservation, ChannelSpectralObservation,
+    CodecSurvivalObservation, MasteringPlan, MidSideSpectralObservation, QualityConfig,
+    QualityReport, QualityViolation, SeamObservation, SpectralObservation, analyze_quality,
+    apply_mastering_gain, cycle_alignment_error, observe_channel, observe_codec_survival,
+    observe_seam, plan_mastering_gain, verify_quality_report,
 };
 pub use sacred_geometry::{VisualSyncResult, sync_with_entrainment};
 pub use somatic::{HapticPattern, SomaticEngine, SomaticNode};
@@ -129,7 +130,9 @@ pub use soundscape::{
     EnvironmentalMixConfig, EnvironmentalMixOutcome, EnvironmentalMixReceipt, EnvironmentalSource,
     IntegrityProbe, LocalProbeObservation, LocalSignalChecks, MIN_OBSERVED_CYCLES,
     ObservationInterval, PROCEDURAL_SOURCE_VERSION, ProbeKind, ProbeObservation, SoundscapeType,
-    StemReceipt, generate_soundscape, mix_environmental_soundscape, observe_probe_interval,
+    StemReceipt, ULTRASONIC_BED_GUARD_CUTOFF_HZ, ULTRASONIC_BED_GUARD_STOPBAND_HZ,
+    apply_ultrasonic_bed_guard, generate_soundscape, generate_soundscape_guarded,
+    mix_environmental_soundscape, mix_environmental_soundscape_guarded, observe_probe_interval,
     verify_environmental_mix_receipt,
 };
 pub use soundscape_library::{

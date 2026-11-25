@@ -231,7 +231,7 @@ def test_lufs_dbtp_normaliser_rust_python_parity_and_bounds() -> None:
     assert clamped.ceiling_clamped is True
     assert clamped.output_true_peak_dbtp <= DEFAULT_CEILING_DBTP + 0.05
 
-    with pytest.raises(ValueError, match="44100 or 48000"):
+    with pytest.raises(ValueError, match="44100, 48000, 88200, 96000, or 192000"):
         normalise_lufs_dbtp(left, right, 32_000, use_native=False)
     with pytest.raises(ValueError, match="equal length"):
         normalise_lufs_dbtp(left[:10], right[:9], 48_000, use_native=False)

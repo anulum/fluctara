@@ -10,76 +10,57 @@
 
 use std::f64::consts::TAU;
 
-use super::contracts::{ChannelPairObservation, SpectralObservation};
+use super::contracts::{
+    ChannelPairObservation, ChannelSpectralObservation, MidSideSpectralObservation,
+    SpectralObservation,
+};
 
-pub(super) fn fft_power(
-    samples: &[f32],
+fn fft_in_place(real: &mut [f64], imaginary: &mut [f64]) {
+    let n = real.len();
+    let mut j = 0usize;
+    for i in 1..n {
+        let mut bit = n >> 1;
+        while j & bit != 0 {
+            j ^= bit;
+            bit >>= 1;
+        }
+        j ^= bit;
+        if i < j {
+            real.swap(i, j);
+            imaginary.swap(i, j);
+        }
+    }
+    let mut length = 2;
+    while length <= n {
+        let angle = -TAU / length as f64;
+        for offset in (0..n).step_by(length) {
+            for index in 0..length / 2 {
+                let cosine = (angle * index as f64).cos();
+                let sine = (angle * index as f64).sin();
+                let right = offset + index + length / 2;
+                let left = offset + index;
+                let tr = cosine * real[right] - sine * imaginary[right];
+                let ti = sine * real[right] + cosine * imaginary[right];
+                real[right] = real[left] - tr;
+                imaginary[right] = imaginary[left] - ti;
+                real[left] += tr;
+                imaginary[left] += ti;
+            }
+        }
+        length *= 2;
+    }
+}
+
+fn summarize_power(
+    power: &[f64],
     window_frames: usize,
     sample_rate: u32,
     high_band_hz: f64,
-) -> SpectralObservation {
-    let mut power = vec![0.0; window_frames / 2 + 1];
-    let mut windows = 0usize;
-    let hop = window_frames / 2;
-    let starts: Vec<usize> = if samples.len() >= window_frames {
-        (0..=samples.len() - window_frames).step_by(hop).collect()
-    } else {
-        vec![0]
-    };
-    for start in starts {
-        let mut real: Vec<f64> = (0..window_frames)
-            .map(|index| {
-                let sample = samples.get(start + index).copied().unwrap_or(0.0);
-                let hann = 0.5 - 0.5 * (TAU * index as f64 / (window_frames - 1) as f64).cos();
-                f64::from(sample) * hann
-            })
-            .collect();
-        let mut imaginary = vec![0.0; window_frames];
-        let mut j = 0usize;
-        for i in 1..window_frames {
-            let mut bit = window_frames >> 1;
-            while j & bit != 0 {
-                j ^= bit;
-                bit >>= 1;
-            }
-            j ^= bit;
-            if i < j {
-                real.swap(i, j);
-                imaginary.swap(i, j);
-            }
-        }
-        let mut length = 2;
-        while length <= window_frames {
-            let angle = -TAU / length as f64;
-            for offset in (0..window_frames).step_by(length) {
-                for index in 0..length / 2 {
-                    let cosine = (angle * index as f64).cos();
-                    let sine = (angle * index as f64).sin();
-                    let right = offset + index + length / 2;
-                    let left = offset + index;
-                    let tr = cosine * real[right] - sine * imaginary[right];
-                    let ti = sine * real[right] + cosine * imaginary[right];
-                    real[right] = real[left] - tr;
-                    imaginary[right] = imaginary[left] - ti;
-                    real[left] += tr;
-                    imaginary[left] += ti;
-                }
-            }
-            length *= 2;
-        }
-        for bin in 0..power.len() {
-            power[bin] += real[bin] * real[bin] + imaginary[bin] * imaginary[bin];
-        }
-        windows += 1;
-    }
+    zero_floor: f64,
+) -> (f64, f64) {
     let total = power.iter().sum::<f64>();
-    if total <= 0.0 {
-        return SpectralObservation {
-            centroid_hz: 0.0,
-            high_band_fraction: 0.0,
-            window_frames,
-            windows_observed: windows,
-        };
+    if total <= zero_floor {
+        return (0.0, 0.0);
     }
     let frequency_step = f64::from(sample_rate) / window_frames as f64;
     let centroid_hz = power
@@ -94,11 +75,234 @@ pub(super) fn fft_power(
         .filter(|(bin, _)| *bin as f64 * frequency_step >= high_band_hz)
         .map(|(_, value)| value)
         .sum::<f64>();
+    (centroid_hz, high / total)
+}
+
+pub(super) fn analyze_channels_spectral(
+    channels: &[Vec<f32>],
+    window_frames: usize,
+    sample_rate: u32,
+    high_band_hz: f64,
+) -> SpectralObservation {
+    let frames = channels.first().map_or(0, Vec::len);
+    let half_bins = window_frames / 2 + 1;
+    let hop = window_frames / 2;
+    let starts: Vec<usize> = if frames >= window_frames {
+        (0..=frames - window_frames).step_by(hop).collect()
+    } else {
+        vec![0]
+    };
+    let hann: Vec<f64> = (0..window_frames)
+        .map(|index| 0.5 - 0.5 * (TAU * index as f64 / (window_frames - 1) as f64).cos())
+        .collect();
+    let windows = starts.len();
+
+    if channels.len() == 1 {
+        let mut power = vec![0.0; half_bins];
+        let mut real = vec![0.0; window_frames];
+        let mut imag = vec![0.0; window_frames];
+        let samples = &channels[0];
+        for &start in &starts {
+            for (index, &w) in hann.iter().enumerate() {
+                real[index] = f64::from(samples.get(start + index).copied().unwrap_or(0.0)) * w;
+                imag[index] = 0.0;
+            }
+            fft_in_place(&mut real, &mut imag);
+            for bin in 0..half_bins {
+                power[bin] += real[bin] * real[bin] + imag[bin] * imag[bin];
+            }
+        }
+        let (centroid_hz, high_band_fraction) =
+            summarize_power(&power, window_frames, sample_rate, high_band_hz, 0.0);
+        return SpectralObservation {
+            centroid_hz,
+            high_band_fraction,
+            window_frames,
+            windows_observed: windows,
+            channels: None,
+            mid_side: None,
+            max_channel_high_band_fraction: None,
+        };
+    }
+
+    if channels.len() == 2 {
+        // Pack f32-averaged mid = (L + R) / 2 as real and side = (L - R) / 2 as imaginary into
+        // one complex FFT per window: preserves bit-exact v2 mono centroid parity while deriving
+        // L = M + S and R = M - S in the exact same single FFT pass.
+        let mut power_l = vec![0.0; half_bins];
+        let mut power_r = vec![0.0; half_bins];
+        let mut power_mid = vec![0.0; half_bins];
+        let mut power_side = vec![0.0; half_bins];
+        let mut real = vec![0.0; window_frames];
+        let mut imag = vec![0.0; window_frames];
+        let left = &channels[0];
+        let right = &channels[1];
+        for &start in &starts {
+            for (index, &w) in hann.iter().enumerate() {
+                let l = left.get(start + index).copied().unwrap_or(0.0);
+                let r = right.get(start + index).copied().unwrap_or(0.0);
+                let mid = (l + r) / 2.0_f32;
+                let side = (l - r) / 2.0_f32;
+                real[index] = f64::from(mid) * w;
+                imag[index] = f64::from(side) * w;
+            }
+            fft_in_place(&mut real, &mut imag);
+            for bin in 0..half_bins {
+                let mirror = if bin == 0 { 0 } else { window_frames - bin };
+                let zr_k = real[bin];
+                let zi_k = imag[bin];
+                let zr_m = real[mirror];
+                let zi_m = imag[mirror];
+                // M[k] = 0.5 * (Z[k] + conj(Z[m])), S[k] = -0.5j * (Z[k] - conj(Z[m]))
+                let m_re = 0.5 * (zr_k + zr_m);
+                let m_im = 0.5 * (zi_k - zi_m);
+                let s_re = 0.5 * (zi_k + zi_m);
+                let s_im = 0.5 * (zr_m - zr_k);
+                let lx_re = m_re + s_re;
+                let lx_im = m_im + s_im;
+                let ry_re = m_re - s_re;
+                let ry_im = m_im - s_im;
+                power_l[bin] += lx_re * lx_re + lx_im * lx_im;
+                power_r[bin] += ry_re * ry_re + ry_im * ry_im;
+                power_mid[bin] += m_re * m_re + m_im * m_im;
+                power_side[bin] += s_re * s_re + s_im * s_im;
+            }
+        }
+        let cancel_floor = (power_l.iter().sum::<f64>() + power_r.iter().sum::<f64>()) * 1.0e-20;
+        let (l_centroid, l_high) =
+            summarize_power(&power_l, window_frames, sample_rate, high_band_hz, 0.0);
+        let (r_centroid, r_high) =
+            summarize_power(&power_r, window_frames, sample_rate, high_band_hz, 0.0);
+        let (mid_centroid, mid_high) = summarize_power(
+            &power_mid,
+            window_frames,
+            sample_rate,
+            high_band_hz,
+            cancel_floor,
+        );
+        let (side_centroid, side_high) = summarize_power(
+            &power_side,
+            window_frames,
+            sample_rate,
+            high_band_hz,
+            cancel_floor,
+        );
+        return SpectralObservation {
+            centroid_hz: mid_centroid,
+            high_band_fraction: mid_high,
+            window_frames,
+            windows_observed: windows,
+            channels: Some(vec![
+                ChannelSpectralObservation {
+                    channel_index: 0,
+                    centroid_hz: l_centroid,
+                    high_band_fraction: l_high,
+                },
+                ChannelSpectralObservation {
+                    channel_index: 1,
+                    centroid_hz: r_centroid,
+                    high_band_fraction: r_high,
+                },
+            ]),
+            mid_side: Some(MidSideSpectralObservation {
+                mid_centroid_hz: mid_centroid,
+                mid_high_band_fraction: mid_high,
+                side_centroid_hz: side_centroid,
+                side_high_band_fraction: side_high,
+            }),
+            max_channel_high_band_fraction: Some(l_high.max(r_high)),
+        };
+    }
+
+    // General multi-channel (>= 3 channels): compute per-channel, mono average, and L/R mid/side.
+    let mut channel_powers = vec![vec![0.0; half_bins]; channels.len()];
+    let mut power_mono = vec![0.0; half_bins];
+    let mut power_mid = vec![0.0; half_bins];
+    let mut power_side = vec![0.0; half_bins];
+    let mut real = vec![0.0; window_frames];
+    let mut imag = vec![0.0; window_frames];
+    let mut ch_re = vec![vec![0.0; half_bins]; channels.len()];
+    let mut ch_im = vec![vec![0.0; half_bins]; channels.len()];
+    let inv_channels = 1.0 / channels.len() as f64;
+    for &start in &starts {
+        for (ch_idx, channel) in channels.iter().enumerate() {
+            for (index, &w) in hann.iter().enumerate() {
+                real[index] = f64::from(channel.get(start + index).copied().unwrap_or(0.0)) * w;
+                imag[index] = 0.0;
+            }
+            fft_in_place(&mut real, &mut imag);
+            ch_re[ch_idx][..half_bins].copy_from_slice(&real[..half_bins]);
+            ch_im[ch_idx][..half_bins].copy_from_slice(&imag[..half_bins]);
+            for bin in 0..half_bins {
+                channel_powers[ch_idx][bin] += real[bin] * real[bin] + imag[bin] * imag[bin];
+            }
+        }
+        for bin in 0..half_bins {
+            let mut sum_re = 0.0;
+            let mut sum_im = 0.0;
+            for ch_idx in 0..channels.len() {
+                sum_re += ch_re[ch_idx][bin];
+                sum_im += ch_im[ch_idx][bin];
+            }
+            let mono_re = sum_re * inv_channels;
+            let mono_im = sum_im * inv_channels;
+            power_mono[bin] += mono_re * mono_re + mono_im * mono_im;
+            let m_re = 0.5 * (ch_re[0][bin] + ch_re[1][bin]);
+            let m_im = 0.5 * (ch_im[0][bin] + ch_im[1][bin]);
+            let s_re = 0.5 * (ch_re[0][bin] - ch_re[1][bin]);
+            let s_im = 0.5 * (ch_im[0][bin] - ch_im[1][bin]);
+            power_mid[bin] += m_re * m_re + m_im * m_im;
+            power_side[bin] += s_re * s_re + s_im * s_im;
+        }
+    }
+    let ch_energy: f64 = channel_powers.iter().map(|p| p.iter().sum::<f64>()).sum();
+    let cancel_floor = ch_energy * 1.0e-20;
+    let (mono_centroid, mono_high) = summarize_power(
+        &power_mono,
+        window_frames,
+        sample_rate,
+        high_band_hz,
+        cancel_floor,
+    );
+    let (mid_centroid, mid_high) = summarize_power(
+        &power_mid,
+        window_frames,
+        sample_rate,
+        high_band_hz,
+        cancel_floor,
+    );
+    let (side_centroid, side_high) = summarize_power(
+        &power_side,
+        window_frames,
+        sample_rate,
+        high_band_hz,
+        cancel_floor,
+    );
+    let mut channel_obs = Vec::with_capacity(channels.len());
+    let mut max_high = 0.0_f64;
+    for (channel_index, power) in channel_powers.iter().enumerate() {
+        let (centroid_hz, high_band_fraction) =
+            summarize_power(power, window_frames, sample_rate, high_band_hz, 0.0);
+        max_high = max_high.max(high_band_fraction);
+        channel_obs.push(ChannelSpectralObservation {
+            channel_index,
+            centroid_hz,
+            high_band_fraction,
+        });
+    }
     SpectralObservation {
-        centroid_hz,
-        high_band_fraction: high / total,
+        centroid_hz: mono_centroid,
+        high_band_fraction: mono_high,
         window_frames,
         windows_observed: windows,
+        channels: Some(channel_obs),
+        mid_side: Some(MidSideSpectralObservation {
+            mid_centroid_hz: mid_centroid,
+            mid_high_band_fraction: mid_high,
+            side_centroid_hz: side_centroid,
+            side_high_band_fraction: side_high,
+        }),
+        max_channel_high_band_fraction: Some(max_high),
     }
 }
 

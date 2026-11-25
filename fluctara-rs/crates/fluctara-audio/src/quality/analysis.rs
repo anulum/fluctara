@@ -18,7 +18,7 @@ use super::contracts::{
     SeamObservation,
 };
 use super::receipt::quality_report_digest;
-use super::spectral::{channel_pair, fft_power};
+use super::spectral::{analyze_channels_spectral, channel_pair};
 
 fn db(value: f64) -> Option<f64> {
     (value > 0.0).then(|| 20.0 * value.log10())
@@ -87,8 +87,9 @@ fn violation(metric: &str, observed: impl ToString, limit: impl ToString) -> Qua
 /// contains indexes of first samples after seams, in the desired report order.
 /// Threshold failures return `Ok` with violations and `passed == false`.
 /// Loudness can be absent for short/silent material or undeclared channel layouts;
-/// configured loudness bounds then produce violations. Spectral observations use
-/// the arithmetic mono average, so opposite-polarity channels can cancel.
+/// configured loudness bounds then produce violations. Multi-channel spectral
+/// observations include per-channel and mid/side spectra alongside the mono
+/// summary so opposite-polarity signals never vanish in a mono average.
 ///
 /// # Errors
 /// Rejects invalid configuration, empty/unequal channels, non-finite samples or
@@ -138,13 +139,8 @@ pub fn analyze_quality(
         .count();
     let silence_fraction = silent as f64 / (frames * channels.len()) as f64;
     let integrated_lufs = integrated_loudness(channels, config.sample_rate_hz);
-    let mono_mix: Vec<f32> = (0..frames)
-        .map(|frame| {
-            channels.iter().map(|channel| channel[frame]).sum::<f32>() / channels.len() as f32
-        })
-        .collect();
-    let spectral = fft_power(
-        &mono_mix,
+    let spectral = analyze_channels_spectral(
+        channels,
         config.spectral_window_frames,
         config.sample_rate_hz,
         config.high_band_hz,

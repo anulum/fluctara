@@ -57,7 +57,7 @@ pub struct EbuModeMeasurement {
     pub loudness_range_lu: Option<f64>,
     /// Largest channel true-peak estimate in dBTP; absent when all samples are zero.
     pub maximum_true_peak_dbtp: Option<f64>,
-    /// Decoded PCM clock in frames per second; this meter admits 48,000 only.
+    /// Decoded PCM clock in frames per second; admits all declared [`audio_rate_profile`] rates.
     pub sample_rate_hz: u32,
     /// One declared loudness role per planar channel, in input order.
     pub channel_roles: Vec<ChannelRole>,
@@ -420,6 +420,23 @@ pub(crate) const TRUE_PEAK_FIR: [[f64; 12]; 4] = [
     ],
 ];
 
+/// Symmetric 12-tap Kaiser-windowed sinc half-sample FIR for 2x true-peak interpolation
+/// at 88.2 kHz and 96 kHz (interpolated rate 176.4 / 192 kHz, exact unity DC gain).
+pub(crate) const TRUE_PEAK_FIR_2X: [f64; 12] = [
+    -0.004_843_869_890_06,
+    0.016_329_486_995_672,
+    -0.039_836_273_402_2,
+    0.085_150_469_560_678,
+    -0.184_445_325_535_391,
+    0.627_645_512_271_302,
+    0.627_645_512_271_302,
+    -0.184_445_325_535_391,
+    0.085_150_469_560_678,
+    -0.039_836_273_402_2,
+    0.016_329_486_995_672,
+    -0.004_843_869_890_06,
+];
+
 pub(crate) fn true_peak_linear(samples: &[f32]) -> f64 {
     let mut peak = samples
         .iter()
@@ -444,6 +461,44 @@ pub(crate) fn true_peak_linear(samples: &[f32]) -> f64 {
     peak
 }
 
+pub(crate) fn true_peak_linear_2x(samples: &[f32]) -> f64 {
+    let mut peak = samples
+        .iter()
+        .map(|sample| f64::from(sample.abs()))
+        .fold(0.0, f64::max);
+    for frame in 0..samples.len().saturating_add(11) {
+        let value = TRUE_PEAK_FIR_2X
+            .iter()
+            .enumerate()
+            .filter_map(|(tap, coefficient)| {
+                frame
+                    .checked_sub(tap)
+                    .and_then(|index| samples.get(index))
+                    .map(|sample| coefficient * f64::from(*sample))
+            })
+            .sum::<f64>()
+            .abs();
+        peak = peak.max(value);
+    }
+    peak
+}
+
+pub(crate) fn true_peak_linear_at_rate(
+    samples: &[f32],
+    sample_rate_hz: u32,
+) -> Result<f64, String> {
+    let profile = audio_rate_profile(sample_rate_hz)?;
+    match profile.true_peak_oversampling_factor {
+        4 => Ok(true_peak_linear(samples)),
+        2 => Ok(true_peak_linear_2x(samples)),
+        1 => Ok(samples
+            .iter()
+            .map(|sample| f64::from(sample.abs()))
+            .fold(0.0, f64::max)),
+        _ => Err("unsupported true-peak oversampling factor".into()),
+    }
+}
+
 /// Measure the supported file-based EBU Mode surface in one pass.
 ///
 /// Input is equal-length, non-empty planar PCM with finite linear samples.
@@ -451,27 +506,29 @@ pub(crate) fn true_peak_linear(samples: &[f32]) -> f64 {
 /// [`default_channel_roles`]. Loudness requires complete 400 ms/3 s windows;
 /// short or silent material can produce absent optional observations.
 ///
+/// Supports every rate declared by [`audio_rate_profile`] (`44,100`, `48,000`,
+/// `88,200`, `96,000`, and `192,000 Hz`) using exact bilinear ITU-R BS.1770
+/// K-weighting and rate-matched true-peak oversampling (`4x`, `2x`, or `1x` to
+/// reach `>= 176.4 kHz`).
+///
 /// # Errors
-/// Rejects every rate except 44,100 Hz and 48,000 Hz, unsupported implicit
-/// channel layouts, unequal or empty channels, non-finite samples, or
-/// role-count mismatch.
+/// Rejects unsupported sample rates, unsupported implicit channel layouts,
+/// unequal or empty channels, non-finite samples, or role-count mismatch.
 pub fn measure_ebu_mode(
     channels: &[Vec<f32>],
     sample_rate_hz: u32,
     channel_roles: Option<&[ChannelRole]>,
 ) -> Result<EbuModeMeasurement, String> {
-    if sample_rate_hz != 44_100 && sample_rate_hz != 48_000 {
-        return Err("true-peak conformance is validated only at 44100 or 48000 Hz".into());
-    }
+    let _profile = audio_rate_profile(sample_rate_hz)?;
     let roles = match channel_roles {
         Some(roles) => roles.to_vec(),
         None => default_channel_roles(channels.len())?,
     };
     let power = weighted_power(channels, sample_rate_hz, &roles)?;
-    let true_peak = channels
-        .iter()
-        .map(|channel| true_peak_linear(channel))
-        .fold(0.0, f64::max);
+    let mut true_peak = 0.0_f64;
+    for channel in channels {
+        true_peak = true_peak.max(true_peak_linear_at_rate(channel, sample_rate_hz)?);
+    }
     Ok(EbuModeMeasurement {
         integrated_lufs: integrated_loudness_with_roles(channels, sample_rate_hz, &roles)?,
         maximum_momentary_lufs: maximum_window_loudness(
@@ -535,7 +592,7 @@ mod tests {
         assert!(result.integrated_lufs.is_some());
         assert!(result.maximum_true_peak_dbtp.is_some());
         assert!(result.authority.contains("not certification"));
-        assert!(measure_ebu_mode(&channels, 96_000, None).is_err());
+        assert!(measure_ebu_mode(&channels, 32_000, None).is_err());
 
         let frames_44k1 = (44_100.0 * 4.0f64).round() as usize;
         let amp = 10.0_f64.powf(-20.0 / 20.0);
@@ -545,6 +602,119 @@ mod tests {
         let res_44k1 = measure_ebu_mode(&[tone_44k1.clone(), tone_44k1], 44_100, None).unwrap();
         assert!((res_44k1.integrated_lufs.unwrap() + 20.0).abs() < 0.15);
         assert!(res_44k1.maximum_true_peak_dbtp.is_some());
+    }
+
+    #[test]
+    fn high_sample_rate_k_weighting_matches_analytic_prototype_within_0_05_db() {
+        let f_shelf = 1_681.974_450_955_533_f64;
+        let g_db = 3.999_843_853_973_347_f64;
+        let q_shelf = 0.707_175_236_955_419_6_f64;
+        let f_hp = 38.135_470_876_024_44_f64;
+        let q_hp = 0.500_327_037_323_877_3_f64;
+        let vh = 10.0_f64.powf(g_db / 20.0);
+        let vb = vh.powf(0.499_666_774_154_541_6);
+        let w_s = TAU * f_shelf;
+        let w_h = TAU * f_hp;
+
+        let analog_mag_db = |freq_hz: f64| -> f64 {
+            let w = TAU * freq_hz;
+            // Shelf: (w_s^2 - vh*w^2) + j*(vb*(w_s/q_shelf)*w) over (w_s^2 - w^2) + j*((w_s/q_shelf)*w)
+            let s_num_re = w_s * w_s - vh * w * w;
+            let s_num_im = vb * (w_s / q_shelf) * w;
+            let s_den_re = w_s * w_s - w * w;
+            let s_den_im = (w_s / q_shelf) * w;
+            let shelf_mag = (s_num_re.hypot(s_num_im)) / (s_den_re.hypot(s_den_im));
+            // HPF: -w^2 over (w_h^2 - w^2) + j*((w_h/q_hp)*w)
+            let hp_den_re = w_h * w_h - w * w;
+            let hp_den_im = (w_h / q_hp) * w;
+            let hp_mag = (w * w) / hp_den_re.hypot(hp_den_im);
+            20.0 * (shelf_mag * hp_mag).log10()
+        };
+
+        for sample_rate_hz in [88_200_u32, 96_000, 192_000] {
+            let (b, a) = filter_coefficients(sample_rate_hz).unwrap();
+            for freq_hz in [
+                100.0, 250.0, 500.0, 1_000.0, 2_000.0, 4_000.0, 8_000.0, 10_000.0,
+            ] {
+                let omega = TAU * freq_hz / f64::from(sample_rate_hz);
+                let mut num_re = 0.0;
+                let mut num_im = 0.0;
+                let mut den_re = 0.0;
+                let mut den_im = 0.0;
+                for (k, (&bk, &ak)) in b.iter().zip(&a).enumerate() {
+                    let angle = -(k as f64) * omega;
+                    let c = angle.cos();
+                    let s = angle.sin();
+                    num_re += bk * c;
+                    num_im += bk * s;
+                    den_re += ak * c;
+                    den_im += ak * s;
+                }
+                let digital_db = 20.0 * (num_re.hypot(num_im) / den_re.hypot(den_im)).log10();
+                let err_db = (digital_db - analog_mag_db(freq_hz)).abs();
+                assert!(
+                    err_db < 0.05,
+                    "rate={sample_rate_hz} freq={freq_hz}: digital={digital_db:.4} dB err={err_db:.4} dB"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn high_sample_rate_ebu_mode_and_true_peak_parity() {
+        let amp = 10.0_f64.powf(-20.0 / 20.0);
+        for rate in [88_200_u32, 96_000, 192_000] {
+            let frames = (f64::from(rate) * 1.0).round() as usize;
+            let tone: Vec<f32> = (0..frames)
+                .map(|i| (amp * (TAU * 1_000.0 * i as f64 / f64::from(rate)).sin()) as f32)
+                .collect();
+            let res = measure_ebu_mode(&[tone.clone(), tone], rate, None).unwrap();
+            assert_eq!(res.sample_rate_hz, rate);
+            assert!(
+                (res.integrated_lufs.unwrap() + 20.0).abs() < 0.15,
+                "rate={rate} lufs={:?}",
+                res.integrated_lufs
+            );
+            assert!(
+                (res.maximum_true_peak_dbtp.unwrap() + 20.0).abs() < 0.1,
+                "rate={rate} tp={:?}",
+                res.maximum_true_peak_dbtp
+            );
+        }
+
+        // Bandlimited half-sample inter-sample peak at 24 kHz in 96 kHz PCM: raw samples drop
+        // by -3.01 dB, while 2x true-peak interpolation recovers the true peak within 0.05 dB.
+        let n_frames = 4_096_usize;
+        let fade = 64_usize;
+        let half_sample_96k: Vec<f32> = (0..n_frames)
+            .map(|i| {
+                let env = if i < fade {
+                    0.5 - 0.5 * (PI * i as f64 / fade as f64).cos()
+                } else if i >= n_frames - fade {
+                    0.5 - 0.5 * (PI * (n_frames - 1 - i) as f64 / fade as f64).cos()
+                } else {
+                    1.0
+                };
+                (env * (TAU * 24_000.0 * i as f64 / 96_000.0 + std::f64::consts::FRAC_PI_4).sin())
+                    as f32
+            })
+            .collect();
+        let raw_peak_db = 20.0
+            * half_sample_96k
+                .iter()
+                .map(|s| f64::from(s.abs()))
+                .fold(0.0_f64, f64::max)
+                .log10();
+        assert!(
+            raw_peak_db < -2.9,
+            "expected ~-3.01 dBFS raw peak, got {raw_peak_db:.4}"
+        );
+        let tp_2x = true_peak_linear_at_rate(&half_sample_96k, 96_000).unwrap();
+        let tp_2x_db = 20.0 * tp_2x.log10();
+        assert!(
+            tp_2x_db.abs() < 0.05,
+            "expected ~0 dBTP, got {tp_2x_db:.4} dBTP"
+        );
     }
 
     #[test]

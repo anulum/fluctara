@@ -169,6 +169,30 @@ impl QualityConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Per-channel frequency-domain measurements preventing mono downmix cancellation.
+pub struct ChannelSpectralObservation {
+    /// Zero-based channel index in input order.
+    pub channel_index: usize,
+    /// Power-weighted frequency of this channel, in hertz; zero for no power.
+    pub centroid_hz: f64,
+    /// Hann FFT power fraction at or above the configured high-band frequency.
+    pub high_band_fraction: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Mid `(L + R) / 2` and side `(L - R) / 2` stereo spectral decomposition.
+pub struct MidSideSpectralObservation {
+    /// Power-weighted frequency of the mid sum `(L + R) / 2`, in hertz.
+    pub mid_centroid_hz: f64,
+    /// High-band power fraction of the mid sum `(L + R) / 2`.
+    pub mid_high_band_fraction: f64,
+    /// Power-weighted frequency of the side difference `(L - R) / 2`, in hertz.
+    pub side_centroid_hz: f64,
+    /// High-band power fraction of the side difference `(L - R) / 2`.
+    pub side_high_band_fraction: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 /// Frequency-domain measurements for one analyzed signal.
 pub struct SpectralObservation {
     /// Power-weighted frequency of the averaged mono mix, in hertz; zero for no power.
@@ -179,6 +203,15 @@ pub struct SpectralObservation {
     pub window_frames: usize,
     /// Number of 50%-overlapping windows accumulated; a short input contributes one.
     pub windows_observed: usize,
+    /// Per-channel spectral observations for multi-channel signals (`>= 2` channels).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<Vec<ChannelSpectralObservation>>,
+    /// Mid/side spectral observations for stereo and multi-channel signals (`>= 2` channels).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mid_side: Option<MidSideSpectralObservation>,
+    /// Maximum high-band power fraction across individual channels (`>= 2` channels).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_channel_high_band_fraction: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

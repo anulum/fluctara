@@ -322,33 +322,69 @@ class AudioQualityViolation(RuntimeError):
     """Raised when a programme fails its versioned quality contract."""
 
 
-def _spectral_observation(samples: FloatArray, config: QualityConfig) -> dict[str, Any]:
+def _signal_spectral(signal: FloatArray, config: QualityConfig) -> tuple[float, float, int]:
+    """Compute Hann-windowed spectral centroid and high-band power fraction for one 1-D channel."""
     window_frames = config.spectral_window_frames
-    mono = np.mean(samples, axis=1)
     starts = (
-        range(0, mono.size - window_frames + 1, window_frames // 2)
-        if mono.size >= window_frames
+        range(0, signal.size - window_frames + 1, window_frames // 2)
+        if signal.size >= window_frames
         else [0]
     )
     power = np.zeros(window_frames // 2 + 1, dtype=np.float64)
+    hann = np.hanning(window_frames)
     windows = 0
     for start in starts:
         segment = np.zeros(window_frames, dtype=np.float64)
-        available = mono[start : start + window_frames]
+        available = signal[start : start + window_frames]
         segment[: available.size] = available
-        spectrum = np.fft.rfft(segment * np.hanning(window_frames))
+        spectrum = np.fft.rfft(segment * hann)
         power += np.square(np.abs(spectrum))
         windows += 1
     total = float(np.sum(power))
     frequencies = np.fft.rfftfreq(window_frames, 1.0 / config.sample_rate_hz)
-    return {
-        "centroid_hz": float(np.sum(frequencies * power) / total) if total > 0.0 else 0.0,
-        "high_band_fraction": (
-            float(np.sum(power[frequencies >= config.high_band_hz]) / total) if total > 0.0 else 0.0
-        ),
+    centroid_hz = float(np.sum(frequencies * power) / total) if total > 0.0 else 0.0
+    high_band_fraction = (
+        float(np.sum(power[frequencies >= config.high_band_hz]) / total) if total > 0.0 else 0.0
+    )
+    return centroid_hz, high_band_fraction, windows
+
+
+def _spectral_observation(samples: FloatArray, config: QualityConfig) -> dict[str, Any]:
+    window_frames = config.spectral_window_frames
+    mono = np.mean(samples, axis=1)
+    centroid_hz, high_band_fraction, windows = _signal_spectral(mono, config)
+    observation: dict[str, Any] = {
+        "centroid_hz": centroid_hz,
+        "high_band_fraction": high_band_fraction,
         "window_frames": window_frames,
         "windows_observed": windows,
     }
+    if samples.shape[1] >= 2:
+        channel_spectra: list[dict[str, Any]] = []
+        for index in range(samples.shape[1]):
+            ch_centroid, ch_high, _ = _signal_spectral(samples[:, index], config)
+            channel_spectra.append(
+                {
+                    "channel_index": index,
+                    "centroid_hz": ch_centroid,
+                    "high_band_fraction": ch_high,
+                }
+            )
+        mid_signal = (samples[:, 0] + samples[:, 1]) * 0.5
+        side_signal = (samples[:, 0] - samples[:, 1]) * 0.5
+        mid_centroid, mid_high, _ = _signal_spectral(mid_signal, config)
+        side_centroid, side_high, _ = _signal_spectral(side_signal, config)
+        observation["channels"] = channel_spectra
+        observation["mid_side"] = {
+            "mid_centroid_hz": mid_centroid,
+            "mid_high_band_fraction": mid_high,
+            "side_centroid_hz": side_centroid,
+            "side_high_band_fraction": side_high,
+        }
+        observation["max_channel_high_band_fraction"] = max(
+            item["high_band_fraction"] for item in channel_spectra
+        )
+    return observation
 
 
 def _channel_pair(

@@ -16,7 +16,10 @@
 use serde::{Deserialize, Serialize};
 use std::f64::consts::{PI, TAU};
 
-use crate::ebu::{TRUE_PEAK_FIR, integrated_loudness, true_peak_linear, ungated_loudness};
+use crate::ebu::{
+    TRUE_PEAK_FIR, audio_rate_profile, integrated_loudness, true_peak_linear_at_rate,
+    ungated_loudness,
+};
 use crate::mixer::relative_loudness_gains;
 
 /// Maximum single-call synthesis span in stereo frames.
@@ -572,8 +575,9 @@ pub fn generate_harmonic_triad(
 /// clipping or intermodulation distortion.
 ///
 /// # Errors
-/// Rejects sample rates other than `44,100` or `48,000 Hz`, empty or unequal
-/// channels, silent buffers, non-finite samples, or invalid loudness bounds.
+/// Rejects sample rates outside [`audio_rate_profile`] (`44,100`, `48,000`,
+/// `88,200`, `96,000`, or `192,000 Hz`), empty or unequal channels, silent
+/// buffers, non-finite samples, or invalid loudness bounds.
 pub fn normalise_lufs_dbtp(
     left: &[f32],
     right: &[f32],
@@ -581,9 +585,9 @@ pub fn normalise_lufs_dbtp(
     target_lufs: f64,
     ceiling_dbtp: f64,
 ) -> Result<LoudnessMasterResult, String> {
-    if sample_rate_hz != 44_100 && sample_rate_hz != 48_000 {
-        return Err("loudness normalisation requires 44100 or 48000 Hz".into());
-    }
+    let _profile = audio_rate_profile(sample_rate_hz).map_err(|_| {
+        "loudness normalisation requires 44100, 48000, 88200, 96000, or 192000 Hz".to_string()
+    })?;
     if left.is_empty() || left.len() != right.len() {
         return Err("left and right channels must be non-empty and equal length".into());
     }
@@ -606,7 +610,8 @@ pub fn normalise_lufs_dbtp(
             false,
         ),
     };
-    let tp_linear = true_peak_linear(left).max(true_peak_linear(right));
+    let tp_linear = true_peak_linear_at_rate(left, sample_rate_hz)?
+        .max(true_peak_linear_at_rate(right, sample_rate_hz)?);
     if tp_linear <= 0.0 {
         return Err("cannot normalise silent audio".into());
     }
@@ -623,7 +628,8 @@ pub fn normalise_lufs_dbtp(
         .iter()
         .map(|&s| (f64::from(s) * gain) as f32)
         .collect();
-    let out_tp = true_peak_linear(&out_left).max(true_peak_linear(&out_right));
+    let out_tp = true_peak_linear_at_rate(&out_left, sample_rate_hz)?
+        .max(true_peak_linear_at_rate(&out_right, sample_rate_hz)?);
     let output_true_peak_dbtp = 20.0 * out_tp.max(1e-18).log10();
     let out_channels = vec![out_left.clone(), out_right.clone()];
     let output_lufs = if gated {
@@ -1057,5 +1063,39 @@ mod tests {
         let expected_10s_dose = 100.0 * (10.0 / EIGHT_HOUR_SECONDS);
         assert!((snap_10s.dose_percent_80dba_8h - expected_10s_dose).abs() < 0.002);
         assert_eq!(snap_10s.status, DoseStatus::Nominal);
+    }
+
+    #[test]
+    fn normalise_lufs_dbtp_supports_high_sample_rates_and_rejects_unsupported_rate() {
+        for rate in [88_200_u32, 96_000, 192_000] {
+            let frames = (f64::from(rate) * 0.6).round() as usize;
+            let tone: Vec<f32> = (0..frames)
+                .map(|n| (0.05 * (TAU * 1_000.0 * n as f64 / f64::from(rate)).sin()) as f32)
+                .collect();
+            let mastered = normalise_lufs_dbtp(
+                &tone,
+                &tone,
+                rate,
+                DEFAULT_TARGET_LUFS,
+                DEFAULT_CEILING_DBTP,
+            )
+            .expect("high-rate normalisation must succeed");
+            assert!(
+                (mastered.output_lufs - DEFAULT_TARGET_LUFS).abs() < 0.1,
+                "rate={rate} output_lufs={}",
+                mastered.output_lufs
+            );
+            assert!(mastered.output_true_peak_dbtp <= DEFAULT_CEILING_DBTP + 0.05);
+        }
+        assert!(
+            normalise_lufs_dbtp(
+                &[0.1; 1024],
+                &[0.1; 1024],
+                32_000,
+                DEFAULT_TARGET_LUFS,
+                DEFAULT_CEILING_DBTP,
+            )
+            .is_err()
+        );
     }
 }

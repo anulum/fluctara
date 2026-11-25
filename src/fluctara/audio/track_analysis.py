@@ -256,7 +256,12 @@ def analyse_track(
             "silence_fraction": quality["silence_fraction"],
             "channel_observations": quality["channel_observations"],
             "channel_pair_observations": quality["channel_pair_observations"],
-            "spectral": quality["spectral"],
+            "spectral": {
+                "centroid_hz": quality["spectral"]["centroid_hz"],
+                "high_band_fraction": quality["spectral"]["high_band_fraction"],
+                "window_frames": quality["spectral"]["window_frames"],
+                "windows_observed": quality["spectral"]["windows_observed"],
+            },
             "seams": quality["seams"],
             "engineering_flags": quality["violations"],
             "quality_configuration_sha256": quality["configuration_sha256"],

@@ -16,11 +16,39 @@ import sys
 import time
 from pathlib import Path
 
-from fluctara.contracts.studio_export import StudioExportManifest
+from fluctara.contracts.studio_export import (
+    StudioExportManifest,
+    declares_high_frequency_subcarrier,
+    validate_subcarrier_export_container,
+)
 
 
 class StudioExportRenderError(RuntimeError):
     """A renderer or codec failed before a complete export could be published."""
+
+
+def validate_codec_for_subcarrier(
+    export_format: str,
+    sample_rate_hz: int,
+    *,
+    has_high_frequency_subcarrier: bool,
+) -> None:
+    """Refuse lossy codecs or unsupported clocks before spawning an external encoder.
+
+    Raises
+    ------
+    StudioExportRenderError
+        If a high-frequency subcarrier export requests a lossy codec or a sample
+        rate outside ``{48000, 96000}`` Hz.
+    """
+    try:
+        validate_subcarrier_export_container(
+            export_format=export_format,
+            sample_rate_hz=sample_rate_hz,
+            has_high_frequency_subcarrier=has_high_frequency_subcarrier,
+        )
+    except ValueError as exc:
+        raise StudioExportRenderError(str(exc)) from exc
 
 
 def encode_studio_master(
@@ -64,6 +92,13 @@ def encode_studio_master(
         An owned file or subprocess cannot be acquired or confirmed stopped.
     """
     settings = manifest.settings
+    validate_codec_for_subcarrier(
+        settings.format,
+        manifest.sample_rate_hz,
+        has_high_frequency_subcarrier=declares_high_frequency_subcarrier(
+            manifest.portable.content()
+        ),
+    )
     codec = (
         [
             "-c:a",

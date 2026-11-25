@@ -512,8 +512,8 @@ def normalise_lufs_dbtp(
     """Apply linear scalar `-16 LUFS` / `-1 dBTP` stereo normalisation."""
     l_arr = np.asarray(left, dtype=np.float32)
     r_arr = np.asarray(right, dtype=np.float32)
-    if sample_rate_hz not in (44_100, 48_000):
-        raise ValueError("loudness normalisation requires 44100 or 48000 Hz")
+    if sample_rate_hz not in (44_100, 48_000, 88_200, 96_000, 192_000):
+        raise ValueError("loudness normalisation requires 44100, 48000, 88200, 96000, or 192000 Hz")
     if l_arr.ndim != 1 or r_arr.ndim != 1 or l_arr.size == 0 or l_arr.size != r_arr.size:
         raise ValueError("left and right channels must be non-empty 1D arrays of equal length")
     if not (np.isfinite(l_arr).all() and np.isfinite(r_arr).all()):
@@ -548,7 +548,10 @@ def normalise_lufs_dbtp(
             pass
 
     input_lufs, gated = _bs1770_loudness(l_arr, r_arr, sample_rate_hz)
-    tp_linear = max(_true_peak_linear(l_arr), _true_peak_linear(r_arr))
+    tp_linear = max(
+        _true_peak_linear_at_rate(l_arr, sample_rate_hz),
+        _true_peak_linear_at_rate(r_arr, sample_rate_hz),
+    )
     if input_lufs is None or tp_linear <= 0.0:
         raise ValueError("cannot normalise silent audio")
 
@@ -560,7 +563,10 @@ def normalise_lufs_dbtp(
 
     out_l = (l_arr.astype(np.float64) * gain).astype(np.float32)
     out_r = (r_arr.astype(np.float64) * gain).astype(np.float32)
-    out_tp = max(_true_peak_linear(out_l), _true_peak_linear(out_r))
+    out_tp = max(
+        _true_peak_linear_at_rate(out_l, sample_rate_hz),
+        _true_peak_linear_at_rate(out_r, sample_rate_hz),
+    )
     out_lufs_opt, _ = _bs1770_loudness(out_l, out_r, sample_rate_hz)
     out_lufs = out_lufs_opt if out_lufs_opt is not None else (input_lufs + applied_gain_db)
     return LoudnessMasterSummary(
@@ -975,7 +981,7 @@ def _bs1770_filter_channel(
     q1 = 0.500_327_037_323_877_3
     k1 = math.tan(math.pi * f1 / sample_rate_hz)
     d1 = 1.0 + k1 / q1 + k1 * k1
-    hp_b = (1.0 / d1, -2.0 / d1, 1.0 / d1)
+    hp_b = (1.0, -2.0, 1.0)
     hp_a = (1.0, 2.0 * (k1 * k1 - 1.0) / d1, (1.0 - k1 / q1 + k1 * k1) / d1)
 
     sections = [
@@ -1017,11 +1023,41 @@ def _bs1770_loudness(
     return (-0.691 + 10.0 * math.log10(mean_power), False) if mean_power > 0.0 else (None, False)
 
 
+_TRUE_PEAK_FIR_2X = np.array(
+    [
+        -0.004_843_869_890_06,
+        0.016_329_486_995_672,
+        -0.039_836_273_402_2,
+        0.085_150_469_560_678,
+        -0.184_445_325_535_391,
+        0.627_645_512_271_302,
+        0.627_645_512_271_302,
+        -0.184_445_325_535_391,
+        0.085_150_469_560_678,
+        -0.039_836_273_402_2,
+        0.016_329_486_995_672,
+        -0.004_843_869_890_06,
+    ],
+    dtype=np.float64,
+)
+
+
 def _true_peak_linear(samples: npt.NDArray[np.float32]) -> float:
     x = samples.astype(np.float64)
     peak = float(np.max(np.abs(x))) if x.size > 0 else 0.0
     for phase in _TRUE_PEAK_FIR:
         conv = np.convolve(x, np.asarray(phase, dtype=np.float64), mode="full")
+        peak = max(peak, float(np.max(np.abs(conv))))
+    return peak
+
+
+def _true_peak_linear_at_rate(samples: npt.NDArray[np.float32], sample_rate_hz: int) -> float:
+    if sample_rate_hz in (44_100, 48_000):
+        return _true_peak_linear(samples)
+    x = samples.astype(np.float64)
+    peak = float(np.max(np.abs(x))) if x.size > 0 else 0.0
+    if sample_rate_hz in (88_200, 96_000):
+        conv = np.convolve(x, _TRUE_PEAK_FIR_2X, mode="full")
         peak = max(peak, float(np.max(np.abs(conv))))
     return peak
 

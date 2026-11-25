@@ -35,9 +35,10 @@ pub use analysis::analyze_quality;
 pub use channel::{cycle_alignment_error, observe_channel, observe_seam};
 pub use codec::observe_codec_survival;
 pub use contracts::{
-    ChannelObservation, ChannelPairObservation, CodecSurvivalObservation, MasteringPlan,
-    QUALITY_ALGORITHM, QUALITY_REPORT_SCHEMA, QualityConfig, QualityReport, QualityViolation,
-    SeamObservation, SpectralObservation,
+    ChannelObservation, ChannelPairObservation, ChannelSpectralObservation,
+    CodecSurvivalObservation, MasteringPlan, MidSideSpectralObservation, QUALITY_ALGORITHM,
+    QUALITY_REPORT_SCHEMA, QualityConfig, QualityReport, QualityViolation, SeamObservation,
+    SpectralObservation,
 };
 pub use mastering::{apply_mastering_gain, plan_mastering_gain};
 pub use receipt::verify_quality_report;

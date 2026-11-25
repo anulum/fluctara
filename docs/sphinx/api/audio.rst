@@ -795,17 +795,29 @@ Schema and Fixture
 Python API
 ----------
 
-EBU Mode Loudness and Rate Profiles
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+EBU Mode Loudness, Per-Channel Spectra and Ultrasonic Guard
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The file-based EBU Mode surface reports integrated, maximum momentary,
-maximum short-term and loudness-range observations with explicit channel
-roles. True-peak conformance is deliberately fail-closed outside the supported
-44.1 kHz and 48 kHz four-times oversampled profiles. The 88.2, 96 and 192 kHz
-native rate profiles do not imply that the 48 kHz EBU corpus validates higher
-rate families.
-The referenced test sequences are © EBU; FLUCTARA does not distribute the
-licensed corpus.
+The file-based EBU Mode surface and linear loudness normalisation
+(``normalise_lufs_dbtp``) support every declared native rate profile
+(``44.1``, ``48``, ``88.2``, ``96`` and ``192 kHz``) using exact bilinear
+ITU-R BS.1770 K-weighting and rate-matched true-peak oversampling (``4x`` at
+``44.1 / 48 kHz``, ``2x`` half-sample FIR at ``88.2 / 96 kHz``, and ``1x`` at
+``192 kHz``), while rejecting unsupported sample rates. Official v5 EBU test
+vectors remain bounded to the ``48 kHz`` corpus; the referenced test sequences
+are © EBU and FLUCTARA does not distribute the licensed corpus.
+
+Multi-channel quality reports (``fluctara.audio.quality.analyze_pcm`` and Rust
+``fluctara_audio::analyze_quality``) preserve the mono summary and add
+per-channel (``channels``), mid/side (``mid_side``) and
+``max_channel_high_band_fraction`` spectral observations so opposite-polarity
+high-frequency signals never vanish in a mono average. In
+``fluctara_audio::soundscape``, ``apply_ultrasonic_bed_guard``,
+``generate_soundscape_guarded`` and ``mix_environmental_soundscape_guarded``
+add an optional linear-phase low-pass guard keeping bed leakage below
+``-60 dB`` above ``17.5 kHz``, and Studio export manifests/codecs require
+lossless ``wav``/``flac`` at ``48`` or ``96 kHz`` for tracks declaring control
+subcarriers at or above ``17.5 kHz``.
 
 .. automodule:: fluctara.audio.conformance
    :members:

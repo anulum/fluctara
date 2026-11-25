@@ -400,3 +400,60 @@ fn multichannel_quality_keeps_every_route_and_pair_visible() {
     );
     assert!(report.passed);
 }
+
+#[test]
+fn stereo_per_channel_and_mid_side_spectra_expose_out_of_phase_ultrasonic_subcarrier() {
+    let sample_rate = 48_000_u32;
+    let frames = 24_000_usize;
+    // Out-of-phase 19 kHz tone: L = +sin, R = -sin -> mono sum is identically zero.
+    let left: Vec<f32> = (0..frames)
+        .map(|i| (0.2 * (TAU * 19_000.0 * i as f64 / f64::from(sample_rate)).sin()) as f32)
+        .collect();
+    let right: Vec<f32> = left.iter().map(|&s| -s).collect();
+    let config = QualityConfig {
+        sample_rate_hz: sample_rate,
+        high_band_hz: 17_500.0,
+        max_true_peak_dbtp: 0.0,
+        reject_polarity_warning: false,
+        ..QualityConfig::default()
+    };
+    let report = analyze_quality(&[left, right], &[], &config).expect("valid stereo fixture");
+    assert!(verify_quality_report(&report));
+    // Mono average cancels opposite-polarity 19 kHz completely.
+    assert!(report.spectral.high_band_fraction < 1.0e-6);
+    // Per-channel and side spectra preserve the 19 kHz subcarrier clearly.
+    let channels = report
+        .spectral
+        .channels
+        .as_ref()
+        .expect("stereo report must expose per-channel spectra");
+    assert_eq!(channels.len(), 2);
+    assert!(channels[0].high_band_fraction > 0.99);
+    assert!(channels[1].high_band_fraction > 0.99);
+    assert!((channels[0].centroid_hz - 19_000.0).abs() < 25.0);
+    assert!(report.spectral.max_channel_high_band_fraction.unwrap() > 0.99);
+    let mid_side = report
+        .spectral
+        .mid_side
+        .as_ref()
+        .expect("stereo report must expose mid/side spectra");
+    assert!(mid_side.mid_high_band_fraction < 1.0e-6);
+    assert!(mid_side.side_high_band_fraction > 0.99);
+    assert!((mid_side.side_centroid_hz - 19_000.0).abs() < 25.0);
+
+    // Mono reports keep optional multi-channel spectral fields absent for v2 receipt stability.
+    let mono = vec![
+        (0..4_096)
+            .map(|i| (0.1 * (TAU * 1_000.0 * i as f64 / 48_000.0).sin()) as f32)
+            .collect::<Vec<_>>(),
+    ];
+    let mono_report = analyze_quality(&mono, &[], &config).expect("valid mono fixture");
+    assert!(mono_report.spectral.channels.is_none());
+    assert!(mono_report.spectral.mid_side.is_none());
+    assert!(
+        mono_report
+            .spectral
+            .max_channel_high_band_fraction
+            .is_none()
+    );
+}

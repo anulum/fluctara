@@ -44,6 +44,65 @@ ProjectId = Annotated[str, Field(pattern=r"^studio-[0-9a-f]{32}$")]
 OperationId = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
 # Only MPEG-1 rates preserve the declared fixed 320 kbps output without resampling.
 MP3_SAMPLE_RATES = frozenset({32000, 44100, 48000})
+#: Minimum subcarrier frequency (Hz) requiring lossless container preservation.
+HIGH_FREQUENCY_SUBCARRIER_MIN_HZ = 17_500.0
+#: Lossless export formats permitted when a track declares high-frequency control subcarriers.
+HIGH_FREQUENCY_SUBCARRIER_LOSSLESS_FORMATS = frozenset({"wav", "flac"})
+#: Sample rates permitted for high-frequency control subcarrier exports.
+HIGH_FREQUENCY_SUBCARRIER_SAMPLE_RATES = frozenset({48_000, 96_000})
+#: Parameter keys that declare an ultrasonic or high-frequency control subcarrier in Hz.
+_SUBCARRIER_FREQUENCY_KEYS = ("subcarrier_hz", "high_frequency_subcarrier_hz", "carrier_hz")
+
+
+def declares_high_frequency_subcarrier(content: StudioProjectContent | object) -> bool:
+    """Return whether frozen Studio project content declares a subcarrier at or above 17.5 kHz."""
+    if not isinstance(content, StudioProjectContent):
+        return False
+    params = content.settings.parameters
+    for key in _SUBCARRIER_FREQUENCY_KEYS:
+        value = params.get(key)
+        if (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and float(value) >= HIGH_FREQUENCY_SUBCARRIER_MIN_HZ
+        ):
+            return True
+    return False
+
+
+def validate_subcarrier_export_container(
+    *,
+    export_format: str,
+    sample_rate_hz: int,
+    has_high_frequency_subcarrier: bool,
+) -> None:
+    """Refuse lossy containers or unsupported clocks for high-frequency control subcarrier tracks.
+
+    Parameters
+    ----------
+    export_format : str
+        Declared output format (for example ``"wav"``, ``"flac"``, or ``"mp3"``).
+    sample_rate_hz : int
+        Declared output PCM sample clock in hertz.
+    has_high_frequency_subcarrier : bool
+        Whether the track declares a control subcarrier at or above ``17.5 kHz``.
+
+    Raises
+    ------
+    ValueError
+        If a high-frequency subcarrier track requests a lossy container or a sample
+        rate outside ``{48000, 96000}`` Hz.
+    """
+    if not has_high_frequency_subcarrier:
+        return
+    if export_format not in HIGH_FREQUENCY_SUBCARRIER_LOSSLESS_FORMATS:
+        raise ValueError(
+            "High-frequency control subcarriers require a lossless WAV or FLAC container"
+        )
+    if sample_rate_hz not in HIGH_FREQUENCY_SUBCARRIER_SAMPLE_RATES:
+        raise ValueError(
+            "High-frequency control subcarriers require a 48000 or 96000 Hz sample rate"
+        )
 
 
 def _integer_literal(value: object) -> object:
@@ -168,6 +227,11 @@ class StudioExportManifest(BaseModel):
             self.settings.video.validate_audio(self.frame_count, self.sample_rate_hz)
         if self.settings.format == "mp3" and rate not in MP3_SAMPLE_RATES:
             raise ValueError("MP3 cannot preserve 320 kbps at this revision's sample rate")
+        validate_subcarrier_export_container(
+            export_format=self.settings.format,
+            sample_rate_hz=self.sample_rate_hz,
+            has_high_frequency_subcarrier=declares_high_frequency_subcarrier(content),
+        )
         return self
 
 
