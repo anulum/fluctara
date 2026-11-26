@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-26 — Access exports verify every delivery receipt)
+
+- `DeliveryReceiptStore.export_owner`, which access and portability requests use through `CMP-INTEGRITY`, returned receipts as stored. Evidence graphs and claim lifecycles already replayed their HMAC chains and refused a tampered one. Each receipt's header MAC, event chain and signed head checkpoint is now replayed in the same read, and a receipt that no longer verifies raises the new `DeliveryIntegrityError` (exported from `fluctara.evidence`). The export fails instead of exporting or dropping the receipt, and the rights job records the component as `failed` with `adapter.exception`.
+- `verify_integrity` and the export share one replay (`_replay`), so both apply the same checks.
+
 ### Added (2026-11-26 — Causal SSPE Kalman phase forecaster, Burg AR(p), and unit-independent phase-variance trust hold)
 
 - Added `fluctara_signal::phase_forecaster` (`SspePhaseForecaster`, `SspeConfig`, `SspeScaleMode`, `BurgArPredictor`) implementing the Matsuda & Komaki (2017) / Wodeyar et al. (*eLife* 10:e68803, 2021) complex harmonic-oscillator Kalman filter with Joseph-stabilised covariance updates, closed-form forward lookahead prediction, projected-normal circular phase variance (exact for isotropic Gaussian covariance $P = \sigma^2 I_2$; tangential-projection approximation for anisotropic posteriors), and companion causal Burg maximum-entropy AR(p) predictor ($1 \le p \le 24$, $|k_m| < 1$), synchronised across PyO3 (`RustSspeForecaster`, `RustBurgArPredictor`) and WebAssembly (`WasmSspeForecaster`, `WasmBurgArPredictor`).

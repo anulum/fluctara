@@ -107,6 +107,10 @@ class UnknownDeliveryChannel(ValueError):
     """An appended delivery event named a channel outside the receipt header."""
 
 
+class DeliveryIntegrityError(RuntimeError):
+    """A stored receipt no longer verifies, so it is not exported as if it did."""
+
+
 @dataclass(frozen=True)
 class DeliveryIntegrity:
     """Result of verifying one owner-scoped receipt and its complete event chain."""
@@ -473,14 +477,34 @@ class DeliveryReceiptStore:
         """Every receipt of ``owner_id``, oldest first, each as :meth:`get_receipt` returns it.
 
         Access and portability requests use this (since 2026-11-24); the routes page
-        through :meth:`list_receipts` instead, at most 200 a page.
+        through :meth:`list_receipts` instead, at most 200 a page. Each receipt's header,
+        event chain and signed head are replayed first, as :meth:`verify_integrity` does,
+        in the same read; a receipt that no longer verifies raises
+        :class:`DeliveryIntegrityError` instead of being exported or left out. Evidence
+        graphs and claim lifecycles follow the same rule.
+
+        Raises
+        ------
+        DeliveryIntegrityError
+            If any of the owner's receipts fails verification.
         """
         with self._lock, self._connection() as conn:
             rows = conn.execute(
                 "SELECT * FROM delivery_receipts WHERE owner_id=? ORDER BY created_at, receipt_id",
                 (owner_id,),
             ).fetchall()
-            return [self._receipt_from_row(conn, row) for row in rows]
+            exported = []
+            for row in rows:
+                events = conn.execute(
+                    "SELECT * FROM delivery_events WHERE receipt_id=? ORDER BY sequence",
+                    (str(row["receipt_id"]),),
+                ).fetchall()
+                if not self._replay(row, events).valid:
+                    raise DeliveryIntegrityError(
+                        "a delivery receipt no longer verifies; the export is refused"
+                    )
+                exported.append(self._receipt_from_row(conn, row))
+            return exported
 
     def verify_integrity(
         self,
@@ -499,6 +523,25 @@ class DeliveryReceiptStore:
                 "SELECT * FROM delivery_events WHERE receipt_id=? ORDER BY sequence",
                 (receipt_id,),
             ).fetchall()
+        return self._replay(receipt, events)
+
+    def _replay(self, receipt: sqlite3.Row, events: Sequence[sqlite3.Row]) -> DeliveryIntegrity:
+        """Replay one receipt's header MAC, event chain and signed head checkpoint.
+
+        Parameters
+        ----------
+        receipt : sqlite3.Row
+            The ``delivery_receipts`` row.
+        events : Sequence[sqlite3.Row]
+            Its ``delivery_events`` rows, ordered by ``sequence``.
+
+        Returns
+        -------
+        DeliveryIntegrity
+            ``valid`` only when the header, every event and the checkpoint verify and the
+            event count matches the header.
+        """
+        receipt_id = str(receipt["receipt_id"])
         expected_header = self._header_from_row(receipt)
         expected_receipt_mac = _mac(self._key, b"receipt-header-v1", expected_header)
         if not hmac.compare_digest(str(receipt["receipt_mac"]), expected_receipt_mac):
@@ -694,6 +737,7 @@ def _reconcile(
 
 __all__ = [
     "DeliveryIntegrity",
+    "DeliveryIntegrityError",
     "DeliveryReceiptStore",
     "IdempotencyConflict",
     "UnknownDeliveryChannel",

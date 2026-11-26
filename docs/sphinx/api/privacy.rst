@@ -252,6 +252,11 @@ break the verification of the rest; before this version no component reached
 them. Access and portability export the subject's receipts with their events,
 their graphs as the pseudonymous ``GET /api/v1/evidence-graphs/{graph_id}/export``
 document (no subject mapping) and every revision of their claims, oldest first.
+Every exported record is verified first: a receipt whose header, event chain or
+signed head no longer verifies, like a graph or claim whose chain does not, fails
+the export (the component is ``failed`` with ``adapter.exception``) rather than
+being exported or left out. Receipts have been verified this way since
+2026-11-26; until then they were exported as stored.
 Erasure deletes none of them: the component is ``retained`` with
 ``integrity.retained_under_ret-integrity`` and counts one per receipt, graph and
 claim. The retention profile ``RET-INTEGRITY`` (retention registry

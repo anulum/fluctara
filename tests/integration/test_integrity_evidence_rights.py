@@ -38,6 +38,7 @@ from fluctara.api.v1.evidence_graph import (
     get_evidence_graph_store,
     reset_evidence_graph_store,
 )
+from fluctara.evidence.delivery import DeliveryIntegrityError
 from fluctara.evidence.graph import EvidenceIntegrityError
 from fluctara.platform.auth import create_token
 from fluctara.privacy.integrity_adapter import build_integrity_adapter
@@ -291,3 +292,20 @@ def test_a_graph_whose_chain_no_longer_verifies_fails_the_export(
         )
     with pytest.raises(EvidenceIntegrityError):
         build_integrity_adapter().process(RightsOperation.ACCESS, "alice", "job-a")
+
+
+def test_a_receipt_whose_chain_no_longer_verifies_fails_the_export(
+    evidence_app: Any, tmp_path: Path
+) -> None:
+    """A tampered delivery receipt raises too, as graphs and claims do, on both exports."""
+    seed_evidence(_client(evidence_app, "alice"), "alice")
+    reset_delivery_store()
+    with sqlite3.connect(tmp_path / "delivery.db") as conn:
+        conn.execute(
+            "UPDATE delivery_events SET event_json = '{}' WHERE receipt_id IN "
+            "(SELECT receipt_id FROM delivery_receipts WHERE owner_id = ?)",
+            ("alice",),
+        )
+    for operation in (RightsOperation.ACCESS, RightsOperation.PORTABILITY):
+        with pytest.raises(DeliveryIntegrityError):
+            build_integrity_adapter().process(operation, "alice", "job-a")

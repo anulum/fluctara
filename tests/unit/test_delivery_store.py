@@ -23,6 +23,7 @@ import pytest
 from fluctara.contracts.delivery import DeliveryEvent
 from fluctara.evidence import UnknownDeliveryChannel
 from fluctara.evidence.delivery import (
+    DeliveryIntegrityError,
     DeliveryReceiptStore,
     IdempotencyConflict,
     _event_mac,
@@ -232,6 +233,56 @@ def test_mutation_and_truncation_are_detected(tmp_path: Path, tamper: str) -> No
     integrity = store.verify_integrity("owner", receipt_id)
     assert integrity is not None
     assert integrity.valid is False
+
+
+@pytest.mark.parametrize("tamper", ["header", "mutate", "delete", "head"])
+def test_an_access_export_refuses_a_receipt_that_no_longer_verifies(
+    tmp_path: Path, tamper: str
+) -> None:
+    """The export replays every receipt and raises rather than export or drop a bad one.
+
+    Evidence graphs and claim lifecycles already did; receipts were returned as stored.
+    """
+    path = tmp_path / "delivery.db"
+    store = DeliveryReceiptStore(path)
+    first = _create(store)["receipt_id"]
+    store.append_event("owner", first, _event(0))
+    second = store.create_receipt(
+        "owner",
+        "receipt-request-2",
+        _fixture()["ir_id"],
+        _fixture()["ir_digest"],
+        _fixture()["expected_channel_ids"],
+    )["receipt_id"]
+    other = _create(store, owner="other")["receipt_id"]
+    exported = store.export_owner("owner")
+    assert [receipt["receipt_id"] for receipt in exported] == [first, second]
+    assert exported == [store.get_receipt("owner", first), store.get_receipt("owner", second)]
+    with sqlite3.connect(path) as conn:
+        if tamper == "header":
+            conn.execute(
+                "UPDATE delivery_receipts SET ir_id='tampered' WHERE receipt_id=?", (second,)
+            )
+        elif tamper == "mutate":
+            conn.execute(
+                "UPDATE delivery_events SET event_json='{}' WHERE receipt_id=? AND sequence=1",
+                (first,),
+            )
+        elif tamper == "delete":
+            conn.execute("DELETE FROM delivery_events WHERE receipt_id=?", (first,))
+        else:
+            conn.execute(
+                "UPDATE delivery_receipts SET checkpoint_mac=? WHERE receipt_id=?",
+                ("0" * 64, second),
+            )
+    with pytest.raises(DeliveryIntegrityError, match="no longer verifies"):
+        store.export_owner("owner")
+    assert [receipt["receipt_id"] for receipt in store.export_owner("other")] == [other]
+
+
+def test_an_owner_without_receipts_exports_nothing(tmp_path: Path) -> None:
+    """No receipt, no row and no error."""
+    assert DeliveryReceiptStore(tmp_path / "delivery.db").export_owner("nobody") == []
 
 
 class _Clock:
