@@ -83,6 +83,7 @@ _READ_OPERATIONS = frozenset({RightsOperation.ACCESS, RightsOperation.PORTABILIT
 # withheld as top-level columns and as keys nested in stored JSON.
 _NO_VALUE_COLUMNS = frozenset(
     {
+        "api_key",
         "password_hash",
         "token_hash",
         "lookup_hash",

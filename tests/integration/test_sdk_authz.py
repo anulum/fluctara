@@ -8,7 +8,7 @@
 """Two-token authorisation tests for the /api/v1/sdk/* white-label surface.
 
 These reproduce the cross-tenant BOLA/IDOR defect and prove its closure: the
-in-memory SDK suite held organisations, licences, clinicians, patients, usage
+SDK suite once held organisations, licences, clinicians, patients, usage
 and widgets with no owner concept, so any authenticated caller could — by id —
 read and mutate another tenant's organisation, escalate its licence tier,
 enumerate and disclose its patients (PHI identifiers), tamper with its
@@ -21,27 +21,54 @@ capability check (the raw ``sdk_`` secret is the credential).
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, delete
+from sqlalchemy.orm import Session, sessionmaker
 
-import fluctara.api.v1.sdk as sdk_module
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base, GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
 @pytest.fixture(scope="module")
-def client() -> TestClient:
+def sessions(tmp_path_factory: pytest.TempPathFactory) -> Iterator[sessionmaker[Session]]:
+    """A database file of this module's own for the persistent SDK store."""
+    engine = create_engine(
+        f"sqlite:///{tmp_path_factory.mktemp('sdk') / 'app.db'}",
+        connect_args={"check_same_thread": False},
+    )
+    Base.metadata.create_all(engine)
+    try:
+        yield sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    finally:
+        engine.dispose()
+
+
+@pytest.fixture(scope="module")
+def client(sessions: sessionmaker[Session]) -> TestClient:
     # Header-less: every request carries its own bearer so we can wield two
     # distinct tenant identities against the surface.
-    return TestClient(create_app())
+    app = create_app()
+
+    def _db() -> Iterator[Session]:
+        """Yield one session per request on this module's database file."""
+        with sessions() as db:
+            yield db
+
+    app.dependency_overrides[get_db] = _db
+    return TestClient(app)
 
 
 @pytest.fixture(autouse=True)
-def reset_state() -> None:
-    sdk_module._inmem = None
-    sdk_module._org_owner.clear()
+def reset_state(sessions: sessionmaker[Session]) -> None:
+    with sessions() as db:
+        db.execute(delete(GenericStore).where(GenericStore.engine == "sdk_suite"))
+        db.commit()
 
 
 def _auth(user_id: str) -> dict[str, str]:
@@ -111,9 +138,8 @@ class TestOrganizationIsolation:
             headers=MALLORY,
         )
         assert r.status_code == 404
-        assert (
-            sdk_module._get_inmem()._organizations[t["org_id"]].branding.get("app_name") != "PWNED"
-        )
+        org = client.get(f"/api/v1/sdk/organizations/{t['org_id']}", headers=ALICE).json()
+        assert org["branding"].get("app_name") != "PWNED"
 
     def test_foreign_cannot_upgrade_license(self, client: TestClient) -> None:
         t = _build(client, ALICE)
@@ -211,7 +237,10 @@ class TestClinicianIsolation:
         t = _build(client, ALICE)
         r = client.post(f"/api/v1/sdk/clinicians/{t['clinician_id']}/deactivate", headers=MALLORY)
         assert r.status_code == 404
-        assert sdk_module._get_inmem()._clinicians[t["clinician_id"]].active is True
+        clinicians = client.get(
+            f"/api/v1/sdk/organizations/{t['org_id']}/clinicians", headers=ALICE
+        ).json()["clinicians"]
+        assert [c["active"] for c in clinicians if c["clinician_id"] == t["clinician_id"]] == [True]
 
     def test_owner_can_deactivate_own_clinician(self, client: TestClient) -> None:
         t = _build(client, ALICE)
@@ -342,7 +371,8 @@ class TestUsageIsolation:
             headers=MALLORY,
         )
         assert r.status_code == 404
-        assert sdk_module._get_inmem()._usage_events == []
+        usage = client.get(f"/api/v1/sdk/organizations/{t['org_id']}/usage", headers=ALICE).json()
+        assert usage["total_events"] == 0
 
     def test_foreign_cannot_read_usage_summary(self, client: TestClient) -> None:
         t = _build(client, ALICE)

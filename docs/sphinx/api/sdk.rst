@@ -1,7 +1,8 @@
 White-Label SDK & Developer Portal
 ====================================
 
-This page describes legacy compatibility and in-memory SDK/portal code, not
+This page describes legacy compatibility SDK/portal code (the portal is in
+memory), not
 an active third-party clinical integration or durable service credential
 authority. The separate tenant-bound, hash-only service-key contract is in
 :doc:`integration-contracts`. Neither key family authenticates the other.
@@ -13,8 +14,25 @@ SDK Suite
 **Prefix:** ``/api/v1/sdk``
 
 The SDK suite models tiered licensing, clinician/patient management and
-embeddable widgets. Its route state is in memory and does not establish a
-production integration, clinician credential, PHI custody or qualified use.
+embeddable widgets. It does not establish a production integration, clinician
+credential or qualified use.
+
+**Storage.** The routes use ``fluctara.sdk.orm_store.ORMSDKSuiteStore`` on
+the application database:
+
+- every worker sees the same organisations and keys, and they survive a
+  restart;
+- each record is owned by the account that registered its organisation, and
+  another account's records answer 404;
+- rows are sealed at rest (AES-GCM) when ``FLUCTARA_PHI_ENCRYPTION_KEY`` is
+  set, and PHI writes fail closed in production without it;
+- licence caps (clinicians, patients) are taken atomically, so concurrent
+  requests cannot exceed them;
+- replacing a licence (``/license/upgrade``) stops the old key validating at
+  once;
+- account export and erasure cover the records through the rights component
+  ``CMP-GENERIC`` (manifest ``2026-11-26.1``), without the licence key in the
+  export.
 
 License Tiers
 ~~~~~~~~~~~~~

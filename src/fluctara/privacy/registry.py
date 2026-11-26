@@ -15,7 +15,7 @@ from typing import Any
 
 PURPOSE_REGISTRY_VERSION = "2026-07-30.1"
 RETENTION_REGISTRY_VERSION = "2026-11-24.1"
-MANIFEST_VERSION = "2026-11-24.4"
+MANIFEST_VERSION = "2026-11-26.1"
 
 
 class ProcessingAction(StrEnum):
@@ -445,10 +445,16 @@ COMPONENTS: tuple[ComponentDefinition, ...] = (
         "IntegrityEvidenceRightsAdapter",
         frozenset({"access", "portability", "erasure"}),
     ),
+    # Since manifest 2026-11-26.1: the white-label SDK suite (organisations, licences,
+    # clinicians, patients, usage, widgets) is stored here instead of process memory.
     ComponentDefinition(
         "CMP-GENERIC",
         "declared GenericStore engine owners",
-        ("generic_store_owner_rows", "group_room_seats_in_rooms_hosted_by_others"),
+        (
+            "generic_store_owner_rows",
+            "group_room_seats_in_rooms_hosted_by_others",
+            "sdk_white_label_suite_records",
+        ),
         "GenericStoreRightsAdapter",
         _STANDARD_RIGHTS - {"objection"},
     ),

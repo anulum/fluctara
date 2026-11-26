@@ -12,8 +12,8 @@ Service integration contracts
 ``POST /api/v1/integration-contracts/resolve`` negotiates a read-only
 contract for an account-owned tenant. It does not activate an external
 connector, expose customer data or a remote command, qualify a device, or
-confer clinical or commercial eligibility. The in-memory legacy
-``/api/v1/sdk`` and ``/api/v3/sdk`` keys do not authenticate this API.
+confer clinical or commercial eligibility. The legacy ``/api/v1/sdk``
+(persistent) and ``/api/v3/sdk`` (in-memory) keys do not authenticate this API.
 
 An authenticated tenant owner creates keys at
 ``POST /api/v1/integration-contracts/tenants/{tenant_id}/keys``. The response

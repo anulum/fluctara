@@ -103,7 +103,13 @@ def test_the_manifest_lists_the_evidence_stores_under_cmp_integrity() -> None:
         "claim_lifecycle_heads_revisions",
     )
     assert component.operations == frozenset({"access", "portability", "erasure"})
-    assert MANIFEST_VERSION == "2026-11-24.4"
+    # CMP-INTEGRITY arrived in manifest 2026-11-24.4; later manifests keep it.
+    assert tuple(int(part) for part in MANIFEST_VERSION.replace(".", "-").split("-")) >= (
+        2026,
+        11,
+        24,
+        4,
+    )
     assert RETENTION_PROFILES["RET-INTEGRITY"].approved is False
     listed = {row["id"]: row for row in generate_privacy_copy()["data_components"]}
     assert listed["CMP-INTEGRITY"]["owner"] == "CTX-EVIDENCE"

@@ -10,8 +10,8 @@
 This API negotiates a read-only contract for an account-owned tenant. It does
 not activate an external connector, transfer customer data, accept a remote
 command, qualify a device or confer clinical or commercial eligibility. The
-legacy `/api/v1/sdk` and `/api/v3/sdk` stores are in-memory compatibility
-surfaces; their keys do not authenticate this API.
+legacy `/api/v1/sdk` (persistent) and `/api/v3/sdk` (in-memory) stores are
+compatibility surfaces; their keys do not authenticate this API.
 
 ## Identity and key custody
 

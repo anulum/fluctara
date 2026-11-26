@@ -12,59 +12,51 @@ Authorisation (lead first)
 Every ``/api/v1/sdk/*`` route sits behind the global authentication
 middleware, so ``request.state.user_id`` — the platform account driving the
 white-label programme — is always populated. The **organisation is the tenant
-root**: the account that registers it owns it, recorded in the module-level
-``_org_owner`` side map (kept out of the ``Organization`` record so the wire
-shape is unchanged — the record is serialised wholesale by several routes).
-Every child resource (licence, clinician, patient, usage event, widget) already
-carries an ``org_id``, so ownership is resolved transitively through it; a
-clinician / patient / widget addressed only by its own id is resolved back to
-its organisation before any action. A resource the caller does not own returns
-an indistinguishable 404, so the surface never confirms the existence of
-another tenant's organisation or children. ``GET /organizations`` lists only
-the caller's own organisations; ``/validate-key`` stays a pure capability check
-(possession of the raw ``sdk_`` secret is the credential); ``/widget-types``
-and ``/protocols`` are static reference data.
+root**: the account that registers it owns it and every child resource
+(licence, clinician, patient, usage event, widget). Ownership is the
+``GenericStore.user_id`` column of each row, so a clinician / patient / widget
+addressed only by its own id is checked against the caller before any action.
+A resource the caller does not own returns an indistinguishable 404, so the
+surface never confirms the existence of another tenant's organisation or
+children. ``GET /organizations`` lists only the caller's own organisations;
+``/validate-key`` stays a pure capability check (possession of the raw ``sdk_``
+secret is the credential); ``/widget-types`` and ``/protocols`` are static
+reference data.
 
-The store is the in-memory ``SDKSuite`` singleton (:func:`_get_inmem`); the
-surface is a closed-form stub with no persistence, per the module caveats.
-Persistent ORM backing (via ``fluctara.sdk.orm_store``) is a pending
-architectural task and is not wired here.
+Storage
+-------
+The routes use the persistent, sealed :class:`fluctara.sdk.orm_store.ORMSDKSuiteStore`
+on the request's database session: every worker sees the same organisations and
+keys, they survive a restart, and account export and erasure cover them through the
+rights coordinator's generic component. The routes hold no state of their own.
 """
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
-from fluctara.sdk.suite import Clinician, Patient, SDKLicense, SDKSuite, WidgetConfig
+from fluctara.db.deps import Session, get_db
+from fluctara.sdk.orm_store import ORMSDKSuiteStore
+from fluctara.sdk.suite import protocol, protocols
+from fluctara.sdk.suite import widget_types as _widget_types
 
 router = APIRouter(prefix="/api/v1/sdk", tags=["sdk"])
 
-_inmem: SDKSuite | None = None
 
-# org_id -> owning platform account (request.state.user_id). Held beside the
-# engine so the serialised Organization record stays wire-identical.
-_org_owner: dict[str, str] = {}
-
-
-def _get_inmem() -> SDKSuite:
-    global _inmem
-    if _inmem is None:
-        _inmem = SDKSuite()
-    return _inmem
+def _store(db: Session = Depends(get_db)) -> ORMSDKSuiteStore:
+    """The SDK suite store on this request's database session."""
+    return ORMSDKSuiteStore(db=db)
 
 
-def _owns(org_id: str | None, owner: str) -> bool:
-    """True when ``owner`` registered organisation ``org_id`` (None ⇒ False)."""
-    return org_id is not None and _org_owner.get(org_id) == owner
-
-
-def _require_org(org_id: str, owner: str) -> None:
-    """Raise an indistinguishable 404 unless ``owner`` owns ``org_id``."""
-    if not _owns(org_id, owner):
+def _require_org(store: ORMSDKSuiteStore, org_id: str, owner: str) -> dict[str, Any]:
+    """Return ``owner``'s organisation, or raise an indistinguishable 404."""
+    org = store.get_organization(owner, org_id)
+    if org is None:
         raise HTTPException(404, "Organization not found")
+    return org
 
 
 class OrgRequest(BaseModel):
@@ -110,165 +102,225 @@ class ApiKeyRequest(BaseModel):
 
 
 @router.post("/organizations")
-def register_org(req: OrgRequest, http_request: Request) -> Any:
-    from dataclasses import asdict
-
+def register_org(
+    req: OrgRequest, http_request: Request, store: ORMSDKSuiteStore = Depends(_store)
+) -> Any:
+    """Register an organisation owned by the caller, with its licence."""
     owner: str = http_request.state.user_id
-    org = _get_inmem().register_organization(req.name, req.contact_email, req.tier, req.branding)
-    _org_owner[org.org_id] = owner
-    return asdict(org)
+    return store.register_organization(owner, req.name, req.contact_email, req.tier, req.branding)
 
 
 @router.get("/organizations")
-def list_orgs(http_request: Request) -> Any:
-    owner: str = http_request.state.user_id
-    return {
-        "organizations": [o for o in _get_inmem().list_organizations() if _owns(o["org_id"], owner)]
-    }
+def list_orgs(http_request: Request, store: ORMSDKSuiteStore = Depends(_store)) -> Any:
+    """List the caller's own organisations."""
+    return {"organizations": store.list_organizations(http_request.state.user_id)}
 
 
 @router.get("/organizations/{org_id}")
-def get_org(org_id: str, http_request: Request) -> Any:
-    o = _get_inmem().get_organization(org_id)
-    if o is None or not _owns(org_id, http_request.state.user_id):
-        raise HTTPException(404, "Organization not found")
-    return o
+def get_org(org_id: str, http_request: Request, store: ORMSDKSuiteStore = Depends(_store)) -> Any:
+    """Return one of the caller's organisations; 404 for a missing or foreign one."""
+    return _require_org(store, org_id, http_request.state.user_id)
 
 
 @router.patch("/organizations/{org_id}/branding")
-def update_branding(org_id: str, req: BrandingRequest, http_request: Request) -> Any:
-    _require_org(org_id, http_request.state.user_id)
-    return {"branding": _get_inmem().update_branding(org_id, req.branding)}
+def update_branding(
+    org_id: str,
+    req: BrandingRequest,
+    http_request: Request,
+    store: ORMSDKSuiteStore = Depends(_store),
+) -> Any:
+    """Merge branding settings into the caller's organisation."""
+    owner: str = http_request.state.user_id
+    _require_org(store, org_id, owner)
+    return {"branding": store.update_branding(owner, org_id, req.branding)}
 
 
 @router.get("/organizations/{org_id}/license")
-def get_license(org_id: str, http_request: Request) -> Any:
-    lic = _get_inmem().get_license(org_id)
-    if lic is None or not _owns(org_id, http_request.state.user_id):
+def get_license(
+    org_id: str, http_request: Request, store: ORMSDKSuiteStore = Depends(_store)
+) -> Any:
+    """Return the current licence of the caller's organisation."""
+    lic = store.get_license(http_request.state.user_id, org_id)
+    if lic is None:
         raise HTTPException(404, "Organization not found")
     return lic
 
 
 @router.post("/organizations/{org_id}/license/upgrade")
-def upgrade_license(org_id: str, tier: str, http_request: Request) -> Any:
-    from dataclasses import asdict
-
-    _require_org(org_id, http_request.state.user_id)
-    lic = _get_inmem().upgrade_license(org_id, tier)
-    return asdict(cast(SDKLicense, lic))
+def upgrade_license(
+    org_id: str, tier: str, http_request: Request, store: ORMSDKSuiteStore = Depends(_store)
+) -> Any:
+    """Replace the organisation's licence with one at ``tier``; the old key stops working."""
+    lic = store.upgrade_license(http_request.state.user_id, org_id, tier)
+    if lic is None:
+        raise HTTPException(404, "Organization not found")
+    return lic
 
 
 @router.post("/validate-key")
-def validate_key(req: ApiKeyRequest) -> Any:
-    return _get_inmem().validate_api_key(req.api_key)
+def validate_key(req: ApiKeyRequest, store: ORMSDKSuiteStore = Depends(_store)) -> Any:
+    """Check a licence API key; possession of the key is the credential."""
+    return store.validate_api_key(req.api_key)
 
 
 @router.post("/organizations/{org_id}/clinicians")
-def add_clinician(org_id: str, req: ClinicianRequest, http_request: Request) -> Any:
-    from dataclasses import asdict
-
-    _require_org(org_id, http_request.state.user_id)
-    c = _get_inmem().add_clinician(org_id, req.name, req.email, req.specialty)
+def add_clinician(
+    org_id: str,
+    req: ClinicianRequest,
+    http_request: Request,
+    store: ORMSDKSuiteStore = Depends(_store),
+) -> Any:
+    """Add a clinician within the licence cap (400 when the cap is reached)."""
+    owner: str = http_request.state.user_id
+    _require_org(store, org_id, owner)
+    c = store.add_clinician(owner, org_id, req.name, req.email, req.specialty)
     if not c:
         raise HTTPException(400, "Organization not found or clinician limit reached")
-    return asdict(c)
+    return c
 
 
 @router.get("/organizations/{org_id}/clinicians")
-def list_clinicians(org_id: str, http_request: Request) -> Any:
-    _require_org(org_id, http_request.state.user_id)
-    return {"clinicians": _get_inmem().list_clinicians(org_id)}
+def list_clinicians(
+    org_id: str, http_request: Request, store: ORMSDKSuiteStore = Depends(_store)
+) -> Any:
+    """List the clinicians of the caller's organisation."""
+    owner: str = http_request.state.user_id
+    _require_org(store, org_id, owner)
+    return {"clinicians": store.list_clinicians(owner, org_id)}
 
 
 @router.post("/clinicians/{clinician_id}/deactivate")
-def deactivate_clinician(clinician_id: str, http_request: Request) -> Any:
-    from dataclasses import asdict
-
-    owner: str = http_request.state.user_id
-    if not _owns(_get_inmem().get_clinician_org(clinician_id), owner):
+def deactivate_clinician(
+    clinician_id: str, http_request: Request, store: ORMSDKSuiteStore = Depends(_store)
+) -> Any:
+    """Deactivate one of the caller's clinicians and free its seat."""
+    c = store.deactivate_clinician(http_request.state.user_id, clinician_id)
+    if c is None:
         raise HTTPException(404, "Clinician not found")
-    c = _get_inmem().deactivate_clinician(clinician_id)
-    return asdict(cast(Clinician, c))
+    return c
 
 
 @router.post("/organizations/{org_id}/patients")
-def add_patient(org_id: str, req: PatientRequest, http_request: Request) -> Any:
-    from dataclasses import asdict
-
-    _require_org(org_id, http_request.state.user_id)
-    p = _get_inmem().add_patient(org_id, req.clinician_id, req.identifier, req.protocol_ids)
+def add_patient(
+    org_id: str,
+    req: PatientRequest,
+    http_request: Request,
+    store: ORMSDKSuiteStore = Depends(_store),
+) -> Any:
+    """Enrol a patient under an active clinician, within the licence cap."""
+    owner: str = http_request.state.user_id
+    _require_org(store, org_id, owner)
+    p = store.add_patient(owner, org_id, req.clinician_id, req.identifier, req.protocol_ids)
     if not p:
         raise HTTPException(400, "Organization/clinician not found or patient limit reached")
-    return asdict(p)
+    return p
 
 
 @router.get("/organizations/{org_id}/patients")
-def list_patients(org_id: str, http_request: Request, clinician_id: str | None = None) -> Any:
-    _require_org(org_id, http_request.state.user_id)
-    return {"patients": _get_inmem().list_patients(org_id, clinician_id)}
+def list_patients(
+    org_id: str,
+    http_request: Request,
+    clinician_id: str | None = None,
+    store: ORMSDKSuiteStore = Depends(_store),
+) -> Any:
+    """List the organisation's patients, optionally one clinician's."""
+    owner: str = http_request.state.user_id
+    _require_org(store, org_id, owner)
+    return {"patients": store.list_patients(owner, org_id, clinician_id)}
 
 
 @router.post("/patients/{patient_id}/assign-protocol")
-def assign_protocol(patient_id: str, req: ProtocolAssignRequest, http_request: Request) -> Any:
-    from dataclasses import asdict
-
-    owner: str = http_request.state.user_id
-    if not _owns(_get_inmem().get_patient_org(patient_id), owner):
+def assign_protocol(
+    patient_id: str,
+    req: ProtocolAssignRequest,
+    http_request: Request,
+    store: ORMSDKSuiteStore = Depends(_store),
+) -> Any:
+    """Assign a protocol to one of the caller's patients."""
+    p = store.assign_protocol(http_request.state.user_id, patient_id, req.protocol_id)
+    if p is None:
         raise HTTPException(404, "Patient not found")
-    p = _get_inmem().assign_protocol(patient_id, req.protocol_id)
-    return asdict(cast(Patient, p))
+    return p
 
 
 @router.post("/organizations/{org_id}/usage")
-def record_usage(org_id: str, req: UsageRequest, http_request: Request) -> Any:
-    from dataclasses import asdict
-
-    _require_org(org_id, http_request.state.user_id)
-    return asdict(_get_inmem().record_usage(org_id, req.event_type, req.metadata))
+def record_usage(
+    org_id: str,
+    req: UsageRequest,
+    http_request: Request,
+    store: ORMSDKSuiteStore = Depends(_store),
+) -> Any:
+    """Record a usage event for the caller's organisation."""
+    event = store.record_usage(http_request.state.user_id, org_id, req.event_type, req.metadata)
+    if event is None:
+        raise HTTPException(404, "Organization not found")
+    return event
 
 
 @router.get("/organizations/{org_id}/usage")
-def usage_summary(org_id: str, http_request: Request) -> Any:
-    _require_org(org_id, http_request.state.user_id)
-    return _get_inmem().get_usage_summary(org_id)
+def usage_summary(
+    org_id: str, http_request: Request, store: ORMSDKSuiteStore = Depends(_store)
+) -> Any:
+    """Summarise the organisation's usage events, clinicians and patients."""
+    summary = store.usage_summary(http_request.state.user_id, org_id)
+    if summary is None:
+        raise HTTPException(404, "Organization not found")
+    return summary
 
 
 @router.post("/organizations/{org_id}/widgets")
-def create_widget(org_id: str, req: WidgetRequest, http_request: Request) -> Any:
-    from dataclasses import asdict
-
-    _require_org(org_id, http_request.state.user_id)
-    w = _get_inmem().create_widget(org_id, req.widget_type, req.title, req.config)
-    return asdict(cast(WidgetConfig, w))
+def create_widget(
+    org_id: str,
+    req: WidgetRequest,
+    http_request: Request,
+    store: ORMSDKSuiteStore = Depends(_store),
+) -> Any:
+    """Create an embeddable widget for the caller's organisation."""
+    w = store.create_widget(
+        http_request.state.user_id, org_id, req.widget_type, req.title, req.config
+    )
+    if w is None:
+        raise HTTPException(404, "Organization not found")
+    return w
 
 
 @router.get("/organizations/{org_id}/widgets")
-def list_widgets(org_id: str, http_request: Request) -> Any:
-    _require_org(org_id, http_request.state.user_id)
-    return {"widgets": _get_inmem().list_widgets(org_id)}
+def list_widgets(
+    org_id: str, http_request: Request, store: ORMSDKSuiteStore = Depends(_store)
+) -> Any:
+    """List the widgets of the caller's organisation."""
+    owner: str = http_request.state.user_id
+    _require_org(store, org_id, owner)
+    return {"widgets": store.list_widgets(owner, org_id)}
 
 
 @router.get("/widget-types")
 def widget_types() -> Any:
-    return {"types": _get_inmem().get_widget_types()}
+    """List the embeddable widget types (static reference data)."""
+    return {"types": _widget_types()}
 
 
 @router.get("/widgets/{widget_id}/embed")
-def embed_code(widget_id: str, http_request: Request) -> Any:
-    owner: str = http_request.state.user_id
-    if not _owns(_get_inmem().get_widget_org(widget_id), owner):
+def embed_code(
+    widget_id: str, http_request: Request, store: ORMSDKSuiteStore = Depends(_store)
+) -> Any:
+    """Return embed snippets for one of the caller's widgets."""
+    code = store.embed_code(http_request.state.user_id, widget_id)
+    if code is None:
         raise HTTPException(404, "Widget not found")
-    return _get_inmem().generate_embed_code(widget_id)
+    return code
 
 
 @router.get("/protocols")
 def list_protocols() -> Any:
-    return {"protocols": _get_inmem().list_protocols()}
+    """List the built-in SDK protocols (static reference data)."""
+    return {"protocols": protocols()}
 
 
 @router.get("/protocols/{protocol_id}")
 def get_protocol(protocol_id: str) -> Any:
-    p = _get_inmem().get_protocol(protocol_id)
+    """Return one built-in SDK protocol; 404 when unknown."""
+    p = protocol(protocol_id)
     if not p:
         raise HTTPException(404, "Protocol not found")
     return p

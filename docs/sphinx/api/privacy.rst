@@ -195,7 +195,8 @@ any row is processed.
 
 Credentials, key material and values that work as credentials are removed from
 rows and from keys nested in stored JSON in every component: fields named
-``*_token``, ``*_secret`` or ``*_sealed``, password and token hashes, lookup
+``*_token``, ``*_secret`` or ``*_sealed``, API keys (``api_key``), password and
+token hashes, lookup
 hashes, recovery codes, passkey public keys and challenges, provider checkout
 URLs (they embed the checkout's client secret) and rendered mail bodies (a
 queued or failed message still carries live verification, reset and unsubscribe
@@ -207,6 +208,13 @@ they occur, a ``url``, ``text_body`` or ``html_body`` key that the subject store
 in their own data (for example in a generic record) is also left out of the
 export. The application component also exports the subject's audit entries, the
 same records ``/audit`` returns; erasure retains them.
+
+**White-label SDK records (since component manifest ``2026-11-26.1``).** The
+``/api/v1/sdk`` suite stores its organisations, licences, clinicians, patients,
+usage events and widgets in the application database, each owned by the account
+that registered the organisation, so the generic component (``CMP-GENERIC``)
+exports them on access and portability and erases them on account erasure.
+Licence API keys are left out of the export.
 
 A group room is stored with its host, but it holds every participant's seat.
 The generic component (``CMP-GENERIC``, component manifest ``2026-11-23.1``)

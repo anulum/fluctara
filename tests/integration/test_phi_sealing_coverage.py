@@ -39,6 +39,7 @@ HEALTH_ENGINES = frozenset(
         "lif_workspace",
         "predictive",
         "scip_compat",
+        "sdk_suite",
         "sleep",
         "ssgf_workspace",
         "temporal",

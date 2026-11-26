@@ -14,6 +14,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-26 — The white-label SDK suite persists through its ORM store)
+
+- **The defect.** `/api/v1/sdk` served a process-memory `SDKSuite` singleton with a side map of organisation owners.
+  Registered organisations, licence keys, clinicians and patients vanished on restart, and each worker held its own
+  copy, so a key issued by one worker did not validate on another.
+- **The fix.** The routes now use `fluctara.sdk.orm_store.ORMSDKSuiteStore`, a sealed, owner-scoped `GenericStore`
+  engine (`sdk_suite`) on the request's database session.
+  - Every record is owned by the account that registered its organisation. Another account's records still answer
+    an indistinguishable 404.
+  - Rows are sealed at rest when `FLUCTARA_PHI_ENCRYPTION_KEY` is set. Organisation, licence, clinician and patient
+    writes leave metadata-only audit entries.
+  - Licence caps are taken atomically through a per-organisation seat counter, so concurrent adds cannot exceed
+    them.
+  - A replaced licence stops validating at once: only an organisation's current, active licence key is valid,
+    resolved through a SHA-256 key index.
+  - The wire shapes are unchanged. `fluctara.sdk.suite.SDKSuite` remains as the in-memory reference implementation;
+    no route serves it.
+- **Rights.** Account export and erasure cover the SDK records through `CMP-GENERIC` (component manifest
+  `2026-11-26.1`, family `sdk_white_label_suite_records`). Exports now leave out every `api_key` field, like the
+  other credential fields.
+
 ### Security (2026-11-26 — Marketplace verification and revenue share are granted, not requested)
 
 - **The defect.** A publisher registering a marketplace developer account set its own tier.

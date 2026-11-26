@@ -5,7 +5,14 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — SDK Suite
-"""White-label SDK suite: organizations, licenses, clinicians, patients, widgets."""
+"""White-label SDK suite: organizations, licenses, clinicians, patients, widgets.
+
+The record types, tier catalogue and the stateless builders (:func:`new_license`,
+:func:`build_embed_code`, :func:`widget_types`, :func:`protocols`) are shared by
+the persistent store the ``/api/v1/sdk`` routes use
+(:class:`fluctara.sdk.orm_store.ORMSDKSuiteStore`) and by :class:`SDKSuite`, the
+in-memory reference implementation, which no route serves.
+"""
 
 from __future__ import annotations
 
@@ -177,8 +184,74 @@ _DEFAULT_PROTOCOLS = [
 ]
 
 
+def new_license(org_id: str, tier: str) -> SDKLicense:
+    """Issue a licence for ``org_id`` at ``tier`` with a fresh ``sdk_`` API key.
+
+    An unknown tier keeps its name but carries the ``trial`` features.
+    """
+    features = TIER_FEATURES.get(tier, TIER_FEATURES["trial"])
+    return SDKLicense(
+        license_id=uuid.uuid4().hex[:12],
+        org_id=org_id,
+        tier=tier,
+        features=asdict(features),
+        api_key=f"sdk_{secrets.token_hex(16)}",
+        issued_at=datetime.now(UTC).isoformat(),
+    )
+
+
+def build_embed_code(widget_id: str, widget_type: str, api_key: str) -> dict[str, Any]:
+    """Build HTML and iframe embed snippets for a widget, escaping attribute values.
+
+    Attribute values are HTML-escaped and the iframe query string is percent-encoded
+    so caller-controlled widget fields cannot break out of HTML attributes or URLs.
+    """
+    safe_wid = html.escape(widget_id, quote=True)
+    safe_type = html.escape(widget_type, quote=True)
+    safe_key = html.escape(api_key, quote=True)
+    iframe_src = html.escape(
+        f"https://sdk.fluctara.com/v1/embed/{quote(widget_id, safe='')}"
+        f"?{urlencode({'key': api_key}, quote_via=quote)}",
+        quote=True,
+    )
+    return {
+        "widget_id": widget_id,
+        "html": (
+            f'<div id="fluctara-widget-{safe_wid}" '
+            f'data-type="{safe_type}" '
+            f'data-key="{safe_key}"></div>\n'
+            f'<script src="https://sdk.fluctara.com/v1/widget.js"></script>'
+        ),
+        "iframe": (
+            f'<iframe src="{iframe_src}" width="400" height="300" frameborder="0"></iframe>'
+        ),
+    }
+
+
+def widget_types() -> list[dict[str, Any]]:
+    """Return the embeddable widget types with display names."""
+    return [{"type": wt.value, "name": wt.value.replace("_", " ").title()} for wt in WidgetType]
+
+
+def protocols() -> list[dict[str, Any]]:
+    """Return shallow copies of the built-in SDK protocol summaries."""
+    return [dict(p) for p in _DEFAULT_PROTOCOLS]
+
+
+def protocol(protocol_id: str) -> dict[str, Any] | None:
+    """Return a copy of the built-in protocol matching ``protocol_id``, or ``None``."""
+    for p in _DEFAULT_PROTOCOLS:
+        if p["id"] == protocol_id:
+            return dict(p)
+    return None
+
+
 class SDKSuite:
-    """In-memory white-label SDK: organizations, licences, clinicians, patients, widgets."""
+    """In-memory reference implementation of the white-label SDK suite.
+
+    No route serves it: ``/api/v1/sdk`` uses the persistent, owner-scoped
+    :class:`fluctara.sdk.orm_store.ORMSDKSuiteStore`.
+    """
 
     def __init__(self) -> None:
         self._organizations: dict[str, Organization] = {}
@@ -227,18 +300,8 @@ class SDKSuite:
     # --- Licenses ---
 
     def _create_license(self, org_id: str, tier: str) -> SDKLicense:
-        lid = uuid.uuid4().hex[:12]
-        api_key = f"sdk_{secrets.token_hex(16)}"
-        features = TIER_FEATURES.get(tier, TIER_FEATURES["trial"])
-        lic = SDKLicense(
-            license_id=lid,
-            org_id=org_id,
-            tier=tier,
-            features=asdict(features),
-            api_key=api_key,
-            issued_at=datetime.now(UTC).isoformat(),
-        )
-        self._licenses[lid] = lic
+        lic = new_license(org_id, tier)
+        self._licenses[lic.license_id] = lic
         return lic
 
     def get_license(self, org_id: str) -> dict[str, Any] | None:
@@ -433,15 +496,10 @@ class SDKSuite:
         return w.org_id if w else None
 
     def get_widget_types(self) -> list[dict[str, Any]]:
-        return [{"type": wt.value, "name": wt.value.replace("_", " ").title()} for wt in WidgetType]
+        return widget_types()
 
     def generate_embed_code(self, widget_id: str) -> dict[str, Any] | None:
-        """Build HTML and iframe embed snippets for ``widget_id``, escaping attribute values.
-
-        Returns ``None`` when ``widget_id`` is unknown. Attribute values are HTML-escaped and the
-        iframe query string is percent-encoded so caller-controlled widget fields cannot break out
-        of HTML attributes or URLs.
-        """
+        """Build the embed snippets for ``widget_id``, or ``None`` when it is unknown."""
         w = self._widgets.get(widget_id)
         if not w:
             return None
@@ -450,36 +508,14 @@ class SDKSuite:
         if org:
             lic = self._licenses.get(org.license_id)
             api_key = lic.api_key if lic else ""
-        safe_wid = html.escape(widget_id, quote=True)
-        safe_type = html.escape(w.widget_type, quote=True)
-        safe_key = html.escape(api_key, quote=True)
-        iframe_src = html.escape(
-            f"https://sdk.fluctara.com/v1/embed/{quote(widget_id, safe='')}"
-            f"?{urlencode({'key': api_key}, quote_via=quote)}",
-            quote=True,
-        )
-        return {
-            "widget_id": widget_id,
-            "html": (
-                f'<div id="fluctara-widget-{safe_wid}" '
-                f'data-type="{safe_type}" '
-                f'data-key="{safe_key}"></div>\n'
-                f'<script src="https://sdk.fluctara.com/v1/widget.js"></script>'
-            ),
-            "iframe": (
-                f'<iframe src="{iframe_src}" width="400" height="300" frameborder="0"></iframe>'
-            ),
-        }
+        return build_embed_code(widget_id, w.widget_type, api_key)
 
     # --- Protocols ---
 
     def list_protocols(self) -> list[dict[str, Any]]:
         """Return shallow copies of the built-in SDK protocol summaries."""
-        return [dict(p) for p in _DEFAULT_PROTOCOLS]
+        return protocols()
 
     def get_protocol(self, protocol_id: str) -> dict[str, Any] | None:
         """Return a copy of the built-in protocol matching ``protocol_id``, or ``None``."""
-        for p in _DEFAULT_PROTOCOLS:
-            if p["id"] == protocol_id:
-                return dict(p)
-        return None
+        return protocol(protocol_id)
