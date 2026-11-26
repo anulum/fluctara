@@ -11,12 +11,17 @@ The render depends only on its request: the mode and field strength are paramete
 the shared engine state that ``/configure`` changes for every caller. Signals follow
 :meth:`fluctara.sacredgeometry.visualizer.SacredGeometryVisualizer.generate_audio`:
 
+Both follow one carrier rule, :func:`fluctara.sacredgeometry.visualizer.mode_signal`:
+
 * A mode whose base frequency is below 20 Hz is a binaural beat at that frequency on a
-  carrier twenty times higher, both ears at 0.8. The visualizer applied this only to the
-  theurgic, meditation and creativity modes and played the focus mode's 14 Hz and
-  18 Hz as inaudible tones; the focus mode now follows the same rule.
-* Other modes mix their base (0.5) and harmonic (0.3) tones in both ears with the compiled
-  multi-carrier mixer the visualizer used (:mod:`fluctara.audio.lut_mixer`): field strength
+  carrier that is the base raised by whole octaves into 100–1000 Hz (the cosmic-octave
+  band), both ears at 0.8: theurgic 7.83 Hz on 125.28 Hz, meditation 4 Hz on 128 Hz,
+  focus 14 Hz on 112 Hz and creativity 10 Hz on 160 Hz. Earlier versions put the carrier
+  twenty times higher (80 Hz for meditation), and the visualizer played the focus mode's
+  14 Hz and 18 Hz as inaudible tones.
+* Other modes mix their base (0.5) and harmonic (0.3) tones, each in the same octave band
+  (healing 528 and 432 Hz, cosmic 136.1 and 272.2 Hz keep their frequencies), in both ears
+  with the compiled multi-carrier mixer (:mod:`fluctara.audio.lut_mixer`): field strength
   over √2, relative equal-loudness gains, golden-angle phases and a 2 s raised-cosine fade
   at each end.
 
@@ -35,20 +40,20 @@ from fluctara.audio.block_render import Signal, block_ranges, frame_count
 from fluctara.audio.lut_mixer import MixerCarrier, mixer_stereo
 from fluctara.audio.lut_oscillator import lut_binaural
 from fluctara.audio.pcm_stream import BitDepth, BlockFactory, PcmWavStream
-from fluctara.sacredgeometry.visualizer import MODE_FREQUENCIES, SacredGeometryMode
+from fluctara.sacredgeometry.visualizer import BEAT_CEILING_HZ, SacredGeometryMode, mode_signal
 
 #: Below this base frequency a mode is delivered as a binaural beat.
-AUDIBLE_FLOOR_HZ = 20.0
+AUDIBLE_FLOOR_HZ = BEAT_CEILING_HZ
 BINAURAL_AMPLITUDE = 0.8
 MIX_RAMP_SECONDS = 2.0
 
 
 def binaural_frequencies(mode: SacredGeometryMode) -> tuple[float, float] | None:
     """Return ``(carrier_hz, beat_hz)`` for a binaural mode, or ``None`` for a tone mix."""
-    base = MODE_FREQUENCIES[mode]["base"]
-    if base >= AUDIBLE_FLOOR_HZ:
+    signal = mode_signal(mode)
+    if signal.beat_hz is None:
         return None
-    return base * AUDIBLE_FLOOR_HZ, base
+    return signal.carriers_hz[0], signal.beat_hz
 
 
 def _binaural_blocks(carrier: float, beat: float, frames: int, sample_rate: int) -> BlockFactory:
@@ -109,13 +114,12 @@ def render_vibrana(
     if not 0.0 <= field_strength <= 1.0:
         raise ValueError("field_strength must be between 0 and 1")
     frames = frame_count(duration_seconds, sample_rate)
-    beat = binaural_frequencies(mode)
-    frequencies = MODE_FREQUENCIES[mode]
+    signal = mode_signal(mode)
     blocks = (
-        _binaural_blocks(beat[0], beat[1], frames, sample_rate)
-        if beat is not None
+        _binaural_blocks(signal.carriers_hz[0], signal.beat_hz, frames, sample_rate)
+        if signal.beat_hz is not None
         else _mixed_blocks(
-            frequencies["base"], frequencies["harmonic"], field_strength, frames, sample_rate
+            signal.carriers_hz[0], signal.carriers_hz[1], field_strength, frames, sample_rate
         )
     )
     return PcmWavStream.measure(

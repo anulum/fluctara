@@ -9,12 +9,22 @@
 
 from __future__ import annotations
 
-import numpy as np
+import math
 
+import numpy as np
+import pytest
+
+import fluctara.sacredgeometry.visualizer as visualizer_module
 from fluctara.sacredgeometry.visualizer import (
+    BEAT_CEILING_HZ,
+    CARRIER_BAND_HZ,
+    MODE_FREQUENCIES,
     GeometryPattern,
+    ModeSignal,
     SacredGeometryMode,
     SacredGeometryVisualizer,
+    mode_signal,
+    octave_carrier_hz,
 )
 
 
@@ -255,3 +265,63 @@ def test_python_geometry_fallbacks_match_rust_shapes() -> None:
             assert vis.calculate_geometry(pattern)["pattern"] == pattern
     finally:
         mp.undo()
+
+
+class TestCarrierRule:
+    """One carrier rule for every mode: audible octave carriers, the beat at the base."""
+
+    def test_every_mode_is_audible_and_beats_at_its_base(self) -> None:
+        """Each carrier lies in the octave band; a sub-20 Hz base is the beat, a tone base mixes."""
+        low, high = CARRIER_BAND_HZ
+        for mode in SacredGeometryMode:
+            signal = mode_signal(mode)
+            base = MODE_FREQUENCIES[mode]["base"]
+            assert all(low <= c <= high for c in signal.carriers_hz), mode
+            if base < BEAT_CEILING_HZ:
+                assert signal.beat_hz == base and len(signal.carriers_hz) == 1, mode
+                assert signal.carriers_hz[0] / base == 2 ** round(
+                    math.log2(signal.carriers_hz[0] / base)
+                )
+            else:
+                assert signal.beat_hz is None, mode
+                harmonic = MODE_FREQUENCIES[mode]["harmonic"]
+                assert signal.carriers_hz == (octave_carrier_hz(base), octave_carrier_hz(harmonic))
+        assert mode_signal(SacredGeometryMode.FOCUS) == ModeSignal((112.0,), 14.0)
+        assert mode_signal(SacredGeometryMode.HEALING) == ModeSignal((528.0, 432.0), None)
+
+    def test_octave_transposition(self) -> None:
+        """Whole octaves only, band edges kept, invalid frequencies refused."""
+        assert octave_carrier_hz(100.0) == 100.0 and octave_carrier_hz(1000.0) == 1000.0
+        assert octave_carrier_hz(50.0) == 100.0 and octave_carrier_hz(1000.5) == 500.25
+        assert octave_carrier_hz(0.5) == 128.0 and octave_carrier_hz(4000.0) == 1000.0
+        for bad in (0.0, -1.0, math.nan, math.inf):
+            with pytest.raises(ValueError, match="positive finite"):
+                octave_carrier_hz(bad)
+
+    def test_the_band_is_the_cosmic_octave_band(self) -> None:
+        """The band is the one fluctara.cosmic.cgp documents for its octave transposition."""
+        from fluctara.cosmic.cgp import AUDIBLE_CEILING_HZ, AUDIBLE_FLOOR_HZ
+
+        assert CARRIER_BAND_HZ == (AUDIBLE_FLOOR_HZ, AUDIBLE_CEILING_HZ)
+
+    def test_a_carrier_outside_the_audible_range_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A broken band that lands a carrier below 20 Hz fails loudly instead of playing it."""
+        monkeypatch.setattr(visualizer_module, "CARRIER_BAND_HZ", (5.0, 10.0))
+        with pytest.raises(ValueError, match="focus carrier .* outside 20.0-20000.0 Hz"):
+            mode_signal(SacredGeometryMode.FOCUS)
+        monkeypatch.setattr(visualizer_module, "CARRIER_BAND_HZ", (30_000.0, 60_000.0))
+        with pytest.raises(ValueError, match="healing carrier"):
+            mode_signal(SacredGeometryMode.HEALING)
+
+    def test_focus_audio_is_an_audible_beat(self) -> None:
+        """Focus renders its 112 Hz carrier in one ear and 126 Hz in the other (a 14 Hz beat)."""
+        visualizer = _visualizer()
+        visualizer.configure(mode="focus")
+        left, right = visualizer.generate_audio(1.0, sample_rate=8000)
+        frequencies = np.fft.rfftfreq(left.shape[0], d=1 / 8000)
+        peaks = [
+            float(frequencies[int(np.argmax(np.abs(np.fft.rfft(ear))))]) for ear in (left, right)
+        ]
+        assert peaks == [112.0, 126.0]

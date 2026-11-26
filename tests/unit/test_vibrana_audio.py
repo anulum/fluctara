@@ -63,17 +63,21 @@ def _visualizer_render(mode: SacredGeometryMode) -> bytes:
     return stereo_to_wav_bytes(left, right, 44_100, 16)
 
 
-def test_binaural_modes_are_beats_on_a_carrier_twenty_times_higher() -> None:
-    """Modes below 20 Hz become binaural beats; audible modes are tone mixes."""
-    assert binaural_frequencies(SacredGeometryMode.MEDITATION) == (80.0, 4.0)
-    assert binaural_frequencies(SacredGeometryMode.FOCUS) == (280.0, 14.0)
+def test_binaural_modes_are_beats_on_their_octave_carrier() -> None:
+    """Modes below 20 Hz are beats at the base on its octave in 100-1000 Hz; others mix tones."""
+    assert binaural_frequencies(SacredGeometryMode.MEDITATION) == (128.0, 4.0)
+    assert binaural_frequencies(SacredGeometryMode.FOCUS) == (112.0, 14.0)
+    assert binaural_frequencies(SacredGeometryMode.CREATIVITY) == (160.0, 10.0)
+    theurgic = binaural_frequencies(SacredGeometryMode.THEURGIC)
+    assert theurgic is not None
+    assert theurgic[0] == pytest.approx(125.28) and theurgic[1] == 7.83
     assert binaural_frequencies(SacredGeometryMode.HEALING) is None
 
 
 def test_binaural_modes_render_the_engine_generator_beat_in_both_ears() -> None:
     """A binaural mode is the wavetable beat at 0.8 in its own ear, sample for sample."""
     left, right = lut_binaural(
-        carrier_hz=80.0,
+        carrier_hz=128.0,
         beat_hz=4.0,
         amplitude=0.8,
         phase_offset=0.0,
@@ -98,11 +102,9 @@ def test_render_refuses_a_field_strength_outside_the_unit_interval() -> None:
 
 
 @pytest.mark.skipif(not _HAS_RUST, reason="parity is measured against the compiled engine")
-def test_every_audible_and_unchanged_mode_matches_the_compiled_engine() -> None:
-    """Block renders equal the compiled engine's whole-buffer output byte for byte."""
+def test_every_mode_matches_the_compiled_engine() -> None:
+    """Block renders equal the compiled engine's whole-buffer output byte for byte, focus too."""
     for mode in SacredGeometryMode:
-        if mode is SacredGeometryMode.FOCUS:
-            continue
         assert _render(mode) == _visualizer_render(mode), mode
 
 

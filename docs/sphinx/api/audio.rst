@@ -251,12 +251,24 @@ coherence, petals) belongs to each account: the VIBRANA state routes,
 ``/ws/vibrana`` and the VIBRANA-entrainment status read and change the caller's
 own visualizer, so one account's configuration never reaches another. A mode whose base frequency is below
 20 Hz (theurgic 7.83 Hz, meditation 4 Hz, focus 14 Hz, creativity 10 Hz) is a
-binaural beat at that frequency on a carrier twenty times higher, both ears at
-0.8. Healing and cosmic mix their base and harmonic tones in both ears with the
-compiled multi-carrier mixer's rules: field strength over √2, relative ISO 226
-equal-loudness gains, golden-angle phases and a 2 s
-raised-cosine fade. Except for the focus mode, the render equals the compiled
-engine's whole-buffer output byte for byte. The output size is ``44 + frames × 2 × bit_depth / 8``
+binaural beat at that frequency on its octave carrier, both ears at 0.8.
+
+- **The carrier.** It is the base raised by whole octaves into 100–1000 Hz, the
+  cosmic-octave band of ``fluctara.cosmic.cgp.planetary_frequency_hz``
+  (Cousto): theurgic 125.28 Hz, meditation 128 Hz, focus 112 Hz, creativity
+  160 Hz.
+- **Earlier versions** put it twenty times higher, at 80 Hz for meditation, and
+  the visualizer played focus as inaudible 14 Hz and 18 Hz tones.
+- **Healing and cosmic.** Healing (528 and 432 Hz) and cosmic (136.1 and
+  272.2 Hz) mix their base and harmonic tones, already in that band, in both
+  ears with the compiled multi-carrier mixer's rules: field strength over √2,
+  relative ISO 226 equal-loudness gains, golden-angle phases and a 2 s
+  raised-cosine fade.
+- **One rule.** ``fluctara.sacredgeometry.visualizer.mode_signal`` serves this
+  route and the visualizer, and refuses any carrier outside 20–20 000 Hz.
+
+Every mode's render equals the compiled engine's whole-buffer output byte for
+byte. The output size is ``44 + frames × 2 × bit_depth / 8``
 bytes and is checked against the storage budget before rendering.
 
 VIBRANA entrainment bridge

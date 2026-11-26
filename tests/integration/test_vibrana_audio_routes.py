@@ -48,7 +48,7 @@ def test_audio_does_not_depend_on_shared_engine_configuration(render_client: Tes
 
 
 def test_focus_mode_is_an_audible_binaural_beat(render_client: TestClient) -> None:
-    """Focus is a 14 Hz beat on a 280 Hz carrier, not inaudible 14 Hz and 18 Hz tones."""
+    """Focus is a 14 Hz beat on its 112 Hz octave carrier, not inaudible 14 Hz and 18 Hz tones."""
     response = render_client.post(
         _PATH,
         json={"duration_s": 1.0, "sample_rate": 8000, "mode": "focus"},
@@ -56,8 +56,11 @@ def test_focus_mode_is_an_audible_binaural_beat(render_client: TestClient) -> No
     )
     assert response.status_code == 200, response.text
     samples = np.frombuffer(response.content[44:], dtype="<i2").reshape(-1, 2).astype(float)
-    spectrum = np.abs(np.fft.rfft(samples[:, 0]))
-    assert float(np.fft.rfftfreq(samples.shape[0], d=1 / 8000)[int(np.argmax(spectrum))]) == 280.0
+    frequencies = np.fft.rfftfreq(samples.shape[0], d=1 / 8000)
+    peaks = [
+        float(frequencies[int(np.argmax(np.abs(np.fft.rfft(samples[:, ear]))))]) for ear in (0, 1)
+    ]
+    assert peaks == [112.0, 126.0]  # the carrier in one ear, carrier + 14 Hz beat in the other
     assert int(np.max(np.abs(samples))) == int(np.float32(0.8) * 32767)
 
 

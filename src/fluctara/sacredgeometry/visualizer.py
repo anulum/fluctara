@@ -75,6 +75,78 @@ MODE_FREQUENCIES: dict[SacredGeometryMode, dict[str, float]] = {
     SacredGeometryMode.CREATIVITY: {"base": 10.0, "harmonic": 12.0},
 }
 
+CARRIER_BAND_HZ = (100.0, 1000.0)
+"""Octave band every mode's carriers are transposed into.
+
+It is the cosmic-octave band of :func:`fluctara.cosmic.cgp.planetary_frequency_hz`: a frequency is
+doubled or halved by whole octaves until it lies in [100 Hz, 1000 Hz], the convention of Hans
+Cousto (*The Cosmic Octave*, 1978) the modes' tones come from (for example, 136.1 Hz). The band
+also lies where binaural beats are heard (carriers below about 1 kHz; Licklider et al., 1950;
+Perrott & Nelson, 1969).
+"""
+
+BEAT_CEILING_HZ = 20.0
+"""A base below this is an entrainment rate, delivered as a binaural beat, not as a tone."""
+
+AUDIBLE_RANGE_HZ = (20.0, 20_000.0)
+"""Band the mixer and binaural generator accept as audible carriers."""
+
+
+@dataclass(frozen=True)
+class ModeSignal:
+    """What a mode sounds like: audible carriers and, for a sub-audio base, its binaural beat."""
+
+    carriers_hz: tuple[float, ...]
+    beat_hz: float | None
+
+
+def octave_carrier_hz(frequency_hz: float) -> float:
+    """Transpose ``frequency_hz`` by whole octaves into :data:`CARRIER_BAND_HZ`.
+
+    Raises
+    ------
+    ValueError
+        If ``frequency_hz`` is not a positive finite number.
+    """
+    if not (math.isfinite(frequency_hz) and frequency_hz > 0.0):
+        raise ValueError("frequency_hz must be a positive finite number")
+    low, high = CARRIER_BAND_HZ
+    carrier = frequency_hz
+    while carrier < low:
+        carrier *= 2.0
+    while carrier > high:
+        carrier /= 2.0
+    return carrier
+
+
+def mode_signal(mode: SacredGeometryMode) -> ModeSignal:
+    """The one carrier rule for every mode.
+
+    A base below :data:`BEAT_CEILING_HZ` stays the beat, on a carrier that is the base raised by
+    octaves into :data:`CARRIER_BAND_HZ`. A base that is already a tone is mixed with its harmonic,
+    each transposed by octaves into the same band (both in-band tones keep their frequency). Every
+    carrier is checked against :data:`AUDIBLE_RANGE_HZ`.
+
+    Raises
+    ------
+    ValueError
+        If a carrier falls outside the audible range (a broken frequency table).
+    """
+    frequencies = MODE_FREQUENCIES[mode]
+    base = frequencies["base"]
+    if base < BEAT_CEILING_HZ:
+        signal = ModeSignal((octave_carrier_hz(base),), base)
+    else:
+        signal = ModeSignal(
+            (octave_carrier_hz(base), octave_carrier_hz(frequencies["harmonic"])), None
+        )
+    low, high = AUDIBLE_RANGE_HZ
+    for carrier in signal.carriers_hz:
+        if not low <= carrier <= high:
+            raise ValueError(f"{mode.value} carrier {carrier} Hz is outside {low}-{high} Hz")
+    return signal
+
+
 MODE_COLORS: dict[SacredGeometryMode, dict[str, str]] = {
     SacredGeometryMode.THEURGIC: {
         "primary": "#FFD700",
@@ -194,43 +266,24 @@ class SacredGeometryVisualizer:
         return valid
 
     def generate_audio(self, duration_s: float, sample_rate: int = 44100) -> tuple[Any, Any]:
-        """Generate mode-specific sacred geometry audio."""
+        """Generate the current mode's audio by :func:`mode_signal`.
+
+        A sub-audio base is a binaural beat at the base on its octave carrier; a tone base is the
+        mix of its base (0.5) and harmonic (0.3) carriers in both ears.
+        """
         from fluctara.audio.synthesizer import AudioSynthesizer, BinauralParams, MixerParams
 
         engine = AudioSynthesizer(sample_rate)
-        mode = self._state.mode
-        freqs = MODE_FREQUENCIES[mode]
-        base = freqs["base"]
-        harmonic = freqs["harmonic"]
-
-        if mode in [
-            SacredGeometryMode.THEURGIC,
-            SacredGeometryMode.MEDITATION,
-            SacredGeometryMode.CREATIVITY,
-        ]:
-            # Use binaural for these
-            p = BinauralParams(
-                carrier_hz=base * 20 if base < 20 else base, beat_hz=base if base < 20 else 10.0
-            )
-            return engine.binaural(p, duration_s)
-        else:
-            # Use multi-carrier for others
-            carriers = [
-                {
-                    "type": "binaural",
-                    "carrier_hz": base,
-                    "beat_hz": 0.0,
-                    "amplitude": 0.5,
-                },
-                {
-                    "type": "binaural",
-                    "carrier_hz": harmonic,
-                    "beat_hz": 0.0,
-                    "amplitude": 0.3,
-                },
-            ]
-            params = MixerParams(carriers=carriers, master_amplitude=self._state.field_strength)
-            return engine.mix(params, duration_s)
+        signal = mode_signal(self._state.mode)
+        if signal.beat_hz is not None:
+            params = BinauralParams(carrier_hz=signal.carriers_hz[0], beat_hz=signal.beat_hz)
+            return engine.binaural(params, duration_s)
+        carriers = [
+            {"type": "binaural", "carrier_hz": carrier, "beat_hz": 0.0, "amplitude": amplitude}
+            for carrier, amplitude in zip(signal.carriers_hz, (0.5, 0.3), strict=True)
+        ]
+        mix = MixerParams(carriers=carriers, master_amplitude=self._state.field_strength)
+        return engine.mix(mix, duration_s)
 
     def calculate_geometry(self, pattern: str | None = None) -> dict[str, Any]:
         p = GeometryPattern(pattern) if pattern else self._state.pattern

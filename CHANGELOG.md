@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-26 — Sacred-geometry modes always use audible carriers)
+
+- **The defect.** `SacredGeometryVisualizer.generate_audio` played the focus mode as 14 Hz and 18 Hz "carriers",
+  which are inaudible tones. The other sub-20 Hz modes and `POST /api/v1/vibrana/audio` used a carrier twenty times
+  the base, a rule nothing cites; meditation got 80 Hz.
+- **One rule for every mode.** `fluctara.sacredgeometry.visualizer.mode_signal` now serves both paths.
+  - A sub-20 Hz base stays the binaural beat, on a carrier that is the base raised by whole octaves into 100–1000 Hz,
+    the cosmic-octave band of `fluctara.cosmic.cgp.planetary_frequency_hz`.
+  - The resulting carriers are theurgic 125.28 Hz, meditation 128 Hz, focus 112 Hz and creativity 160 Hz.
+  - Tone modes keep their in-band tones.
+  - Every carrier is checked against the audible 20–20 000 Hz range.
+- **Parity.** Focus now also renders identically through the route and the compiled engine.
+
 ### Fixed (2026-11-26 — The CGP space-weather feed never invents readings)
 
 - **The defect.** When NOAA failed, `fluctara.cosmic.realtime.SpaceWeatherCollector` substituted fixed values: Kp 2,
