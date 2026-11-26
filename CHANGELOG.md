@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-26 — Procedure codes apply only where their descriptor names the service)
+
+- `fluctara.clinical.terminology` no longer keeps a second CPT table. It had invented `rate_usd` values (45, 75, 95, 55, 25, 40), the deleted code 97532 and two health-behaviour codes, and `applicable_cpt_codes` assigned codes by session length alone (90901 from 15 minutes, 90875 and 96158 from 30, 90876 from 45). `CPT_CODES` and `applicable_cpt_codes` are removed, also from `fluctara.clinical.__all__`.
+- `fluctara.clinical.reports.ReportGenerator` now gives a report with sessions 90901 only, whatever their length: a Fluctara session is biofeedback training and the record shows nothing else. No sessions, no code.
+- The reference list (`fluctara.clinicalcert.reference.PROCEDURE_CODES`) now says that 90875 and 90876 are psychophysiological therapy incorporating biofeedback *with psychotherapy*, and each code carries `also_requires` (`""` or `"psychotherapy"`). The paraphrases were checked on 2026-11-26 against the descriptors reproduced in a published payer policy (Anthem Clinical UM Guideline, https://www.anthem.com/medpolicies/abcbs/active/gl_pw_e003054.html); no coverage is stated.
+- New `procedure_codes_naming` (lookup: the codes whose descriptor names a service) and `procedure_codes_for_record` (a record carries a code only when it also shows what the descriptor needs). `InsuranceCodeLibrary.get_applicable_codes` uses the lookup.
+- `/api/v3/clinical-cert/insurance/codes` drops its own table (`biofeedback` → 90901 and 90875, `neurofeedback` → 90876), which had no source. It applies the same lookup as `/api/v1`: `biofeedback` gives 90901, 90875 and 90876, and `neurofeedback` gives none.
+
 ### Fixed (2026-11-26 — Phase-amplitude coupling uses scale-invariant Tort et al. (2010) Modulation Index and sideband-safe default gamma band)
 
 - Replaced the amplitude-dependent Canolty MVL clamp (`min(raw_mvl * 10, 1.0)`, which saturated to `1.0` even on uncoupled `50 µV` EEG white noise) in `fluctara_protocols::pac::measure_pac`, `fluctara_engine.py_measure_pac`, `fluctara.protocols.theta_gamma.measure_pac`, and `POST /api/v1/protocols/theta-gamma/{pac,demo/pac}` with the strictly scale-invariant 18-bin Kullback–Leibler Modulation Index of Tort et al. (*J. Neurophysiol.* 104(2):1195–1210, 2010) in `[0, 1]` rounded to 6 decimals for `modulation_index` and `coupling_strength`, while retaining Canolty et al. (2006) unnormalised Mean Vector Length under `raw_mvl`. Rust and NumPy fallback match exact analytic 18-bin Tort MI ground truth across `50e-6 V`, unit, and `50 µV` scales, report `0.0` when gamma power is numerical dust or phase bins are incomplete, and keep `50 µV` white noise (`n = 2048`) well below `0.002`.

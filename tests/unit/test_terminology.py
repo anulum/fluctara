@@ -8,8 +8,9 @@
 
 from __future__ import annotations
 
+import fluctara.clinical
+import fluctara.clinical.terminology
 from fluctara.clinical.terminology import (
-    applicable_cpt_codes,
     condition_profile,
     map_icd10,
     map_loinc,
@@ -51,19 +52,12 @@ def test_condition_profile_unknown() -> None:
     assert condition_profile("Z99") is None
 
 
-def test_cpt_codes_30min() -> None:
-    codes = applicable_cpt_codes(30.0)
-    code_ids = [c["code"] for c in codes]
-    assert "90901" in code_ids
-    assert "90875" in code_ids
+def test_terminology_keeps_no_second_billing_table() -> None:
+    """Procedure codes live only in ``fluctara.clinicalcert.reference``.
 
-
-def test_cpt_codes_45min() -> None:
-    codes = applicable_cpt_codes(45.0)
-    code_ids = [c["code"] for c in codes]
-    assert "90876" in code_ids
-
-
-def test_cpt_codes_short() -> None:
-    codes = applicable_cpt_codes(10.0)
-    assert len(codes) == 0
+    The table that stood here had invented rates, the deleted code 97532 and codes
+    assigned by session length.
+    """
+    assert not hasattr(fluctara.clinical.terminology, "CPT_CODES")
+    assert not hasattr(fluctara.clinical.terminology, "applicable_cpt_codes")
+    assert "applicable_cpt_codes" not in fluctara.clinical.__all__

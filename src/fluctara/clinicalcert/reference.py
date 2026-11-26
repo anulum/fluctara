@@ -158,20 +158,23 @@ PROCEDURE_CODES: tuple[dict[str, str], ...] = (
         "code_system": "CPT",
         "description": "Biofeedback training by any modality",
         "unit": "session",
+        "also_requires": "",
     },
     {
         "code": "90875",
         "code_system": "CPT",
         "description": "Individual psychophysiological therapy incorporating biofeedback, "
-        "30 minutes",
+        "with psychotherapy, 30 minutes",
         "unit": "session",
+        "also_requires": "psychotherapy",
     },
     {
         "code": "90876",
         "code_system": "CPT",
         "description": "Individual psychophysiological therapy incorporating biofeedback, "
-        "45 minutes",
+        "with psychotherapy, 45 minutes",
         "unit": "session",
+        "also_requires": "psychotherapy",
     },
 )
 """Procedure codes a clinician might bill under. No rate is published; see NO_FEE_SCHEDULE.
@@ -179,6 +182,16 @@ PROCEDURE_CODES: tuple[dict[str, str], ...] = (
 CPT is a registered trademark of the American Medical Association and its code descriptors
 are copyrighted; the wording here is a short paraphrase, and any product surface that
 reproduces the official descriptors needs a licence from the AMA.
+
+The paraphrases were checked on 2026-11-26 against the descriptors reproduced in a published
+payer policy (Anthem Clinical UM Guideline on biofeedback and neurofeedback,
+https://www.anthem.com/medpolicies/abcbs/active/gl_pw_e003054.html). 90901 describes
+biofeedback training by any modality and states no time; 90875 and 90876 describe
+psychophysiological therapy that incorporates biofeedback *with psychotherapy*, for 30 and
+45 minutes. ``also_requires`` names what a code's descriptor needs beyond the named service:
+a record that does not show psychotherapy cannot carry 90875 or 90876. Coverage is not
+stated here; the same policy, for example, treats EEG biofeedback under all three codes as
+not medically necessary, and other payers decide differently.
 """
 
 
@@ -193,6 +206,61 @@ def certification_route() -> list[dict[str, Any]]:
 def procedure_codes() -> list[dict[str, str]]:
     """Return the procedure codes as wire records."""
     return [dict(code) for code in PROCEDURE_CODES]
+
+
+def procedure_codes_naming(service: str) -> list[dict[str, str]]:
+    """Return the codes whose descriptor names ``service``, whatever else they require.
+
+    This is a lookup for a clinician, not an assignment: each record carries its
+    ``also_requires``. :func:`procedure_codes_for_record` applies it to a record.
+
+    Parameters
+    ----------
+    service : str
+        The service to look up, e.g. ``"biofeedback"``; compared case-insensitively with
+        each descriptor.
+
+    Returns
+    -------
+    list[dict[str, str]]
+        Copies of the matching :data:`PROCEDURE_CODES` records, in reference order; empty
+        when ``service`` is blank or no descriptor names it (``"neurofeedback"`` names
+        none).
+    """
+    wanted = service.strip().lower()
+    if not wanted:
+        return []
+    return [dict(code) for code in PROCEDURE_CODES if wanted in code["description"].lower()]
+
+
+def procedure_codes_for_record(
+    service: str, *, provided: frozenset[str] = frozenset()
+) -> list[dict[str, str]]:
+    """Return the codes a record of ``service`` can carry, given what else was ``provided``.
+
+    A code applies only when its descriptor names the service and everything else the
+    descriptor requires (its ``also_requires``) is among ``provided``. No duration rule and
+    no service-to-code table is applied; the descriptor is the only basis.
+
+    Parameters
+    ----------
+    service : str
+        The service the record shows, e.g. ``"biofeedback"``; compared case-insensitively
+        with each descriptor.
+    provided : frozenset[str], optional
+        What else the record shows was delivered, e.g. ``frozenset({"psychotherapy"})``.
+
+    Returns
+    -------
+    list[dict[str, str]]
+        Copies of the matching :data:`PROCEDURE_CODES` records, in reference order; empty
+        when ``service`` is blank or no descriptor names it.
+    """
+    return [
+        code
+        for code in procedure_codes_naming(service)
+        if not code["also_requires"] or code["also_requires"] in provided
+    ]
 
 
 def mdr_requirements() -> list[dict[str, str]]:
@@ -210,4 +278,6 @@ __all__ = [
     "certification_route",
     "mdr_requirements",
     "procedure_codes",
+    "procedure_codes_for_record",
+    "procedure_codes_naming",
 ]

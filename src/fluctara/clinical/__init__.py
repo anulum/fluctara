@@ -10,7 +10,6 @@ from fluctara.clinical.cognitive_battery import CognitiveBattery, TestResult, Te
 from fluctara.clinical.fhir import compliance_to_care_plan, session_to_observation
 from fluctara.clinical.outcomes import OutcomeTracker, SessionOutcome
 from fluctara.clinical.terminology import (
-    applicable_cpt_codes,
     condition_profile,
     map_icd10,
     map_loinc,
@@ -22,7 +21,6 @@ __all__ = [
     "SessionOutcome",
     "TestResult",
     "TestType",
-    "applicable_cpt_codes",
     "compliance_to_care_plan",
     "condition_profile",
     "map_icd10",

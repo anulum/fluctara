@@ -222,7 +222,10 @@ def test_insurance_unknown_or_unsourced_code(code: str) -> None:
 def test_insurance_codes_are_the_reference_list_without_rates() -> None:
     codes = InsuranceCodeLibrary().get_all_codes()
     assert codes == procedure_codes()
-    assert all(set(code) == {"code", "code_system", "description", "unit"} for code in codes)
+    assert all(
+        set(code) == {"code", "code_system", "description", "unit", "also_requires"}
+        for code in codes
+    )
     assert "rate" not in json.dumps(codes)
 
 

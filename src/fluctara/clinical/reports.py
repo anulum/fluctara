@@ -13,7 +13,7 @@ import json
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 
-from fluctara.clinical.terminology import applicable_cpt_codes
+from fluctara.clinicalcert.reference import procedure_codes_for_record
 
 
 @dataclass
@@ -62,8 +62,34 @@ class ReportGenerator:
         outcome_scores: dict[str, list[tuple[str, float]]],
         icd10_codes: list[str] | None = None,
     ) -> ClinicalReport:
-        avg_duration = sum(s.duration_min for s in sessions) / len(sessions) if sessions else 0.0
-        cpt = applicable_cpt_codes(avg_duration)
+        """Build a clinical report from session summaries and outcome scores.
+
+        Parameters
+        ----------
+        user_id : str
+            The account the report is for.
+        patient_display : str
+            The name to print on the report.
+        sessions : list[SessionSummary]
+            The sessions to summarise.
+        outcome_scores : dict[str, list[tuple[str, float]]]
+            Dated scores per instrument (e.g. ``"PHQ-9"``), oldest first.
+        icd10_codes : list[str] or None, optional
+            Diagnosis codes the clinician supplies; passed through unchanged.
+
+        Returns
+        -------
+        ClinicalReport
+            The report. ``cpt_codes`` holds 90901 when there is at least one session and
+            is empty otherwise: a session is biofeedback training, and the codes that
+            also need psychotherapy (90875, 90876) are the clinician's to add. No rate is
+            included.
+        """
+        # A Fluctara session is biofeedback training and the record shows nothing else, so
+        # only a code whose descriptor needs no more than that applies (90901). Codes that
+        # also need psychotherapy (90875, 90876) are the clinician's to add; session length
+        # decides nothing, because 90901 states no time.
+        cpt = procedure_codes_for_record("biofeedback") if sessions else []
 
         trends = []
         for instrument, scores in outcome_scores.items():

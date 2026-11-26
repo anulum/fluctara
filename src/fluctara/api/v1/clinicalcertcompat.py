@@ -49,6 +49,7 @@ from fluctara.clinicalcert.reference import (
     certification_route,
     mdr_requirements,
     procedure_codes,
+    procedure_codes_naming,
 )
 from fluctara.contracts.self_tracking_study import AdverseSeverity
 
@@ -116,12 +117,6 @@ _TRIAL_TEMPLATES: dict[str, dict[str, Any]] = {
         "duration_weeks": 104,
     },
 }
-
-_INSURANCE_CODES: dict[str, list[dict[str, str]]] = {
-    "biofeedback": [code for code in procedure_codes() if code["code"] in {"90901", "90875"}],
-    "neurofeedback": [code for code in procedure_codes() if code["code"] == "90876"],
-}
-"""Procedure codes by service type, from the shared reference; no rates are published."""
 
 
 class SubmissionRequest(BaseModel):
@@ -375,8 +370,14 @@ def report_adverse_event(
 
 @router.get("/insurance/codes")
 def get_insurance_codes(service_type: str = Query("biofeedback")) -> dict[str, Any]:
-    codes = _INSURANCE_CODES.get(service_type, [])
-    return {"codes": codes, "service_type": service_type}
+    """Return the reference codes whose descriptor names ``service_type``, without rates.
+
+    Each code carries ``also_requires``. This surface used to keep its own table that
+    gave ``biofeedback`` 90901 and 90875 and ``neurofeedback`` 90876, with no source for
+    either choice. It now applies the descriptor rule shared with ``/api/v1``: biofeedback
+    names all three codes and no descriptor names neurofeedback.
+    """
+    return {"codes": procedure_codes_naming(service_type), "service_type": service_type}
 
 
 @router.post("/insurance/calculate")
@@ -390,7 +391,7 @@ def calculate_reimbursement(
     The earlier answer multiplied an invented rate by an invented payer multiplier and
     published the result as money.
     """
-    known = {entry["code"] for codes in _INSURANCE_CODES.values() for entry in codes}
+    known = {entry["code"] for entry in procedure_codes()}
     if code not in known:
         raise HTTPException(404, f"Code not found: {code}")
     del units, payer

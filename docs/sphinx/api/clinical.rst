@@ -112,6 +112,27 @@ invented rates, payer coverage fractions, the deleted code 96152 and a nutrition
 code described as neurofeedback; it now serves the reference codes. The 90875
 descriptor reads 30 minutes, as the current code does.
 
+A code applies only where its descriptor names the service. 90901 is biofeedback
+training by any modality and states no time; 90875 and 90876 are
+psychophysiological therapy incorporating biofeedback *with psychotherapy*, for 30
+and 45 minutes, and each code carries ``also_requires`` (``""`` or
+``"psychotherapy"``). The paraphrases were checked on 2026-11-26 against the
+descriptors reproduced in a published payer policy (`Anthem Clinical UM Guideline
+<https://www.anthem.com/medpolicies/abcbs/active/gl_pw_e003054.html>`_); coverage
+is not stated, and that policy, for example, treats EEG biofeedback under all
+three codes as not medically necessary.
+``/api/v3/clinical-cert/insurance/codes?service_type=…`` returns the codes whose
+descriptor names the service: ``biofeedback`` gives all three, and
+``neurofeedback`` gives none, because no descriptor names it. Until 2026-11-26
+that route kept its own table (``biofeedback`` → 90901 and 90875,
+``neurofeedback`` → 90876) with no source. A Fluctara clinical report
+(``fluctara.clinical.reports.ReportGenerator``) shows biofeedback training and
+nothing more, so it carries 90901 only, whatever the session length; until
+2026-11-26 it took its codes from a second table in
+``fluctara.clinical.terminology`` with invented ``rate_usd`` values, the deleted
+code 97532 (replaced in 2018) and health-behaviour codes, assigned by session
+length.
+
 Endpoints
 ~~~~~~~~~
 

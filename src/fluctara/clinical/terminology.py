@@ -5,7 +5,15 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Terminology
-"""Medical terminology: LOINC→SCPN layer mapping, ICD-10→condition profiles."""
+"""Medical terminology: LOINC→SCPN layer mapping, ICD-10→condition profiles.
+
+Procedure (CPT) codes are not kept here. The one reference list, with paraphrased
+descriptors and no rates, is :data:`fluctara.clinicalcert.reference.PROCEDURE_CODES`, and
+:func:`fluctara.clinicalcert.reference.procedure_codes_for_record` decides which codes a
+record can carry. This module used to hold a second table with invented ``rate_usd``
+values, the deleted code 97532 and health-behaviour codes, and assigned codes by session
+length alone.
+"""
 
 from __future__ import annotations
 
@@ -55,16 +63,6 @@ ICD10_MAPPINGS: dict[str, ICD10Mapping] = {
     "G89": ICD10Mapping("G89", "Chronic pain (general)", 4, {4: -0.4, 5: -0.3}),
 }
 
-# CPT billing codes for biofeedback/neurofeedback
-CPT_CODES: dict[str, dict[str, Any]] = {
-    "90901": {"description": "Biofeedback training, any modality", "rate_usd": 45.0},
-    "90875": {"description": "Psychophysio therapy + biofeedback, 30min", "rate_usd": 75.0},
-    "90876": {"description": "Psychophysio therapy + biofeedback, 45min", "rate_usd": 95.0},
-    "96158": {"description": "Health behavior intervention, initial 30min", "rate_usd": 55.0},
-    "96159": {"description": "Health behavior intervention, add 15min", "rate_usd": 25.0},
-    "97532": {"description": "Cognitive skills development", "rate_usd": 40.0},
-}
-
 
 def map_loinc(code: str) -> LOINCMapping | None:
     return LOINC_MAPPINGS.get(code)
@@ -83,15 +81,3 @@ def condition_profile(icd10_code: str) -> dict[str, Any] | None:
         "primary_layer": mapping.scpn_layer,
         "deficit_pattern": mapping.layer_deficit_pattern,
     }
-
-
-def applicable_cpt_codes(session_duration_min: float) -> list[dict[str, Any]]:
-    codes = []
-    if session_duration_min >= 15:
-        codes.append({"code": "90901", **CPT_CODES["90901"]})
-    if session_duration_min >= 30:
-        codes.append({"code": "90875", **CPT_CODES["90875"]})
-        codes.append({"code": "96158", **CPT_CODES["96158"]})
-    if session_duration_min >= 45:
-        codes.append({"code": "90876", **CPT_CODES["90876"]})
-    return codes

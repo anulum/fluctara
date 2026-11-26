@@ -284,8 +284,20 @@ class TestInsurance:
     def test_codes_are_published_without_rates(self, client: TestClient) -> None:
         """A code carries what it is for; the money it earns is not ours to state."""
         codes = client.get("/api/v3/clinical-cert/insurance/codes").json()["codes"]
-        assert {code["code"] for code in codes} == {"90901", "90875"}
+        assert [code["code"] for code in codes] == ["90901", "90875", "90876"]
         assert all("rate" not in code for code in codes)
+
+    def test_codes_follow_their_descriptors(self, client: TestClient) -> None:
+        """No descriptor names neurofeedback, and the psychotherapy codes say they need it.
+
+        This surface used to answer 90876 for neurofeedback and 90901 + 90875 for
+        biofeedback from a table of its own.
+        """
+        neuro = client.get("/api/v3/clinical-cert/insurance/codes?service_type=neurofeedback")
+        assert neuro.json() == {"codes": [], "service_type": "neurofeedback"}
+        codes = client.get("/api/v3/clinical-cert/insurance/codes").json()["codes"]
+        needs = {code["code"]: code["also_requires"] for code in codes}
+        assert needs == {"90901": "", "90875": "psychotherapy", "90876": "psychotherapy"}
 
     def test_calculate_unknown_code(self, client: TestClient) -> None:
         r = client.post(

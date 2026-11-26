@@ -41,6 +41,7 @@ from fluctara.clinicalcert.reference import (
     certification_route,
     mdr_requirements,
     procedure_codes,
+    procedure_codes_naming,
 )
 from fluctara.contracts.self_tracking_study import adverse_severity_label
 
@@ -309,10 +310,7 @@ class InsuranceCodeLibrary:
         Which code a clinician bills is theirs to decide; no service-to-code table exists
         here, so the descriptor text is the only basis.
         """
-        wanted = service_type.strip().lower()
-        if not wanted:
-            return []
-        return [code for code in procedure_codes() if wanted in code["description"].lower()]
+        return procedure_codes_naming(service_type)
 
     def calculate_reimbursement(self, code: str, units: float, payer: str) -> dict[str, Any]:
         """Refuse an amount; the rates and coverage fractions here are not a fee schedule.

@@ -8,9 +8,13 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
+import pytest
+
 from fluctara.clinical.reports import ReportGenerator, SessionSummary
+from fluctara.clinicalcert.reference import procedure_codes_for_record
 
 
 def _gen() -> Any:
@@ -56,11 +60,22 @@ def test_worsening_triggers_recommendation() -> None:
     assert "worsening" in rec_text.lower() or "review" in rec_text.lower()
 
 
-def test_cpt_codes_for_30min() -> None:
-    sessions = [SessionSummary("s1", "p", 30.0)]
-    report = _gen().generate("u1", "P", sessions, {})
-    codes = [c["code"] for c in report.cpt_codes]
-    assert "90875" in codes
+@pytest.mark.parametrize("minutes", [5.0, 15.0, 30.0, 45.0, 90.0])
+def test_a_session_record_carries_only_biofeedback_training(minutes: float) -> None:
+    """Whatever the length, a session shows biofeedback training and nothing more.
+
+    90875 and 90876 need psychotherapy, which the record does not show, and 90901 states
+    no time, so length decides nothing.
+    """
+    report = _gen().generate("u1", "P", [SessionSummary("s1", "p", minutes)], {})
+    assert report.cpt_codes == procedure_codes_for_record("biofeedback")
+    assert [code["code"] for code in report.cpt_codes] == ["90901"]
+    assert "rate" not in json.dumps(report.cpt_codes)
+
+
+def test_no_session_no_code() -> None:
+    """A report without sessions carries no procedure code."""
+    assert _gen().generate("u1", "P", [], {}).cpt_codes == []
 
 
 def test_icd10_passthrough() -> None:
