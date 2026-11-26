@@ -9,29 +9,31 @@
 
 Runs on the mixin's in-memory backend (``db=None``); the DB backend and
 restart survival are pinned in ``tests/integration/test_hub_persistence.py``.
-Covers the partner/webhook lifecycle, the digest-indexed API-key validation
-(including the inactive-partner and dangling-index folds) and the documented
-crash-window behaviour of the webhook roster.
+Covers the partner/webhook lifecycle and the documented crash-window behaviour of
+the webhook roster. API-key issuance, keyed digests, rotation, revocation and the
+plaintext-row migration are pinned in ``tests/unit/test_hub_api_keys.py``.
 """
 
 from __future__ import annotations
 
-from fluctara.hub.integrations import IntegrationHub, _api_key_ref
+from fluctara.hub.integrations import IntegrationHub
 from tests.unit._optional import must
 
 
 def test_register_partner() -> None:
     eng = IntegrationHub()
-    p = eng.register_partner("Acme", tier="basic", contact_email="a@a.com")
+    issued = eng.register_partner("Acme", tier="basic", contact_email="a@a.com")
+    p = issued.partner
     assert p.partner_id
     assert p.tier == "basic"
     assert p.rate_limit == 1000
-    assert p.api_key.startswith("fluc_")
+    assert issued.api_key.startswith(f"fluc_{p.api_key_id}_")
+    assert not hasattr(p, "api_key")
 
 
 def test_get_partner() -> None:
     eng = IntegrationHub()
-    p = eng.register_partner("X")
+    p = eng.register_partner("X").partner
     result = eng.get_partner(p.partner_id)
     assert result is not None
     assert result["name"] == "X"
@@ -47,7 +49,7 @@ def test_list_partners() -> None:
 
 def test_update_partner_tier() -> None:
     eng = IntegrationHub()
-    p = eng.register_partner("X", tier="sandbox")
+    p = eng.register_partner("X", tier="sandbox").partner
     updated = eng.update_partner_tier(p.partner_id, "enterprise")
     assert updated is not None
     assert updated.tier == "enterprise"
@@ -55,43 +57,9 @@ def test_update_partner_tier() -> None:
     assert eng.update_partner_tier("nonexistent", "basic") is None
 
 
-def test_validate_api_key() -> None:
-    eng = IntegrationHub()
-    p = eng.register_partner("X")
-    result = eng.validate_api_key(p.api_key)
-    assert result is not None
-    assert result.partner_id == p.partner_id
-    assert eng.validate_api_key("invalid_key") is None
-
-
-def test_validate_api_key_rejects_an_inactive_partner() -> None:
-    eng = IntegrationHub()
-    p = eng.register_partner("X")
-    eng._mutate("partner", p.partner_id, lambda r: {**r, "active": False})
-    assert eng.validate_api_key(p.api_key) is None
-
-
-def test_validate_api_key_with_a_dangling_index_returns_none() -> None:
-    # The key index survives but the partner row is gone — folds to None.
-    eng = IntegrationHub()
-    p = eng.register_partner("X")
-    eng._delete("partner", p.partner_id)
-    assert eng.validate_api_key(p.api_key) is None
-
-
-def test_api_key_index_stores_the_digest_not_the_key() -> None:
-    eng = IntegrationHub()
-    p = eng.register_partner("X")
-    ref = _api_key_ref(p.api_key)
-    assert len(ref) == 64 and ref != p.api_key
-    loaded = eng._load("api_key", ref)
-    assert loaded == {"partner_id": p.partner_id}
-    assert eng._load("api_key", p.api_key) is None
-
-
 def test_create_webhook() -> None:
     eng = IntegrationHub()
-    p = eng.register_partner("X")
+    p = eng.register_partner("X").partner
     wh = eng.create_webhook(
         p.partner_id,
         "https://example.com/hook",
@@ -106,7 +74,7 @@ def test_create_webhook() -> None:
 
 def test_list_webhooks() -> None:
     eng = IntegrationHub()
-    p = eng.register_partner("X")
+    p = eng.register_partner("X").partner
     eng.create_webhook(p.partner_id, "https://a.com/h", ["session.start"])
     eng.create_webhook(p.partner_id, "https://b.com/h", ["session.end"])
     hooks = eng.list_webhooks(p.partner_id)
@@ -115,7 +83,7 @@ def test_list_webhooks() -> None:
 
 def test_delete_webhook() -> None:
     eng = IntegrationHub()
-    p = eng.register_partner("X")
+    p = eng.register_partner("X").partner
     wh = eng.create_webhook(p.partner_id, "https://a.com/h", ["session.start"])
     assert eng.delete_webhook(must(wh).webhook_id) is True
     assert eng.delete_webhook("nonexistent") is False
@@ -124,7 +92,7 @@ def test_delete_webhook() -> None:
 
 def test_delete_webhook_removes_it_from_the_partner_roster() -> None:
     eng = IntegrationHub()
-    p = eng.register_partner("X")
+    p = eng.register_partner("X").partner
     kept = eng.create_webhook(p.partner_id, "https://a.com/h", [])
     gone = eng.create_webhook(p.partner_id, "https://b.com/h", [])
     assert eng.delete_webhook(must(gone).webhook_id) is True
@@ -136,7 +104,7 @@ def test_delete_webhook_removes_it_from_the_partner_roster() -> None:
 def test_list_webhooks_skips_a_dangling_roster_entry() -> None:
     # Crash window: the roster append landed but the webhook write did not.
     eng = IntegrationHub()
-    p = eng.register_partner("X")
+    p = eng.register_partner("X").partner
     wh = eng.create_webhook(p.partner_id, "https://a.com/h", [])
     eng._delete("webhook", must(wh).webhook_id)
     assert eng.list_webhooks(p.partner_id) == []
@@ -147,7 +115,7 @@ def test_list_webhooks_skips_a_dangling_roster_entry() -> None:
 def test_delete_webhook_tolerates_an_already_reconciled_roster() -> None:
     # The roster lost the id (reconciled elsewhere) — delete still succeeds.
     eng = IntegrationHub()
-    p = eng.register_partner("X")
+    p = eng.register_partner("X").partner
     wh = eng.create_webhook(p.partner_id, "https://a.com/h", [])
     eng._mutate("partner", p.partner_id, lambda r: {**r, "webhooks": []})
     assert eng.delete_webhook(must(wh).webhook_id) is True
@@ -177,5 +145,5 @@ def test_tier_rate_limits() -> None:
         ("professional", 10000),
         ("strategic", 1000000),
     ]:
-        p = eng.register_partner(f"P-{tier}", tier=tier)
+        p = eng.register_partner(f"P-{tier}", tier=tier).partner
         assert p.rate_limit == expected_limit

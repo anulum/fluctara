@@ -277,6 +277,7 @@ _ARTEFACT_COMMANDS: dict[str, list[str]] = {
         "{artefact}",
     ],
     "phi-reseal": ["--apply", "--receipt", "{artefact}"],
+    "partner-keys-migrate": ["--apply", "--receipt", "{artefact}"],
 }
 
 

@@ -122,7 +122,7 @@ Every invocation opens and verifies encrypted custody in safe `idle` state. The 
 
 ### ops evidence artefacts
 
-The ops commands that write an evidence artefact never overwrite one: `recovery-drill --report`, `audio-routing-inventory --output`, `audio-routing-probe --receipt`, `evidence-migrate --receipt`, `evidence-rollback --receipt`, `evidence-export --output` and `phi-reseal --receipt`. An existing artefact path, or a temporary file left beside it by an interrupted write, is refused before the command does any work, so a migration, rollback, drill, probe or re-seal never runs only to end without its record.
+The ops commands that write an evidence artefact never overwrite one: `recovery-drill --report`, `audio-routing-inventory --output`, `audio-routing-probe --receipt`, `evidence-migrate --receipt`, `evidence-rollback --receipt`, `evidence-export --output`, `phi-reseal --receipt` and `partner-keys-migrate --receipt`. An existing artefact path, or a temporary file left beside it by an interrupted write, is refused before the command does any work, so a migration, rollback, drill, probe or re-seal never runs only to end without its record.
 
 ### ops sqlite-backup
 
@@ -283,3 +283,15 @@ fluctara ops phi-reseal --receipt /var/lib/fluctara/evidence/phi-reseal-dry-run.
 fluctara ops phi-reseal --apply --batch-size 500 \
   --receipt /var/lib/fluctara/evidence/phi-reseal-applied.json
 ```
+
+### ops partner-keys-migrate
+
+Replace the plaintext partner API keys that the integration hub stored before keys were hashed at rest. A partner key is now shown once, when it is issued or rotated, and the store keeps only its public id and an HMAC-SHA256 digest keyed from `FLUCTARA_AUTH_SECRET`. Without `--apply` the command only counts the rows that still hold a plaintext key; with it, at most `--batch-size` rows are converted per run, so repeat it until the receipt shows `remaining` 0. Every converted key keeps working, and a key on a row not yet converted also keeps working until then. The receipt and the printed line hold counts only, never a key.
+
+``` bash
+fluctara ops partner-keys-migrate --receipt /var/lib/fluctara/evidence/partner-keys-dry-run.json
+fluctara ops partner-keys-migrate --apply --batch-size 100 \
+  --receipt /var/lib/fluctara/evidence/partner-keys-applied-1.json
+```
+
+Partner keys depend on `FLUCTARA_AUTH_SECRET`. When it is rotated, list the old value in `FLUCTARA_AUTH_SECRET_PREVIOUS` until every partner has called once: each key made under it is accepted and re-keyed under the new secret. Operators rotate a partner key with `POST /api/v1/hub/partners/{partner_id}/api-key/rotate` and revoke it with `DELETE /api/v1/hub/partners/{partner_id}/api-key`.

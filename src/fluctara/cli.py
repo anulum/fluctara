@@ -308,6 +308,22 @@ def main(argv: list[str] | None = None) -> int:
         help="Rows read and sealed per transaction",
     )
     phi_reseal.add_argument("--receipt", required=True, help="JSON report output path")
+    partner_keys = ops_sub.add_parser(
+        "partner-keys-migrate",
+        help="Replace plaintext partner API keys stored by the earlier scheme with keyed digests",
+    )
+    partner_keys.add_argument(
+        "--apply",
+        action="store_true",
+        help="Convert the rows; without it the pass only counts them",
+    )
+    partner_keys.add_argument(
+        "--batch-size",
+        type=int,
+        default=100,
+        help="Rows converted per run; repeat until the report shows remaining=0",
+    )
+    partner_keys.add_argument("--receipt", required=True, help="JSON report output path")
 
     gen = sub.add_parser("generate", help="Generate an audio session")
     gen.add_argument("-o", "--output", required=True, help="Output WAV file path")
@@ -656,6 +672,30 @@ def _ops(args: argparse.Namespace) -> int:
             print(
                 f"PHI re-seal ({'applied' if reseal.applied else 'dry run'}): "
                 f"plaintext_rows={reseal.plaintext_rows} sealed_rows={reseal.sealed_rows}"
+            )
+            return 0
+        if args.ops_command == "partner-keys-migrate":
+            from fluctara.db.engine import default_database_url
+            from fluctara.hub.integrations import IntegrationHub
+
+            keys_receipt = _new_artefact_path(args.receipt)
+            url = default_database_url()
+            bind = create_engine(
+                url, connect_args={"timeout": 30} if url.startswith("sqlite") else {}
+            )
+            try:
+                with Session(bind) as db:
+                    keys_report = IntegrationHub(db=db).migrate_plaintext_api_keys(
+                        apply=args.apply, batch_size=args.batch_size
+                    )
+            finally:
+                bind.dispose()
+            _write_json_atomic(keys_receipt, keys_report.to_json())
+            # Counts only: the report and this line never carry a key.
+            print(
+                f"Partner key migration ({'applied' if keys_report.applied else 'dry run'}): "
+                f"plaintext_rows={keys_report.plaintext_rows} converted={keys_report.converted} "
+                f"remaining={keys_report.remaining}"
             )
             return 0
         if args.ops_command == "mail-deliver":

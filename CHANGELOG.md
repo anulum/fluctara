@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security (2026-11-26 — Partner API keys are hashed at rest and rotatable)
+
+- The integration hub stored every partner's API key in plaintext on the partner row (`asdict(partner)`), and `GET /api/v1/hub/partners` returned it. Only the lookup index was a digest.
+- A key is now `fluc_<key id>_<secret>`, drawn from `secrets` and shown once, in the response that issues or rotates it. The store keeps the public key id and an HMAC-SHA256 digest of the secret keyed from `FLUCTARA_AUTH_SECRET` (domain-separated); validation compares it in constant time. No partner read or listing carries a key.
+- Operators rotate a key with `POST /api/v1/hub/partners/{partner_id}/api-key/rotate` (the old key stops working at once) and revoke it with `DELETE /api/v1/hub/partners/{partner_id}/api-key`.
+- Keys issued before this change keep working. `fluctara ops partner-keys-migrate` (dry run by default, bounded batches with `--apply`, counts-only receipt) replaces each stored plaintext key with a keyed digest; until a row is converted its key is checked against the row in constant time.
+- During an auth-secret rotation, a digest made under a secret listed in `FLUCTARA_AUTH_SECRET_PREVIOUS` is accepted and re-keyed under the current secret.
+
 ### Added (2026-11-26 — Virtual bass, native monaural/Spatial-AM, lookahead true-peak limiter, and symmetric 10 Hz DC blocker)
 
 - Added `fluctara_audio::virtual_bass` (`VirtualBassProcessor`, `VirtualBassConfig`, `LookaheadTruePeakLimiter`, `limit_stereo_true_peak`, `SymmetricDcBlocker`) and `fluctara_audio::monaural` (`MonauralBeatGenerator`, `SpatialAmProcessor`) with synchronised PyO3 bindings (`RustVirtualBassProcessor`, `RustLookaheadTruePeakLimiter`, `RustSymmetricDcBlocker`, `RustMonauralBeatGenerator`, `RustSpatialAmProcessor`, `py_limit_stereo_true_peak`), lean numeric-ABI WebAssembly exports, and `AudioSynthesizer` facade methods (`monaural_native`, `spatial_am`, `virtual_bass`, `limit_true_peak`, `block_dc`).

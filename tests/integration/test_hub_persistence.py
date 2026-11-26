@@ -12,12 +12,13 @@ routes must land in the ORM ``GenericStore`` (engine ``"hub"``) and be served
 back by a *different* ``IntegrationHub`` instance on a *different* session
 bound to the same database — the situation after a process restart. The
 former module-global in-memory suite lost everything. Also pins the API-key
-index: O(1) validation survives a restart and the indexed entity id is the
-key's SHA-256 digest, never the key itself.
+store: O(1) validation survives a restart, and the key entity is addressed by the
+key's public id and holds a keyed digest, never the key or its secret part.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from typing import Any
 
@@ -81,7 +82,10 @@ class TestRestartSurvival:
         # "Restart": a brand-new suite on a brand-new session, same database.
         with _TestSession() as fresh_db:
             fresh = IntegrationHub(db=fresh_db)
-            assert fresh.get_partner(body["partner_id"]) == body
+            # The registration response alone carries the key; no read returns it.
+            assert fresh.get_partner(body["partner_id"]) == {
+                k: v for k, v in body.items() if k != "api_key"
+            }
             assert [p["partner_id"] for p in fresh.list_partners()] == [body["partner_id"]]
 
     def test_tier_update_persists_across_instances(self) -> None:
@@ -138,16 +142,18 @@ class TestRestartSurvival:
         assert partner is not None
         assert partner.partner_id == body["partner_id"]
 
-    def test_api_key_index_row_carries_the_digest_not_the_key(self) -> None:
+    def test_api_key_entity_carries_the_id_and_a_keyed_digest_not_the_key(self) -> None:
         client = _as("operator-hub")
-        api_key = client.post("/api/v1/hub/partners", json={"name": "P"}).json()["api_key"]
+        body = client.post("/api/v1/hub/partners", json={"name": "P"}).json()
+        api_key, key_id = body["api_key"], body["api_key_id"]
 
         with _TestSession() as db:
             row = (
                 db.query(GenericStore)
-                .filter(GenericStore.engine == "hub", GenericStore.entity_type == "api_key")
+                .filter(GenericStore.engine == "hub", GenericStore.entity_type == "partner_key")
                 .one()
             )
-            assert row.entity_id != api_key
-            assert len(row.entity_id) == 64
-            assert api_key not in row.entity_id
+            assert row.entity_id == key_id
+            assert api_key not in row.data_json and api_key[18:] not in row.data_json
+            assert len(json.loads(row.data_json)["digest"]) == 64
+            assert not db.query(GenericStore).filter(GenericStore.entity_type == "api_key").count()

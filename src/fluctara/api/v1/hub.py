@@ -55,15 +55,40 @@ class WebhookRequest(BaseModel):
 
 @router.post("/partners", dependencies=[Depends(require_operator)])
 def register_partner(req: RegisterPartnerRequest, hub: IntegrationHub = Depends(_hub)) -> Any:
-    """Register an integration partner and return its operator-managed credentials."""
-    p = hub.register_partner(req.name, req.tier, req.contact_email)
-    return asdict(p)
+    """Register an integration partner and return its API key.
+
+    This response is the only place the key appears: the store keeps its id and a
+    keyed digest, and no later read returns it.
+    """
+    issued = hub.register_partner(req.name, req.tier, req.contact_email)
+    return {**asdict(issued.partner), "api_key": issued.api_key}
 
 
 @router.get("/partners", dependencies=[Depends(require_operator)])
 def list_partners(hub: IntegrationHub = Depends(_hub)) -> Any:
-    """Return operator-managed partner records, including their API keys."""
+    """Return operator-managed partner records; no record carries an API key."""
     return {"partners": hub.list_partners()}
+
+
+@router.post("/partners/{partner_id}/api-key/rotate", dependencies=[Depends(require_operator)])
+def rotate_partner_key(partner_id: str, hub: IntegrationHub = Depends(_hub)) -> Any:
+    """Issue a new API key for the partner, invalidate the old one, and return the new key once."""
+    issued = hub.rotate_api_key(partner_id)
+    if issued is None:
+        raise HTTPException(404, "Partner not found")
+    return {
+        "partner_id": partner_id,
+        "api_key_id": issued.partner.api_key_id,
+        "api_key": issued.api_key,
+    }
+
+
+@router.delete("/partners/{partner_id}/api-key", dependencies=[Depends(require_operator)])
+def revoke_partner_key(partner_id: str, hub: IntegrationHub = Depends(_hub)) -> Any:
+    """Revoke the partner's API key without issuing a new one."""
+    if not hub.revoke_api_key(partner_id):
+        raise HTTPException(404, "Partner not found")
+    return {"partner_id": partner_id, "revoked": True}
 
 
 @router.get("/partners/{partner_id}", dependencies=[Depends(require_operator)])

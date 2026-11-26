@@ -194,10 +194,10 @@ def db_path() -> str:
 def auth_secret() -> str | None:
     """Return the shared auth secret (``FLUCTARA_AUTH_SECRET``).
 
-    This secret remains the key-derivation input for stored MFA secrets and the
-    verifier for migration-window HMAC tokens. New auth tokens use the separate
-    Ed25519 configuration when it is present. The process-wide ephemeral fallback
-    used when this variable is unset lives in
+    This secret remains the key-derivation input for stored MFA secrets and partner
+    API-key digests, and the verifier for migration-window HMAC tokens. New auth
+    tokens use the separate Ed25519 configuration when it is present. The
+    process-wide ephemeral fallback used when this variable is unset lives in
     :func:`fluctara.platform.auth.get_auth_secret`.
 
     Returns
@@ -214,7 +214,9 @@ def previous_auth_secrets() -> tuple[str, ...]:
 
     ``FLUCTARA_AUTH_SECRET_PREVIOUS`` is a comma-separated list, newest first. A
     TOTP secret sealed under one of them is opened and immediately re-sealed under
-    the current ``FLUCTARA_AUTH_SECRET``; nothing else accepts these values.
+    the current ``FLUCTARA_AUTH_SECRET``, and a partner API-key digest made under one
+    of them is checked and re-keyed under the current secret; nothing else accepts
+    these values.
 
     Returns
     -------

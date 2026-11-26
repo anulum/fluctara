@@ -38,7 +38,8 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from fluctara.db.deps import get_db
-from fluctara.db.models import Base
+from fluctara.db.models import Base, GenericStore
+from fluctara.hub.integrations import IntegrationHub
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -96,7 +97,10 @@ class TestPartnerRegistration:
         assert len(body["partner_id"]) == 12
         assert body["name"] == "PartnerX"
         assert body["tier"] == "sandbox"
-        assert body["api_key"].startswith("fluc_") and len(body["api_key"]) == 37
+        assert (
+            body["api_key"].startswith(f"fluc_{body['api_key_id']}_") and len(body["api_key"]) == 61
+        )
+        assert body["api_key_issued_at"] == body["created_at"]
         assert body["rate_limit"] == 100
         assert body["active"] is True
         assert body["webhooks"] == []
@@ -132,6 +136,68 @@ class TestPartnerRegistration:
         mallory = _as(app, "mallory-hub")
         r = mallory.get("/api/v1/hub/partners")
         assert r.status_code in (403, 404) or all("api_key" not in p for p in r.json()["partners"])
+
+
+class TestPartnerApiKeys:
+    def test_no_stored_row_contains_the_key_after_registration(self, app: FastAPI) -> None:
+        alice = _as(app, "alice-hub")
+        body = _partner(alice)
+        key = body["api_key"]
+        secret = key[18:]
+        with _TestSession() as db:
+            rows = db.query(GenericStore).filter(GenericStore.engine == "hub").all()
+            assert rows
+            for row in rows:
+                assert key not in row.entity_id and secret not in row.entity_id
+                assert key not in row.data_json and secret not in row.data_json
+        listed = alice.get("/api/v1/hub/partners").text
+        got = alice.get(f"/api/v1/hub/partners/{body['partner_id']}").text
+        assert key not in listed and key not in got
+        assert '"api_key"' not in listed and '"api_key"' not in got
+
+    def test_the_key_validates_once_issued(self, app: FastAPI) -> None:
+        alice = _as(app, "alice-hub")
+        body = _partner(alice)
+        with _TestSession() as db:
+            found = IntegrationHub(db=db).validate_api_key(body["api_key"])
+        assert found is not None and found.partner_id == body["partner_id"]
+
+    def test_a_rotated_key_invalidates_the_old_one(self, app: FastAPI) -> None:
+        alice = _as(app, "alice-hub")
+        body = _partner(alice)
+        r = alice.post(f"/api/v1/hub/partners/{body['partner_id']}/api-key/rotate")
+        assert r.status_code == 200, r.text
+        rotated = r.json()
+        assert rotated["partner_id"] == body["partner_id"]
+        assert rotated["api_key"].startswith(f"fluc_{rotated['api_key_id']}_")
+        assert rotated["api_key_id"] != body["api_key_id"]
+        with _TestSession() as db:
+            hub = IntegrationHub(db=db)
+            assert hub.validate_api_key(body["api_key"]) is None
+            assert hub.validate_api_key(rotated["api_key"]) is not None
+        got = alice.get(f"/api/v1/hub/partners/{body['partner_id']}").json()
+        assert got["api_key_id"] == rotated["api_key_id"]
+
+    def test_a_revoked_key_no_longer_validates(self, app: FastAPI) -> None:
+        alice = _as(app, "alice-hub")
+        body = _partner(alice)
+        r = alice.delete(f"/api/v1/hub/partners/{body['partner_id']}/api-key")
+        assert r.status_code == 200
+        assert r.json() == {"partner_id": body["partner_id"], "revoked": True}
+        with _TestSession() as db:
+            assert IntegrationHub(db=db).validate_api_key(body["api_key"]) is None
+
+    def test_rotate_and_revoke_an_unknown_partner_are_404(self, app: FastAPI) -> None:
+        alice = _as(app, "alice-hub")
+        assert alice.post("/api/v1/hub/partners/nope/api-key/rotate").status_code == 404
+        assert alice.delete("/api/v1/hub/partners/nope/api-key").status_code == 404
+
+    def test_key_routes_require_the_operator_role(self, app: FastAPI) -> None:
+        alice = _as(app, "alice-hub")
+        pid = _partner(alice)["partner_id"]
+        mallory = _as(app, "mallory-hub")
+        assert mallory.post(f"/api/v1/hub/partners/{pid}/api-key/rotate").status_code == 403
+        assert mallory.delete(f"/api/v1/hub/partners/{pid}/api-key").status_code == 403
 
 
 class TestTierUpdate:
