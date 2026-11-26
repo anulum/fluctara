@@ -14,6 +14,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-26 — The CGP space-weather feed never invents readings)
+
+- **The defect.** When NOAA failed, `fluctara.cosmic.realtime.SpaceWeatherCollector` substituted fixed values: Kp 2,
+  ap 10, F10.7 100, sunspot 50, solar wind 400 km/s at 5 cm⁻³, and Bz 0.
+  - It also modelled a Schumann frequency and amplitude from Kp and the time of day, and reported constant Dst,
+    particle and X-ray fluxes.
+  - It read solar-wind rows without the active-spacecraft filter.
+  - The Babylon world state added a seismic index of 0.1 when USGS failed.
+  - All of these reached `/api/v1/cgp/modulation`, `/cosmic-context`, `/ccw-modulation` and `/alignments`.
+- **Kp and the solar wind** now come from the shared NOAA observation: operational spacecraft only, and refused when
+  older than 2 h. The space-weather routes read the same one through
+  `fluctara.spaceweather.provider.shared_provider`.
+- **F10.7 and the sunspot number** are read only when the live feed is enabled.
+- **Without a measurement** the quantity is `null`, with a reason and the time and age of the last measurement.
+  Its influence and alignment are absent, the multiplier is neutral, and a warning says so.
+- **Not measured.** The Schumann resonance, Bz, Dst, ap and the particle and X-ray fluxes are reported as not
+  measured.
+
 ### Fixed (2026-11-26 — The white-label SDK suite persists through its ORM store)
 
 - **The defect.** `/api/v1/sdk` served a process-memory `SDKSuite` singleton with a side map of organisation owners.

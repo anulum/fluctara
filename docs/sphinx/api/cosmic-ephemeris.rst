@@ -251,6 +251,42 @@ and without the compiled engine.
 
 The period is measured in days. Its seconds must be finite and positive, with a finite reciprocal. The Python facade raises ``ValueError`` for invalid seconds or reciprocal overflow before selecting a backend; native Rust and the raw compiled export return NaN. Representable subnormal seconds with a finite reciprocal remain valid. The mapping is arithmetic, not a planetary emission or a biological effect.
 
+CGP modulation and cosmic context
+---------------------------------
+
+``GET /api/v1/cgp/modulation``, ``/cosmic-context``, ``/ccw-modulation`` and
+``/alignments`` are exploratory mappings from the sky and from measured space
+weather to carrier and beat adjustments. No physiological effect of them has
+been shown.
+
+**Sources.** Only measured inputs enter them:
+
+- **Kp and the solar wind** come from the shared NOAA SWPC observation, the
+  same one ``/api/v1/spaceweather/current`` returns. It reads only the rows of
+  the spacecraft NOAA marks as operational and refuses observations older than
+  2 h.
+- **F10.7 and the sunspot number** come from the monthly solar-cycle product,
+  read only when ``FLUCTARA_SPACEWEATHER_LIVE`` is set.
+- **The seismic index** comes from the USGS day feed.
+
+**Without a measurement:**
+
+- the quantity is ``null``, ``space_weather.unavailable`` names why, and
+  ``last_observed`` gives the time and age of the last measurement the process
+  saw;
+- its influence is absent, its alignment is ``null``, and a warning says no
+  geomagnetic modulation was applied;
+- the space-weather multiplier is neutral (1.0).
+
+**Not measured.** The Schumann resonance, IMF Bz, Dst, the ap index and the
+particle and X-ray fluxes are not measured by any feed the server reads. They
+are always ``null`` and listed under ``not_measured``.
+
+**Earlier versions** substituted fixed values when NOAA failed: Kp 2, F10.7 100,
+sunspot 50, wind 400 km/s at 5 cm⁻³, Bz 0 and seismic 0.1. They also modelled a
+Schumann frequency from Kp and the time of day, and read solar-wind rows from
+inactive spacecraft.
+
 Operating the JPL file
 ----------------------
 

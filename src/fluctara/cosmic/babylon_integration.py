@@ -5,7 +5,14 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — CGP Babylon integration
-"""CGP/Babylon CosmicInfluence integration for CCW modulation."""
+"""CGP/Babylon CosmicInfluence integration for CCW modulation.
+
+The modulation is exploratory and only measured inputs enter it: the computed sky (lunar
+phase, aspects), Kp and F10.7 when NOAA returned them, the USGS seismic index when USGS
+answered, and a configured Babylon world-state source. An input without a measurement is
+absent from the influences, its alignment is ``None``, and a warning says the space weather
+is unavailable; nothing is defaulted or modelled in its place.
+"""
 
 from __future__ import annotations
 
@@ -59,11 +66,13 @@ class CosmicInfluence:
 
 @dataclass
 class BabylonWorldState:
-    geomagnetic_activity: float = 2.0 / 9.0
-    seismic_activity: float = 0.1
-    solar_activity: float = 0.5
-    schumann_frequency: float = 7.83
-    schumann_amplitude: float = 1.0
+    """World-state inputs; a quantity no source measured is ``None``."""
+
+    geomagnetic_activity: float | None = None
+    seismic_activity: float | None = None
+    solar_activity: float | None = None
+    schumann_frequency: float | None = None
+    schumann_amplitude: float | None = None
     source_flags: dict[str, bool] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -85,10 +94,10 @@ class CosmicContext:
     net_frequency_shift: float = 0.0
     net_amplitude_scale: float = 1.0
     net_coherence_modifier: float = 0.0
-    schumann_alignment: float = 1.0
+    schumann_alignment: float | None = None
     lunar_alignment: float = 0.5
     planetary_alignment: float = 0.5
-    geomagnetic_alignment: float = 1.0
+    geomagnetic_alignment: float | None = None
     warnings: list[str] = field(default_factory=list)
     data_sources: dict[str, bool] = field(default_factory=dict)
     lunar: dict[str, Any] = field(default_factory=dict)
@@ -169,12 +178,14 @@ class BabylonWorldStateCollector:
         self.world_state_url = os.getenv("FLUCTARA_BABYLON_COSMIC_URL")
 
     async def get_world_state(self, cgp_data: CGPRealtimeData) -> BabylonWorldState:
+        """World state from measured inputs only; unmeasured quantities stay ``None``."""
+        space_weather = cgp_data.space_weather
+        kp = space_weather.kp_index
+        f10_7 = space_weather.solar_flux_f10_7
         state = BabylonWorldState(
-            geomagnetic_activity=_clamp(cgp_data.space_weather.kp_index / 9.0),
-            solar_activity=_clamp(cgp_data.space_weather.solar_flux_f10_7 / 200.0),
-            schumann_frequency=cgp_data.space_weather.schumann_frequency,
-            schumann_amplitude=cgp_data.space_weather.schumann_amplitude,
-            source_flags={"cgp_space_weather": True},
+            geomagnetic_activity=None if kp is None else _clamp(kp / 9.0),
+            solar_activity=None if f10_7 is None else _clamp(f10_7 / 200.0),
+            source_flags={"cgp_space_weather": kp is not None},
         )
         if self.world_state_url:
             payload = await self._fetch_json(self.world_state_url)
@@ -186,7 +197,7 @@ class BabylonWorldStateCollector:
 
         seismic = await self._fetch_usgs_seismic_index()
         state.seismic_activity = seismic
-        state.source_flags["usgs_seismic"] = seismic != 0.1
+        state.source_flags["usgs_seismic"] = seismic is not None
         return state
 
     async def _fetch_json(self, url: str) -> dict[str, Any]:
@@ -199,11 +210,12 @@ class BabylonWorldStateCollector:
         except Exception:
             return {}
 
-    async def _fetch_usgs_seismic_index(self) -> float:
+    async def _fetch_usgs_seismic_index(self) -> float | None:
+        """Seismic index from the USGS day feed, or ``None`` without usable magnitudes."""
         payload = await self._fetch_json(self.USGS_DAY_URL)
         features = payload.get("features")
         if not isinstance(features, list):
-            return 0.1
+            return None
         magnitudes: list[float] = []
         for feature in features:
             if not isinstance(feature, dict):
@@ -215,28 +227,34 @@ class BabylonWorldStateCollector:
             if isinstance(magnitude, int | float):
                 magnitudes.append(float(magnitude))
         if not magnitudes:
-            return 0.1
+            return None
         max_magnitude = max(magnitudes)
         count_factor = min(1.0, math.log1p(len(magnitudes)) / math.log1p(500.0))
         magnitude_factor = _clamp(max_magnitude / 8.0)
         return round(_clamp(0.65 * magnitude_factor + 0.35 * count_factor), 3)
 
     @staticmethod
-    def _apply_remote_world_state(state: BabylonWorldState, payload: dict[str, Any]) -> None:
-        state.geomagnetic_activity = _clamp(
-            float(payload.get("geomagnetic_activity", state.geomagnetic_activity))
-        )
-        state.seismic_activity = _clamp(
-            float(payload.get("seismic_activity", state.seismic_activity))
-        )
-        state.solar_activity = _clamp(float(payload.get("solar_activity", state.solar_activity)))
-        state.schumann_frequency = float(
-            payload.get("schumann_frequency", state.schumann_frequency)
-        )
-        state.schumann_amplitude = max(
-            0.0,
-            float(payload.get("schumann_amplitude", state.schumann_amplitude)),
-        )
+    def _remote_number(payload: dict[str, Any], key: str) -> float | None:
+        """A finite number the remote world state reported for ``key``, else ``None``."""
+        value = payload.get(key)
+        if not isinstance(value, int | float) or isinstance(value, bool):
+            return None
+        number = float(value)
+        return number if math.isfinite(number) else None
+
+    @classmethod
+    def _apply_remote_world_state(cls, state: BabylonWorldState, payload: dict[str, Any]) -> None:
+        """Take every quantity the configured world-state source reported; keep the rest."""
+        for key in ("geomagnetic_activity", "seismic_activity", "solar_activity"):
+            value = cls._remote_number(payload, key)
+            if value is not None:
+                setattr(state, key, _clamp(value))
+        frequency = cls._remote_number(payload, "schumann_frequency")
+        if frequency is not None:
+            state.schumann_frequency = frequency
+        amplitude = cls._remote_number(payload, "schumann_amplitude")
+        if amplitude is not None:
+            state.schumann_amplitude = max(0.0, amplitude)
 
 
 class CGPBabylonIntegration:
@@ -265,7 +283,7 @@ class CGPBabylonIntegration:
         context = CosmicContext(timestamp=dt or datetime.now(UTC))
         context.data_sources = {
             "cgp_realtime": True,
-            "noaa_space_weather": True,
+            "noaa_space_weather": cgp_data.space_weather.kp_index is not None,
             **world_state.source_flags,
         }
         context.lunar = cgp_data.lunar.to_dict()
@@ -275,6 +293,11 @@ class CGPBabylonIntegration:
         context.influences.extend(self._extract_babylon_influences(world_state))
         context = self._calculate_composite_metrics(context)
         context.warnings = self._generate_warnings(context)
+        if cgp_data.space_weather.kp_index is None:
+            reason = cgp_data.space_weather.unavailable.get("kp", "No fresh measurement.")
+            context.warnings.append(
+                f"Space weather unavailable ({reason}): no geomagnetic modulation applied"
+            )
         return context
 
     def _extract_cgp_influences(self, cgp_data: CGPRealtimeData) -> list[CosmicInfluence]:
@@ -300,51 +323,39 @@ class CGPBabylonIntegration:
         )
 
         space_weather = cgp_data.space_weather
-        kp_normalized = _clamp(space_weather.kp_index / 9.0)
-        geo_direction = (
-            "negative"
-            if space_weather.geomagnetic_level
-            in {SpaceWeatherLevel.STORM, SpaceWeatherLevel.SEVERE_STORM}
-            else "neutral"
-        )
-        influences.append(
-            CosmicInfluence(
-                influence_type=CosmicInfluenceType.GEOMAGNETIC,
-                intensity=kp_normalized,
-                direction=geo_direction,
-                frequency_shift=-0.5 if kp_normalized > 0.5 else 0.0,
-                amplitude_scale=1.0 - kp_normalized * 0.2,
-                description=(
-                    f"Geomagnetic: Kp={space_weather.kp_index:.1f} "
-                    f"({space_weather.geomagnetic_level.value})"
-                ),
+        kp = space_weather.kp_index
+        if kp is not None:
+            kp_normalized = _clamp(kp / 9.0)
+            level = space_weather.geomagnetic_level
+            geo_direction = (
+                "negative"
+                if level in {SpaceWeatherLevel.STORM, SpaceWeatherLevel.SEVERE_STORM}
+                else "neutral"
             )
-        )
+            level_name = "unknown" if level is None else level.value
+            influences.append(
+                CosmicInfluence(
+                    influence_type=CosmicInfluenceType.GEOMAGNETIC,
+                    intensity=kp_normalized,
+                    direction=geo_direction,
+                    frequency_shift=-0.5 if kp_normalized > 0.5 else 0.0,
+                    amplitude_scale=1.0 - kp_normalized * 0.2,
+                    description=f"Geomagnetic: Kp={kp:.1f} ({level_name})",
+                )
+            )
 
-        solar_intensity = _clamp(space_weather.solar_flux_f10_7 / 200.0)
-        influences.append(
-            CosmicInfluence(
-                influence_type=CosmicInfluenceType.SOLAR,
-                intensity=solar_intensity,
-                direction="neutral",
-                frequency_shift=0.1 if solar_intensity > 0.7 else 0.0,
-                description=f"Solar flux: F10.7={space_weather.solar_flux_f10_7:.1f}",
+        f10_7 = space_weather.solar_flux_f10_7
+        if f10_7 is not None:
+            solar_intensity = _clamp(f10_7 / 200.0)
+            influences.append(
+                CosmicInfluence(
+                    influence_type=CosmicInfluenceType.SOLAR,
+                    intensity=solar_intensity,
+                    direction="neutral",
+                    frequency_shift=0.1 if solar_intensity > 0.7 else 0.0,
+                    description=f"Solar flux: F10.7={f10_7:.1f}",
+                )
             )
-        )
-
-        schumann_deviation = abs(space_weather.schumann_frequency - 7.83)
-        schumann_intensity = 1.0 - min(1.0, schumann_deviation / 0.5)
-        influences.append(
-            CosmicInfluence(
-                influence_type=CosmicInfluenceType.SCHUMANN,
-                intensity=schumann_intensity,
-                direction="positive" if schumann_deviation < 0.1 else "neutral",
-                frequency_shift=space_weather.schumann_frequency - 7.83,
-                amplitude_scale=max(0.1, space_weather.schumann_amplitude),
-                coherence_modifier=0.1 if schumann_intensity > 0.9 else 0.0,
-                description=f"Schumann: {space_weather.schumann_frequency:.2f} Hz",
-            )
-        )
 
         aspect_count = len(cgp_data.current_aspects)
         trine_count = sum(1 for aspect in cgp_data.current_aspects if aspect["aspect"] == "trine")
@@ -371,31 +382,45 @@ class CGPBabylonIntegration:
         self,
         world_state: BabylonWorldState,
     ) -> list[CosmicInfluence]:
-        schumann_deviation = abs(world_state.schumann_frequency - 7.83)
-        return [
-            CosmicInfluence(
-                influence_type=CosmicInfluenceType.SEISMIC,
-                intensity=world_state.seismic_activity,
-                direction="negative" if world_state.seismic_activity > 0.5 else "neutral",
-                amplitude_scale=1.0 - world_state.seismic_activity * 0.1,
-                description=f"Seismic activity: {world_state.seismic_activity:.2f}",
-            ),
-            CosmicInfluence(
-                influence_type=CosmicInfluenceType.SCHUMANN,
-                intensity=1.0 - min(1.0, schumann_deviation / 0.5),
-                direction="positive" if schumann_deviation < 0.1 else "neutral",
-                frequency_shift=world_state.schumann_frequency - 7.83,
-                amplitude_scale=max(0.1, world_state.schumann_amplitude),
-                coherence_modifier=0.1 if schumann_deviation < 0.1 else 0.0,
-                description=f"Babylon Schumann: {world_state.schumann_frequency:.2f} Hz",
-            ),
-            CosmicInfluence(
-                influence_type=CosmicInfluenceType.GALACTIC,
-                intensity=_clamp(world_state.solar_activity * 0.5),
-                direction="neutral",
-                description=f"Galactic context: intensity={world_state.solar_activity * 0.5:.2f}",
-            ),
-        ]
+        """Influences from the world-state quantities some source measured."""
+        influences: list[CosmicInfluence] = []
+        seismic = world_state.seismic_activity
+        if seismic is not None:
+            influences.append(
+                CosmicInfluence(
+                    influence_type=CosmicInfluenceType.SEISMIC,
+                    intensity=seismic,
+                    direction="negative" if seismic > 0.5 else "neutral",
+                    amplitude_scale=1.0 - seismic * 0.1,
+                    description=f"Seismic activity: {seismic:.2f}",
+                )
+            )
+        frequency = world_state.schumann_frequency
+        if frequency is not None:
+            deviation = abs(frequency - 7.83)
+            amplitude = world_state.schumann_amplitude
+            influences.append(
+                CosmicInfluence(
+                    influence_type=CosmicInfluenceType.SCHUMANN,
+                    intensity=1.0 - min(1.0, deviation / 0.5),
+                    direction="positive" if deviation < 0.1 else "neutral",
+                    frequency_shift=frequency - 7.83,
+                    amplitude_scale=1.0 if amplitude is None else max(0.1, amplitude),
+                    coherence_modifier=0.1 if deviation < 0.1 else 0.0,
+                    description=f"Babylon Schumann: {frequency:.2f} Hz",
+                )
+            )
+        solar = world_state.solar_activity
+        if solar is not None:
+            influences.append(
+                CosmicInfluence(
+                    influence_type=CosmicInfluenceType.GALACTIC,
+                    intensity=_clamp(solar * 0.5),
+                    direction="neutral",
+                    description=f"Galactic context: intensity={solar * 0.5:.2f}",
+                )
+            )
+        return influences
 
     def _calculate_composite_metrics(self, context: CosmicContext) -> CosmicContext:
         if not context.influences:
@@ -457,7 +482,8 @@ class CGPBabylonIntegration:
         modulation = CCWCosmicModulation(base_carrier=base_carrier, base_binaural=base_binaural)
         modulation.carrier_frequency_hz = base_carrier + context.net_frequency_shift
         modulation.binaural_frequency_hz = base_binaural * context.net_amplitude_scale
-        modulation.schumann_depth = 0.3 + context.schumann_alignment * 0.4
+        if context.schumann_alignment is not None:
+            modulation.schumann_depth = 0.3 + context.schumann_alignment * 0.4
         modulation.intensity_scale = context.net_amplitude_scale
         modulation.coherence_target = _clamp(0.7 + context.net_coherence_modifier)
         modulation.phase_offset_deg = context.lunar_alignment * 30.0

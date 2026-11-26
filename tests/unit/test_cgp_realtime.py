@@ -23,7 +23,7 @@ from __future__ import annotations
 import asyncio
 import importlib
 import math
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +34,8 @@ import fluctara.cosmic.realtime as rt
 from fluctara.cosmic.astrology import Planet, all_positions
 from fluctara.cosmic.ephemeris import SpkEphemeris
 from fluctara.cosmic.realtime import (
+    SOLAR_CYCLE_FAILED,
+    SPACE_WEATHER_NOT_MEASURED,
     CelestialBody,
     CelestialPosition,
     CGPRealtimeData,
@@ -50,6 +52,14 @@ from fluctara.cosmic.realtime import (
     get_cgp_modulation,
     get_cgp_provider,
     get_current_cgp_data,
+)
+from fluctara.spaceweather.noaa_feed import KP_URL, WIND_URL, NoaaSwpcFeed
+from fluctara.spaceweather.observation import KpIndex, SolarWind, SpaceWeatherObservation
+from fluctara.spaceweather.provider import (
+    FEED_DISABLED,
+    FEED_FAILED,
+    SpaceWeatherProvider,
+    install_shared_provider,
 )
 
 # Swiss Ephemeris ships no type information; the oracle is used through ``Any``.
@@ -105,9 +115,20 @@ class TestDataclasses:
         assert d["next_lunation"] == _DT.isoformat()
 
     def test_space_weather_to_dict(self) -> None:
-        d = SpaceWeatherData(kp_index=5.0).to_dict()
-        assert d["kp_index"] == 5.0
-        assert d["geomagnetic_level"] == "quiet"
+        """Measured values pass through; unmeasured quantities are null with their reason."""
+        d = SpaceWeatherData(kp_index=5.0, geomagnetic_level=SpaceWeatherLevel.STORM).to_dict()
+        assert (d["status"], d["kp_index"], d["geomagnetic_level"]) == ("available", 5.0, "storm")
+        assert d["schumann_frequency"] is None and d["imf_bz"] is None and d["ap_index"] is None
+        assert set(SPACE_WEATHER_NOT_MEASURED) <= set(d["not_measured"])
+        assert "schumann_resonance" in d["not_measured"]
+        empty = SpaceWeatherData().to_dict()
+        assert (empty["status"], empty["kp_index"], empty["geomagnetic_level"]) == (
+            "unavailable",
+            None,
+            None,
+        )
+        partial = SpaceWeatherData(kp_index=2.0, unavailable={"solar_cycle": "x"})
+        assert partial.status == "partial"
 
     def test_realtime_data_to_dict(self) -> None:
         data = CGPRealtimeData(timestamp=_DT)
@@ -253,236 +274,278 @@ class TestFieldFloat:
         assert SpaceWeatherCollector._field_float({"Kp": float("nan")}, "Kp") is None
 
 
-class TestCache:
-    def test_miss_then_hit(self) -> None:
-        collector = SpaceWeatherCollector()
-        assert collector._cached("k") is None
-        collector._cache["k"] = (datetime.now(UTC), {"kp": 3.0})
-        assert collector._cached("k") == {"kp": 3.0}
-
-    def test_expired(self) -> None:
-        collector = SpaceWeatherCollector()
-        collector._cache["k"] = (datetime.now(UTC) - timedelta(hours=1), {"kp": 3.0})
-        assert collector._cached("k") is None
+_NOW = 1_789_000_000.0
+_SOLAR_URL = "https://services.swpc.noaa.gov/json/solar-cycle/observed-solar-cycle-indices.json"
 
 
-def _patch_http(monkeypatch: Any, handler: Any) -> Any:
-    async def _get(self: object, url: Any, **_kw: object) -> Any:
-        return handler(url)
-
-    monkeypatch.setattr(httpx.AsyncClient, "get", _get)
+def _noaa_time(epoch: float) -> str:
+    """A NOAA ``time_tag`` (naive UTC ISO) for ``epoch``."""
+    return datetime.fromtimestamp(epoch, UTC).replace(tzinfo=None).isoformat()
 
 
-class _Resp:
-    def __init__(self, data: Any) -> None:
-        self._data = data
+def _transport(status: int = 200, wind: list[dict[str, Any]] | None = None) -> httpx.MockTransport:
+    """A real HTTP transport serving the three NOAA products, or ``status`` for every request."""
+    kp_rows = [{"time_tag": _noaa_time(_NOW - 60), "estimated_kp": 5.33}]
+    wind_rows = wind or [
+        {
+            "time_tag": _noaa_time(_NOW - 30),
+            "active": True,
+            "source": "SOLAR1",
+            "proton_speed": 610.0,
+            "proton_density": 4.5,
+            "proton_temperature": 120000.0,
+        }
+    ]
+    solar_rows = [
+        {"time-tag": "2026-10", "ssn": 112.0, "f10.7": 151.0},
+        {"time-tag": "2026-11", "ssn": -1.0, "f10.7": -1.0},
+    ]
 
-    def raise_for_status(self) -> None:
-        return None
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Serve each NOAA product, or ``status`` for every request."""
+        if status != 200:
+            return httpx.Response(status)
+        url = str(request.url)
+        if url == KP_URL:
+            return httpx.Response(200, json=kp_rows)
+        if url == WIND_URL:
+            return httpx.Response(200, json=wind_rows)
+        assert url == _SOLAR_URL
+        return httpx.Response(200, json=solar_rows)
 
-    def json(self) -> Any:
-        return self._data
+    return httpx.MockTransport(handler)
 
 
-class TestSpaceWeatherFetch:
-    def test_get_space_weather_from_mocked_fetch(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        collector = SpaceWeatherCollector()
+def _collector(
+    transport: httpx.MockTransport, clock: list[float] | None = None
+) -> SpaceWeatherCollector:
+    """A collector reading NOAA through ``transport`` with the live feed path and a fixed clock."""
+    times = clock if clock is not None else [_NOW]
+    feed = NoaaSwpcFeed(transport=transport, now=lambda: times[0])
+    return SpaceWeatherCollector(
+        provider=SpaceWeatherProvider(feed=feed), transport=transport, now=lambda: times[0]
+    )
 
-        async def _fetch_all() -> Any:
-            return (
-                {"kp": 6.0, "ap": 30.0},
-                {"f10_7": 150.0, "sunspot": 80},
-                {"density": 8.0, "speed": 500.0, "bz": -2.0},
-            )
 
-        monkeypatch.setattr(collector, "_fetch_all", _fetch_all)
+class _Sequence:
+    """A provider returning the given observations in turn."""
+
+    def __init__(self, *observations: SpaceWeatherObservation) -> None:
+        self._observations = list(observations)
+
+    def get_observation(self) -> SpaceWeatherObservation:
+        """Return the next observation."""
+        return self._observations.pop(0)
+
+
+def _measured(kp: float = 3.0, at: float = _NOW - 60) -> SpaceWeatherObservation:
+    """A measured observation with Kp ``kp`` observed at ``at``."""
+    return SpaceWeatherObservation(
+        "noaa_swpc", KpIndex(kp, at), SolarWind(450.0, 5.0, 1e5, at + 10, "SOLAR1")
+    )
+
+
+class TestSpaceWeatherCollector:
+    """Measured values from NOAA, or an explicit absence; never a default."""
+
+    def test_measured_values_with_their_age(self) -> None:
+        """A full NOAA answer gives every measured value with its observation time and age."""
+        data = asyncio.run(_collector(_transport()).get_space_weather())
+        assert (data.status, data.kp_index, data.geomagnetic_level) == (
+            "available",
+            5.33,
+            SpaceWeatherLevel.STORM,
+        )
+        assert data.kp_age_s == 60.0 and data.kp_observed_at == _iso_of(_NOW - 60)
+        assert (data.solar_wind_speed, data.solar_wind_density) == (610.0, 4.5)
+        assert (data.solar_wind_spacecraft, data.solar_wind_age_s) == ("SOLAR1", 30.0)
+        assert (data.solar_flux_f10_7, data.sunspot_number, data.solar_cycle_month) == (
+            151.0,
+            112.0,
+            "2026-10",
+        )
+        assert data.unavailable == {} and data.last_observed == {}
+
+    def test_a_503_from_noaa_is_unavailable_not_defaults(self) -> None:
+        """Every NOAA product answering 503 gives an unavailable state with reasons, no values."""
+        data = asyncio.run(_collector(_transport(status=503)).get_space_weather())
+        assert data.status == "unavailable"
+        assert data.unavailable == {
+            "kp": FEED_FAILED,
+            "solar_wind": FEED_FAILED,
+            "solar_cycle": SOLAR_CYCLE_FAILED,
+        }
+        d = data.to_dict()
+        for key in ("kp_index", "solar_flux_f10_7", "sunspot_number", "solar_wind_speed"):
+            assert d[key] is None, key
+        for key in ("solar_wind_density", "imf_bz", "schumann_frequency", "geomagnetic_level"):
+            assert d[key] is None, key
+
+    def test_inactive_spacecraft_rows_are_skipped(self) -> None:
+        """Rows NOAA marks inactive are skipped for the operational spacecraft's row."""
+        wind = [
+            {
+                "time_tag": _noaa_time(_NOW - 10),
+                "active": False,
+                "source": "IMAP",
+                "proton_speed": 380.0,
+                "proton_density": 112.0,
+                "proton_temperature": 90000.0,
+            },
+            {
+                "time_tag": _noaa_time(_NOW - 20),
+                "active": True,
+                "source": "SOLAR1",
+                "proton_speed": 520.0,
+                "proton_density": 4.4,
+                "proton_temperature": 110000.0,
+            },
+        ]
+        data = asyncio.run(_collector(_transport(wind=wind)).get_space_weather())
+        assert (data.solar_wind_spacecraft, data.solar_wind_density) == ("SOLAR1", 4.4)
+        assert data.solar_wind_age_s == 20.0
+
+    def test_a_failure_reports_the_age_of_the_last_measurement(self) -> None:
+        """After a failure the last measurement's time and age are reported, not its values."""
+        clock = [_NOW]
+        collector = SpaceWeatherCollector(
+            provider=_Sequence(_measured(), SpaceWeatherObservation.unavailable(FEED_FAILED)),
+            transport=_transport(status=503),
+            now=lambda: clock[0],
+        )
+        first = asyncio.run(collector.get_space_weather())
+        assert first.kp_index == 3.0 and first.last_observed == {}
+        clock[0] = _NOW + 600
+        second = asyncio.run(collector.get_space_weather())
+        assert second.kp_index is None and second.status == "unavailable"
+        assert second.last_observed["kp"] == {"observed_at": _iso_of(_NOW - 60), "age_s": 660.0}
+        assert second.last_observed["solar_wind"]["age_s"] == 650.0
+        assert "solar_cycle" not in second.last_observed
+
+    def test_the_disabled_feed_reads_nothing(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """With the live feed off and no transport, nothing is read and the reason says so."""
+        monkeypatch.delenv("FLUCTARA_SPACEWEATHER_LIVE", raising=False)
+        requested: list[str] = []
+
+        async def _get(_self: httpx.AsyncClient, url: str, **_kw: Any) -> httpx.Response:
+            requested.append(url)
+            raise httpx.ConnectError("no network in tests")
+
+        monkeypatch.setattr(httpx.AsyncClient, "get", _get)
+        collector = SpaceWeatherCollector(provider=SpaceWeatherProvider(feed=None))
         data = asyncio.run(collector.get_space_weather())
-        assert data.kp_index == 6.0
-        assert data.geomagnetic_level == SpaceWeatherLevel.STORM
-        assert data.schumann_amplitude <= 1.0
+        assert requested == []
+        assert data.unavailable == {
+            "kp": FEED_DISABLED,
+            "solar_wind": FEED_DISABLED,
+            "solar_cycle": FEED_DISABLED,
+        }
 
-    def test_fetch_all_success(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # Object-row shapes as verified at source 2026-07-17: K-index ascends,
-        # solar-cycle ascends with -1.0 not-yet-observed sentinels, rtsw wind
-        # descends with possible null dropouts in the newest rows.
-        collector = SpaceWeatherCollector()
+    def test_the_shared_provider_is_the_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Without an injected provider the collector reads the shared one."""
+        monkeypatch.delenv("FLUCTARA_SPACEWEATHER_LIVE", raising=False)
+        install_shared_provider(SpaceWeatherProvider(feed=None))
+        try:
+            data = asyncio.run(SpaceWeatherCollector().get_space_weather())
+        finally:
+            install_shared_provider(None)
+        assert data.unavailable["kp"] == FEED_DISABLED
 
-        def _handler(url: Any) -> Any:
-            if "k-index" in url:
-                return _Resp(
-                    [
-                        {"time_tag": "2026-07-17T09:00:00", "Kp": 3.0, "a_running": 15},
-                        {"time_tag": "2026-07-17T12:00:00", "Kp": 5.0, "a_running": 20},
-                    ]
-                )
-            if "solar-cycle" in url:
-                return _Resp(
-                    [
-                        {"time-tag": "2026-05", "ssn": 60.0, "f10.7": 140.0},
-                        {"time-tag": "2026-06", "ssn": -1.0, "f10.7": -1.0},
-                    ]
-                )
-            return _Resp(
-                [
-                    {
-                        "time_tag": "2026-07-17T11:50:00",
-                        "proton_speed": None,
-                        "proton_density": None,
-                    },
-                    {
-                        "time_tag": "2026-07-17T11:49:00",
-                        "proton_speed": 450.0,
-                        "proton_density": 7.0,
-                    },
-                ]
-            )
+    def test_an_observation_without_a_reason_still_says_why(self) -> None:
+        """An observation without a reason is still reported as unavailable with one."""
+        empty = SpaceWeatherObservation("unavailable", None, None)
+        data = asyncio.run(
+            SpaceWeatherCollector(
+                provider=_Sequence(empty), transport=_transport(status=503)
+            ).get_space_weather()
+        )
+        assert data.unavailable["kp"] == "No fresh measurement."
 
-        _patch_http(monkeypatch, _handler)
-        kp, solar, wind = asyncio.run(collector._fetch_all())
-        assert kp["kp"] == 5.0
-        assert kp["ap"] == 20.0
-        assert solar["f10_7"] == 140.0
-        assert solar["sunspot"] == 60.0
-        assert wind["speed"] == 450.0
-        assert wind["density"] == 7.0
 
-    def test_legacy_list_of_lists_shape_falls_to_defaults(
+class TestSolarCycle:
+    """The monthly F10.7 and sunspot product."""
+
+    def _rows(self, rows: Any, counter: list[int] | None = None) -> httpx.MockTransport:
+        """A transport answering every request with ``rows``, counting requests in ``counter``."""
+
+        def handler(_request: httpx.Request) -> httpx.Response:
+            """Answer with ``rows`` and count the request."""
+            if counter is not None:
+                counter[0] += 1
+            return httpx.Response(200, json=rows)
+
+        return httpx.MockTransport(handler)
+
+    def _solar(self, collector: SpaceWeatherCollector) -> tuple[dict[str, Any] | None, str]:
+        """Run the solar-cycle read once."""
+        return asyncio.run(collector._solar_cycle())
+
+    def test_sentinel_and_malformed_rows_are_skipped_to_the_newest_real(self) -> None:
+        """Sentinel, month-less and non-object rows are skipped to the newest observed month."""
+        rows = [
+            {"time-tag": "2026-08", "ssn": 99.0, "f10.7": 140.0},
+            {"time-tag": "2026-09", "ssn": 101.0, "f10.7": 148.0},
+            {"ssn": 105.0, "f10.7": 150.0},
+            ["2026-10", 1.0, 2.0],
+            {"time-tag": "2026-11", "ssn": -1.0, "f10.7": -1.0},
+        ]
+        collector = SpaceWeatherCollector(provider=_Sequence(), transport=self._rows(rows))
+        assert self._solar(collector) == (
+            {"f10_7": 148.0, "sunspot": 101.0, "month": "2026-09"},
+            "",
+        )
+
+    def test_non_list_or_empty_payloads_fail(self) -> None:
+        """A non-list, empty or all-sentinel payload is a failure, not a default."""
+        for payload in (
+            {"not": "a list"},
+            [],
+            [{"time-tag": "2026-11", "ssn": -1.0, "f10.7": 0.0}],
+        ):
+            collector = SpaceWeatherCollector(provider=_Sequence(), transport=self._rows(payload))
+            assert self._solar(collector) == (None, SOLAR_CYCLE_FAILED)
+
+    def test_a_non_json_body_fails(self) -> None:
+        """A body that is not JSON is a failure."""
+        transport = httpx.MockTransport(lambda _r: httpx.Response(200, text="<html>"))
+        collector = SpaceWeatherCollector(provider=_Sequence(), transport=transport)
+        assert self._solar(collector) == (None, SOLAR_CYCLE_FAILED)
+
+    def test_a_success_is_cached_then_expires(self) -> None:
+        """A success is served from the cache for 15 minutes and then read again."""
+        counter = [0]
+        clock = [_NOW]
+        rows = [{"time-tag": "2026-10", "ssn": 112.0, "f10.7": 151.0}]
+        collector = SpaceWeatherCollector(
+            provider=_Sequence(), transport=self._rows(rows, counter), now=lambda: clock[0]
+        )
+        self._solar(collector)
+        self._solar(collector)
+        assert counter[0] == 1
+        clock[0] = _NOW + 901
+        self._solar(collector)
+        assert counter[0] == 2
+
+    def test_the_live_feed_flag_enables_the_network_path(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # Regression for the 2026 shape drift: the products used to be
-        # list-of-lists and the positional parse silently served kp=2.0 as if
-        # live. Under the object-row parse a legacy payload must fall through
-        # to the documented defaults, not be misread.
-        collector = SpaceWeatherCollector()
+        """With the live feed on, the real NOAA URL is requested and a connection error fails."""
+        monkeypatch.setenv("FLUCTARA_SPACEWEATHER_LIVE", "1")
+        seen: list[str] = []
 
-        def _handler(url: Any) -> Any:
-            return _Resp([["h", "kp", "ap"], ["t", "5.0", "20.0"]])
+        async def _get(_self: httpx.AsyncClient, url: str, **_kw: Any) -> httpx.Response:
+            seen.append(url)
+            raise httpx.ConnectError("offline")
 
-        _patch_http(monkeypatch, _handler)
-        kp, solar, wind = asyncio.run(collector._fetch_all())
-        assert kp == {"kp": 2.0, "ap": 10.0}
-        assert solar == {"f10_7": 100.0, "sunspot": 50}
-        assert wind == {"density": 5.0, "speed": 400.0, "bz": 0.0}
-
-    def test_fetch_uses_cache_second_call(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        collector = SpaceWeatherCollector()
-        calls = {"n": 0}
-
-        def _handler(url: Any) -> Any:
-            calls["n"] += 1
-            return _Resp([{"time_tag": "2026-07-17T12:00:00", "Kp": 4.0, "a_running": 15}])
-
-        _patch_http(monkeypatch, _handler)
-        first = asyncio.run(_run_fetch_kp(collector))
-        second = asyncio.run(_run_fetch_kp(collector))
-        assert first == second
-        assert calls["n"] == 1  # second served from cache
-
-    def test_fetch_all_transport_error_returns_defaults(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        collector = SpaceWeatherCollector()
-
-        class _BoomClient:
-            def __init__(self, **_kw: object) -> None:
-                pass
-
-            async def __aenter__(self) -> Any:
-                raise RuntimeError("no network")
-
-            async def __aexit__(self, *_a: object) -> Any:
-                return None
-
-        monkeypatch.setattr(httpx, "AsyncClient", _BoomClient)
-        kp, solar, wind = asyncio.run(collector._fetch_all())
-        assert kp == {"kp": 2.0, "ap": 10.0}
-        assert wind["speed"] == 400.0
-
-    def test_fetch_kp_http_error_returns_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        collector = SpaceWeatherCollector()
-
-        def _handler(_url: Any) -> Any:
-            raise httpx.HTTPError("boom")
-
-        _patch_http(monkeypatch, _handler)
-        result = asyncio.run(_run_fetch_kp(collector))
-        assert result == {"kp": 2.0, "ap": 10.0}
+        monkeypatch.setattr(httpx.AsyncClient, "get", _get)
+        collector = SpaceWeatherCollector(provider=_Sequence())
+        assert self._solar(collector) == (None, SOLAR_CYCLE_FAILED)
+        assert seen == [_SOLAR_URL]
 
 
-async def _run_fetch_kp(collector: Any) -> Any:
-    async with httpx.AsyncClient() as client:
-        return await collector._fetch_kp_index(client)
-
-
-async def _run_fetch_solar(collector: Any) -> Any:
-    async with httpx.AsyncClient() as client:
-        return await collector._fetch_solar_data(client)
-
-
-async def _run_fetch_wind(collector: Any) -> Any:
-    async with httpx.AsyncClient() as client:
-        return await collector._fetch_solar_wind(client)
-
-
-class TestSolarAndWindFetch:
-    def test_solar_and_wind_success(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        collector = SpaceWeatherCollector()
-
-        def _handler(url: Any) -> Any:
-            if "solar-cycle" in url:
-                return _Resp([{"time-tag": "2026-06", "ssn": 70.0, "f10.7": 155.0}])
-            return _Resp(
-                [
-                    {
-                        "time_tag": "2026-07-17T11:50:00",
-                        "proton_speed": 480.0,
-                        "proton_density": 6.0,
-                    },
-                    {
-                        "time_tag": "2026-07-17T11:49:00",
-                        "proton_speed": -1.0,
-                        "proton_density": -1.0,
-                    },
-                ]
-            )
-
-        _patch_http(monkeypatch, _handler)
-        solar = asyncio.run(_run_fetch_solar(collector))
-        wind = asyncio.run(_run_fetch_wind(collector))
-        assert solar["f10_7"] == 155.0
-        assert solar["sunspot"] == 70.0
-        assert wind["speed"] == 480.0
-        assert wind["density"] == 6.0
-
-    def test_solar_sentinel_rows_skipped_to_newest_real(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # The monthly product marks not-yet-observed values with -1.0.
-        collector = SpaceWeatherCollector()
-
-        def _handler(_url: Any) -> Any:
-            return _Resp(
-                [
-                    {"time-tag": "2026-05", "ssn": 61.0, "f10.7": 141.0},
-                    {"time-tag": "2026-06", "ssn": -1.0, "f10.7": -1.0},
-                ]
-            )
-
-        _patch_http(monkeypatch, _handler)
-        solar = asyncio.run(_run_fetch_solar(collector))
-        assert solar == {"f10_7": 141.0, "sunspot": 61.0}
-
-    def test_wind_all_invalid_returns_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        collector = SpaceWeatherCollector()
-
-        def _handler(_url: Any) -> Any:
-            return _Resp(
-                [{"time_tag": "2026-07-17T11:50:00", "proton_speed": -1.0, "proton_density": -1.0}]
-            )
-
-        _patch_http(monkeypatch, _handler)
-        wind = asyncio.run(_run_fetch_wind(collector))
-        assert wind == {"density": 5.0, "speed": 400.0, "bz": 0.0}
+def _iso_of(epoch: float) -> str:
+    """UTC ISO text of ``epoch``, as the collector writes it."""
+    return datetime.fromtimestamp(epoch, UTC).isoformat()
 
 
 # --- Aspects and stars ---
@@ -566,9 +629,33 @@ class TestProvider:
         high = CGPRealtimeProvider._calculate_sw_modulation(SpaceWeatherData(kp_index=7.0))
         low = CGPRealtimeProvider._calculate_sw_modulation(SpaceWeatherData(kp_index=1.0))
         mid = CGPRealtimeProvider._calculate_sw_modulation(SpaceWeatherData(kp_index=3.0))
+        none = CGPRealtimeProvider._calculate_sw_modulation(SpaceWeatherData())
         assert high > 1.0
         assert low == 0.9
         assert mid == 1.0
+        assert none == 1.0
+
+    def test_modulation_without_space_weather_is_neutral_and_says_so(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Without space weather the modulation is neutral and says so; nothing is invented."""
+        provider = CGPRealtimeProvider()
+
+        async def _sw() -> SpaceWeatherData:
+            """Return space weather with no measurement."""
+            return SpaceWeatherData(unavailable={"kp": FEED_FAILED})
+
+        monkeypatch.setattr(provider.space_weather, "get_space_weather", _sw)
+        params = asyncio.run(provider.get_cgp_modulation_params(_DT))
+        assert params["space_weather_status"] == "unavailable"
+        assert (params["kp_index"], params["geomagnetic_level"]) == (None, None)
+        assert params["space_weather_modulation"] == params["binaural_multiplier"] == 1.0
+        assert (params["schumann_frequency"], params["schumann_modulation"]) == (None, None)
+        data = asyncio.run(provider.get_realtime_data(_DT))
+        assert data.data_freshness["space_weather"] is None
+        measured = _provider_with_mocked_sw(monkeypatch, kp=6.0)
+        storm = asyncio.run(measured.get_cgp_modulation_params(_DT))
+        assert storm["geomagnetic_level"] == "quiet" and storm["space_weather_modulation"] > 1.0
 
     def test_cgp_intensity_with_and_without_stars(self) -> None:
         data = CGPRealtimeData()
@@ -619,58 +706,6 @@ class TestModuleLevel:
 
 
 class TestFetchEdges:
-    def test_solar_and_wind_use_cache(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        collector = SpaceWeatherCollector()
-        calls = {"solar": 0, "wind": 0}
-
-        def _handler(url: Any) -> Any:
-            if "solar-cycle" in url:
-                calls["solar"] += 1
-                return _Resp([{"time-tag": "2026-06", "ssn": 60.0, "f10.7": 140.0}])
-            calls["wind"] += 1
-            return _Resp(
-                [{"time_tag": "2026-07-17T11:50:00", "proton_speed": 470.0, "proton_density": 6.0}]
-            )
-
-        _patch_http(monkeypatch, _handler)
-        asyncio.run(_run_fetch_solar(collector))
-        asyncio.run(_run_fetch_solar(collector))
-        asyncio.run(_run_fetch_wind(collector))
-        asyncio.run(_run_fetch_wind(collector))
-        assert calls["solar"] == 1
-        assert calls["wind"] == 1
-
-    def test_non_list_responses_return_defaults(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        collector = SpaceWeatherCollector()
-
-        def _handler(_url: Any) -> Any:
-            return _Resp({"not": "a list"})
-
-        _patch_http(monkeypatch, _handler)
-        assert asyncio.run(_run_fetch_kp(collector)) == {"kp": 2.0, "ap": 10.0}
-        assert asyncio.run(_run_fetch_solar(collector)) == {"f10_7": 100.0, "sunspot": 50}
-        assert asyncio.run(_run_fetch_wind(collector)) == {
-            "density": 5.0,
-            "speed": 400.0,
-            "bz": 0.0,
-        }
-
-    def test_solar_and_wind_http_errors_return_defaults(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        collector = SpaceWeatherCollector()
-
-        def _handler(_url: Any) -> Any:
-            raise httpx.HTTPError("boom")
-
-        _patch_http(monkeypatch, _handler)
-        assert asyncio.run(_run_fetch_solar(collector)) == {"f10_7": 100.0, "sunspot": 50}
-        assert asyncio.run(_run_fetch_wind(collector)) == {
-            "density": 5.0,
-            "speed": 400.0,
-            "bz": 0.0,
-        }
-
     def test_harmony_score_neutral_aspect_is_half(self) -> None:
         # quincunx is neither harmonic nor tense → no harmony/tension accrued.
         aspects = [{"aspect_type": "quincunx", "strength": 0.5}]

@@ -11,16 +11,20 @@ The provider has three tiers:
 - A JPL development ephemeris through Skyfield when a local SPK file is configured.
 - The approximate ephemeris of :mod:`fluctara.cosmic.ephemeris` (pure Python or the Rust engine)
   as deterministic fallback.
-- NOAA SWPC space-weather data with bounded deterministic Schumann estimates.
+- Measured NOAA SWPC space weather, or an explicit absence with its age; nothing is defaulted
+  or modelled (see :class:`SpaceWeatherData`).
 """
 
 from __future__ import annotations
 
+import asyncio
 import math
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 
@@ -34,6 +38,8 @@ from fluctara.cosmic.ephemeris import (
     range_error,
     spk_ephemeris,
 )
+from fluctara.spaceweather.observation import NOT_MEASURED, SpaceWeatherObservation
+from fluctara.spaceweather.provider import FEED_DISABLED, live_feed_enabled, shared_provider
 
 
 class CelestialBody(StrEnum):
@@ -143,42 +149,80 @@ class LunarData:
         }
 
 
+SPACE_WEATHER_NOT_MEASURED: dict[str, str] = {
+    **NOT_MEASURED,
+    "ap_index": "The 1-minute Kp product the server reads carries no ap index.",
+    "dst_index": "No Dst feed is connected.",
+    "imf_bz": "The interplanetary magnetic field product is not read.",
+    "proton_flux": "No energetic-particle feed is connected.",
+    "electron_flux": "No energetic-particle feed is connected.",
+    "xray_flux": "No X-ray flux feed is connected.",
+}
+"""Space-weather quantities no feed the server reads measures, with the reason."""
+
+SOLAR_CYCLE_FAILED = "NOAA SWPC did not return a valid monthly F10.7 and sunspot number."
+"""Reason given when the monthly solar-cycle product produced no usable row."""
+
+
 @dataclass
 class SpaceWeatherData:
-    """NOAA SWPC indices with bounded defaults, plus a modelled Schumann estimate."""
+    """Measured space weather for the CGP path, or an explicit absence with its age.
 
-    kp_index: float = 2.0
-    ap_index: float = 10.0
-    dst_index: float = 0.0
-    geomagnetic_level: SpaceWeatherLevel = SpaceWeatherLevel.QUIET
-    solar_flux_f10_7: float = 100.0
-    sunspot_number: int = 50
-    solar_wind_speed: float = 400.0
-    solar_wind_density: float = 5.0
-    imf_bz: float = 0.0
-    proton_flux: float = 0.1
-    electron_flux: float = 1.0
-    xray_flux: str = "A"
-    schumann_frequency: float = 7.83
-    schumann_amplitude: float = 1.0
+    Kp and the solar wind come from the shared NOAA SWPC observation
+    (:func:`fluctara.spaceweather.provider.shared_provider`), which reads only the rows of the
+    spacecraft NOAA marks as operational and refuses stale ones. F10.7 and the sunspot number
+    come from the monthly solar-cycle product. A quantity without a fresh measurement is
+    ``None``; ``unavailable`` names why, and ``last_observed`` gives the time and age of the
+    last measurement this process saw. Nothing is defaulted or modelled, and the quantities in
+    :data:`SPACE_WEATHER_NOT_MEASURED` are reported as not measured.
+    """
+
+    kp_index: float | None = None
+    kp_observed_at: str | None = None
+    kp_age_s: float | None = None
+    geomagnetic_level: SpaceWeatherLevel | None = None
+    solar_wind_speed: float | None = None
+    solar_wind_density: float | None = None
+    solar_wind_spacecraft: str | None = None
+    solar_wind_observed_at: str | None = None
+    solar_wind_age_s: float | None = None
+    solar_flux_f10_7: float | None = None
+    sunspot_number: float | None = None
+    solar_cycle_month: str | None = None
+    unavailable: dict[str, str] = field(default_factory=dict)
+    last_observed: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    @property
+    def status(self) -> str:
+        """``available``, ``partial`` (some products missing) or ``unavailable`` (Kp missing)."""
+        if self.kp_index is None:
+            return "unavailable"
+        return "partial" if self.unavailable else "available"
 
     def to_dict(self) -> dict[str, Any]:
-        """JSON-ready dictionary of every field."""
+        """JSON-ready dictionary; quantities without a measurement are ``null``."""
         return {
+            "status": self.status,
             "kp_index": self.kp_index,
-            "ap_index": self.ap_index,
-            "dst_index": self.dst_index,
-            "geomagnetic_level": self.geomagnetic_level.value,
+            "kp_observed_at": self.kp_observed_at,
+            "kp_age_s": self.kp_age_s,
+            "geomagnetic_level": (
+                None if self.geomagnetic_level is None else self.geomagnetic_level.value
+            ),
             "solar_flux_f10_7": self.solar_flux_f10_7,
             "sunspot_number": self.sunspot_number,
+            "solar_cycle_month": self.solar_cycle_month,
             "solar_wind_speed": self.solar_wind_speed,
             "solar_wind_density": self.solar_wind_density,
-            "imf_bz": self.imf_bz,
-            "proton_flux": self.proton_flux,
-            "electron_flux": self.electron_flux,
-            "xray_flux": self.xray_flux,
-            "schumann_frequency": self.schumann_frequency,
-            "schumann_amplitude": self.schumann_amplitude,
+            "solar_wind_spacecraft": self.solar_wind_spacecraft,
+            "solar_wind_observed_at": self.solar_wind_observed_at,
+            "solar_wind_age_s": self.solar_wind_age_s,
+            **{name: None for name in SPACE_WEATHER_NOT_MEASURED},
+            "schumann_frequency": None,
+            "schumann_amplitude": None,
+            "unavailable": dict(self.unavailable),
+            "last_observed": {name: dict(seen) for name, seen in self.last_observed.items()},
+            "not_measured": dict(SPACE_WEATHER_NOT_MEASURED),
         }
 
 
@@ -192,7 +236,7 @@ class CGPRealtimeData:
     space_weather: SpaceWeatherData = field(default_factory=SpaceWeatherData)
     active_stars: list[dict[str, Any]] = field(default_factory=list)
     current_aspects: list[dict[str, Any]] = field(default_factory=list)
-    data_freshness: dict[str, float] = field(default_factory=dict)
+    data_freshness: dict[str, float | None] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         """JSON-ready dictionary of every field."""
@@ -374,150 +418,121 @@ class SkyfieldCalculator:
         )
 
 
-class SpaceWeatherCollector:
-    """NOAA SWPC collector used by the CGP/Babylon modulation path.
+class ObservationSource(Protocol):
+    """What the collector needs from a space-weather provider; tests substitute their own."""
 
-    Payload shapes verified at source 2026-07-17: every product is a JSON list
-    of OBJECT rows now (the historical list-of-lists shape is gone), the
-    solar-cycle indices moved from ``/products/`` to ``/json/``, and the
-    ``plasma-7-day`` product was retired in favour of the real-time
-    ``rtsw/rtsw_wind_1m`` feed. On any failure the collector keeps its
-    documented contract — bounded defaults, so CGP modulation never fails —
-    but the parse and the endpoints must be real for a success to be real.
+    def get_observation(self) -> SpaceWeatherObservation:
+        """Return the current measured observation, or one that states why there is none."""
+
+
+def _iso(epoch: float) -> str:
+    """UTC ISO-8601 text of a POSIX timestamp."""
+    return datetime.fromtimestamp(epoch, UTC).isoformat()
+
+
+class SpaceWeatherCollector:
+    """Space weather for the CGP/Babylon path: measured values or an explicit absence.
+
+    Kp and the solar wind are read from the shared provider, so this path and the
+    ``/api/v1/spaceweather`` routes report the same observation. The monthly F10.7 and
+    sunspot number are read from the solar-cycle product only when the deployment enabled the
+    live feed (``FLUCTARA_SPACEWEATHER_LIVE``) or a transport is injected. Payload shape
+    verified at source 2026-07-17: a JSON list of object rows ascending by ``time-tag``, with
+    ``-1.0`` marking a value not yet observed.
     """
 
-    SWPC_BASE = "https://services.swpc.noaa.gov/products"
     SWPC_JSON_BASE = "https://services.swpc.noaa.gov/json"
 
-    def __init__(self, timeout_s: float = 4.0) -> None:
+    def __init__(
+        self,
+        timeout_s: float = 4.0,
+        provider: ObservationSource | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+        now: Callable[[], float] = time.time,
+    ) -> None:
+        """Configure the timeout, an optional provider and transport (tests) and the clock."""
         self.timeout_s = timeout_s
-        self._cache: dict[str, tuple[datetime, dict[str, Any]]] = {}
+        self._provider = provider
+        self._transport = transport
+        self._now = now
         self._cache_ttl = 900.0
+        self._solar_cache: tuple[float, dict[str, Any]] | None = None
+        self._last_seen: dict[str, float] = {}
 
     async def get_space_weather(self) -> SpaceWeatherData:
-        """Current indices from SWPC, falling back to bounded defaults on any fetch failure.
-
-        The Schumann frequency and amplitude are a deterministic model of Kp and time of day, not
-        a measurement.
-        """
-        kp_payload, solar_payload, wind_payload = await self._fetch_all()
-        data = SpaceWeatherData(
-            kp_index=float(kp_payload.get("kp", 2.0)),
-            ap_index=float(kp_payload.get("ap", 10.0)),
-            solar_flux_f10_7=float(solar_payload.get("f10_7", 100.0)),
-            sunspot_number=int(float(solar_payload.get("sunspot", 50))),
-            solar_wind_speed=float(wind_payload.get("speed", 400.0)),
-            solar_wind_density=float(wind_payload.get("density", 5.0)),
-            imf_bz=float(wind_payload.get("bz", 0.0)),
-        )
-        data.geomagnetic_level = self._geomagnetic_level(data.kp_index)
-        hour = datetime.now(UTC).hour + datetime.now(UTC).minute / 60.0
-        diurnal = 0.02 * math.sin(2.0 * math.pi * hour / 24.0)
-        data.schumann_frequency = round(7.83 + 0.01 * data.kp_index + diurnal, 3)
-        data.schumann_amplitude = round(max(0.1, 1.0 - 0.05 * data.kp_index), 3)
+        """The current measured space weather; missing quantities are ``None`` with a reason."""
+        provider = self._provider if self._provider is not None else shared_provider()
+        observation = await asyncio.to_thread(provider.get_observation)
+        solar, solar_reason = await self._solar_cycle()
+        now = self._now()
+        data = SpaceWeatherData()
+        reason = observation.unavailable_reason or "No fresh measurement."
+        if observation.kp is not None:
+            data.kp_index = observation.kp.value
+            data.kp_observed_at = _iso(observation.kp.timestamp)
+            data.kp_age_s = round(max(0.0, now - observation.kp.timestamp), 1)
+            data.geomagnetic_level = self._geomagnetic_level(observation.kp.value)
+            self._last_seen["kp"] = observation.kp.timestamp
+        else:
+            data.unavailable["kp"] = reason
+        wind = observation.solar_wind
+        if wind is not None:
+            data.solar_wind_speed = wind.speed_km_s
+            data.solar_wind_density = wind.density_cm3
+            data.solar_wind_spacecraft = wind.spacecraft
+            data.solar_wind_observed_at = _iso(wind.timestamp)
+            data.solar_wind_age_s = round(max(0.0, now - wind.timestamp), 1)
+            self._last_seen["solar_wind"] = wind.timestamp
+        else:
+            data.unavailable["solar_wind"] = reason
+        if solar is not None:
+            data.solar_flux_f10_7 = solar["f10_7"]
+            data.sunspot_number = solar["sunspot"]
+            data.solar_cycle_month = solar["month"]
+        else:
+            data.unavailable["solar_cycle"] = solar_reason
+        for product in data.unavailable:
+            seen = self._last_seen.get(product)
+            if seen is not None:
+                data.last_observed[product] = {
+                    "observed_at": _iso(seen),
+                    "age_s": round(max(0.0, now - seen), 1),
+                }
         return data
 
-    async def _fetch_all(self) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    async def _solar_cycle(self) -> tuple[dict[str, Any] | None, str]:
+        """The newest observed monthly F10.7 and sunspot number, or ``None`` and why."""
+        if self._transport is None and not live_feed_enabled():
+            return None, FEED_DISABLED
+        if self._solar_cache is not None:
+            fetched, payload = self._solar_cache
+            if self._now() - fetched <= self._cache_ttl:
+                return payload, ""
         try:
-            async with httpx.AsyncClient(timeout=self.timeout_s) as client:
-                return (
-                    await self._fetch_kp_index(client),
-                    await self._fetch_solar_data(client),
-                    await self._fetch_solar_wind(client),
+            async with httpx.AsyncClient(
+                timeout=self.timeout_s, transport=self._transport
+            ) as client:
+                response = await client.get(
+                    f"{self.SWPC_JSON_BASE}/solar-cycle/observed-solar-cycle-indices.json"
                 )
-        except Exception:
-            return (
-                {"kp": 2.0, "ap": 10.0},
-                {"f10_7": 100.0, "sunspot": 50},
-                {
-                    "density": 5.0,
-                    "speed": 400.0,
-                    "bz": 0.0,
-                },
-            )
-
-    async def _fetch_kp_index(self, client: httpx.AsyncClient) -> dict[str, Any]:
-        cache_key = "kp_index"
-        cached = self._cached(cache_key)
-        if cached is not None:
-            return cached
-        try:
-            response = await client.get(f"{self.SWPC_BASE}/noaa-planetary-k-index.json")
-            response.raise_for_status()
-            rows = response.json()
-            if isinstance(rows, list):
-                # Object rows ascending by time_tag — the newest usable is last.
-                for row in reversed(rows):
-                    kp = self._field_float(row, "Kp")
-                    ap = self._field_float(row, "a_running")
-                    if kp is None or ap is None or not 0.0 <= kp <= 9.0 or ap < 0.0:
-                        continue
-                    result = {"kp": kp, "ap": ap}
-                    self._cache[cache_key] = (datetime.now(UTC), result)
-                    return result
-        except Exception:
-            pass
-        return {"kp": 2.0, "ap": 10.0}
-
-    async def _fetch_solar_data(self, client: httpx.AsyncClient) -> dict[str, Any]:
-        cache_key = "solar_data"
-        cached = self._cached(cache_key)
-        if cached is not None:
-            return cached
-        try:
-            response = await client.get(
-                f"{self.SWPC_JSON_BASE}/solar-cycle/observed-solar-cycle-indices.json"
-            )
-            response.raise_for_status()
-            rows = response.json()
-            if isinstance(rows, list):
-                # Monthly object rows ascending by "time-tag"; -1.0 marks a
-                # not-yet-observed value, so scan back to the newest real pair.
-                for row in reversed(rows):
-                    f10_7 = self._field_float(row, "f10.7")
-                    sunspot = self._field_float(row, "ssn")
-                    if f10_7 is None or sunspot is None or f10_7 <= 0.0 or sunspot < 0.0:
-                        continue
-                    result = {"f10_7": f10_7, "sunspot": sunspot}
-                    self._cache[cache_key] = (datetime.now(UTC), result)
-                    return result
-        except Exception:
-            pass
-        return {"f10_7": 100.0, "sunspot": 50}
-
-    async def _fetch_solar_wind(self, client: httpx.AsyncClient) -> dict[str, Any]:
-        cache_key = "solar_wind"
-        cached = self._cached(cache_key)
-        if cached is not None:
-            return cached
-        try:
-            response = await client.get(f"{self.SWPC_JSON_BASE}/rtsw/rtsw_wind_1m.json")
-            response.raise_for_status()
-            rows = response.json()
-            if isinstance(rows, list):
-                # Object rows descending by time_tag — the newest usable is
-                # first. Bz lives in the separate rtsw_mag product; it stays at
-                # the neutral default here, exactly as before.
-                for row in rows:
-                    density = self._field_float(row, "proton_density")
-                    speed = self._field_float(row, "proton_speed")
-                    if density is None or speed is None or density <= 0.0 or speed <= 0.0:
-                        continue
-                    result = {"density": density, "speed": speed, "bz": 0.0}
-                    self._cache[cache_key] = (datetime.now(UTC), result)
-                    return result
-        except Exception:
-            pass
-        return {"density": 5.0, "speed": 400.0, "bz": 0.0}
-
-    def _cached(self, key: str) -> dict[str, Any] | None:
-        entry = self._cache.get(key)
-        if entry is None:
-            return None
-        timestamp, payload = entry
-        if (datetime.now(UTC) - timestamp).total_seconds() <= self._cache_ttl:
-            return payload
-        return None
+                response.raise_for_status()
+                rows = response.json()
+        except (httpx.HTTPError, ValueError):
+            return None, SOLAR_CYCLE_FAILED
+        if isinstance(rows, list):
+            # Monthly rows ascend by "time-tag"; scan back to the newest observed pair.
+            for row in reversed(rows):
+                f10_7 = self._field_float(row, "f10.7")
+                sunspot = self._field_float(row, "ssn")
+                month = row.get("time-tag") if isinstance(row, dict) else None
+                if f10_7 is None or sunspot is None or f10_7 <= 0.0 or sunspot < 0.0:
+                    continue
+                if not isinstance(month, str):
+                    continue
+                payload = {"f10_7": f10_7, "sunspot": sunspot, "month": month}
+                self._solar_cache = (self._now(), payload)
+                return payload, ""
+        return None, SOLAR_CYCLE_FAILED
 
     @staticmethod
     def _field_float(row: Any, key: str) -> float | None:
@@ -676,7 +691,14 @@ class CGPRealtimeProvider:
         data.space_weather = await self.space_weather.get_space_weather()
         data.current_aspects = self.aspect_calc.calculate_aspects(data.positions)
         data.active_stars = self.aspect_calc.check_star_conjunctions(data.positions, target_dt)
-        data.data_freshness = {"positions": 0.0, "space_weather": 0.0, "lunar": 0.0}
+        # Positions and the lunar state are computed for target_dt; space weather is as old as
+        # its newest measurement, or unknown without one.
+        freshness: dict[str, float | None] = {
+            "positions": 0.0,
+            "lunar": 0.0,
+            "space_weather": data.space_weather.kp_age_s,
+        }
+        data.data_freshness = freshness
 
         if dt is None:
             self._cached_data = data
@@ -687,7 +709,9 @@ class CGPRealtimeProvider:
         """Speculative audio modulation parameters derived from the snapshot at ``dt``.
 
         The multipliers are an exploratory mapping from sky and space-weather state to carrier
-        and beat scaling; no physiological effect of that mapping has been shown.
+        and beat scaling; no physiological effect of that mapping has been shown. Without a
+        measured Kp the space-weather multiplier is neutral (1.0) and ``space_weather_status``
+        says so; the Schumann resonance is not measured, so it modulates nothing.
         """
         data = await self.get_realtime_data(dt)
         lunar_modulation = 0.5 + data.lunar.illumination / 200.0
@@ -702,11 +726,16 @@ class CGPRealtimeProvider:
             "lunar_illumination": data.lunar.illumination,
             "lunar_modulation": lunar_modulation,
             "lunar_envelope": max(0.0, min(1.0, data.lunar.illumination / 100.0)),
-            "geomagnetic_level": data.space_weather.geomagnetic_level.value,
+            "space_weather_status": data.space_weather.status,
+            "geomagnetic_level": (
+                None
+                if data.space_weather.geomagnetic_level is None
+                else data.space_weather.geomagnetic_level.value
+            ),
             "kp_index": data.space_weather.kp_index,
             "space_weather_modulation": space_weather_modulation,
-            "schumann_frequency": data.space_weather.schumann_frequency,
-            "schumann_modulation": data.space_weather.schumann_frequency / 7.83,
+            "schumann_frequency": None,
+            "schumann_modulation": None,
             "major_aspects_count": len(
                 [aspect for aspect in data.current_aspects if aspect["nature"] == "major"]
             ),
@@ -722,9 +751,13 @@ class CGPRealtimeProvider:
 
     @staticmethod
     def _calculate_sw_modulation(space_weather: SpaceWeatherData) -> float:
-        if space_weather.kp_index > 5.0:
-            return float(min(1.5, 1.2 + (space_weather.kp_index - 5.0) * 0.1))
-        if space_weather.kp_index < 2.0:
+        """Beat multiplier from the measured Kp; neutral (1.0) when there is no measurement."""
+        kp = space_weather.kp_index
+        if kp is None:
+            return 1.0
+        if kp > 5.0:
+            return float(min(1.5, 1.2 + (kp - 5.0) * 0.1))
+        if kp < 2.0:
             return 0.9
         return 1.0
 

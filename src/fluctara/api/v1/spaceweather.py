@@ -25,12 +25,10 @@ from typing import Any, NoReturn
 from fastapi import APIRouter, HTTPException, Query
 
 from fluctara.spaceweather.observation import SpaceWeatherObservation
-from fluctara.spaceweather.provider import SpaceWeatherProvider
+from fluctara.spaceweather.provider import shared_provider
 
 router = APIRouter(prefix="/api/v1/spaceweather", tags=["spaceweather"])
 compat_router = APIRouter(prefix="/api/v2/space-weather", tags=["space-weather"])
-
-_provider: SpaceWeatherProvider | None = None
 
 NO_ACCOUNT_CORRELATION = (
     "No correlation between space weather and an account's data is computed. POST "
@@ -47,10 +45,7 @@ NO_HISTORY = (
 
 def _observation() -> SpaceWeatherObservation:
     """Return the shared provider's current observation."""
-    global _provider
-    if _provider is None:
-        _provider = SpaceWeatherProvider()
-    return _provider.get_observation()
+    return shared_provider().get_observation()
 
 
 def _not_implemented(detail: str) -> NoReturn:

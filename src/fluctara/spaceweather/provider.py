@@ -78,3 +78,27 @@ class SpaceWeatherProvider:
         if readings is None:
             return SpaceWeatherObservation.unavailable(FEED_FAILED)
         return SpaceWeatherObservation(NOAA_SWPC, readings.kp, readings.solar_wind)
+
+
+_shared: SpaceWeatherProvider | None = None
+
+
+def shared_provider() -> SpaceWeatherProvider:
+    """The process-wide provider that every space-weather consumer reads, created on first use.
+
+    The ``/api/v1/spaceweather`` routes and the CGP realtime collector share it, so they report
+    the same observation and NOAA is read once per cache period.
+    """
+    global _shared
+    if _shared is None:
+        _shared = SpaceWeatherProvider()
+    return _shared
+
+
+def install_shared_provider(provider: SpaceWeatherProvider | None) -> None:
+    """Replace the shared provider; ``None`` makes the next read build a fresh one.
+
+    Used to pin a feed (tests) or to drop a cached observation after reconfiguring the feed.
+    """
+    global _shared
+    _shared = provider

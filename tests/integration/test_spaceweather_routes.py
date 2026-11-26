@@ -22,12 +22,15 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import fluctara.api.v1.spaceweather as sw_module
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.spaceweather.noaa_feed import LiveReadings
 from fluctara.spaceweather.observation import BASIS, NOT_MEASURED, KpIndex, SolarWind
-from fluctara.spaceweather.provider import FEED_DISABLED, SpaceWeatherProvider
+from fluctara.spaceweather.provider import (
+    FEED_DISABLED,
+    SpaceWeatherProvider,
+    install_shared_provider,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -71,14 +74,14 @@ def app() -> FastAPI:
 def reset_provider(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Start each test with a fresh provider and the live feed disabled."""
     monkeypatch.delenv("FLUCTARA_SPACEWEATHER_LIVE", raising=False)
-    sw_module._provider = None
+    install_shared_provider(None)
     yield
-    sw_module._provider = None
+    install_shared_provider(None)
 
 
 def _measured(readings: LiveReadings | None = None) -> None:
     """Install a provider whose feed returns ``readings`` (a storm by default)."""
-    sw_module._provider = SpaceWeatherProvider(feed=_Feed(readings or _readings()))
+    install_shared_provider(SpaceWeatherProvider(feed=_Feed(readings or _readings())))
 
 
 def _client(app: FastAPI) -> TestClient:
@@ -184,7 +187,7 @@ def test_alerts_evaluate_quiet_and_unavailable(app: FastAPI) -> None:
     unavailable = client.post("/api/v1/spaceweather/alerts/evaluate").json()
     assert unavailable["alerts"] == [] and unavailable["kp"] is None
     assert unavailable["unavailable_reason"] == FEED_DISABLED
-    sw_module._provider = None
+    install_shared_provider(None)
     _measured(_readings(kp=1.67, speed=380.0))
     quiet = client.post("/api/v1/spaceweather/alerts/evaluate").json()
     assert quiet["alerts"] == [] and quiet["geomagnetic_activity"] == "quiet"

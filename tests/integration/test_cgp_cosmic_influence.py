@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import httpx
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
 
@@ -20,12 +21,16 @@ from fluctara.cosmic.babylon_integration import (
 )
 from fluctara.cosmic.realtime import (
     CGPRealtimeData,
+    CGPRealtimeProvider,
     LunarData,
+    SpaceWeatherCollector,
     SpaceWeatherData,
     SpaceWeatherLevel,
 )
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.spaceweather.noaa_feed import NoaaSwpcFeed
+from fluctara.spaceweather.provider import FEED_FAILED, SpaceWeatherProvider
 
 
 class _Payload:
@@ -158,8 +163,6 @@ def test_cosmic_influence_extraction_uses_cgp_and_babylon_inputs() -> None:
             kp_index=6.0,
             geomagnetic_level=SpaceWeatherLevel.STORM,
             solar_flux_f10_7=180.0,
-            schumann_frequency=7.86,
-            schumann_amplitude=0.7,
         ),
         current_aspects=[
             {"aspect": "trine", "strength": 0.8},
@@ -175,3 +178,54 @@ def test_cosmic_influence_extraction_uses_cgp_and_babylon_inputs() -> None:
     assert by_type[CosmicInfluenceType.GEOMAGNETIC].direction == "negative"
     assert by_type[CosmicInfluenceType.LUNAR].coherence_modifier == 0.1
     assert by_type[CosmicInfluenceType.SEISMIC].intensity == 0.72
+
+
+def test_a_noaa_outage_reaches_the_routes_as_unavailable_not_defaults(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    """Every NOAA product answers 503: the CGP routes report the absence and invent nothing."""
+    import fluctara.cosmic.babylon_integration as integration_module
+    import fluctara.cosmic.realtime as realtime_module
+
+    outage = httpx.MockTransport(lambda _request: httpx.Response(503))
+    provider = CGPRealtimeProvider()
+    provider.space_weather = SpaceWeatherCollector(
+        provider=SpaceWeatherProvider(feed=NoaaSwpcFeed(transport=outage)), transport=outage
+    )
+    monkeypatch.setattr(realtime_module, "_provider_instance", provider)
+    integration = CGPBabylonIntegration()
+
+    async def _no_usgs(_url: str) -> dict[str, Any]:
+        """USGS gives no answer."""
+        return {}
+
+    monkeypatch.setattr(integration.babylon, "_fetch_json", _no_usgs)
+    integration.babylon.world_state_url = None
+    monkeypatch.setattr(integration_module, "_integration_instance", integration)
+    client = TestClient(create_app())
+    client.headers["Authorization"] = f"Bearer {create_token('cgp_outage', _AUTH_SECRET)}"
+
+    modulation = client.get("/api/v1/cgp/modulation").json()["modulation"]
+    assert modulation["space_weather_status"] == "unavailable"
+    assert (modulation["kp_index"], modulation["geomagnetic_level"]) == (None, None)
+    assert (modulation["schumann_frequency"], modulation["schumann_modulation"]) == (None, None)
+    assert modulation["space_weather_modulation"] == 1.0
+
+    context = client.get("/api/v1/cgp/cosmic-context").json()["context"]
+    weather = context["space_weather"]
+    assert weather["status"] == "unavailable" and weather["unavailable"]["kp"] == FEED_FAILED
+    for key in ("kp_index", "solar_flux_f10_7", "solar_wind_speed", "schumann_frequency"):
+        assert weather[key] is None, key
+    assert context["data_sources"]["noaa_space_weather"] is False
+    assert context["alignments"]["geomagnetic"] is None
+    assert {influence["type"] for influence in context["influences"]} == {"lunar", "planetary"}
+    assert context["babylon_world_state"]["seismic_activity"] is None
+    assert any(w.startswith("Space weather unavailable") for w in context["warnings"])
+
+    ccw = client.get("/api/v1/cgp/ccw-modulation").json()["modulation"]
+    assert ccw["schumann_depth"] == 0.5
+    assert ccw["safety_flags"] == {
+        "reduce_intensity": False,
+        "enhance_grounding": False,
+        "cosmic_storm_warning": False,
+    }
