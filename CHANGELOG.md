@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-26 — Non-uniform Gardner partitioned-FFT IR convolver, $H_\infty$-bounded synthetic modal rooms, and microtonal tuning lattices)
+
+- Added `fluctara_audio::convolution_ir` (`PartitionedConvolver`, `StereoPartitionedConvolver`, `convolve_stereo_loudness_compensated`, `SyntheticRoomPreset`, `generate_synthetic_room_ir`) and `fluctara_audio::tuning_lattice` (`TuningLatticeKind`), synchronised across PyO3 (`RustPartitionedConvolver`, `RustStereoPartitionedConvolver`, `py_convolve_stereo_loudness_compensated`, `py_generate_synthetic_room_ir`, `py_tuning_lattice_cents`, `py_tuning_lattice_frequency_hz`), lean numeric-ABI WebAssembly (`WasmPartitionedConvolver`, `WasmStereoPartitionedConvolver`, `wasm_tuning_lattice_frequency_hz`), and Python (`fluctara.audio.archaeoacoustics`).
+- Provides a zero-allocation, zero-latency `128`-frame (`AudioWorklet`-safe) non-uniform Gardner (`128 / 512 / 2048 / 8192`) overlap-save pure-`libm` radix-2 FFT convolver with precomputed twiddle tables (`<= 8.0 s` / `384,000` samples, exact `x86_64/PyO3 == wasm32` impulse parity `<= 1e-5`), $H_\infty$ peak-spectral-magnitude wet normalisation with a linear-convex wet/dry blend (`(1 - wet) * dry + wet * wet_norm`, guaranteeing `<= 0 dB` resonant modal gain in real-time `process_stereo_block_128`), EBU R128 loudness-compensated offline mixing (`±0.5 LUFS`, `<= -1.0 dBTP`), four deterministic synthetic modal room presets (`field_recording=False`, never fabricating archival field-recording provenance), and nine cultural tuning lattices (exact rational sets `five_limit_just`, `pythagorean`, `shruti_22`, `bohlen_pierce` plus standard reference-cent models `maqam_rast`, `maqam_hijaz`, `maqam_bayati`, `pelog`, `slendro`) with explicit `cultural_tradition` / `mathematics` provenance.
+
 ### Security (2026-11-26 — Partner API keys are hashed at rest and rotatable)
 
 - The integration hub stored every partner's API key in plaintext on the partner row (`asdict(partner)`), and `GET /api/v1/hub/partners` returned it. Only the lookup index was a digest.

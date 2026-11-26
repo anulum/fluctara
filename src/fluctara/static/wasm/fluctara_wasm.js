@@ -991,6 +991,72 @@ export class WasmMonauralBeatGenerator {
 if (Symbol.dispose) WasmMonauralBeatGenerator.prototype[Symbol.dispose] = WasmMonauralBeatGenerator.prototype.free;
 
 /**
+ * Lean numeric-ABI WebAssembly binding for the `128`-frame non-uniform Gardner partitioned FFT convolver.
+ */
+export class WasmPartitionedConvolver {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmPartitionedConvolverFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmpartitionedconvolver_free(ptr, 0);
+    }
+    /**
+     * Construct a partitioned overlap-save convolver from `ir` at `sample_rate_hz`.
+     * @param {Float32Array} ir
+     * @param {number} sample_rate_hz
+     */
+    constructor(ir, sample_rate_hz) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF32ToWasm0(ir, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmpartitionedconvolver_new(retptr, ptr0, len0, sample_rate_hz);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmPartitionedConvolverFinalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Return the number of `128`-sample uniform-equivalent FFT partitions.
+     * @returns {number}
+     */
+    num_partitions() {
+        const ret = wasm.wasmpartitionedconvolver_num_partitions(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Convolve an input slice and return the linear convolution as a `Float32Array`.
+     * @param {Float32Array} input
+     * @returns {Float32Array}
+     */
+    process(input) {
+        const ptr0 = passArrayF32ToWasm0(input, wasm.__wbindgen_export2);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.wasmpartitionedconvolver_process(this.__wbg_ptr, ptr0, len0);
+        return takeObject(ret);
+    }
+    /**
+     * Reset input overlap memory and frequency-domain delay lines to zero.
+     */
+    reset() {
+        wasm.wasmpartitionedconvolver_reset(this.__wbg_ptr);
+    }
+}
+if (Symbol.dispose) WasmPartitionedConvolver.prototype[Symbol.dispose] = WasmPartitionedConvolver.prototype.free;
+
+/**
  * Browser-facing WebAssembly wrapper for [`SensorProjector`].
  *
  * Executes the identical `libm` causal complex baseband quadrature demodulator,
@@ -1325,6 +1391,96 @@ export class WasmSspeForecaster {
     }
 }
 if (Symbol.dispose) WasmSspeForecaster.prototype[Symbol.dispose] = WasmSspeForecaster.prototype.free;
+
+/**
+ * Lean numeric-ABI WebAssembly binding for stereo loudness-normalised partitioned convolution.
+ */
+export class WasmStereoPartitionedConvolver {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmStereoPartitionedConvolverFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmstereopartitionedconvolver_free(ptr, 0);
+    }
+    /**
+     * Construct a stereo partitioned convolver from `(ir_left, ir_right)` at `sample_rate_hz`.
+     * @param {Float32Array} ir_left
+     * @param {Float32Array} ir_right
+     * @param {number} sample_rate_hz
+     * @param {number} wet_mix
+     */
+    constructor(ir_left, ir_right, sample_rate_hz, wet_mix) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF32ToWasm0(ir_left, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            const ptr1 = passArrayF32ToWasm0(ir_right, wasm.__wbindgen_export2);
+            const len1 = WASM_VECTOR_LEN;
+            wasm.wasmstereopartitionedconvolver_new(retptr, ptr0, len0, ptr1, len1, sample_rate_hz, wet_mix);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmStereoPartitionedConvolverFinalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Process one exact `128`-frame interleaved stereo block (`256` floats) and return output.
+     * @param {Float32Array} interleaved
+     * @returns {Float32Array}
+     */
+    process_interleaved_128(interleaved) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF32ToWasm0(interleaved, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmstereopartitionedconvolver_process_interleaved_128(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Reset left and right convolver histories.
+     */
+    reset() {
+        wasm.wasmstereopartitionedconvolver_reset(this.__wbg_ptr);
+    }
+    /**
+     * Update wet mix in `[0.0, 1.0]`.
+     * @param {number} wet_mix
+     */
+    set_wet_mix(wet_mix) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmstereopartitionedconvolver_set_wet_mix(retptr, this.__wbg_ptr, wet_mix);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+}
+if (Symbol.dispose) WasmStereoPartitionedConvolver.prototype[Symbol.dispose] = WasmStereoPartitionedConvolver.prototype.free;
 
 /**
  * Lean numeric-ABI WebAssembly binding for the symmetric stereo DC blocker.
@@ -1939,6 +2095,31 @@ export function closedloop_worklet_unplug_slot(handle, slot_idx) {
     const ret = wasm.closedloop_worklet_unplug_slot(handle, slot_idx);
     return ret >>> 0;
 }
+
+/**
+ * Resolve an exact microtonal tuning lattice frequency in hertz for `lattice`, `anchor_hz`, and signed `degree`.
+ * @param {string} lattice
+ * @param {number} anchor_hz
+ * @param {number} degree
+ * @returns {number}
+ */
+export function wasm_tuning_lattice_frequency_hz(lattice, anchor_hz, degree) {
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passStringToWasm0(lattice, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wasm_tuning_lattice_frequency_hz(retptr, ptr0, len0, anchor_hz, degree);
+        var r0 = getDataViewMemory0().getFloat64(retptr + 8 * 0, true);
+        var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+        var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+        if (r3) {
+            throw takeObject(r2);
+        }
+        return r0;
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+    }
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -2047,6 +2228,9 @@ const WasmLookaheadTruePeakLimiterFinalization = (typeof FinalizationRegistry ==
 const WasmMonauralBeatGeneratorFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmmonauralbeatgenerator_free(ptr, 1));
+const WasmPartitionedConvolverFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmpartitionedconvolver_free(ptr, 1));
 const WasmSensorProjectorFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsensorprojector_free(ptr, 1));
@@ -2056,6 +2240,9 @@ const WasmSpatialAmProcessorFinalization = (typeof FinalizationRegistry === 'und
 const WasmSspeForecasterFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsspeforecaster_free(ptr, 1));
+const WasmStereoPartitionedConvolverFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmstereopartitionedconvolver_free(ptr, 1));
 const WasmSymmetricDcBlockerFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsymmetricdcblocker_free(ptr, 1));

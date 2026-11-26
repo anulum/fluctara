@@ -861,6 +861,25 @@ entrainment coupling, and linear ``-16 LUFS`` / ``-1 dBTP`` mastering under an
 .. automodule:: fluctara.audio.functional_carriers
    :members: generate_tonnetz_harmony_bed, CANONICAL_5LIMIT_RATIOS, TONNETZ_HARMONY_GOVERNANCE
 
+Partitioned-FFT IR Convolution & Microtonal Cultural Tuning Lattices
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``fluctara_audio::convolution_ir`` (``PartitionedConvolver``,
+``StereoPartitionedConvolver``, ``convolve_stereo_loudness_compensated``,
+``generate_synthetic_room_ir``) and ``fluctara_audio::tuning_lattice``
+(``TuningLatticeKind``) provide Fluctara's shared real-time ``128``-frame
+non-uniform Gardner (``128 / 512 / 2048 / 8192``) partitioned overlap-save FFT
+convolver (``<= 8 s`` / ``384,000`` samples, H-infinity wet normalisation with
+linear-convex wet/dry blend, and offline EBU R128 loudness compensation within
+``±0.5 LUFS`` and ``<= -1.0 dBTP``), four deterministic synthetic modal room
+models (``field_recording=False``), and nine microtonal cultural and
+mathematical tuning lattices (5-limit JI, Pythagorean, 22-Shruti, Maqam
+Rast/Hijaz/Bayati, Pelog, Slendro, and Bohlen–Pierce ``3:1`` tritave),
+mirrored across PyO3, WebAssembly, and Python.
+
+.. automodule:: fluctara.audio.archaeoacoustics
+   :members:
+
 Local Bring-your-own-track Analysis
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

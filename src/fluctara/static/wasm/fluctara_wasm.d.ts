@@ -330,6 +330,30 @@ export class WasmMonauralBeatGenerator {
 }
 
 /**
+ * Lean numeric-ABI WebAssembly binding for the `128`-frame non-uniform Gardner partitioned FFT convolver.
+ */
+export class WasmPartitionedConvolver {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Construct a partitioned overlap-save convolver from `ir` at `sample_rate_hz`.
+     */
+    constructor(ir: Float32Array, sample_rate_hz: number);
+    /**
+     * Return the number of `128`-sample uniform-equivalent FFT partitions.
+     */
+    num_partitions(): number;
+    /**
+     * Convolve an input slice and return the linear convolution as a `Float32Array`.
+     */
+    process(input: Float32Array): Float32Array;
+    /**
+     * Reset input overlap memory and frequency-domain delay lines to zero.
+     */
+    reset(): void;
+}
+
+/**
  * Browser-facing WebAssembly wrapper for [`SensorProjector`].
  *
  * Executes the identical `libm` causal complex baseband quadrature demodulator,
@@ -425,6 +449,30 @@ export class WasmSspeForecaster {
      * Ingest one causal sample and return the 13-element forecast vector as `Float64Array`.
      */
     update(sample: number): Float64Array;
+}
+
+/**
+ * Lean numeric-ABI WebAssembly binding for stereo loudness-normalised partitioned convolution.
+ */
+export class WasmStereoPartitionedConvolver {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Construct a stereo partitioned convolver from `(ir_left, ir_right)` at `sample_rate_hz`.
+     */
+    constructor(ir_left: Float32Array, ir_right: Float32Array, sample_rate_hz: number, wet_mix: number);
+    /**
+     * Process one exact `128`-frame interleaved stereo block (`256` floats) and return output.
+     */
+    process_interleaved_128(interleaved: Float32Array): Float32Array;
+    /**
+     * Reset left and right convolver histories.
+     */
+    reset(): void;
+    /**
+     * Update wet mix in `[0.0, 1.0]`.
+     */
+    set_wet_mix(wet_mix: number): void;
 }
 
 /**
@@ -671,6 +719,11 @@ export function closedloop_worklet_telemetry_ptr(handle: number): number;
  */
 export function closedloop_worklet_unplug_slot(handle: number, slot_idx: number): number;
 
+/**
+ * Resolve an exact microtonal tuning lattice frequency in hertz for `lattice`, `anchor_hz`, and signed `degree`.
+ */
+export function wasm_tuning_lattice_frequency_hz(lattice: string, anchor_hz: number, degree: number): number;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
@@ -682,9 +735,11 @@ export interface InitOutput {
     readonly __wbg_wasmcompiledkuramotov2_free: (a: number, b: number) => void;
     readonly __wbg_wasmlookaheadtruepeaklimiter_free: (a: number, b: number) => void;
     readonly __wbg_wasmmonauralbeatgenerator_free: (a: number, b: number) => void;
+    readonly __wbg_wasmpartitionedconvolver_free: (a: number, b: number) => void;
     readonly __wbg_wasmsensorprojector_free: (a: number, b: number) => void;
     readonly __wbg_wasmspatialamprocessor_free: (a: number, b: number) => void;
     readonly __wbg_wasmsspeforecaster_free: (a: number, b: number) => void;
+    readonly __wbg_wasmstereopartitionedconvolver_free: (a: number, b: number) => void;
     readonly __wbg_wasmsymmetricdcblocker_free: (a: number, b: number) => void;
     readonly __wbg_wasmtonnetzharmonyengine_free: (a: number, b: number) => void;
     readonly __wbg_wasmvirtualbassprocessor_free: (a: number, b: number) => void;
@@ -713,6 +768,7 @@ export interface InitOutput {
     readonly closedloop_worklet_telemetry_len: () => number;
     readonly closedloop_worklet_telemetry_ptr: (a: number) => number;
     readonly closedloop_worklet_unplug_slot: (a: number, b: number) => number;
+    readonly wasm_tuning_lattice_frequency_hz: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmaudiosynthesizer_generate_binaural: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly wasmaudiosynthesizer_generate_isochronic: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly wasmaudiosynthesizer_new: (a: number) => number;
@@ -771,6 +827,10 @@ export interface InitOutput {
     readonly wasmmonauralbeatgenerator_new: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmmonauralbeatgenerator_reset: (a: number) => void;
     readonly wasmmonauralbeatgenerator_set_params: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmpartitionedconvolver_new: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmpartitionedconvolver_num_partitions: (a: number) => number;
+    readonly wasmpartitionedconvolver_process: (a: number, b: number, c: number) => number;
+    readonly wasmpartitionedconvolver_reset: (a: number) => void;
     readonly wasmsensorprojector_active_stream_count: (a: number) => number;
     readonly wasmsensorprojector_configure_channel: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly wasmsensorprojector_empirical_shrinkage_pairs: (a: number, b: number) => void;
@@ -787,6 +847,10 @@ export interface InitOutput {
     readonly wasmsspeforecaster_reset: (a: number) => void;
     readonly wasmsspeforecaster_update: (a: number, b: number, c: number) => void;
     readonly wasmsspeforecaster_update_batch: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmstereopartitionedconvolver_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly wasmstereopartitionedconvolver_process_interleaved_128: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmstereopartitionedconvolver_reset: (a: number) => void;
+    readonly wasmstereopartitionedconvolver_set_wet_mix: (a: number, b: number, c: number) => void;
     readonly wasmsymmetricdcblocker_new: (a: number, b: number, c: number) => void;
     readonly wasmsymmetricdcblocker_process_interleaved: (a: number, b: number, c: number, d: number) => void;
     readonly wasmsymmetricdcblocker_reset: (a: number) => void;

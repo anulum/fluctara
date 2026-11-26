@@ -1050,6 +1050,155 @@ fn py_tonnetz_unanchored_comma_drift_cents(transforms: Vec<String>) -> PyResult<
     ))
 }
 
+/// Non-uniform Gardner partitioned overlap-save FFT convolver exposed to Python.
+#[pyclass(name = "RustPartitionedConvolver")]
+struct PyPartitionedConvolver {
+    inner: PartitionedConvolver,
+}
+
+#[pymethods]
+impl PyPartitionedConvolver {
+    #[new]
+    #[pyo3(signature = (ir, sample_rate_hz=48000))]
+    fn new(ir: Vec<f32>, sample_rate_hz: u32) -> PyResult<Self> {
+        let inner =
+            PartitionedConvolver::new(&ir, sample_rate_hz).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
+    }
+
+    /// Return the impulse-response length in samples.
+    #[getter]
+    fn ir_len(&self) -> usize {
+        self.inner.ir_len()
+    }
+
+    /// Return the number of `128`-sample uniform-equivalent FFT partitions.
+    #[getter]
+    fn num_partitions(&self) -> usize {
+        self.inner.num_partitions()
+    }
+
+    /// Reset input overlap memory and frequency-domain delay lines to zero.
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    /// Convolve an input slice through the partitioned overlap-save engine.
+    fn process(&mut self, input: Vec<f32>) -> Vec<f32> {
+        self.inner.process_slice(&input)
+    }
+}
+
+/// Stereo non-uniform partitioned convolver with H-infinity wet normalisation exposed to Python.
+#[pyclass(name = "RustStereoPartitionedConvolver")]
+struct PyStereoPartitionedConvolver {
+    inner: StereoPartitionedConvolver,
+}
+
+#[pymethods]
+impl PyStereoPartitionedConvolver {
+    #[new]
+    #[pyo3(signature = (ir_left, ir_right, sample_rate_hz=48000, wet_mix=0.5))]
+    fn new(
+        ir_left: Vec<f32>,
+        ir_right: Vec<f32>,
+        sample_rate_hz: u32,
+        wet_mix: f64,
+    ) -> PyResult<Self> {
+        let inner = StereoPartitionedConvolver::new(&ir_left, &ir_right, sample_rate_hz, wet_mix)
+            .map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
+    }
+
+    /// Return the configured wet mix in `[0.0, 1.0]`.
+    #[getter]
+    fn wet_mix(&self) -> f64 {
+        self.inner.wet_mix()
+    }
+
+    /// Update wet mix in `[0.0, 1.0]`.
+    fn set_wet_mix(&mut self, wet_mix: f64) -> PyResult<()> {
+        self.inner
+            .set_wet_mix(wet_mix)
+            .map_err(PyValueError::new_err)
+    }
+
+    /// Reset left and right convolver histories.
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    /// Convolve a single exact `128`-frame stereo block.
+    fn process_block_128(
+        &mut self,
+        mut left: Vec<f32>,
+        mut right: Vec<f32>,
+    ) -> PyResult<(Vec<f32>, Vec<f32>)> {
+        self.inner
+            .process_stereo_block_128(&mut left, &mut right)
+            .map_err(PyValueError::new_err)?;
+        Ok((left, right))
+    }
+}
+
+/// Synthesise a deterministic synthetic modal room impulse response (`field_recording = false`).
+#[pyfunction]
+#[pyo3(signature = (preset, sample_rate_hz=48000, duration_s=1.0))]
+fn py_generate_synthetic_room_ir(
+    preset: &str,
+    sample_rate_hz: u32,
+    duration_s: f64,
+) -> PyResult<(Vec<f32>, Vec<f32>)> {
+    let kind = SyntheticRoomPreset::parse(preset).map_err(PyValueError::new_err)?;
+    generate_synthetic_room_ir(kind, sample_rate_hz, duration_s).map_err(PyValueError::new_err)
+}
+
+/// Convolve stereo PCM with EBU R128 loudness compensation (`±0.5 LUFS`, `<= -1 dBTP`).
+#[pyfunction]
+#[pyo3(signature = (left, right, ir_left, ir_right, sample_rate_hz=48000, wet_mix=0.5))]
+fn py_convolve_stereo_loudness_compensated<'py>(
+    py: Python<'py>,
+    left: Vec<f32>,
+    right: Vec<f32>,
+    ir_left: Vec<f32>,
+    ir_right: Vec<f32>,
+    sample_rate_hz: u32,
+    wet_mix: f64,
+) -> PyResult<Bound<'py, PyDict>> {
+    let res = convolve_stereo_loudness_compensated(
+        &left,
+        &right,
+        &ir_left,
+        &ir_right,
+        sample_rate_hz,
+        wet_mix,
+    )
+    .map_err(PyValueError::new_err)?;
+    let out = PyDict::new(py);
+    out.set_item("left", res.left)?;
+    out.set_item("right", res.right)?;
+    out.set_item("dry_lufs", res.dry_lufs)?;
+    out.set_item("output_lufs", res.output_lufs)?;
+    out.set_item("output_true_peak_dbtp", res.output_true_peak_dbtp)?;
+    out.set_item("compensation_gain_db", res.compensation_gain_db)?;
+    Ok(out)
+}
+
+/// Return exact cent offsets across one period for a named microtonal tuning lattice.
+#[pyfunction]
+fn py_tuning_lattice_cents(lattice: &str) -> PyResult<Vec<f64>> {
+    let kind = TuningLatticeKind::parse(lattice).map_err(PyValueError::new_err)?;
+    Ok(kind.period_cents())
+}
+
+/// Resolve a signed scale degree into an exact frequency in hertz for a microtonal lattice.
+#[pyfunction]
+fn py_tuning_lattice_frequency_hz(lattice: &str, anchor_hz: f64, degree: i32) -> PyResult<f64> {
+    let kind = TuningLatticeKind::parse(lattice).map_err(PyValueError::new_err)?;
+    kind.degree_frequency_hz(anchor_hz, degree)
+        .map_err(PyValueError::new_err)
+}
+
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyBinauralGenerator>()?;
     m.add_class::<PyIsochronicGenerator>()?;
@@ -1064,7 +1213,16 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyVirtualBassProcessor>()?;
     m.add_class::<PyLookaheadTruePeakLimiter>()?;
     m.add_class::<PySymmetricDcBlocker>()?;
+    m.add_class::<PyPartitionedConvolver>()?;
+    m.add_class::<PyStereoPartitionedConvolver>()?;
     m.add_function(wrap_pyfunction!(py_map_metatron_xr, m)?)?;
+    m.add_function(wrap_pyfunction!(py_generate_synthetic_room_ir, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        py_convolve_stereo_loudness_compensated,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(py_tuning_lattice_cents, m)?)?;
+    m.add_function(wrap_pyfunction!(py_tuning_lattice_frequency_hz, m)?)?;
     m.add_function(wrap_pyfunction!(py_limit_stereo_true_peak, m)?)?;
     m.add_class::<PyTonnetzHarmonyEngine>()?;
     m.add_function(wrap_pyfunction!(

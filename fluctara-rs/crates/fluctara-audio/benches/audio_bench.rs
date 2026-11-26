@@ -15,6 +15,9 @@ use criterion::{Criterion, criterion_group, criterion_main};
 
 use fluctara_audio::binaural::BinauralGenerator;
 use fluctara_audio::chaos::{AttractorType, ChaosEngine};
+use fluctara_audio::convolution_ir::{
+    StereoPartitionedConvolver, SyntheticRoomPreset, generate_synthetic_room_ir,
+};
 #[cfg(feature = "native")]
 use fluctara_audio::cymatics::chladni_pattern;
 #[cfg(feature = "native")]
@@ -285,6 +288,21 @@ fn bench_tonnetz_harmony_blocks(c: &mut Criterion) {
     });
 }
 
+fn bench_partitioned_convolution_128frames_48000(c: &mut Criterion) {
+    let sr = 48_000_u32;
+    let (ir_l, ir_r) =
+        generate_synthetic_room_ir(SyntheticRoomPreset::HypogeumModal, sr, 8.0).unwrap();
+    let mut conv = StereoPartitionedConvolver::new(&ir_l, &ir_r, sr, 0.5).unwrap();
+    let mut left = [0.25_f32; 128];
+    let mut right = [-0.25_f32; 128];
+    c.bench_function("partitioned_convolution_8s_128frames_48000", |b| {
+        b.iter(|| {
+            conv.process_stereo_block_128(&mut left, &mut right)
+                .unwrap()
+        })
+    });
+}
+
 criterion_group!(
     benches,
     bench_binaural_1s,
@@ -297,6 +315,7 @@ criterion_group!(
     bench_audio_quality_1s_48000,
     bench_environmental_mix_1s_48000,
     bench_soundscape_library_build_1s_48000,
+    bench_partitioned_convolution_128frames_48000,
     bench_virtual_bass_and_master_chain_128frames_48000,
     bench_tonnetz_harmony_blocks,
 );

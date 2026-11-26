@@ -45,6 +45,8 @@ use std::f64::consts::TAU;
 pub mod binaural;
 /// Fixed-parameter attractors integrated by fourth-order Runge–Kutta steps.
 pub mod chaos;
+/// Real-time non-uniform Gardner partitioned overlap-save FFT convolution and synthetic modal IRs.
+pub mod convolution_ir;
 #[cfg(feature = "native")]
 pub mod cymatics;
 /// File-based EBU Mode measurements and declared native-rate profiles.
@@ -85,6 +87,8 @@ pub mod spatial;
 pub mod studio_stream;
 /// Deterministic Neo-Riemannian 5-limit Just-Intonation Tonnetz procedural harmony engine.
 pub mod tonnetz_harmony;
+/// Microtonal cultural and mathematical tuning lattices.
+pub mod tuning_lattice;
 /// Psychoacoustic virtual bass, lookahead true-peak limiting, and symmetric DC blocking.
 pub mod virtual_bass;
 /// Declarative spherical coordinates for immersive decorative nodes.
@@ -92,6 +96,11 @@ pub mod webxr;
 
 pub use binaural::BinauralGenerator;
 pub use chaos::{AttractorType, ChaosEngine, ChaosPoint};
+pub use convolution_ir::{
+    CONVOLUTION_BLOCK_SIZE, CONVOLUTION_CEILING_DBTP, CONVOLUTION_FFT_SIZE, ConvolvedStereoResult,
+    MAX_IR_DURATION_SECONDS, MAX_IR_SAMPLES, PartitionedConvolver, StereoPartitionedConvolver,
+    SyntheticRoomPreset, convolve_stereo_loudness_compensated, generate_synthetic_room_ir,
+};
 pub use ebu::{
     AudioRateProfile, ChannelRole, EbuModeMeasurement, audio_rate_profile, default_channel_roles,
     measure_ebu_mode,
@@ -169,6 +178,11 @@ pub use tonnetz_harmony::{
     TonnetzConfig, TonnetzEntrainmentMode, TonnetzHarmonyEngine, TonnetzSnapshot, TonnetzTransform,
     TriadMode, TriadState, canonical_five_limit_ratio, parsimonious_voice_lead,
     unanchored_multiplicative_comma_drift_cents,
+};
+pub use tuning_lattice::{
+    BOHLEN_PIERCE_FRACTIONS, FIVE_LIMIT_JUST_FRACTIONS, MAQAM_BAYATI_CENTS, MAQAM_HIJAZ_CENTS,
+    MAQAM_RAST_CENTS, PELOG_CENTS, PYTHAGOREAN_FRACTIONS, SHRUTI_22_FRACTIONS, SLENDRO_CENTS,
+    TuningLatticeKind,
 };
 pub use virtual_bass::{
     DEFAULT_DC_BLOCKER_HZ, DEFAULT_LIMITER_CEILING_DBTP, DEFAULT_LIMITER_LOOKAHEAD_MS,
