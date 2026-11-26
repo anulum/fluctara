@@ -195,6 +195,10 @@ Source Files
      - ``src/fluctara/ws/scpn.py``
    * - SCPN bridge (Python)
      - ``src/fluctara/scpn/bridge.py``
+   * - Stuart-Landau v2 compiler (Python)
+     - ``src/fluctara/scpn/kuramoto_v2_compiler.py``
+   * - Stuart-Landau v2 engine (Rust)
+     - ``fluctara-rs/crates/fluctara-physics/src/kuramoto_v2.rs``
    * - UPDE integrator (Rust)
      - ``fluctara-rs/crates/fluctara-physics/src/upde.rs``
    * - Stochastic SCPN (Rust)
@@ -206,3 +210,29 @@ Source Files
        coupling noise scales proportionally with ``coupling_scale``)
    * - SEC functional (Rust)
      - ``fluctara-rs/crates/fluctara-physics/src/sec_functional.rs``
+
+Stuart-Landau Multi-Organ Engine (``CompiledKuramotoV2``)
+---------------------------------------------------------
+
+``CompiledKuramotoV2`` (``fluctara.compiled-kuramoto-stuart-landau`` v2.0.0,
+schema ``fluctara.compiled-kuramoto-program.v2``) runs complex Stuart-Landau
+oscillators :math:`z_i = x_i + \mathrm{i} y_i` (Landau 1944; Stuart 1960;
+Kuramoto 1984) with stable limit-cycle radius :math:`\sqrt{\mu_i}`,
+Lawson integrating-factor stochastic Heun integration (Lawson 1967),
+:math:`n:m` frustrated harmonic phase coupling (Sakaguchi & Kuramoto 1986;
+Tass et al. 1998), RSA phase-to-frequency modulation (Lehrer & Gevirtz 2014),
+PAC phase-to-amplitude modulation, observable per-node guard counters
+(``radius_clamp_counts``, ``nonfinite_reset_counts``), and dual fast
+(``<= 1.0 s``) / decimated slow (``<= 20.0 s``, bounded to
+:math:`\le 2\pi \cdot 0.05` rad/slow step, worst-case chord error
+:math:`\le 1.23\%`) delay rings while preserving ``CompiledKuramotoV1``
+bit-exact. ``KuramotoV2Compiler`` compiles the 20-node four-organ connectome
+adding Gastric ICC (``0.05 Hz``, Rebollo et al. 2018), Pupil/LC-NE arousal
+(illustrative default ``0.15 Hz``), Carotid baroreceptor afferent
+(``0.10 Hz``), and Cortical Slow Oscillation (``0.85 Hz``, Steriade et al.
+1993) with illustrative slow autonomic delay defaults (``4.5 s``, ``10.0 s``,
+``1.5 s``). Pure-Rust ``libm``, ``Pcg64Mcg`` (O'Neill 2014), and Marsaglia
+polar draws (Marsaglia & Bray 1964) guarantee bit-identical IEEE-754 state
+trajectories across native Rust, PyO3 (``RustCompiledKuramotoV2``), and
+WebAssembly (``WasmCompiledKuramotoV2``). Outputs are computational oscillator
+hypotheses, not biological measurements or clinical claims.

@@ -31,7 +31,9 @@ pub mod closedloop;
 
 use fluctara_audio::{BinauralGenerator, IsochronicGenerator};
 use fluctara_dsp_core::{studio_parameter_ramp_frames, LinearParameterRamp};
-use fluctara_physics::{CompiledKuramotoV1, RuntimeSensorObservation};
+use fluctara_physics::{
+    CompiledKuramotoV1, CompiledKuramotoV2, DelayRingKind, RuntimeSensorObservation,
+};
 use fluctara_signal::SensorProjector;
 use wasm_bindgen::prelude::*;
 
@@ -413,6 +415,106 @@ impl WasmSensorProjector {
     }
 
     /// Clear all active stream states and empirical shrinkage accumulators.
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
+/// Browser-facing WebAssembly wrapper for [`CompiledKuramotoV2`].
+///
+/// Runs the identical pure-Rust [`libm`] + `Pcg64Mcg` complex Stuart-Landau
+/// multi-organ oscillator integrator (with dual fast/slow delay rings, $n:m$
+/// harmonic phase, RSA phase-to-frequency, and PAC phase-to-amplitude coupling)
+/// as native `fluctara-physics` and PyO3 `RustCompiledKuramotoV2`, yielding
+/// bit-identical IEEE-754 state trajectories across `x86_64` and `wasm32`.
+///
+/// Outputs are computational oscillator hypotheses, not biological or clinical
+/// measurements.
+#[wasm_bindgen]
+pub struct WasmCompiledKuramotoV2 {
+    inner: CompiledKuramotoV2,
+}
+
+#[wasm_bindgen]
+impl WasmCompiledKuramotoV2 {
+    /// Construct and validate a v2 Stuart-Landau solver from a JSON program string.
+    #[wasm_bindgen(constructor)]
+    pub fn new(program_json: &str) -> Result<Self, JsValue> {
+        console_error_panic_hook::set_once();
+        let inner =
+            CompiledKuramotoV2::from_json(program_json).map_err(|e| JsValue::from_str(&e))?;
+        Ok(Self { inner })
+    }
+
+    /// Advance the solver by `n_steps` and return a snapshot object.
+    pub fn step(&mut self, n_steps: usize) -> Result<JsValue, JsValue> {
+        let snap = self.inner.step_n(n_steps);
+        serde_wasm_bindgen::to_value(&snap)
+            .map_err(|_| JsValue::from_str("v2 snapshot serialisation failed"))
+    }
+
+    /// Return the current snapshot object without advancing simulation time.
+    pub fn snapshot(&self) -> Result<JsValue, JsValue> {
+        let snap = self.inner.snapshot();
+        serde_wasm_bindgen::to_value(&snap)
+            .map_err(|_| JsValue::from_str("v2 snapshot serialisation failed"))
+    }
+
+    /// Return current real coordinates $x_i$ as exact 16-digit lowercase IEEE-754 hex strings.
+    pub fn re_hex(&self) -> Vec<String> {
+        self.inner
+            .snapshot()
+            .re
+            .iter()
+            .map(|v| format!("{:016x}", v.to_bits()))
+            .collect()
+    }
+
+    /// Return current imaginary coordinates $y_i$ as exact 16-digit lowercase IEEE-754 hex strings.
+    pub fn im_hex(&self) -> Vec<String> {
+        self.inner
+            .snapshot()
+            .im
+            .iter()
+            .map(|v| format!("{:016x}", v.to_bits()))
+            .collect()
+    }
+
+    /// Query linearly interpolated delayed state `[re, im]` from `"fast"` or `"slow"` ring.
+    pub fn delayed_state(
+        &self,
+        node: usize,
+        delay_s: f64,
+        ring: &str,
+    ) -> Result<Vec<f64>, JsValue> {
+        let kind = match ring {
+            "fast" => DelayRingKind::Fast,
+            "slow" => DelayRingKind::Slow,
+            _ => return Err(JsValue::from_str("ring must be 'fast' or 'slow'")),
+        };
+        let (re, im) = self
+            .inner
+            .delayed_state(node, delay_s, kind)
+            .map_err(|e| JsValue::from_str(&e))?;
+        Ok(vec![re, im])
+    }
+
+    /// Return oscillator count $N$.
+    pub fn node_count(&self) -> usize {
+        self.inner.node_count()
+    }
+
+    /// Return fast delay ring sample capacity per node.
+    pub fn fast_ring_capacity(&self) -> usize {
+        self.inner.fast_ring_capacity()
+    }
+
+    /// Return slow decimated delay ring sample capacity per node.
+    pub fn slow_ring_capacity(&self) -> usize {
+        self.inner.slow_ring_capacity()
+    }
+
+    /// Reset solver state, dual delay rings, and PRNG to `step_index = 0`.
     pub fn reset(&mut self) {
         self.inner.reset();
     }

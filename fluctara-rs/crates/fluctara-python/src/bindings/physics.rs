@@ -793,6 +793,107 @@ impl PyCompiledKuramoto {
     }
 }
 
+// ─── RustCompiledKuramotoV2 ──────────────────────────────────────
+
+fn compiled_v2_snapshot_to_pydict(
+    py: Python<'_>,
+    snap: &fluctara_physics::CompiledKuramotoV2Snapshot,
+) -> PyResult<Py<PyAny>> {
+    let dict = PyDict::new(py);
+    dict.set_item("model_name", &snap.model_name)?;
+    dict.set_item("model_version", &snap.model_version)?;
+    dict.set_item("step_index", snap.step_index)?;
+    dict.set_item("time_s", snap.time_s)?;
+    dict.set_item("re", snap.re.clone())?;
+    dict.set_item("im", snap.im.clone())?;
+    dict.set_item("amplitudes", snap.amplitudes.clone())?;
+    dict.set_item("phases", snap.phases.clone())?;
+    dict.set_item("order_parameter_r", snap.order_parameter_r)?;
+    dict.set_item("mean_phase_psi", snap.mean_phase_psi)?;
+    dict.set_item("target_order_parameter_r", snap.target_order_parameter_r)?;
+    dict.set_item("effective_mu", snap.effective_mu.clone())?;
+    dict.set_item("effective_omega_rad_s", snap.effective_omega_rad_s.clone())?;
+    dict.set_item("radius_clamp_counts", snap.radius_clamp_counts.clone())?;
+    dict.set_item(
+        "nonfinite_reset_counts",
+        snap.nonfinite_reset_counts.clone(),
+    )?;
+    Ok(dict.into())
+}
+
+/// Complex Stuart-Landau multi-organ coupled oscillator solver (v2) bound to Python.
+#[pyclass(name = "RustCompiledKuramotoV2")]
+struct PyCompiledKuramotoV2 {
+    inner: fluctara_physics::CompiledKuramotoV2,
+}
+
+#[pymethods]
+impl PyCompiledKuramotoV2 {
+    /// Construct and validate a v2 Stuart-Landau solver from canonical JSON.
+    #[new]
+    fn new(program_json: &str) -> PyResult<Self> {
+        let inner = fluctara_physics::CompiledKuramotoV2::from_json(program_json)
+            .map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
+    }
+
+    /// Advance the solver by `n_steps` and return a snapshot dictionary.
+    #[pyo3(signature = (n_steps = 1))]
+    fn step(&mut self, py: Python<'_>, n_steps: usize) -> PyResult<Py<PyAny>> {
+        let snap = self.inner.step_n(n_steps);
+        compiled_v2_snapshot_to_pydict(py, &snap)
+    }
+
+    /// Return the current snapshot dictionary without advancing simulation time.
+    fn snapshot(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let snap = self.inner.snapshot();
+        compiled_v2_snapshot_to_pydict(py, &snap)
+    }
+
+    /// Return raw IEEE-754 `u64` bit patterns for real and imaginary coordinates `(re_bits, im_bits)`.
+    fn state_bits(&self) -> (Vec<u64>, Vec<u64>) {
+        let snap = self.inner.snapshot();
+        (
+            snap.re.iter().map(|v| v.to_bits()).collect(),
+            snap.im.iter().map(|v| v.to_bits()).collect(),
+        )
+    }
+
+    /// Query linearly interpolated delayed state `(re, im)` from the `"fast"` or `"slow"` ring.
+    fn delayed_state(&self, node: usize, delay_s: f64, ring: &str) -> PyResult<(f64, f64)> {
+        let kind = match ring {
+            "fast" => fluctara_physics::DelayRingKind::Fast,
+            "slow" => fluctara_physics::DelayRingKind::Slow,
+            _ => {
+                return Err(PyValueError::new_err("ring must be 'fast' or 'slow'"));
+            }
+        };
+        self.inner
+            .delayed_state(node, delay_s, kind)
+            .map_err(PyValueError::new_err)
+    }
+
+    /// Number of oscillators $N$.
+    fn node_count(&self) -> usize {
+        self.inner.node_count()
+    }
+
+    /// Fast delay ring sample capacity per node.
+    fn fast_ring_capacity(&self) -> usize {
+        self.inner.fast_ring_capacity()
+    }
+
+    /// Slow decimated delay ring sample capacity per node.
+    fn slow_ring_capacity(&self) -> usize {
+        self.inner.slow_ring_capacity()
+    }
+
+    /// Reset solver state, dual delay rings, and deterministic PRNG to `step_index = 0`.
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyUPDEStepper>()?;
     m.add_class::<PySECFunctional>()?;
@@ -803,5 +904,6 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PySSGFEngine>()?;
     m.add_function(wrap_pyfunction!(compute_topological_summary, m)?)?;
     m.add_class::<PyCompiledKuramoto>()?;
+    m.add_class::<PyCompiledKuramotoV2>()?;
     Ok(())
 }

@@ -225,6 +225,63 @@ export class WasmCompiledKuramoto {
 }
 
 /**
+ * Browser-facing WebAssembly wrapper for [`CompiledKuramotoV2`].
+ *
+ * Runs the identical pure-Rust [`libm`] + `Pcg64Mcg` complex Stuart-Landau
+ * multi-organ oscillator integrator (with dual fast/slow delay rings, $n:m$
+ * harmonic phase, RSA phase-to-frequency, and PAC phase-to-amplitude coupling)
+ * as native `fluctara-physics` and PyO3 `RustCompiledKuramotoV2`, yielding
+ * bit-identical IEEE-754 state trajectories across `x86_64` and `wasm32`.
+ *
+ * Outputs are computational oscillator hypotheses, not biological or clinical
+ * measurements.
+ */
+export class WasmCompiledKuramotoV2 {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Query linearly interpolated delayed state `[re, im]` from `"fast"` or `"slow"` ring.
+     */
+    delayed_state(node: number, delay_s: number, ring: string): Float64Array;
+    /**
+     * Return fast delay ring sample capacity per node.
+     */
+    fast_ring_capacity(): number;
+    /**
+     * Return current imaginary coordinates $y_i$ as exact 16-digit lowercase IEEE-754 hex strings.
+     */
+    im_hex(): string[];
+    /**
+     * Construct and validate a v2 Stuart-Landau solver from a JSON program string.
+     */
+    constructor(program_json: string);
+    /**
+     * Return oscillator count $N$.
+     */
+    node_count(): number;
+    /**
+     * Return current real coordinates $x_i$ as exact 16-digit lowercase IEEE-754 hex strings.
+     */
+    re_hex(): string[];
+    /**
+     * Reset solver state, dual delay rings, and PRNG to `step_index = 0`.
+     */
+    reset(): void;
+    /**
+     * Return slow decimated delay ring sample capacity per node.
+     */
+    slow_ring_capacity(): number;
+    /**
+     * Return the current snapshot object without advancing simulation time.
+     */
+    snapshot(): any;
+    /**
+     * Advance the solver by `n_steps` and return a snapshot object.
+     */
+    step(n_steps: number): any;
+}
+
+/**
  * Browser-facing WebAssembly wrapper for [`SensorProjector`].
  *
  * Executes the identical `libm` causal complex baseband quadrature demodulator,
@@ -462,6 +519,7 @@ export interface InitOutput {
     readonly __wbg_wasmburgarpredictor_free: (a: number, b: number) => void;
     readonly __wbg_wasmclosedloopengine_free: (a: number, b: number) => void;
     readonly __wbg_wasmcompiledkuramoto_free: (a: number, b: number) => void;
+    readonly __wbg_wasmcompiledkuramotov2_free: (a: number, b: number) => void;
     readonly __wbg_wasmsensorprojector_free: (a: number, b: number) => void;
     readonly __wbg_wasmsspeforecaster_free: (a: number, b: number) => void;
     readonly closedloop_worklet_configure_slot: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
@@ -529,6 +587,16 @@ export interface InitOutput {
     readonly wasmcompiledkuramoto_set_stimulus_drives: (a: number, b: number, c: number, d: number) => void;
     readonly wasmcompiledkuramoto_snapshot: (a: number, b: number) => void;
     readonly wasmcompiledkuramoto_step: (a: number, b: number, c: number) => void;
+    readonly wasmcompiledkuramotov2_delayed_state: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmcompiledkuramotov2_fast_ring_capacity: (a: number) => number;
+    readonly wasmcompiledkuramotov2_im_hex: (a: number, b: number) => void;
+    readonly wasmcompiledkuramotov2_new: (a: number, b: number, c: number) => void;
+    readonly wasmcompiledkuramotov2_node_count: (a: number) => number;
+    readonly wasmcompiledkuramotov2_re_hex: (a: number, b: number) => void;
+    readonly wasmcompiledkuramotov2_reset: (a: number) => void;
+    readonly wasmcompiledkuramotov2_slow_ring_capacity: (a: number) => number;
+    readonly wasmcompiledkuramotov2_snapshot: (a: number, b: number) => void;
+    readonly wasmcompiledkuramotov2_step: (a: number, b: number, c: number) => void;
     readonly wasmsensorprojector_active_stream_count: (a: number) => number;
     readonly wasmsensorprojector_configure_channel: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly wasmsensorprojector_empirical_shrinkage_pairs: (a: number, b: number) => void;

@@ -660,6 +660,185 @@ export class WasmCompiledKuramoto {
 if (Symbol.dispose) WasmCompiledKuramoto.prototype[Symbol.dispose] = WasmCompiledKuramoto.prototype.free;
 
 /**
+ * Browser-facing WebAssembly wrapper for [`CompiledKuramotoV2`].
+ *
+ * Runs the identical pure-Rust [`libm`] + `Pcg64Mcg` complex Stuart-Landau
+ * multi-organ oscillator integrator (with dual fast/slow delay rings, $n:m$
+ * harmonic phase, RSA phase-to-frequency, and PAC phase-to-amplitude coupling)
+ * as native `fluctara-physics` and PyO3 `RustCompiledKuramotoV2`, yielding
+ * bit-identical IEEE-754 state trajectories across `x86_64` and `wasm32`.
+ *
+ * Outputs are computational oscillator hypotheses, not biological or clinical
+ * measurements.
+ */
+export class WasmCompiledKuramotoV2 {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmCompiledKuramotoV2Finalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmcompiledkuramotov2_free(ptr, 0);
+    }
+    /**
+     * Query linearly interpolated delayed state `[re, im]` from `"fast"` or `"slow"` ring.
+     * @param {number} node
+     * @param {number} delay_s
+     * @param {string} ring
+     * @returns {Float64Array}
+     */
+    delayed_state(node, delay_s, ring) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passStringToWasm0(ring, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmcompiledkuramotov2_delayed_state(retptr, this.__wbg_ptr, node, delay_s, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+            if (r3) {
+                throw takeObject(r2);
+            }
+            var v2 = getArrayF64FromWasm0(r0, r1).slice();
+            wasm.__wbindgen_export(r0, r1 * 8, 8);
+            return v2;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Return fast delay ring sample capacity per node.
+     * @returns {number}
+     */
+    fast_ring_capacity() {
+        const ret = wasm.wasmcompiledkuramotov2_fast_ring_capacity(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Return current imaginary coordinates $y_i$ as exact 16-digit lowercase IEEE-754 hex strings.
+     * @returns {string[]}
+     */
+    im_hex() {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmcompiledkuramotov2_im_hex(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var v1 = getArrayJsValueFromWasm0(r0, r1);
+            wasm.__wbindgen_export(r0, r1 * 4, 4);
+            return v1;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Construct and validate a v2 Stuart-Landau solver from a JSON program string.
+     * @param {string} program_json
+     */
+    constructor(program_json) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passStringToWasm0(program_json, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmcompiledkuramotov2_new(retptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmCompiledKuramotoV2Finalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Return oscillator count $N$.
+     * @returns {number}
+     */
+    node_count() {
+        const ret = wasm.wasmcompiledkuramotov2_node_count(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Return current real coordinates $x_i$ as exact 16-digit lowercase IEEE-754 hex strings.
+     * @returns {string[]}
+     */
+    re_hex() {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmcompiledkuramotov2_re_hex(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var v1 = getArrayJsValueFromWasm0(r0, r1);
+            wasm.__wbindgen_export(r0, r1 * 4, 4);
+            return v1;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Reset solver state, dual delay rings, and PRNG to `step_index = 0`.
+     */
+    reset() {
+        wasm.wasmcompiledkuramotov2_reset(this.__wbg_ptr);
+    }
+    /**
+     * Return slow decimated delay ring sample capacity per node.
+     * @returns {number}
+     */
+    slow_ring_capacity() {
+        const ret = wasm.wasmcompiledkuramotov2_slow_ring_capacity(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Return the current snapshot object without advancing simulation time.
+     * @returns {any}
+     */
+    snapshot() {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmcompiledkuramotov2_snapshot(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Advance the solver by `n_steps` and return a snapshot object.
+     * @param {number} n_steps
+     * @returns {any}
+     */
+    step(n_steps) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmcompiledkuramotov2_step(retptr, this.__wbg_ptr, n_steps);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+}
+if (Symbol.dispose) WasmCompiledKuramotoV2.prototype[Symbol.dispose] = WasmCompiledKuramotoV2.prototype.free;
+
+/**
  * Browser-facing WebAssembly wrapper for [`SensorProjector`].
  *
  * Executes the identical `libm` causal complex baseband quadrature demodulator,
@@ -1316,6 +1495,9 @@ const WasmClosedLoopEngineFinalization = (typeof FinalizationRegistry === 'undef
 const WasmCompiledKuramotoFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmcompiledkuramoto_free(ptr, 1));
+const WasmCompiledKuramotoV2Finalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmcompiledkuramotov2_free(ptr, 1));
 const WasmSensorProjectorFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsensorprojector_free(ptr, 1));
@@ -1346,6 +1528,16 @@ function getArrayF32FromWasm0(ptr, len) {
 function getArrayF64FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return getFloat64ArrayMemory0().subarray(ptr / 8, ptr / 8 + len);
+}
+
+function getArrayJsValueFromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    const mem = getDataViewMemory0();
+    const result = [];
+    for (let i = ptr; i < ptr + 4 * len; i += 4) {
+        result.push(takeObject(mem.getUint32(i, true)));
+    }
+    return result;
 }
 
 function getArrayU64FromWasm0(ptr, len) {

@@ -33,6 +33,7 @@ EXPECTED_EXPORTS = (
     "RustCoherenceAnalyzer",
     "RustCoherenceScorer",
     "RustCompiledKuramoto",
+    "RustCompiledKuramotoV2",
     "RustEEGProcessor",
     "RustEVSScorer",
     "RustFederatedAggregator",

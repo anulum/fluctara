@@ -16,8 +16,10 @@ use core::f64::consts::TAU;
 use criterion::{Criterion, criterion_group, criterion_main};
 use fluctara_physics::{
     COMPILED_KURAMOTO_MODEL_NAME, COMPILED_KURAMOTO_MODEL_VERSION, COMPILED_KURAMOTO_SCHEMA_V1,
-    CompiledDirectedEdge, CompiledKuramotoProgramV1, CompiledKuramotoV1, CompiledObjectiveKind,
-    PrcKind, StimulusChannelSpec, StimulusCouplingLink, UPDEState, UPDEStepper,
+    COMPILED_KURAMOTO_SCHEMA_V2, COMPILED_KURAMOTO_V2_MODEL_VERSION, CompiledDirectedEdge,
+    CompiledEdgeV2, CompiledKuramotoProgramV1, CompiledKuramotoProgramV2, CompiledKuramotoV1,
+    CompiledKuramotoV2, CompiledObjectiveKind, CouplingModeV2, DEFAULT_SLOW_DECIMATION,
+    DelayRingKind, PrcKind, StimulusChannelSpec, StimulusCouplingLink, UPDEState, UPDEStepper,
 };
 
 fn build_bench_program(n: usize, dense: bool) -> CompiledKuramotoProgramV1 {
@@ -132,6 +134,71 @@ fn bench_physics_step(c: &mut Criterion) {
     let mut ck_64_dense = CompiledKuramotoV1::from_program(build_bench_program(64, true)).unwrap();
     c.bench_function("compiled_kuramoto_n64_dense", |b| {
         b.iter(|| ck_64_dense.step_once())
+    });
+
+    let mut edges_v2 = Vec::new();
+    for dst in 0..20_usize {
+        for src in 0..20_usize {
+            if src == dst {
+                continue;
+            }
+            if src.abs_diff(dst) <= 3 {
+                let slow = src >= 14 || dst >= 14;
+                edges_v2.push(CompiledEdgeV2 {
+                    source: src,
+                    target: dst,
+                    coupling: 0.25,
+                    delay_s: if slow { 2.5 } else { 0.012 },
+                    frustration_rad: 0.05,
+                    mode: if src == 15 && dst == 14 {
+                        CouplingModeV2::RsaPhaseToFrequency
+                    } else if src == 6 && dst == 2 {
+                        CouplingModeV2::PacPhaseToAmplitude
+                    } else {
+                        CouplingModeV2::PhaseHarmonic
+                    },
+                    n_order: if src == 6 && dst == 1 { 2 } else { 1 },
+                    m_order: 1,
+                    delay_ring: if slow {
+                        DelayRingKind::Slow
+                    } else {
+                        DelayRingKind::Fast
+                    },
+                });
+            }
+        }
+    }
+    let prog_v2 = CompiledKuramotoProgramV2 {
+        schema: COMPILED_KURAMOTO_SCHEMA_V2.to_string(),
+        model_version: COMPILED_KURAMOTO_V2_MODEL_VERSION.to_string(),
+        dt_s: 0.001,
+        slow_decimation: DEFAULT_SLOW_DECIMATION,
+        seed: 42,
+        node_ids: (0..20).map(|idx| format!("organ_{idx}")).collect(),
+        node_roles: vec![None; 20],
+        omega_rad_s: (0..20)
+            .map(|idx| {
+                if idx == 16 {
+                    TAU * 0.05
+                } else if idx == 17 {
+                    TAU * 0.15
+                } else {
+                    TAU * (6.0 + 0.4 * (idx as f64))
+                }
+            })
+            .collect(),
+        mu: vec![1.0; 20],
+        noise_sigma: vec![0.1; 20],
+        initial_re: vec![1.0; 20],
+        initial_im: vec![0.0; 20],
+        edges: edges_v2,
+        target_indices: (0..10).collect(),
+        prior_sha256: None,
+        program_sha256: None,
+    };
+    let mut ck_v2_20 = CompiledKuramotoV2::new(prog_v2).unwrap();
+    c.bench_function("compiled_kuramoto_v2_n20_4organ", |b| {
+        b.iter(|| ck_v2_20.step())
     });
 }
 

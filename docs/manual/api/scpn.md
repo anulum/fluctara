@@ -82,6 +82,17 @@ Error frames have the shape `{"type": "error", "msg": "..."}` and are sent when 
 | REST routes            | `src/fluctara/api/v1/scpn.py`                               |
 | WebSocket handler      | `src/fluctara/ws/scpn.py`                                   |
 | SCPN bridge (Python)   | `src/fluctara/scpn/bridge.py`                               |
+| Stuart-Landau v2 compiler (Python) | `src/fluctara/scpn/kuramoto_v2_compiler.py`     |
+| Stuart-Landau v2 engine (Rust) | `fluctara-rs/crates/fluctara-physics/src/kuramoto_v2.rs` |
 | UPDE integrator (Rust) | `fluctara-rs/crates/fluctara-physics/src/upde.rs`           |
 | Stochastic SCPN (Rust) | `fluctara-rs/crates/fluctara-sc/src/{bipolar.rs,kuramoto.rs}` (bipolar streams represent the closed interval `[-1.0, 1.0]`; zero xorshift64 seeds and non-finite `phases`/`omegas`/`dt`/couplings are refused before mutating state; `|K_ij| > 1.0` couplings are explicitly rescaled by `max |K_ij|` with `last_coupling_scale` reported, and decoded coupling noise scales proportionally with `coupling_scale`) |
 | SEC functional (Rust)  | `fluctara-rs/crates/fluctara-physics/src/sec_functional.rs` |
+
+## Stuart-Landau Multi-Organ Engine (`CompiledKuramotoV2`)
+
+Alongside the phase-only `CompiledKuramotoV1` kernel (preserved bit-exact), Fluctara provides `CompiledKuramotoV2` (`fluctara.compiled-kuramoto-stuart-landau` v2.0.0, schema `fluctara.compiled-kuramoto-program.v2`), bound identically across Rust (`fluctara_physics::CompiledKuramotoV2`), PyO3 (`fluctara_engine.RustCompiledKuramotoV2`), and WebAssembly (`WasmCompiledKuramotoV2`):
+
+- **Complex Stuart-Landau Hopf dynamics:** Each oscillator $z_i = x_i + i y_i$ carries an intrinsic Hopf parameter $\mu_i \in [0.01, 4.0]$ with stable limit-cycle radius $|z_i| = \sqrt{\mu_i}$ (Landau 1944; Stuart 1960; Kuramoto 1984), integrated with Lawson integrating-factor stochastic Heun (Lawson 1967).
+- **Three directed coupling modes:** $n:m$ frustrated harmonic phase coupling (`phase_harmonic`, $1 \le n, m \le 8$, Sakaguchi & Kuramoto 1986; Tass et al. 1998), respiratory sinus arrhythmia phase-to-frequency modulation (`rsa_phase_to_frequency`, Lehrer & Gevirtz 2014), and cross-frequency phase-to-amplitude modulation (`pac_phase_to_amplitude`).
+- **Dual-timescale delay rings & observable guards:** Fast cortical delay ring (`<= 1.0 s`) paired with a decimated slow autonomic/visceral delay ring (e.g. `50 ms` stride, up to `20.0 s`) with zero per-step heap allocation. Slow-ring sources are validated to advance by at most $2\pi \times 0.05\;\text{rad}$ per slow step ($\ge 20$ slow samples/cycle, worst-case unit-radius chord error $\le 1.23\%$), aggregate limit-cycle harmonic forcing is capped (`<= 200`), and every snapshot emits per-node `radius_clamp_counts` and `nonfinite_reset_counts`.
+- **20-node four-organ connectome (`KuramotoV2Compiler`):** Extends the SHA-256-pinned 16-node cortico-thalamo-autonomic prior with `gastric_icc_pacemaker` (`0.05 Hz`, Rebollo et al. 2018), `pupil_lc_ne_arousal` (illustrative infraslow default `0.15 Hz`), `baroreceptor_carotid_afferent` (`0.10 Hz`), and `cortical_slow_oscillation` (`0.85 Hz`, Steriade et al. 1993) with illustrative slow autonomic delay defaults (`4.5 s`, `10.0 s`, `1.5 s`). Pure-Rust `libm`, `Pcg64Mcg` (O'Neill 2014), and Marsaglia polar sampling (Marsaglia & Bray 1964) yield bit-identical IEEE-754 state trajectories across `x86_64`, PyO3, and `wasm32`. All outputs are mathematical oscillator hypotheses, not biological measurements or clinical claims.
