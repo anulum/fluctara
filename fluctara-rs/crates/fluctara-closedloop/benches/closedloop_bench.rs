@@ -14,7 +14,7 @@ use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use fluctara_closedloop::{
     AdaptationRuleEvaluator, AudioParams, AudioRouteLatencyProfile, BiometricSnapshot,
     BiometricToAudioMapper, ClosedLoopActuationMode, ClosedLoopAudioEngine, PidController,
-    SessionStateMachine,
+    SessionStateMachine, SleepCueGate, SleepCueGateConfig,
 };
 use fluctara_signal::RealtimeQualityFlag;
 use std::hint::black_box;
@@ -185,6 +185,21 @@ fn bench_worklet_quantum_rsa_baroreflex(c: &mut Criterion) {
     });
 }
 
+fn bench_sleep_gate_update_block_256(c: &mut Criterion) {
+    let mut gate =
+        SleepCueGate::new(SleepCueGateConfig::default_for_rate(256.0)).expect("sleep gate");
+    let eeg: Vec<f64> = (0..256)
+        .map(|n| 55.0 * (2.0 * std::f64::consts::PI * 0.85 * (n as f64) / 256.0).sin())
+        .collect();
+    c.bench_function("sleep_gate_update_block_256", |b| {
+        b.iter(|| {
+            black_box(&mut gate)
+                .update_block(black_box(&eeg), None)
+                .expect("block")
+        })
+    });
+}
+
 criterion_group!(
     benches,
     bench_pid_update_linear,
@@ -196,5 +211,6 @@ criterion_group!(
     bench_worklet_quantum_sws_plas,
     bench_worklet_quantum_theta_gamma_pac,
     bench_worklet_quantum_rsa_baroreflex,
+    bench_sleep_gate_update_block_256,
 );
 criterion_main!(benches);

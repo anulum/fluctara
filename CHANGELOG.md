@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-26 — Unified causal N2/N3 sleep authenticity gate & ONNX SHA-256 weight verification)
+
+- Added `fluctara_closedloop::SleepCueGate` (pure-`libm`, zero heap allocation per sample) wired into `ClosedLoopActuationMode::SwsPlas` (`RouteRefusalCode::SleepGateVetoed = 6`) and exported across PyO3 (`RustSleepCueGate`), lean numeric-ABI WebAssembly (`WasmSleepCueGate`, `closedloop_worklet_configure_sleep_gate_from_staging`, `closedloop_worklet_disable_sleep_gate`, `closedloop_worklet_observe_sleep_imu`), and Python (`fluctara.sleep.sleep_gate.UnifiedSleepCueGate`). Enforces `60 s` sustained delta-ratio + slow-wave RMS N2/N3 entry hysteresis and an immediate `30 s` cooldown veto on `8–13 Hz` alpha bursts, `18–30 Hz` high-beta arousals, IMU movement, or non-finite inputs while passing physiological `15 Hz` N2 spindles.
+- Hardened `fluctara-onnx` with fail-closed bounded-read SHA-256 verification (`verify_model_sha256`, TOCTOU-free `load_verified_session`, and `resolve_biosignal_backend`, exposed to Python via `py_verify_onnx_model_sha256` and `py_resolve_biosignal_backend`), refusing any single-byte weight tamper or unpinned model path while cleanly selecting `RuleBasedFallback` when no ONNX weights are configured.
+
 ### Fixed (2026-11-26 — Sacred-geometry modes always use audible carriers)
 
 - **The defect.** `SacredGeometryVisualizer.generate_audio` played the focus mode as 14 Hz and 18 Hz "carriers",

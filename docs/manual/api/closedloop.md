@@ -120,3 +120,12 @@ python tools/wasm_provenance.py record --rustc 1.98.1 --wasm-pack 0.15.1 --app .
 ``` json
 {"type": "history", "events": ["..."]}
 ```
+
+## Unified Causal Sleep Authenticity & Micro-Arousal Veto Gate
+
+`fluctara_closedloop::SleepCueGate` (exposed through `ClosedLoopAudioEngine::configure_sleep_gate`, PyO3 `RustSleepCueGate`, WebAssembly `WasmSleepCueGate` / `closedloop_worklet_configure_sleep_gate_from_staging`, and `fluctara.sleep.sleep_gate.UnifiedSleepCueGate`) provides Fluctara's shared causal N2/N3 sleep-authenticity and micro-arousal veto contract for `SwsPlas` and downstream overnight cue actuators: Feeding a `RealtimeQualityFlag::Invalid` packet on slot 0 injects a non-finite veto into `SleepCueGate`, which arms the full `30 s` cooldown and resets the `60 s` N2/N3 entry hysteresis (requiring `>= 90 s` of continuous clean N2/N3 before cues re-admit).
+
+- **Sustained N2/N3 entry hysteresis:** requires `0.5–4.0 Hz` delta/total power ratio `>= 0.45` and slow-wave RMS envelope `>= 18.0 µV` continuously for at least `60.0 s` before admitting cues.
+- **Immediate `30.0 s` micro-arousal veto:** immediately refuses cues (and publishes `RouteRefusalCode::SleepGateVetoed = 6` on `SwsPlas`, smoothly slewing output to silence) on `8–13 Hz` alpha bursts, `18–30 Hz` high-beta arousals, IMU motion `>= 0.15 g`, or any non-finite input sample while tolerating `15 Hz` N2 sigma spindles.
+- **Fail-closed ONNX weight integrity (`fluctara-onnx`):** `verify_model_sha256`, `load_verified_session`, and `resolve_biosignal_backend` (PyO3 `py_verify_onnx_model_sha256` / `py_resolve_biosignal_backend`) verify bounded regular files against pinned 64-hex SHA-256 digests in memory (eliminating TOCTOU races), refuse any single-byte tamper or unpinned model path fail-closed, and resolve cleanly to deterministic rule-based DSP fallback when no ONNX model is configured.
+- **Scope boundary:** all sleep-gate outputs are deterministic DSP gating signals for cue safety and do not constitute clinical polysomnography, medical sleep staging, or therapeutic efficacy.

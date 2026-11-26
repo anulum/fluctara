@@ -21,7 +21,8 @@ use std::sync::{LazyLock, Mutex};
 
 use fluctara_closedloop::{
     AudioRouteLatencyProfile, ClosedLoopActuationMode, ClosedLoopAudioEngine, SensorSlotConfig,
-    CLOSEDLOOP_TELEMETRY_LEN, MAX_STAGED_SENSOR_SAMPLES, MAX_WORKLET_QUANTUM_FRAMES,
+    SleepCueGate, SleepCueGateConfig, SleepCueGateSnapshot, CLOSEDLOOP_TELEMETRY_LEN,
+    MAX_STAGED_SENSOR_SAMPLES, MAX_WORKLET_QUANTUM_FRAMES,
 };
 use fluctara_signal::{
     BurgArPredictor, PhaseEstimatorMode, RealtimeQualityFlag, SspeConfig, SspePhaseForecaster,
@@ -348,6 +349,82 @@ pub fn closedloop_worklet_disable_sspe_slot(handle: u32, slot_idx: usize) -> u32
 pub fn closedloop_worklet_set_max_phase_variance(handle: u32, limit_rad2: f64) -> u32 {
     with_slot_mut(handle, |slot| {
         u32::from(slot.engine.set_max_phase_variance_rad2(limit_rad2).is_ok())
+    })
+}
+
+fn parse_sleep_gate_config_slice(params: &[f64]) -> Result<SleepCueGateConfig, &'static str> {
+    if params.is_empty() || params.len() > 9 {
+        return Err("sleep gate parameter slice must have length 1..=9");
+    }
+    let mut cfg = SleepCueGateConfig::default_for_rate(params[0]);
+    if let Some(&v) = params.get(1) {
+        cfg.min_sustained_n2_n3_seconds = v;
+    }
+    if let Some(&v) = params.get(2) {
+        cfg.arousal_cooldown_seconds = v;
+    }
+    if let Some(&v) = params.get(3) {
+        cfg.min_delta_total_ratio = v;
+    }
+    if let Some(&v) = params.get(4) {
+        cfg.min_slow_wave_rms_uv = v;
+    }
+    if let Some(&v) = params.get(5) {
+        cfg.alpha_arousal_ratio_threshold = v;
+    }
+    if let Some(&v) = params.get(6) {
+        cfg.high_beta_arousal_ratio_threshold = v;
+    }
+    if let Some(&v) = params.get(7) {
+        cfg.imu_movement_threshold_g = v;
+    }
+    if let Some(&v) = params.get(8) {
+        cfg.min_arousal_rms_uv = v;
+    }
+    Ok(cfg)
+}
+
+/// Attach the unified causal N2/N3 sleep authenticity and micro-arousal veto gate to `SwsPlas`
+/// using `1..=9` `f64` parameters staged in `closedloop_worklet_ingest_staging_ptr(handle)`.
+///
+/// Staging layout: `[sample_rate_hz, min_sustained_n2_n3_seconds?, arousal_cooldown_seconds?,
+/// min_delta_total_ratio?, min_slow_wave_rms_uv?, alpha_arousal_ratio_threshold?,
+/// high_beta_arousal_ratio_threshold?, imu_movement_threshold_g?, min_arousal_rms_uv?]`.
+/// Returns `1` on valid configuration, `0` on refusal.
+#[wasm_bindgen]
+pub fn closedloop_worklet_configure_sleep_gate_from_staging(
+    handle: u32,
+    param_count: usize,
+) -> u32 {
+    with_slot_mut(handle, |slot| {
+        if param_count == 0 || param_count > 9 || param_count > MAX_STAGED_SENSOR_SAMPLES {
+            return 0;
+        }
+        let Ok(cfg) = parse_sleep_gate_config_slice(&slot.ingest_staging[..param_count]) else {
+            return 0;
+        };
+        u32::from(slot.engine.configure_sleep_gate(cfg).is_ok())
+    })
+}
+
+/// Detach the unified causal sleep cue gate from `handle`. Returns `1` on valid handle.
+#[wasm_bindgen]
+pub fn closedloop_worklet_disable_sleep_gate(handle: u32) -> u32 {
+    with_slot_mut(handle, |slot| {
+        slot.engine.disable_sleep_gate();
+        1
+    })
+}
+
+/// Observe an asynchronous dynamic IMU acceleration magnitude (`g`) on the attached sleep gate.
+///
+/// Returns `1` if the sleep gate is attached and currently admits cues, `0` otherwise.
+#[wasm_bindgen]
+pub fn closedloop_worklet_observe_sleep_imu(handle: u32, imu_delta_g: f64) -> u32 {
+    with_slot_mut(handle, |slot| {
+        slot.engine
+            .observe_sleep_imu_motion(imu_delta_g)
+            .map_or(0, |snap| u32::from(snap.cues_admitted))
     })
 }
 
@@ -834,6 +911,77 @@ impl WasmBurgArPredictor {
     }
 }
 
+fn sleep_gate_snapshot_to_array(snap: SleepCueGateSnapshot) -> js_sys::Float64Array {
+    let values = [
+        f64::from(snap.stage as u8),
+        f64::from(snap.veto_reason as u8),
+        if snap.cues_admitted { 1.0 } else { 0.0 },
+        snap.cooldown_remaining_s,
+        snap.sustained_n2_n3_s,
+        snap.delta_total_ratio,
+        snap.slow_wave_rms_uv,
+        snap.alpha_fast_ratio,
+        snap.high_beta_fast_ratio,
+        snap.arousal_veto_count as f64,
+    ];
+    js_sys::Float64Array::from(values.as_slice())
+}
+
+/// Lean numeric-ABI `wasm-bindgen` wrapper around [`SleepCueGate`].
+///
+/// Telemetry snapshots are returned as a 10-element `Float64Array`:
+/// `[stage_code, veto_reason_code, cues_admitted, cooldown_remaining_s, sustained_n2_n3_s,
+/// delta_total_ratio, slow_wave_rms_uv, alpha_fast_ratio, high_beta_fast_ratio, arousal_veto_count]`.
+#[wasm_bindgen]
+pub struct WasmSleepCueGate {
+    inner: SleepCueGate,
+}
+
+#[wasm_bindgen]
+impl WasmSleepCueGate {
+    /// Construct a [`SleepCueGate`] from `1..=9` numeric configuration parameters.
+    #[wasm_bindgen(constructor)]
+    pub fn new(params: &[f64]) -> Result<Self, JsValue> {
+        let cfg = parse_sleep_gate_config_slice(params).map_err(JsValue::from_str)?;
+        let inner = SleepCueGate::new(cfg).map_err(|e| JsValue::from_str(&e))?;
+        Ok(Self { inner })
+    }
+
+    /// Ingest one causal EEG sample (`µV`) and dynamic IMU magnitude (`g`), returning the 10-element snapshot.
+    pub fn update_sample(&mut self, eeg_uv: f64, imu_delta_g: f64) -> js_sys::Float64Array {
+        sleep_gate_snapshot_to_array(self.inner.update_sample(eeg_uv, imu_delta_g))
+    }
+
+    /// Ingest a contiguous block of EEG samples (`µV`), returning the final 10-element snapshot.
+    pub fn update_block(&mut self, eeg_uv: &[f64]) -> Result<js_sys::Float64Array, JsValue> {
+        let snap = self
+            .inner
+            .update_block(eeg_uv, None)
+            .map_err(|e| JsValue::from_str(&e))?;
+        Ok(sleep_gate_snapshot_to_array(snap))
+    }
+
+    /// Observe asynchronous dynamic IMU acceleration (`g`) without stepping EEG filters.
+    pub fn observe_imu_motion(&mut self, imu_delta_g: f64) -> js_sys::Float64Array {
+        sleep_gate_snapshot_to_array(self.inner.observe_imu_motion(imu_delta_g))
+    }
+
+    /// Return the current 10-element telemetry snapshot without advancing state.
+    pub fn snapshot(&self) -> js_sys::Float64Array {
+        sleep_gate_snapshot_to_array(self.inner.snapshot())
+    }
+
+    /// Return whether cues are currently admitted.
+    pub fn cues_admitted(&self) -> bool {
+        self.inner.cues_admitted()
+    }
+
+    /// Reset all filter state, hysteresis, and arousal cooldown counters.
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -927,6 +1075,21 @@ mod tests {
         assert_eq!(closedloop_worklet_set_max_phase_variance(h, 0.0), 0);
         assert_eq!(closedloop_worklet_disable_sspe_slot(h, 1), 1);
         assert!(closedloop_worklet_sspe_last_variance_rad2(h, 1).is_nan());
+        {
+            let mut guard = WORKLET_SLOTS.lock().expect("lock");
+            let slot = guard[(h - 1) as usize].as_mut().expect("slot");
+            slot.ingest_staging[..3].copy_from_slice(&[256.0, 60.0, 30.0]);
+        }
+        assert_eq!(
+            closedloop_worklet_configure_sleep_gate_from_staging(h, 3),
+            1
+        );
+        assert_eq!(
+            closedloop_worklet_configure_sleep_gate_from_staging(h, 0),
+            0
+        );
+        assert_eq!(closedloop_worklet_observe_sleep_imu(h, 0.25), 0);
+        assert_eq!(closedloop_worklet_disable_sleep_gate(h), 1);
         assert_eq!(closedloop_worklet_reset(h), 1);
         assert_eq!(closedloop_worklet_destroy(h), 1);
         assert_eq!(closedloop_worklet_destroy(h), 0);

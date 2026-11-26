@@ -1189,6 +1189,113 @@ export class WasmSensorProjector {
 if (Symbol.dispose) WasmSensorProjector.prototype[Symbol.dispose] = WasmSensorProjector.prototype.free;
 
 /**
+ * Lean numeric-ABI `wasm-bindgen` wrapper around [`SleepCueGate`].
+ *
+ * Telemetry snapshots are returned as a 10-element `Float64Array`:
+ * `[stage_code, veto_reason_code, cues_admitted, cooldown_remaining_s, sustained_n2_n3_s,
+ * delta_total_ratio, slow_wave_rms_uv, alpha_fast_ratio, high_beta_fast_ratio, arousal_veto_count]`.
+ */
+export class WasmSleepCueGate {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmSleepCueGateFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmsleepcuegate_free(ptr, 0);
+    }
+    /**
+     * Return whether cues are currently admitted.
+     * @returns {boolean}
+     */
+    cues_admitted() {
+        const ret = wasm.wasmsleepcuegate_cues_admitted(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * Construct a [`SleepCueGate`] from `1..=9` numeric configuration parameters.
+     * @param {Float64Array} params
+     */
+    constructor(params) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF64ToWasm0(params, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmsleepcuegate_new(retptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmSleepCueGateFinalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Observe asynchronous dynamic IMU acceleration (`g`) without stepping EEG filters.
+     * @param {number} imu_delta_g
+     * @returns {Float64Array}
+     */
+    observe_imu_motion(imu_delta_g) {
+        const ret = wasm.wasmsleepcuegate_observe_imu_motion(this.__wbg_ptr, imu_delta_g);
+        return takeObject(ret);
+    }
+    /**
+     * Reset all filter state, hysteresis, and arousal cooldown counters.
+     */
+    reset() {
+        wasm.wasmsleepcuegate_reset(this.__wbg_ptr);
+    }
+    /**
+     * Return the current 10-element telemetry snapshot without advancing state.
+     * @returns {Float64Array}
+     */
+    snapshot() {
+        const ret = wasm.wasmsleepcuegate_snapshot(this.__wbg_ptr);
+        return takeObject(ret);
+    }
+    /**
+     * Ingest a contiguous block of EEG samples (`µV`), returning the final 10-element snapshot.
+     * @param {Float64Array} eeg_uv
+     * @returns {Float64Array}
+     */
+    update_block(eeg_uv) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF64ToWasm0(eeg_uv, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmsleepcuegate_update_block(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Ingest one causal EEG sample (`µV`) and dynamic IMU magnitude (`g`), returning the 10-element snapshot.
+     * @param {number} eeg_uv
+     * @param {number} imu_delta_g
+     * @returns {Float64Array}
+     */
+    update_sample(eeg_uv, imu_delta_g) {
+        const ret = wasm.wasmsleepcuegate_update_sample(this.__wbg_ptr, eeg_uv, imu_delta_g);
+        return takeObject(ret);
+    }
+}
+if (Symbol.dispose) WasmSleepCueGate.prototype[Symbol.dispose] = WasmSleepCueGate.prototype.free;
+
+/**
  * Lean numeric-ABI WebAssembly binding for phase-locked `Spatial-AM` modulation.
  */
 export class WasmSpatialAmProcessor {
@@ -1786,6 +1893,23 @@ export class WasmVirtualBassProcessor {
 if (Symbol.dispose) WasmVirtualBassProcessor.prototype[Symbol.dispose] = WasmVirtualBassProcessor.prototype.free;
 
 /**
+ * Attach the unified causal N2/N3 sleep authenticity and micro-arousal veto gate to `SwsPlas`
+ * using `1..=9` `f64` parameters staged in `closedloop_worklet_ingest_staging_ptr(handle)`.
+ *
+ * Staging layout: `[sample_rate_hz, min_sustained_n2_n3_seconds?, arousal_cooldown_seconds?,
+ * min_delta_total_ratio?, min_slow_wave_rms_uv?, alpha_arousal_ratio_threshold?,
+ * high_beta_arousal_ratio_threshold?, imu_movement_threshold_g?, min_arousal_rms_uv?]`.
+ * Returns `1` on valid configuration, `0` on refusal.
+ * @param {number} handle
+ * @param {number} param_count
+ * @returns {number}
+ */
+export function closedloop_worklet_configure_sleep_gate_from_staging(handle, param_count) {
+    const ret = wasm.closedloop_worklet_configure_sleep_gate_from_staging(handle, param_count);
+    return ret >>> 0;
+}
+
+/**
  * Configure one preallocated real-time sensor slot (`0..8`) without string allocations.
  *
  * `mode_and_flags` encodes `estimator_mode_code` in bits `0..8` (`0 = Auto`,
@@ -1843,6 +1967,16 @@ export function closedloop_worklet_create(sample_rate, mode_code) {
  */
 export function closedloop_worklet_destroy(handle) {
     const ret = wasm.closedloop_worklet_destroy(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Detach the unified causal sleep cue gate from `handle`. Returns `1` on valid handle.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function closedloop_worklet_disable_sleep_gate(handle) {
+    const ret = wasm.closedloop_worklet_disable_sleep_gate(handle);
     return ret >>> 0;
 }
 
@@ -1913,6 +2047,19 @@ export function closedloop_worklet_load_program_utf8(handle, byte_len) {
  */
 export function closedloop_worklet_max_quantum_frames() {
     const ret = wasm.closedloop_worklet_max_quantum_frames();
+    return ret >>> 0;
+}
+
+/**
+ * Observe an asynchronous dynamic IMU acceleration magnitude (`g`) on the attached sleep gate.
+ *
+ * Returns `1` if the sleep gate is attached and currently admits cues, `0` otherwise.
+ * @param {number} handle
+ * @param {number} imu_delta_g
+ * @returns {number}
+ */
+export function closedloop_worklet_observe_sleep_imu(handle, imu_delta_g) {
+    const ret = wasm.closedloop_worklet_observe_sleep_imu(handle, imu_delta_g);
     return ret >>> 0;
 }
 
@@ -2234,6 +2381,9 @@ const WasmPartitionedConvolverFinalization = (typeof FinalizationRegistry === 'u
 const WasmSensorProjectorFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsensorprojector_free(ptr, 1));
+const WasmSleepCueGateFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmsleepcuegate_free(ptr, 1));
 const WasmSpatialAmProcessorFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmspatialamprocessor_free(ptr, 1));

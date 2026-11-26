@@ -435,7 +435,10 @@ dependencies = [
 name = "fluctara-onnx"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "ort",
+ "sha2",
+ "thiserror",
 ]
 
 [[package]]
@@ -472,6 +475,7 @@ dependencies = [
  "fluctara-entrainment",
  "fluctara-evs",
  "fluctara-llm",
+ "fluctara-onnx",
  "fluctara-physics",
  "fluctara-protocols",
  "fluctara-sc",

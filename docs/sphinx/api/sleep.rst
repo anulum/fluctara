@@ -177,3 +177,22 @@ by ``suite``. Shared projections and input contracts live in
 ``sleep/observations.py``; explicit clock-only rules in
 ``sleep/clock_rules.py``. The direct memory facade and SQL API share the
 same recording semantics. This repair requires no stored-data migration.
+
+Unified causal sleep cue gate and ONNX weight verification
+----------------------------------------------------------
+
+``fluctara.sleep.sleep_gate`` wraps the native Rust ``SleepCueGate``
+(``fluctara_closedloop::sleep_gate``) and fail-closed ONNX SHA-256
+verification helpers (``fluctara_onnx``):
+
+- ``UnifiedSleepCueGate`` enforces sustained ``0.5–4.0 Hz`` delta/total
+  ratio and slow-wave RMS entry hysteresis (``60 s`` default) before
+  admitting overnight cues, and enforces an immediate ``30 s`` cooldown
+  veto upon ``8–13 Hz`` alpha bursts, ``18–30 Hz`` high-beta arousals,
+  dynamic IMU motion, or non-finite samples.
+- ``verify_onnx_model_sha256`` and ``resolve_biosignal_backend`` refuse
+  unpinned or tampered ONNX weights fail-closed while falling back to the
+  deterministic rule-based DSP gate when no ONNX model is configured.
+- All outputs carry an explicit non-clinical scope boundary: they are
+  deterministic cue-safety gating signals, not clinical polysomnography
+  or medical sleep staging.

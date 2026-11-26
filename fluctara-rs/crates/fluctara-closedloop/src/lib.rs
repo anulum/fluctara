@@ -21,6 +21,8 @@
 pub mod adaptation;
 pub mod mapper;
 pub mod pid;
+/// Unified causal N2/N3 sleep authenticity and micro-arousal veto gate.
+pub mod sleep_gate;
 pub mod state;
 /// Allocation-free real-time closed-loop acoustic actuation engine (`SWS PLAS`, `θ–γ PAC`, `0.1 Hz RSA`).
 pub mod worklet_engine;
@@ -28,6 +30,12 @@ pub mod worklet_engine;
 pub use adaptation::{AdaptationRule, AdaptationRuleEvaluator, Condition, RuleOutcome};
 pub use mapper::{AudioParams, BiometricSnapshot, BiometricToAudioMapper};
 pub use pid::PidController;
+pub use sleep_gate::{
+    DEFAULT_ALPHA_AROUSAL_RATIO, DEFAULT_AROUSAL_COOLDOWN_SECONDS, DEFAULT_HIGH_BETA_AROUSAL_RATIO,
+    DEFAULT_IMU_MOVEMENT_THRESHOLD_G, DEFAULT_MIN_DELTA_TOTAL_RATIO, DEFAULT_MIN_SLOW_WAVE_RMS_UV,
+    DEFAULT_MIN_SUSTAINED_N2_N3_SECONDS, SleepCueGate, SleepCueGateConfig, SleepCueGateSnapshot,
+    SleepGateVetoReason, SleepStageEstimate,
+};
 pub use state::{SessionState, SessionStateMachine};
 pub use worklet_engine::{
     AudioRouteLatencyProfile, CLOSEDLOOP_TELEMETRY_LEN, ClosedLoopActuationMode,

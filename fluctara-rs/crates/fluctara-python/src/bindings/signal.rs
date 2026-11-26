@@ -664,6 +664,167 @@ impl PyBurgArPredictor {
     }
 }
 
+// ─── Closedloop: Unified Causal N2/N3 Sleep Cue Gate ────────────────
+
+fn sleep_gate_snapshot_to_dict(
+    py: Python<'_>,
+    snap: fluctara_closedloop::SleepCueGateSnapshot,
+) -> PyResult<Py<PyAny>> {
+    let dict = PyDict::new(py);
+    dict.set_item("stage", snap.stage.as_str())?;
+    dict.set_item("stage_code", snap.stage as u8)?;
+    dict.set_item("veto_reason", snap.veto_reason.as_str())?;
+    dict.set_item("veto_reason_code", snap.veto_reason as u8)?;
+    dict.set_item("cues_admitted", snap.cues_admitted)?;
+    dict.set_item("cooldown_remaining_s", snap.cooldown_remaining_s)?;
+    dict.set_item("sustained_n2_n3_s", snap.sustained_n2_n3_s)?;
+    dict.set_item("delta_total_ratio", snap.delta_total_ratio)?;
+    dict.set_item("slow_wave_rms_uv", snap.slow_wave_rms_uv)?;
+    dict.set_item("alpha_fast_ratio", snap.alpha_fast_ratio)?;
+    dict.set_item("high_beta_fast_ratio", snap.high_beta_fast_ratio)?;
+    dict.set_item("arousal_veto_count", snap.arousal_veto_count)?;
+    Ok(dict.into())
+}
+
+#[pyclass(name = "RustSleepCueGate")]
+struct PySleepCueGate {
+    inner: fluctara_closedloop::SleepCueGate,
+}
+
+#[pymethods]
+impl PySleepCueGate {
+    #[new]
+    #[pyo3(signature = (
+        sample_rate_hz = 256.0,
+        min_sustained_n2_n3_seconds = 60.0,
+        arousal_cooldown_seconds = 30.0,
+        min_delta_total_ratio = 0.45,
+        min_slow_wave_rms_uv = 18.0,
+        alpha_arousal_ratio_threshold = 0.25,
+        high_beta_arousal_ratio_threshold = 0.18
+    ))]
+    fn new(
+        sample_rate_hz: f64,
+        min_sustained_n2_n3_seconds: f64,
+        arousal_cooldown_seconds: f64,
+        min_delta_total_ratio: f64,
+        min_slow_wave_rms_uv: f64,
+        alpha_arousal_ratio_threshold: f64,
+        high_beta_arousal_ratio_threshold: f64,
+    ) -> PyResult<Self> {
+        let mut cfg = fluctara_closedloop::SleepCueGateConfig::default_for_rate(sample_rate_hz);
+        cfg.min_sustained_n2_n3_seconds = min_sustained_n2_n3_seconds;
+        cfg.arousal_cooldown_seconds = arousal_cooldown_seconds;
+        cfg.min_delta_total_ratio = min_delta_total_ratio;
+        cfg.min_slow_wave_rms_uv = min_slow_wave_rms_uv;
+        cfg.alpha_arousal_ratio_threshold = alpha_arousal_ratio_threshold;
+        cfg.high_beta_arousal_ratio_threshold = high_beta_arousal_ratio_threshold;
+        let inner = fluctara_closedloop::SleepCueGate::new(cfg).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
+    }
+
+    #[staticmethod]
+    fn from_params(params: Vec<f64>) -> PyResult<Self> {
+        if params.is_empty() || params.len() > 9 {
+            return Err(PyValueError::new_err(
+                "params must contain 1 to 9 numeric configuration values",
+            ));
+        }
+        let mut cfg = fluctara_closedloop::SleepCueGateConfig::default_for_rate(params[0]);
+        if let Some(&v) = params.get(1) {
+            cfg.min_sustained_n2_n3_seconds = v;
+        }
+        if let Some(&v) = params.get(2) {
+            cfg.arousal_cooldown_seconds = v;
+        }
+        if let Some(&v) = params.get(3) {
+            cfg.min_delta_total_ratio = v;
+        }
+        if let Some(&v) = params.get(4) {
+            cfg.min_slow_wave_rms_uv = v;
+        }
+        if let Some(&v) = params.get(5) {
+            cfg.alpha_arousal_ratio_threshold = v;
+        }
+        if let Some(&v) = params.get(6) {
+            cfg.high_beta_arousal_ratio_threshold = v;
+        }
+        if let Some(&v) = params.get(7) {
+            cfg.imu_movement_threshold_g = v;
+        }
+        if let Some(&v) = params.get(8) {
+            cfg.min_arousal_rms_uv = v;
+        }
+        let inner = fluctara_closedloop::SleepCueGate::new(cfg).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
+    }
+
+    #[pyo3(signature = (eeg_uv, imu_delta_g = 0.0))]
+    fn update_sample(
+        &mut self,
+        py: Python<'_>,
+        eeg_uv: f64,
+        imu_delta_g: f64,
+    ) -> PyResult<Py<PyAny>> {
+        let snap = self.inner.update_sample(eeg_uv, imu_delta_g);
+        sleep_gate_snapshot_to_dict(py, snap)
+    }
+
+    #[pyo3(signature = (eeg_uv, imu_delta_g = None))]
+    fn update_block(
+        &mut self,
+        py: Python<'_>,
+        eeg_uv: Vec<f64>,
+        imu_delta_g: Option<Vec<f64>>,
+    ) -> PyResult<Py<PyAny>> {
+        let snap = self
+            .inner
+            .update_block(&eeg_uv, imu_delta_g.as_deref())
+            .map_err(PyValueError::new_err)?;
+        sleep_gate_snapshot_to_dict(py, snap)
+    }
+
+    fn observe_imu_motion(&mut self, py: Python<'_>, imu_delta_g: f64) -> PyResult<Py<PyAny>> {
+        let snap = self.inner.observe_imu_motion(imu_delta_g);
+        sleep_gate_snapshot_to_dict(py, snap)
+    }
+
+    fn snapshot(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        sleep_gate_snapshot_to_dict(py, self.inner.snapshot())
+    }
+
+    fn cues_admitted(&self) -> bool {
+        self.inner.cues_admitted()
+    }
+
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
+/// Verify an ONNX model file against a pinned lowercase/uppercase 64-hex SHA-256 digest.
+#[pyfunction]
+fn py_verify_onnx_model_sha256(path: &str, expected_sha256_hex: &str) -> PyResult<String> {
+    fluctara_onnx::verify_model_sha256(std::path::Path::new(path), expected_sha256_hex)
+        .map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+/// Resolve the deterministic biosignal runtime backend (`onnx_verified` or `rule_based_fallback`),
+/// refusing unpinned or SHA-256-tampered model weights fail-closed.
+#[pyfunction]
+#[pyo3(signature = (model_path = None, expected_sha256_hex = None))]
+fn py_resolve_biosignal_backend(
+    model_path: Option<&str>,
+    expected_sha256_hex: Option<&str>,
+) -> PyResult<String> {
+    let backend = fluctara_onnx::resolve_biosignal_backend(
+        model_path.map(std::path::Path::new),
+        expected_sha256_hex,
+    )
+    .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    Ok(backend.as_str().to_string())
+}
+
 // ─── Entrainment: PyProtocolRunner ───────────────────────────────────
 
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -677,5 +838,8 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PySensorProjector>()?;
     m.add_class::<PySspeForecaster>()?;
     m.add_class::<PyBurgArPredictor>()?;
+    m.add_class::<PySleepCueGate>()?;
+    m.add_function(wrap_pyfunction!(py_verify_onnx_model_sha256, m)?)?;
+    m.add_function(wrap_pyfunction!(py_resolve_biosignal_backend, m)?)?;
     Ok(())
 }

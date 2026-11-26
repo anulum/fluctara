@@ -7,4 +7,7 @@ license.workspace = true
 description = "The one process-wide ONNX Runtime environment shared by the Fluctara engines"
 
 [dependencies]
+hex = { workspace = true }
 ort = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }

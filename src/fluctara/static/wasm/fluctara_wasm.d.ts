@@ -396,6 +396,46 @@ export class WasmSensorProjector {
 }
 
 /**
+ * Lean numeric-ABI `wasm-bindgen` wrapper around [`SleepCueGate`].
+ *
+ * Telemetry snapshots are returned as a 10-element `Float64Array`:
+ * `[stage_code, veto_reason_code, cues_admitted, cooldown_remaining_s, sustained_n2_n3_s,
+ * delta_total_ratio, slow_wave_rms_uv, alpha_fast_ratio, high_beta_fast_ratio, arousal_veto_count]`.
+ */
+export class WasmSleepCueGate {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Return whether cues are currently admitted.
+     */
+    cues_admitted(): boolean;
+    /**
+     * Construct a [`SleepCueGate`] from `1..=9` numeric configuration parameters.
+     */
+    constructor(params: Float64Array);
+    /**
+     * Observe asynchronous dynamic IMU acceleration (`g`) without stepping EEG filters.
+     */
+    observe_imu_motion(imu_delta_g: number): Float64Array;
+    /**
+     * Reset all filter state, hysteresis, and arousal cooldown counters.
+     */
+    reset(): void;
+    /**
+     * Return the current 10-element telemetry snapshot without advancing state.
+     */
+    snapshot(): Float64Array;
+    /**
+     * Ingest a contiguous block of EEG samples (`µV`), returning the final 10-element snapshot.
+     */
+    update_block(eeg_uv: Float64Array): Float64Array;
+    /**
+     * Ingest one causal EEG sample (`µV`) and dynamic IMU magnitude (`g`), returning the 10-element snapshot.
+     */
+    update_sample(eeg_uv: number, imu_delta_g: number): Float64Array;
+}
+
+/**
  * Lean numeric-ABI WebAssembly binding for phase-locked `Spatial-AM` modulation.
  */
 export class WasmSpatialAmProcessor {
@@ -564,6 +604,17 @@ export class WasmVirtualBassProcessor {
 }
 
 /**
+ * Attach the unified causal N2/N3 sleep authenticity and micro-arousal veto gate to `SwsPlas`
+ * using `1..=9` `f64` parameters staged in `closedloop_worklet_ingest_staging_ptr(handle)`.
+ *
+ * Staging layout: `[sample_rate_hz, min_sustained_n2_n3_seconds?, arousal_cooldown_seconds?,
+ * min_delta_total_ratio?, min_slow_wave_rms_uv?, alpha_arousal_ratio_threshold?,
+ * high_beta_arousal_ratio_threshold?, imu_movement_threshold_g?, min_arousal_rms_uv?]`.
+ * Returns `1` on valid configuration, `0` on refusal.
+ */
+export function closedloop_worklet_configure_sleep_gate_from_staging(handle: number, param_count: number): number;
+
+/**
  * Configure one preallocated real-time sensor slot (`0..8`) without string allocations.
  *
  * `mode_and_flags` encodes `estimator_mode_code` in bits `0..8` (`0 = Auto`,
@@ -594,6 +645,11 @@ export function closedloop_worklet_create(sample_rate: number, mode_code: number
  * Release a previously created worklet engine handle (`1..=32`). Returns `1` if freed, `0` otherwise.
  */
 export function closedloop_worklet_destroy(handle: number): number;
+
+/**
+ * Detach the unified causal sleep cue gate from `handle`. Returns `1` on valid handle.
+ */
+export function closedloop_worklet_disable_sleep_gate(handle: number): number;
 
 /**
  * Detach any SSPE forecaster attached to `slot_idx` (`0..8`). Returns `1` on valid handle.
@@ -627,6 +683,13 @@ export function closedloop_worklet_load_program_utf8(handle: number, byte_len: n
  * Return the maximum frames supported per render quantum (`4096`).
  */
 export function closedloop_worklet_max_quantum_frames(): number;
+
+/**
+ * Observe an asynchronous dynamic IMU acceleration magnitude (`g`) on the attached sleep gate.
+ *
+ * Returns `1` if the sleep gate is attached and currently admits cues, `0` otherwise.
+ */
+export function closedloop_worklet_observe_sleep_imu(handle: number, imu_delta_g: number): number;
 
 /**
  * Return linear-memory byte offset of the UTF-8 scratch buffer (`MAX_PROGRAM_UTF8_BYTES` = `262144`)
@@ -737,22 +800,26 @@ export interface InitOutput {
     readonly __wbg_wasmmonauralbeatgenerator_free: (a: number, b: number) => void;
     readonly __wbg_wasmpartitionedconvolver_free: (a: number, b: number) => void;
     readonly __wbg_wasmsensorprojector_free: (a: number, b: number) => void;
+    readonly __wbg_wasmsleepcuegate_free: (a: number, b: number) => void;
     readonly __wbg_wasmspatialamprocessor_free: (a: number, b: number) => void;
     readonly __wbg_wasmsspeforecaster_free: (a: number, b: number) => void;
     readonly __wbg_wasmstereopartitionedconvolver_free: (a: number, b: number) => void;
     readonly __wbg_wasmsymmetricdcblocker_free: (a: number, b: number) => void;
     readonly __wbg_wasmtonnetzharmonyengine_free: (a: number, b: number) => void;
     readonly __wbg_wasmvirtualbassprocessor_free: (a: number, b: number) => void;
+    readonly closedloop_worklet_configure_sleep_gate_from_staging: (a: number, b: number) => number;
     readonly closedloop_worklet_configure_slot: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly closedloop_worklet_configure_sspe_from_staging: (a: number, b: number, c: number) => number;
     readonly closedloop_worklet_create: (a: number, b: number) => number;
     readonly closedloop_worklet_destroy: (a: number) => number;
+    readonly closedloop_worklet_disable_sleep_gate: (a: number) => number;
     readonly closedloop_worklet_disable_sspe_slot: (a: number, b: number) => number;
     readonly closedloop_worklet_ingest_staged_samples: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly closedloop_worklet_ingest_staging_ptr: (a: number) => number;
     readonly closedloop_worklet_left_out_ptr: (a: number) => number;
     readonly closedloop_worklet_load_program_utf8: (a: number, b: number) => number;
     readonly closedloop_worklet_max_quantum_frames: () => number;
+    readonly closedloop_worklet_observe_sleep_imu: (a: number, b: number) => number;
     readonly closedloop_worklet_program_scratch_ptr: (a: number) => number;
     readonly closedloop_worklet_render_quantum: (a: number, b: number, c: number) => number;
     readonly closedloop_worklet_report_ring_overflow: (a: number, b: number, c: number) => number;
@@ -838,6 +905,13 @@ export interface InitOutput {
     readonly wasmsensorprojector_new: () => number;
     readonly wasmsensorprojector_reset: (a: number) => void;
     readonly wasmsensorprojector_unplug_stream: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmsleepcuegate_cues_admitted: (a: number) => number;
+    readonly wasmsleepcuegate_new: (a: number, b: number, c: number) => void;
+    readonly wasmsleepcuegate_observe_imu_motion: (a: number, b: number) => number;
+    readonly wasmsleepcuegate_reset: (a: number) => void;
+    readonly wasmsleepcuegate_snapshot: (a: number) => number;
+    readonly wasmsleepcuegate_update_block: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmsleepcuegate_update_sample: (a: number, b: number, c: number) => number;
     readonly wasmspatialamprocessor_new: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmspatialamprocessor_process_interleaved: (a: number, b: number, c: number, d: number) => void;
     readonly wasmspatialamprocessor_reset: (a: number) => void;
