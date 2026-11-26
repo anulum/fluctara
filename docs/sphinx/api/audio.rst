@@ -841,6 +841,26 @@ true-peak limiting extending the crate's ITU-R BS.1770 oversampling filters to
 phase alignment at ``20–40 Hz``, mirrored across PyO3, WebAssembly, Python
 (``AudioSynthesizer``), and TypeScript.
 
+Neo-Riemannian 5-Limit Just-Intonation Tonnetz Harmony
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``fluctara_audio::tonnetz_harmony`` (``TonnetzHarmonyEngine``, ``TonnetzConfig``,
+``TriadState``, ``TriadMode``, ``TonnetzTransform``, ``TonnetzEntrainmentMode``), its PyO3
+binding (``fluctara_engine.RustTonnetzHarmonyEngine``), its WebAssembly export
+(``WasmTonnetzHarmonyEngine``), and
+``fluctara.audio.functional_carriers.generate_tonnetz_harmony_bed`` synthesise
+deterministic, zero-allocation three-voice 5-limit just-intonation harmony beds
+driven by Neo-Riemannian ``P``, ``L``, ``R``, ``N``, and ``S`` involutions.
+Anchoring every triad root to the canonical 12-class 5-limit Ptolemaic ratio
+table eliminates cumulative ``81/80`` syntonic-comma drift across 30-minute and
+longer progressions while keeping parsimonious minimum-cent voice leading,
+phase-continuous raised-cosine glides, ``binaural``/``am``/``hybrid``
+entrainment coupling, and linear ``-16 LUFS`` / ``-1 dBTP`` mastering under an
+``exploratory_wellbeing`` claim classification.
+
+.. automodule:: fluctara.audio.functional_carriers
+   :members: generate_tonnetz_harmony_bed, CANONICAL_5LIMIT_RATIOS, TONNETZ_HARMONY_GOVERNANCE
+
 Local Bring-your-own-track Analysis
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

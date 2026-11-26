@@ -34,6 +34,7 @@ use fluctara_audio::soundscape_library::{
     build_procedural_soundscape_asset,
 };
 use fluctara_audio::spatial::{Position3D, SpatialProcessor};
+use fluctara_audio::tonnetz_harmony::{TonnetzConfig, TonnetzHarmonyEngine};
 use fluctara_audio::virtual_bass::{
     DEFAULT_DC_BLOCKER_HZ, DEFAULT_LIMITER_CEILING_DBTP, DEFAULT_LIMITER_LOOKAHEAD_MS,
     DEFAULT_LIMITER_RELEASE_MS, LookaheadTruePeakLimiter, SymmetricDcBlocker, VirtualBassConfig,
@@ -260,6 +261,30 @@ fn bench_virtual_bass_and_master_chain_128frames_48000(c: &mut Criterion) {
     });
 }
 
+fn bench_tonnetz_harmony_blocks(c: &mut Criterion) {
+    let cfg = TonnetzConfig::default_for(48_000, 6.0, 2026);
+    let mut engine = TonnetzHarmonyEngine::new(cfg).expect("valid tonnetz bench config");
+    let mut left_128 = vec![0.0_f32; 128];
+    let mut right_128 = vec![0.0_f32; 128];
+    c.bench_function("tonnetz_harmony_128frames_48000", |b| {
+        b.iter(|| {
+            engine
+                .process_block(&mut left_128, &mut right_128)
+                .expect("block")
+        })
+    });
+
+    let mut left_1s = vec![0.0_f32; 48_000];
+    let mut right_1s = vec![0.0_f32; 48_000];
+    c.bench_function("tonnetz_harmony_1s_48000", |b| {
+        b.iter(|| {
+            engine
+                .process_block(&mut left_1s, &mut right_1s)
+                .expect("block")
+        })
+    });
+}
+
 criterion_group!(
     benches,
     bench_binaural_1s,
@@ -273,6 +298,7 @@ criterion_group!(
     bench_environmental_mix_1s_48000,
     bench_soundscape_library_build_1s_48000,
     bench_virtual_bass_and_master_chain_128frames_48000,
+    bench_tonnetz_harmony_blocks,
 );
 
 // The generative and cymatics paths live behind the `native` feature. Without it

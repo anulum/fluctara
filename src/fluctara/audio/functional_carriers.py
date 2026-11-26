@@ -285,7 +285,37 @@ VELVET_PINK_GOVERNANCE = TuningGovernanceProfile(
     ),
 )
 
-for _profile in (*TUNING_PROFILES.values(), VELVET_PINK_GOVERNANCE):
+TONNETZ_HARMONY_GOVERNANCE = TuningGovernanceProfile(
+    profile_id="tonnetz_5limit_ji",
+    title="Neo-Riemannian 5-Limit Just-Intonation Tonnetz Harmony",
+    reference_hz=440.0,
+    default_root_hz=220.0,
+    origin=ClaimOrigin.EXPERIMENTAL_LAB,
+    intended_use=ClaimIntendedUse.EXPLORATORY_HYPOTHESIS,
+    stage=ClaimEvidenceStage.EXPLORATORY,
+    evidence_boundary=(
+        "Procedural Neo-Riemannian (P, L, R, N, S) 5-limit Just-Intonation harmony bed "
+        "anchored to a bounded tonic lattice (zero 81/80 syntonic-comma drift); exploratory "
+        "acoustic comfort layer without clinical claims."
+    ),
+)
+
+CANONICAL_5LIMIT_RATIOS: tuple[tuple[int, int], ...] = (
+    (1, 1),
+    (16, 15),
+    (9, 8),
+    (6, 5),
+    (5, 4),
+    (4, 3),
+    (45, 32),
+    (3, 2),
+    (8, 5),
+    (5, 3),
+    (9, 5),
+    (15, 8),
+)
+
+for _profile in (*TUNING_PROFILES.values(), VELVET_PINK_GOVERNANCE, TONNETZ_HARMONY_GOVERNANCE):
     assert_non_clinical_carrier_claim(_profile.origin, _profile.intended_use, _profile.stage)
 
 _VOICING_RATIOS: dict[VoicingName, tuple[float, float, float]] = {
@@ -317,6 +347,7 @@ def functional_carrier_catalogue() -> dict[str, Any]:
         },
         "tunings": [profile.public_dict() for profile in TUNING_PROFILES.values()],
         "velvet_pink": VELVET_PINK_GOVERNANCE.public_dict(),
+        "tonnetz_harmony": TONNETZ_HARMONY_GOVERNANCE.public_dict(),
         "voicings": [
             {
                 "voicing_id": name,
@@ -1141,7 +1172,132 @@ def _step_cascade(
     return x
 
 
+def generate_tonnetz_harmony_bed(
+    sample_rate_hz: int = 48_000,
+    num_samples: int = 48_000,
+    *,
+    tuning: TuningName = "standard_440",
+    anchor_hz: float | None = None,
+    beat_hz: float = 6.0,
+    entrainment_mode: Literal[
+        "binaural_dichotic", "amplitude_modulated", "hybrid"
+    ] = "binaural_dichotic",
+    am_depth: float = 0.35,
+    chord_duration_s: float = 6.0,
+    transition_s: float = 0.35,
+    harmonic_warmth: float = 0.45,
+    gain: float = 0.25,
+    seed: int = 42,
+    master_lufs: float | None = DEFAULT_TARGET_LUFS,
+    ceiling_dbtp: float = DEFAULT_CEILING_DBTP,
+) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32], dict[str, Any]]:
+    """Synthesize a claim-governed Neo-Riemannian 5-limit Just-Intonation Tonnetz harmony bed.
+
+    Uses the compiled Rust :class:`fluctara_engine.RustTonnetzHarmonyEngine` with a bounded
+    5-limit tonic lattice guaranteeing zero cumulative ``81/80`` syntonic-comma pitch drift
+    over arbitrarily long sessions, optionally mastered to ``-16 LUFS`` / ``-1 dBTP``.
+
+    Parameters
+    ----------
+    sample_rate_hz
+        Audio sample rate in Hz (``44100``, ``48000``, ``88200``, ``96000``, or ``192000`` when
+        mastering is enabled).
+    num_samples
+        Number of stereo frames to render (``1..=MAX_FUNCTIONAL_SAMPLES``).
+    tuning
+        Claim-governed tuning anchor profile name.
+    anchor_hz
+        Optional explicit tonic frequency in Hz (defaults to the chosen tuning's default root).
+    beat_hz
+        Entrainment beat or AM frequency in Hz (``0.0..=45.0``).
+    entrainment_mode
+        ``"binaural_dichotic"``, ``"amplitude_modulated"``, or ``"hybrid"``.
+    am_depth
+        Amplitude-modulation depth in ``[0.0, 0.85]``.
+    chord_duration_s
+        Hold duration per chord in seconds (``0.5..=120.0``).
+    transition_s
+        Voice-leading glide duration in seconds (``0.05..=chord_duration_s``).
+    harmonic_warmth
+        Warm overtone richness in ``[0.0, 1.0]``.
+    gain
+        Pre-mastering nominal linear gain in ``[0.01, 0.8]``.
+    seed
+        Deterministic 64-bit seed controlling procedural ``P/L/R/N/S`` progression.
+    master_lufs
+        Optional ITU-R BS.1770-5 integrated loudness target in LUFS (pass ``None`` for raw PCM).
+    ceiling_dbtp
+        True-peak ceiling in dBTP when ``master_lufs`` is set.
+
+    Returns
+    -------
+    tuple[NDArray[float32], NDArray[float32], dict[str, Any]]
+        ``(left, right, metadata)`` including final Tonnetz snapshot, governance record, and
+        mastering telemetry when enabled.
+    """
+    profile = TUNING_PROFILES.get(tuning)
+    if profile is None:
+        raise ValueError(f"unsupported tuning profile: {tuning}")
+    assert_non_clinical_carrier_claim(profile.origin, profile.intended_use, profile.stage)
+    assert_non_clinical_carrier_claim(
+        TONNETZ_HARMONY_GOVERNANCE.origin,
+        TONNETZ_HARMONY_GOVERNANCE.intended_use,
+        TONNETZ_HARMONY_GOVERNANCE.stage,
+    )
+    if num_samples < 1 or num_samples > MAX_FUNCTIONAL_SAMPLES:
+        raise ValueError(f"num_samples must lie in 1..={MAX_FUNCTIONAL_SAMPLES}")
+
+    import fluctara_engine
+
+    options: dict[str, Any] = {
+        "tuning_profile": tuning,
+        "entrainment_mode": entrainment_mode,
+        "am_depth": am_depth,
+        "chord_duration_s": chord_duration_s,
+        "transition_s": transition_s,
+        "harmonic_warmth": harmonic_warmth,
+        "gain": gain,
+    }
+    if anchor_hz is not None:
+        options["anchor_hz"] = anchor_hz
+
+    engine = fluctara_engine.RustTonnetzHarmonyEngine(
+        sample_rate_hz,
+        beat_hz,
+        seed,
+        options,
+    )
+    mastering_meta: dict[str, Any] | None = None
+    if master_lufs is not None:
+        mastered = engine.render_mastered_stereo(num_samples, master_lufs, ceiling_dbtp)
+        left = np.asarray(mastered["left"], dtype=np.float32)
+        right = np.asarray(mastered["right"], dtype=np.float32)
+        mastering_meta = {
+            "input_lufs": float(mastered["input_lufs"]),
+            "output_lufs": float(mastered["output_lufs"]),
+            "output_true_peak_dbtp": float(mastered["output_true_peak_dbtp"]),
+            "applied_gain_db": float(mastered["applied_gain_db"]),
+            "ceiling_clamped": bool(mastered["ceiling_clamped"]),
+            "gated": bool(mastered["gated"]),
+        }
+    else:
+        raw_l, raw_r = engine.render_stereo(num_samples)
+        left = np.asarray(raw_l, dtype=np.float32)
+        right = np.asarray(raw_r, dtype=np.float32)
+
+    snap = engine.snapshot()
+    meta: dict[str, Any] = {
+        "schema_version": FUNCTIONAL_CARRIER_SCHEMA,
+        "governance": TONNETZ_HARMONY_GOVERNANCE.public_dict(),
+        "tuning": profile.public_dict(),
+        "snapshot": dict(snap),
+        "mastering": mastering_meta,
+    }
+    return left, right, meta
+
+
 __all__ = [
+    "CANONICAL_5LIMIT_RATIOS",
     "DAILY_DOSE_REFERENCE_DBA",
     "DEFAULT_CEILING_DBTP",
     "DEFAULT_REFERENCE_SPL_DBA",
@@ -1149,6 +1305,7 @@ __all__ = [
     "EIGHT_HOUR_SECONDS",
     "FUNCTIONAL_CARRIER_SCHEMA",
     "MAX_FUNCTIONAL_SAMPLES",
+    "TONNETZ_HARMONY_GOVERNANCE",
     "TUNING_PROFILES",
     "VELVET_PINK_GOVERNANCE",
     "AcousticDoseObservation",
@@ -1161,6 +1318,7 @@ __all__ = [
     "assert_non_clinical_carrier_claim",
     "functional_carrier_catalogue",
     "generate_harmonic_triad",
+    "generate_tonnetz_harmony_bed",
     "generate_velvet_pink_carrier",
     "normalise_lufs_dbtp",
     "project_acoustic_dose",

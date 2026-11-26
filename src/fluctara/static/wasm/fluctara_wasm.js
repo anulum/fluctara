@@ -1394,6 +1394,164 @@ export class WasmSymmetricDcBlocker {
 if (Symbol.dispose) WasmSymmetricDcBlocker.prototype[Symbol.dispose] = WasmSymmetricDcBlocker.prototype.free;
 
 /**
+ * Lean numeric-ABI WebAssembly binding for [`TonnetzHarmonyEngine`]: deterministic
+ * Neo-Riemannian (`P, L, R, N, S`) 5-limit Just-Intonation procedural harmony engine with a
+ * bounded tonic lattice preventing `81/80` syntonic-comma pitch drift.
+ */
+export class WasmTonnetzHarmonyEngine {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmTonnetzHarmonyEngineFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmtonnetzharmonyengine_free(ptr, 0);
+    }
+    /**
+     * Apply one Neo-Riemannian transform (`0=P, 1=L, 2=R, 3=N, 4=S`) and return the packed
+     * snapshot `[root_pc, mode (0=Major,1=Minor), transition_count, anchor_hz, f0, f1, f2, tonic_drift_cents]`.
+     * @param {number} transform_code
+     * @returns {Float64Array}
+     */
+    apply_transform_code(transform_code) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmtonnetzharmonyengine_apply_transform_code(retptr, this.__wbg_ptr, transform_code);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+            if (r3) {
+                throw takeObject(r2);
+            }
+            var v1 = getArrayF64FromWasm0(r0, r1).slice();
+            wasm.__wbindgen_export(r0, r1 * 8, 8);
+            return v1;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Reconfigure timing, warmth, amplitude modulation depth, and nominal gain cleanly.
+     * @param {number} chord_duration_s
+     * @param {number} transition_s
+     * @param {number} harmonic_warmth
+     * @param {number} am_depth
+     * @param {number} gain
+     */
+    configure_dynamics(chord_duration_s, transition_s, harmonic_warmth, am_depth, gain) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmtonnetzharmonyengine_configure_dynamics(retptr, this.__wbg_ptr, chord_duration_s, transition_s, harmonic_warmth, am_depth, gain);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Construct a validated [`WasmTonnetzHarmonyEngine`].
+     *
+     * - `tuning_profile_code`: `0 = Standard440`, `1 = Verdi432`, `2 = CosmicOctave13610`,
+     *   `3 = SchumannHarmonic783`, `4 = GoldenLatticePhi`.
+     * - `anchor_hz`: pass `<= 0.0` to use the tuning profile's default root frequency.
+     * - `entrainment_mode_code`: `0 = BinauralDichotic`, `1 = AmplitudeModulated`, `2 = Hybrid`.
+     * @param {number} sample_rate
+     * @param {number} beat_hz
+     * @param {bigint} seed
+     * @param {number} tuning_profile_code
+     * @param {number} anchor_hz
+     * @param {number} entrainment_mode_code
+     */
+    constructor(sample_rate, beat_hz, seed, tuning_profile_code, anchor_hz, entrainment_mode_code) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmtonnetzharmonyengine_new(retptr, sample_rate, beat_hz, seed, tuning_profile_code, anchor_hz, entrainment_mode_code);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmTonnetzHarmonyEngineFinalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Render `frames` interleaved stereo samples (`L, R, L, R, ...`) matching `x86_64`/PyO3 bit-for-bit.
+     * @param {number} frames
+     * @returns {Float32Array}
+     */
+    render_stereo_interleaved(frames) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmtonnetzharmonyengine_render_stereo_interleaved(retptr, this.__wbg_ptr, frames);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+            if (r3) {
+                throw takeObject(r2);
+            }
+            var v1 = getArrayF32FromWasm0(r0, r1).slice();
+            wasm.__wbindgen_export(r0, r1 * 4, 4);
+            return v1;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Reset progression state, voice phases, and PRNG back to initial tonic state.
+     */
+    reset() {
+        wasm.wasmtonnetzharmonyengine_reset(this.__wbg_ptr);
+    }
+    /**
+     * Return the current packed snapshot `[root_pc, mode, transition_count, anchor_hz, f0, f1, f2, tonic_drift_cents]`.
+     * @returns {Float64Array}
+     */
+    snapshot_vec() {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmtonnetzharmonyengine_snapshot_vec(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var v1 = getArrayF64FromWasm0(r0, r1).slice();
+            wasm.__wbindgen_export(r0, r1 * 8, 8);
+            return v1;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Advance one seeded procedural Neo-Riemannian step and return the packed snapshot vector.
+     * @returns {Float64Array}
+     */
+    step_procedural() {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmtonnetzharmonyengine_step_procedural(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var v1 = getArrayF64FromWasm0(r0, r1).slice();
+            wasm.__wbindgen_export(r0, r1 * 8, 8);
+            return v1;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+}
+if (Symbol.dispose) WasmTonnetzHarmonyEngine.prototype[Symbol.dispose] = WasmTonnetzHarmonyEngine.prototype.free;
+
+/**
  * Lean numeric-ABI WebAssembly binding for psychoacoustic virtual bass synthesis.
  */
 export class WasmVirtualBassProcessor {
@@ -1901,6 +2059,9 @@ const WasmSspeForecasterFinalization = (typeof FinalizationRegistry === 'undefin
 const WasmSymmetricDcBlockerFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsymmetricdcblocker_free(ptr, 1));
+const WasmTonnetzHarmonyEngineFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmtonnetzharmonyengine_free(ptr, 1));
 const WasmVirtualBassProcessorFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmvirtualbassprocessor_free(ptr, 1));

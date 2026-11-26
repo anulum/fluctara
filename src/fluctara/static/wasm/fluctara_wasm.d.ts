@@ -448,6 +448,50 @@ export class WasmSymmetricDcBlocker {
 }
 
 /**
+ * Lean numeric-ABI WebAssembly binding for [`TonnetzHarmonyEngine`]: deterministic
+ * Neo-Riemannian (`P, L, R, N, S`) 5-limit Just-Intonation procedural harmony engine with a
+ * bounded tonic lattice preventing `81/80` syntonic-comma pitch drift.
+ */
+export class WasmTonnetzHarmonyEngine {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Apply one Neo-Riemannian transform (`0=P, 1=L, 2=R, 3=N, 4=S`) and return the packed
+     * snapshot `[root_pc, mode (0=Major,1=Minor), transition_count, anchor_hz, f0, f1, f2, tonic_drift_cents]`.
+     */
+    apply_transform_code(transform_code: number): Float64Array;
+    /**
+     * Reconfigure timing, warmth, amplitude modulation depth, and nominal gain cleanly.
+     */
+    configure_dynamics(chord_duration_s: number, transition_s: number, harmonic_warmth: number, am_depth: number, gain: number): void;
+    /**
+     * Construct a validated [`WasmTonnetzHarmonyEngine`].
+     *
+     * - `tuning_profile_code`: `0 = Standard440`, `1 = Verdi432`, `2 = CosmicOctave13610`,
+     *   `3 = SchumannHarmonic783`, `4 = GoldenLatticePhi`.
+     * - `anchor_hz`: pass `<= 0.0` to use the tuning profile's default root frequency.
+     * - `entrainment_mode_code`: `0 = BinauralDichotic`, `1 = AmplitudeModulated`, `2 = Hybrid`.
+     */
+    constructor(sample_rate: number, beat_hz: number, seed: bigint, tuning_profile_code: number, anchor_hz: number, entrainment_mode_code: number);
+    /**
+     * Render `frames` interleaved stereo samples (`L, R, L, R, ...`) matching `x86_64`/PyO3 bit-for-bit.
+     */
+    render_stereo_interleaved(frames: number): Float32Array;
+    /**
+     * Reset progression state, voice phases, and PRNG back to initial tonic state.
+     */
+    reset(): void;
+    /**
+     * Return the current packed snapshot `[root_pc, mode, transition_count, anchor_hz, f0, f1, f2, tonic_drift_cents]`.
+     */
+    snapshot_vec(): Float64Array;
+    /**
+     * Advance one seeded procedural Neo-Riemannian step and return the packed snapshot vector.
+     */
+    step_procedural(): Float64Array;
+}
+
+/**
  * Lean numeric-ABI WebAssembly binding for psychoacoustic virtual bass synthesis.
  */
 export class WasmVirtualBassProcessor {
@@ -642,6 +686,7 @@ export interface InitOutput {
     readonly __wbg_wasmspatialamprocessor_free: (a: number, b: number) => void;
     readonly __wbg_wasmsspeforecaster_free: (a: number, b: number) => void;
     readonly __wbg_wasmsymmetricdcblocker_free: (a: number, b: number) => void;
+    readonly __wbg_wasmtonnetzharmonyengine_free: (a: number, b: number) => void;
     readonly __wbg_wasmvirtualbassprocessor_free: (a: number, b: number) => void;
     readonly closedloop_worklet_configure_slot: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly closedloop_worklet_configure_sspe_from_staging: (a: number, b: number, c: number) => number;
@@ -745,6 +790,13 @@ export interface InitOutput {
     readonly wasmsymmetricdcblocker_new: (a: number, b: number, c: number) => void;
     readonly wasmsymmetricdcblocker_process_interleaved: (a: number, b: number, c: number, d: number) => void;
     readonly wasmsymmetricdcblocker_reset: (a: number) => void;
+    readonly wasmtonnetzharmonyengine_apply_transform_code: (a: number, b: number, c: number) => void;
+    readonly wasmtonnetzharmonyengine_configure_dynamics: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly wasmtonnetzharmonyengine_new: (a: number, b: number, c: number, d: bigint, e: number, f: number, g: number) => void;
+    readonly wasmtonnetzharmonyengine_render_stereo_interleaved: (a: number, b: number, c: number) => void;
+    readonly wasmtonnetzharmonyengine_reset: (a: number) => void;
+    readonly wasmtonnetzharmonyengine_snapshot_vec: (a: number, b: number) => void;
+    readonly wasmtonnetzharmonyengine_step_procedural: (a: number, b: number) => void;
     readonly wasmvirtualbassprocessor_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly wasmvirtualbassprocessor_process_interleaved: (a: number, b: number, c: number, d: number) => void;
     readonly wasmvirtualbassprocessor_reset: (a: number) => void;

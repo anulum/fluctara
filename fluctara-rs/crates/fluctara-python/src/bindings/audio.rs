@@ -889,6 +889,167 @@ fn py_limit_stereo_true_peak(
     .map_err(PyValueError::new_err)
 }
 
+fn tonnetz_snapshot_to_dict<'py>(
+    py: Python<'py>,
+    snap: &fluctara_audio::TonnetzSnapshot,
+) -> PyResult<Bound<'py, PyDict>> {
+    let d = PyDict::new(py);
+    d.set_item("root_pc", snap.triad.root_pc)?;
+    d.set_item(
+        "mode",
+        match snap.triad.mode {
+            fluctara_audio::TriadMode::Major => "major",
+            fluctara_audio::TriadMode::Minor => "minor",
+        },
+    )?;
+    d.set_item("pitch_classes", snap.triad.pitch_classes().to_vec())?;
+    d.set_item("five_limit_ratios", snap.triad.five_limit_ratios().to_vec())?;
+    d.set_item("last_transform", snap.last_transform.map(|t| t.as_str()))?;
+    d.set_item("transition_count", snap.transition_count)?;
+    d.set_item("rendered_frames", snap.rendered_frames)?;
+    d.set_item("anchor_hz", snap.anchor_hz)?;
+    d.set_item("voice_freqs_hz", snap.voice_freqs_hz.to_vec())?;
+    d.set_item("tonic_drift_cents", snap.tonic_drift_cents)?;
+    Ok(d)
+}
+
+#[pyclass(name = "RustTonnetzHarmonyEngine")]
+struct PyTonnetzHarmonyEngine {
+    inner: fluctara_audio::TonnetzHarmonyEngine,
+}
+
+#[pymethods]
+impl PyTonnetzHarmonyEngine {
+    #[new]
+    #[pyo3(signature = (sample_rate = 48_000, beat_hz = 6.0, seed = 42, options = None))]
+    fn new(
+        sample_rate: u32,
+        beat_hz: f64,
+        seed: u64,
+        options: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<Self> {
+        let mut cfg = fluctara_audio::TonnetzConfig::default_for(sample_rate, beat_hz, seed);
+        if let Some(opts) = options {
+            if let Some(v) = opts.get_item("tuning_profile")? {
+                let s: String = v.extract()?;
+                cfg.tuning_profile =
+                    fluctara_audio::TuningProfile::parse(&s).map_err(PyValueError::new_err)?;
+            }
+            if let Some(v) = opts.get_item("anchor_hz")? {
+                cfg.anchor_hz = v.extract::<Option<f64>>()?;
+            }
+            if let Some(v) = opts.get_item("entrainment_mode")? {
+                let s: String = v.extract()?;
+                cfg.entrainment_mode = match s.as_str() {
+                    "binaural_dichotic" => fluctara_audio::TonnetzEntrainmentMode::BinauralDichotic,
+                    "amplitude_modulated" => {
+                        fluctara_audio::TonnetzEntrainmentMode::AmplitudeModulated
+                    }
+                    "hybrid" => fluctara_audio::TonnetzEntrainmentMode::Hybrid,
+                    other => {
+                        return Err(PyValueError::new_err(format!(
+                            "unsupported entrainment_mode: {other}"
+                        )));
+                    }
+                };
+            }
+            if let Some(v) = opts.get_item("am_depth")? {
+                cfg.am_depth = v.extract()?;
+            }
+            if let Some(v) = opts.get_item("chord_duration_s")? {
+                cfg.chord_duration_s = v.extract()?;
+            }
+            if let Some(v) = opts.get_item("transition_s")? {
+                cfg.transition_s = v.extract()?;
+            }
+            if let Some(v) = opts.get_item("harmonic_warmth")? {
+                cfg.harmonic_warmth = v.extract()?;
+            }
+            if let Some(v) = opts.get_item("gain")? {
+                cfg.gain = v.extract()?;
+            }
+        }
+        let inner =
+            fluctara_audio::TonnetzHarmonyEngine::new(cfg).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
+    }
+
+    fn snapshot<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        tonnetz_snapshot_to_dict(py, &self.inner.snapshot())
+    }
+
+    fn apply_transform<'py>(
+        &mut self,
+        py: Python<'py>,
+        transform: &str,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let t =
+            fluctara_audio::TonnetzTransform::parse(transform).map_err(PyValueError::new_err)?;
+        let snap = self.inner.apply_transform(t);
+        tonnetz_snapshot_to_dict(py, &snap)
+    }
+
+    fn step_procedural<'py>(&mut self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        let snap = self.inner.step_procedural();
+        tonnetz_snapshot_to_dict(py, &snap)
+    }
+
+    fn render_stereo(&mut self, frames: usize) -> PyResult<(Vec<f32>, Vec<f32>)> {
+        if frames == 0 || frames > fluctara_audio::MAX_FUNCTIONAL_SAMPLES {
+            return Err(PyValueError::new_err(format!(
+                "frames must be in [1, {}]",
+                fluctara_audio::MAX_FUNCTIONAL_SAMPLES
+            )));
+        }
+        let mut left = vec![0.0_f32; frames];
+        let mut right = vec![0.0_f32; frames];
+        self.inner
+            .process_block(&mut left, &mut right)
+            .map_err(PyValueError::new_err)?;
+        Ok((left, right))
+    }
+
+    #[pyo3(signature = (frames, target_lufs = None, ceiling_dbtp = None))]
+    fn render_mastered_stereo<'py>(
+        &mut self,
+        py: Python<'py>,
+        frames: usize,
+        target_lufs: Option<f64>,
+        ceiling_dbtp: Option<f64>,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let res = self
+            .inner
+            .render_mastered_stereo(frames, target_lufs, ceiling_dbtp)
+            .map_err(PyValueError::new_err)?;
+        let d = PyDict::new(py);
+        d.set_item("left", res.left)?;
+        d.set_item("right", res.right)?;
+        d.set_item("input_lufs", res.input_lufs)?;
+        d.set_item("output_lufs", res.output_lufs)?;
+        d.set_item("output_true_peak_dbtp", res.output_true_peak_dbtp)?;
+        d.set_item("applied_gain_db", res.applied_gain_db)?;
+        d.set_item("ceiling_clamped", res.ceiling_clamped)?;
+        d.set_item("gated", res.gated)?;
+        Ok(d)
+    }
+
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
+#[pyfunction]
+fn py_tonnetz_unanchored_comma_drift_cents(transforms: Vec<String>) -> PyResult<f64> {
+    let mut parsed = Vec::with_capacity(transforms.len());
+    for label in &transforms {
+        parsed.push(fluctara_audio::TonnetzTransform::parse(label).map_err(PyValueError::new_err)?);
+    }
+    Ok(fluctara_audio::unanchored_multiplicative_comma_drift_cents(
+        fluctara_audio::TriadState::tonic_major(),
+        &parsed,
+    ))
+}
+
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyBinauralGenerator>()?;
     m.add_class::<PyIsochronicGenerator>()?;
@@ -905,5 +1066,10 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PySymmetricDcBlocker>()?;
     m.add_function(wrap_pyfunction!(py_map_metatron_xr, m)?)?;
     m.add_function(wrap_pyfunction!(py_limit_stereo_true_peak, m)?)?;
+    m.add_class::<PyTonnetzHarmonyEngine>()?;
+    m.add_function(wrap_pyfunction!(
+        py_tonnetz_unanchored_comma_drift_cents,
+        m
+    )?)?;
     Ok(())
 }

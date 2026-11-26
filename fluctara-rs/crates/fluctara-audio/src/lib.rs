@@ -83,6 +83,8 @@ pub mod soundscape_library;
 pub mod spatial;
 /// Bounded phase and seeded-noise kernels matching the Studio player's worklets.
 pub mod studio_stream;
+/// Deterministic Neo-Riemannian 5-limit Just-Intonation Tonnetz procedural harmony engine.
+pub mod tonnetz_harmony;
 /// Psychoacoustic virtual bass, lookahead true-peak limiting, and symmetric DC blocking.
 pub mod virtual_bass;
 /// Declarative spherical coordinates for immersive decorative nodes.
@@ -160,6 +162,13 @@ pub use studio_stream::{
     DEFAULT_STUDIO_NOISE_RAMP_FRAMES, LinearParameterRamp, MAX_STUDIO_BLOCK_FRAMES,
     STUDIO_PARAMETER_RAMP_SECONDS, StudioNoiseStream, StudioStreamError, StudioTonalConfig,
     StudioTonalStream, studio_parameter_ramp_frames,
+};
+pub use tonnetz_harmony::{
+    CANONICAL_5LIMIT_RATIOS, MAX_CHORD_DURATION_S, MAX_TONNETZ_ANCHOR_HZ, MAX_TONNETZ_BEAT_HZ,
+    MIN_CHORD_DURATION_S, MIN_TONNETZ_ANCHOR_HZ, MIN_TRANSITION_S, SYNTONIC_COMMA_RATIO,
+    TonnetzConfig, TonnetzEntrainmentMode, TonnetzHarmonyEngine, TonnetzSnapshot, TonnetzTransform,
+    TriadMode, TriadState, canonical_five_limit_ratio, parsimonious_voice_lead,
+    unanchored_multiplicative_comma_drift_cents,
 };
 pub use virtual_bass::{
     DEFAULT_DC_BLOCKER_HZ, DEFAULT_LIMITER_CEILING_DBTP, DEFAULT_LIMITER_LOOKAHEAD_MS,
