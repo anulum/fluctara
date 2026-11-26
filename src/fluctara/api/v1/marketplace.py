@@ -14,8 +14,9 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.db.deps import Session, get_db
+from fluctara.marketplace.developer_terms import UnknownDeveloperTierError
 from fluctara.marketplace.orm_store import ORMPluginStore
 
 router = APIRouter(prefix="/api/v1/marketplace", tags=["marketplace"])
@@ -27,7 +28,7 @@ def _engine(db: Session = Depends(get_db)) -> ORMPluginStore:
 
 # A developer profile is a public marketplace listing, but the owning account and
 # its earnings are private — never surface them on the catalogue read views.
-_PRIVATE_DEVELOPER_FIELDS = frozenset({"user_id", "total_revenue"})
+_PRIVATE_DEVELOPER_FIELDS = frozenset({"user_id", "total_revenue", "tier_grants"})
 
 
 def _public_developer(developer: dict[str, Any]) -> dict[str, Any]:
@@ -65,6 +66,12 @@ class RegisterDevRequest(BaseModel):
     tier: str = "free"
 
 
+class TierGrantRequest(BaseModel):
+    """An operator's grant of a developer tier (``free``, ``verified`` or ``premium``)."""
+
+    tier: str
+
+
 class PublishRequest(BaseModel):
     developer_id: str
     name: str
@@ -99,12 +106,44 @@ def register_developer(
     user_id: str = Depends(get_current_user_id),
     eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
-    return eng.register_developer(user_id, req.display_name, req.tier)
+    """Register the caller as a developer; the requested tier awaits an operator.
+
+    The account starts unverified at the base tier and base revenue share.
+    """
+    try:
+        return eng.register_developer(user_id, req.display_name, req.tier)
+    except UnknownDeveloperTierError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.get("/developers")
 def list_developers(eng: ORMPluginStore = Depends(_engine)) -> Any:
     return {"developers": [_public_developer(d) for d in eng.list_developers()]}
+
+
+@router.get("/developers/review")
+def developers_pending_review(
+    _operator: str = Depends(require_operator), eng: ORMPluginStore = Depends(_engine)
+) -> Any:
+    """List developers whose tier or tier request awaits an operator decision."""
+    return {"developers": eng.developers_pending_review()}
+
+
+@router.post("/developers/{developer_id}/tier")
+def grant_developer_tier(
+    developer_id: str,
+    req: TierGrantRequest,
+    operator_id: str = Depends(require_operator),
+    eng: ORMPluginStore = Depends(_engine),
+) -> Any:
+    """Grant a tier (verification and revenue share) to a developer; operators only."""
+    try:
+        granted = eng.grant_developer_tier(developer_id, req.tier, operator_id)
+    except UnknownDeveloperTierError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if granted is None:
+        raise HTTPException(404, "Developer not found")
+    return granted
 
 
 @router.get("/developers/{developer_id}")

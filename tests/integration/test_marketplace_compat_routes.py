@@ -123,7 +123,11 @@ class TestDevelopers:
             "/api/v3/marketplace/developers",
             json={"user_id": "u", "display_name": "Alice", "tier": "premium"},
         ).json()
-        assert body["tier"] == "premium"
+        # A publisher's tier is a request: unverified at the base share until granted.
+        assert body["tier"] == "free"
+        assert body["requested_tier"] == "premium"
+        assert body["verified"] is False
+        assert body["revenue_share_pct"] == 70.0
 
     def test_register_invalid_tier(self, client: TestClient) -> None:
         r = client.post(

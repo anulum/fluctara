@@ -78,13 +78,15 @@ def _plugin_id(eng: ORMPluginStore) -> str:
 class TestORMMarketplaceDevelopers:
     def test_register_and_stats(self) -> None:
         eng = _engine()
-        d = must(eng.register_developer("u1", "Dev", tier="pro"))
+        d = must(eng.register_developer("u1", "Dev", tier="premium"))
         did = d["developer_id"]
-        assert d["tier"] == "pro"
+        # The asked-for tier is recorded, not granted.
+        assert (d["tier"], d["requested_tier"], d["verified"]) == ("free", "premium", False)
         assert len(eng.list_developers()) == 1
         assert must(eng.get_developer(did))["display_name"] == "Dev"
-        stats = eng.developer_revenue_stats(did)
-        assert must(stats)["total_revenue"] == 0
+        stats = must(eng.developer_revenue_stats(did))
+        assert stats["total_revenue"] == 0
+        assert (stats["tier"], stats["revenue_share_pct"]) == ("free", 70.0)
 
     def test_developer_not_found(self) -> None:
         eng = _engine()

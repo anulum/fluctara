@@ -54,7 +54,7 @@ def _engine(
 
 
 class TestPublicDeveloper:
-    def test_strips_the_private_account_and_earnings_fields(self) -> None:
+    def test_strips_the_private_account_earnings_and_grant_fields(self) -> None:
         redacted = _public_developer(
             {
                 "developer_id": "d1",
@@ -63,6 +63,7 @@ class TestPublicDeveloper:
                 "plugin_count": 3,
                 "user_id": "secret-owner",
                 "total_revenue": 4200,
+                "tier_grants": [{"tier": "free", "granted_by": "operator-1"}],
             }
         )
         assert redacted == {

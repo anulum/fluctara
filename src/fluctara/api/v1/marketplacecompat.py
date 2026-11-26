@@ -47,6 +47,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from fluctara.api.v1.deps import get_current_user_id, require_operator
+from fluctara.marketplace.developer_terms import requested_terms
 
 router = APIRouter(prefix="/api/v3/marketplace", tags=["plugin-marketplace"])
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,119}$")
@@ -161,7 +162,7 @@ def _require_developer(dev_id: str) -> dict[str, Any]:
 # The account that owns a developer record is private; the public catalogue
 # (list/get developer) must not disclose which user account is behind a
 # developer profile.
-_PRIVATE_DEVELOPER_FIELDS = frozenset({"user_id"})
+_PRIVATE_DEVELOPER_FIELDS = frozenset({"user_id", "tier_grants"})
 
 
 def _public_developer(developer: dict[str, Any]) -> dict[str, Any]:
@@ -309,14 +310,17 @@ def register_developer(
     """Register a developer account bound to the authenticated caller."""
     tier = _parse_enum(request.tier, DeveloperTier, "tier")
     dev_id = f"dev_{uuid.uuid4().hex[:12]}"
+    # The requested tier is only a request. This compatibility surface never grants one:
+    # verification and revenue share are granted by an operator on the canonical
+    # marketplace (``POST /api/v1/marketplace/developers/{developer_id}/tier``), which
+    # this route family converges onto. The record keeps the canonical shape.
     record = {
         "id": dev_id,
         "user_id": user_id,
         "display_name": request.display_name,
-        "tier": tier.value,
+        **requested_terms(tier.value),
         "plugins_published": 0,
         "total_installs": 0,
-        "revenue_share_pct": 70.0,
         "created_at": _now_iso(),
     }
     with _LOCK:

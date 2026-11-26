@@ -24,23 +24,84 @@ Developers
      - ``/developers``
      - ``RegisterDevRequest``
      - Register a new developer account bound to the authenticated caller's
-       user ID with a display name and tier.
+       user ID. The ``tier`` is a request only: the account starts
+       unverified at the ``free`` tier and 70 % share, and the request is
+       kept as ``requested_tier``. An unknown tier returns 422.
    * - GET
      - ``/developers``
      - ---
-     - List all registered developers (private ``user_id`` and
-       ``total_revenue`` fields redacted).
+     - List all registered developers (private ``user_id``,
+       ``total_revenue`` and ``tier_grants`` fields redacted).
+   * - GET
+     - ``/developers/review``
+     - ---
+     - Operators only (403 otherwise). List developers whose tier request,
+       or a tier held from before grants existed, awaits an operator
+       decision.
    * - GET
      - ``/developers/{developer_id}``
      - ---
      - Retrieve a single public developer profile by ID. Returns 404 if the
        developer does not exist.
+   * - POST
+     - ``/developers/{developer_id}/tier``
+     - ``TierGrantRequest``
+     - Operators only (403 otherwise). Grant a tier, which sets ``verified``
+       and ``revenue_share_pct``, and append an audit entry to
+       ``tier_grants``. Returns 404 for an unknown developer and 422 for an
+       unknown tier.
    * - GET
      - ``/developers/{developer_id}/revenue``
      - ---
-     - Retrieve revenue statistics (``total_revenue``, ``plugin_count``) for
-       the caller's own developer account. Returns 403 for foreign accounts
-       and 404 if not found.
+     - Retrieve revenue statistics (``tier``, ``revenue_share_pct``,
+       ``total_revenue``, ``plugin_count``) for the caller's own developer
+       account. Returns 403 for foreign accounts and 404 if not found.
+
+Developer tiers
+~~~~~~~~~~~~~~~
+
+A tier carries the public ``verified`` mark and the revenue share, so it is
+granted by an operator and never taken from the publisher's request.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Tier
+     - ``verified``
+     - ``revenue_share_pct``
+   * - ``free``
+     - ``false``
+     - 70.0
+   * - ``verified``
+     - ``true``
+     - 80.0
+   * - ``premium``
+     - ``true``
+     - 85.0
+
+- **Audit.** Each grant appends one entry to the developer's ``tier_grants``
+  with:
+
+  - ``tier``, ``verified`` and ``revenue_share_pct``: the new terms;
+  - ``previous_tier``;
+  - ``granted_by``: the operator's user id;
+  - ``granted_at``: UTC, ISO 8601.
+
+- **Privacy.** ``tier_grants`` appears only in operator responses. The public
+  profile shows the terms but not who granted them.
+- **Legacy accounts.** Accounts registered before grants existed keep the
+  tier they asked for; they are not downgraded. They are listed by
+  ``GET /developers/review`` until an operator grants a tier.
+
+  - A legacy account has no stored share, so its ``revenue_share_pct`` reads
+    ``null`` until that grant.
+
+- **Compat surface.** ``POST /api/v3/marketplace/developers`` records the
+  request the same way: unverified, base share, ``requested_tier`` kept, and
+  400 for an unknown tier.
+
+  - The compat surface has no grant route. Its route contract is locked, and
+    it is set to converge onto this marketplace.
 
 Plugins
 -------
@@ -176,6 +237,14 @@ Request Models
    {
      "display_name": "Jane Developer",
      "tier": "free"
+   }
+
+**TierGrantRequest** (operators only):
+
+.. code-block:: json
+
+   {
+     "tier": "verified"
    }
 
 **PublishRequest:**

@@ -13,20 +13,20 @@ from fluctara.marketplace.plugins import PluginMarketplace
 
 def test_register_developer() -> None:
     eng = PluginMarketplace()
-    dev = eng.register_developer("Dev Co", "dev@co.com", "dev.co")
+    dev = eng.register_developer("Dev Co", "dev@co.com")
     assert dev is not None
 
 
 def test_publish_plugin() -> None:
     eng = PluginMarketplace()
-    dev = eng.register_developer("Dev", "d@d.com", "dev")
+    dev = eng.register_developer("Dev", "d@d.com")
     plugin = eng.publish_plugin(dev.developer_id, "My Plugin", "A plugin", "1.0.0")
     assert plugin is not None
 
 
 def test_search_plugins() -> None:
     eng = PluginMarketplace()
-    dev = eng.register_developer("Dev", "d@d.com", "dev")
+    dev = eng.register_developer("Dev", "d@d.com")
     eng.publish_plugin(dev.developer_id, "Alpha", "First", "1.0.0")
     results = eng.search_plugins("Alpha")
     assert len(results) >= 1

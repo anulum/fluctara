@@ -32,11 +32,12 @@ def test_register_developer() -> None:
     assert dev.revenue_share_pct == 70.0
 
 
-def test_register_verified_developer() -> None:
+def test_a_requested_verified_tier_is_only_recorded() -> None:
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Pro Dev", tier="verified")
-    assert dev.verified is True
-    assert dev.revenue_share_pct == 80.0
+    assert dev.verified is False
+    assert dev.revenue_share_pct == 70.0
+    assert (dev.tier, dev.requested_tier) == ("free", "verified")
 
 
 def test_get_developer() -> None:

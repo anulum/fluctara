@@ -14,6 +14,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security (2026-11-26 — Marketplace verification and revenue share are granted, not requested)
+
+- **The defect.** A publisher registering a marketplace developer account set its own tier.
+  - The in-memory `PluginMarketplace` then marked the account `verified` and gave it the 80 % or 85 % share.
+  - The persistent store kept whatever tier string was sent.
+- **The fix.** A requested tier is now recorded as `requested_tier`.
+  - The account starts unverified at the `free` tier and the 70 % share.
+  - Only an operator grants a tier, through `POST /api/v1/marketplace/developers/{developer_id}/tier`.
+  - The compat `/api/v3/marketplace` registration records the request the same way and offers no grant route,
+    because its route contract stays locked.
+  - Each grant appends an audit entry with the operator id, the time, the previous tier and the new terms to
+    `tier_grants`. That field is redacted from public profiles.
+  - Unknown tiers are refused.
+- **Existing accounts** keep their tier; nothing is downgraded silently. Accounts awaiting a decision are listed for
+  operators by `GET /api/v1/marketplace/developers/review`.
+- **Code.** The rule lives in `fluctara.marketplace.developer_terms`.
+
 ### Added (2026-11-26 — Non-uniform Gardner partitioned-FFT IR convolver, $H_\infty$-bounded synthetic modal rooms, and microtonal tuning lattices)
 
 - Added `fluctara_audio::convolution_ir` (`PartitionedConvolver`, `StereoPartitionedConvolver`, `convolve_stereo_loudness_compensated`, `SyntheticRoomPreset`, `generate_synthetic_room_ir`) and `fluctara_audio::tuning_lattice` (`TuningLatticeKind`), synchronised across PyO3 (`RustPartitionedConvolver`, `RustStereoPartitionedConvolver`, `py_convolve_stereo_loudness_compensated`, `py_generate_synthetic_room_ir`, `py_tuning_lattice_cents`, `py_tuning_lattice_frequency_hz`), lean numeric-ABI WebAssembly (`WasmPartitionedConvolver`, `WasmStereoPartitionedConvolver`, `wasm_tuning_lattice_frequency_hz`), and Python (`fluctara.audio.archaeoacoustics`).

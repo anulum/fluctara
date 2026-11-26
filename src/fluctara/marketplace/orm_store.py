@@ -18,6 +18,12 @@ from sqlalchemy.orm import Session
 
 from fluctara.db.models import GenericStore
 from fluctara.db.persistent import PersistentEngineMixin
+from fluctara.marketplace.developer_terms import (
+    grant_terms,
+    needs_operator_review,
+    requested_terms,
+    require_known_tier,
+)
 
 
 def _make_slug(name: str) -> str:
@@ -39,19 +45,55 @@ class ORMPluginStore(PersistentEngineMixin):
     def register_developer(
         self, user_id: str, display_name: str, tier: str = "free"
     ) -> dict[str, Any]:
-        """Register a marketplace developer account bound to ``user_id``."""
+        """Register a marketplace developer account bound to ``user_id``.
+
+        ``tier`` is only a request: the account starts unverified at the base tier and
+        base revenue share until an operator grants a tier
+        (:meth:`grant_developer_tier`).
+
+        Raises
+        ------
+        fluctara.marketplace.developer_terms.UnknownDeveloperTierError
+            If ``tier`` is not a known tier.
+        """
         did = uuid.uuid4().hex[:16]
         data = {
             "developer_id": did,
             "user_id": user_id,
             "display_name": display_name,
-            "tier": tier,
+            **requested_terms(tier),
             "plugin_count": 0,
             "total_revenue": 0,
             "created_at": datetime.now(UTC).isoformat(),
         }
         self._store("developer", did, data, user_id=user_id)
         return data
+
+    def grant_developer_tier(
+        self, developer_id: str, tier: str, operator_id: str
+    ) -> dict[str, Any] | None:
+        """Grant ``tier`` to a developer as ``operator_id``, recording the grant.
+
+        Returns
+        -------
+        dict or None
+            The updated developer record, or ``None`` for an unknown developer.
+
+        Raises
+        ------
+        fluctara.marketplace.developer_terms.UnknownDeveloperTierError
+            If ``tier`` is not a known tier.
+        """
+        require_known_tier(tier)
+
+        def _apply(record: dict[str, Any]) -> dict[str, Any]:
+            return grant_terms(record, tier, operator_id)
+
+        return self._mutate("developer", developer_id, _apply)
+
+    def developers_pending_review(self) -> list[dict[str, Any]]:
+        """Return developers whose tier or tier request no operator has decided yet."""
+        return [d for d in self._list_entities("developer", limit=None) if needs_operator_review(d)]
 
     def list_developers(self) -> list[dict[str, Any]]:
         """Return all registered developer accounts."""
@@ -68,6 +110,8 @@ class ORMPluginStore(PersistentEngineMixin):
             return None
         return {
             "developer_id": developer_id,
+            "tier": d.get("tier", "free"),
+            "revenue_share_pct": d.get("revenue_share_pct"),
             "total_revenue": d.get("total_revenue", 0),
             "plugin_count": d.get("plugin_count", 0),
         }

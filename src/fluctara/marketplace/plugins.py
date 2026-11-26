@@ -18,6 +18,13 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+from fluctara.marketplace.developer_terms import (
+    grant_terms,
+    needs_operator_review,
+    requested_terms,
+    require_known_tier,
+)
+
 
 class PluginCategory(StrEnum):
     AUDIO = "audio"
@@ -62,6 +69,8 @@ class DeveloperAccount:
     total_installs: int = 0
     revenue_share_pct: float = 70.0
     created_at: str = ""
+    requested_tier: str = "free"
+    tier_grants: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -149,18 +158,50 @@ class PluginMarketplace:
     def register_developer(
         self, user_id: str, display_name: str, tier: str = "free"
     ) -> DeveloperAccount:
+        """Register a developer; ``tier`` is only a request an operator decides on.
+
+        Raises
+        ------
+        fluctara.marketplace.developer_terms.UnknownDeveloperTierError
+            If ``tier`` is not a known tier.
+        """
         did = uuid.uuid4().hex[:12]
         dev = DeveloperAccount(
             developer_id=did,
             user_id=user_id,
             display_name=display_name,
-            tier=tier,
-            verified=(tier != "free"),
-            revenue_share_pct={"free": 70.0, "verified": 80.0, "premium": 85.0}.get(tier, 70.0),
             created_at=datetime.now(UTC).isoformat(),
+            **requested_terms(tier),
         )
         self._developers[did] = dev
         return dev
+
+    def grant_developer_tier(
+        self, developer_id: str, tier: str, operator_id: str
+    ) -> DeveloperAccount | None:
+        """Grant ``tier`` to a developer as ``operator_id`` and record the grant.
+
+        Raises
+        ------
+        fluctara.marketplace.developer_terms.UnknownDeveloperTierError
+            If ``tier`` is not a known tier.
+        """
+        require_known_tier(tier)
+        dev = self._developers.get(developer_id)
+        if dev is None:
+            return None
+        terms = grant_terms(asdict(dev), tier, operator_id)
+        dev.tier = terms["tier"]
+        dev.verified = terms["verified"]
+        dev.revenue_share_pct = terms["revenue_share_pct"]
+        dev.tier_grants = terms["tier_grants"]
+        return dev
+
+    def developers_pending_review(self) -> list[dict[str, Any]]:
+        """Return developers whose tier or tier request no operator has decided yet."""
+        return [
+            d for d in (asdict(x) for x in self._developers.values()) if needs_operator_review(d)
+        ]
 
     def get_developer(self, developer_id: str) -> dict[str, Any] | None:
         d = self._developers.get(developer_id)
