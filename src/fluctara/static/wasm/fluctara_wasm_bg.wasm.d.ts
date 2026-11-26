@@ -1,6 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const __wbg_wasmartifactpipeline_free: (a: number, b: number) => void;
 export const __wbg_wasmaudiosynthesizer_free: (a: number, b: number) => void;
 export const __wbg_wasmburgarpredictor_free: (a: number, b: number) => void;
 export const __wbg_wasmclosedloopengine_free: (a: number, b: number) => void;
@@ -46,6 +47,20 @@ export const closedloop_worklet_telemetry_len: () => number;
 export const closedloop_worklet_telemetry_ptr: (a: number) => number;
 export const closedloop_worklet_unplug_slot: (a: number, b: number) => number;
 export const wasm_tuning_lattice_frequency_hz: (a: number, b: number, c: number, d: number, e: number) => void;
+export const wasmartifactpipeline_active_mains_hz: (a: number) => number;
+export const wasmartifactpipeline_active_mode: (a: number, b: number) => void;
+export const wasmartifactpipeline_calibrate_asr_flat: (a: number, b: number, c: number, d: number, e: number) => void;
+export const wasmartifactpipeline_default_for: (a: number, b: number, c: number, d: number) => void;
+export const wasmartifactpipeline_is_asr_calibrated: (a: number) => number;
+export const wasmartifactpipeline_last_active_mains_hz: (a: number) => number;
+export const wasmartifactpipeline_last_asr_rejected_components: (a: number) => number;
+export const wasmartifactpipeline_last_block_vetoed: (a: number) => number;
+export const wasmartifactpipeline_last_imu_cancelled_rms: (a: number) => number;
+export const wasmartifactpipeline_last_micro_veto_mask: (a: number) => number;
+export const wasmartifactpipeline_last_mode: (a: number, b: number) => void;
+export const wasmartifactpipeline_new: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+export const wasmartifactpipeline_process_block_flat: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+export const wasmartifactpipeline_reset: (a: number) => void;
 export const wasmaudiosynthesizer_generate_binaural: (a: number, b: number, c: number, d: number, e: number) => number;
 export const wasmaudiosynthesizer_generate_isochronic: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
 export const wasmaudiosynthesizer_new: (a: number) => number;

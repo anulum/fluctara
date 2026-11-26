@@ -23,6 +23,9 @@
 
 #![deny(missing_docs)]
 
+/// Online Artifact Subspace Reconstruction (ASR >= 8 ch), IMU-RLS motion cancellation,
+/// kurtosis/EMG micro-veto, and adaptive 50/60 Hz mains notch pipeline.
+pub mod artifact;
 pub mod coherence;
 pub mod correlation;
 pub mod edf;
@@ -37,6 +40,15 @@ pub mod phase_forecaster;
 pub mod sensor_projector;
 pub mod voice_analysis;
 
+pub use artifact::{
+    ARTIFACT_MAX_CHANNELS, ARTIFACT_MAX_IMU_AXES, ARTIFACT_MAX_IMU_TAPS,
+    ARTIFACT_MAX_SAMPLE_RATE_HZ, ARTIFACT_MIN_SAMPLE_RATE_HZ, ASR_MIN_CHANNELS,
+    ArtifactBlockReport, ArtifactBlockScratch, ArtifactCleaningMode, ArtifactError,
+    ArtifactPipeline, ArtifactPipelineConfig, DEFAULT_ASR_CUTOFF_SD,
+    DEFAULT_EMG_POWER_RATIO_THRESHOLD, DEFAULT_MAINS_NOTCH_Q, DEFAULT_MICRO_VETO_AMPLITUDE_UV,
+    DEFAULT_RLS_DELTA, DEFAULT_RLS_FORGETTING, ImuCancellerMode, MIN_ASR_CALIBRATION_SECONDS,
+    MainsLineMode, symmetric_jacobi_eigen,
+};
 pub use coherence::{CoherenceAnalyzer, heart_brain_coherence, phase_locking_value};
 pub use eeg::{
     ArtifactType, BandPower, BrainwaveBand, DEFAULT_EXCESS_KURTOSIS_THRESHOLD, EEGProcessor,

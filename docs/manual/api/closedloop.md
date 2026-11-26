@@ -25,6 +25,49 @@ The coordinator keeps the latest 256 samples of every EEG channel across packets
 channel has a full window, so devices that deliver EEG in small chunks (an LSL inlet polled every 0.1 s at 256 Hz
 yields about 25 samples) still feed band powers to the adaptation rules. Starting a session clears the windows.
 
+## Online Artifact Conditioning (ASR, IMU-RLS & Adaptive Mains Notch)
+
+Callers may opt in to attaching a real-time multi-channel artifact conditioning pipeline (`fluctara_signal::ArtifactPipeline`,
+`fluctara_closedloop::ClosedLoopArtifactGate`, PyO3 `fluctara_engine.RustArtifactPipeline`, or WebAssembly
+`WasmArtifactPipeline`) via `ClosedLoopCoordinator.attach_artifact_pipeline`. Once attached, both direct
+`ClosedLoopCoordinator.on_data` calls and `SessionOrchestrator` ticks (`_tick_adapting` / `_tick_entraining`) invoke
+`clean_eeg_packet` before feeding EVS or adaptation rules; live device adapters do not attach a pipeline or emit
+`imu_channels` automatically yet (opt-in library integration). Incoming aligned EEG and optional synchronised 3- or
+6-axis IMU blocks pass in causal order through:
+
+1. **Adaptive 50/60 Hz (+ sub-Nyquist harmonics) notch bank** (`Q = 35` high-selectivity DF2T biquads with `< 0.05 rad`
+   worst-case clean-band phase skew across `1–35 Hz` — analytic at `fs = 256 Hz`, `35 Hz`: `0.037 rad` for `50 Hz` +
+   `100 Hz` and `0.019 rad` for `60 Hz` — and an accumulating `>= 0.5 s` ring buffer using symmetric Goertzel reference
+   bins `45/55 Hz` and `55/65 Hz` so `+6 dB` auto-lock works identically across `25`-sample LSL packets and larger
+   blocks);
+2. **DC-blocked IMU-referenced constant-trace RLS / NLMS motion canceller** (`0.05 Hz` matched first-order causal DC
+   blockers initialised on sample `0` for zero startup impulse on static gravity and electrode DC offsets, raw
+   acceleration norm scaling so `g` and `m/s²` share identical dimensionless regressor units, dimensionless
+   AC-RMS-normalised prediction and constant-trace RLS (`y_hat = w · u_s`, `trace(P) <= d / DEFAULT_RLS_DELTA`)
+   converging `>= 10 dB` on `0.02 g` and `>= 19 dB` on `0.05–0.50 g` head motions across `0.3–1.5 Hz` (in both `g` and
+   `m/s²` across `1–6` IMU axes) without rising-ramp gain overshoot during head re-orientations, and a dimensionless
+   AC-variance stillness dead-zone `ac_var_ema <= 6.4e-5` freezing weights and gating `y_hat = 0` at the motionless IMU
+   noise floor so frozen weights never leak accelerometer noise after motion stops; note
+   that enabling IMU axes applies the `0.05 Hz` high-pass filter to the EEG channels, introducing a deterministic
+   phase lead of `+0.100 rad` at `0.5 Hz`, `+0.067 rad` at `0.75 Hz`, and `+0.050 rad` at `1.0 Hz` with gain `0.9956`
+   at `0.5 Hz`, which slow-oscillation phase targeting such as `SwsPlas` should account for);
+3. **Bounded-memory Online Artifact Subspace Reconstruction (ASR)** (Mullen et al. 2015 / Chang et al. 2020, default
+   `k = 20.0` SD within the `20–30` SD brain-preserving range, cyclic symmetric Jacobi eigendecomposition verified
+   within `1e-12` against LAPACK `DSYEVD`, zero steady-state heap allocation via `process_block_into` +
+   `ArtifactBlockScratch`), enabled **strictly** when `n_channels >= 8` and calibrated on a clean resting baseline
+   (`>= 2 s`, `>= 50%` artefact-free windows, preprocessed through the configured mains notch bank before estimating
+   `C_0`). Calibration should span the natural resting brain states expected in-session (`asr_calibration_mad_floor_hit`
+   reports when the 5% median MAD floor was triggered on a stationary baseline). Unlike EEGLAB `asr_process` (`maxdims`),
+   up to `n - 1` components may be reconstructed and full-rank rejection zeroes and vetoes the block. Montages with `< 8`
+   channels (e.g., 4-channel consumer headbands) deterministically refuse ASR calibration and run in
+   `channel_micro_veto_fallback` mode (single-channel amplitude/kurtosis/EMG micro-veto + IMU-RLS);
+4. **Per-channel EOG/EMG micro-veto** (peak-to-peak amplitude, excess kurtosis, and `32–44 Hz / 2–24 Hz` EMG Goertzel
+   power ratio). Vetoed blocks (and pipeline input refusals such as `NonFiniteInput`) emit
+   `RealtimeQualityFlag::Invalid` into `ClosedLoopAudioEngine`, preserve cardiac RR intervals in biometrics, hold EEG /
+   EVS / rule adaptation in `ClosedLoopCoordinator` and `SessionOrchestrator`, and record the veto in
+   `last_artifact_report`. Outputs are signal-conditioning estimates and artefact flags, not clinical EEG
+   interpretations.
+
 ## Adaptation Rules and Their Inputs
 
 The Rust `ClosedLoopController` evaluates four rules, each against one 0–1 estimate:

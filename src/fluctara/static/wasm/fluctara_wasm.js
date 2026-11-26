@@ -1,6 +1,241 @@
 /* @ts-self-types="./fluctara_wasm.d.ts" */
 
 /**
+ * Browser-facing WebAssembly wrapper for [`ArtifactPipeline`] (Online ASR `>= 8 ch` + 4-ch
+ * micro-veto fallback, IMU-referenced RLS/NLMS motion canceller, and adaptive 50/60 Hz notch).
+ *
+ * Uses a lean numeric/typed-array ABI (zero JSON/serde runtime overhead) backed by preallocated
+ * [`ArtifactBlockScratch`] telemetry and the exact pure-`libm` mathematics of native
+ * `fluctara-signal` and PyO3 `RustArtifactPipeline`. Outputs are signal-conditioning estimates
+ * and artefact flags, not clinical EEG interpretation or diagnostic determinations.
+ */
+export class WasmArtifactPipeline {
+    static __wrap(ptr) {
+        const obj = Object.create(WasmArtifactPipeline.prototype);
+        obj.__wbg_ptr = ptr;
+        WasmArtifactPipelineFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmArtifactPipelineFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmartifactpipeline_free(ptr, 0);
+    }
+    /**
+     * Return the locked mains notch frequency (`50.0`, `60.0`, or `NaN` when unlocked/off).
+     * @returns {number}
+     */
+    active_mains_hz() {
+        const ret = wasm.wasmartifactpipeline_active_mains_hz(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * Return the currently active spatial cleaning mode (`"online_asr"` or `"channel_micro_veto_fallback"`).
+     * @returns {string}
+     */
+    active_mode() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmartifactpipeline_active_mode(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            deferred1_0 = r0;
+            deferred1_1 = r1;
+            return getStringFromWasm0(r0, r1);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+            wasm.__wbindgen_export(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * Calibrate Online ASR from a channel-major flat baseline buffer (`n_channels * n_samples`).
+     * @param {Float64Array} baseline_flat
+     * @param {number} n_samples
+     */
+    calibrate_asr_flat(baseline_flat, n_samples) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF64ToWasm0(baseline_flat, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmartifactpipeline_calibrate_asr_flat(retptr, this.__wbg_ptr, ptr0, len0, n_samples);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Construct a validated default [`WasmArtifactPipeline`] (`rls` + `auto` 50/60 Hz notch).
+     * @param {number} sample_rate_hz
+     * @param {number} n_channels
+     * @param {number} imu_axes
+     * @returns {WasmArtifactPipeline}
+     */
+    static default_for(sample_rate_hz, n_channels, imu_axes) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmartifactpipeline_default_for(retptr, sample_rate_hz, n_channels, imu_axes);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return WasmArtifactPipeline.__wrap(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Return whether Online ASR calibration is loaded (`n_channels >= 8`).
+     * @returns {boolean}
+     */
+    is_asr_calibrated() {
+        const ret = wasm.wasmartifactpipeline_is_asr_calibrated(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * Return the locked mains frequency from the latest block (`50.0`, `60.0`, or `NaN`).
+     * @returns {number}
+     */
+    last_active_mains_hz() {
+        const ret = wasm.wasmartifactpipeline_last_active_mains_hz(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * Return the number of ASR components reconstructed in the latest block.
+     * @returns {number}
+     */
+    last_asr_rejected_components() {
+        const ret = wasm.wasmartifactpipeline_last_asr_rejected_components(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Return whether the latest block triggered micro-veto or full-rank ASR rejection.
+     * @returns {boolean}
+     */
+    last_block_vetoed() {
+        const ret = wasm.wasmartifactpipeline_last_block_vetoed(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * Return the mean IMU-cancelled RMS ($\mu\text{V}$) from the latest block.
+     * @returns {number}
+     */
+    last_imu_cancelled_rms() {
+        const ret = wasm.wasmartifactpipeline_last_imu_cancelled_rms(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * Return a bitmask (`bit ch == 1` iff channel `ch` triggered micro-veto) for up to 32 channels.
+     * @returns {number}
+     */
+    last_micro_veto_mask() {
+        const ret = wasm.wasmartifactpipeline_last_micro_veto_mask(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Return the spatial cleaning mode of the latest processed block (`"online_asr"` or `"channel_micro_veto_fallback"`).
+     * @returns {string}
+     */
+    last_mode() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmartifactpipeline_last_mode(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            deferred1_0 = r0;
+            deferred1_1 = r1;
+            return getStringFromWasm0(r0, r1);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+            wasm.__wbindgen_export(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * Construct a validated default [`WasmArtifactPipeline`] for `n_channels` EEG and
+     * `imu_axes` synchronised IMU channels at `sample_rate_hz` Hz (`imu_mode`: `0=rls`, `1=nlms`;
+     * `mains_mode`: `0=auto`, `1=off`, `2=50hz`, `3=60hz`).
+     * @param {number} sample_rate_hz
+     * @param {number} n_channels
+     * @param {number} imu_axes
+     * @param {number} imu_mode
+     * @param {number} mains_mode
+     */
+    constructor(sample_rate_hz, n_channels, imu_axes, imu_mode, mains_mode) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmartifactpipeline_new(retptr, sample_rate_hz, n_channels, imu_axes, imu_mode, mains_mode);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmArtifactPipelineFinalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Clean a channel-major EEG block (`n_channels * n_samples`) with optional channel-major
+     * IMU reference (`imu_axes * n_samples`), returning the cleaned channel-major `Float64Array`
+     * and updating the zero-allocation telemetry accessors (`last_*`).
+     *
+     * On error (shape mismatch or non-finite samples), resets telemetry fail-closed with
+     * `last_block_vetoed() == true` so callers that catch the error never inspect stale data
+     * from an earlier clean block.
+     * @param {Float64Array} eeg_flat
+     * @param {number} n_samples
+     * @param {Float64Array | null} [imu_flat]
+     * @returns {Float64Array}
+     */
+    process_block_flat(eeg_flat, n_samples, imu_flat) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF64ToWasm0(eeg_flat, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            var ptr1 = isLikeNone(imu_flat) ? 0 : passArrayF64ToWasm0(imu_flat, wasm.__wbindgen_export2);
+            var len1 = WASM_VECTOR_LEN;
+            wasm.wasmartifactpipeline_process_block_flat(retptr, this.__wbg_ptr, ptr0, len0, n_samples, ptr1, len1);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+            if (r3) {
+                throw takeObject(r2);
+            }
+            var v3 = getArrayF64FromWasm0(r0, r1).slice();
+            wasm.__wbindgen_export(r0, r1 * 8, 8);
+            return v3;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Reset notch, IMU adaptive weights, and ASR crossfade state while retaining calibration.
+     */
+    reset() {
+        wasm.wasmartifactpipeline_reset(this.__wbg_ptr);
+    }
+}
+if (Symbol.dispose) WasmArtifactPipeline.prototype[Symbol.dispose] = WasmArtifactPipeline.prototype.free;
+
+/**
  * Deterministic audio generators bound to one sample rate, exposed to JavaScript.
  *
  * The instance owns a binaural and an isochronic generator built for the rate
@@ -2354,6 +2589,9 @@ function __wbg_get_imports() {
     };
 }
 
+const WasmArtifactPipelineFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmartifactpipeline_free(ptr, 1));
 const WasmAudioSynthesizerFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmaudiosynthesizer_free(ptr, 1));
@@ -2493,6 +2731,10 @@ let heap = new Array(1024).fill(undefined);
 heap.push(undefined, null, true, false);
 
 let heap_next = heap.length;
+
+function isLikeNone(x) {
+    return x === undefined || x === null;
+}
 
 function passArrayF32ToWasm0(arg, malloc) {
     const ptr = malloc(arg.length * 4, 4) >>> 0;

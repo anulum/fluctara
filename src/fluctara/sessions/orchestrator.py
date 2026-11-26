@@ -353,8 +353,9 @@ class SessionOrchestrator:
             self._entraining_start = time.monotonic()
 
     def _tick_adapting(self, device_data: dict[str, Any]) -> dict[str, Any]:
-        snap = self._feed_data(device_data)
-        if snap is not None and snap.get("evs_score") is not None:
+        effective_data, eeg_vetoed = self._clean_eeg_via_coordinator(device_data)
+        snap = self._feed_data(effective_data, skip_eeg=eeg_vetoed)
+        if not eeg_vetoed and snap is not None and snap.get("evs_score") is not None:
             with self._lock:
                 self._state = SessionState.ENTRAINING
                 self._evs_scores.append(snap["evs_score"])
@@ -362,12 +363,13 @@ class SessionOrchestrator:
         return self._make_telemetry(SessionState.ADAPTING)
 
     def _tick_entraining(self, device_data: dict[str, Any]) -> dict[str, Any]:
-        snap = self._feed_data(device_data)
+        effective_data, eeg_vetoed = self._clean_eeg_via_coordinator(device_data)
+        snap = self._feed_data(effective_data, skip_eeg=eeg_vetoed)
         adaptation = None
-        if self._coordinator is not None:
+        if not eeg_vetoed and self._coordinator is not None:
             # The packet is already in the shared EVS and biometrics engines; on_data
             # would feed it a second time.
-            adaptation = self._coordinator.evaluate_ingested(device_data, snap)
+            adaptation = self._coordinator.evaluate_ingested(effective_data, snap)
             if adaptation is not None:
                 with self._lock:
                     self._adaptation_count += 1
@@ -465,18 +467,35 @@ class SessionOrchestrator:
             return summary
         return self._make_telemetry(SessionState.COOLDOWN)
 
-    def _feed_data(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
+    def _clean_eeg_via_coordinator(
+        self, device_data: dict[str, Any]
+    ) -> tuple[dict[str, Any], bool]:
+        if (
+            self._coordinator is not None
+            and getattr(self._coordinator, "has_artifact_pipeline", False) is True
+        ):
+            return self._coordinator.clean_eeg_packet(device_data)
+        return device_data, False
+
+    def _feed_data(
+        self, device_data: dict[str, Any], *, skip_eeg: bool = False
+    ) -> dict[str, Any] | None:
         eeg = device_data.get("eeg_channels")
         snap = None
-        if eeg and self._evs is not None:
+        if not skip_eeg and eeg and self._evs is not None:
             for voltage in eeg[0]:
                 result = self._evs.add_sample(voltage)
                 if result is not None:
                     snap = result
 
-        hr_rr = device_data.get("hr_rr_ms")
-        if hr_rr is not None and self._bio is not None:
-            self._bio.add_rr_interval(hr_rr)
+        rr_list = device_data.get("rr_intervals_ms")
+        if isinstance(rr_list, list) and rr_list and self._bio is not None:
+            for interval_ms in rr_list:
+                self._bio.add_rr_interval(interval_ms)
+        else:
+            hr_rr = device_data.get("hr_rr_ms")
+            if hr_rr is not None and self._bio is not None:
+                self._bio.add_rr_interval(hr_rr)
 
         return snap
 

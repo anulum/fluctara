@@ -93,6 +93,34 @@ class ClosedLoopCoordinator:
         # Recent RR intervals, scored for spectral HRV coherence like the breath pacer.
         self._rr_window: deque[float] = deque()
         self._sensor_bus: SensorBusRouter | None = None
+        self._artifact_pipeline: Any = None
+        self._last_artifact_report: dict[str, Any] | None = None
+
+    def attach_artifact_pipeline(self, pipeline: Any | None) -> None:
+        """Attach or detach an online EEG artifact cleaning pipeline.
+
+        When attached (for example ``fluctara_engine.RustArtifactPipeline``), incoming
+        EEG blocks (and optional synchronised ``imu_channels``) pass through adaptive
+        mains notch filtering, IMU-referenced RLS/NLMS motion cancellation, Online ASR
+        (``>= 8`` channels) or channel micro-veto fallback before EVS scoring and
+        adaptation-rule evaluation. Blocks flagged with ``block_vetoed`` hold rule
+        emission so movement or ocular artefacts never trigger stimulation changes.
+
+        Parameters
+        ----------
+        pipeline:
+            An object implementing ``process_block(eeg_channels, imu_channels=None)``
+            and ``reset()``, or ``None`` to detach.
+        """
+        with self._lock:
+            self._artifact_pipeline = pipeline
+            self._last_artifact_report = None
+
+    @property
+    def last_artifact_report(self) -> dict[str, Any] | None:
+        """Return a shallow copy of the latest artifact pipeline report, if any."""
+        with self._lock:
+            return dict(self._last_artifact_report) if self._last_artifact_report else None
 
     def _bus(self) -> SensorBusRouter:
         if self._sensor_bus is None:
@@ -162,6 +190,9 @@ class ClosedLoopCoordinator:
             self._trust_events.clear()
             if self._sensor_bus is not None:
                 self._sensor_bus.reset()
+            if self._artifact_pipeline is not None:
+                self._artifact_pipeline.reset()
+            self._last_artifact_report = None
 
     def stop(self) -> None:
         """Stop the closed-loop session without clearing recorded events."""
@@ -241,6 +272,56 @@ class ClosedLoopCoordinator:
             return None
         return self._feed_and_evaluate(device_data)
 
+    def _ingest_rr_intervals(self, bio: Any, device_data: dict[str, Any]) -> None:
+        """Ingest cardiac RR intervals regardless of whether an EEG block was vetoed."""
+        if bio is None:
+            return
+        rr_list = device_data.get("rr_intervals_ms")
+        if isinstance(rr_list, list) and rr_list:
+            for interval_ms in rr_list:
+                bio.add_rr_interval(interval_ms)
+        else:
+            hr_rr = device_data.get("hr_rr_ms")
+            if hr_rr is not None:
+                bio.add_rr_interval(hr_rr)
+
+    @property
+    def has_artifact_pipeline(self) -> bool:
+        """Return whether an online biosignal artefact pipeline is currently attached."""
+        with self._lock:
+            return self._artifact_pipeline is not None
+
+    def clean_eeg_packet(self, device_data: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+        """Run an attached artefact pipeline on ``device_data['eeg_channels']``.
+
+        Returns ``(effective_data, eeg_vetoed)``. Pipeline refusals such as
+        ``NonFiniteInput`` or shape mismatches are caught fail-closed as a
+        vetoed block (recorded in :attr:`last_artifact_report`) instead of
+        raising out of real-time ingestion.
+        """
+        with self._lock:
+            artifact_pipeline = self._artifact_pipeline
+        eeg = device_data.get("eeg_channels")
+        if not eeg or artifact_pipeline is None:
+            return device_data, False
+        imu = device_data.get("imu_channels")
+        try:
+            cleaned_eeg, report = artifact_pipeline.process_block(eeg, imu)
+        except ValueError as exc:
+            with self._lock:
+                self._last_artifact_report = {
+                    "mode": "error_veto",
+                    "block_vetoed": True,
+                    "error": str(exc),
+                }
+            return device_data, True
+        report_dict = dict(report)
+        with self._lock:
+            self._last_artifact_report = report_dict
+        if report_dict.get("block_vetoed"):
+            return device_data, True
+        return {**device_data, "eeg_channels": cleaned_eeg}, False
+
     def _feed_and_evaluate(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
         with self._lock:
             if not self._running:
@@ -248,23 +329,20 @@ class ClosedLoopCoordinator:
             evs = self._evs
             bio = self._bio
 
+        effective_data, eeg_vetoed = self.clean_eeg_packet(device_data)
+        # Always ingest cardiac RR intervals even when an EEG block is vetoed.
+        self._ingest_rr_intervals(bio, effective_data)
+        if eeg_vetoed:
+            return None
+
         snapshot = None
-        eeg = device_data.get("eeg_channels")
+        eeg = effective_data.get("eeg_channels")
         if eeg and evs is not None:
             for voltage in eeg[0]:
                 result = evs.add_sample(voltage)
                 if result is not None:
                     snapshot = result
-        rr_list = device_data.get("rr_intervals_ms")
-        if isinstance(rr_list, list) and rr_list:
-            if bio is not None:
-                for interval_ms in rr_list:
-                    bio.add_rr_interval(interval_ms)
-        else:
-            hr_rr = device_data.get("hr_rr_ms")
-            if hr_rr is not None and bio is not None:
-                bio.add_rr_interval(hr_rr)
-        return self.evaluate_ingested(device_data, snapshot)
+        return self.evaluate_ingested(effective_data, snapshot)
 
     def evaluate_ingested(
         self, device_data: dict[str, Any], snapshot: dict[str, Any] | None

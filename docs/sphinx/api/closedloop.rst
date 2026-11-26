@@ -63,6 +63,31 @@ persistent, bidirectional communication for continuous closed-loop
 operation. The client sends JSON messages with an ``action`` field and
 receives JSON responses with a ``type`` field.
 
+Online Artifact Conditioning
+----------------------------
+
+Callers may opt in to attaching a real-time multi-channel artifact pipeline
+(``fluctara_signal::ArtifactPipeline``, ``fluctara_closedloop::ClosedLoopArtifactGate``,
+PyO3 ``fluctara_engine.RustArtifactPipeline``, or WebAssembly ``WasmArtifactPipeline``)
+via ``ClosedLoopCoordinator.attach_artifact_pipeline`` (honoured by both
+``ClosedLoopCoordinator.on_data`` and ``SessionOrchestrator``; live device adapters
+do not attach a pipeline or emit ``imu_channels`` by default yet). Blocks run causally
+through an adaptive 50/60 Hz (+ sub-Nyquist harmonics) notch bank (``Q = 35`` DF2T
+biquads, ``< 0.05 rad`` worst-case ``1–35 Hz`` skew, ``>= 0.5 s`` ring-accumulated
+symmetric Goertzel auto-lock across ``25``-sample and larger packets), a causally
+DC-blocked (``0.05 Hz``) gravity-normalised dimensionless constant-trace IMU-referenced
+RLS/NLMS motion canceller (``1–6`` axes, ``>= 10 dB`` on ``0.02 g`` and ``>= 19 dB`` on
+``0.05–0.50 g`` over ``0.3–1.5 Hz`` in ``g`` or ``m/s²``) with motionless stillness output gate,
+bounded-memory Online Artifact
+Subspace Reconstruction (ASR, default ``k = 20.0`` SD, strictly active when
+``n_channels >= 8`` and calibrated on a mains-notched clean resting baseline; ``< 8``
+channels refuse ASR and stay in deterministic ``channel_micro_veto_fallback`` mode),
+and per-channel amplitude, excess-kurtosis, and ``32–44 Hz / 2–24 Hz`` EMG power-ratio
+micro-veto. Vetoed blocks and non-finite refusals preserve cardiac RR intervals,
+propagate ``RealtimeQualityFlag::Invalid`` to ``ClosedLoopAudioEngine``, and hold EEG,
+EVS, and rule adaptation (exposed via ``last_artifact_report``). Outputs are
+signal-conditioning estimates and artefact flags, not clinical EEG interpretations.
+
 Frequency Adaptation
 --------------------
 

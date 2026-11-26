@@ -15,6 +15,7 @@
 //! timing experiments; published timing requires an actual bounded benchmark run.
 
 use criterion::{Criterion, criterion_group, criterion_main};
+use fluctara_signal::artifact::{ArtifactBlockScratch, ArtifactPipeline, ArtifactPipelineConfig};
 use fluctara_signal::fft::FFTProcessor;
 use fluctara_signal::filters::{BiquadFilter, FilterType};
 use fluctara_signal::phase_forecaster::{BurgArPredictor, SspeConfig, SspePhaseForecaster};
@@ -166,6 +167,69 @@ fn bench_sspe_update_and_predict_sample(c: &mut Criterion) {
     });
 }
 
+fn bench_artifact_pipeline_8ch_asr_imu_rls_128samples(c: &mut Criterion) {
+    let fs = 256.0;
+    let n_ch = 8_usize;
+    let cal: Vec<Vec<f64>> = (0..n_ch)
+        .map(|ch| {
+            (0..1024)
+                .map(|t| {
+                    let s = (t as f64) / fs;
+                    10.0 * libm::sin(core::f64::consts::TAU * 10.0 * s + 0.15 * (ch as f64))
+                        + 2.0 * libm::cos(core::f64::consts::TAU * (3.0 + ch as f64) * s)
+                })
+                .collect()
+        })
+        .collect();
+    let cal_refs: Vec<&[f64]> = cal.iter().map(Vec::as_slice).collect();
+    let cfg = ArtifactPipelineConfig::default_for(fs, n_ch, 3).expect("valid 8-ch config");
+    let mut pipe = ArtifactPipeline::new(cfg).expect("pipeline");
+    pipe.calibrate_asr(&cal_refs).expect("cal");
+    let mut scratch = ArtifactBlockScratch::new(n_ch);
+    let base_eeg: Vec<Vec<f64>> = (0..n_ch)
+        .map(|ch| {
+            (0..128)
+                .map(|t| {
+                    let s = (t as f64) / fs;
+                    let blink = if ch < 2 && (20..84).contains(&t) {
+                        220.0 * libm::sin(core::f64::consts::PI * ((t - 20) as f64) / 64.0)
+                    } else {
+                        0.0
+                    };
+                    10.0 * libm::sin(core::f64::consts::TAU * 10.0 * s)
+                        + 20.0 * libm::sin(core::f64::consts::TAU * 60.0 * s)
+                        + blink
+                })
+                .collect()
+        })
+        .collect();
+    let mut work_eeg = base_eeg.clone();
+    let imu: Vec<Vec<f64>> = (0..3)
+        .map(|ax| {
+            (0..128)
+                .map(|t| {
+                    libm::sin(core::f64::consts::TAU * (1.5 + 0.5 * ax as f64) * (t as f64) / fs)
+                })
+                .collect()
+        })
+        .collect();
+    let imu_refs: Vec<&[f64]> = imu.iter().map(Vec::as_slice).collect();
+    c.bench_function("artifact_pipeline_8ch_asr_imu_rls_128samples", |b| {
+        b.iter(|| {
+            for (dst, src) in work_eeg.iter_mut().zip(base_eeg.iter()) {
+                dst.copy_from_slice(src);
+            }
+            let mut slices: Vec<&mut [f64]> = work_eeg.iter_mut().map(Vec::as_mut_slice).collect();
+            pipe.process_block_into(
+                black_box(&mut slices),
+                Some(black_box(&imu_refs)),
+                black_box(&mut scratch),
+            )
+            .expect("8-ch ASR bench");
+        })
+    });
+}
+
 fn bench_burg_ar_p12_fit_and_forecast(c: &mut Criterion) {
     let mut burg = BurgArPredictor::new(12, 192).expect("burg");
     for n in 0..192 {
@@ -182,6 +246,45 @@ fn bench_burg_ar_p12_fit_and_forecast(c: &mut Criterion) {
     });
 }
 
+fn bench_artifact_pipeline_4ch_fallback_imu_rls_128samples(c: &mut Criterion) {
+    let fs = 256.0;
+    let cfg = ArtifactPipelineConfig::default_for(fs, 4, 3).expect("valid 4-ch config");
+    let mut pipe = ArtifactPipeline::new(cfg).expect("pipeline");
+    let mut scratch = ArtifactBlockScratch::new(4);
+    let base_eeg: Vec<Vec<f64>> = (0..4)
+        .map(|_| {
+            (0..128)
+                .map(|t| 10.0 * libm::sin(core::f64::consts::TAU * 10.0 * (t as f64) / fs))
+                .collect()
+        })
+        .collect();
+    let mut work_eeg = base_eeg.clone();
+    let imu: Vec<Vec<f64>> = (0..3)
+        .map(|ax| {
+            (0..128)
+                .map(|t| {
+                    libm::sin(core::f64::consts::TAU * (1.5 + 0.5 * ax as f64) * (t as f64) / fs)
+                })
+                .collect()
+        })
+        .collect();
+    let imu_refs: Vec<&[f64]> = imu.iter().map(Vec::as_slice).collect();
+    c.bench_function("artifact_pipeline_4ch_fallback_imu_rls_128samples", |b| {
+        b.iter(|| {
+            for (dst, src) in work_eeg.iter_mut().zip(base_eeg.iter()) {
+                dst.copy_from_slice(src);
+            }
+            let mut slices: Vec<&mut [f64]> = work_eeg.iter_mut().map(Vec::as_mut_slice).collect();
+            pipe.process_block_into(
+                black_box(&mut slices),
+                Some(black_box(&imu_refs)),
+                black_box(&mut scratch),
+            )
+            .expect("4-ch fallback bench");
+        })
+    });
+}
+
 criterion_group!(
     benches,
     bench_biquad_filter_1s,
@@ -190,6 +293,8 @@ criterion_group!(
     bench_permutation_entropy_1024,
     bench_sensor_projector_4ch_256hz_32samples,
     bench_sspe_update_and_predict_sample,
-    bench_burg_ar_p12_fit_and_forecast
+    bench_burg_ar_p12_fit_and_forecast,
+    bench_artifact_pipeline_8ch_asr_imu_rls_128samples,
+    bench_artifact_pipeline_4ch_fallback_imu_rls_128samples
 );
 criterion_main!(benches);

@@ -825,6 +825,193 @@ fn py_resolve_biosignal_backend(
     Ok(backend.as_str().to_string())
 }
 
+// ─── Signal: PyArtifactPipeline & Jacobi helper ──────────────────────
+
+/// Python wrapper for the real-time Online ASR (`>= 8 ch`) / 4-ch micro-veto fallback,
+/// IMU-referenced RLS/NLMS motion canceller, and adaptive 50/60 Hz mains notch pipeline.
+#[pyclass(name = "RustArtifactPipeline")]
+struct PyArtifactPipeline {
+    inner: fluctara_signal::artifact::ArtifactPipeline,
+}
+
+#[pymethods]
+impl PyArtifactPipeline {
+    #[new]
+    #[pyo3(signature = (
+        sample_rate_hz,
+        n_channels,
+        imu_axes = 0,
+        imu_mode = "rls",
+        mains_mode = "auto",
+        options = None,
+    ))]
+    fn new(
+        sample_rate_hz: f64,
+        n_channels: usize,
+        imu_axes: usize,
+        imu_mode: &str,
+        mains_mode: &str,
+        options: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<Self> {
+        let mut cfg = fluctara_signal::artifact::ArtifactPipelineConfig::default_for(
+            sample_rate_hz,
+            n_channels,
+            imu_axes,
+        )
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        cfg.imu_mode = match imu_mode {
+            "rls" => fluctara_signal::artifact::ImuCancellerMode::Rls,
+            "nlms" => fluctara_signal::artifact::ImuCancellerMode::Nlms,
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "unknown imu_mode '{other}'; expected 'rls' or 'nlms'"
+                )));
+            }
+        };
+        cfg.mains_mode = match mains_mode {
+            "off" => fluctara_signal::artifact::MainsLineMode::Off,
+            "50hz" | "fixed_50hz" => fluctara_signal::artifact::MainsLineMode::Fixed50Hz,
+            "60hz" | "fixed_60hz" => fluctara_signal::artifact::MainsLineMode::Fixed60Hz,
+            "auto" | "auto_50_or_60hz" => fluctara_signal::artifact::MainsLineMode::Auto50Or60Hz,
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "unknown mains_mode '{other}'; expected 'off', '50hz', '60hz', or 'auto'"
+                )));
+            }
+        };
+        if let Some(opts) = options {
+            for (k, v) in opts.iter() {
+                let key: String = k.extract()?;
+                match key.as_str() {
+                    "imu_taps" => cfg.imu_taps = v.extract()?,
+                    "rls_forgetting" => cfg.rls_forgetting = v.extract()?,
+                    "nlms_step_size" => cfg.nlms_step_size = v.extract()?,
+                    "mains_notch_q" => cfg.mains_notch_q = v.extract()?,
+                    "notch_harmonics" => cfg.notch_harmonics = v.extract()?,
+                    "asr_cutoff_sd" => cfg.asr_cutoff_sd = v.extract()?,
+                    "amplitude_threshold_uv" => cfg.amplitude_threshold_uv = v.extract()?,
+                    "kurtosis_threshold" => cfg.kurtosis_threshold = v.extract()?,
+                    "emg_ratio_threshold" => cfg.emg_ratio_threshold = v.extract()?,
+                    other => {
+                        return Err(PyValueError::new_err(format!(
+                            "unknown artifact pipeline option '{other}'"
+                        )));
+                    }
+                }
+            }
+        }
+        let inner = fluctara_signal::artifact::ArtifactPipeline::new(cfg)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(Self { inner })
+    }
+
+    fn active_mode(&self) -> &'static str {
+        match self.inner.active_mode() {
+            fluctara_signal::artifact::ArtifactCleaningMode::OnlineAsr => "online_asr",
+            fluctara_signal::artifact::ArtifactCleaningMode::ChannelMicroVetoFallback => {
+                "channel_micro_veto_fallback"
+            }
+        }
+    }
+
+    fn is_asr_calibrated(&self) -> bool {
+        self.inner.is_asr_calibrated()
+    }
+
+    fn active_mains_hz(&self) -> Option<f64> {
+        self.inner.active_mains_hz()
+    }
+
+    fn imu_rls_trace(&self) -> f64 {
+        self.inner.imu_rls_trace()
+    }
+
+    fn asr_calibration_mad_floor_hit(&self) -> bool {
+        self.inner.asr_calibration_mad_floor_hit()
+    }
+
+    fn n_channels(&self) -> usize {
+        self.inner.config().n_channels
+    }
+
+    fn imu_axes(&self) -> usize {
+        self.inner.config().imu_axes
+    }
+
+    fn calibrate_asr(&mut self, baseline_channels: Vec<Vec<f64>>) -> PyResult<()> {
+        let refs: Vec<&[f64]> = baseline_channels.iter().map(Vec::as_slice).collect();
+        self.inner
+            .calibrate_asr(&refs)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[pyo3(signature = (eeg_channels, imu_channels = None))]
+    fn process_block(
+        &mut self,
+        py: Python<'_>,
+        mut eeg_channels: Vec<Vec<f64>>,
+        imu_channels: Option<Vec<Vec<f64>>>,
+    ) -> PyResult<(Vec<Vec<f64>>, Py<PyAny>)> {
+        let mut eeg_slices: Vec<&mut [f64]> =
+            eeg_channels.iter_mut().map(Vec::as_mut_slice).collect();
+        let imu_slices: Option<Vec<&[f64]>> = imu_channels
+            .as_ref()
+            .map(|axes| axes.iter().map(Vec::as_slice).collect());
+        let report = self
+            .inner
+            .process_block(&mut eeg_slices, imu_slices.as_deref())
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+
+        let d = PyDict::new(py);
+        d.set_item(
+            "mode",
+            match report.mode {
+                fluctara_signal::artifact::ArtifactCleaningMode::OnlineAsr => "online_asr",
+                fluctara_signal::artifact::ArtifactCleaningMode::ChannelMicroVetoFallback => {
+                    "channel_micro_veto_fallback"
+                }
+            },
+        )?;
+        d.set_item("asr_rejected_components", report.asr_rejected_components)?;
+        d.set_item("active_mains_hz", report.active_mains_hz)?;
+        d.set_item("imu_cancelled_rms", report.imu_cancelled_rms)?;
+        d.set_item("channel_peak_to_peak", report.channel_peak_to_peak)?;
+        d.set_item("channel_excess_kurtosis", report.channel_excess_kurtosis)?;
+        d.set_item("channel_emg_ratio", report.channel_emg_ratio)?;
+        d.set_item("micro_veto_channels", report.micro_veto_channels)?;
+        d.set_item("block_vetoed", report.block_vetoed)?;
+        Ok((eeg_channels, d.into()))
+    }
+
+    fn reset(&mut self) {
+        self.inner.reset_runtime();
+    }
+}
+
+/// Compute symmetric Jacobi eigendecomposition of an `n x n` row-major real symmetric matrix.
+#[pyfunction]
+fn py_symmetric_jacobi_eigen(matrix: Vec<f64>, n: usize) -> PyResult<(Vec<f64>, Vec<f64>)> {
+    if n == 0 || n > fluctara_signal::artifact::ARTIFACT_MAX_CHANNELS {
+        return Err(PyValueError::new_err(format!(
+            "n ({n}) must be in 1..={}",
+            fluctara_signal::artifact::ARTIFACT_MAX_CHANNELS
+        )));
+    }
+    if matrix.len() != n * n {
+        return Err(PyValueError::new_err(format!(
+            "matrix length {} does not match n*n = {}",
+            matrix.len(),
+            n * n
+        )));
+    }
+    if matrix.iter().any(|v| !v.is_finite()) {
+        return Err(PyValueError::new_err("matrix contains non-finite values"));
+    }
+    Ok(fluctara_signal::artifact::symmetric_jacobi_eigen(
+        &matrix, n,
+    ))
+}
+
 // ─── Entrainment: PyProtocolRunner ───────────────────────────────────
 
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -841,5 +1028,7 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PySleepCueGate>()?;
     m.add_function(wrap_pyfunction!(py_verify_onnx_model_sha256, m)?)?;
     m.add_function(wrap_pyfunction!(py_resolve_biosignal_backend, m)?)?;
+    m.add_class::<PyArtifactPipeline>()?;
+    m.add_function(wrap_pyfunction!(py_symmetric_jacobi_eigen, m)?)?;
     Ok(())
 }

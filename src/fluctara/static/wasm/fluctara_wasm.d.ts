@@ -2,6 +2,84 @@
 /* eslint-disable */
 
 /**
+ * Browser-facing WebAssembly wrapper for [`ArtifactPipeline`] (Online ASR `>= 8 ch` + 4-ch
+ * micro-veto fallback, IMU-referenced RLS/NLMS motion canceller, and adaptive 50/60 Hz notch).
+ *
+ * Uses a lean numeric/typed-array ABI (zero JSON/serde runtime overhead) backed by preallocated
+ * [`ArtifactBlockScratch`] telemetry and the exact pure-`libm` mathematics of native
+ * `fluctara-signal` and PyO3 `RustArtifactPipeline`. Outputs are signal-conditioning estimates
+ * and artefact flags, not clinical EEG interpretation or diagnostic determinations.
+ */
+export class WasmArtifactPipeline {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Return the locked mains notch frequency (`50.0`, `60.0`, or `NaN` when unlocked/off).
+     */
+    active_mains_hz(): number;
+    /**
+     * Return the currently active spatial cleaning mode (`"online_asr"` or `"channel_micro_veto_fallback"`).
+     */
+    active_mode(): string;
+    /**
+     * Calibrate Online ASR from a channel-major flat baseline buffer (`n_channels * n_samples`).
+     */
+    calibrate_asr_flat(baseline_flat: Float64Array, n_samples: number): void;
+    /**
+     * Construct a validated default [`WasmArtifactPipeline`] (`rls` + `auto` 50/60 Hz notch).
+     */
+    static default_for(sample_rate_hz: number, n_channels: number, imu_axes: number): WasmArtifactPipeline;
+    /**
+     * Return whether Online ASR calibration is loaded (`n_channels >= 8`).
+     */
+    is_asr_calibrated(): boolean;
+    /**
+     * Return the locked mains frequency from the latest block (`50.0`, `60.0`, or `NaN`).
+     */
+    last_active_mains_hz(): number;
+    /**
+     * Return the number of ASR components reconstructed in the latest block.
+     */
+    last_asr_rejected_components(): number;
+    /**
+     * Return whether the latest block triggered micro-veto or full-rank ASR rejection.
+     */
+    last_block_vetoed(): boolean;
+    /**
+     * Return the mean IMU-cancelled RMS ($\mu\text{V}$) from the latest block.
+     */
+    last_imu_cancelled_rms(): number;
+    /**
+     * Return a bitmask (`bit ch == 1` iff channel `ch` triggered micro-veto) for up to 32 channels.
+     */
+    last_micro_veto_mask(): number;
+    /**
+     * Return the spatial cleaning mode of the latest processed block (`"online_asr"` or `"channel_micro_veto_fallback"`).
+     */
+    last_mode(): string;
+    /**
+     * Construct a validated default [`WasmArtifactPipeline`] for `n_channels` EEG and
+     * `imu_axes` synchronised IMU channels at `sample_rate_hz` Hz (`imu_mode`: `0=rls`, `1=nlms`;
+     * `mains_mode`: `0=auto`, `1=off`, `2=50hz`, `3=60hz`).
+     */
+    constructor(sample_rate_hz: number, n_channels: number, imu_axes: number, imu_mode: number, mains_mode: number);
+    /**
+     * Clean a channel-major EEG block (`n_channels * n_samples`) with optional channel-major
+     * IMU reference (`imu_axes * n_samples`), returning the cleaned channel-major `Float64Array`
+     * and updating the zero-allocation telemetry accessors (`last_*`).
+     *
+     * On error (shape mismatch or non-finite samples), resets telemetry fail-closed with
+     * `last_block_vetoed() == true` so callers that catch the error never inspect stale data
+     * from an earlier clean block.
+     */
+    process_block_flat(eeg_flat: Float64Array, n_samples: number, imu_flat?: Float64Array | null): Float64Array;
+    /**
+     * Reset notch, IMU adaptive weights, and ASR crossfade state while retaining calibration.
+     */
+    reset(): void;
+}
+
+/**
  * Deterministic audio generators bound to one sample rate, exposed to JavaScript.
  *
  * The instance owns a binaural and an isochronic generator built for the rate
@@ -791,6 +869,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_wasmartifactpipeline_free: (a: number, b: number) => void;
     readonly __wbg_wasmaudiosynthesizer_free: (a: number, b: number) => void;
     readonly __wbg_wasmburgarpredictor_free: (a: number, b: number) => void;
     readonly __wbg_wasmclosedloopengine_free: (a: number, b: number) => void;
@@ -836,6 +915,20 @@ export interface InitOutput {
     readonly closedloop_worklet_telemetry_ptr: (a: number) => number;
     readonly closedloop_worklet_unplug_slot: (a: number, b: number) => number;
     readonly wasm_tuning_lattice_frequency_hz: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmartifactpipeline_active_mains_hz: (a: number) => number;
+    readonly wasmartifactpipeline_active_mode: (a: number, b: number) => void;
+    readonly wasmartifactpipeline_calibrate_asr_flat: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmartifactpipeline_default_for: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmartifactpipeline_is_asr_calibrated: (a: number) => number;
+    readonly wasmartifactpipeline_last_active_mains_hz: (a: number) => number;
+    readonly wasmartifactpipeline_last_asr_rejected_components: (a: number) => number;
+    readonly wasmartifactpipeline_last_block_vetoed: (a: number) => number;
+    readonly wasmartifactpipeline_last_imu_cancelled_rms: (a: number) => number;
+    readonly wasmartifactpipeline_last_micro_veto_mask: (a: number) => number;
+    readonly wasmartifactpipeline_last_mode: (a: number, b: number) => void;
+    readonly wasmartifactpipeline_new: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmartifactpipeline_process_block_flat: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly wasmartifactpipeline_reset: (a: number) => void;
     readonly wasmaudiosynthesizer_generate_binaural: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly wasmaudiosynthesizer_generate_isochronic: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly wasmaudiosynthesizer_new: (a: number) => number;

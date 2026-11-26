@@ -19,6 +19,8 @@
 //! physiological safety determination or evidence of an intervention effect.
 
 pub mod adaptation;
+/// Real-time artifact cleaning gate bridging `fluctara-signal` Online ASR / IMU-RLS into `ClosedLoopAudioEngine`.
+pub mod artifact_bridge;
 pub mod mapper;
 pub mod pid;
 /// Unified causal N2/N3 sleep authenticity and micro-arousal veto gate.
@@ -28,6 +30,7 @@ pub mod state;
 pub mod worklet_engine;
 
 pub use adaptation::{AdaptationRule, AdaptationRuleEvaluator, Condition, RuleOutcome};
+pub use artifact_bridge::{ClosedLoopArtifactError, ClosedLoopArtifactGate};
 pub use mapper::{AudioParams, BiometricSnapshot, BiometricToAudioMapper};
 pub use pid::PidController;
 pub use sleep_gate::{
