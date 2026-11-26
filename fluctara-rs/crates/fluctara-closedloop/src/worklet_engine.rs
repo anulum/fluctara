@@ -59,8 +59,10 @@ use fluctara_physics::{
     StimulusChannelSpec, StimulusCouplingLink,
 };
 use fluctara_signal::{
-    ChannelProjectionConfig, MAX_REALTIME_SLOTS, PhaseEstimatorMode, RealtimeChannelProjection,
-    RealtimeQualityFlag, SensorProjector, SensorProjectorError, SensorRoutingTier,
+    ChannelProjectionConfig, DEFAULT_MAX_PHASE_VARIANCE_RAD2, MAX_REALTIME_SLOTS,
+    PhaseEstimatorMode, PhaseForecasterError, RealtimeChannelProjection, RealtimeQualityFlag,
+    SensorProjector, SensorProjectorError, SensorRoutingTier, SspeConfig, SspePhaseForecast,
+    SspePhaseForecaster,
 };
 
 /// Maximum frames rendered in a single real-time worklet quantum call (`<= 4096`).
@@ -412,9 +414,11 @@ impl Default for AudioRouteLatencyProfile {
 pub struct ClosedLoopTrustGate {
     max_consecutive_untrusted: u32,
     max_stale_ms: f64,
+    max_phase_variance_rad2: f64,
     consecutive_untrusted: u32,
     last_admitted_ms: Option<f64>,
     latched_off: bool,
+    phase_uncertainty_held: bool,
     ring_overflow_slots: u64,
 }
 
@@ -435,11 +439,38 @@ impl ClosedLoopTrustGate {
             } else {
                 2_000.0
             },
+            max_phase_variance_rad2: DEFAULT_MAX_PHASE_VARIANCE_RAD2,
             consecutive_untrusted: 0,
             last_admitted_ms: None,
             latched_off: false,
+            phase_uncertainty_held: false,
             ring_overflow_slots: 0,
         }
+    }
+
+    /// Return the configured posterior circular phase-variance ceiling ($\text{rad}^2$).
+    #[must_use]
+    pub const fn max_phase_variance_rad2(&self) -> f64 {
+        self.max_phase_variance_rad2
+    }
+
+    /// Update the posterior circular phase-variance ceiling ($\text{rad}^2$).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `limit_rad2` is non-finite or non-positive.
+    pub fn set_max_phase_variance_rad2(&mut self, limit_rad2: f64) -> Result<(), &'static str> {
+        if !limit_rad2.is_finite() || limit_rad2 <= 0.0 {
+            return Err("max_phase_variance_rad2 must be finite and strictly positive");
+        }
+        self.max_phase_variance_rad2 = limit_rad2;
+        Ok(())
+    }
+
+    /// Return whether the gate is currently holding actuation due to elevated predicted phase variance.
+    #[must_use]
+    pub const fn is_phase_uncertainty_held(&self) -> bool {
+        self.phase_uncertainty_held
     }
 
     /// Return whether the gate has latched [`TrustAdmissionCode::Off`].
@@ -459,7 +490,33 @@ impl ClosedLoopTrustGate {
         self.consecutive_untrusted = 0;
         self.last_admitted_ms = None;
         self.latched_off = false;
+        self.phase_uncertainty_held = false;
         self.ring_overflow_slots = 0;
+    }
+
+    /// Clear any active phase-uncertainty hold without unlatching [`TrustAdmissionCode::Off`].
+    pub fn clear_phase_uncertainty_hold(&mut self) {
+        self.phase_uncertainty_held = false;
+    }
+
+    /// Evaluate predicted posterior circular phase variance $\sigma_\phi^2$ against the configured ceiling.
+    ///
+    /// When `phase_variance_rad2` is non-finite, negative, or exceeds [`Self::max_phase_variance_rad2`],
+    /// the gate transitions to [`TrustAdmissionCode::Hold`] rather than admitting an inaccurate pulse.
+    /// A latched [`TrustAdmissionCode::Off`] always dominates and is never cleared here.
+    pub fn evaluate_phase_variance(&mut self, phase_variance_rad2: f64) -> TrustAdmissionCode {
+        if self.latched_off {
+            return TrustAdmissionCode::Off;
+        }
+        if !phase_variance_rad2.is_finite()
+            || phase_variance_rad2 < 0.0
+            || phase_variance_rad2 > self.max_phase_variance_rad2
+        {
+            self.phase_uncertainty_held = true;
+            return TrustAdmissionCode::Hold;
+        }
+        self.phase_uncertainty_held = false;
+        TrustAdmissionCode::Admit
     }
 
     /// Latch [`TrustAdmissionCode::Off`] when the lock-free sensor ring drops one or more slots.
@@ -530,7 +587,7 @@ impl ClosedLoopTrustGate {
             self.latched_off = true;
             return TrustAdmissionCode::Off;
         }
-        if self.consecutive_untrusted > 0 {
+        if self.consecutive_untrusted > 0 || self.phase_uncertainty_held {
             return TrustAdmissionCode::Hold;
         }
         TrustAdmissionCode::Admit
@@ -555,6 +612,8 @@ pub enum ClosedLoopEngineError {
     InvalidParameter(&'static str),
     /// Sensor projector rejected slot configuration or samples.
     Projector(SensorProjectorError),
+    /// State-space phase forecaster rejected configuration or samples.
+    Forecaster(PhaseForecasterError),
     /// Compiled Kuramoto program JSON failed schema or invariant validation.
     InvalidKuramotoProgram(&'static str),
     /// Loaded oscillator network does not declare the rhythm role required by the requested mode.
@@ -575,6 +634,7 @@ impl core::fmt::Display for ClosedLoopEngineError {
             }
             Self::InvalidParameter(msg) => write!(f, "invalid closed-loop parameter: {msg}"),
             Self::Projector(err) => write!(f, "{err}"),
+            Self::Forecaster(err) => write!(f, "{err}"),
             Self::InvalidKuramotoProgram(msg) => write!(f, "{msg}"),
             Self::MissingOscillatorRole(role) => write!(
                 f,
@@ -590,6 +650,12 @@ impl std::error::Error for ClosedLoopEngineError {}
 impl From<SensorProjectorError> for ClosedLoopEngineError {
     fn from(value: SensorProjectorError) -> Self {
         Self::Projector(value)
+    }
+}
+
+impl From<PhaseForecasterError> for ClosedLoopEngineError {
+    fn from(value: PhaseForecasterError) -> Self {
+        Self::Forecaster(value)
     }
 }
 
@@ -725,6 +791,9 @@ pub struct ClosedLoopAudioEngine {
     slot_is_ibi: [bool; MAX_REALTIME_SLOTS],
     slot_unit_is_seconds: [bool; MAX_REALTIME_SLOTS],
     rr_baselines: [RrBaselineTracker; MAX_REALTIME_SLOTS],
+    sspe_slots: [Option<SspePhaseForecaster>; MAX_REALTIME_SLOTS],
+    sspe_last_variance_rad2: [f64; MAX_REALTIME_SLOTS],
+    sspe_elapsed_s: [f64; MAX_REALTIME_SLOTS],
     gate_gain: f64,
     gate_slew_step: f64,
     last_packet_enqueue_ms: Option<f64>,
@@ -860,6 +929,9 @@ impl ClosedLoopAudioEngine {
             slot_is_ibi,
             slot_unit_is_seconds: [false; MAX_REALTIME_SLOTS],
             rr_baselines: [RrBaselineTracker::new(); MAX_REALTIME_SLOTS],
+            sspe_slots: [None; MAX_REALTIME_SLOTS],
+            sspe_last_variance_rad2: [0.0; MAX_REALTIME_SLOTS],
+            sspe_elapsed_s: [0.0; MAX_REALTIME_SLOTS],
             gate_gain: 0.0,
             gate_slew_step,
             last_packet_enqueue_ms: None,
@@ -1073,10 +1145,110 @@ impl ClosedLoopAudioEngine {
         Ok(())
     }
 
+    /// Attach a causal State-Space Phase Estimator ([`SspePhaseForecaster`]) to `slot_idx`.
+    ///
+    /// When enabled on the active actuation slot, [`Self::ingest_samples`] updates the Kalman
+    /// harmonic oscillator state with zero heap allocations and [`Self::render_quantum`] uses
+    /// its forward-predicted phase $\hat\phi(t+\tau)$ and analytical posterior circular variance
+    /// $\sigma_\phi^2(t+\tau)$ to gate [`ClosedLoopTrustGate`] (`Hold` whenever variance breaches
+    /// the configured ceiling).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ClosedLoopEngineError`] if `slot_idx >= MAX_REALTIME_SLOTS` or `config` is invalid.
+    pub fn configure_sspe_slot(
+        &mut self,
+        slot_idx: usize,
+        config: SspeConfig,
+    ) -> Result<(), ClosedLoopEngineError> {
+        if slot_idx >= MAX_REALTIME_SLOTS {
+            return Err(ClosedLoopEngineError::InvalidParameter(
+                "slot_idx exceeds MAX_REALTIME_SLOTS",
+            ));
+        }
+        let forecaster = SspePhaseForecaster::new(config)?;
+        self.sspe_slots[slot_idx] = Some(forecaster);
+        self.sspe_last_variance_rad2[slot_idx] = 0.0;
+        self.sspe_elapsed_s[slot_idx] = 0.0;
+        Ok(())
+    }
+
+    /// Detach any [`SspePhaseForecaster`] attached to `slot_idx`.
+    pub fn disable_sspe_slot(&mut self, slot_idx: usize) {
+        if slot_idx < MAX_REALTIME_SLOTS {
+            self.sspe_slots[slot_idx] = None;
+            self.sspe_last_variance_rad2[slot_idx] = 0.0;
+            self.sspe_elapsed_s[slot_idx] = 0.0;
+            if slot_idx == self.mode.primary_slot() {
+                self.trust_gate.clear_phase_uncertainty_hold();
+            }
+        }
+    }
+
+    /// Configure the posterior circular phase-variance ceiling ($\text{rad}^2$) on the internal
+    /// [`ClosedLoopTrustGate`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ClosedLoopEngineError::InvalidParameter`] if `limit_rad2` is non-finite or non-positive.
+    pub fn set_max_phase_variance_rad2(
+        &mut self,
+        limit_rad2: f64,
+    ) -> Result<(), ClosedLoopEngineError> {
+        self.trust_gate
+            .set_max_phase_variance_rad2(limit_rad2)
+            .map_err(ClosedLoopEngineError::InvalidParameter)
+    }
+
+    /// Return the configured posterior circular phase-variance ceiling ($\text{rad}^2$).
+    #[must_use]
+    pub const fn max_phase_variance_rad2(&self) -> f64 {
+        self.trust_gate.max_phase_variance_rad2()
+    }
+
+    /// Return the most recently evaluated SSPE posterior circular phase variance ($\text{rad}^2$)
+    /// for `slot_idx`, or `None` when `slot_idx` is out of range or has no SSPE forecaster attached.
+    #[must_use]
+    pub fn sspe_last_variance_rad2(&self, slot_idx: usize) -> Option<f64> {
+        if slot_idx < MAX_REALTIME_SLOTS && self.sspe_slots[slot_idx].is_some() {
+            Some(self.sspe_last_variance_rad2[slot_idx])
+        } else {
+            None
+        }
+    }
+
+    /// Inspect the current SSPE forward forecast on `slot_idx` at lookahead `horizon_s` seconds,
+    /// returning `Ok(None)` when no SSPE forecaster is attached to that slot.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ClosedLoopEngineError`] if `slot_idx` is out of range or `horizon_s` is invalid.
+    pub fn sspe_slot_forecast(
+        &self,
+        slot_idx: usize,
+        horizon_s: f64,
+    ) -> Result<Option<SspePhaseForecast>, ClosedLoopEngineError> {
+        if slot_idx >= MAX_REALTIME_SLOTS {
+            return Err(ClosedLoopEngineError::InvalidParameter(
+                "slot_idx exceeds MAX_REALTIME_SLOTS",
+            ));
+        }
+        match self.sspe_slots[slot_idx] {
+            Some(ref forecaster) => Ok(Some(forecaster.predict_horizon(horizon_s)?)),
+            None => Ok(None),
+        }
+    }
+
     /// Hot-unplug real-time sensor slot `slot_idx` and zero its bound Kuramoto observation weight.
     pub fn unplug_sensor_slot(&mut self, slot_idx: usize) {
         if slot_idx < MAX_REALTIME_SLOTS {
             self.slot_projections[slot_idx] = None;
+            self.sspe_slots[slot_idx] = None;
+            self.sspe_last_variance_rad2[slot_idx] = 0.0;
+            self.sspe_elapsed_s[slot_idx] = 0.0;
+            if slot_idx == self.mode.primary_slot() {
+                self.trust_gate.clear_phase_uncertainty_hold();
+            }
             if self.slot_is_ibi[slot_idx] {
                 self.rr_baselines[slot_idx].reset();
             }
@@ -1133,6 +1305,11 @@ impl ClosedLoopAudioEngine {
         for tracker in &mut self.rr_baselines {
             tracker.reset();
         }
+        for sspe in self.sspe_slots.iter_mut().flatten() {
+            sspe.reset();
+        }
+        self.sspe_last_variance_rad2 = [0.0; MAX_REALTIME_SLOTS];
+        self.sspe_elapsed_s = [0.0; MAX_REALTIME_SLOTS];
         self.gate_gain = 0.0;
         self.last_packet_enqueue_ms = None;
         self.last_actuation_latency_ms = 0.0;
@@ -1173,6 +1350,19 @@ impl ClosedLoopAudioEngine {
             quality_flag,
         )?;
         self.slot_projections[slot_idx] = Some(proj);
+        if quality_flag != RealtimeQualityFlag::Invalid
+            && let Some(ref mut sspe) = self.sspe_slots[slot_idx]
+        {
+            for &raw in samples {
+                let _ = sspe.update(raw);
+            }
+            self.sspe_elapsed_s[slot_idx] = 0.0;
+            let total_lat_s =
+                (proj.latency_s + self.route_profile.output_latency_ms * 1.0e-3).max(0.0);
+            if let Ok(forecast) = sspe.predict_horizon(total_lat_s) {
+                self.sspe_last_variance_rad2[slot_idx] = forecast.phase_variance_rad2;
+            }
+        }
         if self.slot_is_ibi[slot_idx] && quality_flag != RealtimeQualityFlag::Invalid {
             let unit_scale_ms = if self.slot_unit_is_seconds[slot_idx] {
                 1_000.0
@@ -1230,29 +1420,58 @@ impl ClosedLoopAudioEngine {
         let dt_sample = 1.0 / sr;
         let quantum_ms = (frames as f64) * 1_000.0 / sr;
 
-        let trust = self.trust_gate.evaluate_quantum(host_now_ms);
         let active_proj = self.active_projection_for_mode();
 
-        let (tier, sensor_lat_s, mut phase_rad, omega_rad_s, amplitude, quality, delta_phi_rad) =
-            match active_proj {
-                Some(p) => (
-                    p.tier,
-                    p.latency_s,
-                    p.phase_rad,
-                    p.omega_rad_s,
-                    p.amplitude,
-                    p.quality,
-                    p.delta_phi_rad,
-                ),
-                None => (SensorRoutingTier::Inactive, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
-            };
+        let (
+            tier,
+            sensor_lat_s,
+            mut phase_rad,
+            mut omega_rad_s,
+            mut amplitude,
+            quality,
+            mut delta_phi_rad,
+        ) = match active_proj {
+            Some(p) => (
+                p.tier,
+                p.latency_s,
+                p.phase_rad,
+                p.omega_rad_s,
+                p.amplitude,
+                p.quality,
+                p.delta_phi_rad,
+            ),
+            None => (SensorRoutingTier::Inactive, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        };
+
+        let total_latency_ms = sensor_lat_s * 1_000.0 + self.route_profile.output_latency_ms;
+        let total_lat_s = (total_latency_ms * 1.0e-3).max(0.0);
+
+        // When a causal SSPE Kalman forecaster is configured on the active slot, use its
+        // forward-predicted phase and analytical posterior circular variance to gate admission.
+        let primary_slot = self.mode.primary_slot();
+        if let Some(ref sspe) = self.sspe_slots[primary_slot]
+            && sspe.sample_count() > 0
+            && let Ok(forecast) =
+                sspe.predict_horizon((total_lat_s + self.sspe_elapsed_s[primary_slot]).max(0.0))
+        {
+            self.sspe_last_variance_rad2[primary_slot] = forecast.phase_variance_rad2;
+            self.trust_gate
+                .evaluate_phase_variance(forecast.phase_variance_rad2);
+            omega_rad_s = sspe.omega_rad_s();
+            phase_rad = wrap_tau(forecast.predicted_phase_rad - omega_rad_s * total_lat_s);
+            amplitude = forecast.predicted_amplitude;
+            delta_phi_rad = forecast.phase_std_rad;
+        } else {
+            self.trust_gate.clear_phase_uncertainty_hold();
+        }
+
+        let trust = self.trust_gate.evaluate_quantum(host_now_ms);
 
         let missing_role = match self.mode {
             ClosedLoopActuationMode::SwsPlas => false,
             ClosedLoopActuationMode::ThetaGammaPac => self.theta_node_idx.is_none(),
             ClosedLoopActuationMode::RsaBaroreflex => self.rsa_node_idx.is_none(),
         };
-        let total_latency_ms = sensor_lat_s * 1_000.0 + self.route_profile.output_latency_ms;
         let refusal = if missing_role {
             RouteRefusalCode::MissingOscillatorRole
         } else if self.mode.requires_tier1_latency() {
@@ -1470,13 +1689,17 @@ impl ClosedLoopAudioEngine {
 
         // Advance projected phase state on the active slot across the rendered quantum so consecutive
         // quanta between sensor packets remain continuous without step jumps.
+        let quantum_s = (frames as f64) * dt_sample;
         let primary_slot = self.mode.primary_slot();
+        if self.sspe_slots[primary_slot].is_some() {
+            self.sspe_elapsed_s[primary_slot] += quantum_s;
+        }
         if let Some(ref mut p) = self.slot_projections[primary_slot] {
-            p.phase_rad = wrap_tau(p.phase_rad + p.omega_rad_s * (frames as f64) * dt_sample);
+            p.phase_rad = wrap_tau(p.phase_rad + p.omega_rad_s * quantum_s);
         } else if self.mode == ClosedLoopActuationMode::RsaBaroreflex
             && let Some(ref mut p) = self.slot_projections[3]
         {
-            p.phase_rad = wrap_tau(p.phase_rad + p.omega_rad_s * (frames as f64) * dt_sample);
+            p.phase_rad = wrap_tau(p.phase_rad + p.omega_rad_s * quantum_s);
         }
 
         // Co-evolve the internal CompiledKuramotoV1 twin across the quantum duration.
@@ -2924,6 +3147,163 @@ mod tests {
                 (actual_first_amp - expected_first_amp).abs() < 1e-5,
                 "sr={sr}: first sample gain {actual_first_amp} != expected {expected_first_amp}"
             );
+        }
+    }
+
+    #[test]
+    fn sspe_trust_gate_holds_pure_noise_and_admits_clean_upstate_pulses_across_units() {
+        // One fixed unit-independent default narrowband (AdaptiveRms) SSPE configuration
+        // must hold pure Gaussian noise with ZERO bursts and admit clean 0.85 Hz slow waves
+        // identically at both microvolt (40-50 uV) and volt (4e-5 - 5e-5 V) scales.
+        let sspe_cfg = SspeConfig::narrowband(256.0, 0.85).expect("default narrowband sspe");
+        assert!(SspeConfig::narrowband(256.0, 0.85).is_ok());
+
+        for &(label, noise_sd, wave_amp, min_amp) in &[
+            ("microvolt", 40.0_f64, 50.0_f64, 1.0_f64),
+            ("volt", 40.0e-6_f64, 50.0e-6_f64, 1.0e-6_f64),
+        ] {
+            let mut engine = ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::SwsPlas)
+                .expect("sws plas engine");
+            engine
+                .set_route_profile(AudioRouteLatencyProfile::measured(8.0, false))
+                .expect("measured route");
+            engine
+                .set_plas_thresholds(0.0, min_amp)
+                .expect("plas thresholds");
+            assert!(
+                engine
+                    .configure_sspe_slot(MAX_REALTIME_SLOTS, sspe_cfg)
+                    .is_err()
+            );
+            assert!(engine.set_max_phase_variance_rad2(0.0).is_err());
+            assert_eq!(engine.sspe_last_variance_rad2(0), None);
+            engine
+                .configure_sspe_slot(0, sspe_cfg)
+                .expect("sspe slot 0");
+            engine
+                .set_max_phase_variance_rad2(0.25)
+                .expect("phase variance ceiling");
+
+            let mut rng_state: u64 = 0xCAFE_BABE_1234_5678;
+            let mut next_gauss = |std_dev: f64| -> f64 {
+                let mut step = || -> f64 {
+                    rng_state = rng_state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+                    let mut z = rng_state;
+                    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+                    let bits = ((z ^ (z >> 31)) >> 11) as f64;
+                    (bits + 0.5) / ((1_u64 << 53) as f64)
+                };
+                let u1 = step();
+                let u2 = step();
+                std_dev * libm::sqrt(-2.0 * libm::log(u1)) * libm::cos(TAU * u2)
+            };
+
+            // Phase 1: pure Gaussian noise -> trust gate holds (>95% quanta), ZERO pulses,
+            // and sspe_last_variance_rad2(0) strictly exceeds ceiling (0.25).
+            let mut now_ms = 0.0_f64;
+            let mut hold_quanta = 0_usize;
+            let mut eval_quanta = 0_usize;
+            let mut chunk = [0.0_f64; 16];
+            for pkt in 0..128 {
+                for s in &mut chunk {
+                    *s = next_gauss(noise_sd);
+                }
+                engine
+                    .ingest_samples(
+                        0,
+                        &chunk,
+                        256.0,
+                        200_000,
+                        RealtimeQualityFlag::Normal,
+                        now_ms,
+                    )
+                    .expect("ingest noise");
+                if pkt >= 16 {
+                    let v_ingest = engine
+                        .sspe_last_variance_rad2(0)
+                        .expect("variance on ingest");
+                    assert!(
+                        v_ingest > 0.25,
+                        "{label} pkt={pkt}: ingest variance {v_ingest} must exceed 0.25 on noise"
+                    );
+                }
+                for q in 0..8 {
+                    engine
+                        .render_quantum(375, now_ms + (q as f64) * 7.8125)
+                        .expect("render noise");
+                    if pkt >= 16 {
+                        eval_quanta += 1;
+                        if engine.telemetry()[1] as u32 == TrustAdmissionCode::Hold as u32 {
+                            hold_quanta += 1;
+                        }
+                    }
+                }
+                now_ms += 62.5;
+            }
+            assert_eq!(
+                engine.telemetry()[11] as u64,
+                0,
+                "{label}: pure Gaussian noise must fire ZERO SwsPlas pulses"
+            );
+            assert!(
+                (hold_quanta as f64) / (eval_quanta as f64) > 0.95,
+                "{label}: trust gate must hold (>95%) on pure noise, got {hold_quanta}/{eval_quanta}"
+            );
+
+            // Phase 2: clean 0.85 Hz slow wave on the EXACT SAME default config (no reconfiguration!).
+            let mut sample_idx = 0_usize;
+            let mut admit_quanta = 0_usize;
+            for pkt in 0..128 {
+                for s in &mut chunk {
+                    *s = wave_amp * libm::cos(TAU * 0.85 * (sample_idx as f64) / 256.0)
+                        + next_gauss(wave_amp * 0.1);
+                    sample_idx += 1;
+                }
+                engine
+                    .ingest_samples(
+                        0,
+                        &chunk,
+                        256.0,
+                        200_000,
+                        RealtimeQualityFlag::Normal,
+                        now_ms,
+                    )
+                    .expect("ingest clean");
+                for q in 0..8 {
+                    engine
+                        .render_quantum(375, now_ms + (q as f64) * 7.8125)
+                        .expect("render clean");
+                    if pkt >= 32 && engine.telemetry()[1] as u32 == TrustAdmissionCode::Admit as u32
+                    {
+                        admit_quanta += 1;
+                    }
+                }
+                now_ms += 62.5;
+            }
+            assert!(
+                admit_quanta > 500,
+                "{label}: clean 0.85 Hz slow wave must return trust gate to Admit, got {admit_quanta}"
+            );
+            assert!(
+                engine.telemetry()[11] >= 2.0,
+                "{label}: clean 0.85 Hz slow wave must fire SwsPlas bursts, got {}",
+                engine.telemetry()[11]
+            );
+            let last_clean_var = engine.sspe_last_variance_rad2(0).expect("clean variance");
+            assert!(
+                last_clean_var < engine.max_phase_variance_rad2(),
+                "{label}: clean variance {last_clean_var} must sit below ceiling"
+            );
+
+            // Latched Off must dominate even low phase variance, and disable clears getter to None.
+            engine.report_ring_overflow(1, now_ms);
+            engine
+                .render_quantum(128, now_ms + 2.0)
+                .expect("render off");
+            assert_eq!(engine.telemetry()[1] as u32, TrustAdmissionCode::Off as u32);
+            engine.disable_sspe_slot(0);
+            assert_eq!(engine.sspe_last_variance_rad2(0), None);
         }
     }
 }

@@ -479,6 +479,191 @@ impl PySensorProjector {
     }
 }
 
+// ─── Signal: PySspeForecaster & PyBurgArPredictor ────────────────────
+
+fn sspe_forecast_to_pydict(
+    py: Python<'_>,
+    f: fluctara_signal::SspePhaseForecast,
+) -> PyResult<Py<PyAny>> {
+    let d = PyDict::new(py);
+    d.set_item("horizon_s", f.horizon_s)?;
+    d.set_item("predicted_phase_rad", f.predicted_phase_rad)?;
+    d.set_item("predicted_amplitude", f.predicted_amplitude)?;
+    d.set_item("resultant_length", f.resultant_length)?;
+    d.set_item("circular_variance", f.circular_variance)?;
+    d.set_item("phase_std_rad", f.phase_std_rad)?;
+    d.set_item("phase_variance_rad2", f.phase_variance_rad2)?;
+    d.set_item("tangential_variance", f.tangential_variance)?;
+    d.set_item("state_mean", vec![f.state_mean[0], f.state_mean[1]])?;
+    d.set_item(
+        "state_cov",
+        vec![
+            vec![f.state_cov[0][0], f.state_cov[0][1]],
+            vec![f.state_cov[1][0], f.state_cov[1][1]],
+        ],
+    )?;
+    Ok(d.into())
+}
+
+#[pyclass(name = "RustSspeForecaster")]
+struct PySspeForecaster {
+    inner: fluctara_signal::SspePhaseForecaster,
+}
+
+#[pymethods]
+impl PySspeForecaster {
+    #[new]
+    #[pyo3(signature = (
+        sample_rate_hz,
+        center_hz,
+        damping_a = 0.996,
+        process_noise_var = 1.0e-3,
+        observation_noise_var = 2.0,
+        initial_cov = 1.0,
+        adaptive_rms = true
+    ))]
+    fn new(
+        sample_rate_hz: f64,
+        center_hz: f64,
+        damping_a: f64,
+        process_noise_var: f64,
+        observation_noise_var: f64,
+        initial_cov: f64,
+        adaptive_rms: bool,
+    ) -> PyResult<Self> {
+        let cfg = fluctara_signal::SspeConfig {
+            sample_rate_hz,
+            center_hz,
+            damping_a,
+            process_noise_var,
+            observation_noise_var,
+            initial_cov,
+            scale_mode: if adaptive_rms {
+                fluctara_signal::SspeScaleMode::AdaptiveRms
+            } else {
+                fluctara_signal::SspeScaleMode::FixedUnits
+            },
+        };
+        let inner = fluctara_signal::SspePhaseForecaster::new(cfg)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(Self { inner })
+    }
+
+    fn current_rms_scale(&self) -> f64 {
+        self.inner.current_rms_scale()
+    }
+
+    fn update(&mut self, py: Python<'_>, sample: f64) -> PyResult<Py<PyAny>> {
+        let f = self
+            .inner
+            .update(sample)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        sspe_forecast_to_pydict(py, f)
+    }
+
+    fn update_batch(&mut self, py: Python<'_>, samples: Vec<f64>) -> PyResult<Py<PyAny>> {
+        let f = self
+            .inner
+            .update_batch(&samples)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        sspe_forecast_to_pydict(py, f)
+    }
+
+    fn predict_horizon(&self, py: Python<'_>, horizon_s: f64) -> PyResult<Py<PyAny>> {
+        let f = self
+            .inner
+            .predict_horizon(horizon_s)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        sspe_forecast_to_pydict(py, f)
+    }
+
+    fn sample_count(&self) -> u64 {
+        self.inner.sample_count()
+    }
+
+    fn omega_rad_s(&self) -> f64 {
+        self.inner.omega_rad_s()
+    }
+
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
+#[pyclass(name = "RustBurgArPredictor")]
+struct PyBurgArPredictor {
+    inner: fluctara_signal::BurgArPredictor,
+}
+
+#[pymethods]
+impl PyBurgArPredictor {
+    #[new]
+    fn new(order: usize, window: usize) -> PyResult<Self> {
+        let inner = fluctara_signal::BurgArPredictor::new(order, window)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(Self { inner })
+    }
+
+    fn push_sample(&mut self, sample: f64) -> PyResult<()> {
+        self.inner
+            .push_sample(sample)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    fn push_batch(&mut self, samples: Vec<f64>) -> PyResult<()> {
+        self.inner
+            .push_batch(&samples)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    fn fit(&mut self) -> PyResult<f64> {
+        self.inner
+            .fit()
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    fn forecast(&mut self, steps: usize) -> PyResult<Vec<f64>> {
+        self.inner
+            .forecast(steps)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    fn forecast_phase_rad(
+        &mut self,
+        sample_rate_hz: f64,
+        center_hz: f64,
+        horizon_s: f64,
+    ) -> PyResult<f64> {
+        self.inner
+            .forecast_phase_rad(sample_rate_hz, center_hz, horizon_s)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    fn coefficients(&self) -> Vec<f64> {
+        self.inner.coefficients().to_vec()
+    }
+
+    fn reflection_coefficients(&self) -> Vec<f64> {
+        self.inner.reflection_coefficients().to_vec()
+    }
+
+    fn prediction_error_variance(&self) -> f64 {
+        self.inner.prediction_error_variance()
+    }
+
+    fn buffered_len(&self) -> usize {
+        self.inner.buffered_len()
+    }
+
+    fn is_fitted(&self) -> bool {
+        self.inner.is_fitted()
+    }
+
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
 // ─── Entrainment: PyProtocolRunner ───────────────────────────────────
 
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -490,5 +675,7 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PySessionStateMachine>()?;
     m.add_class::<PyAdaptationRuleEvaluator>()?;
     m.add_class::<PySensorProjector>()?;
+    m.add_class::<PySspeForecaster>()?;
+    m.add_class::<PyBurgArPredictor>()?;
     Ok(())
 }

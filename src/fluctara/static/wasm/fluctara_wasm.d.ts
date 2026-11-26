@@ -49,11 +49,66 @@ export class WasmAudioSynthesizer {
 }
 
 /**
+ * Typed `wasm-bindgen` wrapper around [`BurgArPredictor`] (`1 <= order <= 24`).
+ */
+export class WasmBurgArPredictor {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Return the fitted AR coefficients as a `Float64Array`.
+     */
+    coefficients(): Float64Array;
+    /**
+     * Fit Burg AR(p) parameters and return the one-step prediction error variance.
+     */
+    fit(): number;
+    /**
+     * Forecast `steps` future samples as a `Float64Array`.
+     */
+    forecast(steps: number): Float64Array;
+    /**
+     * Cross-validate phase at `horizon_s` seconds via causal Burg extrapolation.
+     */
+    forecast_phase_rad(sample_rate_hz: number, center_hz: number, horizon_s: number): number;
+    /**
+     * Construct a causal Burg AR(p) predictor.
+     */
+    constructor(order: number, window: number);
+    /**
+     * Push a contiguous batch of causal samples into the sliding ring buffer.
+     */
+    push_batch(samples: Float64Array): void;
+    /**
+     * Push one causal sample into the sliding ring buffer.
+     */
+    push_sample(sample: number): void;
+    /**
+     * Return the fitted reflection coefficients ($|k_m| < 1$) as a `Float64Array`.
+     */
+    reflection_coefficients(): Float64Array;
+    /**
+     * Reset all buffered history and fitted parameters.
+     */
+    reset(): void;
+}
+
+/**
  * Typed `wasm-bindgen` wrapper around [`ClosedLoopAudioEngine`] for main-thread and Node parity callers.
  */
 export class WasmClosedLoopEngine {
     free(): void;
     [Symbol.dispose](): void;
+    /**
+     * Attach a causal State-Space Phase Estimator (SSPE) Kalman forecaster to `slot_idx`.
+     *
+     * `params` holds 6 or 7 `f64` values: `[sample_rate_hz, center_hz, damping_a,
+     * process_noise_var, observation_noise_var, initial_cov, adaptive_rms_flag?]`.
+     */
+    configure_sspe_slot(slot_idx: number, params: Float64Array): void;
+    /**
+     * Detach any SSPE forecaster attached to `slot_idx`.
+     */
+    disable_sspe_slot(slot_idx: number): void;
     /**
      * Ingest contiguous sensor samples into preallocated slot `slot_idx` (`0..8`).
      */
@@ -62,6 +117,10 @@ export class WasmClosedLoopEngine {
      * Load a validated `CompiledKuramotoProgramV1` JSON string into the internal oscillator twin.
      */
     load_compiled_program(program_json: string): void;
+    /**
+     * Return the configured posterior circular phase-variance ceiling ($\text{rad}^2$).
+     */
+    max_phase_variance_rad2(): number;
     /**
      * Construct a typed WebAssembly closed-loop engine (`mode_code`: `0 = SwsPlas`, `1 = ThetaGammaPac`, `2 = RsaBaroreflex`).
      */
@@ -87,6 +146,10 @@ export class WasmClosedLoopEngine {
      */
     ring_overflow_slots(): number;
     /**
+     * Configure the posterior circular phase-variance ceiling ($\text{rad}^2$) on the trust gate.
+     */
+    set_max_phase_variance_rad2(limit_rad2: number): void;
+    /**
      * Update the active closed-loop mode (`0..=2`).
      *
      * Refuses with a caller-safe message when the loaded oscillator network does not declare
@@ -97,6 +160,11 @@ export class WasmClosedLoopEngine {
      * Update observed output route latency (ms), Bluetooth `A2DP` flag, and latency-measured flag.
      */
     set_route_profile(output_latency_ms: number, is_bluetooth_a2dp: boolean, latency_measured: boolean): void;
+    /**
+     * Return the most recently evaluated SSPE posterior circular phase variance ($\text{rad}^2$)
+     * for `slot_idx`, or `NaN` when no SSPE forecaster is attached.
+     */
+    sspe_last_variance_rad2(slot_idx: number): number;
     /**
      * Return a copy of the 16-element telemetry vector as a `Float64Array`.
      */
@@ -199,6 +267,38 @@ export class WasmSensorProjector {
 }
 
 /**
+ * Typed `wasm-bindgen` wrapper around [`SspePhaseForecaster`] for exact `wasm32 == x86_64 == PyO3` parity.
+ */
+export class WasmSspeForecaster {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Construct a validated State-Space Phase Estimator (SSPE) forecaster.
+     *
+     * When `adaptive_rms` is `true`, incoming samples are causally normalised by a 2-second
+     * running RMS estimate so `process_noise_var` and `observation_noise_var` act as
+     * dimensionless ratios to input variance.
+     */
+    constructor(sample_rate_hz: number, center_hz: number, damping_a: number, process_noise_var: number, observation_noise_var: number, initial_cov: number, adaptive_rms: boolean);
+    /**
+     * Predict forward by `horizon_s` seconds and return the 13-element forecast vector.
+     */
+    predict_horizon(horizon_s: number): Float64Array;
+    /**
+     * Reset Kalman state mean and covariance to initial values.
+     */
+    reset(): void;
+    /**
+     * Ingest a contiguous slice of causal samples and return the final 13-element forecast vector.
+     */
+    update_batch(samples: Float64Array): Float64Array;
+    /**
+     * Ingest one causal sample and return the 13-element forecast vector as `Float64Array`.
+     */
+    update(sample: number): Float64Array;
+}
+
+/**
  * Configure one preallocated real-time sensor slot (`0..8`) without string allocations.
  *
  * `mode_and_flags` encodes `estimator_mode_code` in bits `0..8` (`0 = Auto`,
@@ -206,6 +306,16 @@ export class WasmSensorProjector {
  * Pass `kuramoto_obs_idx < 0` to leave the slot unbound from Kuramoto observation channels.
  */
 export function closedloop_worklet_configure_slot(handle: number, slot_idx: number, mode_and_flags: number, center_hz: number, transport_latency_s: number, transport_jitter_s: number, kuramoto_obs_idx: number): number;
+
+/**
+ * Attach a causal State-Space Phase Estimator (SSPE) Kalman forecaster to `slot_idx` (`0..8`)
+ * using 6 or 7 `f64` parameters staged in `closedloop_worklet_ingest_staging_ptr(handle)`.
+ *
+ * Staging layout: `[sample_rate_hz, center_hz, damping_a, process_noise_var,
+ * observation_noise_var, initial_cov, adaptive_rms_flag?]`. Returns `1` on valid
+ * configuration, `0` on invalid handle, slot, count, or parameters.
+ */
+export function closedloop_worklet_configure_sspe_from_staging(handle: number, slot_idx: number, param_count: number): number;
 
 /**
  * Allocate a preallocated [`ClosedLoopAudioEngine`] inside the WASM linear-memory arena.
@@ -219,6 +329,11 @@ export function closedloop_worklet_create(sample_rate: number, mode_code: number
  * Release a previously created worklet engine handle (`1..=32`). Returns `1` if freed, `0` otherwise.
  */
 export function closedloop_worklet_destroy(handle: number): number;
+
+/**
+ * Detach any SSPE forecaster attached to `slot_idx` (`0..8`). Returns `1` on valid handle.
+ */
+export function closedloop_worklet_disable_sspe_slot(handle: number, slot_idx: number): number;
 
 /**
  * Ingest `sample_count` (`1..=1024`) `f64` samples previously copied into [`closedloop_worklet_ingest_staging_ptr`].
@@ -286,6 +401,13 @@ export function closedloop_worklet_reset_trust(handle: number): number;
 export function closedloop_worklet_right_out_ptr(handle: number): number;
 
 /**
+ * Configure the posterior circular phase-variance ceiling ($\text{rad}^2$) on the trust gate.
+ *
+ * Returns `1` on valid positive finite ceiling, `0` on refusal.
+ */
+export function closedloop_worklet_set_max_phase_variance(handle: number, limit_rad2: number): number;
+
+/**
  * Switch closed-loop actuation mode (`0 = SwsPlas`, `1 = ThetaGammaPac`, `2 = RsaBaroreflex`).
  *
  * Returns `1` on success, or `0` if `handle` or `mode_code` is invalid or if the loaded
@@ -312,6 +434,12 @@ export function closedloop_worklet_set_plas_thresholds(handle: number, target_ph
 export function closedloop_worklet_set_route_profile(handle: number, output_latency_ms: number, is_bluetooth_a2dp: boolean, latency_measured: boolean): number;
 
 /**
+ * Return the most recently evaluated SSPE posterior circular phase variance ($\text{rad}^2$)
+ * for `slot_idx` (`0..8`), or `NaN` if the handle/slot is invalid or no SSPE forecaster is attached.
+ */
+export function closedloop_worklet_sspe_last_variance_rad2(handle: number, slot_idx: number): number;
+
+/**
  * Return the number of `f64` elements in the telemetry vector (`16`).
  */
 export function closedloop_worklet_telemetry_len(): number;
@@ -331,12 +459,16 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_wasmaudiosynthesizer_free: (a: number, b: number) => void;
+    readonly __wbg_wasmburgarpredictor_free: (a: number, b: number) => void;
     readonly __wbg_wasmclosedloopengine_free: (a: number, b: number) => void;
     readonly __wbg_wasmcompiledkuramoto_free: (a: number, b: number) => void;
     readonly __wbg_wasmsensorprojector_free: (a: number, b: number) => void;
+    readonly __wbg_wasmsspeforecaster_free: (a: number, b: number) => void;
     readonly closedloop_worklet_configure_slot: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly closedloop_worklet_configure_sspe_from_staging: (a: number, b: number, c: number) => number;
     readonly closedloop_worklet_create: (a: number, b: number) => number;
     readonly closedloop_worklet_destroy: (a: number) => number;
+    readonly closedloop_worklet_disable_sspe_slot: (a: number, b: number) => number;
     readonly closedloop_worklet_ingest_staged_samples: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly closedloop_worklet_ingest_staging_ptr: (a: number) => number;
     readonly closedloop_worklet_left_out_ptr: (a: number) => number;
@@ -348,10 +480,12 @@ export interface InitOutput {
     readonly closedloop_worklet_reset: (a: number) => number;
     readonly closedloop_worklet_reset_trust: (a: number) => number;
     readonly closedloop_worklet_right_out_ptr: (a: number) => number;
+    readonly closedloop_worklet_set_max_phase_variance: (a: number, b: number) => number;
     readonly closedloop_worklet_set_mode: (a: number, b: number) => number;
     readonly closedloop_worklet_set_pac_parameters: (a: number, b: number, c: number) => number;
     readonly closedloop_worklet_set_plas_thresholds: (a: number, b: number, c: number) => number;
     readonly closedloop_worklet_set_route_profile: (a: number, b: number, c: number, d: number) => number;
+    readonly closedloop_worklet_sspe_last_variance_rad2: (a: number, b: number) => number;
     readonly closedloop_worklet_telemetry_len: () => number;
     readonly closedloop_worklet_telemetry_ptr: (a: number) => number;
     readonly closedloop_worklet_unplug_slot: (a: number, b: number) => number;
@@ -360,16 +494,30 @@ export interface InitOutput {
     readonly wasmaudiosynthesizer_new: (a: number) => number;
     readonly wasmaudiosynthesizer_reset: (a: number) => void;
     readonly wasmaudiosynthesizer_sample_rate: (a: number) => number;
+    readonly wasmburgarpredictor_coefficients: (a: number) => number;
+    readonly wasmburgarpredictor_fit: (a: number, b: number) => void;
+    readonly wasmburgarpredictor_forecast: (a: number, b: number, c: number) => void;
+    readonly wasmburgarpredictor_forecast_phase_rad: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmburgarpredictor_new: (a: number, b: number, c: number) => void;
+    readonly wasmburgarpredictor_push_batch: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmburgarpredictor_push_sample: (a: number, b: number, c: number) => void;
+    readonly wasmburgarpredictor_reflection_coefficients: (a: number) => number;
+    readonly wasmburgarpredictor_reset: (a: number) => void;
+    readonly wasmclosedloopengine_configure_sspe_slot: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmclosedloopengine_disable_sspe_slot: (a: number, b: number) => void;
     readonly wasmclosedloopengine_ingest_samples: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly wasmclosedloopengine_load_compiled_program: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmclosedloopengine_max_phase_variance_rad2: (a: number) => number;
     readonly wasmclosedloopengine_new: (a: number, b: number, c: number) => void;
     readonly wasmclosedloopengine_render_interleaved: (a: number, b: number, c: number, d: number) => void;
     readonly wasmclosedloopengine_report_ring_overflow: (a: number, b: number, c: number) => number;
     readonly wasmclosedloopengine_reset: (a: number) => void;
     readonly wasmclosedloopengine_reset_trust: (a: number) => void;
     readonly wasmclosedloopengine_ring_overflow_slots: (a: number) => number;
+    readonly wasmclosedloopengine_set_max_phase_variance_rad2: (a: number, b: number, c: number) => void;
     readonly wasmclosedloopengine_set_mode: (a: number, b: number, c: number) => void;
     readonly wasmclosedloopengine_set_route_profile: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmclosedloopengine_sspe_last_variance_rad2: (a: number, b: number) => number;
     readonly wasmclosedloopengine_telemetry: (a: number) => number;
     readonly wasmcompiledkuramoto_clear_observations: (a: number) => void;
     readonly wasmcompiledkuramoto_new: (a: number, b: number, c: number) => void;
@@ -388,6 +536,11 @@ export interface InitOutput {
     readonly wasmsensorprojector_new: () => number;
     readonly wasmsensorprojector_reset: (a: number) => void;
     readonly wasmsensorprojector_unplug_stream: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmsspeforecaster_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmsspeforecaster_predict_horizon: (a: number, b: number, c: number) => void;
+    readonly wasmsspeforecaster_reset: (a: number) => void;
+    readonly wasmsspeforecaster_update: (a: number, b: number, c: number) => void;
+    readonly wasmsspeforecaster_update_batch: (a: number, b: number, c: number, d: number) => void;
     readonly __wbindgen_export: (a: number, b: number, c: number) => void;
     readonly __wbindgen_export2: (a: number, b: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number, d: number) => number;

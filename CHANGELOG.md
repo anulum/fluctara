@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-26 — Causal SSPE Kalman phase forecaster, Burg AR(p), and unit-independent phase-variance trust hold)
+
+- Added `fluctara_signal::phase_forecaster` (`SspePhaseForecaster`, `SspeConfig`, `SspeScaleMode`, `BurgArPredictor`) implementing the Matsuda & Komaki (2017) / Wodeyar et al. (*eLife* 10:e68803, 2021) complex harmonic-oscillator Kalman filter with Joseph-stabilised covariance updates, closed-form forward lookahead prediction, projected-normal circular phase variance (exact for isotropic Gaussian covariance $P = \sigma^2 I_2$; tangential-projection approximation for anisotropic posteriors), and companion causal Burg maximum-entropy AR(p) predictor ($1 \le p \le 24$, $|k_m| < 1$), synchronised across PyO3 (`RustSspeForecaster`, `RustBurgArPredictor`) and WebAssembly (`WasmSspeForecaster`, `WasmBurgArPredictor`).
+- Default narrowband SSPE uses causal 2-second running-RMS normalisation (`SspeScaleMode::AdaptiveRms`, dimensionless `process_noise_var = 1e-3`, `observation_noise_var = 2.0`) so the `ClosedLoopTrustGate` / `ControlTrustGate` `Hold` gate is strictly unit-independent across volt (`1e-5 V`) and microvolt (`50 µV`) streams while preserving opt-in `SspeScaleMode::FixedUnits` for EM-fitted physical variances. Exposed `sspe_last_variance_rad2` and zero-glue staged WASM configuration (`closedloop_worklet_configure_sspe_from_staging`) without clippy suppression attributes, and pinned Node 24 in Python CI jobs running the ESM WASM parity check.
+
 ### Fixed (2026-11-26 — Procedure codes apply only where their descriptor names the service)
 
 - `fluctara.clinical.terminology` no longer keeps a second CPT table. It had invented `rate_usd` values (45, 75, 95, 55, 25, 40), the deleted code 97532 and two health-behaviour codes, and `applicable_cpt_codes` assigned codes by session length alone (90901 from 15 minutes, 90875 and 96158 from 30, 90876 from 45). `CPT_CODES` and `applicable_cpt_codes` are removed, also from `fluctara.clinical.__all__`.

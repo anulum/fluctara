@@ -104,7 +104,25 @@ beat-to-beat missed-peak/ectopic gating against the preceding normal RR
 interval per Malik et al. 1996 / Clifford 2002 / Lipponen & Tarvainen 2019 with
 5-beat sustained-shift re-seeding, keeping the 60-beat moving mean strictly as
 the deviation reference so large-amplitude ±35% RSA passes unclipped) rather
-than a fixed 1000 ms constant.
+than a fixed 1000 ms constant. Narrowband cortical slots (``SWS PLAS``,
+``Theta-Gamma PAC``) also support causal State-Space Phase Estimator (``SSPE``)
+harmonic-oscillator Kalman forecasting (``fluctara_signal::SspePhaseForecaster``,
+Matsuda & Komaki 2017 / Wodeyar et al. 2021 *eLife* 10:e68803, Joseph-form
+covariance updates with projected-normal circular phase variance
+``phase_variance_rad2`` — exact for isotropic Gaussian covariance and a
+tangential-projection approximation for anisotropic Kalman posteriors — and
+companion causal Burg AR(p) predictor ``fluctara_signal::BurgArPredictor`` with
+``|k_m| < 1``). By default (``SspeScaleMode::AdaptiveRms``), incoming samples
+are causally normalised by a 2-second running RMS estimate so
+``process_noise_var`` (``1e-3``) and ``observation_noise_var`` (``2.0``) act as
+dimensionless variance ratios and the ``Hold`` gate is strictly unit-independent
+across volt and microvolt streams; callers supplying EM-fitted physical
+variances may opt into ``SspeScaleMode::FixedUnits`` (noting calibration is
+sensitive to misspecified ``observation_noise_var``). Whenever predicted phase
+variance breaches the configured radian-squared ceiling, both Rust
+``ClosedLoopTrustGate`` and Python ``ControlTrustGate`` transition to ``Hold``
+rather than firing an inaccurate pulse, and the latest slot variance is exposed
+via ``sspe_last_variance_rad2``.
 
 Reproducible WebAssembly Build
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

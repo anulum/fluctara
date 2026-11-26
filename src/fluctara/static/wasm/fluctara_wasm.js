@@ -86,6 +86,164 @@ export class WasmAudioSynthesizer {
 if (Symbol.dispose) WasmAudioSynthesizer.prototype[Symbol.dispose] = WasmAudioSynthesizer.prototype.free;
 
 /**
+ * Typed `wasm-bindgen` wrapper around [`BurgArPredictor`] (`1 <= order <= 24`).
+ */
+export class WasmBurgArPredictor {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmBurgArPredictorFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmburgarpredictor_free(ptr, 0);
+    }
+    /**
+     * Return the fitted AR coefficients as a `Float64Array`.
+     * @returns {Float64Array}
+     */
+    coefficients() {
+        const ret = wasm.wasmburgarpredictor_coefficients(this.__wbg_ptr);
+        return takeObject(ret);
+    }
+    /**
+     * Fit Burg AR(p) parameters and return the one-step prediction error variance.
+     * @returns {number}
+     */
+    fit() {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmburgarpredictor_fit(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getFloat64(retptr + 8 * 0, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+            if (r3) {
+                throw takeObject(r2);
+            }
+            return r0;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Forecast `steps` future samples as a `Float64Array`.
+     * @param {number} steps
+     * @returns {Float64Array}
+     */
+    forecast(steps) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmburgarpredictor_forecast(retptr, this.__wbg_ptr, steps);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Cross-validate phase at `horizon_s` seconds via causal Burg extrapolation.
+     * @param {number} sample_rate_hz
+     * @param {number} center_hz
+     * @param {number} horizon_s
+     * @returns {number}
+     */
+    forecast_phase_rad(sample_rate_hz, center_hz, horizon_s) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmburgarpredictor_forecast_phase_rad(retptr, this.__wbg_ptr, sample_rate_hz, center_hz, horizon_s);
+            var r0 = getDataViewMemory0().getFloat64(retptr + 8 * 0, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+            if (r3) {
+                throw takeObject(r2);
+            }
+            return r0;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Construct a causal Burg AR(p) predictor.
+     * @param {number} order
+     * @param {number} window
+     */
+    constructor(order, window) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmburgarpredictor_new(retptr, order, window);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmBurgArPredictorFinalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Push a contiguous batch of causal samples into the sliding ring buffer.
+     * @param {Float64Array} samples
+     */
+    push_batch(samples) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF64ToWasm0(samples, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmburgarpredictor_push_batch(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Push one causal sample into the sliding ring buffer.
+     * @param {number} sample
+     */
+    push_sample(sample) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmburgarpredictor_push_sample(retptr, this.__wbg_ptr, sample);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Return the fitted reflection coefficients ($|k_m| < 1$) as a `Float64Array`.
+     * @returns {Float64Array}
+     */
+    reflection_coefficients() {
+        const ret = wasm.wasmburgarpredictor_reflection_coefficients(this.__wbg_ptr);
+        return takeObject(ret);
+    }
+    /**
+     * Reset all buffered history and fitted parameters.
+     */
+    reset() {
+        wasm.wasmburgarpredictor_reset(this.__wbg_ptr);
+    }
+}
+if (Symbol.dispose) WasmBurgArPredictor.prototype[Symbol.dispose] = WasmBurgArPredictor.prototype.free;
+
+/**
  * Typed `wasm-bindgen` wrapper around [`ClosedLoopAudioEngine`] for main-thread and Node parity callers.
  */
 export class WasmClosedLoopEngine {
@@ -98,6 +256,36 @@ export class WasmClosedLoopEngine {
     free() {
         const ptr = this.__destroy_into_raw();
         wasm.__wbg_wasmclosedloopengine_free(ptr, 0);
+    }
+    /**
+     * Attach a causal State-Space Phase Estimator (SSPE) Kalman forecaster to `slot_idx`.
+     *
+     * `params` holds 6 or 7 `f64` values: `[sample_rate_hz, center_hz, damping_a,
+     * process_noise_var, observation_noise_var, initial_cov, adaptive_rms_flag?]`.
+     * @param {number} slot_idx
+     * @param {Float64Array} params
+     */
+    configure_sspe_slot(slot_idx, params) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF64ToWasm0(params, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmclosedloopengine_configure_sspe_slot(retptr, this.__wbg_ptr, slot_idx, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Detach any SSPE forecaster attached to `slot_idx`.
+     * @param {number} slot_idx
+     */
+    disable_sspe_slot(slot_idx) {
+        wasm.wasmclosedloopengine_disable_sspe_slot(this.__wbg_ptr, slot_idx);
     }
     /**
      * Ingest contiguous sensor samples into preallocated slot `slot_idx` (`0..8`).
@@ -141,6 +329,14 @@ export class WasmClosedLoopEngine {
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
+    }
+    /**
+     * Return the configured posterior circular phase-variance ceiling ($\text{rad}^2$).
+     * @returns {number}
+     */
+    max_phase_variance_rad2() {
+        const ret = wasm.wasmclosedloopengine_max_phase_variance_rad2(this.__wbg_ptr);
+        return ret;
     }
     /**
      * Construct a typed WebAssembly closed-loop engine (`mode_code`: `0 = SwsPlas`, `1 = ThetaGammaPac`, `2 = RsaBaroreflex`).
@@ -216,6 +412,23 @@ export class WasmClosedLoopEngine {
         return ret >>> 0;
     }
     /**
+     * Configure the posterior circular phase-variance ceiling ($\text{rad}^2$) on the trust gate.
+     * @param {number} limit_rad2
+     */
+    set_max_phase_variance_rad2(limit_rad2) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmclosedloopengine_set_max_phase_variance_rad2(retptr, this.__wbg_ptr, limit_rad2);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
      * Update the active closed-loop mode (`0..=2`).
      *
      * Refuses with a caller-safe message when the loaded oscillator network does not declare
@@ -253,6 +466,16 @@ export class WasmClosedLoopEngine {
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
+    }
+    /**
+     * Return the most recently evaluated SSPE posterior circular phase variance ($\text{rad}^2$)
+     * for `slot_idx`, or `NaN` when no SSPE forecaster is attached.
+     * @param {number} slot_idx
+     * @returns {number}
+     */
+    sspe_last_variance_rad2(slot_idx) {
+        const ret = wasm.wasmclosedloopengine_sspe_last_variance_rad2(this.__wbg_ptr, slot_idx);
+        return ret;
     }
     /**
      * Return a copy of the 16-element telemetry vector as a `Float64Array`.
@@ -569,6 +792,122 @@ export class WasmSensorProjector {
 if (Symbol.dispose) WasmSensorProjector.prototype[Symbol.dispose] = WasmSensorProjector.prototype.free;
 
 /**
+ * Typed `wasm-bindgen` wrapper around [`SspePhaseForecaster`] for exact `wasm32 == x86_64 == PyO3` parity.
+ */
+export class WasmSspeForecaster {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmSspeForecasterFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmsspeforecaster_free(ptr, 0);
+    }
+    /**
+     * Construct a validated State-Space Phase Estimator (SSPE) forecaster.
+     *
+     * When `adaptive_rms` is `true`, incoming samples are causally normalised by a 2-second
+     * running RMS estimate so `process_noise_var` and `observation_noise_var` act as
+     * dimensionless ratios to input variance.
+     * @param {number} sample_rate_hz
+     * @param {number} center_hz
+     * @param {number} damping_a
+     * @param {number} process_noise_var
+     * @param {number} observation_noise_var
+     * @param {number} initial_cov
+     * @param {boolean} adaptive_rms
+     */
+    constructor(sample_rate_hz, center_hz, damping_a, process_noise_var, observation_noise_var, initial_cov, adaptive_rms) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmsspeforecaster_new(retptr, sample_rate_hz, center_hz, damping_a, process_noise_var, observation_noise_var, initial_cov, adaptive_rms);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmSspeForecasterFinalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Predict forward by `horizon_s` seconds and return the 13-element forecast vector.
+     * @param {number} horizon_s
+     * @returns {Float64Array}
+     */
+    predict_horizon(horizon_s) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmsspeforecaster_predict_horizon(retptr, this.__wbg_ptr, horizon_s);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Reset Kalman state mean and covariance to initial values.
+     */
+    reset() {
+        wasm.wasmsspeforecaster_reset(this.__wbg_ptr);
+    }
+    /**
+     * Ingest a contiguous slice of causal samples and return the final 13-element forecast vector.
+     * @param {Float64Array} samples
+     * @returns {Float64Array}
+     */
+    update_batch(samples) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF64ToWasm0(samples, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmsspeforecaster_update_batch(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Ingest one causal sample and return the 13-element forecast vector as `Float64Array`.
+     * @param {number} sample
+     * @returns {Float64Array}
+     */
+    update(sample) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmsspeforecaster_update(retptr, this.__wbg_ptr, sample);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+}
+if (Symbol.dispose) WasmSspeForecaster.prototype[Symbol.dispose] = WasmSspeForecaster.prototype.free;
+
+/**
  * Configure one preallocated real-time sensor slot (`0..8`) without string allocations.
  *
  * `mode_and_flags` encodes `estimator_mode_code` in bits `0..8` (`0 = Auto`,
@@ -585,6 +924,23 @@ if (Symbol.dispose) WasmSensorProjector.prototype[Symbol.dispose] = WasmSensorPr
  */
 export function closedloop_worklet_configure_slot(handle, slot_idx, mode_and_flags, center_hz, transport_latency_s, transport_jitter_s, kuramoto_obs_idx) {
     const ret = wasm.closedloop_worklet_configure_slot(handle, slot_idx, mode_and_flags, center_hz, transport_latency_s, transport_jitter_s, kuramoto_obs_idx);
+    return ret >>> 0;
+}
+
+/**
+ * Attach a causal State-Space Phase Estimator (SSPE) Kalman forecaster to `slot_idx` (`0..8`)
+ * using 6 or 7 `f64` parameters staged in `closedloop_worklet_ingest_staging_ptr(handle)`.
+ *
+ * Staging layout: `[sample_rate_hz, center_hz, damping_a, process_noise_var,
+ * observation_noise_var, initial_cov, adaptive_rms_flag?]`. Returns `1` on valid
+ * configuration, `0` on invalid handle, slot, count, or parameters.
+ * @param {number} handle
+ * @param {number} slot_idx
+ * @param {number} param_count
+ * @returns {number}
+ */
+export function closedloop_worklet_configure_sspe_from_staging(handle, slot_idx, param_count) {
+    const ret = wasm.closedloop_worklet_configure_sspe_from_staging(handle, slot_idx, param_count);
     return ret >>> 0;
 }
 
@@ -609,6 +965,17 @@ export function closedloop_worklet_create(sample_rate, mode_code) {
  */
 export function closedloop_worklet_destroy(handle) {
     const ret = wasm.closedloop_worklet_destroy(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Detach any SSPE forecaster attached to `slot_idx` (`0..8`). Returns `1` on valid handle.
+ * @param {number} handle
+ * @param {number} slot_idx
+ * @returns {number}
+ */
+export function closedloop_worklet_disable_sspe_slot(handle, slot_idx) {
+    const ret = wasm.closedloop_worklet_disable_sspe_slot(handle, slot_idx);
     return ret >>> 0;
 }
 
@@ -743,6 +1110,19 @@ export function closedloop_worklet_right_out_ptr(handle) {
 }
 
 /**
+ * Configure the posterior circular phase-variance ceiling ($\text{rad}^2$) on the trust gate.
+ *
+ * Returns `1` on valid positive finite ceiling, `0` on refusal.
+ * @param {number} handle
+ * @param {number} limit_rad2
+ * @returns {number}
+ */
+export function closedloop_worklet_set_max_phase_variance(handle, limit_rad2) {
+    const ret = wasm.closedloop_worklet_set_max_phase_variance(handle, limit_rad2);
+    return ret >>> 0;
+}
+
+/**
  * Switch closed-loop actuation mode (`0 = SwsPlas`, `1 = ThetaGammaPac`, `2 = RsaBaroreflex`).
  *
  * Returns `1` on success, or `0` if `handle` or `mode_code` is invalid or if the loaded
@@ -794,6 +1174,18 @@ export function closedloop_worklet_set_plas_thresholds(handle, target_phase_rad,
 export function closedloop_worklet_set_route_profile(handle, output_latency_ms, is_bluetooth_a2dp, latency_measured) {
     const ret = wasm.closedloop_worklet_set_route_profile(handle, output_latency_ms, is_bluetooth_a2dp, latency_measured);
     return ret >>> 0;
+}
+
+/**
+ * Return the most recently evaluated SSPE posterior circular phase variance ($\text{rad}^2$)
+ * for `slot_idx` (`0..8`), or `NaN` if the handle/slot is invalid or no SSPE forecaster is attached.
+ * @param {number} handle
+ * @param {number} slot_idx
+ * @returns {number}
+ */
+export function closedloop_worklet_sspe_last_variance_rad2(handle, slot_idx) {
+    const ret = wasm.closedloop_worklet_sspe_last_variance_rad2(handle, slot_idx);
+    return ret;
 }
 
 /**
@@ -915,6 +1307,9 @@ function __wbg_get_imports() {
 const WasmAudioSynthesizerFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmaudiosynthesizer_free(ptr, 1));
+const WasmBurgArPredictorFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmburgarpredictor_free(ptr, 1));
 const WasmClosedLoopEngineFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmclosedloopengine_free(ptr, 1));
@@ -924,6 +1319,9 @@ const WasmCompiledKuramotoFinalization = (typeof FinalizationRegistry === 'undef
 const WasmSensorProjectorFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsensorprojector_free(ptr, 1));
+const WasmSspeForecasterFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmsspeforecaster_free(ptr, 1));
 
 function addHeapObject(obj) {
     if (heap_next === heap.length) heap.push(heap.length + 1);

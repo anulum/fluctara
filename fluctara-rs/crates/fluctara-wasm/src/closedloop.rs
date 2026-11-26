@@ -23,7 +23,9 @@ use fluctara_closedloop::{
     AudioRouteLatencyProfile, ClosedLoopActuationMode, ClosedLoopAudioEngine, SensorSlotConfig,
     CLOSEDLOOP_TELEMETRY_LEN, MAX_STAGED_SENSOR_SAMPLES, MAX_WORKLET_QUANTUM_FRAMES,
 };
-use fluctara_signal::{PhaseEstimatorMode, RealtimeQualityFlag};
+use fluctara_signal::{
+    BurgArPredictor, PhaseEstimatorMode, RealtimeQualityFlag, SspeConfig, SspePhaseForecaster,
+};
 use wasm_bindgen::prelude::*;
 
 /// Maximum UTF-8 byte length accepted for a custom `CompiledKuramotoProgramV1` JSON payload.
@@ -259,6 +261,93 @@ pub fn closedloop_worklet_unplug_slot(handle: u32, slot_idx: usize) -> u32 {
     with_slot_mut(handle, |slot| {
         slot.engine.unplug_sensor_slot(slot_idx);
         1
+    })
+}
+
+/// Parse a 6- or 7-element `f64` parameter slice into an [`SspeConfig`].
+///
+/// Layout: `[sample_rate_hz, center_hz, damping_a, process_noise_var, observation_noise_var,
+/// initial_cov, adaptive_rms_flag?]`. When omitted or non-zero, `adaptive_rms_flag` enables
+/// unit-independent [`fluctara_signal::SspeScaleMode::AdaptiveRms`].
+fn parse_sspe_config_slice(params: &[f64]) -> Result<SspeConfig, &'static str> {
+    if params.len() != 6 && params.len() != 7 {
+        return Err("SSPE parameter slice must have length 6 or 7");
+    }
+    let adaptive_rms = params.len() == 6 || params[6] != 0.0;
+    Ok(SspeConfig {
+        sample_rate_hz: params[0],
+        center_hz: params[1],
+        damping_a: params[2],
+        process_noise_var: params[3],
+        observation_noise_var: params[4],
+        initial_cov: params[5],
+        scale_mode: if adaptive_rms {
+            fluctara_signal::SspeScaleMode::AdaptiveRms
+        } else {
+            fluctara_signal::SspeScaleMode::FixedUnits
+        },
+    })
+}
+
+/// Attach a causal State-Space Phase Estimator (SSPE) Kalman forecaster to `slot_idx` (`0..8`)
+/// using 6 or 7 `f64` parameters staged in `closedloop_worklet_ingest_staging_ptr(handle)`.
+///
+/// Staging layout: `[sample_rate_hz, center_hz, damping_a, process_noise_var,
+/// observation_noise_var, initial_cov, adaptive_rms_flag?]`. Returns `1` on valid
+/// configuration, `0` on invalid handle, slot, count, or parameters.
+#[wasm_bindgen]
+pub fn closedloop_worklet_configure_sspe_from_staging(
+    handle: u32,
+    slot_idx: usize,
+    param_count: usize,
+) -> u32 {
+    with_slot_mut(handle, |slot| {
+        if param_count > MAX_STAGED_SENSOR_SAMPLES {
+            return 0;
+        }
+        let Ok(cfg) = parse_sspe_config_slice(&slot.ingest_staging[..param_count]) else {
+            return 0;
+        };
+        u32::from(slot.engine.configure_sspe_slot(slot_idx, cfg).is_ok())
+    })
+}
+
+/// Return the most recently evaluated SSPE posterior circular phase variance ($\text{rad}^2$)
+/// for `slot_idx` (`0..8`), or `NaN` if the handle/slot is invalid or no SSPE forecaster is attached.
+#[wasm_bindgen]
+pub fn closedloop_worklet_sspe_last_variance_rad2(handle: u32, slot_idx: usize) -> f64 {
+    let Ok(slots) = WORKLET_SLOTS.lock() else {
+        return f64::NAN;
+    };
+    let idx = handle as usize;
+    if handle == 0 || idx > slots.len() {
+        return f64::NAN;
+    }
+    match slots[idx - 1].as_ref() {
+        Some(slot) => slot
+            .engine
+            .sspe_last_variance_rad2(slot_idx)
+            .unwrap_or(f64::NAN),
+        None => f64::NAN,
+    }
+}
+
+/// Detach any SSPE forecaster attached to `slot_idx` (`0..8`). Returns `1` on valid handle.
+#[wasm_bindgen]
+pub fn closedloop_worklet_disable_sspe_slot(handle: u32, slot_idx: usize) -> u32 {
+    with_slot_mut(handle, |slot| {
+        slot.engine.disable_sspe_slot(slot_idx);
+        1
+    })
+}
+
+/// Configure the posterior circular phase-variance ceiling ($\text{rad}^2$) on the trust gate.
+///
+/// Returns `1` on valid positive finite ceiling, `0` on refusal.
+#[wasm_bindgen]
+pub fn closedloop_worklet_set_max_phase_variance(handle: u32, limit_rad2: f64) -> u32 {
+    with_slot_mut(handle, |slot| {
+        u32::from(slot.engine.set_max_phase_variance_rad2(limit_rad2).is_ok())
     })
 }
 
@@ -532,12 +621,214 @@ impl WasmClosedLoopEngine {
         js_sys::Float64Array::from(self.inner.telemetry().as_slice())
     }
 
+    /// Attach a causal State-Space Phase Estimator (SSPE) Kalman forecaster to `slot_idx`.
+    ///
+    /// `params` holds 6 or 7 `f64` values: `[sample_rate_hz, center_hz, damping_a,
+    /// process_noise_var, observation_noise_var, initial_cov, adaptive_rms_flag?]`.
+    pub fn configure_sspe_slot(&mut self, slot_idx: usize, params: &[f64]) -> Result<(), JsValue> {
+        let cfg = parse_sspe_config_slice(params).map_err(JsValue::from_str)?;
+        self.inner
+            .configure_sspe_slot(slot_idx, cfg)
+            .map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    /// Return the most recently evaluated SSPE posterior circular phase variance ($\text{rad}^2$)
+    /// for `slot_idx`, or `NaN` when no SSPE forecaster is attached.
+    pub fn sspe_last_variance_rad2(&self, slot_idx: usize) -> f64 {
+        self.inner
+            .sspe_last_variance_rad2(slot_idx)
+            .unwrap_or(f64::NAN)
+    }
+
+    /// Detach any SSPE forecaster attached to `slot_idx`.
+    pub fn disable_sspe_slot(&mut self, slot_idx: usize) {
+        self.inner.disable_sspe_slot(slot_idx);
+    }
+
+    /// Configure the posterior circular phase-variance ceiling ($\text{rad}^2$) on the trust gate.
+    pub fn set_max_phase_variance_rad2(&mut self, limit_rad2: f64) -> Result<(), JsValue> {
+        self.inner
+            .set_max_phase_variance_rad2(limit_rad2)
+            .map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    /// Return the configured posterior circular phase-variance ceiling ($\text{rad}^2$).
+    pub fn max_phase_variance_rad2(&self) -> f64 {
+        self.inner.max_phase_variance_rad2()
+    }
+
     /// Clear a latched `Off` trust state.
     pub fn reset_trust(&mut self) {
         self.inner.reset_trust();
     }
 
     /// Reset all internal engine states to `t = 0`.
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
+/// Typed `wasm-bindgen` wrapper around [`SspePhaseForecaster`] for exact `wasm32 == x86_64 == PyO3` parity.
+#[wasm_bindgen]
+pub struct WasmSspeForecaster {
+    inner: SspePhaseForecaster,
+}
+
+fn sspe_forecast_to_array(f: fluctara_signal::SspePhaseForecast) -> js_sys::Float64Array {
+    let vals = [
+        f.horizon_s,
+        f.predicted_phase_rad,
+        f.predicted_amplitude,
+        f.resultant_length,
+        f.circular_variance,
+        f.phase_std_rad,
+        f.phase_variance_rad2,
+        f.tangential_variance,
+        f.state_mean[0],
+        f.state_mean[1],
+        f.state_cov[0][0],
+        f.state_cov[0][1],
+        f.state_cov[1][1],
+    ];
+    js_sys::Float64Array::from(vals.as_slice())
+}
+
+#[wasm_bindgen]
+impl WasmSspeForecaster {
+    /// Construct a validated State-Space Phase Estimator (SSPE) forecaster.
+    ///
+    /// When `adaptive_rms` is `true`, incoming samples are causally normalised by a 2-second
+    /// running RMS estimate so `process_noise_var` and `observation_noise_var` act as
+    /// dimensionless ratios to input variance.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        sample_rate_hz: f64,
+        center_hz: f64,
+        damping_a: f64,
+        process_noise_var: f64,
+        observation_noise_var: f64,
+        initial_cov: f64,
+        adaptive_rms: bool,
+    ) -> Result<Self, JsValue> {
+        let cfg = SspeConfig {
+            sample_rate_hz,
+            center_hz,
+            damping_a,
+            process_noise_var,
+            observation_noise_var,
+            initial_cov,
+            scale_mode: if adaptive_rms {
+                fluctara_signal::SspeScaleMode::AdaptiveRms
+            } else {
+                fluctara_signal::SspeScaleMode::FixedUnits
+            },
+        };
+        let inner = SspePhaseForecaster::new(cfg).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        Ok(Self { inner })
+    }
+
+    /// Ingest one causal sample and return the 13-element forecast vector as `Float64Array`.
+    pub fn update(&mut self, sample: f64) -> Result<js_sys::Float64Array, JsValue> {
+        let f = self
+            .inner
+            .update(sample)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        Ok(sspe_forecast_to_array(f))
+    }
+
+    /// Ingest a contiguous slice of causal samples and return the final 13-element forecast vector.
+    pub fn update_batch(&mut self, samples: &[f64]) -> Result<js_sys::Float64Array, JsValue> {
+        let f = self
+            .inner
+            .update_batch(samples)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        Ok(sspe_forecast_to_array(f))
+    }
+
+    /// Predict forward by `horizon_s` seconds and return the 13-element forecast vector.
+    pub fn predict_horizon(&self, horizon_s: f64) -> Result<js_sys::Float64Array, JsValue> {
+        let f = self
+            .inner
+            .predict_horizon(horizon_s)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        Ok(sspe_forecast_to_array(f))
+    }
+
+    /// Reset Kalman state mean and covariance to initial values.
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
+/// Typed `wasm-bindgen` wrapper around [`BurgArPredictor`] (`1 <= order <= 24`).
+#[wasm_bindgen]
+pub struct WasmBurgArPredictor {
+    inner: BurgArPredictor,
+}
+
+#[wasm_bindgen]
+impl WasmBurgArPredictor {
+    /// Construct a causal Burg AR(p) predictor.
+    #[wasm_bindgen(constructor)]
+    pub fn new(order: usize, window: usize) -> Result<Self, JsValue> {
+        let inner =
+            BurgArPredictor::new(order, window).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        Ok(Self { inner })
+    }
+
+    /// Push one causal sample into the sliding ring buffer.
+    pub fn push_sample(&mut self, sample: f64) -> Result<(), JsValue> {
+        self.inner
+            .push_sample(sample)
+            .map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    /// Push a contiguous batch of causal samples into the sliding ring buffer.
+    pub fn push_batch(&mut self, samples: &[f64]) -> Result<(), JsValue> {
+        self.inner
+            .push_batch(samples)
+            .map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    /// Fit Burg AR(p) parameters and return the one-step prediction error variance.
+    pub fn fit(&mut self) -> Result<f64, JsValue> {
+        self.inner
+            .fit()
+            .map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    /// Forecast `steps` future samples as a `Float64Array`.
+    pub fn forecast(&mut self, steps: usize) -> Result<js_sys::Float64Array, JsValue> {
+        let out = self
+            .inner
+            .forecast(steps)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        Ok(js_sys::Float64Array::from(out.as_slice()))
+    }
+
+    /// Cross-validate phase at `horizon_s` seconds via causal Burg extrapolation.
+    pub fn forecast_phase_rad(
+        &mut self,
+        sample_rate_hz: f64,
+        center_hz: f64,
+        horizon_s: f64,
+    ) -> Result<f64, JsValue> {
+        self.inner
+            .forecast_phase_rad(sample_rate_hz, center_hz, horizon_s)
+            .map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    /// Return the fitted AR coefficients as a `Float64Array`.
+    pub fn coefficients(&self) -> js_sys::Float64Array {
+        js_sys::Float64Array::from(self.inner.coefficients())
+    }
+
+    /// Return the fitted reflection coefficients ($|k_m| < 1$) as a `Float64Array`.
+    pub fn reflection_coefficients(&self) -> js_sys::Float64Array {
+        js_sys::Float64Array::from(self.inner.reflection_coefficients())
+    }
+
+    /// Reset all buffered history and fitted parameters.
     pub fn reset(&mut self) {
         self.inner.reset();
     }
@@ -622,6 +913,20 @@ mod tests {
         );
         assert_eq!(closedloop_worklet_set_mode(h, 1), 1); // theta role declared
         assert_eq!(closedloop_worklet_set_mode(h, 2), 0); // respiratory role absent -> refused
+        assert!(closedloop_worklet_sspe_last_variance_rad2(h, 1).is_nan());
+        {
+            let mut guard = WORKLET_SLOTS.lock().expect("lock");
+            let slot = guard[(h - 1) as usize].as_mut().expect("slot");
+            slot.ingest_staging[..7].copy_from_slice(&[256.0, 6.0, 0.996, 1.0e-3, 2.0, 1.0, 1.0]);
+        }
+        assert_eq!(closedloop_worklet_configure_sspe_from_staging(h, 1, 7), 1);
+        assert_eq!(closedloop_worklet_configure_sspe_from_staging(h, 1, 3), 0);
+        assert_eq!(closedloop_worklet_configure_sspe_from_staging(h, 99, 7), 0);
+        assert_eq!(closedloop_worklet_sspe_last_variance_rad2(h, 1), 0.0);
+        assert_eq!(closedloop_worklet_set_max_phase_variance(h, 0.25), 1);
+        assert_eq!(closedloop_worklet_set_max_phase_variance(h, 0.0), 0);
+        assert_eq!(closedloop_worklet_disable_sspe_slot(h, 1), 1);
+        assert!(closedloop_worklet_sspe_last_variance_rad2(h, 1).is_nan());
         assert_eq!(closedloop_worklet_reset(h), 1);
         assert_eq!(closedloop_worklet_destroy(h), 1);
         assert_eq!(closedloop_worklet_destroy(h), 0);

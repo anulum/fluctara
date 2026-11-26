@@ -17,6 +17,7 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 use fluctara_signal::fft::FFTProcessor;
 use fluctara_signal::filters::{BiquadFilter, FilterType};
+use fluctara_signal::phase_forecaster::{BurgArPredictor, SspeConfig, SspePhaseForecaster};
 use fluctara_signal::sensor_projector::{
     ChannelProjectionConfig, PhaseEstimatorMode, SensorProjector,
 };
@@ -143,12 +144,52 @@ fn bench_sensor_projector_4ch_256hz_32samples(c: &mut Criterion) {
     });
 }
 
+fn bench_sspe_update_and_predict_sample(c: &mut Criterion) {
+    let cfg = SspeConfig::narrowband(256.0, 6.0).expect("valid sspe bench config");
+    let mut forecaster = SspePhaseForecaster::new(cfg).expect("forecaster");
+    for n in 0..256 {
+        let y = libm::cos(core::f64::consts::TAU * 6.0 * (n as f64) / 256.0);
+        forecaster.update(y).expect("warmup");
+    }
+    let mut idx = 256_usize;
+    c.bench_function("sspe_update_and_predict_sample", |b| {
+        b.iter(|| {
+            let y = libm::cos(core::f64::consts::TAU * 6.0 * (idx as f64) / 256.0);
+            idx = idx.wrapping_add(1);
+            forecaster.update(black_box(y)).expect("update");
+            black_box(
+                forecaster
+                    .predict_horizon(black_box(0.035))
+                    .expect("predict"),
+            )
+        })
+    });
+}
+
+fn bench_burg_ar_p12_fit_and_forecast(c: &mut Criterion) {
+    let mut burg = BurgArPredictor::new(12, 192).expect("burg");
+    for n in 0..192 {
+        let y = libm::cos(core::f64::consts::TAU * 6.0 * (n as f64) / 256.0);
+        burg.push_sample(y).expect("warmup");
+    }
+    let mut out = [0.0_f64; 16];
+    c.bench_function("burg_ar_p12_fit_and_forecast_16", |b| {
+        b.iter(|| {
+            burg.fit().expect("fit");
+            burg.forecast_into(black_box(&mut out)).expect("forecast");
+            black_box(out[15])
+        })
+    });
+}
+
 criterion_group!(
     benches,
     bench_biquad_filter_1s,
     bench_fft_1024,
     bench_welch_psd_4096,
     bench_permutation_entropy_1024,
-    bench_sensor_projector_4ch_256hz_32samples
+    bench_sensor_projector_4ch_256hz_32samples,
+    bench_sspe_update_and_predict_sample,
+    bench_burg_ar_p12_fit_and_forecast
 );
 criterion_main!(benches);

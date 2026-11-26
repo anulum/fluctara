@@ -31,6 +31,8 @@ pub mod fft;
 pub mod filters;
 pub mod hrv;
 pub mod integrated_information;
+/// Causal State-Space Harmonic Oscillator Phase Estimator (SSPE) and Burg AR(p) predictor.
+pub mod phase_forecaster;
 /// Causal phase, amplitude, quality and timing-uncertainty projection of canonical sensor frames.
 pub mod sensor_projector;
 pub mod voice_analysis;
@@ -44,6 +46,11 @@ pub use fft::{FFTProcessor, welch_psd};
 pub use filters::{BiquadFilter, ButterworthBandpass, FilterType};
 pub use hrv::{HRVAnalyzer, HRVMetrics, HRVState};
 pub use integrated_information::{integrated_information, integrated_information_nats};
+pub use phase_forecaster::{
+    BurgArPredictor, DEFAULT_MAX_PHASE_VARIANCE_RAD2, FORECASTER_MAX_SAMPLE_RATE_HZ,
+    FORECASTER_MIN_SAMPLE_RATE_HZ, MAX_BURG_ORDER, MAX_BURG_REFLECTION_ABS, MAX_BURG_WINDOW,
+    PhaseForecasterError, SspeConfig, SspePhaseForecast, SspePhaseForecaster, SspeScaleMode,
+};
 pub use sensor_projector::{
     ChannelProjectionConfig, EmpiricalShrinkagePair, FrameProjectionResult, KuramotoObsUpdate,
     MAX_KURAMOTO_OBS_CHANNELS, MAX_REALTIME_SLOTS, MAX_SAMPLING_RATE_HZ, MAX_SENSOR_STREAMS,
