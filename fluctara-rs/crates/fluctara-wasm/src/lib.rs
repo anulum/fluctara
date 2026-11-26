@@ -29,7 +29,10 @@
 /// Sub-5 ms `AudioWorkletGlobalScope` and typed WebAssembly closed-loop engine bindings.
 pub mod closedloop;
 
-use fluctara_audio::{BinauralGenerator, IsochronicGenerator};
+use fluctara_audio::{
+    BinauralGenerator, IsochronicGenerator, LookaheadTruePeakLimiter, MonauralBeatGenerator,
+    SpatialAmProcessor, SymmetricDcBlocker, VirtualBassConfig, VirtualBassProcessor,
+};
 use fluctara_dsp_core::{studio_parameter_ramp_frames, LinearParameterRamp};
 use fluctara_physics::{
     CompiledKuramotoV1, CompiledKuramotoV2, DelayRingKind, RuntimeSensorObservation,
@@ -517,6 +520,310 @@ impl WasmCompiledKuramotoV2 {
     /// Reset solver state, dual delay rings, and PRNG to `step_index = 0`.
     pub fn reset(&mut self) {
         self.inner.reset();
+    }
+}
+
+/// Lean numeric-ABI WebAssembly binding for native monaural-beat synthesis.
+#[wasm_bindgen]
+pub struct WasmMonauralBeatGenerator {
+    inner: MonauralBeatGenerator,
+}
+
+#[wasm_bindgen]
+impl WasmMonauralBeatGenerator {
+    /// Construct a monaural-beat generator at `sample_rate_hz`.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        sample_rate_hz: u32,
+        carrier_hz: f64,
+        beat_hz: f64,
+        amplitude: f64,
+    ) -> Result<WasmMonauralBeatGenerator, JsValue> {
+        console_error_panic_hook::set_once();
+        let inner = MonauralBeatGenerator::new(sample_rate_hz, carrier_hz, beat_hz, amplitude)
+            .map_err(|e| JsValue::from_str(&e))?;
+        Ok(Self { inner })
+    }
+
+    /// Smoothly retune `carrier_hz`, `beat_hz`, and `amplitude` over 12 ms.
+    pub fn set_params(
+        &mut self,
+        carrier_hz: f64,
+        beat_hz: f64,
+        amplitude: f64,
+    ) -> Result<(), JsValue> {
+        self.inner
+            .set_params(carrier_hz, beat_hz, amplitude)
+            .map_err(|e| JsValue::from_str(&e))
+    }
+
+    /// Reset oscillator phases to zero and snap active parameter ramps.
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    /// Render `num_frames` of interleaved stereo (`L, R, …`) monaural-beat samples.
+    pub fn generate_interleaved(&mut self, num_frames: usize) -> js_sys::Float32Array {
+        let (left, right) = self.inner.generate_stereo(num_frames);
+        let mut out = Vec::with_capacity(num_frames * 2);
+        for (l, r) in left.into_iter().zip(right) {
+            out.push(l);
+            out.push(r);
+        }
+        js_sys::Float32Array::from(out.as_slice())
+    }
+}
+
+/// Lean numeric-ABI WebAssembly binding for phase-locked `Spatial-AM` modulation.
+#[wasm_bindgen]
+pub struct WasmSpatialAmProcessor {
+    inner: SpatialAmProcessor,
+}
+
+#[wasm_bindgen]
+impl WasmSpatialAmProcessor {
+    /// Construct a `Spatial-AM` envelope processor at `sample_rate_hz`.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        sample_rate_hz: u32,
+        mod_hz: f64,
+        depth: f64,
+        interaural_phase_offset_rad: f64,
+    ) -> Result<WasmSpatialAmProcessor, JsValue> {
+        console_error_panic_hook::set_once();
+        let inner =
+            SpatialAmProcessor::new(sample_rate_hz, mod_hz, depth, interaural_phase_offset_rad)
+                .map_err(|e| JsValue::from_str(&e))?;
+        Ok(Self { inner })
+    }
+
+    /// Smoothly retune modulation rate, depth, and interaural phase offset over 12 ms.
+    pub fn set_params(
+        &mut self,
+        mod_hz: f64,
+        depth: f64,
+        interaural_phase_offset_rad: f64,
+    ) -> Result<(), JsValue> {
+        self.inner
+            .set_params(mod_hz, depth, interaural_phase_offset_rad)
+            .map_err(|e| JsValue::from_str(&e))
+    }
+
+    /// Reset envelope phase to zero and snap parameter ramps.
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    /// Process interleaved stereo (`L, R, …`) samples and return modulated interleaved PCM.
+    pub fn process_interleaved(
+        &mut self,
+        interleaved: &[f32],
+    ) -> Result<js_sys::Float32Array, JsValue> {
+        if !interleaved.len().is_multiple_of(2) {
+            return Err(JsValue::from_str(
+                "interleaved stereo slice must have even length",
+            ));
+        }
+        let frames = interleaved.len() / 2;
+        let mut left = Vec::with_capacity(frames);
+        let mut right = Vec::with_capacity(frames);
+        for chunk in interleaved.as_chunks::<2>().0 {
+            left.push(chunk[0]);
+            right.push(chunk[1]);
+        }
+        self.inner
+            .process_stereo_in_place(&mut left, &mut right)
+            .map_err(|e| JsValue::from_str(&e))?;
+        let mut out = Vec::with_capacity(interleaved.len());
+        for (l, r) in left.into_iter().zip(right) {
+            out.push(l);
+            out.push(r);
+        }
+        Ok(js_sys::Float32Array::from(out.as_slice()))
+    }
+}
+
+/// Lean numeric-ABI WebAssembly binding for psychoacoustic virtual bass synthesis.
+#[wasm_bindgen]
+pub struct WasmVirtualBassProcessor {
+    inner: VirtualBassProcessor,
+}
+
+#[wasm_bindgen]
+impl WasmVirtualBassProcessor {
+    /// Construct a virtual-bass processor at `sample_rate_hz`.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        sample_rate_hz: u32,
+        enabled: bool,
+        crossover_hz: f64,
+        upper_band_hz: f64,
+        mix: f64,
+        high_pass_sub: bool,
+    ) -> Result<WasmVirtualBassProcessor, JsValue> {
+        console_error_panic_hook::set_once();
+        let cfg = VirtualBassConfig {
+            sample_rate_hz,
+            enabled,
+            crossover_hz,
+            upper_band_hz,
+            mix,
+            harmonic_weights: [0.55, 0.30, 0.15],
+            high_pass_sub,
+        };
+        let inner = VirtualBassProcessor::new(cfg).map_err(|e| JsValue::from_str(&e))?;
+        Ok(Self { inner })
+    }
+
+    /// Enable or disable virtual bass synthesis (bypassed bit-for-bit when false).
+    pub fn set_enabled(&mut self, enabled: bool) {
+        self.inner.set_enabled(enabled);
+    }
+
+    /// Reset crossover, harmonic bandpass, and envelope filter states.
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    /// Process interleaved stereo (`L, R, …`) samples and return processed interleaved PCM.
+    pub fn process_interleaved(
+        &mut self,
+        interleaved: &[f32],
+    ) -> Result<js_sys::Float32Array, JsValue> {
+        if !interleaved.len().is_multiple_of(2) {
+            return Err(JsValue::from_str(
+                "interleaved stereo slice must have even length",
+            ));
+        }
+        let frames = interleaved.len() / 2;
+        let mut left = Vec::with_capacity(frames);
+        let mut right = Vec::with_capacity(frames);
+        for chunk in interleaved.as_chunks::<2>().0 {
+            left.push(chunk[0]);
+            right.push(chunk[1]);
+        }
+        self.inner
+            .process_stereo_in_place(&mut left, &mut right)
+            .map_err(|e| JsValue::from_str(&e))?;
+        let mut out = Vec::with_capacity(interleaved.len());
+        for (l, r) in left.into_iter().zip(right) {
+            out.push(l);
+            out.push(r);
+        }
+        Ok(js_sys::Float32Array::from(out.as_slice()))
+    }
+}
+
+/// Lean numeric-ABI WebAssembly binding for the lookahead true-peak brickwall limiter.
+#[wasm_bindgen]
+pub struct WasmLookaheadTruePeakLimiter {
+    inner: LookaheadTruePeakLimiter,
+}
+
+#[wasm_bindgen]
+impl WasmLookaheadTruePeakLimiter {
+    /// Construct a lookahead true-peak limiter at `sample_rate_hz`.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        sample_rate_hz: u32,
+        ceiling_dbtp: f64,
+        lookahead_ms: f64,
+        release_ms: f64,
+    ) -> Result<WasmLookaheadTruePeakLimiter, JsValue> {
+        console_error_panic_hook::set_once();
+        let inner =
+            LookaheadTruePeakLimiter::new(sample_rate_hz, ceiling_dbtp, lookahead_ms, release_ms)
+                .map_err(|e| JsValue::from_str(&e))?;
+        Ok(Self { inner })
+    }
+
+    /// Return the exact causal lookahead latency in sample frames.
+    pub fn latency_frames(&self) -> usize {
+        self.inner.latency_frames()
+    }
+
+    /// Reset delay lines, FIR histories, and gain state to unity.
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    /// Process interleaved stereo (`L, R, …`) samples through the brickwall limiter.
+    pub fn process_interleaved(
+        &mut self,
+        interleaved: &[f32],
+    ) -> Result<js_sys::Float32Array, JsValue> {
+        if !interleaved.len().is_multiple_of(2) {
+            return Err(JsValue::from_str(
+                "interleaved stereo slice must have even length",
+            ));
+        }
+        let frames = interleaved.len() / 2;
+        let mut left = Vec::with_capacity(frames);
+        let mut right = Vec::with_capacity(frames);
+        for chunk in interleaved.as_chunks::<2>().0 {
+            left.push(chunk[0]);
+            right.push(chunk[1]);
+        }
+        self.inner
+            .process_stereo_in_place(&mut left, &mut right)
+            .map_err(|e| JsValue::from_str(&e))?;
+        let mut out = Vec::with_capacity(interleaved.len());
+        for (l, r) in left.into_iter().zip(right) {
+            out.push(l);
+            out.push(r);
+        }
+        Ok(js_sys::Float32Array::from(out.as_slice()))
+    }
+}
+
+/// Lean numeric-ABI WebAssembly binding for the symmetric stereo DC blocker.
+#[wasm_bindgen]
+pub struct WasmSymmetricDcBlocker {
+    inner: SymmetricDcBlocker,
+}
+
+#[wasm_bindgen]
+impl WasmSymmetricDcBlocker {
+    /// Construct a symmetric stereo 2nd-order high-pass DC blocker.
+    #[wasm_bindgen(constructor)]
+    pub fn new(sample_rate_hz: u32, cutoff_hz: f64) -> Result<WasmSymmetricDcBlocker, JsValue> {
+        console_error_panic_hook::set_once();
+        let inner = SymmetricDcBlocker::new(sample_rate_hz, cutoff_hz)
+            .map_err(|e| JsValue::from_str(&e))?;
+        Ok(Self { inner })
+    }
+
+    /// Reset left and right filter memory symmetrically to zero.
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    /// Process interleaved stereo (`L, R, …`) samples symmetrically.
+    pub fn process_interleaved(
+        &mut self,
+        interleaved: &[f32],
+    ) -> Result<js_sys::Float32Array, JsValue> {
+        if !interleaved.len().is_multiple_of(2) {
+            return Err(JsValue::from_str(
+                "interleaved stereo slice must have even length",
+            ));
+        }
+        let frames = interleaved.len() / 2;
+        let mut left = Vec::with_capacity(frames);
+        let mut right = Vec::with_capacity(frames);
+        for chunk in interleaved.as_chunks::<2>().0 {
+            left.push(chunk[0]);
+            right.push(chunk[1]);
+        }
+        self.inner
+            .process_stereo_in_place(&mut left, &mut right)
+            .map_err(|e| JsValue::from_str(&e))?;
+        let mut out = Vec::with_capacity(interleaved.len());
+        for (l, r) in left.into_iter().zip(right) {
+            out.push(l);
+            out.push(r);
+        }
+        Ok(js_sys::Float32Array::from(out.as_slice()))
     }
 }
 

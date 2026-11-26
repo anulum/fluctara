@@ -839,6 +839,158 @@ export class WasmCompiledKuramotoV2 {
 if (Symbol.dispose) WasmCompiledKuramotoV2.prototype[Symbol.dispose] = WasmCompiledKuramotoV2.prototype.free;
 
 /**
+ * Lean numeric-ABI WebAssembly binding for the lookahead true-peak brickwall limiter.
+ */
+export class WasmLookaheadTruePeakLimiter {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmLookaheadTruePeakLimiterFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmlookaheadtruepeaklimiter_free(ptr, 0);
+    }
+    /**
+     * Return the exact causal lookahead latency in sample frames.
+     * @returns {number}
+     */
+    latency_frames() {
+        const ret = wasm.wasmlookaheadtruepeaklimiter_latency_frames(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Construct a lookahead true-peak limiter at `sample_rate_hz`.
+     * @param {number} sample_rate_hz
+     * @param {number} ceiling_dbtp
+     * @param {number} lookahead_ms
+     * @param {number} release_ms
+     */
+    constructor(sample_rate_hz, ceiling_dbtp, lookahead_ms, release_ms) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmlookaheadtruepeaklimiter_new(retptr, sample_rate_hz, ceiling_dbtp, lookahead_ms, release_ms);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmLookaheadTruePeakLimiterFinalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Process interleaved stereo (`L, R, …`) samples through the brickwall limiter.
+     * @param {Float32Array} interleaved
+     * @returns {Float32Array}
+     */
+    process_interleaved(interleaved) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF32ToWasm0(interleaved, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmlookaheadtruepeaklimiter_process_interleaved(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Reset delay lines, FIR histories, and gain state to unity.
+     */
+    reset() {
+        wasm.wasmlookaheadtruepeaklimiter_reset(this.__wbg_ptr);
+    }
+}
+if (Symbol.dispose) WasmLookaheadTruePeakLimiter.prototype[Symbol.dispose] = WasmLookaheadTruePeakLimiter.prototype.free;
+
+/**
+ * Lean numeric-ABI WebAssembly binding for native monaural-beat synthesis.
+ */
+export class WasmMonauralBeatGenerator {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmMonauralBeatGeneratorFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmmonauralbeatgenerator_free(ptr, 0);
+    }
+    /**
+     * Render `num_frames` of interleaved stereo (`L, R, …`) monaural-beat samples.
+     * @param {number} num_frames
+     * @returns {Float32Array}
+     */
+    generate_interleaved(num_frames) {
+        const ret = wasm.wasmmonauralbeatgenerator_generate_interleaved(this.__wbg_ptr, num_frames);
+        return takeObject(ret);
+    }
+    /**
+     * Construct a monaural-beat generator at `sample_rate_hz`.
+     * @param {number} sample_rate_hz
+     * @param {number} carrier_hz
+     * @param {number} beat_hz
+     * @param {number} amplitude
+     */
+    constructor(sample_rate_hz, carrier_hz, beat_hz, amplitude) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmmonauralbeatgenerator_new(retptr, sample_rate_hz, carrier_hz, beat_hz, amplitude);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmMonauralBeatGeneratorFinalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Reset oscillator phases to zero and snap active parameter ramps.
+     */
+    reset() {
+        wasm.wasmmonauralbeatgenerator_reset(this.__wbg_ptr);
+    }
+    /**
+     * Smoothly retune `carrier_hz`, `beat_hz`, and `amplitude` over 12 ms.
+     * @param {number} carrier_hz
+     * @param {number} beat_hz
+     * @param {number} amplitude
+     */
+    set_params(carrier_hz, beat_hz, amplitude) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmmonauralbeatgenerator_set_params(retptr, this.__wbg_ptr, carrier_hz, beat_hz, amplitude);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+}
+if (Symbol.dispose) WasmMonauralBeatGenerator.prototype[Symbol.dispose] = WasmMonauralBeatGenerator.prototype.free;
+
+/**
  * Browser-facing WebAssembly wrapper for [`SensorProjector`].
  *
  * Executes the identical `libm` causal complex baseband quadrature demodulator,
@@ -971,6 +1123,94 @@ export class WasmSensorProjector {
 if (Symbol.dispose) WasmSensorProjector.prototype[Symbol.dispose] = WasmSensorProjector.prototype.free;
 
 /**
+ * Lean numeric-ABI WebAssembly binding for phase-locked `Spatial-AM` modulation.
+ */
+export class WasmSpatialAmProcessor {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmSpatialAmProcessorFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmspatialamprocessor_free(ptr, 0);
+    }
+    /**
+     * Construct a `Spatial-AM` envelope processor at `sample_rate_hz`.
+     * @param {number} sample_rate_hz
+     * @param {number} mod_hz
+     * @param {number} depth
+     * @param {number} interaural_phase_offset_rad
+     */
+    constructor(sample_rate_hz, mod_hz, depth, interaural_phase_offset_rad) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmspatialamprocessor_new(retptr, sample_rate_hz, mod_hz, depth, interaural_phase_offset_rad);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmSpatialAmProcessorFinalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Process interleaved stereo (`L, R, …`) samples and return modulated interleaved PCM.
+     * @param {Float32Array} interleaved
+     * @returns {Float32Array}
+     */
+    process_interleaved(interleaved) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF32ToWasm0(interleaved, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmspatialamprocessor_process_interleaved(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Reset envelope phase to zero and snap parameter ramps.
+     */
+    reset() {
+        wasm.wasmspatialamprocessor_reset(this.__wbg_ptr);
+    }
+    /**
+     * Smoothly retune modulation rate, depth, and interaural phase offset over 12 ms.
+     * @param {number} mod_hz
+     * @param {number} depth
+     * @param {number} interaural_phase_offset_rad
+     */
+    set_params(mod_hz, depth, interaural_phase_offset_rad) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmspatialamprocessor_set_params(retptr, this.__wbg_ptr, mod_hz, depth, interaural_phase_offset_rad);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+}
+if (Symbol.dispose) WasmSpatialAmProcessor.prototype[Symbol.dispose] = WasmSpatialAmProcessor.prototype.free;
+
+/**
  * Typed `wasm-bindgen` wrapper around [`SspePhaseForecaster`] for exact `wasm32 == x86_64 == PyO3` parity.
  */
 export class WasmSspeForecaster {
@@ -1085,6 +1325,151 @@ export class WasmSspeForecaster {
     }
 }
 if (Symbol.dispose) WasmSspeForecaster.prototype[Symbol.dispose] = WasmSspeForecaster.prototype.free;
+
+/**
+ * Lean numeric-ABI WebAssembly binding for the symmetric stereo DC blocker.
+ */
+export class WasmSymmetricDcBlocker {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmSymmetricDcBlockerFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmsymmetricdcblocker_free(ptr, 0);
+    }
+    /**
+     * Construct a symmetric stereo 2nd-order high-pass DC blocker.
+     * @param {number} sample_rate_hz
+     * @param {number} cutoff_hz
+     */
+    constructor(sample_rate_hz, cutoff_hz) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmsymmetricdcblocker_new(retptr, sample_rate_hz, cutoff_hz);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmSymmetricDcBlockerFinalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Process interleaved stereo (`L, R, …`) samples symmetrically.
+     * @param {Float32Array} interleaved
+     * @returns {Float32Array}
+     */
+    process_interleaved(interleaved) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF32ToWasm0(interleaved, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmsymmetricdcblocker_process_interleaved(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Reset left and right filter memory symmetrically to zero.
+     */
+    reset() {
+        wasm.wasmsymmetricdcblocker_reset(this.__wbg_ptr);
+    }
+}
+if (Symbol.dispose) WasmSymmetricDcBlocker.prototype[Symbol.dispose] = WasmSymmetricDcBlocker.prototype.free;
+
+/**
+ * Lean numeric-ABI WebAssembly binding for psychoacoustic virtual bass synthesis.
+ */
+export class WasmVirtualBassProcessor {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmVirtualBassProcessorFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmvirtualbassprocessor_free(ptr, 0);
+    }
+    /**
+     * Construct a virtual-bass processor at `sample_rate_hz`.
+     * @param {number} sample_rate_hz
+     * @param {boolean} enabled
+     * @param {number} crossover_hz
+     * @param {number} upper_band_hz
+     * @param {number} mix
+     * @param {boolean} high_pass_sub
+     */
+    constructor(sample_rate_hz, enabled, crossover_hz, upper_band_hz, mix, high_pass_sub) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmvirtualbassprocessor_new(retptr, sample_rate_hz, enabled, crossover_hz, upper_band_hz, mix, high_pass_sub);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmVirtualBassProcessorFinalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Process interleaved stereo (`L, R, …`) samples and return processed interleaved PCM.
+     * @param {Float32Array} interleaved
+     * @returns {Float32Array}
+     */
+    process_interleaved(interleaved) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF32ToWasm0(interleaved, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmvirtualbassprocessor_process_interleaved(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Reset crossover, harmonic bandpass, and envelope filter states.
+     */
+    reset() {
+        wasm.wasmvirtualbassprocessor_reset(this.__wbg_ptr);
+    }
+    /**
+     * Enable or disable virtual bass synthesis (bypassed bit-for-bit when false).
+     * @param {boolean} enabled
+     */
+    set_enabled(enabled) {
+        wasm.wasmvirtualbassprocessor_set_enabled(this.__wbg_ptr, enabled);
+    }
+}
+if (Symbol.dispose) WasmVirtualBassProcessor.prototype[Symbol.dispose] = WasmVirtualBassProcessor.prototype.free;
 
 /**
  * Configure one preallocated real-time sensor slot (`0..8`) without string allocations.
@@ -1498,12 +1883,27 @@ const WasmCompiledKuramotoFinalization = (typeof FinalizationRegistry === 'undef
 const WasmCompiledKuramotoV2Finalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmcompiledkuramotov2_free(ptr, 1));
+const WasmLookaheadTruePeakLimiterFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmlookaheadtruepeaklimiter_free(ptr, 1));
+const WasmMonauralBeatGeneratorFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmmonauralbeatgenerator_free(ptr, 1));
 const WasmSensorProjectorFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsensorprojector_free(ptr, 1));
+const WasmSpatialAmProcessorFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmspatialamprocessor_free(ptr, 1));
 const WasmSspeForecasterFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsspeforecaster_free(ptr, 1));
+const WasmSymmetricDcBlockerFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmsymmetricdcblocker_free(ptr, 1));
+const WasmVirtualBassProcessorFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmvirtualbassprocessor_free(ptr, 1));
 
 function addHeapObject(obj) {
     if (heap_next === heap.length) heap.push(heap.length + 1);
@@ -1595,6 +1995,13 @@ let heap = new Array(1024).fill(undefined);
 heap.push(undefined, null, true, false);
 
 let heap_next = heap.length;
+
+function passArrayF32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getFloat32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
 
 function passArrayF64ToWasm0(arg, malloc) {
     const ptr = malloc(arg.length * 8, 8) >>> 0;

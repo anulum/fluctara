@@ -573,6 +573,322 @@ impl PyMultiCarrierMixer {
     }
 }
 
+/// Native stateful monaural-beat generator exposed to Python.
+#[pyclass(name = "RustMonauralBeatGenerator")]
+struct PyMonauralBeatGenerator {
+    inner: MonauralBeatGenerator,
+}
+
+#[pymethods]
+impl PyMonauralBeatGenerator {
+    #[new]
+    #[pyo3(signature = (sample_rate_hz=48000, carrier_hz=220.0, beat_hz=10.0, amplitude=0.8))]
+    fn new(sample_rate_hz: u32, carrier_hz: f64, beat_hz: f64, amplitude: f64) -> PyResult<Self> {
+        let inner = MonauralBeatGenerator::new(sample_rate_hz, carrier_hz, beat_hz, amplitude)
+            .map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
+    }
+
+    /// Return the configured sample rate in hertz.
+    #[getter]
+    fn sample_rate_hz(&self) -> u32 {
+        self.inner.sample_rate_hz()
+    }
+
+    /// Smoothly retune carrier frequency, beat rate, and amplitude over 12 ms.
+    fn set_params(&mut self, carrier_hz: f64, beat_hz: f64, amplitude: f64) -> PyResult<()> {
+        self.inner
+            .set_params(carrier_hz, beat_hz, amplitude)
+            .map_err(PyValueError::new_err)
+    }
+
+    /// Reset oscillator phases to zero and snap active ramps to target values.
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    /// Render `num_frames` of stereo monaural-beat PCM as `(left, right)`.
+    fn generate_stereo(&mut self, num_frames: usize) -> (Vec<f32>, Vec<f32>) {
+        self.inner.generate_stereo(num_frames)
+    }
+}
+
+/// Phase-locked stereo / spatial amplitude-modulation processor exposed to Python.
+#[pyclass(name = "RustSpatialAmProcessor")]
+struct PySpatialAmProcessor {
+    inner: SpatialAmProcessor,
+}
+
+#[pymethods]
+impl PySpatialAmProcessor {
+    #[new]
+    #[pyo3(signature = (sample_rate_hz=48000, mod_hz=10.0, depth=0.5, interaural_phase_offset_rad=0.0))]
+    fn new(
+        sample_rate_hz: u32,
+        mod_hz: f64,
+        depth: f64,
+        interaural_phase_offset_rad: f64,
+    ) -> PyResult<Self> {
+        let inner =
+            SpatialAmProcessor::new(sample_rate_hz, mod_hz, depth, interaural_phase_offset_rad)
+                .map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
+    }
+
+    /// Return the configured sample rate in hertz.
+    #[getter]
+    fn sample_rate_hz(&self) -> u32 {
+        self.inner.sample_rate_hz()
+    }
+
+    /// Smoothly retune modulation rate, depth, and interaural phase offset over 12 ms.
+    fn set_params(
+        &mut self,
+        mod_hz: f64,
+        depth: f64,
+        interaural_phase_offset_rad: f64,
+    ) -> PyResult<()> {
+        self.inner
+            .set_params(mod_hz, depth, interaural_phase_offset_rad)
+            .map_err(PyValueError::new_err)
+    }
+
+    /// Reset modulation phase to zero and snap parameter ramps.
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    /// Apply phase-locked `Spatial-AM` modulation to stereo `(left, right)` buffers.
+    fn process_stereo(
+        &mut self,
+        mut left: Vec<f32>,
+        mut right: Vec<f32>,
+    ) -> PyResult<(Vec<f32>, Vec<f32>)> {
+        self.inner
+            .process_stereo_in_place(&mut left, &mut right)
+            .map_err(PyValueError::new_err)?;
+        Ok((left, right))
+    }
+
+    /// Spatialise a mono signal at `(azimuth, elevation, distance)` and apply `Spatial-AM`.
+    fn spatialize_and_modulate(
+        &mut self,
+        mono: Vec<f32>,
+        azimuth: f64,
+        elevation: f64,
+        distance: f64,
+        dominant_freq_hz: f64,
+    ) -> PyResult<(Vec<f32>, Vec<f32>)> {
+        let pos = Position3D {
+            azimuth,
+            elevation,
+            distance,
+        };
+        self.inner
+            .spatialize_and_modulate(&mono, &pos, dominant_freq_hz)
+            .map_err(PyValueError::new_err)
+    }
+}
+
+/// Opt-in psychoacoustic "missing fundamental" virtual-bass processor exposed to Python.
+#[pyclass(name = "RustVirtualBassProcessor")]
+struct PyVirtualBassProcessor {
+    inner: VirtualBassProcessor,
+}
+
+#[pymethods]
+impl PyVirtualBassProcessor {
+    #[new]
+    #[pyo3(signature = (
+        sample_rate_hz=48000,
+        enabled=false,
+        crossover_hz=DEFAULT_VIRTUAL_BASS_CROSSOVER_HZ,
+        upper_band_hz=DEFAULT_VIRTUAL_BASS_UPPER_HZ,
+        mix=DEFAULT_VIRTUAL_BASS_MIX,
+        high_pass_sub=false
+    ))]
+    fn new(
+        sample_rate_hz: u32,
+        enabled: bool,
+        crossover_hz: f64,
+        upper_band_hz: f64,
+        mix: f64,
+        high_pass_sub: bool,
+    ) -> PyResult<Self> {
+        let cfg = VirtualBassConfig {
+            sample_rate_hz,
+            enabled,
+            crossover_hz,
+            upper_band_hz,
+            mix,
+            harmonic_weights: [0.55, 0.30, 0.15],
+            high_pass_sub,
+        };
+        let inner = VirtualBassProcessor::new(cfg).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
+    }
+
+    /// Return whether virtual bass synthesis is enabled.
+    #[getter]
+    fn enabled(&self) -> bool {
+        self.inner.is_enabled()
+    }
+
+    /// Enable or disable virtual bass synthesis (bypassed bit-for-bit when false).
+    fn set_enabled(&mut self, enabled: bool) {
+        self.inner.set_enabled(enabled);
+    }
+
+    /// Reset crossover, harmonic bandpass, and envelope filter states.
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    /// Process stereo `(left, right)` buffers through the virtual-bass processor.
+    fn process_stereo(
+        &mut self,
+        mut left: Vec<f32>,
+        mut right: Vec<f32>,
+    ) -> PyResult<(Vec<f32>, Vec<f32>)> {
+        self.inner
+            .process_stereo_in_place(&mut left, &mut right)
+            .map_err(PyValueError::new_err)?;
+        Ok((left, right))
+    }
+}
+
+/// Stereo-linked lookahead true-peak brickwall limiter exposed to Python.
+#[pyclass(name = "RustLookaheadTruePeakLimiter")]
+struct PyLookaheadTruePeakLimiter {
+    inner: LookaheadTruePeakLimiter,
+}
+
+#[pymethods]
+impl PyLookaheadTruePeakLimiter {
+    #[new]
+    #[pyo3(signature = (
+        sample_rate_hz=48000,
+        ceiling_dbtp=DEFAULT_LIMITER_CEILING_DBTP,
+        lookahead_ms=DEFAULT_LIMITER_LOOKAHEAD_MS,
+        release_ms=DEFAULT_LIMITER_RELEASE_MS
+    ))]
+    fn new(
+        sample_rate_hz: u32,
+        ceiling_dbtp: f64,
+        lookahead_ms: f64,
+        release_ms: f64,
+    ) -> PyResult<Self> {
+        let inner =
+            LookaheadTruePeakLimiter::new(sample_rate_hz, ceiling_dbtp, lookahead_ms, release_ms)
+                .map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
+    }
+
+    /// Return the lookahead latency in sample frames.
+    #[getter]
+    fn latency_frames(&self) -> usize {
+        self.inner.latency_frames()
+    }
+
+    /// Return the true-peak oversampling factor (`4`, `2`, or `1`).
+    #[getter]
+    fn oversampling_factor(&self) -> u32 {
+        self.inner.oversampling_factor()
+    }
+
+    /// Return the current stereo-linked linear gain in `(0, 1]`.
+    #[getter]
+    fn current_gain(&self) -> f64 {
+        self.inner.current_gain()
+    }
+
+    /// Reset delay lines, FIR histories, and gain state to unity.
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    /// Limit stereo `(left, right)` buffers causally with `latency_frames` delay.
+    fn process_stereo(
+        &mut self,
+        mut left: Vec<f32>,
+        mut right: Vec<f32>,
+    ) -> PyResult<(Vec<f32>, Vec<f32>)> {
+        self.inner
+            .process_stereo_in_place(&mut left, &mut right)
+            .map_err(PyValueError::new_err)?;
+        Ok((left, right))
+    }
+}
+
+/// Strictly phase-matched stereo 2nd-order Butterworth high-pass DC blocker exposed to Python.
+#[pyclass(name = "RustSymmetricDcBlocker")]
+struct PySymmetricDcBlocker {
+    inner: SymmetricDcBlocker,
+}
+
+#[pymethods]
+impl PySymmetricDcBlocker {
+    #[new]
+    #[pyo3(signature = (sample_rate_hz=48000, cutoff_hz=DEFAULT_DC_BLOCKER_HZ))]
+    fn new(sample_rate_hz: u32, cutoff_hz: f64) -> PyResult<Self> {
+        let inner =
+            SymmetricDcBlocker::new(sample_rate_hz, cutoff_hz).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
+    }
+
+    /// Return the configured cutoff frequency in hertz.
+    #[getter]
+    fn cutoff_hz(&self) -> f64 {
+        self.inner.cutoff_hz()
+    }
+
+    /// Reset left and right filter memory symmetrically to zero.
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    /// Apply the phase-matched stereo DC blocker to `(left, right)` buffers.
+    fn process_stereo(
+        &mut self,
+        mut left: Vec<f32>,
+        mut right: Vec<f32>,
+    ) -> PyResult<(Vec<f32>, Vec<f32>)> {
+        self.inner
+            .process_stereo_in_place(&mut left, &mut right)
+            .map_err(PyValueError::new_err)?;
+        Ok((left, right))
+    }
+}
+
+/// Apply latency-compensated lookahead true-peak limiting to complete stereo buffers.
+#[pyfunction]
+#[pyo3(signature = (
+    left,
+    right,
+    sample_rate_hz=48000,
+    ceiling_dbtp=DEFAULT_LIMITER_CEILING_DBTP,
+    lookahead_ms=DEFAULT_LIMITER_LOOKAHEAD_MS,
+    release_ms=DEFAULT_LIMITER_RELEASE_MS
+))]
+fn py_limit_stereo_true_peak(
+    left: Vec<f32>,
+    right: Vec<f32>,
+    sample_rate_hz: u32,
+    ceiling_dbtp: f64,
+    lookahead_ms: f64,
+    release_ms: f64,
+) -> PyResult<(Vec<f32>, Vec<f32>)> {
+    limit_stereo_true_peak(
+        &left,
+        &right,
+        sample_rate_hz,
+        ceiling_dbtp,
+        lookahead_ms,
+        release_ms,
+    )
+    .map_err(PyValueError::new_err)
+}
+
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyBinauralGenerator>()?;
     m.add_class::<PyIsochronicGenerator>()?;
@@ -582,6 +898,12 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyChaosEngine>()?;
     m.add_class::<PyGenerativeEngine>()?;
     m.add_class::<PySomaticEngine>()?;
+    m.add_class::<PyMonauralBeatGenerator>()?;
+    m.add_class::<PySpatialAmProcessor>()?;
+    m.add_class::<PyVirtualBassProcessor>()?;
+    m.add_class::<PyLookaheadTruePeakLimiter>()?;
+    m.add_class::<PySymmetricDcBlocker>()?;
     m.add_function(wrap_pyfunction!(py_map_metatron_xr, m)?)?;
+    m.add_function(wrap_pyfunction!(py_limit_stereo_true_peak, m)?)?;
     Ok(())
 }

@@ -63,6 +63,8 @@ pub mod granular;
 pub mod isochronic;
 /// Stereo session mixing and separately labelled multichannel carrier buffers.
 pub mod mixer;
+/// Native monaural-beat synthesis and phase-locked spatial amplitude modulation.
+pub mod monaural;
 /// Seeded coloured-noise streams with persistent random and filter state.
 pub mod noise;
 /// Objective audio-quality observations, reports, and mastering plans.
@@ -81,6 +83,8 @@ pub mod soundscape_library;
 pub mod spatial;
 /// Bounded phase and seeded-noise kernels matching the Studio player's worklets.
 pub mod studio_stream;
+/// Psychoacoustic virtual bass, lookahead true-peak limiting, and symmetric DC blocking.
+pub mod virtual_bass;
 /// Declarative spherical coordinates for immersive decorative nodes.
 pub mod webxr;
 
@@ -115,6 +119,7 @@ pub use granular::{
 };
 pub use isochronic::IsochronicGenerator;
 pub use mixer::{CarrierConfig, CarrierType, MixerConfig, MultiCarrierMixer};
+pub use monaural::{MonauralBeatGenerator, SpatialAmProcessor};
 pub use noise::{NoiseColor, NoiseGenerator};
 pub use quality::{
     ChannelObservation, ChannelPairObservation, ChannelSpectralObservation,
@@ -155,6 +160,12 @@ pub use studio_stream::{
     DEFAULT_STUDIO_NOISE_RAMP_FRAMES, LinearParameterRamp, MAX_STUDIO_BLOCK_FRAMES,
     STUDIO_PARAMETER_RAMP_SECONDS, StudioNoiseStream, StudioStreamError, StudioTonalConfig,
     StudioTonalStream, studio_parameter_ramp_frames,
+};
+pub use virtual_bass::{
+    DEFAULT_DC_BLOCKER_HZ, DEFAULT_LIMITER_CEILING_DBTP, DEFAULT_LIMITER_LOOKAHEAD_MS,
+    DEFAULT_LIMITER_RELEASE_MS, DEFAULT_VIRTUAL_BASS_CROSSOVER_HZ, DEFAULT_VIRTUAL_BASS_MIX,
+    DEFAULT_VIRTUAL_BASS_UPPER_HZ, LookaheadTruePeakLimiter, SymmetricDcBlocker, VirtualBassConfig,
+    VirtualBassProcessor, limit_stereo_true_peak,
 };
 pub use webxr::{XRMapper, XRNode};
 

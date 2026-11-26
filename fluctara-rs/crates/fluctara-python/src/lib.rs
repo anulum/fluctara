@@ -40,10 +40,14 @@ use fluctara_types::score::CoherenceScore;
 use fluctara_types::{FluctaraConfig, StreamSession};
 
 use fluctara_audio::{
-    AttractorType, BinauralGenerator, ChaosEngine, ChaosPoint, GenerativeConfig, GenerativeEngine,
-    HapticPattern, IsochronicGenerator, MultiCarrierMixer, NoiseColor, NoiseGenerator, Position3D,
-    QualityConfig, QualityReport, SomaticEngine, SpatialProcessor, XRMapper, analyze_quality,
-    audio_fingerprint, fingerprint_similarity,
+    AttractorType, BinauralGenerator, ChaosEngine, ChaosPoint, DEFAULT_DC_BLOCKER_HZ,
+    DEFAULT_LIMITER_CEILING_DBTP, DEFAULT_LIMITER_LOOKAHEAD_MS, DEFAULT_LIMITER_RELEASE_MS,
+    DEFAULT_VIRTUAL_BASS_CROSSOVER_HZ, DEFAULT_VIRTUAL_BASS_MIX, DEFAULT_VIRTUAL_BASS_UPPER_HZ,
+    GenerativeConfig, GenerativeEngine, HapticPattern, IsochronicGenerator,
+    LookaheadTruePeakLimiter, MonauralBeatGenerator, MultiCarrierMixer, NoiseColor, NoiseGenerator,
+    Position3D, QualityConfig, QualityReport, SomaticEngine, SpatialAmProcessor, SpatialProcessor,
+    SymmetricDcBlocker, VirtualBassConfig, VirtualBassProcessor, XRMapper, analyze_quality,
+    audio_fingerprint, fingerprint_similarity, limit_stereo_true_peak,
     mixer::{CarrierConfig, MixerConfig},
     observe_codec_survival, plan_mastering_gain,
 };

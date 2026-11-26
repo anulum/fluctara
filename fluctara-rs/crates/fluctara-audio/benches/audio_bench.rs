@@ -21,6 +21,7 @@ use fluctara_audio::cymatics::chladni_pattern;
 use fluctara_audio::generative::{GenerativeConfig, GenerativeEngine};
 use fluctara_audio::isochronic::IsochronicGenerator;
 use fluctara_audio::mixer::{CarrierConfig, MixerConfig, MultiCarrierMixer};
+use fluctara_audio::monaural::{MonauralBeatGenerator, SpatialAmProcessor};
 use fluctara_audio::noise::{NoiseColor, NoiseGenerator};
 use fluctara_audio::quality::{QualityConfig, analyze_quality};
 use fluctara_audio::soundscape::{
@@ -33,6 +34,11 @@ use fluctara_audio::soundscape_library::{
     build_procedural_soundscape_asset,
 };
 use fluctara_audio::spatial::{Position3D, SpatialProcessor};
+use fluctara_audio::virtual_bass::{
+    DEFAULT_DC_BLOCKER_HZ, DEFAULT_LIMITER_CEILING_DBTP, DEFAULT_LIMITER_LOOKAHEAD_MS,
+    DEFAULT_LIMITER_RELEASE_MS, LookaheadTruePeakLimiter, SymmetricDcBlocker, VirtualBassConfig,
+    VirtualBassProcessor,
+};
 
 fn bench_binaural_1s(c: &mut Criterion) {
     let bg = BinauralGenerator::default();
@@ -222,6 +228,38 @@ fn bench_soundscape_library_build_1s_48000(c: &mut Criterion) {
     });
 }
 
+fn bench_virtual_bass_and_master_chain_128frames_48000(c: &mut Criterion) {
+    let sr = 48_000_u32;
+    let mut monaural = MonauralBeatGenerator::new(sr, 220.0, 10.0, 0.7).unwrap();
+    let mut spatial_am = SpatialAmProcessor::new(sr, 8.0, 0.5, 0.0).unwrap();
+    let mut vb_cfg = VirtualBassConfig::default_for_rate(sr);
+    vb_cfg.enabled = true;
+    let mut vb = VirtualBassProcessor::new(vb_cfg).unwrap();
+    let mut dc = SymmetricDcBlocker::new(sr, DEFAULT_DC_BLOCKER_HZ).unwrap();
+    let mut limiter = LookaheadTruePeakLimiter::new(
+        sr,
+        DEFAULT_LIMITER_CEILING_DBTP,
+        DEFAULT_LIMITER_LOOKAHEAD_MS,
+        DEFAULT_LIMITER_RELEASE_MS,
+    )
+    .unwrap();
+    let mut left = vec![0.0_f32; 128];
+    let mut right = vec![0.0_f32; 128];
+    c.bench_function("virtual_bass_master_chain_128frames_48000", |b| {
+        b.iter(|| {
+            monaural.process_block(&mut left, &mut right).unwrap();
+            spatial_am
+                .process_stereo_in_place(&mut left, &mut right)
+                .unwrap();
+            vb.process_stereo_in_place(&mut left, &mut right).unwrap();
+            dc.process_stereo_in_place(&mut left, &mut right).unwrap();
+            limiter
+                .process_stereo_in_place(&mut left, &mut right)
+                .unwrap();
+        })
+    });
+}
+
 criterion_group!(
     benches,
     bench_binaural_1s,
@@ -234,6 +272,7 @@ criterion_group!(
     bench_audio_quality_1s_48000,
     bench_environmental_mix_1s_48000,
     bench_soundscape_library_build_1s_48000,
+    bench_virtual_bass_and_master_chain_128frames_48000,
 );
 
 // The generative and cymatics paths live behind the `native` feature. Without it

@@ -825,6 +825,22 @@ subcarriers at or above ``17.5 kHz``.
 .. automodule:: fluctara.audio.rate_profiles
    :members:
 
+Virtual Bass, Monaural / Spatial-AM, Lookahead True-Peak Limiter & Symmetric DC Blocker
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``fluctara_audio::virtual_bass`` (``VirtualBassProcessor``,
+``LookaheadTruePeakLimiter``, ``limit_stereo_true_peak``,
+``SymmetricDcBlocker``) and ``fluctara_audio::monaural``
+(``MonauralBeatGenerator``, ``SpatialAmProcessor``) provide opt-in
+missing-fundamental virtual bass (4th-order Linkwitz–Riley crossover with
+band-limited Chebyshev ``2f/3f/4f`` harmonics), native coherent monaural beats
+and phase-locked ``Spatial-AM`` modulation, stereo-linked ``5 ms`` lookahead
+true-peak limiting extending the crate's ITU-R BS.1770 oversampling filters to
+``<= -1.0 dBTP`` across ``44.1–192 kHz``, and a strictly identical ``10 Hz``
+2nd-order Butterworth stereo DC blocker preserving ``< 1e-6 rad`` interaural
+phase alignment at ``20–40 Hz``, mirrored across PyO3, WebAssembly, Python
+(``AudioSynthesizer``), and TypeScript.
+
 Local Bring-your-own-track Analysis
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

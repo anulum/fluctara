@@ -123,6 +123,26 @@ class SpatialParams:
 
 
 @dataclass(frozen=True)
+class SpatialAmParams:
+    """Phase-locked raised-cosine envelope modulation over stereo/spatial beds."""
+
+    mod_hz: float = 10.0
+    depth: float = 0.5
+    interaural_phase_offset_rad: float = 0.0
+
+
+@dataclass(frozen=True)
+class VirtualBassParams:
+    """Opt-in psychoacoustic missing-fundamental virtual-bass parameters."""
+
+    enabled: bool = False
+    crossover_hz: float = 100.0
+    upper_band_hz: float = 360.0
+    mix: float = 0.45
+    high_pass_sub: bool = False
+
+
+@dataclass(frozen=True)
 class MixerParams:
     """Carrier dicts, master level and fade length of the multi-carrier mixer."""
 
@@ -793,6 +813,209 @@ class AudioSynthesizer:
         if not isinstance(manifest, dict):
             raise RuntimeError("authoritative soundscape build returned invalid manifest")
         return pcm, cast(dict[str, Any], manifest)
+
+    def monaural_native(
+        self, params: MonauralParams, duration_s: float
+    ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
+        """Render a coherent symmetric monaural beat via the native Rust generator.
+
+        Parameters
+        ----------
+        params : MonauralParams
+            Carrier centre frequency, beat rate, and peak amplitude.
+        duration_s : float
+            Duration in seconds at this synthesizer's sample rate.
+
+        Returns
+        -------
+        tuple of (numpy.ndarray, numpy.ndarray)
+            Identical left and right float32 stereo channels.
+        """
+        n = self._num_samples(duration_s)
+        if _HAS_RUST:
+            from fluctara_engine import RustMonauralBeatGenerator
+
+            gen = RustMonauralBeatGenerator(
+                self.sample_rate,
+                params.carrier_hz,
+                params.beat_hz,
+                params.amplitude,
+            )
+            left, right = gen.generate_stereo(n)
+            return np.asarray(left, dtype=np.float32), np.asarray(right, dtype=np.float32)
+
+        t = np.arange(n, dtype=np.float64) / float(self.sample_rate)
+        f1 = params.carrier_hz - 0.5 * params.beat_hz
+        f2 = params.carrier_hz + 0.5 * params.beat_hz
+        wave = (
+            0.5 * params.amplitude * (np.sin(2.0 * np.pi * f1 * t) + np.sin(2.0 * np.pi * f2 * t))
+        ).astype(np.float32)
+        return wave, wave.copy()
+
+    def spatial_am(
+        self,
+        left: npt.NDArray[np.floating[Any]],
+        right: npt.NDArray[np.floating[Any]],
+        params: SpatialAmParams,
+    ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
+        """Apply phase-locked raised-cosine Spatial-AM envelope modulation to stereo PCM.
+
+        Parameters
+        ----------
+        left, right : numpy.ndarray
+            Equal-length 1-D stereo PCM arrays.
+        params : SpatialAmParams
+            Modulation frequency, depth, and interaural envelope phase offset.
+
+        Returns
+        -------
+        tuple of (numpy.ndarray, numpy.ndarray)
+            Modulated stereo float32 arrays.
+        """
+        l_arr = np.asarray(left, dtype=np.float32)
+        r_arr = np.asarray(right, dtype=np.float32)
+        if l_arr.shape != r_arr.shape or l_arr.ndim != 1:
+            raise ValueError("left and right buffers must be 1-D with equal length")
+        if _HAS_RUST:
+            from fluctara_engine import RustSpatialAmProcessor
+
+            proc = RustSpatialAmProcessor(
+                self.sample_rate,
+                params.mod_hz,
+                params.depth,
+                params.interaural_phase_offset_rad,
+            )
+            out_l, out_r = proc.process_stereo(l_arr.tolist(), r_arr.tolist())
+            return np.asarray(out_l, dtype=np.float32), np.asarray(out_r, dtype=np.float32)
+
+        n = int(l_arr.size)
+        phase = (
+            2.0 * np.pi * params.mod_hz * (np.arange(n, dtype=np.float64) / float(self.sample_rate))
+        )
+        env_l = (1.0 - params.depth) + params.depth * 0.5 * (1.0 + np.cos(phase))
+        env_r = (1.0 - params.depth) + params.depth * 0.5 * (
+            1.0 + np.cos(phase + params.interaural_phase_offset_rad)
+        )
+        return (
+            (l_arr.astype(np.float64) * env_l).astype(np.float32),
+            (r_arr.astype(np.float64) * env_r).astype(np.float32),
+        )
+
+    def virtual_bass(
+        self,
+        left: npt.NDArray[np.floating[Any]],
+        right: npt.NDArray[np.floating[Any]],
+        params: VirtualBassParams,
+    ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
+        """Process stereo PCM with the opt-in missing-fundamental virtual-bass engine.
+
+        Parameters
+        ----------
+        left, right : numpy.ndarray
+            Equal-length 1-D stereo PCM arrays.
+        params : VirtualBassParams
+            Virtual-bass enable, Linkwitz-Riley crossover, upper bound, and mix settings.
+
+        Returns
+        -------
+        tuple of (numpy.ndarray, numpy.ndarray)
+            Processed stereo float32 arrays (bit-identical pass-through when disabled).
+        """
+        l_arr = np.asarray(left, dtype=np.float32)
+        r_arr = np.asarray(right, dtype=np.float32)
+        if l_arr.shape != r_arr.shape or l_arr.ndim != 1:
+            raise ValueError("left and right buffers must be 1-D with equal length")
+        if not params.enabled:
+            return l_arr.copy(), r_arr.copy()
+        _require_rust()
+        from fluctara_engine import RustVirtualBassProcessor
+
+        proc = RustVirtualBassProcessor(
+            self.sample_rate,
+            params.enabled,
+            params.crossover_hz,
+            params.upper_band_hz,
+            params.mix,
+            params.high_pass_sub,
+        )
+        out_l, out_r = proc.process_stereo(l_arr.tolist(), r_arr.tolist())
+        return np.asarray(out_l, dtype=np.float32), np.asarray(out_r, dtype=np.float32)
+
+    def limit_true_peak(
+        self,
+        left: npt.NDArray[np.floating[Any]],
+        right: npt.NDArray[np.floating[Any]],
+        *,
+        ceiling_dbtp: float = -1.0,
+        lookahead_ms: float = 5.0,
+        release_ms: float = 50.0,
+    ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
+        """Apply latency-compensated lookahead true-peak limiting to stereo PCM.
+
+        Parameters
+        ----------
+        left, right : numpy.ndarray
+            Equal-length 1-D stereo PCM arrays.
+        ceiling_dbtp : float, default -1.0
+            Maximum allowed true-peak ceiling in dBTP.
+        lookahead_ms : float, default 5.0
+            Lookahead attack window in milliseconds.
+        release_ms : float, default 50.0
+            Exponential release time constant in milliseconds.
+
+        Returns
+        -------
+        tuple of (numpy.ndarray, numpy.ndarray)
+            Phase-aligned stereo float32 arrays bounded to ``<= ceiling_dbtp``.
+        """
+        l_arr = np.asarray(left, dtype=np.float32)
+        r_arr = np.asarray(right, dtype=np.float32)
+        if l_arr.shape != r_arr.shape or l_arr.ndim != 1:
+            raise ValueError("left and right buffers must be 1-D with equal length")
+        _require_rust()
+        from fluctara_engine import py_limit_stereo_true_peak
+
+        out_l, out_r = py_limit_stereo_true_peak(
+            l_arr.tolist(),
+            r_arr.tolist(),
+            self.sample_rate,
+            ceiling_dbtp,
+            lookahead_ms,
+            release_ms,
+        )
+        return np.asarray(out_l, dtype=np.float32), np.asarray(out_r, dtype=np.float32)
+
+    def block_dc(
+        self,
+        left: npt.NDArray[np.floating[Any]],
+        right: npt.NDArray[np.floating[Any]],
+        *,
+        cutoff_hz: float = 10.0,
+    ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
+        """Apply the strictly phase-matched stereo 2nd-order Butterworth DC blocker.
+
+        Parameters
+        ----------
+        left, right : numpy.ndarray
+            Equal-length 1-D stereo PCM arrays.
+        cutoff_hz : float, default 10.0
+            High-pass cutoff frequency in hertz applied identically to L and R.
+
+        Returns
+        -------
+        tuple of (numpy.ndarray, numpy.ndarray)
+            DC-blocked stereo float32 arrays with zero interaural phase skew.
+        """
+        l_arr = np.asarray(left, dtype=np.float32)
+        r_arr = np.asarray(right, dtype=np.float32)
+        if l_arr.shape != r_arr.shape or l_arr.ndim != 1:
+            raise ValueError("left and right buffers must be 1-D with equal length")
+        _require_rust()
+        from fluctara_engine import RustSymmetricDcBlocker
+
+        dc = RustSymmetricDcBlocker(self.sample_rate, cutoff_hz)
+        out_l, out_r = dc.process_stereo(l_arr.tolist(), r_arr.tolist())
+        return np.asarray(out_l, dtype=np.float32), np.asarray(out_r, dtype=np.float32)
 
 
 def _pack_pcm24(samples: npt.NDArray[np.floating[Any]]) -> bytes:

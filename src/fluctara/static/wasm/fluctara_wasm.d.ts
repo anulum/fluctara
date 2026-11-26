@@ -282,6 +282,54 @@ export class WasmCompiledKuramotoV2 {
 }
 
 /**
+ * Lean numeric-ABI WebAssembly binding for the lookahead true-peak brickwall limiter.
+ */
+export class WasmLookaheadTruePeakLimiter {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Return the exact causal lookahead latency in sample frames.
+     */
+    latency_frames(): number;
+    /**
+     * Construct a lookahead true-peak limiter at `sample_rate_hz`.
+     */
+    constructor(sample_rate_hz: number, ceiling_dbtp: number, lookahead_ms: number, release_ms: number);
+    /**
+     * Process interleaved stereo (`L, R, …`) samples through the brickwall limiter.
+     */
+    process_interleaved(interleaved: Float32Array): Float32Array;
+    /**
+     * Reset delay lines, FIR histories, and gain state to unity.
+     */
+    reset(): void;
+}
+
+/**
+ * Lean numeric-ABI WebAssembly binding for native monaural-beat synthesis.
+ */
+export class WasmMonauralBeatGenerator {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Render `num_frames` of interleaved stereo (`L, R, …`) monaural-beat samples.
+     */
+    generate_interleaved(num_frames: number): Float32Array;
+    /**
+     * Construct a monaural-beat generator at `sample_rate_hz`.
+     */
+    constructor(sample_rate_hz: number, carrier_hz: number, beat_hz: number, amplitude: number);
+    /**
+     * Reset oscillator phases to zero and snap active parameter ramps.
+     */
+    reset(): void;
+    /**
+     * Smoothly retune `carrier_hz`, `beat_hz`, and `amplitude` over 12 ms.
+     */
+    set_params(carrier_hz: number, beat_hz: number, amplitude: number): void;
+}
+
+/**
  * Browser-facing WebAssembly wrapper for [`SensorProjector`].
  *
  * Executes the identical `libm` causal complex baseband quadrature demodulator,
@@ -324,6 +372,30 @@ export class WasmSensorProjector {
 }
 
 /**
+ * Lean numeric-ABI WebAssembly binding for phase-locked `Spatial-AM` modulation.
+ */
+export class WasmSpatialAmProcessor {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Construct a `Spatial-AM` envelope processor at `sample_rate_hz`.
+     */
+    constructor(sample_rate_hz: number, mod_hz: number, depth: number, interaural_phase_offset_rad: number);
+    /**
+     * Process interleaved stereo (`L, R, …`) samples and return modulated interleaved PCM.
+     */
+    process_interleaved(interleaved: Float32Array): Float32Array;
+    /**
+     * Reset envelope phase to zero and snap parameter ramps.
+     */
+    reset(): void;
+    /**
+     * Smoothly retune modulation rate, depth, and interaural phase offset over 12 ms.
+     */
+    set_params(mod_hz: number, depth: number, interaural_phase_offset_rad: number): void;
+}
+
+/**
  * Typed `wasm-bindgen` wrapper around [`SspePhaseForecaster`] for exact `wasm32 == x86_64 == PyO3` parity.
  */
 export class WasmSspeForecaster {
@@ -353,6 +425,50 @@ export class WasmSspeForecaster {
      * Ingest one causal sample and return the 13-element forecast vector as `Float64Array`.
      */
     update(sample: number): Float64Array;
+}
+
+/**
+ * Lean numeric-ABI WebAssembly binding for the symmetric stereo DC blocker.
+ */
+export class WasmSymmetricDcBlocker {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Construct a symmetric stereo 2nd-order high-pass DC blocker.
+     */
+    constructor(sample_rate_hz: number, cutoff_hz: number);
+    /**
+     * Process interleaved stereo (`L, R, …`) samples symmetrically.
+     */
+    process_interleaved(interleaved: Float32Array): Float32Array;
+    /**
+     * Reset left and right filter memory symmetrically to zero.
+     */
+    reset(): void;
+}
+
+/**
+ * Lean numeric-ABI WebAssembly binding for psychoacoustic virtual bass synthesis.
+ */
+export class WasmVirtualBassProcessor {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Construct a virtual-bass processor at `sample_rate_hz`.
+     */
+    constructor(sample_rate_hz: number, enabled: boolean, crossover_hz: number, upper_band_hz: number, mix: number, high_pass_sub: boolean);
+    /**
+     * Process interleaved stereo (`L, R, …`) samples and return processed interleaved PCM.
+     */
+    process_interleaved(interleaved: Float32Array): Float32Array;
+    /**
+     * Reset crossover, harmonic bandpass, and envelope filter states.
+     */
+    reset(): void;
+    /**
+     * Enable or disable virtual bass synthesis (bypassed bit-for-bit when false).
+     */
+    set_enabled(enabled: boolean): void;
 }
 
 /**
@@ -520,8 +636,13 @@ export interface InitOutput {
     readonly __wbg_wasmclosedloopengine_free: (a: number, b: number) => void;
     readonly __wbg_wasmcompiledkuramoto_free: (a: number, b: number) => void;
     readonly __wbg_wasmcompiledkuramotov2_free: (a: number, b: number) => void;
+    readonly __wbg_wasmlookaheadtruepeaklimiter_free: (a: number, b: number) => void;
+    readonly __wbg_wasmmonauralbeatgenerator_free: (a: number, b: number) => void;
     readonly __wbg_wasmsensorprojector_free: (a: number, b: number) => void;
+    readonly __wbg_wasmspatialamprocessor_free: (a: number, b: number) => void;
     readonly __wbg_wasmsspeforecaster_free: (a: number, b: number) => void;
+    readonly __wbg_wasmsymmetricdcblocker_free: (a: number, b: number) => void;
+    readonly __wbg_wasmvirtualbassprocessor_free: (a: number, b: number) => void;
     readonly closedloop_worklet_configure_slot: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly closedloop_worklet_configure_sspe_from_staging: (a: number, b: number, c: number) => number;
     readonly closedloop_worklet_create: (a: number, b: number) => number;
@@ -597,6 +718,14 @@ export interface InitOutput {
     readonly wasmcompiledkuramotov2_slow_ring_capacity: (a: number) => number;
     readonly wasmcompiledkuramotov2_snapshot: (a: number, b: number) => void;
     readonly wasmcompiledkuramotov2_step: (a: number, b: number, c: number) => void;
+    readonly wasmlookaheadtruepeaklimiter_latency_frames: (a: number) => number;
+    readonly wasmlookaheadtruepeaklimiter_new: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmlookaheadtruepeaklimiter_process_interleaved: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmlookaheadtruepeaklimiter_reset: (a: number) => void;
+    readonly wasmmonauralbeatgenerator_generate_interleaved: (a: number, b: number) => number;
+    readonly wasmmonauralbeatgenerator_new: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmmonauralbeatgenerator_reset: (a: number) => void;
+    readonly wasmmonauralbeatgenerator_set_params: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmsensorprojector_active_stream_count: (a: number) => number;
     readonly wasmsensorprojector_configure_channel: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly wasmsensorprojector_empirical_shrinkage_pairs: (a: number, b: number) => void;
@@ -604,11 +733,22 @@ export interface InitOutput {
     readonly wasmsensorprojector_new: () => number;
     readonly wasmsensorprojector_reset: (a: number) => void;
     readonly wasmsensorprojector_unplug_stream: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmspatialamprocessor_new: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmspatialamprocessor_process_interleaved: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmspatialamprocessor_reset: (a: number) => void;
+    readonly wasmspatialamprocessor_set_params: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmsspeforecaster_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly wasmsspeforecaster_predict_horizon: (a: number, b: number, c: number) => void;
     readonly wasmsspeforecaster_reset: (a: number) => void;
     readonly wasmsspeforecaster_update: (a: number, b: number, c: number) => void;
     readonly wasmsspeforecaster_update_batch: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmsymmetricdcblocker_new: (a: number, b: number, c: number) => void;
+    readonly wasmsymmetricdcblocker_process_interleaved: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmsymmetricdcblocker_reset: (a: number) => void;
+    readonly wasmvirtualbassprocessor_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly wasmvirtualbassprocessor_process_interleaved: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmvirtualbassprocessor_reset: (a: number) => void;
+    readonly wasmvirtualbassprocessor_set_enabled: (a: number, b: number) => void;
     readonly __wbindgen_export: (a: number, b: number, c: number) => void;
     readonly __wbindgen_export2: (a: number, b: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number, d: number) => number;
