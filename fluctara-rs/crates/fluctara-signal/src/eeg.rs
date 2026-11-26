@@ -501,14 +501,98 @@ pub enum ArtifactType {
     Blink,
     /// High-frequency/moderate-amplitude heuristic triggered.
     Muscle,
-    /// Adjacent-sample slope exceeded 500 uV/s.
+    /// An adjacent-sample step was an outlier among the window's own steps
+    /// (robust z above [`MOVEMENT_STEP_ROBUST_Z`]).
     Movement,
+}
+
+/// Robust z-score above which an adjacent-sample step is classified as movement.
+///
+/// Dimensionless, so independent of units, amplitude and sample rate. The step
+/// detector follows the derivative ("absdiff") z-scoring that FieldTrip uses for
+/// jump artefacts (Oostenveld, Fries, Maris & Schoffelen, *Comput. Intell.
+/// Neurosci.* 2011:156869), made robust within one window with the median
+/// absolute deviation (Leys et al., *J. Exp. Soc. Psychol.* 49(4):764–766, 2013),
+/// so the jump being tested does not inflate its own reference spread.
+///
+/// Operating point checked on synthetic 256 Hz windows of 256 and 2048 samples
+/// (200 seeds each): clean 10 Hz alpha at 5–100 µV, 20 Hz beta, 1/f background
+/// EEG and white (EMG-like) noise reach at most 5.0; a 300 µV step or spike on a
+/// 15 µV RMS background reaches at least 16.5; 100 µV steps reach a median of
+/// about 9.5 and are caught in most windows; steps of 50 µV or less mostly are
+/// not.
+pub const MOVEMENT_STEP_ROBUST_Z: f64 = 8.0;
+
+/// Largest robust z-score among the adjacent-sample steps of `signal`.
+///
+/// With steps `d[i] = x[i+1] - x[i]`, returns `max |d[i] - median(d)| / s`
+/// where `s = 1.4826 × median(|d - median(d)|)` (Leys et al. 2013).
+///
+/// - A window with fewer than two steps scores 0.
+/// - A non-finite sample scores `f64::INFINITY`: the window is not clean.
+/// - A largest deviation within floating-point rounding of the window's
+///   magnitude (`64 × f64::EPSILON × max|x|`) scores 0, so an exact constant
+///   slope at any offset (a linear drift) is not a step.
+/// - When more than half the deviations are exactly zero, the median absolute
+///   deviation is zero (it "implodes"; Rousseeuw & Croux, *J. Am. Stat. Assoc.*
+///   88:1273–1283, 1993). The spread then falls back to the mean absolute
+///   deviation from the median step times √(π/2), its consistency constant for
+///   Gaussian data. A single step of size A on an otherwise flat window of n
+///   samples then scores (n − 1)/√(π/2) (50.3 for n = 64), whatever A is, and
+///   an `f32`-widened ramp scores about 4.
+///
+/// Known edge: a window that sits mostly on one ADC code, such as a slow wave of
+/// a few quantisation steps, scores high because its isolated one-step changes
+/// look like jumps. At 0.488 µV per step and 256 Hz, a 0.5 Hz wave of 3 µV
+/// scores about 17, 5 µV about 10 and 10 µV about 5; a 10 Hz alpha of 5–20 µV
+/// scores about 1.
+#[must_use]
+pub fn max_step_robust_z(signal: &[f64]) -> f64 {
+    if signal.len() < 3 {
+        return 0.0;
+    }
+    if signal.iter().any(|v| !v.is_finite()) {
+        return f64::INFINITY;
+    }
+    let steps: Vec<f64> = signal.windows(2).map(|w| w[1] - w[0]).collect();
+    let centre = median(&steps);
+    let deviations: Vec<f64> = steps.iter().map(|d| (d - centre).abs()).collect();
+    let largest = deviations.iter().copied().fold(0.0_f64, f64::max);
+    let magnitude = signal.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
+    if largest <= 64.0 * f64::EPSILON * magnitude {
+        return 0.0;
+    }
+    let mut spread = 1.4826 * median(&deviations);
+    if spread == 0.0 {
+        let mean_deviation = deviations.iter().sum::<f64>() / deviations.len() as f64;
+        spread = core::f64::consts::FRAC_PI_2.sqrt() * mean_deviation;
+    }
+    largest / spread
+}
+
+/// Median of a non-empty slice (the mean of the two middle values for even length).
+fn median(values: &[f64]) -> f64 {
+    let mut sorted = values.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    let mid = sorted.len() / 2;
+    if sorted.len().is_multiple_of(2) {
+        0.5 * (sorted[mid - 1] + sorted[mid])
+    } else {
+        sorted[mid]
+    }
 }
 
 /// Classify microvolt samples with a positive finite sample rate in Hz.
 ///
-/// Empty input is Clean. Movement (adjacent difference*rate>500 uV/s) has
-/// priority. Otherwise a length below 32 or not a power of two uses only
+/// Empty input is Clean. Movement has priority: it fires when the largest
+/// adjacent-sample step is an outlier among the window's own steps, i.e. its
+/// robust z-score (deviation from the median step over 1.4826 × the median
+/// absolute deviation) exceeds [`MOVEMENT_STEP_ROBUST_Z`]; see
+/// [`max_step_robust_z`]. The test has no units and does not use the sample
+/// rate, so a clean rhythm of any amplitude or frequency is not a movement.
+/// Until 2026-11-26 the rule was a fixed 500 µV/s slope, which a clean 10 Hz
+/// alpha wave of 8 µV or more exceeds (peak slope 2π·10·A µV/s).
+/// Otherwise a length below 32 or not a power of two uses only
 /// peak-to-peak>150 uV for Blink; it is not zero-padded into a spectral test.
 /// For radix-2 lengths ≥ 32: Blink needs p-p>100 uV and >60% bin power in
 /// inclusive 0.5–4 Hz; Muscle needs p-p>50 uV and >40% in inclusive 30–100 Hz.
@@ -523,15 +607,9 @@ pub fn classify_artifact(signal: &[f64], sample_rate: f64) -> ArtifactType {
     let max = signal.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
     let pp = max - min;
 
-    // Movement: check rate of change
-    if signal.len() > 1 {
-        let max_slope = signal
-            .windows(2)
-            .map(|w| (w[1] - w[0]).abs() * sample_rate)
-            .fold(0.0f64, f64::max);
-        if max_slope > 500.0 {
-            return ArtifactType::Movement;
-        }
+    // Movement: an adjacent-sample step that is an outlier among the window's own steps.
+    if max_step_robust_z(signal) > MOVEMENT_STEP_ROBUST_Z {
+        return ArtifactType::Movement;
     }
 
     // Need FFT for frequency analysis
@@ -890,6 +968,218 @@ mod tests {
         let signal = vec![1.0, 2.0];
         let pe = permutation_entropy(&signal, 3, 1);
         assert_eq!(pe, 0.0, "insufficient data should return 0");
+    }
+
+    /// Deterministic 1/f-like background (three AR(1) processes) scaled to `rms` µV.
+    fn background(n: usize, seed: u64, rms: f64) -> Vec<f64> {
+        let mut state = seed | 1;
+        let mut gauss = move || {
+            let mut uniform = || {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                ((state >> 11) as f64 + 0.5) / (1_u64 << 53) as f64
+            };
+            let (u1, u2) = (uniform(), uniform());
+            (-2.0 * u1.ln()).sqrt() * (2.0 * PI * u2).cos()
+        };
+        let mut a = [0.0_f64; 3];
+        let raw: Vec<f64> = (0..n)
+            .map(|_| {
+                a[0] = 0.99 * a[0] + gauss();
+                a[1] = 0.9 * a[1] + gauss();
+                a[2] = 0.5 * a[2] + gauss();
+                0.1 * a[0] + 0.3 * a[1] + 0.6 * a[2]
+            })
+            .collect();
+        let r = (raw.iter().map(|v| v * v).sum::<f64>() / n as f64).sqrt();
+        raw.iter().map(|v| v * rms / r).collect()
+    }
+
+    #[test]
+    fn clean_rhythms_are_not_movement_at_any_amplitude_or_rate() {
+        // The old 500 µV/s rule called every 10 Hz alpha of 8 µV or more a movement.
+        for &sr in &[256.0_f64, 500.0, 1000.0] {
+            for &(freq, amp) in &[
+                (10.0_f64, 8.0_f64),
+                (10.0, 50.0),
+                (10.0, 100.0),
+                (20.0, 30.0),
+                (6.0, 80.0),
+            ] {
+                let signal: Vec<f64> = (0..2048)
+                    .map(|i| amp * (2.0 * PI * freq * i as f64 / sr).sin())
+                    .collect();
+                let old_rule = signal.windows(2).any(|w| (w[1] - w[0]).abs() * sr > 500.0);
+                assert!(
+                    old_rule,
+                    "the old rule fired on {freq} Hz at {amp} µV ({sr} Hz)"
+                );
+                assert_ne!(
+                    classify_artifact(&signal, sr),
+                    ArtifactType::Movement,
+                    "{freq} Hz at {amp} µV sampled at {sr} Hz"
+                );
+                assert!(max_step_robust_z(&signal) < 2.0);
+            }
+        }
+        for seed in 1..=20_u64 {
+            let bg = background(2048, seed, 15.0);
+            let with_alpha: Vec<f64> = bg
+                .iter()
+                .enumerate()
+                .map(|(i, b)| b + 30.0 * (2.0 * PI * 10.0 * i as f64 / 256.0).sin())
+                .collect();
+            assert!(
+                max_step_robust_z(&bg) < MOVEMENT_STEP_ROBUST_Z,
+                "background seed {seed}"
+            );
+            assert!(
+                max_step_robust_z(&with_alpha) < MOVEMENT_STEP_ROBUST_Z,
+                "alpha seed {seed}"
+            );
+        }
+    }
+
+    #[test]
+    fn classification_threshold_is_strict_at_exactly_the_robust_z_limit() {
+        // Steps: one of k, nine of -1, eight of +1 and one 0 (19 steps). The median step is 0,
+        // the median deviation is 1, so the score is k / 1.4826. With k = 8 × 1.4826 the score
+        // is exactly 8.0 in floating point: the big step comes first from 0, and every later
+        // value stays in [8, 16), where adding or removing 1 is exact.
+        let k = MOVEMENT_STEP_ROBUST_Z * 1.4826;
+        let mut signal = vec![0.0_f64, k];
+        for i in 0_usize..17 {
+            let last = *signal.last().unwrap();
+            signal.push(if i.is_multiple_of(2) {
+                last - 1.0
+            } else {
+                last + 1.0
+            });
+        }
+        let last = *signal.last().unwrap();
+        signal.push(last);
+        assert_eq!(signal.len(), 20);
+        assert_eq!(max_step_robust_z(&signal), MOVEMENT_STEP_ROBUST_Z);
+        // Short input, small peak-to-peak: without a movement it is Clean.
+        assert_eq!(classify_artifact(&signal, 256.0), ArtifactType::Clean);
+        let mut shifted = vec![0.0_f64, k * (1.0 + 1e-9)];
+        for i in 0_usize..17 {
+            let last = *shifted.last().unwrap();
+            shifted.push(if i.is_multiple_of(2) {
+                last - 1.0
+            } else {
+                last + 1.0
+            });
+        }
+        let last = *shifted.last().unwrap();
+        shifted.push(last);
+        assert!(max_step_robust_z(&shifted) > MOVEMENT_STEP_ROBUST_Z);
+        assert_eq!(classify_artifact(&shifted, 256.0), ArtifactType::Movement);
+    }
+
+    #[test]
+    fn rounding_and_quantisation_do_not_make_a_movement() {
+        // Exact constant slopes at any offset: their steps differ only by rounding.
+        for (offset, slope) in [(100.0_f64, 0.01_f64), (1000.0, 0.1), (-250.0, 0.03)] {
+            let drift: Vec<f64> = (0..256).map(|i| offset + slope * f64::from(i)).collect();
+            assert_eq!(max_step_robust_z(&drift), 0.0, "drift {offset} + {slope} i");
+            assert_ne!(classify_artifact(&drift, 256.0), ArtifactType::Movement);
+        }
+        // An f32 stream widened to f64: most steps identical, the rest one f32 ulp apart.
+        let ramp: Vec<f64> = (0..256_u16)
+            .map(|i| f64::from(0.1_f32 * f32::from(i)))
+            .collect();
+        assert!(max_step_robust_z(&ramp) < MOVEMENT_STEP_ROBUST_Z);
+        assert_ne!(classify_artifact(&ramp, 256.0), ArtifactType::Movement);
+        // 12-bit-style quantisation (0.488 µV per step) of physiological alpha.
+        let lsb = 0.488_281_25_f64;
+        for amp in [5.0_f64, 20.0] {
+            let alpha: Vec<f64> = (0..2048)
+                .map(|i| (amp * (2.0 * PI * 10.0 * f64::from(i) / 256.0).sin() / lsb).round() * lsb)
+                .collect();
+            assert!(max_step_robust_z(&alpha) < 2.0, "quantised alpha {amp} µV");
+        }
+        // The score has no scale: a lone sample on an exactly flat window is a spike whatever its
+        // size, so 1e-300 and 300 µV score the same (255 / (2 √(π/2)) for 256 samples). An exactly
+        // flat window is not physiological EEG; real windows carry noise.
+        let mut tiny = vec![0.0_f64; 256];
+        tiny[128] = 1e-300;
+        let mut large = vec![0.0_f64; 256];
+        large[128] = 300.0;
+        let expected = 255.0 / (2.0 * core::f64::consts::FRAC_PI_2.sqrt());
+        assert!((max_step_robust_z(&tiny) - expected).abs() < 1e-9);
+        assert!((max_step_robust_z(&large) - expected).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_non_finite_sample_is_not_clean() {
+        let mut signal: Vec<f64> = (0..256)
+            .map(|i| 20.0 * (2.0 * PI * 10.0 * f64::from(i) / 256.0).sin())
+            .collect();
+        signal[100] = f64::NAN;
+        assert_eq!(max_step_robust_z(&signal), f64::INFINITY);
+        assert_eq!(classify_artifact(&signal, 256.0), ArtifactType::Movement);
+        signal[100] = f64::INFINITY;
+        assert_eq!(max_step_robust_z(&signal), f64::INFINITY);
+    }
+
+    #[test]
+    fn steps_and_spikes_on_eeg_are_movement() {
+        for seed in 1..=20_u64 {
+            let bg = background(2048, seed, 15.0);
+            let step: Vec<f64> = bg
+                .iter()
+                .enumerate()
+                .map(|(i, b)| b + if i >= 1024 { 300.0 } else { 0.0 })
+                .collect();
+            assert_eq!(
+                classify_artifact(&step, 256.0),
+                ArtifactType::Movement,
+                "step seed {seed}"
+            );
+            let mut spike = bg.clone();
+            spike[700] += 300.0;
+            assert_eq!(
+                classify_artifact(&spike, 256.0),
+                ArtifactType::Movement,
+                "spike seed {seed}"
+            );
+        }
+    }
+
+    #[test]
+    fn robust_step_z_matches_its_definition_and_threshold_is_strict() {
+        // Nine steps of +1, nine of -1 and one of k (19 steps): the median step is +1, the
+        // deviations are 0 (nine), 2 (nine) and k - 1, so their median is 2 and the score is
+        // (k - 1) / (2 × 1.4826).
+        let mut signal = vec![0.0_f64];
+        for i in 0_usize..18 {
+            let last = *signal.last().unwrap();
+            signal.push(last + if i.is_multiple_of(2) { 1.0 } else { -1.0 });
+        }
+        let k = 1.0 + MOVEMENT_STEP_ROBUST_Z * 2.0 * 1.4826;
+        let last = *signal.last().unwrap();
+        signal.push(last + k);
+        let z = max_step_robust_z(&signal);
+        assert!((z - MOVEMENT_STEP_ROBUST_Z).abs() < 1e-9, "z = {z}");
+        assert!(z <= MOVEMENT_STEP_ROBUST_Z + 1e-9);
+        let mut bigger = signal.clone();
+        *bigger.last_mut().unwrap() += 0.01;
+        assert!(max_step_robust_z(&bigger) > MOVEMENT_STEP_ROBUST_Z);
+        // Flat, single-step, too short.
+        assert_eq!(max_step_robust_z(&[3.0; 64]), 0.0);
+        let mut flat_jump = vec![0.0_f64; 64];
+        flat_jump[40..].iter_mut().for_each(|v| *v = 1e-6);
+        // Zero MAD: the spread falls back to √(π/2) × the mean absolute deviation, so a
+        // single step on a flat window of n samples scores (n - 1) / √(π/2), whatever its size.
+        let expected = 63.0 / core::f64::consts::FRAC_PI_2.sqrt();
+        assert!((max_step_robust_z(&flat_jump) - expected).abs() < 1e-9);
+        let mut big_jump = vec![0.0_f64; 64];
+        big_jump[40..].iter_mut().for_each(|v| *v = 5e3);
+        assert!((max_step_robust_z(&big_jump) - expected).abs() < 1e-9);
+        assert_eq!(classify_artifact(&flat_jump, 256.0), ArtifactType::Movement);
+        assert_eq!(max_step_robust_z(&[0.0, 5.0]), 0.0);
     }
 
     #[test]

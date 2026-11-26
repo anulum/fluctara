@@ -393,7 +393,7 @@ Classifies EEG segments as Clean, Blink, Muscle, or Movement:
 
 - **Blink:** >100 µV peak-to-peak + >60% low-frequency (<4 Hz) power
 - **Muscle:** >50 µV + >40% high-frequency (>30 Hz) power
-- **Movement:** >500 µV/s rate of change
+- **Movement:** an adjacent-sample step that is an outlier among the window's own steps — robust z-score > 8 (deviation from the median step over 1.4826 × the median absolute deviation), unit- and rate-free, so clean rhythms of any amplitude are not flagged (until 2026-11-26: a fixed >500 µV/s slope, which flagged any clean 10 Hz alpha of 8 µV or more)
 - **Clean:** none of the above
 
 

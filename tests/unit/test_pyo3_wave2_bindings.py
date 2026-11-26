@@ -92,6 +92,18 @@ class TestPyO3ClassifyArtifact:
         result = fluctara_engine.py_classify_artifact(signal, 256.0)
         assert result == "Movement"
 
+    def test_clean_alpha_at_physiological_amplitude_is_not_movement(self) -> None:
+        """A clean 10 Hz alpha of 50 µV peaks at about 3,100 µV/s, over the old 500 µV/s rule."""
+        for rate in (256.0, 500.0):
+            signal = [50 * math.sin(2 * math.pi * 10 * i / rate) for i in range(512)]
+            assert fluctara_engine.py_classify_artifact(signal, rate) == "Clean"
+
+    def test_step_on_alpha_is_movement(self) -> None:
+        """A 300 µV step on the same alpha is an outlier among the window's own steps."""
+        signal = [50 * math.sin(2 * math.pi * 10 * i / 256) for i in range(512)]
+        signal[300:] = [value + 300.0 for value in signal[300:]]
+        assert fluctara_engine.py_classify_artifact(signal, 256.0) == "Movement"
+
 
 class TestPyO3WelchPSD:
     def test_basic_peak(self) -> None:

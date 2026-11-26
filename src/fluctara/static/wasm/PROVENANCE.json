@@ -28,12 +28,12 @@
       "fluctara-types",
       "fluctara-wasm"
     ],
-    "sha256": "800a15919aee53f9a10308116175bf46634e86ec6c4f90ea10a742b3baf64636"
+    "sha256": "ea7e53d847e03ccc83bc44c50dad9055aeb77933563bc96918a5cf3f5fc2cde5"
   },
   "recipe": "docs/manual/api/closedloop.md#reproducible-webassembly-build",
   "schema": "fluctara.wasm-provenance.v1",
   "toolchain": {
     "rustc": "1.98.1",
-    "wasm_pack": "0.15.0"
+    "wasm_pack": "0.15.1"
   }
 }

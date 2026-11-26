@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-26 — EEG artefact classification no longer calls clean rhythms movement)
+
+- `fluctara_signal::classify_artifact` labelled a window `Movement` when its largest sample-to-sample slope exceeded a fixed 500 µV/s. A clean 10 Hz alpha wave of amplitude A peaks at 2π·10·A µV/s, so every alpha of 8 µV or more was a "movement".
+- Movement now needs the largest adjacent-sample step to be an outlier among the window's own steps: its robust z-score must exceed `MOVEMENT_STEP_ROBUST_Z` = 8. The score is the deviation from the median step over 1.4826 × the median absolute deviation (new `max_step_robust_z`). It has no units and does not use the sample rate.
+- The detector follows FieldTrip's derivative z-scoring for jump artefacts (Oostenveld et al. 2011) with a median-absolute-deviation spread (Leys et al. 2013).
+- Edge cases are handled explicitly:
+  - when more than half the steps are identical (rounding, `f32` input, ADC plateaus), the median absolute deviation is zero (Rousseeuw & Croux 1993), so the spread falls back to √(π/2) × the mean absolute deviation;
+  - steps within floating-point rounding of the window's magnitude are ignored, so linear drift is not a movement;
+  - a non-finite sample makes the window a movement.
+- Known edge: a window that sits mostly on one ADC code still scores high, for example a 0.5 Hz wave of 3–5 µV at 0.488 µV per step.
+- Operating point on synthetic 256 Hz windows of 256 and 2048 samples: clean alpha (5–100 µV), beta, 1/f EEG and white EMG-like noise reach at most 5.0; 300 µV steps and spikes on 15 µV RMS EEG reach at least 16.5; 100 µV steps (median 9.5) are caught in most windows.
+- **Who sees the change:** `py_classify_artifact` and `fluctara.biometrics.processing.BiometricsAnalyzer.classify_artifact`. A clean rhythm that was `Movement` is now `Clean`, or `Blink`/`Muscle` if those rules fire. No route, session or closed-loop path calls the classifier; the `/eeg/artifact_check` route uses `eeg_has_artifact`, which is unchanged.
+
 ### Added (2026-11-26 — Allocation-free `#![no_std]` real-time DSP core `fluctara-dsp-core`)
 
 - Extracted pure real-time audio DSP primitives (oscillators, `PhaseAccumulator32`/`PhaseAccumulator64`, `StudioTonalCore`, `BinauralCore`, `IsochronicCore`, Direct Form II Transposed `Biquad`, analytical ITU-R BS.1770-5 `KWeightingFilter`/`KWeightingStereo`, Paul Kellet 3-tap coloured noise `NoiseCore`/`StudioNoiseCore`, Kasdin 1995 / Välimäki et al. 2013 `VelvetPinkCore`, `LinearParameterRamp`, `DeclickSlew`, and unified `StereoBlockProcessor::process_block`) into a new `#![no_std]`, `#![forbid(unsafe_code)]`, `#![deny(missing_docs)]` workspace crate `fluctara-dsp-core` using pure-Rust `libm` transcendentals and no `alloc` dependency (compile-time guarantee of zero heap allocation in `src`).

@@ -120,8 +120,13 @@ whole input, not only the FFT window, with a fixed peak-to-peak threshold of
 unchecked alternate threshold.
 
 `classify_artifact` uses the whole input and a positive finite rate in Hz.
-Movement takes priority when the largest adjacent difference*rate exceeds
-500 µV/s. Otherwise, input below 32 samples or of non-radix-2 length takes an
+Movement takes priority when the largest adjacent-sample step is an outlier
+among the window's own steps: its robust z-score (deviation from the median step
+over 1.4826 × the median absolute deviation, `max_step_robust_z`) exceeds
+`MOVEMENT_STEP_ROBUST_Z` = 8. The test has no units and ignores the rate, so a
+clean rhythm of any amplitude or frequency is not a movement; until 2026-11-26 it
+was a fixed 500 µV/s slope, which flagged any clean 10 Hz alpha of 8 µV or more. When more than half the steps are identical (rounding, `f32` input, ADC plateaus) the median absolute deviation is zero, and the spread falls back to √(π/2) × the mean absolute deviation. Steps within rounding of the window's magnitude (64 ε × max|x|) are not steps. A non-finite sample makes the window a movement.
+Otherwise, input below 32 samples or of non-radix-2 length takes an
 amplitude-only branch: peak-to-peak>150 µV yields Blink, otherwise Clean.
 Such input is not padded into a spectral classification.
 

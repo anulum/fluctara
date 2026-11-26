@@ -192,6 +192,11 @@ class TestBiometricsStaticMethods:
         sig = [math.sin(i * 0.3) for i in range(64)]
         assert BiometricsAnalyzer.classify_artifact(sig) == "Clean"
 
+    def test_classify_artifact_keeps_physiological_alpha_clean(self) -> None:
+        """20 µV, 10 Hz alpha at 256 Hz: the old slope rule called it a movement."""
+        sig = [20 * math.sin(2 * math.pi * 10 * i / 256) for i in range(256)]
+        assert BiometricsAnalyzer.classify_artifact(sig) == "Clean"
+
     def test_classify_artifact_returns_label(self) -> None:
         spike = [0.0] * 64
         spike[10] = 5000.0
