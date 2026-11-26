@@ -29,9 +29,8 @@
 /// Sub-5 ms `AudioWorkletGlobalScope` and typed WebAssembly closed-loop engine bindings.
 pub mod closedloop;
 
-use fluctara_audio::{
-    studio_parameter_ramp_frames, BinauralGenerator, IsochronicGenerator, LinearParameterRamp,
-};
+use fluctara_audio::{BinauralGenerator, IsochronicGenerator};
+use fluctara_dsp_core::{studio_parameter_ramp_frames, LinearParameterRamp};
 use fluctara_physics::{CompiledKuramotoV1, RuntimeSensorObservation};
 use fluctara_signal::SensorProjector;
 use wasm_bindgen::prelude::*;

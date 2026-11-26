@@ -14,10 +14,10 @@
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-anulum-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/anulum)
 
 
-> **Active development.** The Rust audio engine (<!-- metric:rust_crates -->17<!-- /metric --> crates, <!-- metric:rust_tests -->920+<!-- /metric --> tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (<!-- metric:rest_operations -->2,300+<!-- /metric --> REST operations across <!-- metric:rest_routers -->200+<!-- /metric --> routers, <!-- metric:ws_endpoints -->25<!-- /metric --> WebSocket endpoints) serve the Next.js web platform in production at app.fluctara.com and are available for local development and testing. Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
+> **Active development.** The Rust audio engine (<!-- metric:rust_crates -->18<!-- /metric --> crates, <!-- metric:rust_tests -->920+<!-- /metric --> tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (<!-- metric:rest_operations -->2,300+<!-- /metric --> REST operations across <!-- metric:rest_routers -->200+<!-- /metric --> routers, <!-- metric:ws_endpoints -->25<!-- /metric --> WebSocket endpoints) serve the Next.js web platform in production at app.fluctara.com and are available for local development and testing. Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
 
 **Version:** 0.2.0
-**Status:** <!-- metric:python_tests -->15,000+<!-- /metric --> Python + <!-- metric:rust_tests -->920+<!-- /metric --> Rust test functions | <!-- metric:rust_crates -->17<!-- /metric --> Rust crates | <!-- metric:python_modules -->1,100+<!-- /metric --> Python modules across <!-- metric:python_packages -->110+<!-- /metric --> packages | <!-- metric:rest_routers -->200+<!-- /metric --> REST routers + <!-- metric:ws_routers -->15<!-- /metric --> WebSocket routers | <!-- metric:sphinx_pages -->130+<!-- /metric --> Sphinx documentation pages | <!-- metric:device_types -->33<!-- /metric --> catalogued device types (<!-- metric:device_adapters_unqualified -->8<!-- /metric --> with an unqualified local adapter)
+**Status:** <!-- metric:python_tests -->15,000+<!-- /metric --> Python + <!-- metric:rust_tests -->920+<!-- /metric --> Rust test functions | <!-- metric:rust_crates -->18<!-- /metric --> Rust crates | <!-- metric:python_modules -->1,100+<!-- /metric --> Python modules across <!-- metric:python_packages -->110+<!-- /metric --> packages | <!-- metric:rest_routers -->200+<!-- /metric --> REST routers + <!-- metric:ws_routers -->15<!-- /metric --> WebSocket routers | <!-- metric:sphinx_pages -->130+<!-- /metric --> Sphinx documentation pages | <!-- metric:device_types -->33<!-- /metric --> catalogued device types (<!-- metric:device_adapters_unqualified -->8<!-- /metric --> with an unqualified local adapter)
 
 _Marked counts in this document are measured by `python tools/repo_metrics.py --write`; `--check` and a unit test fail when one drifts. Counts of 100 or more are lower bounds at two significant digits._
 
@@ -31,7 +31,7 @@ Three ideas set it apart:
 2. **Measured, not assumed.** The EVS (Evoked Vibrational State) engine scores each session from the spectral response of the biometric signal, so entrainment depth is a number you can track — not a marketing claim.
 3. **Closed-loop, not open-loop.** Real-time EEG / HRV / fNIRS feedback drives a PID controller that adjusts frequency, intensity, and modality within clinically safe bounds, so the session responds to the person rather than a fixed timer.
 
-Everything numerically heavy runs in Rust (<!-- metric:rust_crates -->17<!-- /metric --> crates); Python/FastAPI orchestrates it and exposes it as a versioned HTTP + WebSocket API. You can use Fluctara as a **library** (generate audio in-process), an **embeddable SDK** (`fluctara.embed` — run the closed loop with no server), or a **service** (the full REST/WebSocket backend).
+Everything numerically heavy runs in Rust (<!-- metric:rust_crates -->18<!-- /metric --> crates); Python/FastAPI orchestrates it and exposes it as a versioned HTTP + WebSocket API. You can use Fluctara as a **library** (generate audio in-process), an **embeddable SDK** (`fluctara.embed` — run the closed loop with no server), or a **service** (the full REST/WebSocket backend).
 
 ## Who it's for
 
@@ -63,7 +63,7 @@ Fluctara is a **research-grade engine and API**, not a cleared medical device �
 | **Clinical Protocols** | PHQ-9, GAD-7, ISI outcome tracking, FHIR R4 export, CPT code assignment |
 | **EVS Scoring** | Evoked Vibrational State — composite entrainment depth metric from spectral analysis |
 | **Devices** | Catalogue of 30 device types with the status and requirement of every connection path; a local installation connects OpenBCI Cyton, Muse 2, Muse S and Neurosity Crown through BrainFlow, unqualified; the rest are not integrated yet |
-| **Rust Engine** | <!-- metric:rust_crates -->17<!-- /metric --> crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics, stochastic computing, WASM, LLM |
+| **Rust Engine** | <!-- metric:rust_crates -->18<!-- /metric --> crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics, stochastic computing, WASM, LLM |
 | **API Surface** | <!-- metric:rest_routers -->200+<!-- /metric --> REST routers, <!-- metric:ws_routers -->15<!-- /metric --> WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | 54 persistent domain stores over 20 SQLAlchemy models, Alembic migrations, repository pattern |
 | **Test Coverage** | <!-- metric:total_tests -->16,000+<!-- /metric --> test functions (<!-- metric:python_tests -->15,000+<!-- /metric --> Python + <!-- metric:rust_tests -->920+<!-- /metric --> Rust), <!-- metric:coverage_floor -->99.29 %<!-- /metric --> combined coverage floor in CI |

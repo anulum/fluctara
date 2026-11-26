@@ -13,6 +13,7 @@
 //! cultural or exploratory provenance; they do not establish clinical or
 //! physiological advantage over concert pitch.
 
+use fluctara_dsp_core::{Biquad, KASDIN_ORDER, bandpass_biquad, kasdin_ar_coeffs};
 use serde::{Deserialize, Serialize};
 use std::f64::consts::{PI, TAU};
 
@@ -35,8 +36,6 @@ pub const EIGHT_HOUR_SECONDS: f64 = 28_800.0;
 /// Daily reference exposure level in dBA over eight hours (`100%` allowance).
 pub const DAILY_DOSE_REFERENCE_DBA: f64 = 80.0;
 
-const KASDIN_ORDER: usize = 16;
-const KASDIN_POLE_RADIUS: f64 = 0.995;
 const MAX_LINEAR_MAKEUP_GAIN: f64 = 15.848_931_924_611_133; // +24 dB
 
 /// Tuning anchor for harmonic chord-voiced binaural triads.
@@ -272,38 +271,6 @@ pub struct AcousticDoseSnapshot {
     pub status: DoseStatus,
     /// Explicit engineering boundary preventing dosimeter-certification misreading.
     pub authority: &'static str,
-}
-
-#[derive(Debug, Clone, Copy)]
-struct Biquad {
-    b0: f64,
-    b1: f64,
-    b2: f64,
-    a1: f64,
-    a2: f64,
-    z1: f64,
-    z2: f64,
-}
-
-impl Biquad {
-    fn step(&mut self, input: f64) -> f64 {
-        let out = self.b0 * input + self.z1;
-        self.z1 = self.b1 * input - self.a1 * out + self.z2;
-        self.z2 = self.b2 * input - self.a2 * out;
-        out
-    }
-
-    fn magnitude_at(self, omega_rad: f64) -> f64 {
-        let c1 = omega_rad.cos();
-        let s1 = (-omega_rad).sin();
-        let c2 = (2.0 * omega_rad).cos();
-        let s2 = (-2.0 * omega_rad).sin();
-        let nr = self.b0 + self.b1 * c1 + self.b2 * c2;
-        let ni = self.b1 * s1 + self.b2 * s2;
-        let dr = 1.0 + self.a1 * c1 + self.a2 * c2;
-        let di = self.a1 * s1 + self.a2 * s2;
-        ((nr * nr + ni * ni) / (dr * dr + di * di)).sqrt()
-    }
 }
 
 /// Stateful IEC 61672-1 A-weighting filter and cumulative `LAeq` / `LEX,8h` tracker.
@@ -664,34 +631,6 @@ fn mulberry32_next(state: &mut u32) -> u32 {
 
 fn next_unit(state: &mut u32) -> f64 {
     f64::from(mulberry32_next(state)) / 4_294_967_296.0
-}
-
-fn kasdin_ar_coeffs(alpha: f64) -> [f64; KASDIN_ORDER] {
-    let mut coeffs = [0.0_f64; KASDIN_ORDER];
-    let mut prev = 1.0_f64;
-    let mut radius_pow = 1.0_f64;
-    for (idx, slot) in coeffs.iter_mut().enumerate() {
-        let k = (idx + 1) as f64;
-        prev = (k - 1.0 - 0.5 * alpha) * prev / k;
-        radius_pow *= KASDIN_POLE_RADIUS;
-        *slot = prev * radius_pow;
-    }
-    coeffs
-}
-
-fn bandpass_biquad(sample_rate_hz: u32, center_hz: f64, q_factor: f64) -> Biquad {
-    let omega = TAU * center_hz / f64::from(sample_rate_hz);
-    let alpha = omega.sin() / (2.0 * q_factor);
-    let a0 = 1.0 + alpha;
-    Biquad {
-        b0: alpha / a0,
-        b1: 0.0,
-        b2: -alpha / a0,
-        a1: (-2.0 * omega.cos()) / a0,
-        a2: (1.0 - alpha) / a0,
-        z1: 0.0,
-        z2: 0.0,
-    }
 }
 
 fn edge_envelope(index: usize, total: usize, fade_samples: usize) -> f64 {

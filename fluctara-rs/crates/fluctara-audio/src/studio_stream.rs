@@ -11,234 +11,53 @@
 //! These are ports of the player's arithmetic, not replacements for the existing
 //! wavetable generators. Scene timing, gain automation, crossfades, account
 //! admission and output encoding remain with their orchestration owners.
+//!
+//! The allocation-free `#![no_std]` sample kernels live in [`fluctara_dsp_core`]
+//! and are wrapped and re-exported here with 100% API and bit-level compatibility.
 
 use crate::NoiseColor;
-use std::f64::consts::TAU;
-use std::fmt;
+use fluctara_dsp_core::{StudioNoiseCore, StudioTonalCore};
 
-/// Largest allocation accepted by a single stream call, in sample frames.
-pub const MAX_STUDIO_BLOCK_FRAMES: usize = 65_536;
-
-/// Default per-sample linear ramp duration for live parameter changes, in seconds.
-///
-/// Twelve milliseconds exceeds the ~5–10 ms click threshold for abrupt gain or
-/// carrier jumps while remaining responsive to real-time closed-loop updates.
-pub const STUDIO_PARAMETER_RAMP_SECONDS: f64 = 0.012;
-
-/// Default noise-stream amplitude ramp length in sample frames (12 ms at 48 kHz).
-pub const DEFAULT_STUDIO_NOISE_RAMP_FRAMES: usize = 576;
-
-/// Compute the default per-sample linear ramp length in frames for `sample_rate` Hz.
-#[must_use]
-#[inline]
-pub fn studio_parameter_ramp_frames(sample_rate: u32) -> usize {
-    ((STUDIO_PARAMETER_RAMP_SECONDS * f64::from(sample_rate)).round() as usize).max(1)
-}
-
-/// Deterministic per-sample linear parameter smoother with exact endpoint landing.
-///
-/// Holds `current == target` with zero floating-point drift once `remaining`
-/// reaches zero, so constant-parameter renders preserve bit-exact arithmetic.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct LinearParameterRamp {
-    current: f64,
-    target: f64,
-    step: f64,
-    remaining: usize,
-}
-
-impl LinearParameterRamp {
-    /// Construct a settled ramp at `initial`.
-    #[must_use]
-    #[inline]
-    pub const fn new(initial: f64) -> Self {
-        Self {
-            current: initial,
-            target: initial,
-            step: 0.0,
-            remaining: 0,
-        }
-    }
-
-    /// Snap immediately to `value` and cancel any active glide.
-    #[inline]
-    pub fn snap(&mut self, value: f64) {
-        self.current = value;
-        self.target = value;
-        self.step = 0.0;
-        self.remaining = 0;
-    }
-
-    /// Retarget toward `target` linearly over `ramp_frames` samples (clamped to at least 1).
-    ///
-    /// Calling with the already-active target leaves any in-progress ramp untouched.
-    #[inline]
-    pub fn set_target(&mut self, target: f64, ramp_frames: usize) {
-        if target == self.target {
-            return;
-        }
-        let frames = ramp_frames.max(1);
-        self.target = target;
-        self.remaining = frames;
-        self.step = (target - self.current) / (frames as f64);
-    }
-
-    /// Advance by one sample and return the smoothed parameter value.
-    #[inline]
-    pub fn next_sample(&mut self) -> f64 {
-        if self.remaining > 0 {
-            self.remaining -= 1;
-            if self.remaining == 0 {
-                self.current = self.target;
-            } else {
-                self.current += self.step;
-            }
-        }
-        self.current
-    }
-
-    /// Return the current smoothed parameter value without advancing.
-    #[must_use]
-    #[inline]
-    pub const fn current(&self) -> f64 {
-        self.current
-    }
-
-    /// Return the active target parameter value.
-    #[must_use]
-    #[inline]
-    pub const fn target(&self) -> f64 {
-        self.target
-    }
-
-    /// Return how many samples remain in the active glide (`0` when settled).
-    #[must_use]
-    #[inline]
-    pub const fn remaining(&self) -> usize {
-        self.remaining
-    }
-}
-
-/// A stream declaration or allocation bound failed before state advanced.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StudioStreamError {
-    /// Tonal rates, phases, clock or envelope parameters are invalid.
-    InvalidTonalConfiguration,
-    /// Amplitude is non-finite or outside full scale.
-    InvalidAmplitude,
-    /// One call requested more than the bounded block allocation.
-    TooManyFrames,
-}
-
-impl fmt::Display for StudioStreamError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::InvalidTonalConfiguration => "Invalid Studio tonal configuration",
-            Self::InvalidAmplitude => "Studio amplitude must be finite and within zero to one",
-            Self::TooManyFrames => "Studio stream block exceeds 65536 frames",
-        })
-    }
-}
-
-impl std::error::Error for StudioStreamError {}
-
-/// Frozen oscillator and envelope input, matching the browser processor config.
-#[derive(Debug, Clone, Copy)]
-pub struct StudioTonalConfig {
-    /// Authored clock in samples per second, within 8000..=192000.
-    pub sample_rate: u32,
-    /// Left carrier frequency in hertz, positive and no greater than Nyquist.
-    pub left_hz: f64,
-    /// Right carrier frequency in hertz, positive and no greater than Nyquist.
-    pub right_hz: f64,
-    /// Pulse phase rate in hertz; retained even when the envelope is disabled.
-    pub pulse_hz: f64,
-    /// Per-channel carrier amplitude, finite and within zero to one.
-    pub amplitude: f64,
-    /// Whether the duty-cycle envelope multiplies the carrier.
-    pub isochronic: bool,
-    /// Pulse on-time fraction; strictly between zero and one for isochronic audio.
-    pub duty_cycle: f64,
-    /// Requested cosine edge length in frames, clamped to half the pulse on-time.
-    pub edge_samples: u32,
-    /// Wrapped left, right and pulse phases in radians at the first emitted frame.
-    pub initial_phase: [f64; 3],
-}
+pub use fluctara_dsp_core::{
+    DEFAULT_STUDIO_NOISE_RAMP_FRAMES, LinearParameterRamp, MAX_STUDIO_BLOCK_FRAMES,
+    STUDIO_PARAMETER_RAMP_SECONDS, StudioStreamError, StudioTonalConfig,
+    studio_parameter_ramp_frames,
+};
 
 /// Bounded phase-continuous stereo generator with per-sample parameter smoothing.
 pub struct StudioTonalStream {
-    config: StudioTonalConfig,
-    phase: [f64; 3],
-    ramp_frames: usize,
-    left_hz: LinearParameterRamp,
-    right_hz: LinearParameterRamp,
-    pulse_hz: LinearParameterRamp,
-    amplitude: LinearParameterRamp,
+    core: StudioTonalCore,
 }
 
 impl StudioTonalStream {
     /// Validate the complete declaration before constructing mutable phase custody.
     pub fn new(config: StudioTonalConfig) -> Result<Self, StudioStreamError> {
-        let rate = f64::from(config.sample_rate);
-        if !(8000..=192000).contains(&config.sample_rate)
-            || !config.left_hz.is_finite()
-            || !config.right_hz.is_finite()
-            || !config.pulse_hz.is_finite()
-            || config.left_hz <= 0.0
-            || config.right_hz <= 0.0
-            || config.left_hz > rate / 2.0
-            || config.right_hz > rate / 2.0
-            || !(0.0..=rate / 2.0).contains(&config.pulse_hz)
-            || !config.duty_cycle.is_finite()
-            || !(0.0..=1.0).contains(&config.duty_cycle)
-            || (config.isochronic && (config.duty_cycle == 0.0 || config.duty_cycle == 1.0))
-            || config
-                .initial_phase
-                .iter()
-                .any(|value| !value.is_finite() || !(0.0..TAU).contains(value))
-        {
-            return Err(StudioStreamError::InvalidTonalConfiguration);
-        }
-        if !config.amplitude.is_finite() || !(0.0..=1.0).contains(&config.amplitude) {
-            return Err(StudioStreamError::InvalidAmplitude);
-        }
-        let ramp_frames = studio_parameter_ramp_frames(config.sample_rate);
         Ok(Self {
-            phase: config.initial_phase,
-            ramp_frames,
-            left_hz: LinearParameterRamp::new(config.left_hz),
-            right_hz: LinearParameterRamp::new(config.right_hz),
-            pulse_hz: LinearParameterRamp::new(config.pulse_hz),
-            amplitude: LinearParameterRamp::new(config.amplitude),
-            config,
+            core: StudioTonalCore::new(config)?,
         })
     }
 
     /// Override the per-sample parameter ramp length in frames (clamped to at least 1).
     #[must_use]
     pub fn with_ramp_frames(mut self, ramp_frames: usize) -> Self {
-        self.ramp_frames = ramp_frames.max(1);
+        self.core = self.core.with_ramp_frames(ramp_frames);
         self
     }
 
     /// Return the configured parameter ramp length in sample frames.
     #[must_use]
     pub const fn ramp_frames(&self) -> usize {
-        self.ramp_frames
+        self.core.ramp_frames()
     }
 
     /// Restore the exact declared initial phase and settle active parameter ramps.
     pub fn reset(&mut self) {
-        self.phase = self.config.initial_phase;
-        self.left_hz.snap(self.config.left_hz);
-        self.right_hz.snap(self.config.right_hz);
-        self.pulse_hz.snap(self.config.pulse_hz);
-        self.amplitude.snap(self.config.amplitude);
+        self.core.reset();
     }
 
     /// Read wrapped left, right and pulse phases in radians after emitted frames.
     pub fn phase(&self) -> [f64; 3] {
-        self.phase
+        self.core.phase()
     }
 
     /// Retune left carrier, right carrier, pulse rate, and amplitude smoothly without phase jumps.
@@ -254,30 +73,8 @@ impl StudioTonalStream {
         pulse_hz: f64,
         amplitude: f64,
     ) -> Result<(), StudioStreamError> {
-        let rate = f64::from(self.config.sample_rate);
-        if !left_hz.is_finite()
-            || !right_hz.is_finite()
-            || !pulse_hz.is_finite()
-            || left_hz <= 0.0
-            || right_hz <= 0.0
-            || left_hz > rate / 2.0
-            || right_hz > rate / 2.0
-            || !(0.0..=rate / 2.0).contains(&pulse_hz)
-        {
-            return Err(StudioStreamError::InvalidTonalConfiguration);
-        }
-        if !amplitude.is_finite() || !(0.0..=1.0).contains(&amplitude) {
-            return Err(StudioStreamError::InvalidAmplitude);
-        }
-        self.config.left_hz = left_hz;
-        self.config.right_hz = right_hz;
-        self.config.pulse_hz = pulse_hz;
-        self.config.amplitude = amplitude;
-        self.left_hz.set_target(left_hz, self.ramp_frames);
-        self.right_hz.set_target(right_hz, self.ramp_frames);
-        self.pulse_hz.set_target(pulse_hz, self.ramp_frames);
-        self.amplitude.set_target(amplitude, self.ramp_frames);
-        Ok(())
+        self.core
+            .set_frequencies_and_amplitude(left_hz, right_hz, pulse_hz, amplitude)
     }
 
     /// Fill caller-provided stereo buffers in place without heap allocation.
@@ -288,33 +85,7 @@ impl StudioTonalStream {
         left_out: &mut [f32],
         right_out: &mut [f32],
     ) -> Result<(), StudioStreamError> {
-        if left_out.len() != right_out.len() {
-            return Err(StudioStreamError::InvalidTonalConfiguration);
-        }
-        let frames = left_out.len();
-        if frames > MAX_STUDIO_BLOCK_FRAMES {
-            return Err(StudioStreamError::TooManyFrames);
-        }
-        let rate = f64::from(self.config.sample_rate);
-        for (l_dst, r_dst) in left_out.iter_mut().zip(right_out.iter_mut()) {
-            let left_hz = self.left_hz.next_sample();
-            let right_hz = self.right_hz.next_sample();
-            let pulse_hz = self.pulse_hz.next_sample();
-            let amplitude = self.amplitude.next_sample();
-            let envelope = if self.config.isochronic {
-                self.envelope(pulse_hz)
-            } else {
-                1.0
-            };
-            *l_dst = (self.phase[0].sin() * amplitude * envelope) as f32;
-            *r_dst = (self.phase[1].sin() * amplitude * envelope) as f32;
-            // Keep operation order equal to tonal-worklet.js, including modulo
-            // after every sample rather than a duration-dependent phase shortcut.
-            self.phase[0] = (self.phase[0] + TAU * left_hz / rate) % TAU;
-            self.phase[1] = (self.phase[1] + TAU * right_hz / rate) % TAU;
-            self.phase[2] = (self.phase[2] + TAU * pulse_hz / rate) % TAU;
-        }
-        Ok(())
+        self.core.generate_into(left_out, right_out)
     }
 
     /// Emit a bounded consecutive stereo block; invalid lengths advance no state.
@@ -327,132 +98,47 @@ impl StudioTonalStream {
         self.generate_into(&mut left, &mut right)?;
         Ok((left, right))
     }
-
-    fn envelope(&self, pulse_hz: f64) -> f64 {
-        let cycle = ((self.phase[2] / TAU) % 1.0 + 1.0) % 1.0;
-        let duty = self.config.duty_cycle;
-        let edge = (f64::from(self.config.edge_samples) / f64::from(self.config.sample_rate)
-            * pulse_hz)
-            .min(duty * 0.5);
-        if cycle >= duty {
-            0.0
-        } else if edge > 0.0 && cycle < edge {
-            0.5 * (1.0 - (std::f64::consts::PI * cycle / edge).cos())
-        } else if edge > 0.0 && cycle > duty - edge {
-            0.5 * (1.0 - (std::f64::consts::PI * (duty - cycle) / edge).cos())
-        } else {
-            1.0
-        }
-    }
 }
 
 /// Seeded xorshift32 source matching the browser's noise worklet and f64 filters.
 pub struct StudioNoiseStream {
-    initial_seed: u32,
-    state: u32,
-    color: NoiseColor,
-    amplitude: LinearParameterRamp,
-    ramp_frames: usize,
-    pink: [f64; 3],
-    brown: f64,
-    previous_white: f64,
-    previous_blue: f64,
+    core: StudioNoiseCore,
 }
 
 impl StudioNoiseStream {
     /// Freeze colour/amplitude and use the player's nonzero fallback for seed zero.
     pub fn new(seed: u32, color: NoiseColor, amplitude: f64) -> Result<Self, StudioStreamError> {
-        if !amplitude.is_finite() || !(0.0..=1.0).contains(&amplitude) {
-            return Err(StudioStreamError::InvalidAmplitude);
-        }
-        let initial_seed = if seed == 0 { 0x6d2b_79f5 } else { seed };
         Ok(Self {
-            initial_seed,
-            state: initial_seed,
-            color,
-            amplitude: LinearParameterRamp::new(amplitude),
-            ramp_frames: DEFAULT_STUDIO_NOISE_RAMP_FRAMES,
-            pink: [0.0; 3],
-            brown: 0.0,
-            previous_white: 0.0,
-            previous_blue: 0.0,
+            core: StudioNoiseCore::new(seed, color, amplitude)?,
         })
     }
 
     /// Override the per-sample amplitude ramp length in frames (clamped to at least 1).
     #[must_use]
     pub fn with_ramp_frames(mut self, ramp_frames: usize) -> Self {
-        self.ramp_frames = ramp_frames.max(1);
+        self.core = self.core.with_ramp_frames(ramp_frames);
         self
     }
 
     /// Return the configured amplitude ramp length in sample frames.
     #[must_use]
     pub const fn ramp_frames(&self) -> usize {
-        self.ramp_frames
+        self.core.ramp_frames()
     }
 
     /// Restore random/filter states and settle any active amplitude ramp for exact replay.
     pub fn reset(&mut self) {
-        self.state = self.initial_seed;
-        let target = self.amplitude.target();
-        self.amplitude.snap(target);
-        self.pink = [0.0; 3];
-        self.brown = 0.0;
-        self.previous_white = 0.0;
-        self.previous_blue = 0.0;
+        self.core.reset();
     }
 
     /// Smoothly glide output amplitude over [`Self::ramp_frames`] frames without resetting filters.
     pub fn set_amplitude(&mut self, amplitude: f64) -> Result<(), StudioStreamError> {
-        if !amplitude.is_finite() || !(0.0..=1.0).contains(&amplitude) {
-            return Err(StudioStreamError::InvalidAmplitude);
-        }
-        self.amplitude.set_target(amplitude, self.ramp_frames);
-        Ok(())
+        self.core.set_amplitude(amplitude)
     }
 
     /// Fill `out` in place with shaped mono samples without heap allocation.
     pub fn generate_into(&mut self, out: &mut [f32]) -> Result<(), StudioStreamError> {
-        if out.len() > MAX_STUDIO_BLOCK_FRAMES {
-            return Err(StudioStreamError::TooManyFrames);
-        }
-        for dst in out.iter_mut() {
-            let amplitude = self.amplitude.next_sample();
-            let mut state = self.state;
-            state ^= state << 13;
-            state ^= state >> 17;
-            state ^= state << 5;
-            self.state = state;
-            let white = f64::from(state) / 2_147_483_648.0 - 1.0;
-            let shaped = match self.color {
-                NoiseColor::White => white,
-                NoiseColor::Pink => {
-                    self.pink[0] = 0.99765 * self.pink[0] + white * 0.099046;
-                    self.pink[1] = 0.963 * self.pink[1] + white * 0.2965164;
-                    self.pink[2] = 0.57 * self.pink[2] + white * 1.0526913;
-                    (self.pink[0] + self.pink[1] + self.pink[2] + white * 0.1848) * 0.11
-                }
-                NoiseColor::Brown => {
-                    self.brown = (self.brown + white * 0.02).clamp(-1.0, 1.0);
-                    self.brown
-                }
-                NoiseColor::Blue => {
-                    let value = (white - self.previous_white) * 0.5;
-                    self.previous_white = white;
-                    value
-                }
-                NoiseColor::Violet => {
-                    let blue = white - self.previous_white;
-                    let value = (blue - self.previous_blue) * 0.25;
-                    self.previous_white = white;
-                    self.previous_blue = blue;
-                    value
-                }
-            };
-            *dst = (shaped * amplitude) as f32;
-        }
-        Ok(())
+        self.core.generate_into(out)
     }
 
     /// Emit mono samples duplicated by the caller into the player's stereo route.
@@ -469,6 +155,7 @@ impl StudioNoiseStream {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f64::consts::TAU;
 
     #[test]
     fn generate_into_matches_generate_and_retunes_without_phase_jump() {
@@ -516,6 +203,24 @@ mod tests {
         assert_eq!(
             inplace_stream.generate_into(&mut got_l, &mut bad_r),
             Err(StudioStreamError::InvalidTonalConfiguration)
+        );
+
+        // Zero-ULP bit-for-bit parity between fluctara-audio wrapper and #![no_std] fluctara-dsp-core.
+        let mut audio_tonal = StudioTonalStream::new(cfg).expect("audio tonal");
+        let mut core_tonal = fluctara_dsp_core::StudioTonalCore::new(cfg).expect("core tonal");
+        let (a_l, a_r) = audio_tonal.generate(256).expect("audio render");
+        let mut c_l = [0.0_f32; 256];
+        let mut c_r = [0.0_f32; 256];
+        fluctara_dsp_core::StereoBlockProcessor::process_block(&mut core_tonal, &mut c_l, &mut c_r);
+        assert!(
+            a_l.iter()
+                .zip(c_l.iter())
+                .all(|(a, b)| a.to_bits() == b.to_bits())
+        );
+        assert!(
+            a_r.iter()
+                .zip(c_r.iter())
+                .all(|(a, b)| a.to_bits() == b.to_bits())
         );
     }
 

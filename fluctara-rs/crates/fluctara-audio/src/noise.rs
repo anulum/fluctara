@@ -14,99 +14,15 @@
 //! - Blue-labelled: half-scaled first difference of white noise
 //! - Violet-labelled: quarter-scaled second difference of white noise
 
-use serde::{Deserialize, Serialize};
-
-/// Noise color / spectral slope.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NoiseColor {
-    /// Unfiltered uniform pseudorandom samples with approximately flat spectrum.
-    White,
-    /// Three-pole filtered noise with an approximate 1/f power slope.
-    Pink,
-    /// Clamped integrated white noise with an approximate 1/f² power slope.
-    Brown,
-    /// Half-scaled first difference of white samples.
-    Blue,
-    /// Quarter-scaled second difference of white samples.
-    Violet,
-}
-
-/// Xorshift64 RNG for noise generation.
-struct Rng {
-    state: u64,
-}
-
-impl Rng {
-    fn new(seed: u64) -> Self {
-        Self {
-            state: if seed == 0 {
-                0xDEAD_BEEF_CAFE_BABE
-            } else {
-                seed
-            },
-        }
-    }
-
-    fn next_u64(&mut self) -> u64 {
-        let mut x = self.state;
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        self.state = x;
-        x
-    }
-
-    /// Uniform in [-1, 1).
-    fn next_f64(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
-    }
-
-    fn next_f32(&mut self) -> f32 {
-        (self.next_u64() >> 40) as f32 / 16777216.0 * 2.0 - 1.0
-    }
-}
+pub use fluctara_dsp_core::NoiseColor;
+use fluctara_dsp_core::NoiseCore;
 
 /// Seeded noise stream retaining the random sequence and each colour's filter state.
 ///
 /// Sequential calls continue the stream. Changing colour shares the RNG but
 /// retains each filter's previous state; [`Self::reset`] replays construction.
 pub struct NoiseGenerator {
-    initial_seed: u64,
-    sample_rate: u32,
-    rng: Rng,
-    pink_poles: [f32; 3],
-    pink_gains: [f32; 3],
-    // Pink noise state (Paul Kellet 3-tap IIR)
-    pink_b0: f32,
-    pink_b1: f32,
-    pink_b2: f32,
-    // Brown noise state
-    brown_acc: f64,
-    // Blue/violet state
-    prev_white: f64,
-    prev_blue: f64,
-}
-
-const KELLET_REF_SR: f64 = 44_100.0;
-const KELLET_POLES_44K1: [f32; 3] = [0.99765, 0.96300, 0.57000];
-const KELLET_GAINS_44K1: [f32; 3] = [0.0990460, 0.2965164, 1.0526913];
-
-fn pink_coefficients_for_rate(sample_rate: u32) -> ([f32; 3], [f32; 3]) {
-    if sample_rate == 44_100 {
-        return (KELLET_POLES_44K1, KELLET_GAINS_44K1);
-    }
-    let ratio = KELLET_REF_SR / f64::from(sample_rate);
-    let mut poles = [0.0f32; 3];
-    let mut gains = [0.0f32; 3];
-    for i in 0..3 {
-        let p_ref = f64::from(KELLET_POLES_44K1[i]);
-        let g_ref = f64::from(KELLET_GAINS_44K1[i]);
-        let p_fs = p_ref.powf(ratio);
-        let g_fs = g_ref * ((1.0 - p_fs * p_fs) / (1.0 - p_ref * p_ref)).sqrt();
-        poles[i] = p_fs as f32;
-        gains[i] = g_fs as f32;
-    }
-    (poles, gains)
+    core: NoiseCore,
 }
 
 impl NoiseGenerator {
@@ -120,26 +36,14 @@ impl NoiseGenerator {
     /// # Panics
     /// Panics when `sample_rate` is zero.
     pub fn with_sample_rate(seed: u64, sample_rate: u32) -> Self {
-        assert!(sample_rate > 0, "sample_rate must be > 0");
-        let (pink_poles, pink_gains) = pink_coefficients_for_rate(sample_rate);
         Self {
-            initial_seed: seed,
-            sample_rate,
-            rng: Rng::new(seed),
-            pink_poles,
-            pink_gains,
-            pink_b0: 0.0f32,
-            pink_b1: 0.0f32,
-            pink_b2: 0.0f32,
-            brown_acc: 0.0,
-            prev_white: 0.0,
-            prev_blue: 0.0,
+            core: NoiseCore::with_sample_rate(seed, sample_rate),
         }
     }
 
     /// Return the configured sample rate in hertz.
     pub fn sample_rate(&self) -> u32 {
-        self.sample_rate
+        self.core.sample_rate()
     }
 
     /// Create with time-based seed.
@@ -154,13 +58,7 @@ impl NoiseGenerator {
 
     /// Reset RNG and filter state to deterministic construction state.
     pub fn reset(&mut self) {
-        self.rng = Rng::new(self.initial_seed);
-        self.pink_b0 = 0.0;
-        self.pink_b1 = 0.0;
-        self.pink_b2 = 0.0;
-        self.brown_acc = 0.0;
-        self.prev_white = 0.0;
-        self.prev_blue = 0.0;
+        self.core.reset_state();
     }
 
     /// Generate colored noise into pre-allocated buffer.
@@ -168,14 +66,7 @@ impl NoiseGenerator {
     /// `amplitude`. White, brown, blue and violet are bounded for finite levels;
     /// pink uses an approximate scale and does not guarantee a hard peak cap.
     pub fn generate_into(&mut self, color: NoiseColor, amplitude: f32, out: &mut [f32]) {
-        let amp = amplitude as f64;
-        match color {
-            NoiseColor::White => self.gen_white(amp, out),
-            NoiseColor::Pink => self.gen_pink(amp, out),
-            NoiseColor::Brown => self.gen_brown(amp, out),
-            NoiseColor::Blue => self.gen_blue(amp, out),
-            NoiseColor::Violet => self.gen_violet(amp, out),
-        }
+        self.core.generate_into(color, amplitude, out);
     }
 
     /// Generate colored noise, returning a new buffer.
@@ -183,59 +74,6 @@ impl NoiseGenerator {
         let mut out = vec![0.0f32; num_samples];
         self.generate_into(color, amplitude, &mut out);
         out
-    }
-
-    fn gen_white(&mut self, amp: f64, out: &mut [f32]) {
-        let amp_f32 = amp as f32;
-        for s in out.iter_mut() {
-            *s = amp_f32 * self.rng.next_f32();
-        }
-    }
-
-    // Paul Kellet pink noise filter with sample-rate-mapped first-order poles.
-    fn gen_pink(&mut self, amp: f64, out: &mut [f32]) {
-        let amp_f32 = amp as f32;
-        let [p0, p1, p2] = self.pink_poles;
-        let [g0, g1, g2] = self.pink_gains;
-        for s in out.iter_mut() {
-            let white = self.rng.next_f32();
-            self.pink_b0 = p0 * self.pink_b0 + white * g0;
-            self.pink_b1 = p1 * self.pink_b1 + white * g1;
-            self.pink_b2 = p2 * self.pink_b2 + white * g2;
-            let pink = self.pink_b0 + self.pink_b1 + self.pink_b2 + white * 0.1848;
-            *s = amp_f32 * pink * 0.11;
-        }
-    }
-
-    fn gen_brown(&mut self, amp: f64, out: &mut [f32]) {
-        for s in out.iter_mut() {
-            let white = self.rng.next_f64();
-            self.brown_acc += white * 0.02;
-            self.brown_acc = self.brown_acc.clamp(-1.0, 1.0);
-            *s = (amp * self.brown_acc) as f32;
-        }
-    }
-
-    fn gen_blue(&mut self, amp: f64, out: &mut [f32]) {
-        let amp_f32 = amp as f32;
-        for s in out.iter_mut() {
-            let white = self.rng.next_f32();
-            let blue = white - self.prev_white as f32;
-            self.prev_white = white as f64;
-            *s = amp_f32 * blue * 0.5f32;
-        }
-    }
-
-    fn gen_violet(&mut self, amp: f64, out: &mut [f32]) {
-        let amp_f32 = amp as f32;
-        for s in out.iter_mut() {
-            let white = self.rng.next_f32();
-            let blue = white - self.prev_white as f32;
-            let violet = blue - self.prev_blue as f32;
-            self.prev_white = white as f64;
-            self.prev_blue = blue as f64;
-            *s = amp_f32 * violet * 0.25f32;
-        }
     }
 }
 

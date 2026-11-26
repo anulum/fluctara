@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Real-time no_std DSP Core Manifest
+
+[package]
+name = "fluctara-dsp-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Allocation-free #![no_std] real-time audio DSP kernels — oscillators, biquads, K-weighting, coloured/velvet-pink noise, and de-click parameter ramps"
+
+[features]
+default = ["serde"]
+serde = ["dep:serde"]
+
+[dependencies]
+libm = "=0.2.16"
+serde = { version = "1", default-features = false, features = ["derive"], optional = true }

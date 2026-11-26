@@ -894,3 +894,23 @@ previews; they are never substitutes for the authenticated commercial WAV.
 
 .. automodule:: fluctara.audio.release
    :members:
+
+Allocation-Free ``#![no_std]`` Real-Time DSP Core (``fluctara-dsp-core``)
+-------------------------------------------------------------------------
+
+Pure sample-processing primitives are extracted into the workspace crate
+``fluctara-dsp-core`` (``#![no_std]``, ``#![forbid(unsafe_code)]``,
+``#![deny(missing_docs)]``, pure-Rust ``libm`` transcendentals, zero heap
+allocations in ``process_block``) and re-exported from ``fluctara-audio``
+with full API compatibility. Extracted kernels include
+``StereoBlockProcessor``, ``LinearParameterRamp``, ``DeclickSlew``,
+Direct Form II Transposed ``Biquad`` and analytical ITU-R BS.1770-5
+``KWeightingFilter`` / ``KWeightingStereo``, Paul Kellet 3-tap pink and
+coloured noise (``NoiseCore``, ``StudioNoiseCore``), Kasdin (1995) /
+Välimäki et al. (2013) narrowband ``VelvetPinkCore``, and
+``PhaseAccumulator32`` / ``PhaseAccumulator64`` / ``BinauralCore`` /
+``IsochronicCore`` / ``StudioTonalCore``. A global-allocator counting
+integration test (``crates/fluctara-dsp-core/tests/zero_alloc.rs``) verifies
+zero heap allocations across steady-state stereo block rendering, and
+``fluctara-closedloop`` and ``fluctara-wasm`` consume the ``#![no_std]``
+core directly.

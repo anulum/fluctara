@@ -14,7 +14,6 @@
 //! evidence, or proof of accuracy outside the tested surface.
 
 use serde::Serialize;
-use std::f64::consts::PI;
 
 /// BS.1770 channel role used to select the declared energy weight.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -160,52 +159,9 @@ pub fn default_channel_roles(channel_count: usize) -> Result<Vec<ChannelRole>, S
     }
 }
 
-fn convolve_three(left: [f64; 3], right: [f64; 3]) -> [f64; 5] {
-    let mut result = [0.0; 5];
-    for (left_index, left_value) in left.into_iter().enumerate() {
-        for (right_index, right_value) in right.into_iter().enumerate() {
-            result[left_index + right_index] += left_value * right_value;
-        }
-    }
-    result
-}
-
 fn filter_coefficients(sample_rate_hz: u32) -> Result<([f64; 5], [f64; 5]), String> {
-    if sample_rate_hz == 0 {
-        return Err("sample rate must be positive".into());
-    }
-    let frequency_hz = 1_681.974_450_955_533;
-    let gain_db = 3.999_843_853_973_347;
-    let q = 0.707_175_236_955_419_6;
-    let tangent = (PI * frequency_hz / f64::from(sample_rate_hz)).tan();
-    let high_gain = 10.0_f64.powf(gain_db / 20.0);
-    let middle_gain = high_gain.powf(0.499_666_774_154_541_6);
-    let denominator = 1.0 + tangent / q + tangent * tangent;
-    let prefilter_b = [
-        (high_gain + middle_gain * tangent / q + tangent * tangent) / denominator,
-        2.0 * (tangent * tangent - high_gain) / denominator,
-        (high_gain - middle_gain * tangent / q + tangent * tangent) / denominator,
-    ];
-    let prefilter_a = [
-        1.0,
-        2.0 * (tangent * tangent - 1.0) / denominator,
-        (1.0 - tangent / q + tangent * tangent) / denominator,
-    ];
-
-    let frequency_hz = 38.135_470_876_024_44;
-    let q = 0.500_327_037_323_877_3;
-    let tangent = (PI * frequency_hz / f64::from(sample_rate_hz)).tan();
-    let denominator = 1.0 + tangent / q + tangent * tangent;
-    let highpass_b = [1.0, -2.0, 1.0];
-    let highpass_a = [
-        1.0,
-        2.0 * (tangent * tangent - 1.0) / denominator,
-        (1.0 - tangent / q + tangent * tangent) / denominator,
-    ];
-    Ok((
-        convolve_three(prefilter_b, highpass_b),
-        convolve_three(prefilter_a, highpass_a),
-    ))
+    fluctara_dsp_core::k_weighting_coefficients(sample_rate_hz)
+        .ok_or_else(|| "sample rate must be positive".into())
 }
 
 fn filter_channel(samples: &[f32], numerator: [f64; 5], denominator: [f64; 5]) -> Vec<f64> {
@@ -550,6 +506,7 @@ pub fn measure_ebu_mode(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f64::consts::PI;
     use std::f64::consts::TAU;
 
     fn stereo_tone(level_dbfs: f64, seconds: f64) -> Vec<Vec<f32>> {

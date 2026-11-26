@@ -351,6 +351,7 @@ name = "fluctara-audio"
 version = "0.1.0"
 dependencies = [
  "criterion",
+ "fluctara-dsp-core",
  "fluctara-onnx",
  "hex",
  "libm",
@@ -369,6 +370,7 @@ version = "0.1.0"
 dependencies = [
  "criterion",
  "fluctara-audio",
+ "fluctara-dsp-core",
  "fluctara-physics",
  "fluctara-signal",
  "libm",
@@ -393,6 +395,14 @@ dependencies = [
  "fluctara-types",
  "log",
  "parking_lot",
+]
+
+[[package]]
+name = "fluctara-dsp-core"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "serde",
 ]
 
 [[package]]
@@ -458,6 +468,7 @@ dependencies = [
  "fluctara-closedloop",
  "fluctara-consciousness",
  "fluctara-core",
+ "fluctara-dsp-core",
  "fluctara-entrainment",
  "fluctara-evs",
  "fluctara-llm",
@@ -526,6 +537,7 @@ dependencies = [
  "console_error_panic_hook",
  "fluctara-audio",
  "fluctara-closedloop",
+ "fluctara-dsp-core",
  "fluctara-physics",
  "fluctara-signal",
  "fluctara-types",

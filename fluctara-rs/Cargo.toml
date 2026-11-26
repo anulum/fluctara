@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/fluctara-types",
+    "crates/fluctara-dsp-core",
     "crates/fluctara-audio",
     "crates/fluctara-physics",
     "crates/fluctara-consciousness",
@@ -33,6 +34,7 @@ unsafe_code = "forbid"
 
 [workspace.dependencies]
 fluctara-types = { path = "crates/fluctara-types" }
+fluctara-dsp-core = { path = "crates/fluctara-dsp-core" }
 fluctara-audio = { path = "crates/fluctara-audio" }
 fluctara-physics = { path = "crates/fluctara-physics" }
 fluctara-consciousness = { path = "crates/fluctara-consciousness" }

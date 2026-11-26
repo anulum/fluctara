@@ -7,7 +7,7 @@ Fluctara is a dual-language system: **Rust** handles all numerical computation (
 |                 |                                                           |
 |-----------------|-----------------------------------------------------------|
 | Python files    | <!-- metric:python_modules -->1,100+<!-- /metric --> modules across <!-- metric:python_packages -->110+<!-- /metric --> packages |
-| Rust crates     | <!-- metric:rust_crates -->17<!-- /metric --> (workspace in `fluctara-rs/`) |
+| Rust crates     | <!-- metric:rust_crates -->18<!-- /metric --> (workspace in `fluctara-rs/`) |
 | API routers     | <!-- metric:rest_routers -->200+<!-- /metric --> REST (<!-- metric:rest_operations -->2,300+<!-- /metric --> operations) + <!-- metric:ws_routers -->15<!-- /metric --> WebSocket (<!-- metric:ws_endpoints -->25<!-- /metric --> endpoints) |
 | Engines         | <!-- metric:persistent_stores -->65<!-- /metric --> ORM-backed persistent stores |
 | Database models | <!-- metric:db_models -->75<!-- /metric --> SQLAlchemy tables |

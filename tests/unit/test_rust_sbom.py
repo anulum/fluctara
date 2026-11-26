@@ -74,7 +74,7 @@ def test_committed_rust_sboms_are_current_path_neutral_and_complete() -> None:
 
     report = check_rust_sboms()
     assert report.errors == ()
-    assert report.crates == 17
+    assert report.crates == 18
     assert report.components > 0
 
 

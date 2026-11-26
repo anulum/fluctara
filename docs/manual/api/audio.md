@@ -343,3 +343,11 @@ The gate records objective digital-signal evidence only. It does not establish l
 For a complete sellable-file candidate, the audio receipt is embedded by [Programme Catalogue](programmes.md) into a programme build manifest and must bind the same `programme_id`, version, asset, release ID, passport hash, and exact master bytes. Public YouTube or audiovisual samples remain platform-transcoded previews; they are never substitutes for the authenticated commercial WAV.
 
 ::: fluctara.audio.release
+
+## Allocation-Free `#![no_std]` Real-Time DSP Core (`fluctara-dsp-core`)
+
+Pure sample-processing primitives are extracted into the workspace crate `fluctara-dsp-core` (`#![no_std]`, `#![forbid(unsafe_code)]`, `#![deny(missing_docs)]`, pure-Rust `libm` transcendentals, zero heap allocations on the audio thread) and re-exported from `fluctara-audio` with 100% existing API compatibility:
+
+- **Unified zero-allocation interface:** `StereoBlockProcessor::process_block(&mut self, left: &mut [f32], right: &mut [f32])` shared across `StudioTonalCore`, `StudioNoiseCore`, `NoiseCore`, `BinauralCore`, `IsochronicCore`, `KWeightingStereo`, `StereoBiquad`, `VelvetPinkCore`, and `DeclickSlew`.
+- **Extracted kernels:** Per-sample `LinearParameterRamp` and `DeclickSlew` (Zölzer 2011), Direct Form II Transposed `Biquad` and analytical ITU-R BS.1770-5 `KWeightingFilter` / `k_weighting_coefficients` across `44.1–192 kHz`, Paul Kellet 3-tap $1/f$ pink + white/brown/blue/violet noise (`NoiseCore`, `StudioNoiseCore`), Kasdin (1995) 16th-order fractional-differencing + Välimäki et al. (2013) velvet-pink filter (`VelvetPinkCore`), and wrapping 32/64-bit phase accumulators (`PhaseAccumulator32`, `PhaseAccumulator64`).
+- **Audio-thread guarantee:** Verified via a global-allocator counting integration test (`crates/fluctara-dsp-core/tests/zero_alloc.rs`) proving `0` heap allocations across steady-state `process_block` execution, and compiled with `--no-default-features` on both native and `wasm32-unknown-unknown` targets. `fluctara-closedloop` and `fluctara-wasm` consume the `#![no_std]` core directly.

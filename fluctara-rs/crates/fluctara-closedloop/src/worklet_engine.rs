@@ -15,8 +15,8 @@
 //!    quality, and $\Delta\phi_k$ extraction,
 //! 2. [`CompiledKuramotoV1`](fluctara_physics::CompiledKuramotoV1) conduction-delayed
 //!    Kuramoto-Sakaguchi-PRC co-evolution with forward-latency sensor observations ($H_{ik}$),
-//! 3. [`StudioTonalStream`](fluctara_audio::StudioTonalStream) and
-//!    [`StudioNoiseStream`](fluctara_audio::StudioNoiseStream) zero-allocation stereo PCM
+//! 3. [`StudioTonalCore`](fluctara_dsp_core::StudioTonalCore) and
+//!    [`StudioNoiseCore`](fluctara_dsp_core::StudioNoiseCore) zero-allocation `#![no_std]` stereo PCM
 //!    synthesis,
 //! 4. [`ClosedLoopTrustGate`] (`Admit`, `Hold`, latched `Off`) mirroring backend
 //!    `ControlTrustGate` semantics, and
@@ -48,9 +48,9 @@
 #![deny(missing_docs)]
 
 use core::f64::consts::{PI, TAU};
-use fluctara_audio::{
-    MAX_STUDIO_BLOCK_FRAMES, NoiseColor, StudioNoiseStream, StudioTonalConfig, StudioTonalStream,
-    studio_parameter_ramp_frames,
+use fluctara_dsp_core::{
+    MAX_STUDIO_BLOCK_FRAMES, NoiseColor, StudioNoiseCore as StudioNoiseStream, StudioTonalConfig,
+    StudioTonalCore as StudioTonalStream, studio_parameter_ramp_frames,
 };
 use fluctara_physics::{
     COMPILED_KURAMOTO_MODEL_NAME, COMPILED_KURAMOTO_MODEL_VERSION, COMPILED_KURAMOTO_SCHEMA_V1,

@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-26 — Allocation-free `#![no_std]` real-time DSP core `fluctara-dsp-core`)
+
+- Extracted pure real-time audio DSP primitives (oscillators, `PhaseAccumulator32`/`PhaseAccumulator64`, `StudioTonalCore`, `BinauralCore`, `IsochronicCore`, Direct Form II Transposed `Biquad`, analytical ITU-R BS.1770-5 `KWeightingFilter`/`KWeightingStereo`, Paul Kellet 3-tap coloured noise `NoiseCore`/`StudioNoiseCore`, Kasdin 1995 / Välimäki et al. 2013 `VelvetPinkCore`, `LinearParameterRamp`, `DeclickSlew`, and unified `StereoBlockProcessor::process_block`) into a new `#![no_std]`, `#![forbid(unsafe_code)]`, `#![deny(missing_docs)]` workspace crate `fluctara-dsp-core` using pure-Rust `libm` transcendentals and no `alloc` dependency (compile-time guarantee of zero heap allocation in `src`).
+- Re-exported all extracted types from `fluctara-audio` with 100% existing Rust/PyO3/WASM API compatibility, routed `fluctara-closedloop` and `fluctara-wasm` directly onto `fluctara-dsp-core`, added a thread-local global-allocator counting integration test (`crates/fluctara-dsp-core/tests/zero_alloc.rs`, safe under default parallel `cargo test`), rebuilt reproducible `rustc 1.98.1` WebAssembly artefacts with provenance tracking `fluctara-dsp-core`, and refreshed per-crate Rust CycloneDX SBOMs (`tools/rust_sbom.py`, 18 workspace crates).
+
 ### Fixed (2026-11-26 — Access exports verify every delivery receipt)
 
 - `DeliveryReceiptStore.export_owner`, which access and portability requests use through `CMP-INTEGRITY`, returned receipts as stored. Evidence graphs and claim lifecycles already replayed their HMAC chains and refused a tampered one. Each receipt's header MAC, event chain and signed head checkpoint is now replayed in the same read, and a receipt that no longer verifies raises the new `DeliveryIntegrityError` (exported from `fluctara.evidence`). The export fails instead of exporting or dropping the receipt, and the rights job records the component as `failed` with `adapter.exception`.

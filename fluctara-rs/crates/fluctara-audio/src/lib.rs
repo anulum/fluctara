@@ -94,6 +94,12 @@ pub use fingerprint::{
     AUDIO_FINGERPRINT_ALGORITHM, FINGERPRINT_BANDS, FINGERPRINT_SAMPLE_RATE_HZ,
     FINGERPRINT_SEGMENTS, FINGERPRINT_WINDOW_FRAMES, audio_fingerprint, fingerprint_similarity,
 };
+pub use fluctara_dsp_core::{
+    BinauralCore, Biquad, DeclickSlew, IsochronicCore, KWeightingFilter, KWeightingStereo,
+    PhaseAccumulator32, PhaseAccumulator64, StereoBiquad, StereoBlockProcessor, StudioNoiseCore,
+    StudioTonalCore, VelvetPinkCore, VelvetPinkCoreConfig, bandpass_biquad, k_weighting_biquads,
+    k_weighting_coefficients,
+};
 pub use functional::{
     AcousticDoseSnapshot, AcousticDoseTracker, ChordVoicing, DAILY_DOSE_REFERENCE_DBA,
     DEFAULT_CEILING_DBTP, DEFAULT_REFERENCE_SPL_DBA, DEFAULT_TARGET_LUFS, DoseStatus,

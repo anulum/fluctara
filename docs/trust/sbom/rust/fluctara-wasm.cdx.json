@@ -71,6 +71,20 @@
     },
     {
       "type": "library",
+      "bom-ref": "path+file://fluctara-rs/crates/fluctara-dsp-core#0.1.0",
+      "name": "fluctara-dsp-core",
+      "version": "0.1.0",
+      "description": "Allocation-free #![no_std] real-time audio DSP kernels — oscillators, biquads, K-weighting, coloured/velvet-pink noise, and de-click parameter ramps",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "AGPL-3.0-or-later"
+        }
+      ],
+      "purl": "pkg:cargo/fluctara-dsp-core@0.1.0?download_url=file://../fluctara-dsp-core"
+    },
+    {
+      "type": "library",
       "bom-ref": "path+file://fluctara-rs/crates/fluctara-onnx#0.1.0",
       "name": "fluctara-onnx",
       "version": "0.1.0",
@@ -2938,6 +2952,7 @@
     {
       "ref": "path+file://fluctara-rs/crates/fluctara-audio#0.1.0",
       "dependsOn": [
+        "path+file://fluctara-rs/crates/fluctara-dsp-core#0.1.0",
         "path+file://fluctara-rs/crates/fluctara-onnx#0.1.0",
         "registry+https://github.com/rust-lang/crates.io-index#hex@0.4.3",
         "registry+https://github.com/rust-lang/crates.io-index#libm@0.2.16",
@@ -2954,9 +2969,17 @@
       "ref": "path+file://fluctara-rs/crates/fluctara-closedloop#0.1.0",
       "dependsOn": [
         "path+file://fluctara-rs/crates/fluctara-audio#0.1.0",
+        "path+file://fluctara-rs/crates/fluctara-dsp-core#0.1.0",
         "path+file://fluctara-rs/crates/fluctara-physics#0.1.0",
         "path+file://fluctara-rs/crates/fluctara-signal#0.1.0",
         "registry+https://github.com/rust-lang/crates.io-index#libm@0.2.16"
+      ]
+    },
+    {
+      "ref": "path+file://fluctara-rs/crates/fluctara-dsp-core#0.1.0",
+      "dependsOn": [
+        "registry+https://github.com/rust-lang/crates.io-index#libm@0.2.16",
+        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.229"
       ]
     },
     {
@@ -3003,6 +3026,7 @@
         "registry+https://github.com/rust-lang/crates.io-index#console_error_panic_hook@0.1.7",
         "path+file://fluctara-rs/crates/fluctara-audio#0.1.0",
         "path+file://fluctara-rs/crates/fluctara-closedloop#0.1.0",
+        "path+file://fluctara-rs/crates/fluctara-dsp-core#0.1.0",
         "path+file://fluctara-rs/crates/fluctara-physics#0.1.0",
         "path+file://fluctara-rs/crates/fluctara-signal#0.1.0",
         "path+file://fluctara-rs/crates/fluctara-types#0.1.0",

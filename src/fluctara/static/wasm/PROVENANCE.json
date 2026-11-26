@@ -9,8 +9,8 @@
       "sha256": "bbe531d9b3603219991f3ee5d1e37f1cfd3a9ce4f6cb1f4193c5ab2d09aa606c"
     },
     "fluctara_wasm_bg.wasm": {
-      "bytes": 553912,
-      "sha256": "07328586c7ca3bcbabf9c8a306f8fabd1d725094517f170616f7944351aba53f"
+      "bytes": 555696,
+      "sha256": "1285cea751aaeabf18610e5161f67275828ef6b8b533b8155a31f32a95853670"
     },
     "fluctara_wasm_bg.wasm.d.ts": {
       "bytes": 7677,
@@ -21,13 +21,14 @@
     "crates": [
       "fluctara-audio",
       "fluctara-closedloop",
+      "fluctara-dsp-core",
       "fluctara-onnx",
       "fluctara-physics",
       "fluctara-signal",
       "fluctara-types",
       "fluctara-wasm"
     ],
-    "sha256": "3fa46583065c0777f957e6921220acfe809e71b96c4ffd25907712189e98d62b"
+    "sha256": "800a15919aee53f9a10308116175bf46634e86ec6c4f90ea10a742b3baf64636"
   },
   "recipe": "docs/manual/api/closedloop.md#reproducible-webassembly-build",
   "schema": "fluctara.wasm-provenance.v1",

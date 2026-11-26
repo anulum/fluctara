@@ -18,6 +18,7 @@ fluctara-core = { path = "../fluctara-core" }
 fluctara-ssgf = { workspace = true }
 fluctara-sc = { workspace = true }
 fluctara-llm = { path = "../fluctara-llm" }
+fluctara-dsp-core = { workspace = true }
 fluctara-audio = { workspace = true }
 fluctara-signal = { workspace = true }
 fluctara-closedloop = { workspace = true }
