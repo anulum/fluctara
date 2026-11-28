@@ -290,3 +290,28 @@ unlinked history and other supplied outcomes retain unknown measurement
 provenance. This correction establishes no clinical validation. Restart trackers
 after restoring legacy databases. See the ARSIS observation-provenance section
 of the Intelligence API documentation for the null/score-source contract.
+
+## GENUS cognitive assessments
+
+`POST /api/v1/genus/assess/pre` and `/assess/post` score one administered test with its own cognitive-battery scorer.
+The body names `test_type`, one of the types `GET /api/v1/genus/tests` lists, plus the inputs that test needs:
+
+| Test type | Required inputs |
+|---|---|
+| `face_name` | `correct` (`total` defaults to 8) |
+| `digit_span_forward`, `digit_span_backward` | `max_span` (0–20) |
+| `trail_making_a`, `trail_making_b` | `time_s` (`errors` defaults to 0) |
+| `verbal_fluency` | `word_count` (`duration_s` defaults to 60) |
+| `stroop` | `congruent_time_s`, `incongruent_time_s` |
+| `n_back` | `hits`, `misses`, `false_alarms` (`n_level` 2 and `total` optional) |
+| `clock_drawing` | the six Shulman criteria (`contour_ok` … `hands_correct_time`) |
+| `adas_cog` | the seven subtest error counts |
+| `cdr_sb` | the six domain ratings, each 0–3 |
+
+- **Refusals.** An unknown type, a missing input or an out-of-range value is refused with 422; nothing is recorded.
+- **The answer** names the `test_type` it scored, with the result and the change from the caller's first result of that
+  type.
+- **Storage.** Results stay in process memory. Persisting cognitive screening results waits for the GDPR Article 9
+  decision.
+- **Earlier versions** ignored `test_type` and recorded a forward digit span of 7 for every assessment, whatever the
+  caller sent.

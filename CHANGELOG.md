@@ -14,6 +14,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-26 — The GENUS assessment scores the test it was asked for)
+
+- **The defect.** `POST /api/v1/genus/assess/pre` and `/assess/post` ignored `test_type` and recorded a forward digit
+  span of 7 for every assessment, whatever the caller sent.
+- **The fix.** They now dispatch on `test_type` to that test's cognitive-battery scorer, with the inputs the caller
+  measured.
+  - An unknown type, a missing input or an out-of-range value is a 422, and nothing is recorded.
+  - The answer names the type it scored.
+- **Storage.** Results stay in process memory; persistence waits for the Article 9 decision.
+
 ### Added (2026-11-26 — A measured load baseline)
 
 - **`tools/load_baseline.py`** starts the API the way production runs it, then drives `route_mix`, `ws_fanout` and

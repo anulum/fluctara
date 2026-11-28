@@ -18,17 +18,27 @@ assessment and per-test scoring routes bind the subject from the bearer token
 (``get_current_user_id``) and never a client-supplied id, so results are always
 attributed to — and read back by — the caller (no IDOR). The shared in-memory
 ``CognitiveBattery`` accumulates each caller's results under their own token id.
+
+Assessments
+-----------
+``/assess/pre`` and ``/assess/post`` score the test named by ``test_type`` with that
+test's own scorer and the inputs the caller measured; an unknown type or a missing
+input is refused (422), and the answer names the type it scored. Results stay in
+process memory: persisting cognitive screening results waits for the GDPR Art. 9
+decision. Earlier versions ignored ``test_type`` and recorded a
+forward digit span of 7 for every assessment.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.clinical.cognitive_battery import CognitiveBattery, TestType
+from fluctara.clinical.cognitive_battery import CognitiveBattery, TestResult, TestType
 
 router = APIRouter(prefix="/api/v1/genus", tags=["genus"])
 
@@ -87,8 +97,141 @@ class CognitiveScoreRequest(BaseModel):
     hands_correct_time: bool = True
 
 
-class CognitiveTestRequest(BaseModel):
-    test_type: str = "all"
+class CognitiveAssessmentRequest(BaseModel):
+    """One administered test: its type and the inputs that test's scorer reads.
+
+    Every input is optional here; :data:`ASSESSMENT_INPUTS` names the ones each type
+    requires, and a missing one is refused rather than defaulted.
+    """
+
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+    test_type: TestType
+    correct: int | None = Field(None, ge=0)
+    total: int | None = Field(None, ge=1)
+    max_span: int | None = Field(None, ge=0, le=20)
+    time_s: float | None = Field(None, ge=0.0)
+    errors: int | None = Field(None, ge=0)
+    word_count: int | None = Field(None, ge=0)
+    duration_s: float | None = Field(None, gt=0.0)
+    congruent_time_s: float | None = Field(None, ge=0.0)
+    incongruent_time_s: float | None = Field(None, ge=0.0)
+    hits: int | None = Field(None, ge=0)
+    misses: int | None = Field(None, ge=0)
+    false_alarms: int | None = Field(None, ge=0)
+    n_level: int | None = Field(None, ge=1, le=9)
+    contour_ok: bool | None = None
+    numbers_present: bool | None = None
+    numbers_order: bool | None = None
+    numbers_position: bool | None = None
+    hands_present: bool | None = None
+    hands_correct_time: bool | None = None
+    word_recall_errors: int | None = Field(None, ge=0)
+    naming_errors: int | None = Field(None, ge=0)
+    command_errors: int | None = Field(None, ge=0)
+    constructional_errors: int | None = Field(None, ge=0)
+    ideational_errors: int | None = Field(None, ge=0)
+    orientation_errors: int | None = Field(None, ge=0)
+    word_recognition_errors: int | None = Field(None, ge=0)
+    memory: float | None = Field(None, ge=0.0, le=3.0)
+    orientation: float | None = Field(None, ge=0.0, le=3.0)
+    judgment: float | None = Field(None, ge=0.0, le=3.0)
+    community: float | None = Field(None, ge=0.0, le=3.0)
+    home_hobbies: float | None = Field(None, ge=0.0, le=3.0)
+    personal_care: float | None = Field(None, ge=0.0, le=3.0)
+
+
+_CLOCK_CRITERIA = (
+    "contour_ok",
+    "numbers_present",
+    "numbers_order",
+    "numbers_position",
+    "hands_present",
+    "hands_correct_time",
+)
+_ADAS_SUBTESTS = (
+    "word_recall_errors",
+    "naming_errors",
+    "command_errors",
+    "constructional_errors",
+    "ideational_errors",
+    "orientation_errors",
+    "word_recognition_errors",
+)
+_CDR_DOMAINS = ("memory", "orientation", "judgment", "community", "home_hobbies", "personal_care")
+
+ASSESSMENT_INPUTS: dict[TestType, tuple[str, ...]] = {
+    TestType.FACE_NAME: ("correct",),
+    TestType.DIGIT_SPAN_FORWARD: ("max_span",),
+    TestType.DIGIT_SPAN_BACKWARD: ("max_span",),
+    TestType.TRAIL_MAKING_A: ("time_s",),
+    TestType.TRAIL_MAKING_B: ("time_s",),
+    TestType.VERBAL_FLUENCY: ("word_count",),
+    TestType.STROOP: ("congruent_time_s", "incongruent_time_s"),
+    TestType.N_BACK: ("hits", "misses", "false_alarms"),
+    TestType.CLOCK_DRAWING: _CLOCK_CRITERIA,
+    TestType.ADAS_COG: _ADAS_SUBTESTS,
+    TestType.CDR_SB: _CDR_DOMAINS,
+}
+"""Inputs each test type requires before its scorer runs (others take their usual defaults)."""
+
+_Scorer = Callable[[CognitiveBattery, str, CognitiveAssessmentRequest], TestResult]
+
+
+def _inputs(req: CognitiveAssessmentRequest, names: tuple[str, ...]) -> list[Any]:
+    """The request's values of ``names``, in order."""
+    return [getattr(req, name) for name in names]
+
+
+_SCORERS: dict[TestType, _Scorer] = {
+    TestType.FACE_NAME: lambda b, u, r: b.score_face_name(u, r.correct or 0, r.total or 8),
+    TestType.DIGIT_SPAN_FORWARD: lambda b, u, r: b.score_digit_span(
+        u, r.max_span or 0, direction="forward"
+    ),
+    TestType.DIGIT_SPAN_BACKWARD: lambda b, u, r: b.score_digit_span(
+        u, r.max_span or 0, direction="backward"
+    ),
+    TestType.TRAIL_MAKING_A: lambda b, u, r: b.score_trail_making(
+        u, r.time_s or 0.0, r.errors or 0, "A"
+    ),
+    TestType.TRAIL_MAKING_B: lambda b, u, r: b.score_trail_making(
+        u, r.time_s or 0.0, r.errors or 0, "B"
+    ),
+    TestType.VERBAL_FLUENCY: lambda b, u, r: b.score_verbal_fluency(
+        u, r.word_count or 0, r.duration_s or 60.0
+    ),
+    TestType.STROOP: lambda b, u, r: b.score_stroop(
+        u, r.congruent_time_s or 0.0, r.incongruent_time_s or 0.0, r.errors or 0
+    ),
+    TestType.N_BACK: lambda b, u, r: b.score_n_back(
+        u, r.hits or 0, r.misses or 0, r.false_alarms or 0, r.n_level or 2, total_trials=r.total
+    ),
+    TestType.CLOCK_DRAWING: lambda b, u, r: b.score_clock_drawing(
+        u, *(bool(v) for v in _inputs(r, _CLOCK_CRITERIA))
+    ),
+    TestType.ADAS_COG: lambda b, u, r: b.score_adas_cog(
+        u, *(int(v) for v in _inputs(r, _ADAS_SUBTESTS))
+    ),
+    TestType.CDR_SB: lambda b, u, r: b.score_cdr_sb(
+        u, *(float(v) for v in _inputs(r, _CDR_DOMAINS))
+    ),
+}
+
+
+def _assess(phase: str, req: CognitiveAssessmentRequest, user_id: str) -> dict[str, Any]:
+    """Score ``req.test_type`` from its inputs; refuse missing or invalid counts with 422."""
+    missing = [name for name in ASSESSMENT_INPUTS[req.test_type] if getattr(req, name) is None]
+    if missing:
+        raise HTTPException(422, f"{req.test_type.value} needs {', '.join(missing)} to be scored")
+    if req.test_type is TestType.FACE_NAME and (req.correct or 0) > (req.total or 8):
+        raise HTTPException(422, "face_name correct count cannot exceed total items")
+    if (
+        req.test_type is TestType.N_BACK
+        and req.total is not None
+        and req.total <= (req.hits or 0) + (req.misses or 0)
+    ):
+        raise HTTPException(422, "n_back total must exceed hits plus misses")
+    result = _SCORERS[req.test_type](_get_battery(), user_id, req)
+    return {"phase": phase, "user_id": user_id, "test_type": result.test_type, "result": result}
 
 
 @router.get("/protocol")
@@ -105,24 +248,20 @@ def list_tests() -> Any:
 
 @router.post("/assess/pre")
 def pre_assessment(
-    req: CognitiveTestRequest,
+    req: CognitiveAssessmentRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
-    """Record the caller's pre-stimulation digit-span baseline."""
-    battery = _get_battery()
-    result = battery.score_digit_span(user_id, max_span=7, direction="forward")
-    return {"phase": "pre", "user_id": user_id, "result": result}
+    """Score the caller's pre-stimulation result of the requested test."""
+    return _assess("pre", req, user_id)
 
 
 @router.post("/assess/post")
 def post_assessment(
-    req: CognitiveTestRequest,
+    req: CognitiveAssessmentRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
-    """Record the caller's post-stimulation digit-span score."""
-    battery = _get_battery()
-    result = battery.score_digit_span(user_id, max_span=7, direction="forward")
-    return {"phase": "post", "user_id": user_id, "result": result}
+    """Score the caller's post-stimulation result of the requested test."""
+    return _assess("post", req, user_id)
 
 
 @router.get("/results")

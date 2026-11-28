@@ -11,7 +11,8 @@ Real end-to-end tests against ``create_app()`` — no mocks; every route runs th
 real in-memory :class:`CognitiveBattery` and the scores are pinned from its
 deterministic formulae (normative z-scores, the d-prime N-back metric, the
 Shulman clock scale). Covered: the static protocol/test catalogues, the
-pre/post digit-span assessment, per-test scoring (face-name, trail-making A/B,
+pre/post assessment dispatched on each test type (refusing unknown types and missing
+inputs), per-test scoring (face-name, trail-making A/B,
 verbal fluency, Stroop, N-back, clock-drawing), the caller-scoped results feed,
 the lazy battery singleton's memoisation, and the anonymous auth contract.
 
@@ -25,6 +26,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.genus as genus_module
+from fluctara.clinical import cognitive_battery
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -72,24 +74,136 @@ class TestCatalogue:
         ]
 
 
-class TestAssessment:
-    def test_pre_assessment_records_digit_span_baseline(self, client: TestClient) -> None:
-        r = client.post(f"{_BASE}/assess/pre", json={})
-        assert r.status_code == 200
-        body = r.json()
-        assert body["phase"] == "pre"
-        assert body["user_id"] == "genus-user"
-        res = body["result"]
-        assert res["test_type"] == "digit_span_forward"
-        assert res["raw_score"] == 7.0
-        assert res["normalized_score"] == 77.8
-        assert res["interpretation"] == "excellent"
-        assert res["baseline_score"] is None
+_ASSESSMENTS: dict[str, tuple[dict[str, object], float, str]] = {
+    "face_name": ({"correct": 6, "total": 8}, 0.75, "good"),
+    "digit_span_forward": ({"max_span": 5}, 5.0, "average"),
+    "digit_span_backward": ({"max_span": 5}, 5.0, "good"),
+    "trail_making_a": ({"time_s": 29.0}, 29.0, "average"),
+    "trail_making_b": ({"time_s": 75.0, "errors": 1}, 80.0, "average"),
+    "verbal_fluency": ({"word_count": 15}, 15.0, "good"),
+    "stroop": ({"congruent_time_s": 10.0, "incongruent_time_s": 22.0}, 12.0, "average"),
+    "n_back": ({"hits": 18, "misses": 2, "false_alarms": 2}, 2.56, "good 2-back"),
+    "clock_drawing": (
+        {
+            "contour_ok": True,
+            "numbers_present": True,
+            "numbers_order": True,
+            "numbers_position": False,
+            "hands_present": True,
+            "hands_correct_time": False,
+        },
+        4.0,
+        "",
+    ),
+    "adas_cog": (
+        {
+            "word_recall_errors": 3,
+            "naming_errors": 1,
+            "command_errors": 0,
+            "constructional_errors": 1,
+            "ideational_errors": 0,
+            "orientation_errors": 2,
+            "word_recognition_errors": 2,
+        },
+        9.0,
+        "normal cognition",
+    ),
+    "cdr_sb": (
+        {
+            "memory": 0.5,
+            "orientation": 0.5,
+            "judgment": 0.0,
+            "community": 0.0,
+            "home_hobbies": 0.5,
+            "personal_care": 0.0,
+        },
+        1.5,
+        "very mild",
+    ),
+}
 
-    def test_post_assessment_phase(self, client: TestClient) -> None:
-        body = client.post(f"{_BASE}/assess/post", json={}).json()
-        assert body["phase"] == "post"
-        assert body["result"]["test_type"] == "digit_span_forward"
+
+class TestAssessment:
+    """``/assess/pre`` and ``/assess/post`` score the requested test from its inputs."""
+
+    @pytest.mark.parametrize("test_type", sorted(_ASSESSMENTS))
+    def test_each_type_is_scored_by_its_own_scorer(
+        self, client: TestClient, test_type: str
+    ) -> None:
+        """The answer names and scores the requested type from the supplied inputs."""
+        inputs, raw, interpretation = _ASSESSMENTS[test_type]
+        r = client.post(f"{_BASE}/assess/pre", json={"test_type": test_type, **inputs})
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert (body["phase"], body["user_id"], body["test_type"]) == (
+            "pre",
+            "genus-user",
+            test_type,
+        )
+        assert body["result"]["test_type"] == test_type
+        assert body["result"]["raw_score"] == pytest.approx(raw, abs=0.01)
+        if interpretation:
+            assert body["result"]["interpretation"] == interpretation
+
+    def test_every_battery_type_is_assessable(self) -> None:
+        """Each battery type has required inputs and a scorer, and the fixtures cover them."""
+        types = {t.value for t in cognitive_battery.TestType}
+        assert set(_ASSESSMENTS) == types
+        assert {t.value for t in genus_module.ASSESSMENT_INPUTS} == types
+
+    def test_post_records_the_change_from_the_pre_baseline(self, client: TestClient) -> None:
+        """A post assessment of the same type compares against the pre baseline."""
+        pre = {"test_type": "digit_span_forward", "max_span": 5}
+        assert client.post(f"{_BASE}/assess/pre", json=pre).status_code == 200
+        post = client.post(f"{_BASE}/assess/post", json={**pre, "max_span": 7}).json()
+        assert post["phase"] == "post"
+        assert post["result"]["raw_score"] == 7.0
+        assert post["result"]["baseline_score"] is not None
+
+    @pytest.mark.parametrize("test_type", ["all", "iq", "", "DIGIT_SPAN_FORWARD"])
+    def test_an_unknown_type_is_refused(self, client: TestClient, test_type: str) -> None:
+        """A type outside the battery is a 422, and nothing is recorded."""
+        r = client.post(f"{_BASE}/assess/pre", json={"test_type": test_type, "max_span": 7})
+        assert r.status_code == 422
+        assert client.get(f"{_BASE}/results").json() == []
+
+    def test_missing_inputs_are_refused_not_defaulted(self, client: TestClient) -> None:
+        """No more invented digit span: an empty body and a type without its inputs are 422s."""
+        assert client.post(f"{_BASE}/assess/pre", json={}).status_code == 422
+        r = client.post(f"{_BASE}/assess/post", json={"test_type": "stroop", "errors": 1})
+        assert r.status_code == 422
+        assert (
+            r.json()["detail"] == "stroop needs congruent_time_s, incongruent_time_s to be scored"
+        )
+        clock = client.post(
+            f"{_BASE}/assess/pre", json={"test_type": "clock_drawing", "contour_ok": True}
+        )
+        assert clock.status_code == 422
+        assert "hands_correct_time" in clock.json()["detail"]
+        assert client.get(f"{_BASE}/results").json() == []
+
+    @pytest.mark.parametrize(
+        ("test_type", "field", "value"),
+        [
+            ("face_name", "correct", -1),
+            ("digit_span_forward", "max_span", 99),
+            ("cdr_sb", "memory", 4.0),
+            ("adas_cog", "naming_errors", -2),
+            ("n_back", "n_level", 0),
+            ("verbal_fluency", "duration_s", 0.0),
+        ],
+    )
+    def test_out_of_range_inputs_are_refused(
+        self, client: TestClient, test_type: str, field: str, value: object
+    ) -> None:
+        """One out-of-range value among complete inputs is a 422, and nothing is recorded."""
+        inputs, _raw, _interpretation = _ASSESSMENTS[test_type]
+        complete = {"test_type": test_type, **inputs}
+        assert client.post(f"{_BASE}/assess/pre", json=complete).status_code == 200
+        genus_module._battery = None
+        r = client.post(f"{_BASE}/assess/pre", json={**complete, field: value})
+        assert r.status_code == 422, r.text
+        assert client.get(f"{_BASE}/results").json() == []
 
 
 class TestScoring:
@@ -186,7 +300,9 @@ class TestUnauthenticated:
         anon = TestClient(create_app())
         assert anon.get(f"{_BASE}/protocol").status_code == 401
         assert anon.get(f"{_BASE}/tests").status_code == 401
-        assert anon.post(f"{_BASE}/assess/pre", json={}).status_code == 401
+        assert (
+            anon.post(f"{_BASE}/assess/pre", json={"test_type": "face_name", "correct": 1})
+        ).status_code == 401
         assert anon.get(f"{_BASE}/results").status_code == 401
         assert (
             anon.post(
@@ -195,3 +311,29 @@ class TestUnauthenticated:
             ).status_code
             == 401
         )
+
+
+class TestAssessmentCrossFieldAndExtraRefusals:
+    def test_extra_unknown_field_is_refused(self, client: TestClient) -> None:
+        res = client.post(
+            f"{_BASE}/assess/pre",
+            json={"test_type": "trail_making_b", "time_s": 75.0, "error": 5},
+        )
+        assert res.status_code == 422
+        assert client.get(f"{_BASE}/results").json() == []
+
+    def test_face_name_correct_exceeding_total_is_refused(self, client: TestClient) -> None:
+        res = client.post(
+            f"{_BASE}/assess/pre",
+            json={"test_type": "face_name", "correct": 10, "total": 8},
+        )
+        assert res.status_code == 422
+        assert client.get(f"{_BASE}/results").json() == []
+
+    def test_n_back_total_not_exceeding_targets_is_refused(self, client: TestClient) -> None:
+        res = client.post(
+            f"{_BASE}/assess/post",
+            json={"test_type": "n_back", "hits": 18, "misses": 2, "false_alarms": 2, "total": 5},
+        )
+        assert res.status_code == 422
+        assert client.get(f"{_BASE}/results").json() == []
