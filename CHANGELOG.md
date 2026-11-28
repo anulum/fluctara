@@ -14,6 +14,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-26 — ARSIS uses the account's local time, and chronotype averages on the clock circle)
+
+- **ARSIS.** ARSIS chose time-of-day goals and buckets from the UTC hour, so a user in California at 14:00 got a
+  night recommendation.
+  - It now uses the account's IANA time zone: the `time_zone` account preference, validated by
+    `PATCH /api/v1/auth/preferences` (422 for a non-IANA name). The app sets it at first use and can change it.
+  - It falls back to UTC.
+  - The response names the `time_zone` and the `local_time` used.
+  - The closed-loop bridge uses its owner's zone.
+- **Chronotype.** `fluctara.protocols.chronotype.profile_from_sleep_logs` averaged mid-sleep clock hours linearly, so
+  23:30 and 00:30 averaged to 12:00. A mid-sleep before midnight also counted 20 hours late.
+  - It now uses the circular mean (`circular_mean_hour`) and the short way round the clock from the neutral 04:00.
+  - A non-finite hour is refused. Before, a NaN bedtime silently gave a definite morning type.
+
 ### Added (2026-11-26 — Online ASR (`>= 8 ch`), 4-channel micro-veto fallback, constant-trace IMU-RLS/NLMS & adaptive 50/60 Hz notch)
 
 - Added `fluctara_signal::artifact` (`ArtifactPipeline`, `ArtifactPipelineConfig`, `ArtifactBlockReport`, `ArtifactBlockScratch`, `ArtifactCleaningMode`, `ImuCancellerMode`, `MainsLineMode`, `symmetric_jacobi_eigen`) implementing: (1) high-selectivity `Q = 35` DF2T adaptive `50/60 Hz` (+ sub-Nyquist harmonics) notch bank (`< 0.05 rad` worst-case `1–35 Hz` clean-band phase skew: `0.037 rad` at `35 Hz` for `50 Hz` + `100 Hz`, `0.019 rad` for `60 Hz` at `256 Hz`) with an accumulating `>= 0.5 s` ring buffer and symmetric `45/55 Hz` / `55/65 Hz` `+6 dB` Goertzel line-frequency locking across `25`-sample LSL packets and larger blocks; (2) causally DC-blocked (`0.05 Hz`, documented phase-lead impact for sub-Hz sleep detection) gravity- and AC-RMS-normalised 1–6-axis IMU-referenced constant-trace RLS (`DEFAULT_RLS_FORGETTING = 0.999`, `DEFAULT_RLS_DELTA = 15.0`, Lozano-Leal & Goodwin 1985 ceiling + dimensionless `ac_var_ema <= 6.4e-5` stillness noise-floor dead-zone achieving `>= 10 dB` cancellation on `0.02 g` and `>= 19 dB` on `0.05–0.50 g` (`0.3–1.5 Hz`) head nods in both `g` and `m/s²` while keeping uncorrelated 20-degree tilts bounded) and NLMS adaptive motion cancellation; (3) bounded-memory Online Artifact Subspace Reconstruction (Mullen et al. 2015 / Chang et al. 2020, default `k = 20.0` SD, mains-notched calibration preprocessing, cyclic symmetric Jacobi eigendecomposition verified within `1e-12` of LAPACK `DSYEVD`, strictly `0` steady-state heap allocations via `process_block_into`) enabled strictly for `n_channels >= 8` after clean baseline calibration, while `< 8`-channel consumer montages (e.g. 4-channel headbands) fail closed on ASR calibration and run deterministic `channel_micro_veto_fallback` mode; and (4) per-channel peak-to-peak amplitude, excess-kurtosis, and `32–44 Hz / 2–24 Hz` EMG Goertzel power-ratio micro-veto.

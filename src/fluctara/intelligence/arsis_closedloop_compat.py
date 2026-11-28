@@ -23,6 +23,7 @@ from fluctara.closedloop.compat import (
     get_closedloop_compat_orchestrator,
 )
 from fluctara.intelligence.arsis import ARSISService, get_arsis_service
+from fluctara.platform.account_time import account_time_zone
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -559,6 +560,7 @@ class ARSISClosedLoopBridge:
             biometrics=biometrics,
             num_recommendations=3,
             context_source="closedloop_derived",
+            time_zone=account_time_zone(self._owner),
         )
         return list(response.get("recommendations") or [])
 

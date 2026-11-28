@@ -86,8 +86,12 @@ Endpoints
    * - PATCH
      - ``/preferences``
      - ``PreferencesRequest``
-     - Update user preferences (notification settings, default
-       protocol, preferred carrier frequency, etc.).
+     - Merge user preferences (notification settings, default
+       protocol, preferred carrier frequency, etc.). ``time_zone`` is the
+       account's IANA time zone (for example ``Europe/Zurich``), which ARSIS
+       uses for local time; a name that is not an IANA zone, or the
+       host-dependent ``localtime`` and the ``Factory`` placeholder,
+       returns 422.
    * - POST
      - ``/mfa/enroll``
      - —

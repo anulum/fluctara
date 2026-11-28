@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
+from fluctara.platform.account_time import account_time_zone
 
 if TYPE_CHECKING:
     from fluctara.intelligence.arsis import ARSISService
@@ -177,6 +178,8 @@ def get_recommendations(
         readiness_score and expected_effectiveness are None. Missing context remains
         unknown. A context that supplies any value (heart, HRV, stress, recovery, sleep or
         body battery) needs the explicit ``PUR-BIOMETRIC`` choice; an empty one needs none.
+        Time-of-day choices use the account's time zone (UTC until one is set), named in
+        ``time_zone`` with the ``local_time`` used.
     """
     biometrics = request.biometrics.model_dump() if request.biometrics else None
     if biometrics is not None and any(value is not None for value in biometrics.values()):
@@ -186,6 +189,7 @@ def get_recommendations(
         biometrics=biometrics,
         requested_goal=request.requested_goal,
         num_recommendations=request.num_recommendations,
+        time_zone=account_time_zone(user_id),
     )
 
 

@@ -12,8 +12,9 @@ from __future__ import annotations
 import math
 import uuid
 from collections import Counter
+from collections.abc import Callable
 from copy import deepcopy
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 from threading import RLock
 from typing import Any
@@ -55,13 +56,17 @@ class ARSISService:
     profile_store : _ARSISProfileStore or None
         Actual profile store; omission opens the configured sibling database.
         Clinical-writer/recommender constructor injection is retired.
+    clock : Callable[[], datetime] or None
+        Source of the current aware instant; omission reads the system clock in UTC.
     """
 
     def __init__(
         self,
         profile_store: _ARSISProfileStore | None = None,
+        clock: Callable[[], datetime] | None = None,
     ) -> None:
         """Open the durable metadata/observation store without a clinical writer."""
+        self._clock: Callable[[], datetime] = clock or (lambda: datetime.now(UTC))
         self._profiles: dict[str, ARSISUserProfile] = {}
         self._profile_store = profile_store or _ARSISProfileStore(
             sibling_db_path("arsis_profiles.db")
@@ -124,6 +129,7 @@ class ARSISService:
         num_recommendations: int = 3,
         *,
         context_source: str = "caller_supplied",
+        time_zone: tzinfo | None = None,
     ) -> dict[str, Any]:
         """Rank editorial suggestions; return unknown clinical predictions.
 
@@ -147,18 +153,21 @@ class ARSISService:
         context_source : str
             Origin label echoed in recommendation parameters; it does not verify measurement
             provenance.
+        time_zone : tzinfo or None
+            The account's local time zone; the time-of-day goal and bucket use the local hour
+            in it. ``None`` means UTC (an account that has not set one).
 
         Returns
         -------
         dict[str, Any]
             Ranked editorial controls and reasons. confidence_kind is editorial_rank;
             readiness_score and expected_effectiveness are None. Missing context remains
-            unknown.
+            unknown. ``time_zone`` and ``local_time`` name the clock the choice used.
         """
         with self._lock:
             profile = self._get_profile(user_id)
             biometrics = biometrics or {}
-            now = datetime.now(UTC)
+            now = self._clock().astimezone(time_zone or UTC)
             target_goal = select_goal(
                 profile.preferred_goals,
                 profile.circadian_preferences,
@@ -236,6 +245,8 @@ class ARSISService:
             scored.sort(key=lambda item: item["confidence"], reverse=True)
             return {
                 "user_id": user_id,
+                "time_zone": str(now.tzinfo),
+                "local_time": now.isoformat(),
                 "target_goal": target_goal,
                 "user_state": user_state,
                 "user_state_kind": "editorial_context",

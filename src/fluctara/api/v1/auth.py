@@ -25,10 +25,11 @@ from typing import Any, TypedDict
 
 import pyotp
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from fluctara.mail.provider import get_mail_service, get_mail_store
 from fluctara.platform.account_recovery_service import AccountRecoveryFlow
+from fluctara.platform.account_time import TIME_ZONE_PREFERENCE, require_time_zone
 from fluctara.platform.auth import (
     ACCESS_COOKIE,
     ACCESS_TTL_S,
@@ -194,7 +195,23 @@ class PasswordResetConfirmRequest(BaseModel):
 
 
 class PreferencesRequest(BaseModel):
+    """Account preferences to merge; ``time_zone``, when present, must be an IANA zone name.
+
+    When ``set_if_missing`` is ``True``, keys already persisted with a non-empty
+    value are left untouched atomically and the authoritative stored preferences
+    are returned.
+    """
+
     preferences: dict[str, Any]
+    set_if_missing: bool = False
+
+    @field_validator("preferences")
+    @classmethod
+    def _valid_time_zone(cls, value: dict[str, Any]) -> dict[str, Any]:
+        """Refuse a ``time_zone`` that is not an IANA zone name (422)."""
+        if TIME_ZONE_PREFERENCE in value:
+            require_time_zone(value[TIME_ZONE_PREFERENCE])
+        return value
 
 
 def _user_dict(user: Any) -> dict[str, Any]:
@@ -655,9 +672,14 @@ def get_me(request: Request) -> Any:
 
 @router.patch("/preferences")
 def update_preferences(req: PreferencesRequest, request: Request) -> Any:
+    """Atomically merge account preferences, preserving unrelated keys."""
     user_id = _extract_user_id(request)
     store = _lazy_store()
-    user = store.update_preferences(user_id, req.preferences)
+    user = store.update_preferences(
+        user_id,
+        req.preferences,
+        set_if_missing=req.set_if_missing,
+    )
     if user is None:
         raise HTTPException(404, "User not found") from None
     return {"preferences": user.preferences}

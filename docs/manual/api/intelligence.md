@@ -438,6 +438,17 @@ aliases are `/api/v2/predictor/recommend`, `/session/record`,
 | `POST /recommendations` | Editorial ranking from supplied context, preferences and recent sourced user ratings. `confidence_kind: editorial_rank`; `rank_score` and compatibility `confidence` contain the same rank. |
 | `GET /user/{path_user_id}/stats` | Session metadata counts, separate `score_summaries` for `user_rating`, `session_evs` and `legacy_unknown`, plus `legacy_unverified_outcomes`. The path identity is ignored. |
 
+**Local time (since 2026-11-26).** Time-of-day choices use the account's local hour in its IANA time zone:
+the time bucket (early morning 05–08, morning 08–12, afternoon 12–17, evening 17–21, night 21–24, late night 00–05)
+and the default goal.
+
+- The zone is the `time_zone` account preference (`PATCH /api/v1/auth/preferences`). The app sets it to the browser's
+  zone at first use and offers a control to change it.
+- Without one the hour is UTC.
+- Each recommendation response names the `time_zone` and the `local_time` it used, so a daylight-saving change is
+  resolved by the instant.
+- Earlier versions always used the UTC hour, so a user in California at 14:00 got a night recommendation.
+
 `expected_effectiveness` and `readiness_score` are now **null**: ARSIS has no
 qualified clinical-effectiveness or readiness predictor. Missing biometrics stay
 unknown; present zero values are retained. `user_state` is an editorial context

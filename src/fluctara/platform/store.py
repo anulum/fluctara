@@ -222,20 +222,55 @@ class UserStore:
         ).fetchone()
         return _row_to_user(row) if row else None
 
-    def update_preferences(self, user_id: str, prefs: dict[str, Any]) -> User | None:
-        """Replace the user's preferences with ``prefs``; ``None`` for an unknown user.
+    def update_preferences(
+        self,
+        user_id: str,
+        prefs: dict[str, Any],
+        *,
+        set_if_missing: bool = False,
+    ) -> User | None:
+        """Atomically merge ``prefs`` into ``users.preferences_json``; ``None`` if unknown.
 
-        Unlike :meth:`fluctara.platform.orm_store.ORMUserStore.update_preferences`, which merges.
+        Existing unrelated preference keys are always preserved inside one
+        ``BEGIN IMMEDIATE`` transaction. When ``set_if_missing`` is ``True``,
+        each key in ``prefs`` is written only when absent or blank in the
+        authoritative stored JSON, so a delayed implicit default cannot
+        overwrite an already confirmed value.
         """
         conn = self._get_conn()
-        cur = conn.execute(
-            "UPDATE users SET preferences_json = ? WHERE id = ?",
-            (json.dumps(prefs), user_id),
-        )
-        conn.commit()
-        if cur.rowcount == 0:
-            return None
-        return self.get_user(user_id)
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = conn.execute(
+                "SELECT preferences_json FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+            if row is None:
+                conn.rollback()
+                return None
+            existing_raw = row["preferences_json"]
+            existing: dict[str, Any] = {}
+            if isinstance(existing_raw, str) and existing_raw.strip():
+                loaded = json.loads(existing_raw)
+                if isinstance(loaded, dict):
+                    existing = dict(loaded)
+            if set_if_missing:
+                for key, value in prefs.items():
+                    current = existing.get(key)
+                    if key not in existing or current is None or current == "":
+                        existing[key] = value
+            else:
+                existing.update(prefs)
+            conn.execute(
+                "UPDATE users SET preferences_json = ? WHERE id = ?",
+                (json.dumps(existing), user_id),
+            )
+            updated = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+            conn.commit()
+        except Exception:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+        return _row_to_user(updated) if updated is not None else None
 
     def update_password(self, user_id: str, password: str) -> User | None:
         """Replace a password and revoke active sessions and pending registrations.

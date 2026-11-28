@@ -124,16 +124,55 @@ def profile_from_meq(score: float) -> ChronotypeProfile:
     return ChronotypeProfile(score, ct, wake, sleep % 24)
 
 
+def circular_mean_hour(hours: list[float]) -> float:
+    """Mean of clock hours on the 24-hour circle, in [0, 24).
+
+    Clock hours wrap at midnight, so they are averaged as angles: 23:30 and 00:30 average to
+    00:00, not 12:00 (Fisher, *Statistical Analysis of Circular Data*, 1993, §2.2).
+
+    Raises
+    ------
+    ValueError
+        If ``hours`` is empty, holds a non-finite value, or its hours cancel out (no defined
+        mean, e.g. 00:00 and 12:00).
+    """
+    if not hours:
+        raise ValueError("at least one clock hour is needed")
+    if not all(math.isfinite(h) for h in hours):
+        raise ValueError("clock hours must be finite")
+    sin_sum = sum(math.sin(2.0 * math.pi * h / 24.0) for h in hours)
+    cos_sum = sum(math.cos(2.0 * math.pi * h / 24.0) for h in hours)
+    if math.hypot(sin_sum, cos_sum) < 1e-9 * len(hours):
+        raise ValueError("the clock hours cancel out and have no defined mean")
+    hour = (math.atan2(sin_sum, cos_sum) * 24.0 / (2.0 * math.pi)) % 24.0
+    # A mean just below midnight can round up to exactly 24.0; that is 00:00.
+    return 0.0 if hour >= 24.0 else hour
+
+
+def _signed_hours_from(reference: float, hour: float) -> float:
+    """Hours from ``hour`` to ``reference`` on the clock circle, in [-12, 12)."""
+    return (reference - hour + 12.0) % 24.0 - 12.0
+
+
 def profile_from_sleep_logs(wake_times: list[float], sleep_times: list[float]) -> ChronotypeProfile:
-    """MCTQ-style mid-sleep → MEQ-equivalent. Times in fractional hours."""
+    """MCTQ-style mid-sleep → MEQ-equivalent. Times in fractional hours.
+
+    Mid-sleeps are averaged on the clock circle (:func:`circular_mean_hour`), and the distance
+    from the neutral 04:00 is taken the short way round the clock.
+
+    Raises
+    ------
+    ValueError
+        If there are no logs, or the mid-sleeps cancel out.
+    """
     mid_sleeps = []
     for w, s in zip(wake_times, sleep_times, strict=False):
         if w < s:
             w += 24
         mid_sleeps.append((s + (w - s) / 2) % 24)
-    avg_mid = sum(mid_sleeps) / len(mid_sleeps)
+    avg_mid = circular_mean_hour(mid_sleeps)
     # Mid-sleep 4h = neutral (MEQ~51); each hour earlier +10 MEQ
-    meq = max(16, min(86, 51 + (4.0 - avg_mid) * 10))
+    meq = max(16, min(86, 51 + _signed_hours_from(4.0, avg_mid) * 10))
     return profile_from_meq(meq)
 
 

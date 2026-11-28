@@ -853,6 +853,17 @@ Rating routes always record ``user_rating``. The completed-session feed records
 EVS is supplied session data, not independently validated device measurement or
 causal benefit. These sources and legacy unknown scores remain separate.
 
+**Local time (since 2026-11-26).** Time-of-day choices (the time bucket and the
+default goal) use the account's local hour in its IANA time zone.
+
+- The zone is the ``time_zone`` account preference
+  (``PATCH /api/v1/auth/preferences``). The app sets it to the browser's zone
+  at first use and offers a control to change it.
+- Without one the hour is UTC.
+- Responses name the ``time_zone`` and the ``local_time`` used, so a
+  daylight-saving change is resolved by the instant.
+- Earlier versions always used the UTC hour.
+
 Recommendations have ``confidence_kind=editorial_rank`` and equal
 ``rank_score``/compatibility ``confidence``. ``expected_effectiveness`` and
 ``readiness_score`` are null; there is no qualified predictor. Missing context

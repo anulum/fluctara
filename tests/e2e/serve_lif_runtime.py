@@ -49,7 +49,7 @@ def main() -> None:
                 # which forwards the page origin as the production reverse proxy does; the
                 # socket origin check must admit that page like any served app origin.
                 "FLUCTARA_CORS_ORIGINS": (
-                    "http://127.0.0.1:3117,http://localhost:63315,http://127.0.0.1:63315"
+                    "http://127.0.0.1:3117,http://localhost:3117,http://localhost:63315,http://127.0.0.1:63315"
                 ),
             }
         )
@@ -64,13 +64,15 @@ def main() -> None:
 
         sessions = []
         for name in ("alice", "bob", "carol", "dave"):
+            password = secrets.token_urlsafe(32)
             user = get_user_store().create_user(
-                f"lif-{name}@fluctara.test", f"Model {name}", secrets.token_urlsafe(32)
+                f"lif-{name}@fluctara.test", f"Model {name}", password
             )
             sessions.append(
                 {
                     "token": create_token(user.id, secret),
                     "csrf": secrets.token_urlsafe(32),
+                    "password": password,
                     "user": {"id": user.id, "email": user.email, "display_name": user.display_name},
                 }
             )
