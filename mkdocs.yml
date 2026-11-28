@@ -233,3 +233,4 @@ nav:
     - "Consciousness Gate Performance": benchmarks/consciousness-gate.md
     - "Closed-Loop Control Performance": benchmarks/closed-loop.md
     - "Contract Types Performance": benchmarks/contract-types.md
+    - "Load Baseline": benchmarks/load-baseline.md

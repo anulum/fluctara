@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-26 — A measured load baseline)
+
+- **`tools/load_baseline.py`** starts the API the way production runs it, then drives `route_mix`, `ws_fanout` and
+  `group_session` at doubling concurrency until each fails.
+  - Each scenario runs against a fresh uvicorn process with its own `server_<scenario>.log`, the production environment and SQLite stores in a fresh directory so one scenario's failure level cannot contaminate the next.
+  - For every level it records throughput, p50/p95/p99 latency, errors by reason, 429s, and the server's CPU and memory
+    from `/proc`.
+  - It reports each scenario's knee in `load_baseline.json` and `load_baseline.md`, with the commit and configuration.
+- **Tests:** unit tests, and a smoke run against the real API.
+- **Docs:** the Load Baseline page in the manual and in Sphinx.
+- **Known gap:** `deploy/setup.sh` does not write `FLUCTARA_WEBAUTHN_RP_ID` or `FLUCTARA_WEBAUTHN_ORIGIN`, which
+  production mode requires.
+
 ### Fixed (2026-11-26 — ARSIS uses the account's local time, and chronotype averages on the clock circle)
 
 - **ARSIS.** ARSIS chose time-of-day goals and buckets from the UTC hour, so a user in California at 14:00 got a

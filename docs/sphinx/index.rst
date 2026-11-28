@@ -210,6 +210,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    benchmarks/consciousness-gate
    benchmarks/closed-loop
    benchmarks/contract-types
+   benchmarks/load-baseline
 
 Indices and tables
 ==================
