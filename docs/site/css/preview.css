@@ -23,6 +23,8 @@
 
 .preview-trigger {
   flex: none;
+  max-width: 100%;
+  white-space: normal;
 }
 
 .preview-dialog {

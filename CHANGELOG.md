@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-27 — Public static site defects, preview safety & gate hardening)
+
+- Fixed the homepage coherence demo audio toggle (`docs/site/js/main.js`) so each retiring Web Audio graph owns its fade-out and teardown independently (preventing leaked `AudioContext` instances on rapid Start/Stop re-entry or `pagehide`), added smooth click-free attack/release ramps, aligned the navigation scroll observer to `#welcome`, and replaced retired purple/navy waveform strokes with the active obsidian/cyan design tokens.
+- Fixed raw unrendered `**...**` Markdown in `tools/public_catalogue_site.py` (`_render_inline_emphasis` emitting escaped `<strong>` tags) and removed the duplicate `</main>` tag emitted on all 15 ready-made programme pages.
+- Hardened `docs/site/terms.html` and `docs/site/privacy-policy.html` with strict `Content-Security-Policy` (`connect-src 'none'`, `style-src 'self'`), `<main id="main-content">` landmarks, `js/boot.js`, and externalised token-based `docs/site/css/legal.css`; aligned `docs/site/404.html` to the shared primary navigation and theme toggle; refreshed `docs/site/assets/favicon.svg` to `#05090b`/`#54dcee`/`#78aeb6`.
+- Fixed desktop `.footer-grid-expanded` column layout (`1.6fr repeat(4, minmax(0, 1fr))` across 5 footer columns), defined `--radius-lg` and `--border-light` in `docs/site/css/main.css`, and constrained `.preview-trigger` to `max-width: 100%; white-space: normal` so 320px viewports stay free of horizontal overflow.
+- Hardened `docs/site/js/preview.js` and `src/fluctara/visualization/vocabulary.py`: capped scalar-field rendering onto a `<= 320x200` offscreen canvas with single-owner animation-frame and `visibilitychange` lifecycle, live `prefers-reduced-motion` disarm, ITU-R BT.1702-3 linear red-ratio projection (`<= 0.72`), sub-3 Hz octave folding, and bounded `< 25%` aperture across every enabled entrainment profile (including dynamic spectrum profiles), plus an explicit unavailable state on media failure without silent synthetic audio substitution; added canonical SPDX headers to `js/boot.js`, `js/main.js`, and `js/preview.js`.
+- Extended `tools/public_site_gate.py` with stack-checked `<main>` landmark structure validation, W3C CSP3 first-directive-wins parsing that requires a single direct `<head>` CSP declaration preceding protected resources and rejects duplicate or shadowed directives, raw `**` Markdown detection in visible HTML text, and strict CSP and inline-style enforcement on standalone legal and error documents.
+
 ### Fixed (2026-11-26 — The GENUS assessment scores the test it was asked for)
 
 - **The defect.** `POST /api/v1/genus/assess/pre` and `/assess/post` ignored `test_type` and recorded a forward digit

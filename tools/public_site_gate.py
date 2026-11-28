@@ -161,6 +161,38 @@ BYTE_BUDGETS = {
 }
 
 
+_VOID_HTML_TAGS: frozenset[str] = frozenset(
+    {
+        "area",
+        "base",
+        "basefont",
+        "bgsound",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "param",
+        "source",
+        "track",
+        "wbr",
+    }
+)
+# WHATWG HTML5 §13.2.6.4.4 ("in head" insertion mode) metadata elements.
+_HEAD_VOID_METADATA_TAGS: frozenset[str] = frozenset(
+    {"base", "basefont", "bgsound", "link", "meta"}
+)
+_HEAD_CONTAINER_METADATA_TAGS: frozenset[str] = frozenset(
+    {"noframes", "noscript", "script", "style", "template", "title"}
+)
+# WHATWG Infra §4.3 ASCII whitespace — the only whitespace ignored by HTML5
+# tree construction in before-html, before-head, and in-head insertion modes.
+_HTML_ASCII_WHITESPACE = "\t\n\f\r "
+
+
 class SiteParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -175,9 +207,22 @@ class SiteParser(HTMLParser):
         self.inline_styles = 0
         self.inline_handlers: list[str] = []
         self.h1_count = 0
+        self.main_open_count = 0
+        self.main_close_count = 0
+        self._main_depth = 0
+        self.main_structure_errors: list[str] = []
+        self._in_non_visible = 0
         self.images_without_alt = 0
         self.buttons_without_type = 0
         self.csp = ""
+        self.csp_metas: list[str] = []
+        self._head_state = "before_html"
+        self._head_container_stack: list[str] = []
+        self._head_saw_executable_or_resource = False
+        self.head_malformed = False
+        self.csp_outside_head = 0
+        self.csp_after_resource = False
+        self.duplicate_attributes: list[tuple[str, str]] = []
         self.html_lang = ""
         self.primary_actions: list[tuple[str, str]] = []
         self.conversions: list[str] = []
@@ -190,7 +235,45 @@ class SiteParser(HTMLParser):
         self.text: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        values = {name: value or "" for name, value in attrs}
+        # WHATWG HTML5 §13.2.5.33: browsers retain the first attribute occurrence
+        # and discard later duplicates, which are a parse error. Preserve first-wins
+        # semantics and record duplicates so validation fails closed.
+        values: dict[str, str] = {}
+        for raw_name, raw_value in attrs:
+            attr_name = raw_name.lower()
+            if attr_name in values:
+                self.duplicate_attributes.append((tag, attr_name))
+                continue
+            values[attr_name] = raw_value or ""
+        if self._head_state == "before_html":
+            if tag == "html":
+                self._head_state = "before_head"
+            else:
+                # Non-<html> start tag before <html> violates explicit prelude (HTML5 §13.2.6.4.2).
+                self.head_malformed = True
+                self._head_state = "closed"
+        elif self._head_state == "before_head":
+            if tag == "head":
+                self._head_state = "in_head"
+            else:
+                # Any element before <head> implicitly opens head/body (HTML5 §13.2.6.4.3).
+                self.head_malformed = True
+                self._head_state = "closed"
+        elif self._head_state == "in_head":
+            if tag == "head":
+                self.head_malformed = True
+            elif not self._head_container_stack:
+                if tag in _HEAD_VOID_METADATA_TAGS:
+                    pass
+                elif tag in _HEAD_CONTAINER_METADATA_TAGS:
+                    self._head_container_stack.append(tag)
+                else:
+                    # Any non-metadata start tag implicitly closes <head> per HTML5 §13.2.6.4.4.
+                    self._head_state = "closed"
+            elif tag not in _VOID_HTML_TAGS:
+                self._head_container_stack.append(tag)
+        elif tag == "head":
+            self.head_malformed = True
         element_id = values.get("id")
         if element_id:
             self.ids.append(element_id)
@@ -200,6 +283,13 @@ class SiteParser(HTMLParser):
             self.html_lang = values.get("lang", "")
         if tag == "h1":
             self.h1_count += 1
+        if tag == "main":
+            self.main_open_count += 1
+            if self._main_depth > 0:
+                self.main_structure_errors.append("nested <main> landmark")
+            self._main_depth += 1
+        if tag in {"script", "style"}:
+            self._in_non_visible += 1
         if tag == "a":
             self.links.append((values.get("href", ""), values))
             classes = set(values.get("class", "").split())
@@ -252,12 +342,68 @@ class SiteParser(HTMLParser):
         for name in values:
             if name.startswith("on"):
                 self.inline_handlers.append(name)
+        is_ld_json = tag == "script" and values.get("type", "").lower() == "application/ld+json"
+        if tag == "style" or (tag == "script" and not is_ld_json):
+            self._head_saw_executable_or_resource = True
         if tag == "meta" and values.get("http-equiv", "").lower() == "content-security-policy":
-            self.csp = values.get("content", "")
+            policy = values.get("content", "")
+            in_effective_head = self._head_state == "in_head" and not self._head_container_stack
+            if not in_effective_head:
+                self.csp_outside_head += 1
+            if self.resources or self._head_saw_executable_or_resource:
+                self.csp_after_resource = True
+            self.csp_metas.append(policy)
+            if len(self.csp_metas) == 1:
+                self.csp = policy
+
+    def handle_endtag(self, tag: str) -> None:
+        """Track closing landmark, effective HTML5 head state, and non-visible tags."""
+        if tag == "main":
+            self.main_close_count += 1
+            if self._main_depth == 0:
+                self.main_structure_errors.append("stray closing </main> before opening <main>")
+            else:
+                self._main_depth -= 1
+        if tag in {"script", "style"} and self._in_non_visible > 0:
+            self._in_non_visible -= 1
+        if self._head_state in {"before_html", "before_head"}:
+            # Any closing tag in the document prelude violates explicit structure
+            # (HTML5 §13.2.6.4.2-3 reprocess head/body/html/br end tags into implicit trees).
+            self.head_malformed = True
+            self._head_state = "closed"
+            self._head_container_stack.clear()
+        elif self._head_state == "in_head":
+            if tag == "head":
+                self._head_state = "closed"
+                self._head_container_stack.clear()
+            elif tag in self._head_container_stack:
+                while self._head_container_stack:
+                    if self._head_container_stack.pop() == tag:
+                        break
+            elif not self._head_container_stack:
+                # Unexpected closing tag directly inside <head> (e.g. </body>, </html>, </br>)
+                # closes or corrupts the effective <head> per HTML5 §13.2.6.4.4.
+                self.head_malformed = True
+                self._head_state = "closed"
+
+    def handle_pi(self, data: str) -> None:
+        """Reject processing instructions inside the prelude or effective head."""
+        del data
+        if self._head_state in {"before_html", "before_head", "in_head"}:
+            self.head_malformed = True
+            self._head_state = "closed"
 
     def handle_data(self, data: str) -> None:
+        if data.strip(_HTML_ASCII_WHITESPACE):
+            if self._head_state in {"before_html", "before_head"}:
+                # Any non-ASCII-whitespace character (including NBSP) implicitly opens <body>.
+                self.head_malformed = True
+                self._head_state = "closed"
+            elif self._head_state == "in_head" and not self._head_container_stack:
+                # Non-ASCII-whitespace directly inside <head> implicitly closes <head> per HTML5.
+                self._head_state = "closed"
         stripped = data.strip()
-        if stripped:
+        if stripped and self._in_non_visible == 0:
             self.text.append(stripped)
 
 
@@ -283,8 +429,88 @@ def public_path(site_root: Path, path: Path) -> str:
     return f"/{relative}"
 
 
+_REQUIRED_CSP_MAP: dict[str, tuple[str, ...]] = {
+    part.split()[0].lower(): tuple(part.split()[1:]) for part in REQUIRED_CSP
+}
+_VALUELESS_CSP_DIRECTIVES: frozenset[str] = frozenset(
+    {"upgrade-insecure-requests", "block-all-mixed-content"}
+)
+
+
+def parse_csp_policy(raw: str) -> tuple[dict[str, tuple[str, ...]], list[str]]:
+    """Parse a serialized CSP header per W3C CSP3 first-directive-wins rules.
+
+    Parameters
+    ----------
+    raw
+        Serialized ``Content-Security-Policy`` meta attribute value.
+
+    Returns
+    -------
+    tuple[dict[str, tuple[str, ...]], list[str]]
+        Mapping of effective lowercase directive names to value tokens, plus any
+        malformed or duplicate-directive errors.
+    """
+    effective: dict[str, tuple[str, ...]] = {}
+    issues: list[str] = []
+    for raw_directive in raw.split(";"):
+        stripped = raw_directive.strip()
+        if not stripped:
+            continue
+        tokens = stripped.split()
+        name = tokens[0].lower()
+        values = tuple(tokens[1:])
+        if not values and name not in _VALUELESS_CSP_DIRECTIVES:
+            issues.append(f"CSP directive {name!r} has no value")
+            continue
+        if name in effective:
+            issues.append(f"ambiguous duplicate CSP directive {name!r}")
+            continue
+        effective[name] = values
+    return effective, issues
+
+
+def validate_csp_declarations(relative: str, parser: SiteParser) -> list[str]:
+    """Validate CSP meta-tag uniqueness, directive precedence, and required rules."""
+    errors: list[str] = []
+    if len(parser.csp_metas) == 0:
+        return [f"{relative}: missing CSP declaration"]
+    if len(parser.csp_metas) > 1:
+        errors.append(
+            f"{relative}: ambiguous multiple CSP meta declarations ({len(parser.csp_metas)})"
+        )
+    if parser.head_malformed:
+        errors.append(f"{relative}: malformed document prelude or duplicate <head> declaration")
+    if parser.csp_outside_head:
+        errors.append(
+            f"{relative}: CSP meta declaration must be a direct child of the effective <head>"
+        )
+    if parser.csp_after_resource:
+        errors.append(f"{relative}: CSP meta declaration must precede protected head resources")
+    effective, parse_issues = parse_csp_policy(parser.csp_metas[0])
+    for issue in parse_issues:
+        errors.append(f"{relative}: {issue}")
+    for name, expected in sorted(_REQUIRED_CSP_MAP.items()):
+        actual = effective.get(name)
+        if actual != expected:
+            errors.append(
+                f"{relative}: missing or mismatched CSP directive {name} "
+                f"(expected {' '.join(expected)!r}, found {actual!r})"
+            )
+    form_action = effective.get("form-action")
+    if form_action is None or form_action.count("'self'") != 1:
+        errors.append(f"{relative}: form-action must include 'self' exactly once")
+    for name, values in effective.items():
+        if "'unsafe-inline'" in values or "'unsafe-eval'" in values:
+            errors.append(f"{relative}: CSP directive {name!r} contains an unsafe source")
+    return errors
+
+
 def validate_page_basics(relative: str, parser: SiteParser) -> list[str]:
     errors: list[str] = []
+    if parser.duplicate_attributes:
+        rendered = ", ".join(f"<{tag} {attr}>" for tag, attr in parser.duplicate_attributes)
+        errors.append(f"{relative}: duplicate HTML attributes are forbidden: {rendered}")
     duplicates = sorted(name for name, count in Counter(parser.ids).items() if count > 1)
     if duplicates:
         errors.append(f"{relative}: duplicate ids: {', '.join(duplicates)}")
@@ -292,6 +518,24 @@ def validate_page_basics(relative: str, parser: SiteParser) -> list[str]:
         errors.append(f"{relative}: images without alt: {parser.images_without_alt}")
     if parser.buttons_without_type:
         errors.append(f"{relative}: buttons without explicit type: {parser.buttons_without_type}")
+    for struct_err in parser.main_structure_errors:
+        errors.append(f"{relative}: invalid <main> landmark structure: {struct_err}")
+    if parser._main_depth != 0:
+        errors.append(f"{relative}: unclosed <main> landmark (open depth={parser._main_depth})")
+    if parser.main_open_count != 1 or parser.main_close_count != 1:
+        errors.append(
+            f"{relative}: expected one <main> landmark pair, "
+            f"found open={parser.main_open_count} close={parser.main_close_count}"
+        )
+    if any("**" in chunk for chunk in parser.text):
+        errors.append(f"{relative}: raw unrendered Markdown ** markers in visible text")
+    if parser.inline_styles:
+        errors.append(f"{relative}: inline styles are forbidden, found {parser.inline_styles}")
+    if parser.inline_scripts:
+        errors.append(f"{relative}: inline scripts are forbidden, found {parser.inline_scripts}")
+    if parser.inline_handlers:
+        errors.append(f"{relative}: inline event handlers are forbidden: {parser.inline_handlers}")
+    errors.extend(validate_csp_declarations(relative, parser))
     return errors
 
 
@@ -319,21 +563,10 @@ def validate_strict_page(
         errors.append(f"{relative}: inline styles are forbidden, found {parser.inline_styles}")
     if parser.inline_handlers:
         errors.append(f"{relative}: inline event handlers are forbidden: {parser.inline_handlers}")
-    csp_directives = {directive.strip() for directive in parser.csp.split(";") if directive.strip()}
     if OWNER_PLACEHOLDER in html:
         errors.append(
             f"{relative}: published with an unresolved owner placeholder — a draft reached the site"
         )
-    missing_csp = sorted(REQUIRED_CSP - csp_directives)
-    if missing_csp:
-        errors.append(f"{relative}: missing CSP directives: {', '.join(missing_csp)}")
-    form_actions = [
-        directive for directive in csp_directives if directive.startswith("form-action ")
-    ]
-    if len(form_actions) != 1 or "'self'" not in form_actions[0].split()[1:]:
-        errors.append(f"{relative}: form-action must include self exactly once")
-    if "'unsafe-inline'" in parser.csp or "'unsafe-eval'" in parser.csp:
-        errors.append(f"{relative}: CSP contains an unsafe script/style source")
     if parser.canonical != [canonical]:
         errors.append(f"{relative}: canonical must be exactly {canonical}")
     if enforce_hreflang:

@@ -1,8 +1,11 @@
 <!DOCTYPE html>
-<html lang="en-GB">
+<html lang="en-GB" class="no-js">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<script src="js/boot.js"></script>
 <title>Terms of Service — Fluctara</title>
 <meta name="description" content="Fluctara terms of service — conditions for using the platform.">
 <meta name="robots" content="noindex,follow">
@@ -24,18 +27,12 @@
 <meta name="twitter:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/main.css">
-<style>
-  .legal { max-width: 720px; margin: 0 auto; padding: 4rem 1.5rem; line-height: 1.7; }
-  .legal h1 { margin-bottom: 0.5rem; }
-  .legal .updated { color: #8b90a8; margin-bottom: 2rem; }
-  .legal h2 { margin-top: 2rem; }
-  .legal p, .legal li { margin-bottom: 0.75rem; }
-  .legal ul { padding-left: 1.25rem; }
-  .legal a { color: #00d4ff; }
-</style>
+<link rel="stylesheet" href="css/legal.css">
 </head>
 <body>
-<a href="/" style="display:inline-block;padding:1rem 1.5rem;color:#00d4ff;">&larr; Back to Fluctara</a>
+<a href="#main-content" class="skip-link">Skip to content</a>
+<nav aria-label="Back navigation"><a href="/" class="legal-back">&larr; Back to Fluctara</a></nav>
+<main id="main-content">
 <article class="legal">
 <h1>Terms of Service</h1>
 <p class="updated">Draft pending legal review. Last updated: 28 June 2026</p>
@@ -95,5 +92,6 @@
 <h2>13. Contact</h2>
 <p>Miroslav Šotek<br>ANULUM / Fortis Studio<br>Marbach SG, Switzerland<br><a href="mailto:protoscience@anulum.li">protoscience@anulum.li</a></p>
 </article>
+</main>
 </body>
 </html>

@@ -1,10 +1,10 @@
-/* Fluctara — Programme preview player.
-   Nothing here runs, loads, or decodes until a visitor opens a preview: the
-   static page only carries the trigger. On open the excerpt is fetched, an
-   analyser is attached per channel, and the views draw from the audio itself.
-   Two analysers rather than one, because the whole point of a binaural pair is
-   the relationship between the channels, and a single merged analyser cannot
-   show it. */
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Programme preview player
 (function () {
   'use strict';
 
@@ -29,7 +29,9 @@
   if (!audio || !canvas || !closeBtn) return;
 
   var ctx = canvas.getContext('2d');
-  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var rmQ = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var reduced = rmQ.matches;
+  if (rmQ.addEventListener) rmQ.addEventListener('change', function (e) { reduced = !!e.matches; if (reduced && armed) { disarm(); showArmPanel(); } });
   var audioCtx = null, splitter = null, left = null, right = null;
   var timeL = null, timeR = null, freqData = null;
   var mode = 'lissajous';
@@ -57,9 +59,9 @@
   function palette() {
     var styles = getComputedStyle(document.documentElement);
     return {
-      line: (styles.getPropertyValue('--accent-cyan') || '#00d4ff').trim(),
-      dim: (styles.getPropertyValue('--text-secondary') || '#a0a4b8').trim(),
-      bg: (styles.getPropertyValue('--bg-primary') || '#0a0e1a').trim()
+      line: (styles.getPropertyValue('--accent-cyan') || '#54dcee').trim(),
+      dim: (styles.getPropertyValue('--text-secondary') || '#91a5a8').trim(),
+      bg: (styles.getPropertyValue('--bg-primary') || '#05090b').trim()
     };
   }
 
@@ -243,14 +245,16 @@
      circular figures the mode rotates. The alternative — modulating overall
      brightness — would be a full-field flicker, which is exactly what the
      entrainment view is gated behind, so it is not used here. */
-  /* A drumhead is a disc, and the frame around it is not part of the figure.
-     Carrying that region as zero field made it read as one enormous nodal
-     region and painted it solid: on a wide canvas Faraday lit 62 percent of the
-     picture with what is supposed to be a set of thin rings. The mask says
-     absent rather than zero, and the peak is taken over it so an empty corner
-     cannot hold the scale down. */
+  /* Mask empty corners outside the disc so Faraday rings scale on the disc only. */
+  var fCvs = null, fCtx = null;
+  function fieldDims() {
+    var cw = Math.max(1, canvas.width), ch = Math.max(1, canvas.height), s = Math.min(1, 320 / cw, 200 / ch);
+    return {pw: Math.max(2, Math.round(cw * s)), ph: Math.max(2, Math.round(ch * s))};
+  }
   function buildField(samplerA, samplerB, key, support) {
-    var pw = canvas.width, ph = canvas.height;
+    var d = fieldDims(), pw = d.pw, ph = d.ph;
+    if (!fCvs) { fCvs = document.createElement('canvas'); fCtx = fCvs.getContext('2d'); }
+    fCvs.width = pw; fCvs.height = ph;
     fieldA = new Float32Array(pw * ph);
     fieldB = new Float32Array(pw * ph);
     fieldS = support ? new Uint8Array(pw * ph) : null;
@@ -275,11 +279,12 @@
       fieldB[k] *= scale;
     }
     fieldKey = key;
-    fieldImage = ctx.createImageData(pw, ph);
+    fieldImage = fCtx.createImageData(pw, ph);
   }
 
   function drawField(w, h, colours, samplerA, samplerB, key, bands, support) {
-    if (key !== fieldKey || fieldA === null || fieldImage.width !== canvas.width) {
+    var dims = fieldDims();
+    if (key !== fieldKey || fieldA === null || !fieldImage || fieldImage.width !== dims.pw || fieldImage.height !== dims.ph) {
       buildField(samplerA, samplerB, key, support);
     }
     var energy = 0;
@@ -314,17 +319,15 @@
           ? 0 : Math.round(255 * (1 - value / limit));
       }
     }
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.putImageData(fieldImage, 0, 0);
-    ctx.restore();
+    fCtx.putImageData(fieldImage, 0, 0);
+    ctx.save(); ctx.imageSmoothingEnabled = true; ctx.drawImage(fCvs, 0, 0, w, h); ctx.restore();
   }
 
   function hexToRgb(value) {
     var hex = value.replace('#', '').trim();
     if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
     var n = parseInt(hex, 16);
-    return isNaN(n) ? [0, 212, 255] : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    return isNaN(n) ? [84, 220, 238] : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   }
 
   function drawChladni(w, h, colours) {
@@ -377,23 +380,14 @@
       'membrane:' + m + ':' + n + ':' + canvas.width, false, inDisc);
   }
 
-  /* ── Visual entrainment ──
-     Ported from the legacy generator, including its own limits: 0.5–50 Hz,
-     brightness never above 0.8, duty cycle 0.3–0.7. The legacy risk band was
-     15–25 Hz; photosensitive responses are provoked across roughly 3–60 Hz, so
-     the wider band is what is declared here.
-
-     This is the only part of the player that flashes, and it is the only part
-     behind a second, explicit confirmation. It never starts by itself, it says
-     its rate before it starts, and reduced-motion refuses it outright. */
   var SCHEME_RGB = {
     white: [255, 255, 255],
-    warm: [255, 140, 50],
+    warm: [245, 160, 72],
     cool: [100, 180, 255],
-    red: [180, 40, 40],
+    red: [180, 96, 84],
     green: [60, 200, 100],
     purple: [150, 80, 200],
-    spectrum: [255, 0, 0]
+    spectrum: [201, 95, 95]
   };
   var ENTRAINMENT = {
     delta_sleep: {hz: 2, pattern: 'sine_pulse', scheme: 'red', brightness: 0.2, duty: 0.5},
@@ -409,9 +403,7 @@
   var RISK_MIN_HZ = 3, RISK_MAX_HZ = 60;
   var armed = false, armedProfile = null, armedAt = 0;
 
-  /* The legacy brightness curves, kept exactly. gamma_flicker in particular is
-     not a square wave: it holds, then fades over a tenth of the cycle. A hard
-     edge would be a harsher stimulus than the profile was written to be. */
+  /* Legacy brightness curves: gamma_flicker holds 0.4, fades 0.4..0.5, off 0.5..1. */
   function patternLevel(pattern, phase, duty) {
     var tau = 2 * Math.PI;
     if (pattern === 'square_flash') return phase < duty ? 1 : 0;
@@ -424,52 +416,48 @@
     return (Math.sin(phase * tau) + 1) / 2;
   }
 
-  /* Spectrum cycles through hue rather than sitting on one colour. */
+  function srgbLin(c) { var u = c / 255; return u <= 0.04045 ? u / 12.92 : Math.pow((u + 0.055) / 1.055, 2.4); }
+  function linSrgb(v) { var u = Math.max(0, Math.min(1, v)); return Math.round((u <= 0.0031308 ? 12.92 * u : 1.055 * Math.pow(u, 1 / 2.4) - 0.055) * 255); }
+  function safeRgb(rgb) {
+    var r = srgbLin(rgb[0]), g = srgbLin(rgb[1]), b = srgbLin(rgb[2]), s = r + g + b;
+    if (s <= 0 || r / s <= 0.72) return rgb;
+    var y = 0.2126 * r + 0.7152 * g + 0.0722 * b, d0 = r - 0.72 * s;
+    var t = y > 0 ? Math.min(1, d0 / (d0 + 1.16 * y)) : 1;
+    return [linSrgb((1 - t) * r + t * y), linSrgb((1 - t) * g + t * y), linSrgb((1 - t) * b + t * y)];
+  }
+  function safeHz(hz) { var f = hz; while (f >= RISK_MIN_HZ) f *= 0.5; return f; }
   function spectrumRgb(phase) {
-    var h = (phase % 1) * 6, i = Math.floor(h), f = h - i, q = 1 - f;
+    var p = ((phase % 1) + 1) % 1, h = p * 6, i = Math.floor(h), f = h - i, q = 1 - f;
     var table = [[1, f, 0], [q, 1, 0], [0, 1, f], [0, q, 1], [f, 0, 1], [1, 0, q]];
     var c = table[i % 6];
-    return [Math.round(c[0] * 255), Math.round(c[1] * 255), Math.round(c[2] * 255)];
+    return safeRgb([Math.round(c[0] * 255), Math.round(c[1] * 255), Math.round(c[2] * 255)]);
   }
 
   function drawEntrainment(w, h) {
     if (!armed || !armedProfile) return;
     var profile = ENTRAINMENT[armedProfile];
-    var seconds = (Date.now() - armedAt) / 1000;
-    var cycles = seconds * profile.hz;
+    var seconds = Math.max(0, (Date.now() - armedAt) / 1000);
+    var cycles = seconds * safeHz(profile.hz);
     var phase = cycles - Math.floor(cycles);
-    var cap = Math.min(profile.brightness, ENTRAINMENT_MAX_BRIGHTNESS);
-    var rgb = profile.scheme === 'spectrum'
+    var cap = Math.min(profile.brightness, ENTRAINMENT_MAX_BRIGHTNESS, 0.45);
+    var raw = profile.scheme === 'spectrum'
       ? spectrumRgb(seconds / 12)
       : SCHEME_RGB[profile.scheme] || SCHEME_RGB.white;
+    var rgb = safeRgb(raw);
     var level = patternLevel(profile.pattern, phase, profile.duty);
-
+    var bw = w * 0.44, bh = h * 0.44, bx = (w - bw) * 0.5, by = (h - bh) * 0.5;
+    ctx.fillStyle = 'rgba(' + rgb.join(',') + ',' + (cap * level).toFixed(3) + ')';
     if (profile.pattern === 'bilateral') {
-      // Legacy separates the halves and keeps the sine envelope on each.
       var leftFirst = Math.floor(cycles) % 2 === 0;
-      var lit = cap * level;
-      ctx.fillStyle = 'rgba(' + rgb.join(',') + ',' + lit.toFixed(3) + ')';
-      ctx.fillRect(leftFirst ? 0 : w / 2, 0, w / 2, h);
+      ctx.fillRect(leftFirst ? bx : bx + bw * 0.5, by, bw * 0.5, bh);
       return;
     }
-    ctx.fillStyle = 'rgba(' + rgb.join(',') + ',' + (cap * level).toFixed(3) + ')';
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(bx, by, bw, bh);
   }
 
-  /* Spirals wind the angular phase with radius: cos(m t + a r) turns the radial
-     nodal lines into arms, and the sign of the winding term sets the hand. The
-     field pair carries cosine and sine of the same argument, so advancing the
-     mixing phase rotates the figure; negating the sine component turns it the
-     other way. */
-  /* One arm, opened enough to follow. With two arms and tight winding the
-     radius only moves a fraction of the frame per turn, and the eye reads the
-     result as concentric rings rather than a spiral. */
   var SPIRAL_WIND = 14.0;
   var SPIRAL_ARMS = 4;
 
-  /* Normalised coordinates run 0..1 on both axes, so on a wide canvas a circle
-     comes out an ellipse. Measuring the radius in half-height units keeps the
-     figure round and lets it run past the left and right edges. */
   function centred(x, y) {
     var aspect = canvas.width / canvas.height;
     var dx = (x - 0.5) * 2 * aspect, dy = (y - 0.5) * 2;
@@ -569,15 +557,23 @@
     }
   }
 
+  var rafId = null, delayId = null, mediaUnavailable = false;
+  function stopLoop() {
+    running = false;
+    if (rafId !== null) { window.cancelAnimationFrame(rafId); rafId = null; }
+    if (delayId !== null) { window.clearTimeout(delayId); delayId = null; }
+  }
+
   function start() {
-    if (running || !dialog.open || !audioCtx) return;
+    if (running || !dialog.open || !audioCtx || document.hidden || (mediaUnavailable && derived[mode])) return;
     running = true;
-    window.requestAnimationFrame(draw);
+    rafId = window.requestAnimationFrame(draw);
   }
 
   function draw() {
-    if (!dialog.open || !audioCtx) {
-      running = false;
+    rafId = null;
+    if (!running || !dialog.open || !audioCtx || document.hidden) {
+      stopLoop();
       return;
     }
     var w = canvas.offsetWidth, h = canvas.offsetHeight;
@@ -598,8 +594,12 @@
     else if (mode === 'entrainment') drawEntrainment(w, h);
     else drawSpectrum(w, h, colours);
     frame++;
-    if (!reduced || frame % 6 === 0) window.requestAnimationFrame(draw);
-    else window.setTimeout(function () { window.requestAnimationFrame(draw); }, 100);
+    if (!running) return;
+    if (!reduced || frame % 6 === 0) rafId = window.requestAnimationFrame(draw);
+    else delayId = window.setTimeout(function () {
+      delayId = null;
+      if (running && dialog.open && audioCtx && !document.hidden) rafId = window.requestAnimationFrame(draw);
+    }, 100);
   }
 
   function disarm() {
@@ -609,10 +609,6 @@
     if (stopBtn) stopBtn.hidden = true;
   }
 
-  /* The warning is stated, and then it has to be answered. Nothing flashes
-     until someone has ticked the box saying they read it, and the tick is not
-     remembered: it is asked again every time the panel is shown, because a
-     stale consent is not a consent. */
   function consented() { return !!consentBox && consentBox.checked; }
 
   function arm(profileName) {
@@ -633,10 +629,12 @@
     if (armWarning) {
       armWarning.textContent = reduced
         ? 'Your system asks for reduced motion, so the flashing views stay off.'
-        : 'These views flash a full field of colour. Rates from 3 to 60 Hz can '
-          + 'provoke seizures in people with photosensitive epilepsy, including '
-          + 'people who have never had one. Each profile states its rate. Nothing '
-          + 'starts until you choose one.';
+        : 'These views pulse a centred 44% by 44% aperture (under 20% of the canvas; '
+          + 'under 10% of the full canvas per side in Bilateral). On uncalibrated browser displays, '
+          + 'profiles above 3 Hz are octave-folded to 1.5\u20132.5 Hz. Pulsing light '
+          + 'can still provoke discomfort or seizures in photosensitive people, '
+          + 'including people who have never had one. Each button states its profile '
+          + 'and effective preview rate. Nothing starts until you choose one.';
     }
     if (consentBox) consentBox.checked = false;
     setArmable();
@@ -658,21 +656,29 @@
     });
     if (kindEl) {
       var kind = next === 'entrainment'
-        ? 'Visual entrainment. Flashing; starts only when you choose a profile.'
+        ? 'Visual entrainment. Bounded sub-3 Hz aperture; starts only when you choose a profile.'
         : derived[next]
-          ? 'Drawn from the playing audio.'
+          ? (mediaUnavailable
+              ? 'Recorded excerpt unavailable from the media host. Audio visualisation is paused.'
+              : 'Drawn from the playing audio.')
           : 'Computed plate figure. Not measured from this audio, and it does not follow the carrier.';
-      /* Three figures draw correctly and still do not go into a file: measured
-         over a whole turn their lit area breathes, or their rings crowd past the
-         pattern limit. Saying so here is cheaper than a buyer finding out. */
+      /* Disclose figures excluded from delivered video files. */
       if (GATED_FIGURES[next]) kind += ' Plays here only; not included in a delivered video.';
       kindEl.textContent = kind;
+    }
+    if (mediaUnavailable && derived[next]) {
+      stopLoop();
+      ctx.clearRect(0, 0, canvas.offsetWidth, canvas.offsetHeight);
+    } else if (dialog.open && audioCtx) {
+      start();
     }
     if (next === 'entrainment') showArmPanel();
   }
 
   function open(trigger) {
     opener = trigger;
+    mediaUnavailable = false;
+    stopLoop();
     audio.src = trigger.getAttribute('data-preview-src');
     if (titleEl) titleEl.textContent = trigger.getAttribute('data-preview-title') || 'Preview';
     if (metaEl) metaEl.textContent = trigger.getAttribute('data-preview-meta') || '';
@@ -694,8 +700,20 @@
     start();
   }
 
+  audio.addEventListener('error', function () {
+    if (!dialog.open || !audio.getAttribute('src')) return;
+    mediaUnavailable = true;
+    audio.pause();
+    if (metaEl) metaEl.textContent = 'Audio preview unavailable — the media host could not be reached.';
+    if (derived[mode]) {
+      stopLoop();
+      ctx.clearRect(0, 0, canvas.offsetWidth, canvas.offsetHeight);
+      if (kindEl) kindEl.textContent = 'Recorded excerpt unavailable from the media host. Audio visualisation is paused.';
+    }
+  });
   function close() {
-    running = false;
+    stopLoop();
+    mediaUnavailable = false;
     disarm();
     if (fullscreenElement() && document.exitFullscreen) document.exitFullscreen();
     audio.pause();
@@ -722,10 +740,7 @@
       showArmPanel();
     });
   }
-  /* Full screen changes the stimulus, not just the layout: a flashing field
-     across a whole display is a far stronger one than a panel. Entering or
-     leaving therefore disarms, and the choice has to be made again at the size
-     it will actually be seen. */
+  /* Fullscreen changes field size, so entering/leaving disarms entrainment. */
   function fullscreenElement() {
     return document.fullscreenElement || document.webkitFullscreenElement || null;
   }
@@ -767,8 +782,8 @@
   dialog.addEventListener('cancel', function (event) { event.preventDefault(); close(); });
   window.addEventListener('resize', function () { if (dialog.open) resize(); });
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState !== 'visible') {
-      running = false;
+    if (document.hidden || document.visibilityState !== 'visible') {
+      stopLoop();
       return;
     }
     if (dialog.open) {

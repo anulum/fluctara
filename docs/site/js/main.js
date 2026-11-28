@@ -1,4 +1,10 @@
-/* Fluctara — Site Interactions */
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Site Interactions
 (function () {
   'use strict';
 
@@ -6,7 +12,6 @@
   var reducedMotion = reducedMotionQuery.matches;
   var navHeight = 64;
 
-  /* ── Theme toggle (default dark; explicit light opt-in, persisted) ── */
   try {
     var savedTheme = localStorage.getItem('fluctara-theme');
     if (savedTheme === 'light' || savedTheme === 'dark') {
@@ -31,16 +36,14 @@
     });
   }
 
-  /* ── Nav scroll state ── */
   var nav = document.querySelector('.nav');
-  var hero = document.getElementById('hero');
+  var hero = document.getElementById('welcome') || document.getElementById('hero');
   if (nav && hero) {
     new IntersectionObserver(function (entries) {
       nav.classList.toggle('nav-scrolled', !entries[0].isIntersecting);
     }, { threshold: 0.05 }).observe(hero);
   }
 
-  /* ── Active section highlighting (single observer) ── */
   var navLinks = document.querySelectorAll('.nav-links a[href^="#"]');
   var sections = document.querySelectorAll('section[id]');
   if (sections.length) {
@@ -56,7 +59,6 @@
     sections.forEach(function (s) { sectionObs.observe(s); });
   }
 
-  /* ── Hamburger ── */
   var hamburger = document.querySelector('.hamburger');
   var navMenu = document.querySelector('.nav-links');
   if (hamburger && navMenu) {
@@ -250,38 +252,57 @@
     });
 
     if (audioBtn) {
-      audioBtn.addEventListener('click', function () {
-        if (playing) {
-          gainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.1);
-          setTimeout(function () { oscL.stop(); oscR.stop(); audioCtx.close(); }, 200);
-          playing = false; oscL = null; oscR = null; audioCtx = null;
-          audioBtn.textContent = '\u25B6 Enable example audio';
-          audioBtn.setAttribute('aria-pressed', 'false');
-          return;
+      var activeG = null, retiring = [];
+      var killG = function (g) {
+        if (!g || g.done) return;
+        g.done = true;
+        if (g.tid !== null) { clearTimeout(g.tid); g.tid = null; }
+        try { if (g.oL) g.oL.stop(); } catch (e) {}
+        try { if (g.oR) g.oR.stop(); } catch (e) {}
+        try { if (g.c && g.c.state !== 'closed') g.c.close(); } catch (e) {}
+        var idx = retiring.indexOf(g);
+        if (idx !== -1) retiring.splice(idx, 1);
+      };
+      var stopAudio = function (imm) {
+        var g = activeG;
+        playing = false; oscL = oscR = audioCtx = gainNode = activeG = null;
+        audioBtn.textContent = '\u25B6 Enable example audio';
+        audioBtn.setAttribute('aria-pressed', 'false');
+        if (!g) return;
+        if (imm) { killG(g); return; }
+        retiring.push(g);
+        if (g.g && g.c) {
+          var t = g.c.currentTime, gn = g.g.gain;
+          if (gn.cancelScheduledValues) gn.cancelScheduledValues(t);
+          if (gn.linearRampToValueAtTime) { gn.setValueAtTime(Math.max(gn.value, 1e-4), t); gn.linearRampToValueAtTime(0, t + 0.15); }
+          else gn.setTargetAtTime(0, t, 0.05);
         }
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        g.tid = setTimeout(function () { killG(g); }, 180);
+      };
+      audioBtn.addEventListener('click', function () {
+        if (playing) { stopAudio(false); return; }
+        var Ctor = window.AudioContext || window.webkitAudioContext;
+        if (!Ctor) return;
+        audioCtx = new Ctor();
         if (audioCtx.state === 'suspended') audioCtx.resume();
         var merger = audioCtx.createChannelMerger(2);
         gainNode = audioCtx.createGain();
-        gainNode.gain.value = 0.12;
+        var t = audioCtx.currentTime, gn = gainNode.gain;
+        if (gn.linearRampToValueAtTime) { gn.setValueAtTime(1e-4, t); gn.linearRampToValueAtTime(0.12, t + 0.02); }
+        else gn.value = 0.12;
         var beatHz = (1 - coherence) * 12 + 2;
-        oscL = audioCtx.createOscillator();
-        oscR = audioCtx.createOscillator();
-        oscL.frequency.value = 200;
-        oscR.frequency.value = 200 + beatHz;
-        oscL.type = 'sine';
-        oscR.type = 'sine';
-        oscL.connect(merger, 0, 0);
-        oscR.connect(merger, 0, 1);
+        oscL = audioCtx.createOscillator(); oscR = audioCtx.createOscillator();
+        oscL.frequency.value = 200; oscR.frequency.value = 200 + beatHz;
+        oscL.type = 'sine'; oscR.type = 'sine';
+        oscL.connect(merger, 0, 0); oscR.connect(merger, 0, 1);
         merger.connect(gainNode).connect(audioCtx.destination);
         oscL.start(); oscR.start();
+        activeG = { c: audioCtx, g: gainNode, oL: oscL, oR: oscR, tid: null, done: false };
         playing = true;
         audioBtn.textContent = '\u25A0 Stop example audio';
         audioBtn.setAttribute('aria-pressed', 'true');
       });
-      window.addEventListener('pagehide', function () {
-        if (playing) audioBtn.click();
-      });
+      window.addEventListener('pagehide', function () { stopAudio(true); retiring.slice().forEach(killG); });
     }
 
     function drawDemo() {
@@ -289,8 +310,8 @@
       var w = demoCanvas.offsetWidth, h = demoCanvas.offsetHeight;
       dCtx.clearRect(0, 0, w, h);
       var colors = isLightTheme()
-        ? ['rgba(2,116,182,', 'rgba(109,40,217,', 'rgba(3,105,161,', 'rgba(126,34,206,']
-        : ['rgba(0,212,255,', 'rgba(124,58,237,', 'rgba(0,180,220,', 'rgba(160,80,255,'];
+        ? ['rgba(0,108,123,', 'rgba(86,125,131,', 'rgba(143,75,0,', 'rgba(63,106,22,']
+        : ['rgba(84,220,238,', 'rgba(120,174,182,', 'rgba(255,189,114,', 'rgba(189,232,112,'];
       for (var i = 0; i < 4; i++) {
         var drift = basePhases[i] * (1 - coherence);
         var freq = baseFreqs[0] + (baseFreqs[i] - baseFreqs[0]) * (1 - coherence);

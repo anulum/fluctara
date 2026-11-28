@@ -20,6 +20,8 @@
   --nav-height: 64px;
   --container-max: 1240px;
   --radius: 8px;
+  --radius-lg: 14px;
+  --border-light: var(--border-subtle);
   --transition: 0.3s ease;
   color-scheme: dark;
 }
@@ -513,7 +515,7 @@ section > .container { position: relative; z-index: 1; }
   font-size: 0.8rem;
 }
 
-.footer-grid-expanded { grid-template-columns: 2fr 1fr 1fr 1fr; }
+.footer-grid-expanded { grid-template-columns: 1.6fr repeat(4, minmax(0, 1fr)); }
 .footer h2.footer-brand {
   margin-bottom: 12px;
   color: var(--accent-cyan);

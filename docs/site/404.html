@@ -10,19 +10,26 @@
   <meta name="robots" content="noindex,follow">
   <meta name="tdm-reservation" content="1">
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <script src="/js/boot.js"></script>
   <link rel="stylesheet" href="/css/main.css">
+  <script src="/js/main.js" defer></script>
 </head>
 <body>
 <a href="#main-content" class="skip-link">Skip to content</a>
 <nav class="nav nav-scrolled" aria-label="Main navigation">
   <div class="container">
     <a href="/" class="nav-brand" aria-label="Fluctara home">Fluctara</a>
-    <ul class="nav-links">
+    <ul class="nav-links" id="primary-navigation">
+      <li><a href="/technology/">Technology</a></li>
+      <li><a href="/sessions/">Sessions</a></li>
+      <li><a href="/evidence-architecture/">Evidence</a></li>
+      <li><a href="/safety/">Safety</a></li>
       <li><a href="/programmes/">Programmes</a></li>
-      <li><a href="/collections/">Collections</a></li>
-      <li><a href="/evidence/">Evidence</a></li>
-      <li><a href="/#support">Support</a></li>
+      <li><a href="/pricing/">Pricing</a></li>
+      <li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app">Open App</a></li>
+      <li><button class="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch colour theme"><span class="icon-sun" aria-hidden="true">&#9728;</span><span class="icon-moon" aria-hidden="true">&#9790;</span></button></li>
     </ul>
+    <button class="hamburger" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
   </div>
 </nav>
 <main id="main-content" class="route-main">

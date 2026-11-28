@@ -948,7 +948,7 @@ body.landing-page {
 }
 
 .landing-page .footer-grid-expanded {
-  grid-template-columns: 1.8fr 1fr 1fr 1fr;
+  grid-template-columns: 1.6fr repeat(4, minmax(0, 1fr));
 }
 
 .landing-page .footer h2.footer-brand {

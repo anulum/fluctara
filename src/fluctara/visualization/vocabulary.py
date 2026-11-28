@@ -338,8 +338,8 @@ PROPOSED_FIGURES: tuple[ProposedFigure, ...] = (
 #: The colours a figure or a flash can be drawn in.
 SCHEMES: tuple[Scheme, ...] = (
     Scheme(name="brand", title="Cyan", rgb=None, selectable=True),
-    Scheme(name="red", title="Red", rgb=(180, 40, 40), selectable=True),
-    Scheme(name="warm", title="Amber", rgb=(255, 140, 50), selectable=True),
+    Scheme(name="red", title="Red", rgb=(180, 96, 84), selectable=True),
+    Scheme(name="warm", title="Amber", rgb=(245, 160, 72), selectable=True),
     Scheme(name="green", title="Green", rgb=(60, 200, 100), selectable=True),
     Scheme(name="purple", title="Purple", rgb=(150, 80, 200), selectable=True),
     Scheme(name="white", title="White", rgb=(255, 255, 255), selectable=True),

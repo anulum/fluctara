@@ -53,7 +53,7 @@ LEGACY_LEGAL_ROUTES = frozenset({"/privacy-policy.html", "/terms.html"})
 #: 320px, 390px and 1280px alike, so this is a difference rather than a break —
 #: which is why it is recorded here and left to WEB-13's "polish mobile 404
 #: navigation" rather than repaired under a regression-gate card.
-UNSHARED_NAVIGATION_ROUTES = frozenset({"/404.html"})
+UNSHARED_NAVIGATION_ROUTES: frozenset[str] = frozenset()
 
 #: Public documents served from the site root rather than a directory index.
 TOP_LEVEL_DOCUMENT_ROUTES = (

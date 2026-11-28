@@ -1132,6 +1132,14 @@ def render_phase_table(plan: dict[str, Any]) -> str:
     )
 
 
+_INLINE_STRONG_RE = re.compile(r"\*\*(.+?)\*\*")
+
+
+def _render_inline_emphasis(text: str) -> str:
+    """Escape plain prose and convert paired Markdown ``**...**`` spans into ``<strong>``."""
+    return _INLINE_STRONG_RE.sub(r"<strong>\1</strong>", escape(text))
+
+
 def render_offer_page(
     offer: dict[str, Any],
     plan: dict[str, Any],
@@ -1207,10 +1215,9 @@ def render_offer_page(
 <section class="container"><h2>What this actually is</h2><p>{escape(copy.signal)}</p><p>{escape(BAND_NOTES[band])}</p></section>
 <section class="container offer-plan"><h2>The full phase plan</h2><p>{escape(copy.phase_plan)}</p>{render_phase_table(plan)}</section>
 <section class="container"><h2>Where the {carrier} Hz carrier comes from</h2><p><strong>{escape(carrier_note.tradition)}.</strong> {escape(carrier_note.account)}</p><p>{escape(carrier_note.standing)}</p><p>{escape(CARRIER_PRINCIPLE)}</p></section>
-<section class="container offer-refusal"><h2>What this is</h2><p>{escape(copy.not_claimed)}</p></section>
+<section class="container offer-refusal"><h2>What this is</h2><p>{_render_inline_emphasis(copy.not_claimed)}</p></section>
 <section class="container"><h2>Who it is for</h2><p>{escape(copy.suited_to)}</p><p>{escape(OFFER_STATE_NOTICES[state])}</p></section>
 {purchase}<section class="container offer-onward"><h2>Continue</h2><ul><li><a href="/pricing/">What a ready-made programme costs</a></li><li><a href="/safety/">Listening safety in full</a></li><li><a href="/licence/">What you may do with a file you buy</a></li><li><a href="/evidence/">The evidence records behind these claims</a></li></ul></section>
-</main>
 """
         # The panel the button opens. Without it the player's script returns on
         # load and the control is inert, which is how all fifteen of these pages

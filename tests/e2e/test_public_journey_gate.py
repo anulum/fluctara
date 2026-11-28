@@ -160,7 +160,7 @@ def test_every_public_route_responds_without_horizontal_overflow(
             violations.append(f"{route}: served {status}")
             continue
         violations.extend(reflow_violations(journey_page, route, width))
-        if route not in LEGACY_LEGAL_ROUTES and not journey_page.locator("main").first.is_visible():
+        if not journey_page.locator("main").first.is_visible():
             violations.append(f"{route}: has no visible main content region")
     assert violations == []
 
@@ -189,7 +189,7 @@ def test_navigation_and_landmark_gaps_are_exactly_the_pages_that_own_them(
             without_any_navigation.add(route)
         if journey_page.locator("ul.nav-links#primary-navigation").count() == 0:
             without_the_shared_block.add(route)
-    assert without_landmark == set(LEGACY_LEGAL_ROUTES)
+    assert without_landmark == set()
     assert without_any_navigation == set(LEGACY_LEGAL_ROUTES)
     assert without_the_shared_block == set(LEGACY_LEGAL_ROUTES | UNSHARED_NAVIGATION_ROUTES)
 
