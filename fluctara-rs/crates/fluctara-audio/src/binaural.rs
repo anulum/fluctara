@@ -13,6 +13,20 @@ use crate::SIN_LUT;
 use crate::studio_stream::LinearParameterRamp;
 use std::f64::consts::TAU;
 
+/// Per-sample linear parameter ramps that drive a smoothed binaural block.
+///
+/// The three ramps advance together, one step per output frame, so carrier, beat and gain
+/// glide in lockstep between blocks.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BinauralParameterRamps {
+    /// Left-ear carrier frequency in hertz.
+    pub carrier_hz: LinearParameterRamp,
+    /// Right-ear offset (beat) frequency in hertz.
+    pub beat_hz: LinearParameterRamp,
+    /// Linear output amplitude.
+    pub amplitude: LinearParameterRamp,
+}
+
 /// Fixed-clock stereo oscillator using wrapping 32-bit phase accumulators.
 ///
 /// Left frequency is `carrier_hz`; right is `carrier_hz + beat_hz`. Calls start
@@ -145,12 +159,9 @@ impl BinauralGenerator {
     /// When all ramps have zero remaining frames, every sample uses the exact same arithmetic
     /// as [`Self::generate_into_stateful`]. When a ramp is active, amplitude and carrier/beat
     /// increments glide linearly per sample so block-to-block parameter changes emit no click.
-    #[allow(clippy::too_many_arguments)]
     pub fn generate_into_stateful_smoothed(
         &self,
-        carrier_hz: &mut LinearParameterRamp,
-        beat_hz: &mut LinearParameterRamp,
-        amplitude: &mut LinearParameterRamp,
+        ramps: &mut BinauralParameterRamps,
         phase_l: &mut u32,
         phase_r: &mut u32,
         left: &mut [f32],
@@ -162,9 +173,9 @@ impl BinauralGenerator {
         let mut pl = *phase_l;
         let mut pr = *phase_r;
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-            let c_hz = carrier_hz.next_sample();
-            let b_hz = beat_hz.next_sample();
-            let amp = amplitude.next_sample() as f32;
+            let c_hz = ramps.carrier_hz.next_sample();
+            let b_hz = ramps.beat_hz.next_sample();
+            let amp = ramps.amplitude.next_sample() as f32;
             let idx_l = (pl >> 19) as usize;
             let frac_bits_l = (pl & 0x7FFFF) as f32;
             *l = amp * (SIN_LUT[idx_l * 2] + SIN_LUT[idx_l * 2 + 1] * frac_bits_l);
@@ -525,27 +536,25 @@ mod tests {
     #[test]
     fn stateful_smoothed_ramps_amplitude_and_matches_unsmoothed_when_settled() {
         let bg = BinauralGenerator::new(48_000);
-        let mut c = LinearParameterRamp::new(200.0);
-        let mut b = LinearParameterRamp::new(10.0);
-        let mut a = LinearParameterRamp::new(0.1);
+        let mut ramps = BinauralParameterRamps {
+            carrier_hz: LinearParameterRamp::new(200.0),
+            beat_hz: LinearParameterRamp::new(10.0),
+            amplitude: LinearParameterRamp::new(0.1),
+        };
         let mut pl = (0.25_f64 * 4294967296.0) as u32; // sin = 1.0 peak
         let mut pr = pl;
         let mut pre_l = [0.0f32; 1];
         let mut pre_r = [0.0f32; 1];
-        bg.generate_into_stateful_smoothed(
-            &mut c, &mut b, &mut a, &mut pl, &mut pr, &mut pre_l, &mut pre_r,
-        );
+        bg.generate_into_stateful_smoothed(&mut ramps, &mut pl, &mut pr, &mut pre_l, &mut pre_r);
         let ramp = crate::studio_parameter_ramp_frames(48_000);
-        a.set_target(0.9, ramp);
-        c.set_target(240.0, ramp);
+        ramps.amplitude.set_target(0.9, ramp);
+        ramps.carrier_hz.set_target(240.0, ramp);
         let mut out_l = vec![0.0f32; ramp + 256];
         let mut out_r = vec![0.0f32; ramp + 256];
-        bg.generate_into_stateful_smoothed(
-            &mut c, &mut b, &mut a, &mut pl, &mut pr, &mut out_l, &mut out_r,
-        );
+        bg.generate_into_stateful_smoothed(&mut ramps, &mut pl, &mut pr, &mut out_l, &mut out_r);
         let bound = ((TAU * 250.0 / 48_000.0) * 0.9 + (0.8 / ramp as f64)) as f32 + 1e-3;
         assert!((out_l[0] - pre_l[0]).abs() <= bound);
-        assert_eq!(a.remaining(), 0);
+        assert_eq!(ramps.amplitude.remaining(), 0);
         // Once settled, smoothed path is bit-exact identical to generate_into_stateful.
         let mut pl_ref = pl;
         let mut pr_ref = pr;
@@ -553,9 +562,7 @@ mod tests {
         let mut sm_r = [0.0f32; 128];
         let mut ref_l = [0.0f32; 128];
         let mut ref_r = [0.0f32; 128];
-        bg.generate_into_stateful_smoothed(
-            &mut c, &mut b, &mut a, &mut pl, &mut pr, &mut sm_l, &mut sm_r,
-        );
+        bg.generate_into_stateful_smoothed(&mut ramps, &mut pl, &mut pr, &mut sm_l, &mut sm_r);
         bg.generate_into_stateful(
             240.0,
             10.0,

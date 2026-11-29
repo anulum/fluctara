@@ -23,8 +23,8 @@
 
 use fluctara_dsp_core::{LinearParameterRamp, studio_parameter_ramp_frames};
 
-use crate::binaural::BinauralGenerator;
-use crate::isochronic::IsochronicGenerator;
+use crate::binaural::{BinauralGenerator, BinauralParameterRamps};
+use crate::isochronic::{IsochronicGenerator, IsochronicParameterRamps};
 
 /// Canonical stateful binaural and isochronic DSP synthesizer with 12 ms zipper-free glides.
 pub struct StatefulAudioSynthesizer {
@@ -35,15 +35,11 @@ pub struct StatefulAudioSynthesizer {
     binaural_phase_l: u32,
     binaural_phase_r: u32,
     binaural_initialized: bool,
-    binaural_carrier_hz: LinearParameterRamp,
-    binaural_beat_hz: LinearParameterRamp,
-    binaural_amplitude: LinearParameterRamp,
+    binaural_ramps: BinauralParameterRamps,
     isochronic_carrier_phase: f64,
     isochronic_pulse_cycle: f64,
     isochronic_initialized: bool,
-    isochronic_carrier_hz: LinearParameterRamp,
-    isochronic_pulse_hz: LinearParameterRamp,
-    isochronic_amplitude: LinearParameterRamp,
+    isochronic_ramps: IsochronicParameterRamps,
 }
 
 impl StatefulAudioSynthesizer {
@@ -60,15 +56,19 @@ impl StatefulAudioSynthesizer {
             binaural_phase_l: 0,
             binaural_phase_r: 0,
             binaural_initialized: false,
-            binaural_carrier_hz: LinearParameterRamp::new(0.0),
-            binaural_beat_hz: LinearParameterRamp::new(0.0),
-            binaural_amplitude: LinearParameterRamp::new(0.0),
+            binaural_ramps: BinauralParameterRamps {
+                carrier_hz: LinearParameterRamp::new(0.0),
+                beat_hz: LinearParameterRamp::new(0.0),
+                amplitude: LinearParameterRamp::new(0.0),
+            },
             isochronic_carrier_phase: 0.0,
             isochronic_pulse_cycle: 0.0,
             isochronic_initialized: false,
-            isochronic_carrier_hz: LinearParameterRamp::new(0.0),
-            isochronic_pulse_hz: LinearParameterRamp::new(0.0),
-            isochronic_amplitude: LinearParameterRamp::new(0.0),
+            isochronic_ramps: IsochronicParameterRamps {
+                carrier_hz: LinearParameterRamp::new(0.0),
+                pulse_hz: LinearParameterRamp::new(0.0),
+                amplitude: LinearParameterRamp::new(0.0),
+            },
         }
     }
 
@@ -83,15 +83,15 @@ impl StatefulAudioSynthesizer {
         self.binaural_phase_l = 0;
         self.binaural_phase_r = 0;
         self.binaural_initialized = false;
-        self.binaural_carrier_hz.snap(0.0);
-        self.binaural_beat_hz.snap(0.0);
-        self.binaural_amplitude.snap(0.0);
+        self.binaural_ramps.carrier_hz.snap(0.0);
+        self.binaural_ramps.beat_hz.snap(0.0);
+        self.binaural_ramps.amplitude.snap(0.0);
         self.isochronic_carrier_phase = 0.0;
         self.isochronic_pulse_cycle = 0.0;
         self.isochronic_initialized = false;
-        self.isochronic_carrier_hz.snap(0.0);
-        self.isochronic_pulse_hz.snap(0.0);
-        self.isochronic_amplitude.snap(0.0);
+        self.isochronic_ramps.carrier_hz.snap(0.0);
+        self.isochronic_ramps.pulse_hz.snap(0.0);
+        self.isochronic_ramps.amplitude.snap(0.0);
     }
 
     /// Generate phase-continuous interleaved stereo binaural PCM (`L, R, …`) into `out_interleaved`.
@@ -116,27 +116,29 @@ impl StatefulAudioSynthesizer {
         let mut right = vec![0.0_f32; num_frames];
         let amp_f64 = f64::from(amplitude);
         if !self.binaural_initialized {
-            self.binaural_carrier_hz.snap(carrier_hz);
-            self.binaural_beat_hz.snap(beat_hz);
-            self.binaural_amplitude.snap(amp_f64);
+            self.binaural_ramps.carrier_hz.snap(carrier_hz);
+            self.binaural_ramps.beat_hz.snap(beat_hz);
+            self.binaural_ramps.amplitude.snap(amp_f64);
             self.binaural_initialized = true;
         } else {
             if carrier_hz.is_finite() {
-                self.binaural_carrier_hz
+                self.binaural_ramps
+                    .carrier_hz
                     .set_target(carrier_hz, self.ramp_frames);
             }
             if beat_hz.is_finite() {
-                self.binaural_beat_hz.set_target(beat_hz, self.ramp_frames);
+                self.binaural_ramps
+                    .beat_hz
+                    .set_target(beat_hz, self.ramp_frames);
             }
             if amp_f64.is_finite() {
-                self.binaural_amplitude
+                self.binaural_ramps
+                    .amplitude
                     .set_target(amp_f64, self.ramp_frames);
             }
         }
         self.binaural.generate_into_stateful_smoothed(
-            &mut self.binaural_carrier_hz,
-            &mut self.binaural_beat_hz,
-            &mut self.binaural_amplitude,
+            &mut self.binaural_ramps,
             &mut self.binaural_phase_l,
             &mut self.binaural_phase_r,
             &mut left,
@@ -188,24 +190,25 @@ impl StatefulAudioSynthesizer {
         }
         let amp_f64 = f64::from(amplitude);
         if !self.isochronic_initialized {
-            self.isochronic_carrier_hz.snap(carrier_hz);
-            self.isochronic_pulse_hz.snap(pulse_hz);
-            self.isochronic_amplitude.snap(amp_f64);
+            self.isochronic_ramps.carrier_hz.snap(carrier_hz);
+            self.isochronic_ramps.pulse_hz.snap(pulse_hz);
+            self.isochronic_ramps.amplitude.snap(amp_f64);
             self.isochronic_initialized = true;
         } else {
-            self.isochronic_carrier_hz
+            self.isochronic_ramps
+                .carrier_hz
                 .set_target(carrier_hz, self.ramp_frames);
-            self.isochronic_pulse_hz
+            self.isochronic_ramps
+                .pulse_hz
                 .set_target(pulse_hz, self.ramp_frames);
             if amp_f64.is_finite() {
-                self.isochronic_amplitude
+                self.isochronic_ramps
+                    .amplitude
                     .set_target(amp_f64, self.ramp_frames);
             }
         }
         self.isochronic.generate_into_stateful_smoothed(
-            &mut self.isochronic_carrier_hz,
-            &mut self.isochronic_pulse_hz,
-            &mut self.isochronic_amplitude,
+            &mut self.isochronic_ramps,
             duty_cycle,
             220,
             &mut self.isochronic_carrier_phase,

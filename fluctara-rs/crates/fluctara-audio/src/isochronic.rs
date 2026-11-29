@@ -16,6 +16,20 @@ use std::f64::consts::{PI, TAU};
 use crate::DEFAULT_SAMPLE_RATE;
 use crate::studio_stream::LinearParameterRamp;
 
+/// Per-sample linear parameter ramps that drive a smoothed isochronic block.
+///
+/// The three ramps advance together, one step per output sample, so carrier, pulse rate and
+/// gain glide in lockstep between blocks.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct IsochronicParameterRamps {
+    /// Carrier frequency in hertz.
+    pub carrier_hz: LinearParameterRamp,
+    /// Pulse repetition rate in hertz.
+    pub pulse_hz: LinearParameterRamp,
+    /// Linear output amplitude.
+    pub amplitude: LinearParameterRamp,
+}
+
 /// Fixed-clock mono carrier with a duty-cycled raised-cosine pulse envelope.
 pub struct IsochronicGenerator {
     sample_rate: u32,
@@ -140,12 +154,9 @@ impl IsochronicGenerator {
     /// When all ramps are settled, every sample matches [`Self::generate_into_stateful`].
     /// Active ramps glide carrier, pulse rate, and amplitude per sample to prevent click
     /// or zipper artefacts across blocks.
-    #[allow(clippy::too_many_arguments)]
     pub fn generate_into_stateful_smoothed(
         &self,
-        carrier_hz: &mut LinearParameterRamp,
-        pulse_hz: &mut LinearParameterRamp,
-        amplitude: &mut LinearParameterRamp,
+        ramps: &mut IsochronicParameterRamps,
         duty_cycle: f64,
         edge_samples: usize,
         carrier_phase: &mut f64,
@@ -158,9 +169,9 @@ impl IsochronicGenerator {
         let mut pc = pulse_cycle.rem_euclid(1.0);
 
         for sample in out.iter_mut() {
-            let c_hz = carrier_hz.next_sample();
-            let p_hz = pulse_hz.next_sample();
-            let amp = amplitude.next_sample();
+            let c_hz = ramps.carrier_hz.next_sample();
+            let p_hz = ramps.pulse_hz.next_sample();
+            let amp = ramps.amplitude.next_sample();
             if !p_hz.is_finite() || p_hz <= 0.0 || !c_hz.is_finite() {
                 *sample = 0.0;
                 continue;
@@ -504,23 +515,21 @@ mod tests {
     #[test]
     fn stateful_smoothed_ramps_amplitude_without_click() {
         let ig = IsochronicGenerator::new(48_000);
-        let mut c = LinearParameterRamp::new(300.0);
-        let mut p = LinearParameterRamp::new(10.0);
-        let mut a = LinearParameterRamp::new(0.1);
+        let mut ramps = IsochronicParameterRamps {
+            carrier_hz: LinearParameterRamp::new(300.0),
+            pulse_hz: LinearParameterRamp::new(10.0),
+            amplitude: LinearParameterRamp::new(0.1),
+        };
         let mut cp = std::f64::consts::FRAC_PI_2;
         let mut pc = 0.25_f64; // middle of duty-on plateau (envelope = 1.0)
         let mut pre = [0.0f32; 1];
-        ig.generate_into_stateful_smoothed(
-            &mut c, &mut p, &mut a, 0.5, 220, &mut cp, &mut pc, &mut pre,
-        );
+        ig.generate_into_stateful_smoothed(&mut ramps, 0.5, 220, &mut cp, &mut pc, &mut pre);
         let ramp = crate::studio_parameter_ramp_frames(48_000);
-        a.set_target(0.9, ramp);
+        ramps.amplitude.set_target(0.9, ramp);
         let mut out = vec![0.0f32; ramp + 64];
-        ig.generate_into_stateful_smoothed(
-            &mut c, &mut p, &mut a, 0.5, 220, &mut cp, &mut pc, &mut out,
-        );
+        ig.generate_into_stateful_smoothed(&mut ramps, 0.5, 220, &mut cp, &mut pc, &mut out);
         let bound = ((TAU * 300.0 / 48_000.0) * 0.9 + (0.8 / ramp as f64)) as f32 + 2e-3;
         assert!((out[0] - pre[0]).abs() <= bound);
-        assert_eq!(a.remaining(), 0);
+        assert_eq!(ramps.amplitude.remaining(), 0);
     }
 }
