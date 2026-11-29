@@ -20,7 +20,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
-from fluctara.platform.auth_tx import rotate_security_epoch_and_revoke_in_tx
 from fluctara.platform.email_identity import normalise_email
 from fluctara.platform.models import User
 from fluctara.platform.passkey_records import (
@@ -463,6 +462,8 @@ class UserStore:
 
     def logout_all_atomic(self, user_id: str) -> int:
         """Atomically advance security epochs and revoke all active refresh tokens."""
+        from fluctara.platform.auth_tx import rotate_security_epoch_and_revoke_in_tx
+
         conn = self._get_conn()
         conn.execute("BEGIN IMMEDIATE")
         try:
