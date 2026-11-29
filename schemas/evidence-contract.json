@@ -1,0 +1,30 @@
+{
+  "schema": "fluctara.evidence-contract.v1",
+  "classes": [
+    "astronomy",
+    "mathematics",
+    "established_science",
+    "history",
+    "contested_research",
+    "cultural_tradition",
+    "esoteric_tradition"
+  ],
+  "labels": {
+    "astronomy": "Astronomy",
+    "mathematics": "Mathematics",
+    "established_science": "Established science",
+    "history": "History",
+    "contested_research": "Contested research",
+    "cultural_tradition": "Cultural tradition",
+    "esoteric_tradition": "Esoteric tradition"
+  },
+  "stage_mapping": {
+    "cultural": "cultural_tradition",
+    "speculative": "contested_research",
+    "exploratory": "contested_research",
+    "measured": "contested_research",
+    "analysed": "contested_research",
+    "replicated": "established_science",
+    "product_supported": "established_science"
+  }
+}

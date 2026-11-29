@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-28 — Shared seven-class evidence contract, live claim disclosures & presentation lens)
+
+- Added canonical seven-class epistemic contract (`fluctara.claims.policy.EvidenceClass`, `EVIDENCE_CLASSES`, `EVIDENCE_LABELS`, `CLAIM_STAGE_TO_EVIDENCE_CLASS`, `evidence_class_for_claim`, `disclosure_for_claim`, and `evidence_contract_table`) backed by committed `schemas/evidence-contract.json`.
+- Added authenticated `GET /api/v1/claims/disclosures` (`ClaimEvidenceDisclosurePage`) projecting live verified claim heads through `evidence_class_for_claim()` with exact claim revision, expiry, active-disclosure state, source binding, and evidence-graph links.
+- Added cross-repository contract verifier `tools/check_evidence_contract.py` (checking live policy, `schemas/evidence-contract.json`, and sibling `fluctara-app` contract and `EvidencePill` binding) and enrolled it in `tools/preflight.py` and `.github/workflows/ci-static-analysis.yml`.
+- Extended `AccessibilityProfile` and `/api/v1/i18n/profiles` with account-persisted `presentation_lens` (`contemplative` default or `instrumentation`, strict validation, backward-compatible defaulting on legacy profiles).
+
 ### Security (2026-11-27 — Authentication step-up, epoch rotation, WebSocket expiry, and transport validation hardening)
 
 - **MFA enrollment and passkey deletion step-up.** `POST /api/v1/auth/mfa/enroll` now refuses active-MFA overwrite with `409 Conflict` (guarded both in the route and inside atomic SQLite `BEGIN IMMEDIATE` transactions) and requires fresh password reauthentication protected by `LoginGuard`; `DELETE /api/v1/auth/passkeys/{credential_id}` likewise requires fresh password reauthentication, advances the account security epoch, and queues a mandatory `security.passkey_removed` email notice. Both `/mfa/enable` and `/mfa/disable` advance `security_epoch`, return rotated session credentials, and queue their security notices strictly post-commit while keeping fail-closed audit logging.

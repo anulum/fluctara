@@ -82,6 +82,8 @@ jobs:
 
       - run: ruff check src/ tests/ tools/ benchmarks/ examples/ validation/
       - run: ruff format --check src/ tests/ tools/ benchmarks/ examples/ validation/
+      - name: Shared seven-class evidence contract parity
+        run: python tools/check_evidence_contract.py
 
   mypy:
     runs-on: ubuntu-26.04

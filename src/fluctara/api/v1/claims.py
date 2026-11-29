@@ -18,7 +18,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.api.v1.evidence_graph import get_evidence_graph_store
 from fluctara.claims.contracts import (
+    ClaimAction,
     ClaimCorrection,
+    ClaimEvidenceDisclosure,
+    ClaimEvidenceDisclosurePage,
     ClaimEvidenceReference,
     ClaimLifecycleRevision,
     ClaimPage,
@@ -26,7 +29,7 @@ from fluctara.claims.contracts import (
     ClaimRevocation,
     ClaimSubmission,
 )
-from fluctara.claims.policy import ClaimPolicyViolation
+from fluctara.claims.policy import ClaimPolicyViolation, disclosure_for_claim
 from fluctara.claims.store import (
     ClaimIdempotencyConflict,
     ClaimIntegrityError,
@@ -179,6 +182,89 @@ def list_owned_claims(
         return ClaimPage(items=store.list_claims(owner_id, limit=limit))
     except ClaimIntegrityError as exc:
         raise HTTPException(503, "Claim integrity unavailable") from exc
+
+
+def _disclosure_evidence_is_clear(
+    owner_id: str,
+    claim: ClaimLifecycleRevision,
+    evidence_store: EvidenceGraphStore,
+) -> bool:
+    """Re-verify attached evidence graphs at disclosure time without mutating claim history."""
+
+    for reference in claim.evidence:
+        envelope = evidence_store.get_graph(owner_id, reference.graph_id)
+        if envelope is None:
+            return False
+        graph = envelope["graph"]
+        if (
+            graph["revision"] != reference.graph_revision
+            or envelope["revision_digest"] != reference.graph_sha256
+        ):
+            return False
+        if any(item["state"] != EvidenceObjectState.PRESENT for item in graph["objects"]):
+            return False
+        if any(
+            relation["relation_type"] == EvidenceRelationType.CONTRADICTS_CLAIM
+            and relation["target_object_id"] == claim.claim_id
+            for relation in graph["relations"]
+        ):
+            return False
+        if claim.action is ClaimAction.PROMOTE:
+            claim_objects = {
+                item["object_id"]
+                for item in graph["objects"]
+                if item["kind"] == EvidenceObjectKind.CLAIM_STATE
+            }
+            if claim.claim_id not in claim_objects:
+                return False
+    return True
+
+
+@router.get("/disclosures", response_model=ClaimEvidenceDisclosurePage)
+def list_claim_disclosures(
+    limit: int = Query(100, ge=1, le=200),
+    evidence_graph_id: str | None = Query(default=None, min_length=1, max_length=128),
+    source_id: str | None = Query(default=None, min_length=1, max_length=128),
+    evidence_graph_ids: list[str] | None = Query(default=None),
+    source_ids: list[str] | None = Query(default=None),
+    owner_id: str = Depends(get_current_user_id),
+    store: ClaimLifecycleStore = Depends(get_claim_lifecycle_store),
+    evidence_store: EvidenceGraphStore = Depends(get_evidence_graph_store),
+) -> ClaimEvidenceDisclosurePage:
+    """List authenticated claim disclosures filtered before limiting with live evidence checks."""
+
+    try:
+        claims = store.list_claims(owner_id, limit=None)
+    except ClaimIntegrityError as exc:
+        raise HTTPException(503, "Claim integrity unavailable") from exc
+
+    multi_sources = {s.strip() for s in (source_ids or []) if s.strip()}
+    multi_graphs = {g.strip() for g in (evidence_graph_ids or []) if g.strip()}
+    disclosures: list[ClaimEvidenceDisclosure] = []
+    truncated = False
+    for item in claims:
+        if source_id is not None and item.source.source_id != source_id:
+            continue
+        if evidence_graph_id is not None and not any(
+            ref.graph_id == evidence_graph_id for ref in item.evidence
+        ):
+            continue
+        if multi_sources or multi_graphs:
+            matches_source = bool(multi_sources and item.source.source_id in multi_sources)
+            matches_graph = bool(
+                multi_graphs and any(ref.graph_id in multi_graphs for ref in item.evidence)
+            )
+            if not (matches_source or matches_graph):
+                continue
+        if len(disclosures) >= limit:
+            truncated = True
+            break
+        try:
+            ev_clear = _disclosure_evidence_is_clear(owner_id, item, evidence_store)
+        except EvidenceIntegrityError as exc:
+            raise HTTPException(503, "Claim or evidence integrity unavailable") from exc
+        disclosures.append(disclosure_for_claim(item, evidence_clear=ev_clear))
+    return ClaimEvidenceDisclosurePage(items=tuple(disclosures), truncated=truncated)
 
 
 @router.get("/review-queue", response_model=ClaimPage)

@@ -552,6 +552,13 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/claims/disclosures",
+      "sources": [
+        "src/lib/claims-api.ts"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/claims/review-queue",
       "sources": [
         "src/lib/claims-api.ts"

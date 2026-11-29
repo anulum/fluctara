@@ -85,6 +85,7 @@ STATIC_GATES: list[tuple[str, list[str], Path]] = [
     ("CI environment contract", [_PY, "tools/ci_environment_gate.py"], ROOT),
     ("actionlint", ["actionlint", "-shellcheck="], ROOT),
     ("environment alignment", [_PY, "tools/check_environment_alignment.py"], ROOT),
+    ("evidence contract", [_PY, "tools/check_evidence_contract.py"], ROOT),
     ("ruff check", [_PY, "-m", "ruff", "check", *LINT_PATHS], ROOT),
     ("ruff format", [_PY, "-m", "ruff", "format", "--check", *LINT_PATHS], ROOT),
     (

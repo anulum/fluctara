@@ -46,6 +46,9 @@ require operator authority:
 
 * ``POST /api/v1/claims`` submits or idempotently replays a claim;
 * ``GET /api/v1/claims`` lists the caller's current claims;
+* ``GET /api/v1/claims/disclosures`` projects the caller's current claims
+  through ``evidence_class_for_claim()`` onto the shared seven-class epistemic
+  union with revision, expiry, and evidence-graph links;
 * ``GET /api/v1/claims/{claim_id}`` returns one current owner claim;
 * ``GET /api/v1/claims/{claim_id}/history`` returns immutable history;
 * ``POST /api/v1/claims/{claim_id}/corrections`` appends a correction;
@@ -57,6 +60,19 @@ require operator authority:
 Foreign and absent owner claim IDs both return ``404``. Stale revisions and
 idempotency conflicts return ``409``. Policy rejection returns ``422``.
 Authenticated storage or Evidence Graph integrity failure returns ``503``.
+
+Shared seven-class evidence contract
+------------------------------------
+
+Every backend claim lifecycle stage maps onto the single seven-class epistemic
+union shared with the web application (``EvidenceClass`` in
+``fluctara.claims.policy``): ``astronomy``, ``mathematics``,
+``established_science``, ``history``, ``contested_research``,
+``cultural_tradition``, and ``esoteric_tradition``. Cultural records resolve to
+``cultural_tradition`` (or ``esoteric_tradition`` for esoteric traditions);
+speculative, exploratory, measured, and analysed stages resolve to
+``contested_research``; replicated and product-supported stages resolve to
+``established_science``. No third vocabulary is permitted.
 
 Build authority
 ---------------

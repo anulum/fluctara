@@ -282,6 +282,34 @@ class ClaimPage(StrictModel):
     items: tuple[ClaimLifecycleRevision, ...]
 
 
+class ClaimEvidenceDisclosure(StrictModel):
+    """Read-only projection binding one claim head to its reviewed shared evidence class."""
+
+    claim_id: Identifier
+    revision: Annotated[int, Field(ge=1, le=2**31 - 1)]
+    origin: ClaimOrigin
+    stage: ClaimEvidenceStage
+    disposition: ClaimDisposition
+    expired: bool
+    active_for_disclosure: bool
+    evidence_class: Annotated[str, Field(min_length=1, max_length=64)]
+    evidence_label: Annotated[str, Field(min_length=1, max_length=128)]
+    source: ClaimSourceReference
+    evidence: tuple[ClaimEvidenceReference, ...]
+    expires_at: datetime
+
+
+class ClaimEvidenceDisclosurePage(StrictModel):
+    """Bounded page of reviewed claim evidence disclosures."""
+
+    schema_id: Literal["fluctara.claim-disclosures.v1"] = Field(
+        default="fluctara.claim-disclosures.v1",
+        alias="schema",
+    )
+    items: tuple[ClaimEvidenceDisclosure, ...]
+    truncated: bool = False
+
+
 def claim_record_digest(body: dict[str, Any]) -> str:
     """Return the SHA-256 digest of a canonical revision body."""
 
@@ -310,6 +338,8 @@ __all__ = [
     "ClaimAction",
     "ClaimCorrection",
     "ClaimDisposition",
+    "ClaimEvidenceDisclosure",
+    "ClaimEvidenceDisclosurePage",
     "ClaimEvidenceReference",
     "ClaimEvidenceStage",
     "ClaimIntendedUse",

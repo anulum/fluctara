@@ -77,6 +77,13 @@ class ContrastMode(StrEnum):
     HIGH_CONTRAST = "high_contrast"
 
 
+class PresentationLens(StrEnum):
+    """Supported workspace presentation lenses sharing identical DSP and safety engines."""
+
+    CONTEMPLATIVE = "contemplative"
+    INSTRUMENTATION = "instrumentation"
+
+
 _BOOL_PROFILE_FIELDS = frozenset(
     {
         "screen_reader",
@@ -87,7 +94,7 @@ _BOOL_PROFILE_FIELDS = frozenset(
     }
 )
 _MUTABLE_PROFILE_FIELDS = _BOOL_PROFILE_FIELDS | frozenset(
-    {"color_blind_mode", "contrast_mode", "font_scale"}
+    {"color_blind_mode", "contrast_mode", "font_scale", "presentation_lens"}
 )
 
 
@@ -110,6 +117,11 @@ def _sanitise_profile_settings(settings: dict[str, Any]) -> dict[str, Any]:
                 sanitised[key] = ContrastMode(value).value
             except ValueError as exc:
                 raise I18nValidationError("Invalid contrast_mode") from exc
+        elif key == "presentation_lens":
+            try:
+                sanitised[key] = PresentationLens(value).value
+            except ValueError as exc:
+                raise I18nValidationError("Invalid presentation_lens") from exc
         else:  # font_scale
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise I18nValidationError("Invalid font_scale")
@@ -179,6 +191,7 @@ class AccessibilityProfile:
     color_blind_mode: str = "none"
     contrast_mode: str = "normal"
     font_scale: float = 1.0
+    presentation_lens: str = PresentationLens.CONTEMPLATIVE.value
     updated_at: str = ""
 
 
@@ -344,7 +357,11 @@ class I18nAccessibilitySuite(PersistentEngineMixin):
     def get_profile(self, user_id: str) -> dict[str, Any] | None:
         """Return ``user_id``'s stored accessibility profile, or ``None`` if unset."""
         state = self._load("profile", user_id)
-        return dict(state) if state else None
+        if not state:
+            return None
+        result = dict(state)
+        result.setdefault("presentation_lens", PresentationLens.CONTEMPLATIVE.value)
+        return result
 
     # --- WCAG audit ---
 

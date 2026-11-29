@@ -250,15 +250,24 @@ class ClaimLifecycleStore(ClaimLifecyclePersistence):
             ).fetchone()
             return None if head is None else self._verify_history(connection, head)[-1]
 
-    def list_claims(self, owner_id: str, *, limit: int = 100) -> tuple[ClaimLifecycleRevision, ...]:
-        """List authenticated latest claims for one owner."""
+    def list_claims(
+        self, owner_id: str, *, limit: int | None = 100
+    ) -> tuple[ClaimLifecycleRevision, ...]:
+        """List authenticated latest claims for one owner (unbounded when ``limit is None``)."""
 
         with self._lock, self._connection() as connection:
-            heads = connection.execute(
-                "SELECT * FROM claim_lifecycle_heads WHERE owner_id=? "
-                "ORDER BY updated_at DESC, claim_id ASC LIMIT ?",
-                (owner_id, limit),
-            ).fetchall()
+            if limit is None:
+                heads = connection.execute(
+                    "SELECT * FROM claim_lifecycle_heads WHERE owner_id=? "
+                    "ORDER BY updated_at DESC, claim_id ASC",
+                    (owner_id,),
+                ).fetchall()
+            else:
+                heads = connection.execute(
+                    "SELECT * FROM claim_lifecycle_heads WHERE owner_id=? "
+                    "ORDER BY updated_at DESC, claim_id ASC LIMIT ?",
+                    (owner_id, limit),
+                ).fetchall()
             return tuple(self._verify_history(connection, head)[-1] for head in heads)
 
     def list_for_review(self, *, limit: int = 100) -> tuple[ClaimLifecycleRevision, ...]:

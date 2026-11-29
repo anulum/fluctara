@@ -228,3 +228,12 @@ WCAG Compliance Levels
 The engine supports audit targets at WCAG A, AA, and AAA levels. The
 accessibility profile system tracks per-user preferences for color blind
 mode, contrast mode, font scaling, and screen reader optimisation.
+
+Presentation Lens
+~~~~~~~~~~~~~~~~~
+
+Accessibility profiles persist a per-account ``presentation_lens`` preference
+(``contemplative`` or ``instrumentation``, defaulting to ``contemplative`` for
+unset or legacy rows) via ``POST /api/v1/i18n/profiles`` and
+``GET /api/v1/i18n/profiles``. Both lenses execute identical DSP, safety
+governors, and privacy gates; invalid values fail closed with HTTP ``400``.
