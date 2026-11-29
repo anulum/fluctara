@@ -69,9 +69,24 @@ graph LR
 | Device clouds (Terra, Dexcom, LibreLink, Garmin/Whoop/Polar/…) | none — no device-cloud client is wired; provider operations answer 501 | nothing leaves the box |
 | NOAA SWPC / USGS | none (read-only collectors IN) | public data sources |
 
+## Client-local opt-in acoustic breath sensing (`/breathe`)
+
+The browser client offers an optional, zero-hardware acoustic breath-phase
+sensor (`public/breath-mic-worklet.js` + `src/lib/sensors/acoustic-breath.ts`):
+
+| Stage | Boundary & Guarantee |
+| --- | --- |
+| Activation | Strictly opt-in via explicit user gesture; requests audio-only capture (`video: false`, no camera permission). |
+| Module verification | Before `AudioWorkletNode` registration, the browser fetches and SHA-256 verifies the immutable content-hashed `breath-mic-worklet` module against `/module-integrity.json`; any digest mismatch aborts capture and releases the microphone immediately. |
+| Local processing & echo mute | 200–2400 Hz airflow envelope extraction and periodicity gating run exclusively inside the browser `AudioWorklet` thread. Worklet output is muted through a zero-gain node so microphone audio is never echoed to speakers. |
+| Retention & egress | Raw microphone PCM is never stored on disk, never placed in browser storage, and never transmitted to the backend or any third party. |
+| Derived telemetry & SensorBus boundary | Only scalar derived measurements (`respiration.phase`, `respiration.rate`, periodicity SNR, quality annotations) are emitted as canonical `fluctara.frame.v1` `SignalFrame` records (`privacy_class: "health"`, `uncertainty_ns: 25_000_000`) onto the in-browser `LocalAcousticBreathBus` consumed by `/breathe`. Trust is strictly capped at `tier2_macro_control` (bounded ±15% opt-in macro pacer cadence) or `tier3_observational` (on low SNR, silence, or clipping) and never escalates to Tier-1 sub-cycle phase locking. Any future remote transport requires explicit caller-supplied `AuthorizationReference` objects matching `schemas/fluctara.frame.v1.schema.json`. |
+| Stop, navigation & error teardown | One `AbortSignal`-backed lifetime governs `getUserMedia`, `AudioContext` creation/resume, module integrity verification, and `addModule`. Clicking Stop, cancelling startup, navigating off `/breathe`, or hitting any startup error immediately stops every `MediaStreamTrack` (`readyState === "ended"`), closes the `AudioContext`, and clears the local bus consumer. |
+
 ## What never leaves the box
 
 JWT secret and all credentials (env-only), any OAuth token (none is stored today), SQLite
-files (except into local backups), the Rust engine internals. The public
-artefact of every push is the OpenAPI schema on GitHub Pages (gap G2 —
-schema, never data).
+files (except into local backups), the Rust engine internals, and raw client
+microphone PCM from the local acoustic breath AudioWorklet (never leaves the
+browser). The public artefact of every push is the OpenAPI schema on GitHub
+Pages (gap G2 — schema, never data).

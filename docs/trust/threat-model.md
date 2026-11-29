@@ -102,8 +102,27 @@ repository is public, so the `secret-scan` CI job scans the whole history with
 gitleaks v8.30.1 on every push and proves a planted token still fails it, and
 the tracked pre-commit hook scans each staged change with the same rules.
 
+### A8 — Client-local opt-in acoustic breath capture (`/breathe`)
+- **Covert or lingering microphone capture during navigation/errors:** Mitigated
+  by explicit opt-in activation (`video: false`) and a single `AbortSignal`-backed
+  startup/session lifetime across `getUserMedia`, `AudioContext` construction,
+  `verifyRuntimeModule`, and `audioWorklet.addModule`. Route unmount, user Stop,
+  cancel, or mid-startup error stops every `MediaStreamTrack` and closes the
+  `AudioContext` even when module fetches resolve late.
+- **Raw audio exfiltration or unintended speaker feedback:** Mitigated by
+  processing exclusively inside an integrity-verified local `AudioWorklet`
+  (`breath-mic-worklet.js`), routing worklet output through a zero-gain sink,
+  and never uploading raw PCM or persisting microphone buffers.
+- **Spoofed or noisy acoustic breath escalating into sub-cycle stimulation:**
+  Mitigated by clamping worklet trust strictly to `tier2_macro_control` or
+  `tier3_observational` (never Tier-1), attaching explicit 25 ms timing
+  uncertainty in canonical `fluctara.frame.v1` frames, failing closed to
+  `tier3_observational` on silence/noise/clipping, and bounding opt-in `/breathe`
+  pacer cadence adaptation to ±15% macro tempo only.
+
 ## Out of scope
-Frontend repo, user-device security, third-party device-cloud breaches
+Frontend repo internals beyond documented client-backend and SensorBus trust
+boundaries, user-device OS security, third-party device-cloud breaches
 (no device-cloud client is wired today: OAuth callbacks are refused with 501,
 no provider token is exchanged or held, and Dexcom credentials are never
 accepted; Terra reaches the server only through signed inbound webhooks).
