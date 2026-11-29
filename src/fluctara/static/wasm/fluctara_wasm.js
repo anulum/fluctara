@@ -260,6 +260,7 @@ export class WasmAudioSynthesizer {
      *
      * Changes to `carrier_hz`, `beat_hz`, or `amplitude` between consecutive blocks glide
      * linearly per sample over 12 ms so live parameter updates produce no click or zipper noise.
+     * Generating zero samples is a state-preserving no-op matching `fluctara-host-core`.
      * @param {number} carrier_hz
      * @param {number} beat_hz
      * @param {number} amplitude
@@ -275,6 +276,7 @@ export class WasmAudioSynthesizer {
      *
      * Changes to `carrier_hz`, `pulse_hz`, or `amplitude` between consecutive blocks glide
      * linearly per sample over 12 ms so live parameter updates produce no click or zipper noise.
+     * Generating zero samples is a state-preserving no-op matching `fluctara-host-core`.
      * @param {number} carrier_hz
      * @param {number} pulse_hz
      * @param {number} amplitude
@@ -2545,6 +2547,10 @@ function __wbg_get_imports() {
         },
         __wbg_new_from_slice_f6cd96ab370a57b3: function(arg0, arg1) {
             const ret = new BigUint64Array(getArrayU64FromWasm0(arg0, arg1));
+            return addHeapObject(ret);
+        },
+        __wbg_new_with_length_cc0362bfe8499e5a: function(arg0) {
+            const ret = new Float32Array(arg0 >>> 0);
             return addHeapObject(ret);
         },
         __wbg_set_6be42768c690e380: function(arg0, arg1, arg2) {

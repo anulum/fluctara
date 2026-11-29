@@ -83,6 +83,8 @@ pub mod soundscape;
 pub mod soundscape_library;
 /// Analytic azimuth/distance stereo positioning without measured HRTF filters.
 pub mod spatial;
+/// Shared phase-continuous binaural and isochronic synthesizer for native and WASM hosts.
+pub mod stateful_synth;
 /// Bounded phase and seeded-noise kernels matching the Studio player's worklets.
 pub mod studio_stream;
 /// Deterministic Neo-Riemannian 5-limit Just-Intonation Tonnetz procedural harmony engine.
@@ -167,6 +169,7 @@ pub use soundscape_library::{
     soundscape_catalogue, verify_soundscape_build_manifest,
 };
 pub use spatial::{Position3D, SpatialProcessor};
+pub use stateful_synth::StatefulAudioSynthesizer;
 pub use studio_stream::{
     DEFAULT_STUDIO_NOISE_RAMP_FRAMES, LinearParameterRamp, MAX_STUDIO_BLOCK_FRAMES,
     STUDIO_PARAMETER_RAMP_SECONDS, StudioNoiseStream, StudioStreamError, StudioTonalConfig,

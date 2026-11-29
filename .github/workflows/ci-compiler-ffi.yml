@@ -41,10 +41,17 @@ jobs:
           pip install --require-hashes -r requirements-ci-py3.12.txt
           pip install --require-hashes --no-deps -r requirements-ci-hdf5-py3.12.txt
           pip install -e . --no-deps
-      - name: Build Rust extension
+      - name: Build Rust extension and host-core artifacts
         run: |
           . .venv/bin/activate
           maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml
+          cargo build --manifest-path fluctara-rs/Cargo.toml -p fluctara-host-core --profile host-core-release --locked
+          cargo build --manifest-path fluctara-rs/Cargo.toml -p fluctara-host-core --profile host-core-release --locked --features bindgen-cli --bin fluctara-uniffi-bindgen
+          {
+            echo "FLUCTARA_HOST_CORE_STATIC_LIB=$PWD/fluctara-rs/target/host-core-release/libfluctara_host_core.a"
+            echo "FLUCTARA_HOST_CORE_SHARED_LIB=$PWD/fluctara-rs/target/host-core-release/libfluctara_host_core.so"
+            echo "FLUCTARA_UNIFFI_BINDGEN_BIN=$PWD/fluctara-rs/target/host-core-release/fluctara-uniffi-bindgen"
+          } >> "$GITHUB_ENV"
       - name: Provision finite disposable test custody
         run: |
           umask 077

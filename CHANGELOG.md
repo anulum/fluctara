@@ -5002,6 +5002,8 @@ foundation; the entries dated 2026-07-21 are new in this release.
 - DB indexes on protocol_id, device_type, instrument
 
 ### Added
+
+- **Native Rust host core (`fluctara-host-core`):** added versioned C99 ABI (`include/fluctara_host.h`, 34 `catch_unwind`-guarded symbols) and UniFFI Swift/Kotlin/Python bindings exposing the shared DSP, closed-loop, and signal engines with verified 0-ULP bit-exact parity against shipped `fluctara-wasm`, refreshed 19-crate Rust CycloneDX SBOMs, documentation ceilings, and reproducible WebAssembly input provenance.
 - Elite Phase 1A: Alembic migration infrastructure + repository pattern
 - Elite Phase 1B: ORM-backed engines (user, privacy, notifications, groups, SCIP)
 - Elite Phase 1C: GenericStore model + PersistentEngineMixin — all 36 in-memory engines now have ORM-backed alternatives (5 batches: analytics/content/sleep/predictive/protocols, community/gamification/marketplace/collab, clinical, enterprise, remaining 15)

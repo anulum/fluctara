@@ -680,6 +680,9 @@ impl WasmClosedLoopEngine {
         frames: usize,
         host_now_ms: f64,
     ) -> Result<js_sys::Float32Array, JsValue> {
+        if frames == 0 {
+            return Ok(js_sys::Float32Array::new_with_length(0));
+        }
         self.inner
             .render_quantum(frames, host_now_ms)
             .map_err(|e| JsValue::from_str(&e.to_string()))?;

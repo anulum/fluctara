@@ -96,6 +96,7 @@ export class WasmAudioSynthesizer {
      *
      * Changes to `carrier_hz`, `beat_hz`, or `amplitude` between consecutive blocks glide
      * linearly per sample over 12 ms so live parameter updates produce no click or zipper noise.
+     * Generating zero samples is a state-preserving no-op matching `fluctara-host-core`.
      */
     generate_binaural(carrier_hz: number, beat_hz: number, amplitude: number, num_samples: number): Float32Array;
     /**
@@ -103,6 +104,7 @@ export class WasmAudioSynthesizer {
      *
      * Changes to `carrier_hz`, `pulse_hz`, or `amplitude` between consecutive blocks glide
      * linearly per sample over 12 ms so live parameter updates produce no click or zipper noise.
+     * Generating zero samples is a state-preserving no-op matching `fluctara-host-core`.
      */
     generate_isochronic(carrier_hz: number, pulse_hz: number, amplitude: number, duty_cycle: number, num_samples: number): Float32Array;
     /**

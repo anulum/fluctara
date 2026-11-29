@@ -1,8 +1,10 @@
 {
   "schema": "fluctara.ci-command-parity.v1",
   "ci_only": {
-    "gitleaks git --no-banner --redact --exit-code 1 --config .gitleaks.toml .": "Scans every commit for secrets with the gitleaks binary the job installs from a pinned revision; locally the tracked pre-commit hook scans each staged change with the same rules.",
     "cargo audit": "Checks Cargo.lock against the RustSec advisory database; needs network and cargo-audit 0.22.2, which the security job installs.",
+    "cargo build --manifest-path fluctara-rs/Cargo.toml -p fluctara-host-core --profile host-core-release --locked": "Prebuilds unstripped release fluctara-host-core static and shared libraries before Python parity jobs run; local preflight uses prebuilt artifacts under target/host-core-release.",
+    "cargo build --manifest-path fluctara-rs/Cargo.toml -p fluctara-host-core --profile host-core-release --locked --features bindgen-cli --bin fluctara-uniffi-bindgen": "Prebuilds the pinned fluctara-uniffi-bindgen generator binary before Python parity jobs run; local preflight uses the prebuilt binary under target/host-core-release.",
+    "gitleaks git --no-banner --redact --exit-code 1 --config .gitleaks.toml .": "Scans every commit for secrets with the gitleaks binary the job installs from a pinned revision; locally the tracked pre-commit hook scans each staged change with the same rules.",
     "pip-audit --disable-pip --no-deps --require-hashes -r $lock": "Audits every committed Python lock against the advisory database, in a loop over the lock files; needs network.",
     "pytest tests/integration/test_cymatics_native.py tests/integration/test_ssgf_workspace.py::test_saved_controls_replay_the_actual_native_geometry[sqlite] -q -rs --timeout=90": "Runs against the extension the Python-with-Rust job compiles; locally the pytest gate runs these files with the installed engine.",
     "pytest tests/integration/test_disposable_runtime_lifecycle.py -q --timeout=180": "Starts and stops the disposable browser runtimes on a clean runner; the pytest gate runs the file too.",

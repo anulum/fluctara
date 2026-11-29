@@ -254,3 +254,18 @@ compared partially.
 .. code-block:: json
 
    {"type": "history", "events": ["..."]}
+
+
+Native Host Core
+----------------
+
+``fluctara-rs/crates/fluctara-host-core`` exposes Fluctara's DSP (``fluctara-dsp-core`` and
+``fluctara-audio`` with default optional features disabled), closed-loop
+(``fluctara-closedloop``), and signal-conditioning (``fluctara-signal``) engines behind a
+stable versioned C99 ABI (``include/fluctara_host.h``, ``FLUCTARA_HOST_ABI_VERSION = 1``,
+34 exported ``fluctara_host_*`` symbols guarded by ``catch_unwind`` and runtime
+``FluctaraHostAbiInfo`` struct-size checks) alongside UniFFI bindings
+(``fluctara-uniffi-bindgen`` generating deterministic Swift, Kotlin, and Python bindings).
+``tests/unit/test_host_core_wasm_parity.py`` verifies ``0``-ULP IEEE-754 bit-exact parity
+across the compiled C99 binary, live UniFFI bindings, and the shipped
+``fluctara_wasm_bg.wasm`` engine on shared fixtures.
