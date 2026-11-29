@@ -25,6 +25,7 @@ from fluctara.cymatics.parameter_space import (
     ParameterAxis,
     parameter_points,
 )
+from tests.unit._perf_budget import perf_budget
 
 ROOT = Path(__file__).resolve().parents[2]
 REPORT = ROOT / "operations/catalogue/figure_safe_regions.json"
@@ -156,10 +157,13 @@ def test_unbuildable_point_and_missing_builder_fail_explicitly() -> None:
         figure_sweep.evaluate(FigureParameterSpace("missing"), {}, WIDE)
 
 
+# The exhaustive sweep evaluates all 180 points across 24 angles and four
+# viewing distances. Coverage traces the full per-traverse numerical scan.
+@pytest.mark.timeout(perf_budget(180.0))
 def test_full_real_sweep_matches_the_committed_safe_region_report(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Regeneration is deterministic and covers both spiral hands independently."""
+    """Recheck all 180 points and both spiral hands, including under branch tracing."""
 
     expected: object = json.loads(REPORT.read_text(encoding="utf-8"))
     actual = figure_sweep.sweep(WIDE)

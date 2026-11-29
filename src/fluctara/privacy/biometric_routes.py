@@ -232,6 +232,7 @@ NOT_READINGS: Mapping[Operation, str] = MappingProxyType(
         ),
         ("POST", "/api/v1/cymatics/spectrum"): _SOUND,
         ("POST", "/api/v1/cymatics/images"): _SOUND,
+        ("POST", "/api/v1/cymatics/cards"): _SOUND,
         ("PUT", "/api/v1/cymatics/workspace"): _SOUND,
         ("POST", "/api/v2/phase14/adaptive/record-session"): (
             "entrainment and coherence are scores of the session's own entrainment, and alpha_peak "
