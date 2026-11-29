@@ -21,6 +21,7 @@ The calibration passport holds an account's own measurements that personalise pl
 | `headphones` | left heard, right heard, phase check passed, mono downmix detected | `behavioral_check` |
 | `tinnitus` | `matched_frequency_hz`, optional `loudness_dbfs` | `behavioral_match`, `user_entered` |
 | `display` | `visual_calibration_profile_id` of the caller's own display profile (`404` otherwise) | `instrument_measured` |
+| `audio_loopback` | `output_device_label`, `sample_rate_hz`, `probe_kind` (`golay_pair_2048` / `mls_2047`), median & max round-trip ms, `jitter_ms`, `peak_to_sidelobe_db`, `upper_bound_admitted`, `refusal_reason`, digest-bound `timing_report` (`EvidencePhase.LOOPBACK`) | `user_attested_loopback` |
 
 Every component carries `measured_at` (UTC; not more than five minutes ahead of the server clock) and an optional
 `source_record_id`.
@@ -65,3 +66,9 @@ The page also runs the breath pacer's resonance sweep (`/api/v2/breath-pacer/res
 heart-rate strap: it paces each stage as the server prescribes, sends the beat-to-beat intervals in five-second batches,
 and afterwards reads the passport to say whether the sweep was recorded as `measured_hrv_sweep`. Links to an
 instrument-measured display profile are made from the same page.
+
+## Acoustic round-trip loopback (conservative upper bound)
+
+The `/calibration` page also provides a guided 3-second complementary Golay (`L = 2048`) or 11-stage MLS (`L = 2047`) acoustic loopback check capped at −20 dBFS. Because acoustic loopback observes **round-trip (output + input)** latency rather than isolated one-way output delivery, the measured value is recorded explicitly as a **conservative upper bound**: when median and maximum round-trip latency are both strictly below `40.0 ms`, multi-run jitter is `<= 5.0 ms`, and peak-to-sidelobe SNR is `>= 18.0 dB`, true one-way output latency is guaranteed below `40.0 ms`. Wired-headphone listeners are instructed to hold one earcup against the microphone during the 3-second chirp so headphones—not speakers—are measured. Microphone audio stays strictly local in the browser WebAssembly engine and is never uploaded.
+
+Because the check executes on the client device, `audio_loopback` carries `provenance: "user_attested_loopback"` alongside its canonical SHA-256-bound `fluctara.timing-qualification.v1` (`phase: "loopback"`) report. It never claims hardware cryptographic attestation, never sets `calibrated_anchors`, and is validated server-side against the conservative `< 40 ms` / `>= 18 dB` / `<= 5 ms` invariants before persistence.

@@ -24,12 +24,27 @@ tinnitus) are measured in the browser and are labelled as such; they never set
 
 from __future__ import annotations
 
+import math
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from fluctara.contracts.timing_qualification import (
+    LOOPBACK_MAX_JITTER_MS,
+    LOOPBACK_MIN_PSLR_DB,
+    LOOPBACK_ROUND_TRIP_UPPER_BOUND,
+    LOOPBACK_ROUND_TRIP_UPPER_BOUND_BUDGET_ID,
+    LOOPBACK_ROUND_TRIP_UPPER_BOUND_MEASURE_ID,
+    LOOPBACK_TIER1_MAX_ROUND_TRIP_MS,
+    EvidencePhase,
+    TimingQualificationReport,
+    TimingResultState,
+    TimingStage,
+    loopback_alignment_uncertainty_ms,
+    loopback_exact_setup_ref,
+)
 from fluctara.utc_instants import utc_instant
 
 CALIBRATION_PASSPORT_SCHEMA_V1: Literal["fluctara.calibration-passport.v1"] = (
@@ -71,6 +86,22 @@ class TinnitusProvenance(StrEnum):
 
     BEHAVIORAL_MATCH = "behavioral_match"
     USER_ENTERED = "user_entered"
+
+
+class AudioLoopbackProbeKind(StrEnum):
+    """Stimulus family used for guided acoustic round-trip loopback qualification."""
+
+    GOLAY_PAIR_2048 = "golay_pair_2048"
+    MLS_2047 = "mls_2047"
+
+
+class AudioLoopbackRefusalReason(StrEnum):
+    """Conservative upper-bound admission verdict for an acoustic loopback measurement."""
+
+    NONE = "none"
+    INSUFFICIENT_SNR = "insufficient_snr"
+    ROUND_TRIP_EXCEEDED_40MS = "round_trip_exceeded_40ms"
+    EXCESSIVE_JITTER = "excessive_jitter"
 
 
 #: Provenance values only the server writes, from measurement records it holds.
@@ -120,6 +151,7 @@ class HearingComponent(_Component):
     """Per-ear pure-tone thresholds from an in-browser staircase on one output device."""
 
     output_device_label: Annotated[str, Field(min_length=1, max_length=64)]
+    output_sink_id: Annotated[str | None, Field(default=None, min_length=1, max_length=128)] = None
     thresholds: Annotated[list[HearingThreshold], Field(min_length=1, max_length=32)]
     provenance: Literal["behavioral_psychophysics"] = "behavioral_psychophysics"
 
@@ -158,6 +190,122 @@ class DisplayComponent(_Component):
     provenance: Literal["instrument_measured"] = "instrument_measured"
 
 
+class AudioLoopbackComponent(_Component):
+    """User-attested acoustic round-trip loopback check as a conservative upper bound.
+
+    Records combined output + input round-trip latency bound to an output device label,
+    sample rate, and digest-verified ``EvidencePhase.LOOPBACK`` timing qualification report.
+    Client-executed loopback checks are user-attested and never claim hardware cryptographic
+    attestation or set ``calibrated_anchors``.
+    """
+
+    output_device_label: Annotated[str, Field(min_length=1, max_length=64)]
+    output_sink_id: Annotated[str | None, Field(default=None, min_length=1, max_length=128)] = None
+    sample_rate_hz: Annotated[int, Field(ge=16_000, le=192_000)]
+    probe_kind: AudioLoopbackProbeKind = AudioLoopbackProbeKind.GOLAY_PAIR_2048
+    qualification_kind: Literal["loopback_round_trip_upper_bound"] = LOOPBACK_ROUND_TRIP_UPPER_BOUND
+    round_trip_latency_ms: Annotated[float, Field(ge=0.0, le=500.0, allow_inf_nan=False)]
+    max_round_trip_latency_ms: Annotated[float, Field(ge=0.0, le=500.0, allow_inf_nan=False)]
+    jitter_ms: Annotated[float, Field(ge=0.0, le=200.0, allow_inf_nan=False)]
+    peak_to_sidelobe_db: Annotated[float, Field(ge=0.0, le=140.0, allow_inf_nan=False)]
+    repeats: Annotated[int, Field(ge=1, le=5)]
+    upper_bound_admitted: bool
+    refusal_reason: AudioLoopbackRefusalReason
+    timing_report: TimingQualificationReport
+    provenance: Literal["user_attested_loopback"] = "user_attested_loopback"
+
+    @field_validator("output_sink_id", mode="before")
+    @classmethod
+    def _strip_output_sink_id(cls, value: object) -> object:
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                raise ValueError("audio loopback output_sink_id must be non-empty when supplied")
+            return stripped
+        return value
+
+    @model_validator(mode="after")
+    def verify_conservative_upper_bound(self) -> Self:
+        """Enforce strict consistency between measured loopback metrics and the timing report."""
+
+        if not self.output_device_label.strip():
+            raise ValueError("audio loopback output_device_label must be non-empty")
+        if self.output_sink_id is not None and not self.output_sink_id.strip():
+            raise ValueError("audio loopback output_sink_id must be non-empty when supplied")
+        if self.max_round_trip_latency_ms + 1e-9 < self.round_trip_latency_ms:
+            raise ValueError(
+                "audio loopback max_round_trip_latency_ms cannot be below median latency"
+            )
+        report = self.timing_report
+        if report.phase is not EvidencePhase.LOOPBACK:
+            raise ValueError("audio loopback timing_report must use EvidencePhase.LOOPBACK")
+        if report.budget.budget_id != LOOPBACK_ROUND_TRIP_UPPER_BOUND_BUDGET_ID:
+            raise ValueError("audio loopback timing_report budget_id is invalid")
+        if report.measure_qualification_id != LOOPBACK_ROUND_TRIP_UPPER_BOUND_MEASURE_ID:
+            raise ValueError("audio loopback timing_report measure_qualification_id is invalid")
+        if report.trace_count != self.repeats:
+            raise ValueError("audio loopback timing_report trace_count must equal repeats")
+        expected_setup = loopback_exact_setup_ref(
+            self.output_device_label, self.sample_rate_hz, self.probe_kind.value
+        )
+        if report.exact_setup_ref != expected_setup:
+            raise ValueError("audio loopback timing_report exact_setup_ref does not match setup")
+
+        actuator = next(item for item in report.stages if item.stage is TimingStage.ACTUATOR)
+        if self.peak_to_sidelobe_db < LOOPBACK_MIN_PSLR_DB:
+            expected_admitted = False
+            expected_reason = AudioLoopbackRefusalReason.INSUFFICIENT_SNR
+            if actuator.measured_count != 0 or actuator.state is TimingResultState.WITHIN_BUDGET:
+                raise ValueError(
+                    "low-SNR loopback timing_report cannot claim measured actuator latency"
+                )
+        elif (
+            self.round_trip_latency_ms + loopback_alignment_uncertainty_ms(self.sample_rate_hz)
+            >= LOOPBACK_TIER1_MAX_ROUND_TRIP_MS
+            or self.max_round_trip_latency_ms
+            + loopback_alignment_uncertainty_ms(self.sample_rate_hz)
+            >= LOOPBACK_TIER1_MAX_ROUND_TRIP_MS
+        ):
+            expected_admitted = False
+            expected_reason = AudioLoopbackRefusalReason.ROUND_TRIP_EXCEEDED_40MS
+            if actuator.state is not TimingResultState.EXCEEDS_BUDGET:
+                raise ValueError("over-40ms loopback timing_report must report exceeds_budget")
+        elif self.jitter_ms > LOOPBACK_MAX_JITTER_MS:
+            expected_admitted = False
+            expected_reason = AudioLoopbackRefusalReason.EXCESSIVE_JITTER
+            if actuator.state is not TimingResultState.EXCEEDS_BUDGET:
+                raise ValueError("high-jitter loopback timing_report must report exceeds_budget")
+        else:
+            expected_admitted = True
+            expected_reason = AudioLoopbackRefusalReason.NONE
+            if actuator.state is not TimingResultState.WITHIN_BUDGET:
+                raise ValueError("admitted loopback timing_report must report within_budget")
+            expected_max_ns = math.ceil(
+                (
+                    self.max_round_trip_latency_ms
+                    + loopback_alignment_uncertainty_ms(self.sample_rate_hz)
+                )
+                * 1_000_000.0
+            )
+            if (
+                actuator.maximum_latency_ns is None
+                or abs(actuator.maximum_latency_ns - expected_max_ns) > 1_000
+            ):
+                raise ValueError(
+                    "admitted loopback timing_report maximum_latency_ns disagrees with measurement"
+                )
+
+        if self.upper_bound_admitted is not expected_admitted:
+            raise ValueError(
+                "audio loopback upper_bound_admitted contradicts conservative threshold checks"
+            )
+        if self.refusal_reason is not expected_reason:
+            raise ValueError(
+                "audio loopback refusal_reason contradicts conservative threshold checks"
+            )
+        return self
+
+
 class CalibrationComponents(FrozenModel):
     """Every optional component of a passport revision."""
 
@@ -167,6 +315,7 @@ class CalibrationComponents(FrozenModel):
     headphones: HeadphoneCheckComponent | None = None
     tinnitus: TinnitusComponent | None = None
     display: DisplayComponent | None = None
+    audio_loopback: AudioLoopbackComponent | None = None
 
     def server_only(self) -> dict[str, BaseModel]:
         """Return the components whose provenance only the server may write."""
@@ -246,6 +395,9 @@ def measured_anchors(components: CalibrationComponents) -> bool:
 __all__ = [
     "CALIBRATION_PASSPORT_SCHEMA_V1",
     "SERVER_ONLY_PROVENANCE",
+    "AudioLoopbackComponent",
+    "AudioLoopbackProbeKind",
+    "AudioLoopbackRefusalReason",
     "BreathResonanceComponent",
     "BreathResonanceProvenance",
     "CalibrationComponents",

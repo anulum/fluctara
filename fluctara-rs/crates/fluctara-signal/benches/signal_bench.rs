@@ -18,6 +18,9 @@ use criterion::{Criterion, criterion_group, criterion_main};
 use fluctara_signal::artifact::{ArtifactBlockScratch, ArtifactPipeline, ArtifactPipelineConfig};
 use fluctara_signal::fft::FFTProcessor;
 use fluctara_signal::filters::{BiquadFilter, FilterType};
+use fluctara_signal::loopback_qual::{
+    LoopbackProbeConfig, analyze_loopback_capture, build_loopback_probe,
+};
 use fluctara_signal::phase_forecaster::{BurgArPredictor, SspeConfig, SspePhaseForecaster};
 use fluctara_signal::sensor_projector::{
     ChannelProjectionConfig, PhaseEstimatorMode, SensorProjector,
@@ -285,6 +288,25 @@ fn bench_artifact_pipeline_4ch_fallback_imu_rls_128samples(c: &mut Criterion) {
     });
 }
 
+fn bench_loopback_golay_2048_3run(c: &mut Criterion) {
+    let cfg = LoopbackProbeConfig::default_for(48_000).expect("valid loopback cfg");
+    let plan = build_loopback_probe(cfg).expect("valid probe plan");
+    let delay = 696usize; // 14.5 ms at 48 kHz
+    let mut recorded = vec![0.0_f64; plan.total_capture_samples];
+    for (idx, &s) in plan.samples.iter().enumerate() {
+        if idx + delay < recorded.len() {
+            recorded[idx + delay] = f64::from(s) * 0.8;
+        }
+    }
+    c.bench_function("loopback_golay_2048_3run_48khz", |b| {
+        b.iter(|| {
+            let res = analyze_loopback_capture(black_box(cfg), black_box(&recorded))
+                .expect("loopback bench");
+            black_box(res.round_trip_latency_ms)
+        })
+    });
+}
+
 criterion_group!(
     benches,
     bench_biquad_filter_1s,
@@ -295,6 +317,7 @@ criterion_group!(
     bench_sspe_update_and_predict_sample,
     bench_burg_ar_p12_fit_and_forecast,
     bench_artifact_pipeline_8ch_asr_imu_rls_128samples,
-    bench_artifact_pipeline_4ch_fallback_imu_rls_128samples
+    bench_artifact_pipeline_4ch_fallback_imu_rls_128samples,
+    bench_loopback_golay_2048_3run
 );
 criterion_main!(benches);

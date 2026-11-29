@@ -7,7 +7,11 @@
 # Fluctara — Timing Qualification
 """Public end-to-end timing qualification surface."""
 
-from fluctara.timing.analysis import TimingAnalysisError, analyze_timing
+from fluctara.timing.analysis import (
+    TimingAnalysisError,
+    analyze_timing,
+    build_loopback_upper_bound_report,
+)
 from fluctara.timing.registry import TimingRegistryConflictError, append_timing_report
 
 __all__ = [
@@ -15,4 +19,5 @@ __all__ = [
     "TimingRegistryConflictError",
     "analyze_timing",
     "append_timing_report",
+    "build_loopback_upper_bound_report",
 ]

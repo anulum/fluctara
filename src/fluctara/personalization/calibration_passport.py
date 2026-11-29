@@ -286,6 +286,14 @@ class CalibrationPassportService(PersistentEngineMixin):
             component = getattr(components, name)
             if component is not None and component.measured_at > now + MEASUREMENT_CLOCK_SKEW:
                 raise CalibrationPassportConflictError(f"{name} measurement time is in the future")
+        loopback = components.audio_loopback
+        if (
+            loopback is not None
+            and loopback.timing_report.observed_at > now + MEASUREMENT_CLOCK_SKEW
+        ):
+            raise CalibrationPassportConflictError(
+                "audio_loopback timing_report observed_at is in the future"
+            )
 
     @staticmethod
     def _check_server_only(

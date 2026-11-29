@@ -1012,6 +1012,176 @@ fn py_symmetric_jacobi_eigen(matrix: Vec<f64>, n: usize) -> PyResult<(Vec<f64>, 
     ))
 }
 
+// ─── Signal: Guided Acoustic Round-Trip Loopback Qualification ────────
+
+fn parse_loopback_config(
+    sample_rate_hz: u32,
+    probe_kind: &str,
+    amplitude: f64,
+    repeats: usize,
+) -> PyResult<fluctara_signal::LoopbackProbeConfig> {
+    let kind = fluctara_signal::LoopbackProbeKind::from_wire(probe_kind)
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let cfg = fluctara_signal::LoopbackProbeConfig {
+        probe_kind: kind,
+        sample_rate_hz,
+        amplitude,
+        repeats,
+    };
+    cfg.validate()
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    Ok(cfg)
+}
+
+/// Generate a complementary Golay sequence pair `(A, B)` of power-of-two length.
+#[pyfunction]
+#[pyo3(signature = (length = 2048))]
+fn py_generate_golay_pair(length: usize) -> PyResult<(Vec<f64>, Vec<f64>)> {
+    fluctara_signal::generate_golay_pair(length).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+/// Generate the canonical 11-stage Maximum Length Sequence (`L = 2047`).
+#[pyfunction]
+fn py_generate_mls_11() -> Vec<f64> {
+    fluctara_signal::generate_mls_11()
+}
+
+/// Build the bounded `<= -20 dBFS` 3-second multi-burst acoustic loopback probe plan.
+#[pyfunction]
+#[pyo3(signature = (sample_rate_hz = 48_000, probe_kind = "golay_pair_2048", amplitude = 0.1, repeats = 3))]
+fn py_build_loopback_probe(
+    py: Python<'_>,
+    sample_rate_hz: u32,
+    probe_kind: &str,
+    amplitude: f64,
+    repeats: usize,
+) -> PyResult<Py<PyAny>> {
+    let cfg = parse_loopback_config(sample_rate_hz, probe_kind, amplitude, repeats)?;
+    let plan = fluctara_signal::build_loopback_probe(cfg)
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let d = PyDict::new(py);
+    d.set_item("probe_kind", plan.config.probe_kind.as_str())?;
+    d.set_item("sample_rate_hz", plan.config.sample_rate_hz)?;
+    d.set_item("amplitude", plan.config.amplitude)?;
+    d.set_item("repeats", plan.config.repeats)?;
+    d.set_item("samples", plan.samples)?;
+    d.set_item("total_capture_samples", plan.total_capture_samples)?;
+    d.set_item("max_search_lag_samples", plan.max_search_lag_samples)?;
+    d.set_item("duration_s", plan.duration_s)?;
+    let offsets = pyo3::types::PyList::empty(py);
+    for o in &plan.run_offsets {
+        let od = PyDict::new(py);
+        od.set_item("offset_a", o.offset_a)?;
+        od.set_item("offset_b", o.offset_b)?;
+        offsets.append(od)?;
+    }
+    d.set_item("run_offsets", offsets)?;
+    Ok(d.into())
+}
+
+/// Correlate a recorded acoustic loopback capture and evaluate the conservative `< 40 ms` upper bound.
+#[pyfunction]
+#[pyo3(signature = (recorded, sample_rate_hz = 48_000, probe_kind = "golay_pair_2048", amplitude = 0.1, repeats = 3))]
+fn py_analyze_loopback_capture(
+    py: Python<'_>,
+    recorded: Vec<f64>,
+    sample_rate_hz: u32,
+    probe_kind: &str,
+    amplitude: f64,
+    repeats: usize,
+) -> PyResult<Py<PyAny>> {
+    let cfg = parse_loopback_config(sample_rate_hz, probe_kind, amplitude, repeats)?;
+    let res = fluctara_signal::analyze_loopback_capture(cfg, &recorded)
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let d = PyDict::new(py);
+    d.set_item("probe_kind", res.probe_kind.as_str())?;
+    d.set_item("sample_rate_hz", res.sample_rate_hz)?;
+    d.set_item("repeats", res.repeats)?;
+    d.set_item("round_trip_latency_ms", res.round_trip_latency_ms)?;
+    d.set_item("mean_round_trip_latency_ms", res.mean_round_trip_latency_ms)?;
+    d.set_item("max_round_trip_latency_ms", res.max_round_trip_latency_ms)?;
+    d.set_item("jitter_ms", res.jitter_ms)?;
+    d.set_item("min_pslr_db", res.min_pslr_db)?;
+    d.set_item("per_run_latencies_ms", res.per_run_latencies_ms)?;
+    d.set_item("per_run_pslr_db", res.per_run_pslr_db)?;
+    d.set_item("upper_bound_admitted", res.upper_bound_admitted)?;
+    d.set_item("refusal_reason", res.refusal_reason.as_str())?;
+    Ok(d.into())
+}
+
+/// Keyword options accepted by `py_build_loopback_timing_report_json`, with their defaults.
+struct LoopbackReportOptions {
+    sample_rate_hz: u32,
+    probe_kind: String,
+    amplitude: f64,
+    repeats: usize,
+    environment_tag: String,
+}
+
+impl LoopbackReportOptions {
+    /// Read the optional keyword arguments, rejecting unknown names and mistyped values.
+    fn from_kwargs(options: Option<&Bound<'_, PyDict>>) -> PyResult<Self> {
+        let mut parsed = Self {
+            sample_rate_hz: 48_000,
+            probe_kind: "golay_pair_2048".to_owned(),
+            amplitude: 0.1,
+            repeats: 3,
+            environment_tag: "browser-audio-loopback".to_owned(),
+        };
+        if let Some(opts) = options {
+            for (k, v) in opts.iter() {
+                let key: String = k.extract()?;
+                match key.as_str() {
+                    "sample_rate_hz" => parsed.sample_rate_hz = v.extract()?,
+                    "probe_kind" => parsed.probe_kind = v.extract()?,
+                    "amplitude" => parsed.amplitude = v.extract()?,
+                    "repeats" => parsed.repeats = v.extract()?,
+                    "environment_tag" => parsed.environment_tag = v.extract()?,
+                    other => {
+                        return Err(pyo3::exceptions::PyTypeError::new_err(format!(
+                            "unexpected keyword argument '{other}'; expected sample_rate_hz, probe_kind, amplitude, repeats or environment_tag"
+                        )));
+                    }
+                }
+            }
+        }
+        Ok(parsed)
+    }
+}
+
+/// Correlate a loopback capture and build its canonical SHA-256-bound `fluctara.timing-qualification.v1` JSON report.
+///
+/// The optional probe settings are keyword-only: `sample_rate_hz` (default `48_000`),
+/// `probe_kind` (`"golay_pair_2048"`), `amplitude` (`0.1`), `repeats` (`3`) and
+/// `environment_tag` (`"browser-audio-loopback"`). An unknown keyword raises `TypeError`.
+#[pyfunction]
+#[pyo3(signature = (recorded, output_device_label, observed_at_utc, expires_at_utc, **options))]
+fn py_build_loopback_timing_report_json(
+    recorded: Vec<f64>,
+    output_device_label: &str,
+    observed_at_utc: &str,
+    expires_at_utc: &str,
+    options: Option<&Bound<'_, PyDict>>,
+) -> PyResult<String> {
+    let opts = LoopbackReportOptions::from_kwargs(options)?;
+    let cfg = parse_loopback_config(
+        opts.sample_rate_hz,
+        &opts.probe_kind,
+        opts.amplitude,
+        opts.repeats,
+    )?;
+    let res = fluctara_signal::analyze_loopback_capture(cfg, &recorded)
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    fluctara_signal::build_loopback_timing_report_json(
+        &res,
+        output_device_label,
+        observed_at_utc,
+        expires_at_utc,
+        &opts.environment_tag,
+    )
+    .map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
 // ─── Entrainment: PyProtocolRunner ───────────────────────────────────
 
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -1030,5 +1200,10 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_resolve_biosignal_backend, m)?)?;
     m.add_class::<PyArtifactPipeline>()?;
     m.add_function(wrap_pyfunction!(py_symmetric_jacobi_eigen, m)?)?;
+    m.add_function(wrap_pyfunction!(py_generate_golay_pair, m)?)?;
+    m.add_function(wrap_pyfunction!(py_generate_mls_11, m)?)?;
+    m.add_function(wrap_pyfunction!(py_build_loopback_probe, m)?)?;
+    m.add_function(wrap_pyfunction!(py_analyze_loopback_capture, m)?)?;
+    m.add_function(wrap_pyfunction!(py_build_loopback_timing_report_json, m)?)?;
     Ok(())
 }

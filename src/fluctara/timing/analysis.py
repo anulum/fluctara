@@ -13,13 +13,22 @@ import hashlib
 import json
 import math
 from collections import defaultdict
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 
+from fluctara.contracts.frames import TimeOrigin, TimePoint, TimeRole
 from fluctara.contracts.timing_qualification import (
+    LOOPBACK_MAX_LATENCY_NS,
+    LOOPBACK_MAX_UNCERTAINTY_NS,
+    LOOPBACK_MIN_PSLR_DB,
+    LOOPBACK_ROUND_TRIP_UPPER_BOUND_BUDGET_ID,
+    LOOPBACK_ROUND_TRIP_UPPER_BOUND_MEASURE_ID,
     MAX_WIRE_INTEGER,
     TIMING_QUALIFICATION_SCHEMA_V1,
     EvidencePhase,
     StageTimingResult,
     TimestampAuthority,
+    TimingBudget,
     TimingFaultKind,
     TimingObservation,
     TimingQualificationReport,
@@ -28,6 +37,8 @@ from fluctara.contracts.timing_qualification import (
     TimingStage,
     TimingThreshold,
     TotalTimingResult,
+    loopback_alignment_uncertainty_ms,
+    loopback_exact_setup_ref,
     timing_observation_latency_ns,
     timing_report_digest,
 )
@@ -280,3 +291,229 @@ def analyze_timing(request: TimingQualificationRequest) -> TimingQualificationRe
     )
     report = draft.model_copy(update={"report_sha256": timing_report_digest(draft)})
     return TimingQualificationReport.model_validate(report.model_dump(by_alias=True))
+
+
+_LOOPBACK_BASE_REVISION_SHA256 = hashlib.sha256(
+    b"fluctara.audio.loopback.round-trip-upper-bound.v1"
+).hexdigest()
+_LOOPBACK_ANALYSIS_CODE_SHA256 = hashlib.sha256(b"fluctara-signal::loopback_qual::v1").hexdigest()
+_LOOPBACK_DEFAULT_EXPIRY = timedelta(days=30)
+
+
+def build_loopback_upper_bound_report(
+    *,
+    output_device_label: str,
+    sample_rate_hz: int,
+    per_run_latencies_ms: Sequence[float],
+    jitter_ms: float,
+    peak_to_sidelobe_db: float,
+    probe_kind: str = "golay_pair_2048",
+    observed_at: datetime,
+    expires_at: datetime | None = None,
+    environment_tag: str = "browser-audio-loopback",
+) -> TimingQualificationReport:
+    """Build a canonical digest-verified loopback timing report as a conservative upper bound.
+
+    Acoustic loopback observes combined round-trip (output + input) latency rather than
+    isolated one-way output delivery. The report therefore uses ``EvidencePhase.LOOPBACK``,
+    records measured round-trip intervals on ``TimingStage.ACTUATOR`` only when the
+    peak-to-sidelobe ratio meets ``LOOPBACK_MIN_PSLR_DB``, leaves upstream and physical
+    receipt stages explicitly ``UNAVAILABLE``, and matches Rust
+    ``build_loopback_timing_report_json`` byte-for-byte.
+
+    Parameters
+    ----------
+    output_device_label:
+        Human-readable label of the tested headphones or output sink (1..=64 chars).
+    sample_rate_hz:
+        Sample rate in hertz (`16_000..=192_000`).
+    per_run_latencies_ms:
+        Measured round-trip latency in milliseconds for each probe repeat.
+    jitter_ms:
+        Sample standard deviation across probe repeats in milliseconds.
+    peak_to_sidelobe_db:
+        Conservative minimum peak-to-sidelobe ratio across repeats in decibels.
+    probe_kind:
+        Probe family identifier (``"golay_pair_2048"`` or ``"mls_2047"``).
+    observed_at:
+        Timezone-aware UTC measurement instant (truncated to whole seconds for wire parity).
+    expires_at:
+        Optional timezone-aware UTC expiry instant; defaults to ``observed_at + 30 days``.
+    environment_tag:
+        Short non-empty tag identifying the runtime environment.
+
+    Returns
+    -------
+    TimingQualificationReport
+        Verified ``fluctara.timing-qualification.v1`` report bound by ``report_sha256``.
+
+    Raises
+    ------
+    TimingAnalysisError
+        If metadata, probe kind, timestamps, or latency inputs are invalid.
+    """
+
+    trimmed_label = output_device_label.strip()
+    if not trimmed_label or len(trimmed_label) > 64:
+        raise TimingAnalysisError("output_device_label must be 1..=64 non-empty characters")
+    trimmed_env = environment_tag.strip()
+    if not trimmed_env or len(trimmed_env) > 128:
+        raise TimingAnalysisError("environment_tag must be 1..=128 non-empty characters")
+    if probe_kind not in {"golay_pair_2048", "mls_2047"}:
+        raise TimingAnalysisError(f"unsupported loopback probe_kind {probe_kind!r}")
+    if not 16_000 <= sample_rate_hz <= 192_000:
+        raise TimingAnalysisError("sample_rate_hz must be in 16000..=192000")
+    if not per_run_latencies_ms or len(per_run_latencies_ms) > 5:
+        raise TimingAnalysisError("per_run_latencies_ms must contain 1..=5 repeats")
+    if any(not math.isfinite(val) or val < 0.0 for val in per_run_latencies_ms):
+        raise TimingAnalysisError("per_run_latencies_ms values must be finite and non-negative")
+    if not math.isfinite(jitter_ms) or jitter_ms < 0.0:
+        raise TimingAnalysisError("jitter_ms must be finite and non-negative")
+    if not math.isfinite(peak_to_sidelobe_db) or peak_to_sidelobe_db < 0.0:
+        raise TimingAnalysisError("peak_to_sidelobe_db must be finite and non-negative")
+    if observed_at.tzinfo is None or observed_at.utcoffset() is None:
+        raise TimingAnalysisError("observed_at requires a UTC offset")
+
+    obs_utc = observed_at.astimezone(UTC).replace(microsecond=0)
+    if expires_at is None:
+        exp_utc = obs_utc + _LOOPBACK_DEFAULT_EXPIRY
+    else:
+        if expires_at.tzinfo is None or expires_at.utcoffset() is None:
+            raise TimingAnalysisError("expires_at requires a UTC offset")
+        exp_utc = expires_at.astimezone(UTC).replace(microsecond=0)
+    if exp_utc <= obs_utc:
+        raise TimingAnalysisError("expires_at must strictly follow observed_at")
+
+    exact_setup_ref = loopback_exact_setup_ref(trimmed_label, sample_rate_hz, probe_kind)
+    environment_sha256 = hashlib.sha256(trimmed_env.encode()).hexdigest()
+    snr_ok = peak_to_sidelobe_db >= LOOPBACK_MIN_PSLR_DB
+    alignment_uncertainty_ms = loopback_alignment_uncertainty_ms(sample_rate_hz)
+    latencies_ns = (
+        [
+            math.ceil((max(0.0, ms) + alignment_uncertainty_ms) * 1_000_000.0)
+            for ms in per_run_latencies_ms
+        ]
+        if snr_ok
+        else []
+    )
+    uncertainty_ns = math.ceil(max(0.0, jitter_ms, alignment_uncertainty_ms) * 1_000_000.0)
+
+    obs_iso = obs_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+    exp_iso = exp_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+    snr_flag = "true" if snr_ok else "false"
+    id_preimage = (
+        f"{exact_setup_ref}\0{obs_iso}\0{exp_iso}\0{environment_sha256}\0"
+        f"{snr_flag}\0{uncertainty_ns}\0" + ",".join(str(v) for v in latencies_ns)
+    )
+    report_id = f"timing-report.loopback.{hashlib.sha256(id_preimage.encode()).hexdigest()[:24]}"
+
+    thresholds = tuple(
+        TimingThreshold(
+            stage=stage,
+            maximum_latency_ns=LOOPBACK_MAX_LATENCY_NS,
+            maximum_uncertainty_ns=LOOPBACK_MAX_UNCERTAINTY_NS,
+            maximum_absolute_drift_ppb=0,
+            maximum_stall_ns=0,
+            maximum_buffering_ns=0,
+            maximum_loss_fraction=0.0 if stage is TimingStage.ACTUATOR else 1.0,
+            minimum_observations=1,
+        )
+        for stage in TimingStage
+    )
+    budget = TimingBudget(
+        budget_id=LOOPBACK_ROUND_TRIP_UPPER_BOUND_BUDGET_ID,
+        thresholds=thresholds,
+        maximum_total_latency_ns=LOOPBACK_MAX_LATENCY_NS,
+        maximum_total_uncertainty_ns=LOOPBACK_MAX_UNCERTAINTY_NS,
+    )
+
+    domain_id = f"audio.loopback:{sample_rate_hz}hz"
+    epoch_id = f"loopback.{obs_iso}"
+    observations: list[TimingObservation] = []
+    for run_idx in range(len(per_run_latencies_ms)):
+        trace_id = f"loopback.run.{run_idx + 1}"
+        for stage in TimingStage:
+            if stage is TimingStage.ACTUATOR and snr_ok:
+                latency_ns = latencies_ns[run_idx]
+                observations.append(
+                    TimingObservation(
+                        trace_id=trace_id,
+                        stage=stage,
+                        authority=TimestampAuthority.MEASURED,
+                        started_at=TimePoint(
+                            schema="fluctara.scientific-time.v1",
+                            role=TimeRole.HOST_RECEIVE,
+                            origin=TimeOrigin.HOST_OBSERVED,
+                            domain_id=domain_id,
+                            epoch_id=epoch_id,
+                            ticks=0,
+                            sequence=run_idx,
+                            uncertainty_ns=0,
+                        ),
+                        completed_at=TimePoint(
+                            schema="fluctara.scientific-time.v1",
+                            role=TimeRole.HOST_RECEIVE,
+                            origin=TimeOrigin.HOST_OBSERVED,
+                            domain_id=domain_id,
+                            epoch_id=epoch_id,
+                            ticks=latency_ns,
+                            sequence=run_idx,
+                            uncertainty_ns=uncertainty_ns,
+                        ),
+                        tick_period_numerator_ns=1,
+                        tick_period_denominator=1,
+                    )
+                )
+            elif stage is TimingStage.ACTUATOR:
+                observations.append(
+                    TimingObservation(
+                        trace_id=trace_id,
+                        stage=stage,
+                        authority=TimestampAuthority.UNAVAILABLE,
+                        unavailable_reason=(
+                            "acoustic loopback peak-to-sidelobe ratio fell below the 18 dB ceiling"
+                        ),
+                    )
+                )
+            elif stage in {TimingStage.PHYSICAL_OUTPUT, TimingStage.DELIVERY_RECEIPT}:
+                observations.append(
+                    TimingObservation(
+                        trace_id=trace_id,
+                        stage=stage,
+                        authority=TimestampAuthority.UNAVAILABLE,
+                        unavailable_reason=(
+                            "user-attested acoustic loopback measures round-trip output+input "
+                            "as a conservative upper bound; physical delivery receipt requires "
+                            "hardware instrumentation"
+                        ),
+                    )
+                )
+            else:
+                observations.append(
+                    TimingObservation(
+                        trace_id=trace_id,
+                        stage=stage,
+                        authority=TimestampAuthority.UNAVAILABLE,
+                        unavailable_reason=(
+                            "user-attested acoustic loopback observes combined audio output "
+                            "and input path only"
+                        ),
+                    )
+                )
+
+    request = TimingQualificationRequest(
+        report_id=report_id,
+        measure_qualification_id=LOOPBACK_ROUND_TRIP_UPPER_BOUND_MEASURE_ID,
+        base_revision=1,
+        base_revision_sha256=_LOOPBACK_BASE_REVISION_SHA256,
+        exact_setup_ref=exact_setup_ref,
+        phase=EvidencePhase.LOOPBACK,
+        budget=budget,
+        observations=tuple(observations),
+        fault_injections=(),
+        analysis_code_sha256=_LOOPBACK_ANALYSIS_CODE_SHA256,
+        environment_sha256=environment_sha256,
+        observed_at=obs_utc,
+        expires_at=exp_utc,
+    )
+    return analyze_timing(request)

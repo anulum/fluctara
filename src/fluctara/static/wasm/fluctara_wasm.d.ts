@@ -386,6 +386,49 @@ export class WasmLookaheadTruePeakLimiter {
 }
 
 /**
+ * Browser-facing WebAssembly wrapper for guided 3-second acoustic round-trip loopback qualification.
+ *
+ * Generates a `<= -20 dBFS` complementary Golay (`L = 2048`) or 11-stage MLS (`L = 2047`)
+ * stimulus and correlates the recorded microphone capture to estimate the conservative
+ * round-trip (output + input) upper bound on audio output latency. Outputs are user-attested
+ * client timing estimates, never hardware cryptographic attestation or clinical instrumentation.
+ */
+export class WasmLoopbackQualifier {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Correlate a recorded mono `Float32Array` capture and return a JSON bundle containing
+     * both `result` and the canonical SHA-256-bound `timing_report` (`fluctara.timing-qualification.v1`).
+     */
+    analyze_and_build_bundle_json(recorded: Float32Array, output_device_label: string, observed_at_utc: string, expires_at_utc: string, environment_tag: string): string;
+    /**
+     * Correlate a recorded mono `Float32Array` capture and return the qualification result object.
+     */
+    analyze_capture(recorded: Float32Array): any;
+    /**
+     * Return the total guided capture duration in seconds.
+     */
+    duration_s(): number;
+    /**
+     * Construct a loopback qualifier for `sample_rate_hz`, `probe_kind` (`"golay_pair_2048"` or
+     * `"mls_2047"`), peak `amplitude` (`<= 0.1` / `-20 dBFS`), and `repeats` (`1..=5`).
+     */
+    constructor(sample_rate_hz: number, probe_kind: string, amplitude: number, repeats: number);
+    /**
+     * Return the bounded `<= -20 dBFS` mono playback stimulus as a `Float32Array`.
+     */
+    probe_samples(): Float32Array;
+    /**
+     * Return the configured sample rate in hertz.
+     */
+    sample_rate_hz(): number;
+    /**
+     * Return the required total microphone capture length in samples.
+     */
+    total_capture_samples(): number;
+}
+
+/**
  * Lean numeric-ABI WebAssembly binding for native monaural-beat synthesis.
  */
 export class WasmMonauralBeatGenerator {
@@ -863,6 +906,68 @@ export function closedloop_worklet_telemetry_ptr(handle: number): number;
 export function closedloop_worklet_unplug_slot(handle: number, slot_idx: number): number;
 
 /**
+ * Run Golay/MLS correlation and canonical timing-report generation on staged buffers.
+ *
+ * Returns `1` on success (bundle JSON readable via [`loopback_qual_bundle_ptr`] and
+ * [`loopback_qual_bundle_len`]), or `0` on failure (error message written to bundle buffer).
+ */
+export function loopback_qual_analyze(handle: number, capture_len: number, meta_len: number): number;
+
+/**
+ * Byte length of the last UTF-8 bundle JSON or error message.
+ */
+export function loopback_qual_bundle_len(handle: number): number;
+
+/**
+ * Byte pointer in WASM linear memory to the last UTF-8 bundle JSON or error message.
+ */
+export function loopback_qual_bundle_ptr(handle: number): number;
+
+/**
+ * Required capture staging buffer length in `f32` samples.
+ */
+export function loopback_qual_capture_len(handle: number): number;
+
+/**
+ * Byte pointer in WASM linear memory to the preallocated `f32` capture staging buffer.
+ */
+export function loopback_qual_capture_ptr(handle: number): number;
+
+/**
+ * Allocate a guided acoustic loopback qualifier slot in WASM linear memory for direct
+ * `WebAssembly.Instance` execution without JS glue.
+ *
+ * `probe_kind_code`: `0` for `golay_pair_2048`, `1` for `mls_2047`. Returns a 1-based handle
+ * (`1..=16`) on success, or `0` when parameters or handle capacity are invalid.
+ */
+export function loopback_qual_create(sample_rate_hz: number, probe_kind_code: number, amplitude: number, repeats: number): number;
+
+/**
+ * Release a previously created loopback qualification handle. Returns `1` if freed, `0` otherwise.
+ */
+export function loopback_qual_destroy(handle: number): number;
+
+/**
+ * Capacity in bytes of the UTF-8 metadata JSON staging buffer.
+ */
+export function loopback_qual_meta_cap(handle: number): number;
+
+/**
+ * Byte pointer in WASM linear memory to the UTF-8 metadata JSON staging buffer.
+ */
+export function loopback_qual_meta_ptr(handle: number): number;
+
+/**
+ * Sample count of the generated `f32` loopback probe stimulus.
+ */
+export function loopback_qual_probe_len(handle: number): number;
+
+/**
+ * Byte pointer in WASM linear memory to the generated `f32` loopback probe stimulus.
+ */
+export function loopback_qual_probe_ptr(handle: number): number;
+
+/**
  * Resolve an exact microtonal tuning lattice frequency in hertz for `lattice`, `anchor_hz`, and signed `degree`.
  */
 export function wasm_tuning_lattice_frequency_hz(lattice: string, anchor_hz: number, degree: number): number;
@@ -878,6 +983,7 @@ export interface InitOutput {
     readonly __wbg_wasmcompiledkuramoto_free: (a: number, b: number) => void;
     readonly __wbg_wasmcompiledkuramotov2_free: (a: number, b: number) => void;
     readonly __wbg_wasmlookaheadtruepeaklimiter_free: (a: number, b: number) => void;
+    readonly __wbg_wasmloopbackqualifier_free: (a: number, b: number) => void;
     readonly __wbg_wasmmonauralbeatgenerator_free: (a: number, b: number) => void;
     readonly __wbg_wasmpartitionedconvolver_free: (a: number, b: number) => void;
     readonly __wbg_wasmsensorprojector_free: (a: number, b: number) => void;
@@ -916,6 +1022,17 @@ export interface InitOutput {
     readonly closedloop_worklet_telemetry_len: () => number;
     readonly closedloop_worklet_telemetry_ptr: (a: number) => number;
     readonly closedloop_worklet_unplug_slot: (a: number, b: number) => number;
+    readonly loopback_qual_analyze: (a: number, b: number, c: number) => number;
+    readonly loopback_qual_bundle_len: (a: number) => number;
+    readonly loopback_qual_bundle_ptr: (a: number) => number;
+    readonly loopback_qual_capture_len: (a: number) => number;
+    readonly loopback_qual_capture_ptr: (a: number) => number;
+    readonly loopback_qual_create: (a: number, b: number, c: number, d: number) => number;
+    readonly loopback_qual_destroy: (a: number) => number;
+    readonly loopback_qual_meta_cap: (a: number) => number;
+    readonly loopback_qual_meta_ptr: (a: number) => number;
+    readonly loopback_qual_probe_len: (a: number) => number;
+    readonly loopback_qual_probe_ptr: (a: number) => number;
     readonly wasm_tuning_lattice_frequency_hz: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmartifactpipeline_active_mains_hz: (a: number) => number;
     readonly wasmartifactpipeline_active_mode: (a: number, b: number) => void;
@@ -985,6 +1102,13 @@ export interface InitOutput {
     readonly wasmlookaheadtruepeaklimiter_new: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmlookaheadtruepeaklimiter_process_interleaved: (a: number, b: number, c: number, d: number) => void;
     readonly wasmlookaheadtruepeaklimiter_reset: (a: number) => void;
+    readonly wasmloopbackqualifier_analyze_and_build_bundle_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;
+    readonly wasmloopbackqualifier_analyze_capture: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmloopbackqualifier_duration_s: (a: number) => number;
+    readonly wasmloopbackqualifier_new: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmloopbackqualifier_probe_samples: (a: number) => number;
+    readonly wasmloopbackqualifier_sample_rate_hz: (a: number) => number;
+    readonly wasmloopbackqualifier_total_capture_samples: (a: number) => number;
     readonly wasmmonauralbeatgenerator_generate_interleaved: (a: number, b: number) => number;
     readonly wasmmonauralbeatgenerator_new: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmmonauralbeatgenerator_reset: (a: number) => void;

@@ -34,6 +34,8 @@ pub mod fft;
 pub mod filters;
 pub mod hrv;
 pub mod integrated_information;
+/// Complementary Golay pair and MLS guided acoustic round-trip loopback qualification.
+pub mod loopback_qual;
 /// Causal State-Space Harmonic Oscillator Phase Estimator (SSPE) and Burg AR(p) predictor.
 pub mod phase_forecaster;
 /// Causal phase, amplitude, quality and timing-uncertainty projection of canonical sensor frames.
@@ -59,6 +61,20 @@ pub use fft::{FFTProcessor, welch_psd};
 pub use filters::{BiquadFilter, ButterworthBandpass, FilterType};
 pub use hrv::{HRVAnalyzer, HRVMetrics, HRVState};
 pub use integrated_information::{integrated_information, integrated_information_nats};
+pub use loopback_qual::{
+    GOLAY_PAIR_LEN, LOOPBACK_ALIGNMENT_UNCERTAINTY_SAMPLES, LOOPBACK_DEFAULT_REPEATS,
+    LOOPBACK_MAX_AMPLITUDE, LOOPBACK_MAX_JITTER_MS, LOOPBACK_MAX_LATENCY_NS, LOOPBACK_MAX_REPEATS,
+    LOOPBACK_MAX_SAMPLE_RATE_HZ, LOOPBACK_MAX_SEARCH_LATENCY_MS, LOOPBACK_MAX_UNCERTAINTY_NS,
+    LOOPBACK_MIN_PSLR_DB, LOOPBACK_MIN_SAMPLE_RATE_HZ, LOOPBACK_ROUND_TRIP_UPPER_BOUND,
+    LOOPBACK_ROUND_TRIP_UPPER_BOUND_BUDGET_ID, LOOPBACK_ROUND_TRIP_UPPER_BOUND_MEASURE_ID,
+    LOOPBACK_TARGET_DURATION_SECONDS, LOOPBACK_TIER1_MAX_ROUND_TRIP_MS, LOOPBACK_TIMING_SCHEMA_V1,
+    LoopbackProbeConfig, LoopbackProbeKind, LoopbackProbePlan, LoopbackQualError,
+    LoopbackQualificationResult, LoopbackRefusalReason, LoopbackReportMeta, LoopbackRunOffsets,
+    MLS_LEN, MLS_ORDER, analyze_loopback_bundle_from_meta_json, analyze_loopback_capture,
+    analyze_loopback_capture_f32, build_loopback_bundle_json, build_loopback_probe,
+    build_loopback_timing_report_json, generate_golay_pair, generate_mls_11,
+    loopback_alignment_uncertainty_ms, loopback_exact_setup_ref,
+};
 pub use phase_forecaster::{
     BurgArPredictor, DEFAULT_MAX_PHASE_VARIANCE_RAD2, FORECASTER_MAX_SAMPLE_RATE_HZ,
     FORECASTER_MIN_SAMPLE_RATE_HZ, MAX_BURG_ORDER, MAX_BURG_REFLECTION_ABS, MAX_BURG_WINDOW,

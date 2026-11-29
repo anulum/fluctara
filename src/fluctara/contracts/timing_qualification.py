@@ -23,6 +23,32 @@ from fluctara.contracts.frames import TimeOrigin, TimePoint
 TIMING_QUALIFICATION_SCHEMA_V1 = "fluctara.timing-qualification.v1"
 MAX_WIRE_INTEGER = 9_007_199_254_740_991
 
+#: Canonical qualification kind for user-attested acoustic round-trip upper bounds.
+LOOPBACK_ROUND_TRIP_UPPER_BOUND: Literal["loopback_round_trip_upper_bound"] = (
+    "loopback_round_trip_upper_bound"
+)
+#: Prespecified timing budget identifier for acoustic loopback upper-bound checks.
+LOOPBACK_ROUND_TRIP_UPPER_BOUND_BUDGET_ID = "loopback-round-trip-upper-bound.v1"
+#: Measure-qualification identifier for acoustic loopback upper-bound checks.
+LOOPBACK_ROUND_TRIP_UPPER_BOUND_MEASURE_ID = "audio.loopback.round-trip-upper-bound"
+#: Conservative round-trip latency ceiling (ms) guaranteeing one-way output latency < 40 ms.
+LOOPBACK_TIER1_MAX_ROUND_TRIP_MS = 40.0
+#: Minimum acceptable peak-to-sidelobe ratio (dB) required to trust a correlation peak.
+LOOPBACK_MIN_PSLR_DB = 18.0
+#: Maximum acceptable multi-run standard deviation (ms) across probe repeats.
+LOOPBACK_MAX_JITTER_MS = 5.0
+#: Strict nanosecond ceiling (< 40 ms) enforced on the loopback actuator stage.
+LOOPBACK_MAX_LATENCY_NS = 39_999_999
+#: Strict nanosecond uncertainty ceiling (<= 5 ms jitter) enforced on the loopback actuator stage.
+LOOPBACK_MAX_UNCERTAINTY_NS = 5_000_000
+LOOPBACK_ALIGNMENT_UNCERTAINTY_SAMPLES = 2.0
+
+
+def loopback_alignment_uncertainty_ms(sample_rate_hz: int) -> float:
+    """Return conservative alignment and sub-sample interpolation uncertainty in milliseconds."""
+    return (LOOPBACK_ALIGNMENT_UNCERTAINTY_SAMPLES * 1000.0) / float(max(1, sample_rate_hz))
+
+
 Identifier = Annotated[
     str,
     Field(min_length=1, max_length=128, pattern=r"^[a-z0-9][a-z0-9._:/+-]*$"),
@@ -375,3 +401,32 @@ def canonical_timing_report_json(report: TimingQualificationReport) -> str:
         separators=(",", ":"),
         ensure_ascii=False,
     )
+
+
+def loopback_exact_setup_ref(
+    output_device_label: str,
+    sample_rate_hz: int,
+    probe_kind: str,
+) -> str:
+    """Derive the canonical ``exact_setup_ref`` identifier for one acoustic loopback setup.
+
+    Parameters
+    ----------
+    output_device_label:
+        Human-readable label of the tested headphones or output route.
+    sample_rate_hz:
+        AudioContext or host sample rate in hertz.
+    probe_kind:
+        Probe waveform family (``"golay_pair_2048"`` or ``"mls_2047"``).
+
+    Returns
+    -------
+    str
+        Canonical lowercase ``Identifier`` matching Rust ``loopback_exact_setup_ref``.
+    """
+
+    trimmed = output_device_label.strip()
+    preimage = f"{trimmed}\0{sample_rate_hz}\0{probe_kind}".encode()
+    digest16 = hashlib.sha256(preimage).hexdigest()[:16]
+    probe_slug = "golay2048" if probe_kind == "golay_pair_2048" else "mls2047"
+    return f"audio.loopback:{probe_slug}:{sample_rate_hz}hz:{digest16}"

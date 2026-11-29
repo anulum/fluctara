@@ -659,10 +659,12 @@ version = "0.1.0"
 dependencies = [
  "criterion",
  "fluctara-types",
+ "hex",
  "libm",
  "num-complex",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
 ]
 

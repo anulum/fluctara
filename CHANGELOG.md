@@ -67,6 +67,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   23:30 and 00:30 averaged to 12:00. A mid-sleep before midnight also counted 20 hours late.
   - It now uses the circular mean (`circular_mean_hour`) and the short way round the clock from the neutral 04:00.
   - A non-finite hour is refused. Before, a NaN bedtime silently gave a definite morning type.
+### Added
+- Guided 3-second complementary Golay (`L = 2048`) and 11-stage MLS (`L = 2047`) acoustic round-trip loopback qualification in `fluctara-signal`, `fluctara-python`, and `fluctara-wasm` (`<= -20 dBFS` stimulus, sub-0.5 ms parabolic peak detection, `>= 18 dB` PSLR and `<= 5 ms` jitter gates, `< 40 ms` conservative upper-bound admission), canonical `EvidencePhase.LOOPBACK` `TimingQualificationReport` builder (`build_loopback_upper_bound_report`), and `AudioLoopbackComponent` (`provenance = "user_attested_loopback"`) in `CalibrationPassport`.
 
 ### Added (2026-11-26 — Online ASR (`>= 8 ch`), 4-channel micro-veto fallback, constant-trace IMU-RLS/NLMS & adaptive 50/60 Hz notch)
 

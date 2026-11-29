@@ -41,6 +41,10 @@ Raw traces remain in owner- or partner-controlled storage. The registry stores t
 
 `schemas/fluctara.timing-qualification.v1.schema.json` is the Draft 2020-12 partner schema for canonical reports. Cross-record authority, digest, census, and phase rules are additionally enforced by the Python contracts and deterministic analyzer.
 
+## User-Attested Acoustic Loopback Upper Bounds
+
+`build_loopback_upper_bound_report` (and the byte-identical Rust/WASM `fluctara_signal::build_loopback_timing_report_json`) constructs a canonical `fluctara.timing-qualification.v1` report in `EvidencePhase.LOOPBACK` with budget `loopback-round-trip-upper-bound.v1` (`maximum_latency_ns = 39_999_999`, `maximum_uncertainty_ns = 5_000_000`). Only `TimingStage.ACTUATOR` records directly measured round-trip intervals when peak-to-sidelobe SNR is `>= 18.0 dB`; upstream stages and downstream physical delivery stages remain explicitly `UNAVAILABLE`, so `total.state` never promotes a loopback report to `within_budget`.
+
 ## Current Hardware Boundary
 
 The repository includes representative replay/failure evidence and executable contracts. No loopback or instrumented hardware pass is claimed until the owner supplies an exact setup, clock references, loopback path, output instrument, and retained trace custody. A local software test cannot satisfy that hardware gate.

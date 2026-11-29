@@ -1153,6 +1153,153 @@ export class WasmLookaheadTruePeakLimiter {
 if (Symbol.dispose) WasmLookaheadTruePeakLimiter.prototype[Symbol.dispose] = WasmLookaheadTruePeakLimiter.prototype.free;
 
 /**
+ * Browser-facing WebAssembly wrapper for guided 3-second acoustic round-trip loopback qualification.
+ *
+ * Generates a `<= -20 dBFS` complementary Golay (`L = 2048`) or 11-stage MLS (`L = 2047`)
+ * stimulus and correlates the recorded microphone capture to estimate the conservative
+ * round-trip (output + input) upper bound on audio output latency. Outputs are user-attested
+ * client timing estimates, never hardware cryptographic attestation or clinical instrumentation.
+ */
+export class WasmLoopbackQualifier {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmLoopbackQualifierFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmloopbackqualifier_free(ptr, 0);
+    }
+    /**
+     * Correlate a recorded mono `Float32Array` capture and return a JSON bundle containing
+     * both `result` and the canonical SHA-256-bound `timing_report` (`fluctara.timing-qualification.v1`).
+     * @param {Float32Array} recorded
+     * @param {string} output_device_label
+     * @param {string} observed_at_utc
+     * @param {string} expires_at_utc
+     * @param {string} environment_tag
+     * @returns {string}
+     */
+    analyze_and_build_bundle_json(recorded, output_device_label, observed_at_utc, expires_at_utc, environment_tag) {
+        let deferred7_0;
+        let deferred7_1;
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF32ToWasm0(recorded, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            const ptr1 = passStringToWasm0(output_device_label, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
+            const len1 = WASM_VECTOR_LEN;
+            const ptr2 = passStringToWasm0(observed_at_utc, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
+            const len2 = WASM_VECTOR_LEN;
+            const ptr3 = passStringToWasm0(expires_at_utc, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
+            const len3 = WASM_VECTOR_LEN;
+            const ptr4 = passStringToWasm0(environment_tag, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
+            const len4 = WASM_VECTOR_LEN;
+            wasm.wasmloopbackqualifier_analyze_and_build_bundle_json(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+            var ptr6 = r0;
+            var len6 = r1;
+            if (r3) {
+                ptr6 = 0; len6 = 0;
+                throw takeObject(r2);
+            }
+            deferred7_0 = ptr6;
+            deferred7_1 = len6;
+            return getStringFromWasm0(ptr6, len6);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+            wasm.__wbindgen_export(deferred7_0, deferred7_1, 1);
+        }
+    }
+    /**
+     * Correlate a recorded mono `Float32Array` capture and return the qualification result object.
+     * @param {Float32Array} recorded
+     * @returns {any}
+     */
+    analyze_capture(recorded) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF32ToWasm0(recorded, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmloopbackqualifier_analyze_capture(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Return the total guided capture duration in seconds.
+     * @returns {number}
+     */
+    duration_s() {
+        const ret = wasm.wasmloopbackqualifier_duration_s(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * Construct a loopback qualifier for `sample_rate_hz`, `probe_kind` (`"golay_pair_2048"` or
+     * `"mls_2047"`), peak `amplitude` (`<= 0.1` / `-20 dBFS`), and `repeats` (`1..=5`).
+     * @param {number} sample_rate_hz
+     * @param {string} probe_kind
+     * @param {number} amplitude
+     * @param {number} repeats
+     */
+    constructor(sample_rate_hz, probe_kind, amplitude, repeats) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passStringToWasm0(probe_kind, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmloopbackqualifier_new(retptr, sample_rate_hz, ptr0, len0, amplitude, repeats);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmLoopbackQualifierFinalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Return the bounded `<= -20 dBFS` mono playback stimulus as a `Float32Array`.
+     * @returns {Float32Array}
+     */
+    probe_samples() {
+        const ret = wasm.wasmloopbackqualifier_probe_samples(this.__wbg_ptr);
+        return takeObject(ret);
+    }
+    /**
+     * Return the configured sample rate in hertz.
+     * @returns {number}
+     */
+    sample_rate_hz() {
+        const ret = wasm.wasmloopbackqualifier_sample_rate_hz(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Return the required total microphone capture length in samples.
+     * @returns {number}
+     */
+    total_capture_samples() {
+        const ret = wasm.wasmloopbackqualifier_total_capture_samples(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) WasmLoopbackQualifier.prototype[Symbol.dispose] = WasmLoopbackQualifier.prototype.free;
+
+/**
  * Lean numeric-ABI WebAssembly binding for native monaural-beat synthesis.
  */
 export class WasmMonauralBeatGenerator {
@@ -2481,6 +2628,128 @@ export function closedloop_worklet_unplug_slot(handle, slot_idx) {
 }
 
 /**
+ * Run Golay/MLS correlation and canonical timing-report generation on staged buffers.
+ *
+ * Returns `1` on success (bundle JSON readable via [`loopback_qual_bundle_ptr`] and
+ * [`loopback_qual_bundle_len`]), or `0` on failure (error message written to bundle buffer).
+ * @param {number} handle
+ * @param {number} capture_len
+ * @param {number} meta_len
+ * @returns {number}
+ */
+export function loopback_qual_analyze(handle, capture_len, meta_len) {
+    const ret = wasm.loopback_qual_analyze(handle, capture_len, meta_len);
+    return ret >>> 0;
+}
+
+/**
+ * Byte length of the last UTF-8 bundle JSON or error message.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function loopback_qual_bundle_len(handle) {
+    const ret = wasm.loopback_qual_bundle_len(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Byte pointer in WASM linear memory to the last UTF-8 bundle JSON or error message.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function loopback_qual_bundle_ptr(handle) {
+    const ret = wasm.loopback_qual_bundle_ptr(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Required capture staging buffer length in `f32` samples.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function loopback_qual_capture_len(handle) {
+    const ret = wasm.loopback_qual_capture_len(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Byte pointer in WASM linear memory to the preallocated `f32` capture staging buffer.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function loopback_qual_capture_ptr(handle) {
+    const ret = wasm.loopback_qual_capture_ptr(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Allocate a guided acoustic loopback qualifier slot in WASM linear memory for direct
+ * `WebAssembly.Instance` execution without JS glue.
+ *
+ * `probe_kind_code`: `0` for `golay_pair_2048`, `1` for `mls_2047`. Returns a 1-based handle
+ * (`1..=16`) on success, or `0` when parameters or handle capacity are invalid.
+ * @param {number} sample_rate_hz
+ * @param {number} probe_kind_code
+ * @param {number} amplitude
+ * @param {number} repeats
+ * @returns {number}
+ */
+export function loopback_qual_create(sample_rate_hz, probe_kind_code, amplitude, repeats) {
+    const ret = wasm.loopback_qual_create(sample_rate_hz, probe_kind_code, amplitude, repeats);
+    return ret >>> 0;
+}
+
+/**
+ * Release a previously created loopback qualification handle. Returns `1` if freed, `0` otherwise.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function loopback_qual_destroy(handle) {
+    const ret = wasm.loopback_qual_destroy(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Capacity in bytes of the UTF-8 metadata JSON staging buffer.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function loopback_qual_meta_cap(handle) {
+    const ret = wasm.loopback_qual_meta_cap(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Byte pointer in WASM linear memory to the UTF-8 metadata JSON staging buffer.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function loopback_qual_meta_ptr(handle) {
+    const ret = wasm.loopback_qual_meta_ptr(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Sample count of the generated `f32` loopback probe stimulus.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function loopback_qual_probe_len(handle) {
+    const ret = wasm.loopback_qual_probe_len(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Byte pointer in WASM linear memory to the generated `f32` loopback probe stimulus.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function loopback_qual_probe_ptr(handle) {
+    const ret = wasm.loopback_qual_probe_ptr(handle);
+    return ret >>> 0;
+}
+
+/**
  * Resolve an exact microtonal tuning lattice frequency in hertz for `lattice`, `anchor_hz`, and signed `degree`.
  * @param {string} lattice
  * @param {number} anchor_hz
@@ -2616,6 +2885,9 @@ const WasmCompiledKuramotoV2Finalization = (typeof FinalizationRegistry === 'und
 const WasmLookaheadTruePeakLimiterFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmlookaheadtruepeaklimiter_free(ptr, 1));
+const WasmLoopbackQualifierFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmloopbackqualifier_free(ptr, 1));
 const WasmMonauralBeatGeneratorFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmmonauralbeatgenerator_free(ptr, 1));
