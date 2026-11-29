@@ -145,3 +145,8 @@ Production runs on the approximate model until an operator provisions the file. 
 ::: fluctara.cosmic.ephemeris
 
 ::: fluctara.cosmic.sky
+
+
+## Solar day timing (`fluctara.cosmic.solar_day`)
+
+`fluctara.cosmic.solar_day.compute_solar_day` computes apparent local sunrise, solar noon, sunset, daylight duration, and polar day/night regimes on top of `julian_day_ut` using the Meeus (*Astronomical Algorithms*, Ch. 15 & 25) / NOAA `90.833°` apparent horizon zenith equations. `build_brac_ultradian_day` pairs those daylight windows with DST-safe Kleitman 90-minute BRAC planning blocks.

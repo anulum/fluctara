@@ -942,3 +942,16 @@ must be finite and unknown scheduling JSON remains opaque.
 
 See :ref:`arsis-editorial-listening` for explicit listening admission, raw tone
 interpretation, submitted metadata, subjective ratings and source-labelled history.
+
+
+Session EVS provenance, sensitivity profiles and read-only status
+-----------------------------------------------------------------
+
+``ARSISService.get_recommendations`` blends ``ScoreSource.SESSION_EVS`` (weight ``0.7``)
+with ``ScoreSource.USER_RATING`` (weight ``1.0``) while keeping ``score_summaries``
+source-separated and excluding legacy unverified rows. Each recommendation emits
+``parameters.history_provenance`` and explicit source-attributed reasoning. Stored
+``sensitivity_profile`` preferences (``max_frequency_hz``, ``high_frequency_sensitivity``,
+``gamma_sensitivity``) reduce editorial rank for protocols above preferred frequency bounds.
+Read-only ``GET /arsis-closedloop/status`` queries inspect state via
+``get_arsis_closedloop_status`` without allocating cached per-owner bridges on read.

@@ -207,10 +207,24 @@ class ARSISService:
                     confidence += 0.07
                     reasons.append("Aligned with circadian preference")
 
-                history_avg = self._historical_effectiveness(profile, spec)
+                history_avg, user_mean, evs_mean = self._historical_effectiveness_with_provenance(
+                    profile, spec
+                )
                 if history_avg is not None:
                     confidence += min(0.12, history_avg * 0.12)
-                    reasons.append(f"User rating mean {history_avg:.0%}")
+                    if user_mean is not None and evs_mean is not None:
+                        reasons.append(
+                            f"User rating mean {user_mean:.0%} & session EVS mean {evs_mean:.0%}"
+                        )
+                    elif user_mean is not None:
+                        reasons.append(f"User rating mean {user_mean:.0%}")
+                    elif evs_mean is not None:
+                        reasons.append(f"Session EVS mean {evs_mean:.0%}")
+
+                sensitivity_delta = self._sensitivity_adjustment(profile.sensitivity_profile, spec)
+                if sensitivity_delta < 0.0:
+                    confidence += sensitivity_delta
+                    reasons.append("Adjusted for stored sensitivity profile")
 
                 confidence += biometric_goal_bonus(spec.goal, biometrics)
                 confidence = max(0.05, min(0.99, confidence))
@@ -235,6 +249,15 @@ class ARSISService:
                             ),
                             "readiness_recommendation": readiness,
                             "user_state": user_state,
+                            "history_provenance": {
+                                "user_rating_mean": round(user_mean, 3)
+                                if user_mean is not None
+                                else None,
+                                "session_evs_mean": round(evs_mean, 3)
+                                if evs_mean is not None
+                                else None,
+                            },
+                            "sensitivity_adjustment": round(sensitivity_delta, 3),
                             "legacy_compatibility": "ccw_standalone_arsis",
                         },
                         "alternative_protocols": self._alternatives_for(spec),
@@ -609,20 +632,94 @@ class ARSISService:
         self._profile_store.save(profile)
         self._profiles[profile.user_id] = profile
 
-    def _historical_effectiveness(
+    def _historical_effectiveness_with_provenance(
         self,
         profile: ARSISUserProfile,
         spec: ARSISProtocolSpec,
-    ) -> float | None:
-        values: list[float] = []
+    ) -> tuple[float | None, float | None, float | None]:
+        """Compute weighted historical effectiveness blending user ratings and session EVS.
+
+        Parameters
+        ----------
+        profile : ARSISUserProfile
+            Owner profile holding source-tagged score observations.
+        spec : ARSISProtocolSpec
+            Candidate protocol specification.
+
+        Returns
+        -------
+        tuple[float | None, float | None, float | None]
+            ``(blended_mean, user_rating_mean, session_evs_mean)`` where legacy
+            unverified scores are strictly excluded.
+        """
+        rating_values: list[float] = []
+        evs_values: list[float] = []
         for key in (spec.protocol_name, spec.goal, spec.internal_protocol_id):
             ratings = [
                 observation.score
                 for observation in profile.score_observations
                 if observation.source == ScoreSource.USER_RATING and observation.key == key
             ]
-            values.extend(ratings[-5:])
-        return mean_score(values)
+            evs_scores = [
+                observation.score
+                for observation in profile.score_observations
+                if observation.source == ScoreSource.SESSION_EVS and observation.key == key
+            ]
+            rating_values.extend(ratings[-5:])
+            evs_values.extend(evs_scores[-5:])
+        user_mean = mean_score(rating_values)
+        evs_mean = mean_score(evs_values)
+        if user_mean is not None and evs_mean is not None:
+            blended = (user_mean * 1.0 + evs_mean * 0.7) / 1.7
+            return blended, user_mean, evs_mean
+        if user_mean is not None:
+            return user_mean, user_mean, None
+        if evs_mean is not None:
+            return evs_mean, None, evs_mean
+        return None, None, None
+
+    def _historical_effectiveness(
+        self,
+        profile: ARSISUserProfile,
+        spec: ARSISProtocolSpec,
+    ) -> float | None:
+        """Return blended historical score across user ratings and session EVS."""
+        blended, _, _ = self._historical_effectiveness_with_provenance(profile, spec)
+        return blended
+
+    @staticmethod
+    def _sensitivity_adjustment(
+        sensitivity_profile: dict[str, float],
+        spec: ARSISProtocolSpec,
+    ) -> float:
+        """Compute bounded negative editorial rank adjustment from sensitivity profile.
+
+        Parameters
+        ----------
+        sensitivity_profile : dict[str, float]
+            Caller-stored sensitivity preferences (``max_frequency_hz``,
+            ``high_frequency_sensitivity``, ``gamma_sensitivity``).
+        spec : ARSISProtocolSpec
+            Candidate protocol specification.
+
+        Returns
+        -------
+        float
+            Non-positive editorial rank adjustment in ``[-0.25, 0.0]``.
+        """
+        if not sensitivity_profile:
+            return 0.0
+        penalty = 0.0
+        max_freq = sensitivity_profile.get("max_frequency_hz")
+        if max_freq is not None and max_freq > 0.0 and spec.frequency_hz > max_freq:
+            penalty -= 0.18
+        hf_sens = max(
+            float(sensitivity_profile.get("high_frequency_sensitivity", 0.0)),
+            float(sensitivity_profile.get("gamma_sensitivity", 0.0)),
+        )
+        if hf_sens > 0.0 and spec.frequency_hz >= 30.0:
+            penalty -= min(1.0, hf_sens) * 0.15
+        return max(-0.25, penalty)
 
     @staticmethod
     def _alternatives_for(spec: ARSISProtocolSpec) -> list[str]:

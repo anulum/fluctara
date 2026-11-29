@@ -27,3 +27,18 @@ or analyses a study automatically.
 
 Preferences are sealed at rest in owner-scoped GenericStore rows and covered by the
 generic account export and erasure adapter. Readings are not copied into that store.
+
+
+Solar day timing and 90-minute BRAC ultradian blocks
+----------------------------------------------------
+
+``SchedulePreferences`` accepts optional paired ``latitude`` and ``longitude`` coordinates
+(a single unpaired coordinate is rejected with 422). ``GET /api/v1/schedule/week`` accepts
+optional ``include_brac`` (default ``true``; ``false`` returns an empty ``ultradian_days``
+list) and optional paired ``latitude``/``longitude`` query overrides (422 when unpaired).
+When enabled, ``ultradian_days`` contains seven local-timezone days of deterministic
+Kleitman 90-minute BRAC focus, recovery, and pre-sleep wind-down blocks together with
+Meeus/NOAA apparent sunrise, solar noon, and sunset windows (``90.833°`` apparent zenith;
+civil twilight is not emitted) from :mod:`fluctara.cosmic.solar_day`. Both listening slots
+and BRAC blocks skip nonexistent spring-forward DST wall times rather than silently
+shifting them, and preserve exact elapsed durations across autumn fall-back transitions.

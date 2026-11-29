@@ -15,7 +15,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.intelligence.arsis_closedloop_compat import get_arsis_closedloop_bridge
+from fluctara.intelligence.arsis_closedloop_compat import (
+    get_arsis_closedloop_bridge,
+    get_arsis_closedloop_status,
+)
 
 router = APIRouter(prefix="/api/v2/arsis-closedloop", tags=["ARSIS-ClosedLoop Integration"])
 
@@ -86,7 +89,7 @@ def get_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
         explicitly user_rating mean (None before ratings). monitor_error reports
         recommendation unavailability.
     """
-    return get_arsis_closedloop_bridge(user_id).get_status()
+    return get_arsis_closedloop_status(user_id)
 
 
 @router.post("/start")

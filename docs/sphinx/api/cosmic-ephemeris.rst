@@ -307,3 +307,12 @@ Python API
 
 .. automodule:: fluctara.cosmic.sky
    :members:
+
+
+Solar day timing (``fluctara.cosmic.solar_day``)
+------------------------------------------------
+
+``fluctara.cosmic.solar_day.compute_solar_day`` computes apparent local sunrise, solar
+noon, sunset, daylight duration, and polar day/night regimes atop ``julian_day_ut`` using
+the Meeus / NOAA ``90.833°`` apparent horizon zenith equations, paired with DST-safe
+Kleitman 90-minute BRAC planning blocks in ``build_brac_ultradian_day``.

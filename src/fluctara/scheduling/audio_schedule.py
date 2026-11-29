@@ -17,9 +17,10 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import Session
 
+from fluctara.cosmic.solar_day import SolarDay, build_brac_ultradian_day, compute_solar_day
 from fluctara.db.persistent import PersistentEngineMixin
 from fluctara.scheduling.schedule_rules import DEFAULT_RULES, RULES, applied_rules
 
@@ -40,6 +41,15 @@ class SchedulePreferences(BaseModel):
     meq_score: int | None = Field(default=None, ge=16, le=86)
     reminder_minutes: int = Field(default=10, ge=0, le=60)
     rules: dict[str, bool] = Field(default_factory=lambda: dict(DEFAULT_RULES))
+    latitude: float | None = Field(default=None, ge=-90.0, le=90.0)
+    longitude: float | None = Field(default=None, ge=-180.0, le=180.0)
+
+    @model_validator(mode="after")
+    def paired_coordinates(self) -> SchedulePreferences:
+        """Require latitude and longitude to be supplied together or both omitted."""
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError("latitude and longitude must be provided together")
+        return self
 
     @field_validator("time_zone")
     @classmethod
@@ -173,6 +183,10 @@ def build_week(
     prefs: SchedulePreferences,
     monday: date,
     observations: list[dict[str, Any]],
+    *,
+    include_brac: bool = True,
+    latitude: float | None = None,
+    longitude: float | None = None,
 ) -> dict[str, Any]:
     """Return seven local days; callers pass only the owner's recent observations."""
     zone = ZoneInfo(prefs.time_zone)
@@ -186,11 +200,47 @@ def build_week(
         or (prefs.rules["activity_caution"] and high_activity is True)
     )
     slots: list[dict[str, Any]] = []
+    ultradian_days: list[dict[str, Any]] = []
+    eff_lat = latitude if latitude is not None else prefs.latitude
+    eff_lon = longitude if longitude is not None else prefs.longitude
+    has_coords = eff_lat is not None and eff_lon is not None
+    solar_cache: dict[date, SolarDay] = {}
+
+    def _solar_for_date(target_day: date) -> SolarDay:
+        cached = solar_cache.get(target_day)
+        if cached is not None:
+            return cached
+        assert eff_lat is not None and eff_lon is not None
+        computed = compute_solar_day(target_day, eff_lat, eff_lon, zone)
+        solar_cache[target_day] = computed
+        return computed
+
     for index in range(7):
         day = monday + timedelta(days=index)
         wake = _local(day, prefs.wake_time, zone)
         sleep_day = day + timedelta(days=prefs.sleep_time <= prefs.wake_time)
         sleep = _local(sleep_day, prefs.sleep_time, zone)
+        if include_brac:
+            solar_info = _solar_for_date(day) if has_coords else None
+            brac_blocks = (
+                []
+                if wake is None or sleep is None
+                else build_brac_ultradian_day(
+                    day,
+                    zone,
+                    prefs.wake_time,
+                    prefs.sleep_time,
+                    solar_day=solar_info,
+                    solar_day_lookup=_solar_for_date if has_coords else None,
+                )
+            )
+            ultradian_days.append(
+                {
+                    "day": day.isoformat(),
+                    "solar_day": solar_info.to_dict() if solar_info is not None else None,
+                    "brac_blocks": [block.to_dict() for block in brac_blocks],
+                }
+            )
         if wake is None or sleep is None:
             continue
         for goal in prefs.goals:
@@ -233,6 +283,7 @@ def build_week(
         "week_start": monday.isoformat(),
         "time_zone": prefs.time_zone,
         "slots": slots,
+        "ultradian_days": ultradian_days,
         "rules": applied_rules(
             prefs.rules,
             {

@@ -740,6 +740,26 @@ def get_arsis_closedloop_bridge(owner: str | None = None) -> ARSISClosedLoopBrid
     return bridge
 
 
+def get_arsis_closedloop_status(owner: str | None = None) -> dict[str, Any]:
+    """Read the owner's bridge status without allocating a cached bridge on read.
+
+    Parameters
+    ----------
+    owner : str | None
+        Account whose automation status is queried.
+
+    Returns
+    -------
+    dict[str, Any]
+        Live bridge status when an owner bridge exists, or an idle default snapshot
+        without inserting an entry into ``_bridges``.
+    """
+    existing = _bridges.get(owner)
+    if existing is not None:
+        return existing.get_status()
+    return ARSISClosedLoopBridge(owner=owner).get_status()
+
+
 def forget_arsis_closed_loop(user_id: str, db: Session) -> int:
     """Stop and drop ``user_id``'s bridge with the adaptation results it recorded.
 

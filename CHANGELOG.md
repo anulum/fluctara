@@ -23,6 +23,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Added Ed25519-signed Cymatic Resonance Card minting (`POST /api/v1/cymatics/cards`) and unauthenticated public key-set publishing (`GET /api/v1/cymatics/cards/keys`), rendering a visible 5×7 bitmap typography footer (title, duration, evidence tier, study kind, card/key ID, verifier URL, and full case-exact verification code) alongside a pure-Python QR tile inside every exported PNG.
 - Unified canonical UTF-8 payload byte budgets (`80` bytes title, `100` bytes note) across schema validation, compact UTF-8 JSON encoding (`ensure_ascii=False`), and QR Version 20 ECC-M capacity so localised scripts round-trip cleanly without escaping overflow.
+### Added (2026-11-28 — Solar-day timing, 90-minute BRAC ultradian schedule & ARSIS EVS/sensitivity ranking)
+
+- Added Meeus/NOAA apparent solar-day timing (`fluctara.cosmic.solar_day`: apparent sunrise, solar noon, sunset at `90.833°` zenith, daylight minutes, and polar regimes) and Kleitman 90-minute BRAC ultradian focus/recovery/wind-down scheduling integrated into `GET /api/v1/schedule/week` (supporting optional `include_brac`, paired `latitude`/`longitude` query overrides, and unified nonexistent DST wall-time skipping alongside exact autumn-fold elapsed durations).
+- Updated ARSIS recommendations (`src/fluctara/intelligence/arsis.py`) to blend `ScoreSource.SESSION_EVS` (`0.7` weight) with `ScoreSource.USER_RATING` (`1.0` weight) while keeping legacy unverified scores excluded, applying bounded `[-0.25, 0.0]` sensitivity adjustments (`max_frequency_hz`, `high_frequency_sensitivity`, `gamma_sensitivity`) with explicit provenance (`history_provenance`, `sensitivity_adjustment`), and made `GET /api/v1/arsis-closedloop/status` strictly read-only without lazy bridge allocation.
 
 ### Added (2026-11-28 — Shared seven-class evidence contract, live claim disclosures & presentation lens)
 

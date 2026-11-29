@@ -534,3 +534,10 @@ finite. Unknown saved scheduling fields remain opaque JSON.
 The [ARSIS listening workspace](../userguide/arsis.md) consumes these operations
 and the existing listening admission/player. It records only explicitly submitted
 metadata and subjective ratings, with independent source-labelled statistics.
+
+
+### Session EVS ranking provenance, sensitivity profiles & read-only bridge status
+
+- `ARSISService.get_recommendations` now incorporates `ScoreSource.SESSION_EVS` observations alongside `ScoreSource.USER_RATING` (weighted `1.0` for user ratings and `0.7` for session EVS) while keeping `score_summaries` strictly separate by source and excluding unverified legacy scores. Each recommendation records `parameters.history_provenance` and explicit source-attributed reasoning.
+- Stored `sensitivity_profile` preferences (`max_frequency_hz`, `high_frequency_sensitivity`, `gamma_sensitivity`) gently reduce editorial rank for protocols above preferred frequency bounds with an explicit reasoning entry.
+- `GET /api/v1/arsis-closedloop/status` and `/api/v2/arsis-closedloop/status` inspect live owner bridge state via `get_arsis_closedloop_status` without allocating persistent per-owner bridge entries on read-only checks.

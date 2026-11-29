@@ -46,7 +46,12 @@ def delete_preferences(user_id: UserId, db: Db) -> dict[str, bool]:
 
 @router.get("/week")
 def week(
-    user_id: UserId, db: Db, week_start: Annotated[str | None, Query(max_length=10)] = None
+    user_id: UserId,
+    db: Db,
+    week_start: Annotated[str | None, Query(max_length=10)] = None,
+    include_brac: Annotated[bool, Query()] = True,
+    latitude: Annotated[float | None, Query(ge=-90.0, le=90.0)] = None,
+    longitude: Annotated[float | None, Query(ge=-180.0, le=180.0)] = None,
 ) -> dict[str, Any]:
     """Build a requested local-calendar week from saved preferences and recent observations."""
     preferences = AudioScheduleStore(db).get(user_id)
@@ -73,4 +78,13 @@ def week(
     observations.sort(
         key=lambda record: datetime.fromisoformat(str(record["started_at"])), reverse=True
     )
-    return build_week(preferences, monday, observations)
+    if (latitude is None) != (longitude is None):
+        raise HTTPException(422, "latitude and longitude must be provided together")
+    return build_week(
+        preferences,
+        monday,
+        observations,
+        include_brac=include_brac,
+        latitude=latitude,
+        longitude=longitude,
+    )
