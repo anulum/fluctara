@@ -20,6 +20,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 ACCESSIBILITY_SUBSTITUTION_ATLAS_V1: Literal["fluctara.accessibility-substitution-atlas.v1"] = (
     "fluctara.accessibility-substitution-atlas.v1"
 )
+ACCESSIBILITY_SUBSTITUTION_ATLAS_V2: Literal["fluctara.accessibility-substitution-atlas.v2"] = (
+    "fluctara.accessibility-substitution-atlas.v2"
+)
 
 Identifier = Annotated[
     str,
@@ -56,6 +59,10 @@ class AlternativePreference(StrEnum):
     VISUAL = "visual"
     TACTILE = "tactile"
     TEXT = "text"
+    AUDIO = "audio"
+    BONE_CONDUCTION = "bone_conduction"
+    MONAURAL = "monaural"
+    GENTLE = "gentle"
 
 
 class SensoryLoad(StrEnum):
@@ -168,7 +175,10 @@ class AccessibilitySubstitutionRecipe(FrozenModel):
 class AccessibilitySubstitutionAtlas(FrozenModel):
     """Immutable reviewed atlas snapshot used by deterministic compilation."""
 
-    schema_id: Literal["fluctara.accessibility-substitution-atlas.v1"] = Field(
+    schema_id: Literal[
+        "fluctara.accessibility-substitution-atlas.v1",
+        "fluctara.accessibility-substitution-atlas.v2",
+    ] = Field(
         default=ACCESSIBILITY_SUBSTITUTION_ATLAS_V1,
         alias="schema",
     )
@@ -183,8 +193,12 @@ class AccessibilitySubstitutionAtlas(FrozenModel):
 
     @model_validator(mode="after")
     def validate_atlas_identity(self) -> Self:
-        """Reject ambiguous recipe identities and a mismatched content digest."""
+        """Reject schema/version drift, duplicate recipes, and a mismatched content digest."""
 
+        if self.schema_id == ACCESSIBILITY_SUBSTITUTION_ATLAS_V1 and self.version != 1:
+            raise ValueError("v1 substitution atlas schema requires version 1")
+        if self.schema_id == ACCESSIBILITY_SUBSTITUTION_ATLAS_V2 and self.version < 2:
+            raise ValueError("v2 substitution atlas schema requires version >= 2")
         identities = tuple(recipe.recipe_id for recipe in self.recipes)
         _ordered(identities, "recipe identities")
         if self.atlas_sha256 != accessibility_substitution_atlas_digest(self):
@@ -237,6 +251,7 @@ def canonical_accessibility_substitution_atlas_json(
 
 __all__ = [
     "ACCESSIBILITY_SUBSTITUTION_ATLAS_V1",
+    "ACCESSIBILITY_SUBSTITUTION_ATLAS_V2",
     "AccessibilitySubstitutionAtlas",
     "AccessibilitySubstitutionRecipe",
     "AlternativePreference",

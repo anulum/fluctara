@@ -15,6 +15,7 @@ import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
 
+from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -24,7 +25,9 @@ from fluctara.personalization.constraint_contracts import (
     ConstraintCandidateRegistration,
     ConstraintCandidateSummary,
 )
-from fluctara.personalization.substitution_atlas import load_accessibility_substitution_atlas
+from fluctara.personalization.substitution_atlas import (
+    load_accessibility_substitution_atlas_v2 as load_accessibility_substitution_atlas,
+)
 from fluctara.personalization.substitution_selection import (
     SubstitutionBindingError,
     validate_candidate_substitution_binding,
@@ -193,7 +196,36 @@ class ConstraintCandidateStore:
 
     @staticmethod
     def _registration(row: ConstraintCandidateRecord) -> ConstraintCandidateRegistration:
-        return ConstraintCandidateRegistration.model_validate_json(row.registration_json)
+        try:
+            return ConstraintCandidateRegistration.model_validate_json(row.registration_json)
+        except ValidationError:
+            payload = json.loads(row.registration_json)
+            if not isinstance(payload, dict):
+                raise
+            candidate = payload.get("candidate")
+            if not isinstance(candidate, dict):
+                raise
+            prefs = candidate.get("adaptation_preferences")
+            if not isinstance(prefs, list):
+                raise
+            repaired = False
+            for pref in prefs:
+                if not isinstance(pref, dict):
+                    continue
+                conservative = pref.get("conservative_value")
+                standard = pref.get("standard_value")
+                if (
+                    isinstance(conservative, (int, float))
+                    and isinstance(standard, (int, float))
+                    and not isinstance(conservative, bool)
+                    and not isinstance(standard, bool)
+                    and float(conservative) > float(standard)
+                ):
+                    pref["conservative_value"] = standard
+                    repaired = True
+            if not repaired:
+                raise
+            return ConstraintCandidateRegistration.model_validate(payload)
 
     @classmethod
     def _summary(cls, row: ConstraintCandidateRecord) -> ConstraintCandidateSummary:

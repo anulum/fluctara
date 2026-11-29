@@ -156,6 +156,10 @@ class ConstraintCandidate(FrozenModel):
                 and rule.minimum <= preference.standard_value <= rule.maximum
             ):
                 raise ValueError("adaptation preference exceeds the package envelope")
+            if preference.conservative_value > preference.standard_value:
+                raise ValueError(
+                    "adaptation preference conservative_value must not exceed standard_value"
+                )
         for bed in self.environmental_beds:
             if bed.asset_id not in assets:
                 raise ValueError("environmental bed asset is not present in the package")

@@ -24,6 +24,7 @@ import fluctara.personalization.substitution_atlas as substitution_atlas_module
 from fluctara.personalization.substitution_atlas import (
     SubstitutionAtlasError,
     load_accessibility_substitution_atlas,
+    load_accessibility_substitution_atlas_v2,
     resolve_accessibility_substitution_recipe,
 )
 from fluctara.personalization.substitution_contracts import (
@@ -243,3 +244,94 @@ def test_recipe_target_contracts_fail_closed(
     payload["recipes"][2].update(updates)
     with pytest.raises(ValidationError, match=message):
         AccessibilitySubstitutionAtlas.model_validate(_authenticate(payload))
+
+
+ATLAS_V2_PATH = Path("src/fluctara/personalization/substitution_atlas_v2.json")
+SCHEMA_V2_PATH = Path("schemas/fluctara.accessibility-substitution-atlas.v2.schema.json")
+
+
+def _raw_atlas_v2() -> dict[str, Any]:
+    """Return the raw packaged v2 substitution atlas dictionary."""
+
+    return cast(dict[str, Any], json.loads(ATLAS_V2_PATH.read_text(encoding="utf-8")))
+
+
+def test_packaged_v2_atlas_is_authenticated_canonical_and_cached() -> None:
+    """Verify the v2 substitution atlas preserves v1 recipes and adds all v2 cross-modal rules."""
+
+    atlas = load_accessibility_substitution_atlas_v2()
+    assert atlas is load_accessibility_substitution_atlas_v2()
+    assert atlas.version == 2
+    assert atlas.schema_id == "fluctara.accessibility-substitution-atlas.v2"
+    assert atlas.atlas_sha256 == accessibility_substitution_atlas_digest(atlas)
+    assert (
+        AccessibilitySubstitutionAtlas.model_validate_json(
+            canonical_accessibility_substitution_atlas_json(atlas)
+        )
+        == atlas
+    )
+    assert tuple(recipe.recipe_id for recipe in atlas.recipes) == (
+        "alternative.audio-air-to-bone",
+        "alternative.audio-to-tactile",
+        "alternative.audio-to-visual",
+        "alternative.binaural-to-monaural",
+        "alternative.binaural-to-spatial-am",
+        "alternative.binaural-to-tactile",
+        "alternative.high-sensory-load-to-gentle",
+        "alternative.sensory-to-text",
+        "alternative.tactile-to-visual",
+        "alternative.visual-to-audio",
+        "alternative.visual-to-tactile",
+    )
+
+
+def test_published_v2_schema_validates_the_packaged_v2_atlas() -> None:
+    """Confirm the Draft 2020-12 v2 JSON Schema validates the packaged v2 atlas."""
+
+    schema = json.loads(SCHEMA_V2_PATH.read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema).validate(_raw_atlas_v2())
+    assert schema["$id"].endswith("fluctara.accessibility-substitution-atlas.v2.schema.json")
+
+
+def test_v2_loader_falls_back_to_adjacent_source_resource(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Confirm the v2 loader falls back cleanly to the adjacent source JSON file."""
+
+    class MissingResource:
+        name = "substitution_atlas_v2.json"
+
+        def read_text(self, *, encoding: str) -> str:
+            assert encoding == "utf-8"
+            raise FileNotFoundError
+
+    class MissingPackage:
+        @staticmethod
+        def joinpath(name: str) -> MissingResource:
+            assert name == "substitution_atlas_v2.json"
+            return MissingResource()
+
+    load_accessibility_substitution_atlas_v2.cache_clear()
+    monkeypatch.setattr(substitution_atlas_module, "files", lambda _package: MissingPackage())
+    try:
+        assert (
+            load_accessibility_substitution_atlas_v2().atlas_sha256
+            == _raw_atlas_v2()["atlas_sha256"]
+        )
+    finally:
+        load_accessibility_substitution_atlas_v2.cache_clear()
+
+
+def test_atlas_rejects_schema_and_version_mismatch() -> None:
+    """Reject v1 schema with version != 1 and v2 schema with version < 2."""
+
+    bad_v1 = _raw_atlas()
+    bad_v1["version"] = 2
+    with pytest.raises(ValidationError, match="v1 substitution atlas schema requires version 1"):
+        AccessibilitySubstitutionAtlas.model_validate(_authenticate(bad_v1))
+
+    bad_v2 = _raw_atlas_v2()
+    bad_v2["version"] = 1
+    with pytest.raises(ValidationError, match="v2 substitution atlas schema requires version >= 2"):
+        AccessibilitySubstitutionAtlas.model_validate(_authenticate(bad_v2))

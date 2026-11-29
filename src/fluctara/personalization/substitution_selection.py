@@ -29,6 +29,24 @@ class SubstitutionBindingError(ValueError):
     """A candidate cannot truthfully bind the requested reviewed recipe."""
 
 
+_COMPATIBLE_PREFERENCES: dict[str, frozenset[str]] = {
+    "visual": frozenset({"visual"}),
+    "tactile": frozenset({"tactile"}),
+    "text": frozenset({"text"}),
+    "audio": frozenset({"audio"}),
+    "bone_conduction": frozenset({"bone_conduction", "audio"}),
+    "monaural": frozenset({"monaural", "audio"}),
+    "gentle": frozenset({"gentle", "audio", "monaural"}),
+}
+
+
+def _preference_permits(preference: object, recipe_preference: str) -> bool:
+    if not isinstance(preference, str):
+        return False
+    allowed = _COMPATIBLE_PREFERENCES.get(preference)
+    return allowed is not None and recipe_preference in allowed
+
+
 _BINDING_MESSAGES = {
     "substitution_source_mismatch": "substitution recipe does not cover every replaced modality",
     "substitution_target_mismatch": "substitution recipe does not cover every target modality",
@@ -104,7 +122,10 @@ def select_substitution_recipes(
     if reasons:
         return (), reasons
     selected = tuple(recipes)
-    if any(recipe.requested_preference.value != preference for recipe in selected):
+    if any(
+        not _preference_permits(preference, recipe.requested_preference.value)
+        for recipe in selected
+    ):
         reasons.append("substitution_preference_mismatch")
     reasons.extend(_binding_reason_codes(candidate, selected))
     contraindications = set(contraindication_refs)

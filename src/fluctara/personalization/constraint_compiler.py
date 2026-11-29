@@ -39,7 +39,7 @@ from .constraint_contracts import (
     PersonalConstraintResult,
     ScalarEnvelope,
 )
-from .substitution_contracts import AccessibilitySubstitutionRecipe
+from .substitution_contracts import AccessibilitySubstitutionRecipe, AlternativePreference
 from .substitution_selection import (
     build_substitution_decisions,
     select_substitution_recipes,
@@ -64,8 +64,10 @@ class _CompiledCandidate:
     substitution_recipes: tuple[AccessibilitySubstitutionRecipe, ...]
 
 
+_AUDIO_MODALITIES = frozenset({"audio_air", "audio_bone"})
 _TACTILE_MODALITIES = frozenset({"tactile_local", "vibration_hand_arm", "vibration_whole_body"})
 _VISUAL_MODALITIES = frozenset({"visual_display", "optical_emitter"})
+_GENTLE_DISALLOWED_TAGS = frozenset({"high_sensory_load", "motion", "visual_pulse"})
 
 
 def compile_personal_constraints(request: PersonalConstraintInput) -> PersonalConstraintResult:
@@ -102,7 +104,7 @@ def compile_personal_constraints(request: PersonalConstraintInput) -> PersonalCo
             excluded.append(_excluded(candidate, reasons))
             continue
         assert qualification is not None
-        proposals = _adaptation_proposals(request, candidate, profile, bed)
+        proposals = _adaptation_proposals(request, candidate, profile, bed, substitution_recipes)
         try:
             compilation = compile_protocol_package(
                 ProtocolCompilationRequest(
@@ -297,6 +299,14 @@ def _candidate_rejections(
         "binaural" in candidate.sensory_tags
     ):
         reasons.append("profile_binaural_avoid")
+    alternative_preference = _profile_value(profile, "FLD-ACCESS-ALTERNATIVE")
+    if alternative_preference == "monaural" and "binaural" in candidate.sensory_tags:
+        reasons.append("profile_monaural_required")
+    if alternative_preference == "gentle" and (
+        bool(modalities & _VISUAL_MODALITIES)
+        or bool(set(candidate.sensory_tags) & _GENTLE_DISALLOWED_TAGS)
+    ):
+        reasons.append("profile_gentle_sensory_load_exceeded")
     activity = _context_value(context, "CTX-ACTIVITY")
     if activity is not None and activity not in candidate.allowed_activity:
         reasons.append("activity_not_supported")
@@ -364,27 +374,49 @@ def _adaptation_proposals(
     candidate: ConstraintCandidate,
     profile: dict[str, Any],
     bed: EnvironmentalBedSelection | None,
+    substitution_recipes: tuple[AccessibilitySubstitutionRecipe, ...] = (),
 ) -> tuple[AdaptationProposal, ...]:
     intensity_preference = _profile_value(profile, "FLD-PREF-INTENSITY")
+    gentle_requested = _profile_value(profile, "FLD-ACCESS-ALTERNATIVE") == "gentle" or any(
+        recipe.requested_preference is AlternativePreference.GENTLE
+        for recipe in substitution_recipes
+    )
     conservative = (
         request.readiness.state is ReadinessInputState.CAUTION
         or intensity_preference == "conservative"
+        or gentle_requested
     )
     apply_intensity_preference = conservative or intensity_preference == "standard"
-    proposals = {}
+    proposals: dict[str, AdaptationProposal] = {}
     if apply_intensity_preference:
-        proposals = {
-            item.adaptation_id: AdaptationProposal(
+        rules = {item.adaptation_id: item for item in candidate.package.allowed_adaptations}
+        segment_defaults = {
+            (channel.channel_id, segment.segment_id): segment.target.value
+            for channel in candidate.package.ir_template.channels
+            for segment in channel.segments
+        }
+        for item in candidate.adaptation_preferences:
+            if conservative:
+                narrowed = min(item.conservative_value, item.standard_value)
+                # Under Gentle with no explicit intensity preference, cap at IR template baseline.
+                if gentle_requested and intensity_preference is None:
+                    rule = rules.get(item.adaptation_id)
+                    if rule is not None:
+                        baseline = segment_defaults.get((rule.channel_id, rule.segment_id))
+                        if baseline is not None:
+                            narrowed = min(narrowed, baseline)
+                target_value = narrowed
+            else:
+                target_value = item.standard_value
+            proposals[item.adaptation_id] = AdaptationProposal(
                 adaptation_id=item.adaptation_id,
-                value=item.conservative_value if conservative else item.standard_value,
+                value=target_value,
                 source=(
                     ProposalSource.CONTEXT
                     if request.readiness.state is ReadinessInputState.CAUTION
                     else ProposalSource.PROFILE
                 ),
             )
-            for item in candidate.adaptation_preferences
-        }
     if bed is not None:
         option = next(item for item in candidate.environmental_beds if item.bed_id == bed.bed_id)
         proposals[option.mix_adaptation_id] = AdaptationProposal(
@@ -404,10 +436,28 @@ def _accessibility_rank(candidate: ConstraintCandidate, profile: dict[str, Any])
         for channel in candidate.package.ir_template.channels
         if channel.delivery_mode.value == "live_output"
     }
+    tags = set(candidate.sensory_tags)
     matches = (
         (preference == "visual" and bool(modalities & _VISUAL_MODALITIES))
         or (preference == "tactile" and bool(modalities & _TACTILE_MODALITIES))
-        or (preference == "text" and "text" in candidate.sensory_tags)
+        or (preference == "text" and "text" in tags)
+        or (
+            preference == "audio"
+            and bool(modalities & _AUDIO_MODALITIES)
+            and not (modalities & _VISUAL_MODALITIES)
+        )
+        or (preference == "bone_conduction" and "audio_bone" in modalities)
+        or (
+            preference == "monaural"
+            and ("monaural" in tags or "spatial_am" in tags)
+            and "binaural" not in tags
+        )
+        or (
+            preference == "gentle"
+            and "gentle_low_brightness" in tags
+            and "zero_visual_pulse" in tags
+            and not (modalities & _VISUAL_MODALITIES)
+        )
     )
     return 0 if matches else 1
 

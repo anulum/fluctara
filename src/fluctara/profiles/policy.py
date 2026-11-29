@@ -32,7 +32,9 @@ _ENUM_VALUES: dict[str, frozenset[object]] = {
     "FLD-ACCESS-KEYBOARD": frozenset({"enabled", "disabled"}),
     "FLD-ACCESS-CAPTIONS": frozenset({"always", "when_available", "off"}),
     "FLD-ACCESS-TOUCH": frozenset({"standard", "enlarged"}),
-    "FLD-ACCESS-ALTERNATIVE": frozenset({"none", "visual", "tactile", "text"}),
+    "FLD-ACCESS-ALTERNATIVE": frozenset(
+        {"none", "visual", "tactile", "text", "audio", "bone_conduction", "monaural", "gentle"}
+    ),
     "FLD-PREF-INTENSITY": frozenset({"conservative", "standard", "custom-bounded"}),
     "FLD-PREF-EXPERIENCE": frozenset({"new", "familiar", "experienced"}),
 }

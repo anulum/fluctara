@@ -5030,6 +5030,8 @@ foundation; the entries dated 2026-07-21 are new in this release.
 
 ### Added
 
+- Add cross-modal accessibility substitution atlas v2 (`substitution_atlas_v2.json` and `fluctara.accessibility-substitution-atlas.v2.schema.json`) while keeping v1 intact, supporting `visual -> audio/tactile`, `audio_air -> audio_bone`, `binaural -> monaural / spatial_am / tactile`, and conservative `high_sensory_load -> gentle` substitutions in `compile_personal_constraints` and the live personalization API.
+
 - **Native Rust host core (`fluctara-host-core`):** added versioned C99 ABI (`include/fluctara_host.h`, 34 `catch_unwind`-guarded symbols) and UniFFI Swift/Kotlin/Python bindings exposing the shared DSP, closed-loop, and signal engines with verified 0-ULP bit-exact parity against shipped `fluctara-wasm`, refreshed 19-crate Rust CycloneDX SBOMs, documentation ceilings, and reproducible WebAssembly input provenance.
 - Elite Phase 1A: Alembic migration infrastructure + repository pattern
 - Elite Phase 1B: ORM-backed engines (user, privacy, notifications, groups, SCIP)

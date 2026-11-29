@@ -1,6 +1,6 @@
 # Accessibility Substitution Atlas
 
-Fluctara can select an accessible presentation alternative only when the user explicitly requests `visual`, `tactile`, or `text` through the selective profile field `FLD-ACCESS-ALTERNATIVE`. The server-held atlas maps that choice to versioned recipes for separately packaged and qualified candidates. It never silently changes modality.
+Fluctara can select an accessible presentation alternative only when the user explicitly requests `visual`, `tactile`, `text`, `audio`, `bone_conduction`, `monaural`, or `gentle` through the selective profile field `FLD-ACCESS-ALTERNATIVE`. The server-held atlas maps that choice to versioned recipes for separately packaged and qualified candidates. It never silently changes modality.
 
 Every atlas and recipe snapshot is content-addressed, review-bounded, and fail-closed. Compilation rejects unknown, suspended, withdrawn, expired, or policy-incompatible recipes. Candidate registration also checks source and target modalities, required target tags, and the exact package safety-policy digest before storing the binding.
 
@@ -12,7 +12,7 @@ The `text` alternative is explicitly non-stimulatory. Actuating visual and tacti
 
 ## Version and custody
 
-The packaged v1 snapshot is authenticated by `atlas_sha256` and validated by `schemas/fluctara.accessibility-substitution-atlas.v1.schema.json`. Atlas content remains server-side for registered candidates; public summaries expose only recipe identities, never the protocol package.
+The packaged v1 snapshot (`schemas/fluctara.accessibility-substitution-atlas.v1.schema.json`) is preserved for backwards compatibility alongside the v2 cross-modal atlas (`schemas/fluctara.accessibility-substitution-atlas.v2.schema.json`, loaded by `load_accessibility_substitution_atlas_v2`), which adds validated rules for `visual -> audio/tactile`, `audio_air -> audio_bone`, `binaural -> monaural / spatial_am / tactile`, and `high_sensory_load -> gentle` (reduced harmonic brightness, slower ramps, conservative envelopes, and zero visual pulse). Both snapshots are authenticated by `atlas_sha256`. Atlas content remains server-side for registered candidates; public summaries expose only recipe identities, never the protocol package.
 
 ## Contract reference
 

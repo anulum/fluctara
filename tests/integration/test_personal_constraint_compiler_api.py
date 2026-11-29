@@ -604,3 +604,86 @@ def test_api_maps_candidate_conflicts_binding_errors_and_stale_context_revision(
     stale_response = owner.post(API, json=stale_context)
     assert stale_response.status_code == 409
     assert "context revision" in stale_response.json()["detail"].lower()
+
+
+def test_legacy_inverted_stored_candidate_lists_and_compiles_over_http_while_fresh_post_returns_422(
+    constraint_runtime: tuple[Any, Path, datetime, dict[str, Any]],
+    examples: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Historical inverted SQLite candidate lists & compiles cleanly (200); fresh writes 422."""
+    import hashlib
+    import json
+    from copy import deepcopy
+    from datetime import UTC
+    from datetime import datetime as dt
+
+    from fluctara.db.models import ConstraintCandidateRecord
+
+    app, _database, compile_at, _ = constraint_runtime
+    owner = _client(app)
+    monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", OWNER)
+    _seed_personal_inputs(owner, compile_at)
+
+    base_cmd = _command(examples, compile_at)
+    cand = deepcopy(base_cmd["candidates"][0])
+    first_rule = cand["package"]["allowed_adaptations"][0]
+    lo = float(first_rule["minimum"])
+    hi = float(first_rule["maximum"])
+    low_std = round(lo + (hi - lo) * 0.25, 6)
+    high_cons = round(lo + (hi - lo) * 0.75, 6)
+    cand["candidate_id"] = "candidate.legacy.inverted"
+    cand["adaptation_preferences"] = [
+        {
+            "adaptation_id": first_rule["adaptation_id"],
+            "conservative_value": high_cons,
+            "standard_value": low_std,
+        }
+    ]
+    registration = {
+        "idempotency_key": "legacy-inverted-http-reg-1",
+        "display_name": "Legacy inverted audio candidate",
+        "candidate": cand,
+    }
+
+    # Fresh POST with inverted preference MUST return 422.
+    fresh = owner.post(CANDIDATE_API, json=registration)
+    assert fresh.status_code == 422, fresh.text
+
+    # Reconstruct pre-existing legacy SQLite row using exact schema & digest convention.
+    raw_json = json.dumps(registration, sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(raw_json.encode("utf-8")).hexdigest()
+    db = engine_mod.get_session()
+    try:
+        db.add(
+            ConstraintCandidateRecord(
+                owner_id=OWNER,
+                candidate_id="candidate.legacy.inverted",
+                programme_id=str(cand["programme_id"]),
+                programme_version=str(cand["programme_version"]),
+                idempotency_key="legacy-inverted-http-reg-1",
+                request_sha256=digest,
+                registration_json=raw_json,
+                created_at=dt.now(UTC),
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    # Authenticated listing route returns 200 (never 500).
+    listed = owner.get(CANDIDATE_API)
+    assert listed.status_code == 200, listed.text
+    ids = [item["candidate_id"] for item in listed.json()]
+    assert "candidate.legacy.inverted" in ids
+
+    # Authenticated registered compile route returns 200 and safely narrows <= low_std.
+    reg_cmd = deepcopy(base_cmd)
+    reg_cmd.pop("candidates")
+    reg_cmd["candidate_ids"] = ["candidate.legacy.inverted"]
+    compiled = owner.post(REGISTERED_API, json=reg_cmd)
+    assert compiled.status_code == 200, compiled.text
+    body = compiled.json()
+    assert body["selected_candidate_id"] == "candidate.legacy.inverted"
+    applied = float(body["scalar_envelopes"][0]["applied"])
+    assert applied <= low_std

@@ -1,0 +1,314 @@
+{
+  "$defs": {
+    "AccessibilitySubstitutionRecipe": {
+      "additionalProperties": false,
+      "description": "One reviewed mapping to a separately qualified candidate modality.",
+      "properties": {
+        "contraindication_refs": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Contraindication Refs",
+          "type": "array"
+        },
+        "evidence_label": {
+          "$ref": "#/$defs/EvidenceLabel"
+        },
+        "goal_preservation": {
+          "const": "target_package_declared_goals_only",
+          "title": "Goal Preservation",
+          "type": "string"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/RecipeLifecycle"
+        },
+        "outcome_equivalence": {
+          "const": false,
+          "default": false,
+          "title": "Outcome Equivalence",
+          "type": "boolean"
+        },
+        "recipe_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Recipe Id",
+          "type": "string"
+        },
+        "requested_preference": {
+          "$ref": "#/$defs/AlternativePreference"
+        },
+        "required_setup_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Required Setup Ids",
+          "type": "array"
+        },
+        "required_target_tags": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Required Target Tags",
+          "type": "array"
+        },
+        "review": {
+          "$ref": "#/$defs/RecipeReview"
+        },
+        "safety_policy_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Safety Policy Sha256",
+          "type": "string"
+        },
+        "sensory_load": {
+          "$ref": "#/$defs/SensoryLoad"
+        },
+        "source_modality_ids": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Source Modality Ids",
+          "type": "array"
+        },
+        "source_refs": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Source Refs",
+          "type": "array"
+        },
+        "target_modality_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Target Modality Ids",
+          "type": "array"
+        },
+        "uncertainty": {
+          "enum": [
+            "unquantified",
+            "bounded_high",
+            "bounded_moderate"
+          ],
+          "title": "Uncertainty",
+          "type": "string"
+        },
+        "user_explanation": {
+          "maxLength": 512,
+          "minLength": 40,
+          "title": "User Explanation",
+          "type": "string"
+        },
+        "version": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "recipe_id",
+        "version",
+        "lifecycle",
+        "requested_preference",
+        "source_modality_ids",
+        "source_refs",
+        "safety_policy_sha256",
+        "evidence_label",
+        "uncertainty",
+        "sensory_load",
+        "goal_preservation",
+        "review",
+        "user_explanation"
+      ],
+      "title": "AccessibilitySubstitutionRecipe",
+      "type": "object"
+    },
+    "AlternativePreference": {
+      "description": "Minimised user choice that may request an alternative.",
+      "enum": [
+        "visual",
+        "tactile",
+        "text",
+        "audio",
+        "bone_conduction",
+        "monaural",
+        "gentle"
+      ],
+      "title": "AlternativePreference",
+      "type": "string"
+    },
+    "EvidenceLabel": {
+      "description": "Maximum evidence statement carried by a recipe.",
+      "enum": [
+        "engineering_contract_only",
+        "delivery_measured",
+        "human_tolerability_observed"
+      ],
+      "title": "EvidenceLabel",
+      "type": "string"
+    },
+    "RecipeLifecycle": {
+      "description": "Operational state of one immutable recipe version.",
+      "enum": [
+        "active",
+        "suspended",
+        "withdrawn"
+      ],
+      "title": "RecipeLifecycle",
+      "type": "string"
+    },
+    "RecipeReview": {
+      "additionalProperties": false,
+      "description": "Time-bounded moderation decision for an atlas or recipe.",
+      "properties": {
+        "expires_at": {
+          "format": "date-time",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "review_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+          "title": "Review Id",
+          "type": "string"
+        },
+        "reviewed_at": {
+          "format": "date-time",
+          "title": "Reviewed At",
+          "type": "string"
+        },
+        "reviewer_role": {
+          "enum": [
+            "repository_maintainer",
+            "product_safety_reviewer",
+            "accessibility_reviewer"
+          ],
+          "title": "Reviewer Role",
+          "type": "string"
+        },
+        "scope": {
+          "const": "engineering_selection_not_clinical_equivalence",
+          "title": "Scope",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/ReviewState"
+        }
+      },
+      "required": [
+        "review_id",
+        "state",
+        "reviewer_role",
+        "reviewed_at",
+        "expires_at",
+        "scope"
+      ],
+      "title": "RecipeReview",
+      "type": "object"
+    },
+    "ReviewState": {
+      "description": "Moderation state admitted by the substitution knowledge boundary.",
+      "enum": [
+        "approved",
+        "suspended",
+        "withdrawn"
+      ],
+      "title": "ReviewState",
+      "type": "string"
+    },
+    "SensoryLoad": {
+      "description": "Qualitative target load disclosed without pretending to be a dose.",
+      "enum": [
+        "none",
+        "low",
+        "moderate",
+        "high"
+      ],
+      "title": "SensoryLoad",
+      "type": "string"
+    }
+  },
+  "$id": "https://fluctara.com/schemas/fluctara.accessibility-substitution-atlas.v2.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Immutable reviewed atlas snapshot used by deterministic compilation.",
+  "properties": {
+    "atlas_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]*$",
+      "title": "Atlas Id",
+      "type": "string"
+    },
+    "atlas_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Atlas Sha256",
+      "type": "string"
+    },
+    "recipes": {
+      "items": {
+        "$ref": "#/$defs/AccessibilitySubstitutionRecipe"
+      },
+      "maxItems": 256,
+      "minItems": 1,
+      "title": "Recipes",
+      "type": "array"
+    },
+    "review": {
+      "$ref": "#/$defs/RecipeReview"
+    },
+    "schema": {
+      "const": "fluctara.accessibility-substitution-atlas.v2",
+      "default": "fluctara.accessibility-substitution-atlas.v2",
+      "title": "Schema",
+      "type": "string"
+    },
+    "version": {
+      "maximum": 2147483647,
+      "minimum": 2,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "atlas_id",
+    "version",
+    "review",
+    "recipes",
+    "atlas_sha256"
+  ],
+  "title": "AccessibilitySubstitutionAtlas",
+  "type": "object"
+}

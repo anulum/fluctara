@@ -1,0 +1,490 @@
+{
+  "schema": "fluctara.accessibility-substitution-atlas.v2",
+  "atlas_id": "fluctara.accessibility-substitution-atlas",
+  "version": 2,
+  "review": {
+    "review_id": "accessibility-atlas-v2-engineering-review-2026-08-28",
+    "state": "approved",
+    "reviewer_role": "accessibility_reviewer",
+    "reviewed_at": "2026-08-28T01:46:15Z",
+    "expires_at": "2027-08-28T01:46:15Z",
+    "scope": "engineering_selection_not_clinical_equivalence"
+  },
+  "recipes": [
+    {
+      "recipe_id": "alternative.audio-air-to-bone",
+      "version": 2,
+      "lifecycle": "active",
+      "requested_preference": "bone_conduction",
+      "source_modality_ids": [
+        "audio_air"
+      ],
+      "target_modality_ids": [
+        "audio_bone"
+      ],
+      "required_target_tags": [
+        "bone_conduction_eq"
+      ],
+      "required_setup_ids": [
+        "current_target_calibration",
+        "qualified_target_route"
+      ],
+      "contraindication_refs": [
+        "contraindication.bone_conduction_avoid"
+      ],
+      "source_refs": [
+        "SAFE-CMP-003",
+        "SRC-ISO-389-3",
+        "SRC-WCAG-2.3.1"
+      ],
+      "safety_policy_sha256": "1abab3301cbd8f22ddfde98404bcd270bbd1e8f66d2418232243080f9e8c820d",
+      "evidence_label": "engineering_contract_only",
+      "uncertainty": "unquantified",
+      "sensory_load": "low",
+      "goal_preservation": "target_package_declared_goals_only",
+      "outcome_equivalence": false,
+      "review": {
+        "review_id": "audio-air-to-bone-v2-accessibility-review-2026-08-28",
+        "state": "approved",
+        "reviewer_role": "accessibility_reviewer",
+        "reviewed_at": "2026-08-28T01:46:15Z",
+        "expires_at": "2027-08-28T01:46:15Z",
+        "scope": "engineering_selection_not_clinical_equivalence"
+      },
+      "user_explanation": "This open-ear bone-conduction option follows the target package's declared programme goals with bone-conduction equalisation through a separately qualified route. It is not equivalent to the air-conducted experience or outcome."
+    },
+    {
+      "recipe_id": "alternative.audio-to-tactile",
+      "version": 1,
+      "lifecycle": "active",
+      "requested_preference": "tactile",
+      "source_modality_ids": [
+        "audio_air",
+        "audio_bone"
+      ],
+      "target_modality_ids": [
+        "tactile_local",
+        "vibration_hand_arm",
+        "vibration_whole_body"
+      ],
+      "required_target_tags": [],
+      "required_setup_ids": [
+        "current_target_calibration",
+        "qualified_target_route"
+      ],
+      "contraindication_refs": [
+        "contraindication.tactile_output_avoid"
+      ],
+      "source_refs": [
+        "SAFE-CMP-003",
+        "SRC-ISO-13732-1",
+        "SRC-ISO-5349-1"
+      ],
+      "safety_policy_sha256": "1abab3301cbd8f22ddfde98404bcd270bbd1e8f66d2418232243080f9e8c820d",
+      "evidence_label": "engineering_contract_only",
+      "uncertainty": "unquantified",
+      "sensory_load": "moderate",
+      "goal_preservation": "target_package_declared_goals_only",
+      "outcome_equivalence": false,
+      "review": {
+        "review_id": "audio-to-tactile-engineering-review-2026-08-28",
+        "state": "approved",
+        "reviewer_role": "repository_maintainer",
+        "reviewed_at": "2026-08-28T01:46:15Z",
+        "expires_at": "2027-08-28T01:46:15Z",
+        "scope": "engineering_selection_not_clinical_equivalence"
+      },
+      "user_explanation": "This option follows the target package's declared programme goals through a separately qualified tactile route. It is not equivalent to the source experience or outcome."
+    },
+    {
+      "recipe_id": "alternative.audio-to-visual",
+      "version": 1,
+      "lifecycle": "active",
+      "requested_preference": "visual",
+      "source_modality_ids": [
+        "audio_air",
+        "audio_bone"
+      ],
+      "target_modality_ids": [
+        "visual_display"
+      ],
+      "required_target_tags": [],
+      "required_setup_ids": [
+        "current_instrument_visual_calibration",
+        "qualified_target_route"
+      ],
+      "contraindication_refs": [
+        "contraindication.visual_modulation_avoid"
+      ],
+      "source_refs": [
+        "SAFE-CMP-003",
+        "SRC-W3C-REDUCED-MOTION",
+        "SRC-WCAG-2.3.1"
+      ],
+      "safety_policy_sha256": "1abab3301cbd8f22ddfde98404bcd270bbd1e8f66d2418232243080f9e8c820d",
+      "evidence_label": "engineering_contract_only",
+      "uncertainty": "unquantified",
+      "sensory_load": "moderate",
+      "goal_preservation": "target_package_declared_goals_only",
+      "outcome_equivalence": false,
+      "review": {
+        "review_id": "audio-to-visual-engineering-review-2026-08-28",
+        "state": "approved",
+        "reviewer_role": "repository_maintainer",
+        "reviewed_at": "2026-08-28T01:46:15Z",
+        "expires_at": "2027-08-28T01:46:15Z",
+        "scope": "engineering_selection_not_clinical_equivalence"
+      },
+      "user_explanation": "This option follows the target package's declared programme goals through a separately qualified visual route. It is not equivalent to the source experience or outcome."
+    },
+    {
+      "recipe_id": "alternative.binaural-to-monaural",
+      "version": 2,
+      "lifecycle": "active",
+      "requested_preference": "monaural",
+      "source_modality_ids": [
+        "audio_binaural"
+      ],
+      "target_modality_ids": [
+        "audio_air",
+        "audio_bone"
+      ],
+      "required_target_tags": [
+        "monaural"
+      ],
+      "required_setup_ids": [
+        "current_target_calibration",
+        "qualified_target_route"
+      ],
+      "contraindication_refs": [
+        "contraindication.audio_output_avoid"
+      ],
+      "source_refs": [
+        "SAFE-CMP-003",
+        "SRC-BS-1770-5",
+        "SRC-WCAG-2.3.1"
+      ],
+      "safety_policy_sha256": "1abab3301cbd8f22ddfde98404bcd270bbd1e8f66d2418232243080f9e8c820d",
+      "evidence_label": "engineering_contract_only",
+      "uncertainty": "unquantified",
+      "sensory_load": "low",
+      "goal_preservation": "target_package_declared_goals_only",
+      "outcome_equivalence": false,
+      "review": {
+        "review_id": "binaural-to-monaural-v2-accessibility-review-2026-08-28",
+        "state": "approved",
+        "reviewer_role": "accessibility_reviewer",
+        "reviewed_at": "2026-08-28T01:46:15Z",
+        "expires_at": "2027-08-28T01:46:15Z",
+        "scope": "engineering_selection_not_clinical_equivalence"
+      },
+      "user_explanation": "This monaural option replaces dichotic binaural delivery with a phase-coherent single-channel or summed-mono modulation route for mono output or unilateral hearing. It is not equivalent to the binaural experience or outcome."
+    },
+    {
+      "recipe_id": "alternative.binaural-to-spatial-am",
+      "version": 2,
+      "lifecycle": "active",
+      "requested_preference": "monaural",
+      "source_modality_ids": [
+        "audio_binaural"
+      ],
+      "target_modality_ids": [
+        "audio_air",
+        "audio_bone"
+      ],
+      "required_target_tags": [
+        "spatial_am"
+      ],
+      "required_setup_ids": [
+        "current_target_calibration",
+        "qualified_target_route"
+      ],
+      "contraindication_refs": [
+        "contraindication.audio_output_avoid"
+      ],
+      "source_refs": [
+        "SAFE-CMP-003",
+        "SRC-BS-1770-5",
+        "SRC-WCAG-2.3.1"
+      ],
+      "safety_policy_sha256": "1abab3301cbd8f22ddfde98404bcd270bbd1e8f66d2418232243080f9e8c820d",
+      "evidence_label": "engineering_contract_only",
+      "uncertainty": "unquantified",
+      "sensory_load": "low",
+      "goal_preservation": "target_package_declared_goals_only",
+      "outcome_equivalence": false,
+      "review": {
+        "review_id": "binaural-to-spatial-am-v2-accessibility-review-2026-08-28",
+        "state": "approved",
+        "reviewer_role": "accessibility_reviewer",
+        "reviewed_at": "2026-08-28T01:46:15Z",
+        "expires_at": "2027-08-28T01:46:15Z",
+        "scope": "engineering_selection_not_clinical_equivalence"
+      },
+      "user_explanation": "This spatial amplitude-modulation option replaces dichotic binaural delivery with a mono-compatible amplitude-modulated presentation. It is not equivalent to the binaural experience or outcome."
+    },
+    {
+      "recipe_id": "alternative.binaural-to-tactile",
+      "version": 2,
+      "lifecycle": "active",
+      "requested_preference": "tactile",
+      "source_modality_ids": [
+        "audio_binaural"
+      ],
+      "target_modality_ids": [
+        "tactile_local",
+        "vibration_hand_arm",
+        "vibration_whole_body"
+      ],
+      "required_target_tags": [
+        "tactile_entrainment"
+      ],
+      "required_setup_ids": [
+        "current_target_calibration",
+        "qualified_target_route"
+      ],
+      "contraindication_refs": [
+        "contraindication.tactile_output_avoid"
+      ],
+      "source_refs": [
+        "SAFE-CMP-003",
+        "SRC-ISO-13732-1",
+        "SRC-ISO-5349-1"
+      ],
+      "safety_policy_sha256": "1abab3301cbd8f22ddfde98404bcd270bbd1e8f66d2418232243080f9e8c820d",
+      "evidence_label": "engineering_contract_only",
+      "uncertainty": "unquantified",
+      "sensory_load": "moderate",
+      "goal_preservation": "target_package_declared_goals_only",
+      "outcome_equivalence": false,
+      "review": {
+        "review_id": "binaural-to-tactile-v2-accessibility-review-2026-08-28",
+        "state": "approved",
+        "reviewer_role": "accessibility_reviewer",
+        "reviewed_at": "2026-08-28T01:46:15Z",
+        "expires_at": "2027-08-28T01:46:15Z",
+        "scope": "engineering_selection_not_clinical_equivalence"
+      },
+      "user_explanation": "This tactile option replaces dichotic binaural audio with a separately qualified tactile rhythm route. It is not equivalent to the binaural experience or outcome."
+    },
+    {
+      "recipe_id": "alternative.high-sensory-load-to-gentle",
+      "version": 2,
+      "lifecycle": "active",
+      "requested_preference": "gentle",
+      "source_modality_ids": [
+        "high_sensory_load",
+        "optical_emitter",
+        "visual_display"
+      ],
+      "target_modality_ids": [
+        "audio_air",
+        "audio_bone",
+        "tactile_local"
+      ],
+      "required_target_tags": [
+        "gentle_low_brightness",
+        "slower_ramps",
+        "zero_visual_pulse"
+      ],
+      "required_setup_ids": [
+        "current_target_calibration",
+        "qualified_target_route"
+      ],
+      "contraindication_refs": [],
+      "source_refs": [
+        "SAFE-CMP-003",
+        "SRC-W3C-REDUCED-MOTION",
+        "SRC-WCAG-2.3.1"
+      ],
+      "safety_policy_sha256": "1abab3301cbd8f22ddfde98404bcd270bbd1e8f66d2418232243080f9e8c820d",
+      "evidence_label": "engineering_contract_only",
+      "uncertainty": "unquantified",
+      "sensory_load": "low",
+      "goal_preservation": "target_package_declared_goals_only",
+      "outcome_equivalence": false,
+      "review": {
+        "review_id": "high-sensory-load-to-gentle-v2-accessibility-review-2026-08-28",
+        "state": "approved",
+        "reviewer_role": "accessibility_reviewer",
+        "reviewed_at": "2026-08-28T01:46:15Z",
+        "expires_at": "2027-08-28T01:46:15Z",
+        "scope": "engineering_selection_not_clinical_equivalence"
+      },
+      "user_explanation": "This gentle low-sensory-load option removes visual pulses, reduces harmonic brightness, and uses slower ramps under conservative package bounds. It is not equivalent to the full-intensity experience or outcome."
+    },
+    {
+      "recipe_id": "alternative.sensory-to-text",
+      "version": 1,
+      "lifecycle": "active",
+      "requested_preference": "text",
+      "source_modality_ids": [
+        "audio_air",
+        "audio_bone",
+        "tactile_local",
+        "vibration_hand_arm",
+        "vibration_whole_body",
+        "visual_display"
+      ],
+      "target_modality_ids": [],
+      "required_target_tags": [
+        "non_stimulatory",
+        "text"
+      ],
+      "required_setup_ids": [
+        "accessible_text_surface"
+      ],
+      "contraindication_refs": [],
+      "source_refs": [
+        "SAFE-CMP-003",
+        "SRC-W3C-REDUCED-MOTION",
+        "SRC-WCAG-2.3.1"
+      ],
+      "safety_policy_sha256": "1abab3301cbd8f22ddfde98404bcd270bbd1e8f66d2418232243080f9e8c820d",
+      "evidence_label": "engineering_contract_only",
+      "uncertainty": "unquantified",
+      "sensory_load": "none",
+      "goal_preservation": "target_package_declared_goals_only",
+      "outcome_equivalence": false,
+      "review": {
+        "review_id": "sensory-to-text-engineering-review-2026-08-28",
+        "state": "approved",
+        "reviewer_role": "repository_maintainer",
+        "reviewed_at": "2026-08-28T01:46:15Z",
+        "expires_at": "2027-08-28T01:46:15Z",
+        "scope": "engineering_selection_not_clinical_equivalence"
+      },
+      "user_explanation": "This non-stimulatory text option presents the target package's declared programme goals without emitting the source modality. It is not an equivalent experience or outcome."
+    },
+    {
+      "recipe_id": "alternative.tactile-to-visual",
+      "version": 1,
+      "lifecycle": "active",
+      "requested_preference": "visual",
+      "source_modality_ids": [
+        "tactile_local",
+        "vibration_hand_arm",
+        "vibration_whole_body"
+      ],
+      "target_modality_ids": [
+        "visual_display"
+      ],
+      "required_target_tags": [],
+      "required_setup_ids": [
+        "current_instrument_visual_calibration",
+        "qualified_target_route"
+      ],
+      "contraindication_refs": [
+        "contraindication.visual_modulation_avoid"
+      ],
+      "source_refs": [
+        "SAFE-CMP-003",
+        "SRC-W3C-REDUCED-MOTION",
+        "SRC-WCAG-2.3.1"
+      ],
+      "safety_policy_sha256": "1abab3301cbd8f22ddfde98404bcd270bbd1e8f66d2418232243080f9e8c820d",
+      "evidence_label": "engineering_contract_only",
+      "uncertainty": "unquantified",
+      "sensory_load": "moderate",
+      "goal_preservation": "target_package_declared_goals_only",
+      "outcome_equivalence": false,
+      "review": {
+        "review_id": "tactile-to-visual-engineering-review-2026-08-28",
+        "state": "approved",
+        "reviewer_role": "repository_maintainer",
+        "reviewed_at": "2026-08-28T01:46:15Z",
+        "expires_at": "2027-08-28T01:46:15Z",
+        "scope": "engineering_selection_not_clinical_equivalence"
+      },
+      "user_explanation": "This option follows the target package's declared programme goals through a separately qualified visual route. It is not equivalent to the source experience or outcome."
+    },
+    {
+      "recipe_id": "alternative.visual-to-audio",
+      "version": 2,
+      "lifecycle": "active",
+      "requested_preference": "audio",
+      "source_modality_ids": [
+        "optical_emitter",
+        "visual_display"
+      ],
+      "target_modality_ids": [
+        "audio_air",
+        "audio_bone"
+      ],
+      "required_target_tags": [
+        "zero_visual_pulse"
+      ],
+      "required_setup_ids": [
+        "current_target_calibration",
+        "qualified_target_route"
+      ],
+      "contraindication_refs": [
+        "contraindication.audio_output_avoid"
+      ],
+      "source_refs": [
+        "SAFE-CMP-003",
+        "SRC-W3C-REDUCED-MOTION",
+        "SRC-WCAG-2.3.1"
+      ],
+      "safety_policy_sha256": "1abab3301cbd8f22ddfde98404bcd270bbd1e8f66d2418232243080f9e8c820d",
+      "evidence_label": "engineering_contract_only",
+      "uncertainty": "unquantified",
+      "sensory_load": "low",
+      "goal_preservation": "target_package_declared_goals_only",
+      "outcome_equivalence": false,
+      "review": {
+        "review_id": "visual-to-audio-v2-accessibility-review-2026-08-28",
+        "state": "approved",
+        "reviewer_role": "accessibility_reviewer",
+        "reviewed_at": "2026-08-28T01:46:15Z",
+        "expires_at": "2027-08-28T01:46:15Z",
+        "scope": "engineering_selection_not_clinical_equivalence"
+      },
+      "user_explanation": "This non-visual audio option follows the target package's declared programme goals without visual pulses for photosensitivity or migraine comfort. It is not equivalent to the visual experience or outcome."
+    },
+    {
+      "recipe_id": "alternative.visual-to-tactile",
+      "version": 2,
+      "lifecycle": "active",
+      "requested_preference": "tactile",
+      "source_modality_ids": [
+        "optical_emitter",
+        "visual_display"
+      ],
+      "target_modality_ids": [
+        "tactile_local",
+        "vibration_hand_arm",
+        "vibration_whole_body"
+      ],
+      "required_target_tags": [],
+      "required_setup_ids": [
+        "current_target_calibration",
+        "qualified_target_route"
+      ],
+      "contraindication_refs": [
+        "contraindication.tactile_output_avoid"
+      ],
+      "source_refs": [
+        "SAFE-CMP-003",
+        "SRC-ISO-13732-1",
+        "SRC-ISO-5349-1"
+      ],
+      "safety_policy_sha256": "1abab3301cbd8f22ddfde98404bcd270bbd1e8f66d2418232243080f9e8c820d",
+      "evidence_label": "engineering_contract_only",
+      "uncertainty": "unquantified",
+      "sensory_load": "moderate",
+      "goal_preservation": "target_package_declared_goals_only",
+      "outcome_equivalence": false,
+      "review": {
+        "review_id": "visual-to-tactile-v2-accessibility-review-2026-08-28",
+        "state": "approved",
+        "reviewer_role": "accessibility_reviewer",
+        "reviewed_at": "2026-08-28T01:46:15Z",
+        "expires_at": "2027-08-28T01:46:15Z",
+        "scope": "engineering_selection_not_clinical_equivalence"
+      },
+      "user_explanation": "This option follows the target package's declared programme goals through a separately qualified tactile route. It is not equivalent to the source experience or outcome."
+    }
+  ],
+  "atlas_sha256": "00306c98c8a01ff23b65b684f60639bc4acd95936e0b8b9c7fd139306bd765ce"
+}

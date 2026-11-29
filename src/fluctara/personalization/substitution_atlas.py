@@ -30,16 +30,29 @@ class SubstitutionAtlasError(ValueError):
         self.code = code
 
 
-@lru_cache(maxsize=1)
-def load_accessibility_substitution_atlas() -> AccessibilitySubstitutionAtlas:
-    """Load and authenticate the packaged substitution atlas snapshot."""
+def _load_packaged_atlas(filename: str) -> AccessibilitySubstitutionAtlas:
+    """Read, validate, and authenticate one packaged substitution atlas JSON file."""
 
-    resource = files("fluctara.personalization").joinpath("substitution_atlas_v1.json")
+    resource = files("fluctara.personalization").joinpath(filename)
     try:
         payload = resource.read_text(encoding="utf-8")
     except FileNotFoundError:
         payload = (Path(__file__).with_name(resource.name)).read_text(encoding="utf-8")
     return AccessibilitySubstitutionAtlas.model_validate_json(payload)
+
+
+@lru_cache(maxsize=1)
+def load_accessibility_substitution_atlas() -> AccessibilitySubstitutionAtlas:
+    """Load and authenticate the packaged v1 substitution atlas snapshot."""
+
+    return _load_packaged_atlas("substitution_atlas_v1.json")
+
+
+@lru_cache(maxsize=1)
+def load_accessibility_substitution_atlas_v2() -> AccessibilitySubstitutionAtlas:
+    """Load and authenticate the packaged v2 cross-modal substitution atlas snapshot."""
+
+    return _load_packaged_atlas("substitution_atlas_v2.json")
 
 
 def resolve_accessibility_substitution_recipe(
@@ -87,5 +100,6 @@ def resolve_accessibility_substitution_recipe(
 __all__ = [
     "SubstitutionAtlasError",
     "load_accessibility_substitution_atlas",
+    "load_accessibility_substitution_atlas_v2",
     "resolve_accessibility_substitution_recipe",
 ]
