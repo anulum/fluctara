@@ -13,6 +13,7 @@ import argparse
 import json
 import os
 import secrets
+import socket
 import sys
 from pathlib import Path
 
@@ -32,7 +33,12 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8817)
     args = parser.parse_args()
     args.state.parent.mkdir(parents=True, exist_ok=True)
-    with disposable_runtime(args.state, prefix="progress-real-") as (temp, state):
+    with (
+        socket.socket() as listener,
+        disposable_runtime(args.state, prefix="progress-real-") as (temp, state),
+    ):
+        # Bind before the ASGI lifespan can start background work against these stores.
+        listener.bind(("127.0.0.1", args.port))
         secret = secrets.token_urlsafe(48)
         os.environ.update(
             {
@@ -123,7 +129,8 @@ def main() -> None:
             )
         json.dump(sessions, state)
         state.flush()
-        uvicorn.run(create_app(), host="127.0.0.1", port=args.port, log_level="warning")
+        config = uvicorn.Config(create_app(), host="127.0.0.1", port=args.port, log_level="warning")
+        uvicorn.Server(config).run(sockets=[listener])
 
 
 if __name__ == "__main__":

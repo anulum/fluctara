@@ -152,12 +152,14 @@ def _compose_lifespan(redis_url: str | None) -> Any:
         resume_studio_exports(app_)
 
         poll_interval = _float_env("FLUCTARA_SECURITY_NOTICE_POLL_SECONDS", 2.0)
+        stop_poller = asyncio.Event()
 
         async def _security_notice_poller() -> None:
-            while True:
+            while not stop_poller.is_set():
                 with suppress(Exception):
                     await anyio.to_thread.run_sync(drain_auth_security_notice_outbox)
-                await asyncio.sleep(poll_interval)
+                with anyio.move_on_after(poll_interval):
+                    await stop_poller.wait()
 
         poller_task = asyncio.create_task(_security_notice_poller())
         try:
@@ -169,9 +171,9 @@ def _compose_lifespan(redis_url: str | None) -> Any:
             else:
                 yield
         finally:
-            poller_task.cancel()
-            with suppress(asyncio.CancelledError):
-                await poller_task
+            # The thread must finish before the caller closes its database custody.
+            stop_poller.set()
+            await poller_task
             await anyio.to_thread.run_sync(stop_studio_exports, app_)
             await anyio.to_thread.run_sync(stop_render_queue, app_)
             listening_store = getattr(app_.state, "listening_store", None)

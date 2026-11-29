@@ -309,6 +309,35 @@ def test_ws_expired_token_closes_before_processing(monkeypatch: pytest.MonkeyPat
         assert closed.value.code == 4401
 
 
+def test_ws_expiry_after_frame_admission_closes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The route refuses work when access expires just after frame admission."""
+    client = _fresh_client()
+    now = time.time()
+    admission_clock_reads = 0
+
+    def frame_time() -> float:
+        nonlocal now, admission_clock_reads
+        observed = now
+        if admission_clock_reads:
+            admission_clock_reads -= 1
+            if admission_clock_reads == 0:
+                now += 3
+        return observed
+
+    monkeypatch.setattr("fluctara.platform.auth.time", SimpleNamespace(time=lambda: now))
+    monkeypatch.setattr("fluctara.middleware.ws_epoch.time", SimpleNamespace(time=frame_time))
+    token = create_token("cymatics-expiry-at-route", _AUTH_SECRET, ttl_s=2)
+    with client.websocket_connect(f"/ws/cymatics?token={token}") as ws:
+        ws.send_json({"action": "configure", "resolution": 8})
+        assert ws.receive_json()["type"] == "configured"
+        # Admission checks expiry on both sides of the account epoch read.
+        admission_clock_reads = 2
+        ws.send_json({"action": "chladni"})
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_json()
+        assert closed.value.code == 1008
+
+
 def test_ws_expired_token_closes_before_output(monkeypatch: pytest.MonkeyPatch) -> None:
     """The real calculation's delayed completion cannot emit after access expires."""
     from fluctara.cymatics.generator import CymaticsGenerator
