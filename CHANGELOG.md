@@ -19,6 +19,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Aligned reward daily caps and streak day boundaries to the account's shared IANA time zone (`time_zone` preference), with an explicit per-rewards override (`PUT /api/v1/gamification/streak/settings`, or `{"time_zone": null}` to follow the account clock), schedule fallback, and `UTC` default.
 - Added deterministic time-zone transition reconciliation (`reconcile_time_zone`) so switching time zones re-buckets retained 48-hour listening intervals, updates recent daily cap buckets, excises future active days or out-of-window rest markers, and preserves earned XP, coins, session counts, and pre-window historical streaks.
 - Added non-punitive weekly rest/grace days (`POST /api/v1/gamification/streak/rest-day`) supporting yesterday (grace), today, and tomorrow (planned) up to 2 per ISO calendar week without adding XP, coins, or active-day counts, and updated both API manuals (`docs/manual/api/gamification.md` and `docs/sphinx/api/gamification.rst`).
+### Added (2026-11-28 — Signed cymatic resonance cards with visible PNG footer and unified UTF-8 limits)
+
+- Added Ed25519-signed Cymatic Resonance Card minting (`POST /api/v1/cymatics/cards`) and unauthenticated public key-set publishing (`GET /api/v1/cymatics/cards/keys`), rendering a visible 5×7 bitmap typography footer (title, duration, evidence tier, study kind, card/key ID, verifier URL, and full case-exact verification code) alongside a pure-Python QR tile inside every exported PNG.
+- Unified canonical UTF-8 payload byte budgets (`80` bytes title, `100` bytes note) across schema validation, compact UTF-8 JSON encoding (`ensure_ascii=False`), and QR Version 20 ECC-M capacity so localised scripts round-trip cleanly without escaping overflow.
 
 ### Added (2026-11-28 — Shared seven-class evidence contract, live claim disclosures & presentation lens)
 

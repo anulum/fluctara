@@ -24,7 +24,7 @@ from fluctara.platform.roles import is_operator
 _MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 #: The one request an erased account's last token may still make (see ``dispatch``).
 _ERASURE_REQUEST = ("DELETE", "/api/v1/privacy/data")
-_PUBLIC_GET_PREFIXES = ("/api/v1/catalogue",)
+_PUBLIC_GET_PREFIXES = ("/api/v1/catalogue", "/api/v1/cymatics/cards/keys")
 _PUBLIC_PURCHASE_REQUESTS = frozenset(
     {
         ("POST", "/api/v1/public-purchases"),

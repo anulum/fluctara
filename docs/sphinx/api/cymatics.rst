@@ -179,3 +179,40 @@ Python API
 
 .. automodule:: fluctara.api.v1.cymatics_workspace
    :members:
+
+Signed Cymatic Resonance Cards
+------------------------------
+
+``GET /api/v1/cymatics/cards/keys`` (public anonymous GET — zero account data,
+zero tracking) returns the versioned Ed25519 verification key set (``keys``) and
+explicit ``revoked_key_ids`` list under ``fluctara.resonance-card-keys.v1``.
+
+``POST /api/v1/cymatics/cards`` (authenticated) renders a high-resolution PNG
+card combining the mathematical wavefield with an ISO/IEC 18004 ECC-M QR footer
+and dual ``tEXt``/``iTXt`` PNG chunks signed with Ed25519 under
+``fluctara.resonance-card.v1``. A recursive private-data and biometric leak
+scanner refuses account identifiers, email addresses, IP addresses, telephone
+numbers, and HRV/EEG/biometric fields with HTTP 422.
+
+.. automodule:: fluctara.cymatics.cards
+   :members:
+
+.. automodule:: fluctara.cymatics.card_models
+   :members:
+
+.. automodule:: fluctara.cymatics.card_keys
+   :members:
+
+.. automodule:: fluctara.cymatics.card_privacy
+   :members:
+
+.. automodule:: fluctara.cymatics.card_render
+   :members:
+
+.. automodule:: fluctara.cymatics.qr
+   :members:
+
+.. automodule:: fluctara.api.v1.cymatics_cards
+   :members:
+
+- **Encoded byte contract & visible footer:** ``programme_title`` is bounded to 64 characters / 80 JSON-encoded UTF-8 bytes and ``summary`` to 80 characters / 100 JSON-encoded UTF-8 bytes using compact UTF-8 canonical JSON so every accepted localised card fits QR Version 1–20 ECC-M; each downloadable PNG paints the programme title, formatted duration, evidence tier, study kind, card/key ID, and complete case-exact verification code beside the footer QR tile.
