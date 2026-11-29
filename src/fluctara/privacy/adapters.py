@@ -560,6 +560,16 @@ class SQLiteAuthRightsAdapter(SQLiteRightsAdapter):
             "DELETE FROM mfa_attempts WHERE user_id=?",
         ),
         (
+            "mfa_used_challenges",
+            "SELECT * FROM mfa_used_challenges WHERE user_id=? ORDER BY rowid",
+            "DELETE FROM mfa_used_challenges WHERE user_id=?",
+        ),
+        (
+            "security_notice_outbox",
+            "SELECT * FROM security_notice_outbox WHERE user_id=? ORDER BY rowid",
+            "DELETE FROM security_notice_outbox WHERE user_id=?",
+        ),
+        (
             "mfa",
             "SELECT * FROM mfa WHERE user_id=? ORDER BY rowid",
             "DELETE FROM mfa WHERE user_id=?",

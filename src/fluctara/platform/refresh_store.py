@@ -86,13 +86,26 @@ class RefreshTokenStore:
             return self._shared
         conn = getattr(getattr(self, "_local", None), "conn", None)
         if conn is None:
-            conn = sqlite3.connect(self._db_path)
+            conn = sqlite3.connect(self._db_path, timeout=5.0)
             conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA busy_timeout=5000")
+            conn.execute("PRAGMA foreign_keys=ON")
             conn.execute(_CREATE_REFRESH)
             self._ensure_epoch_column(conn)
             conn.commit()
             self._local.conn = conn
         return conn
+
+    def close(self) -> None:
+        """Close the active SQLite connection held by this store."""
+        if self._in_memory:
+            self._shared.close()
+            return
+        conn = getattr(getattr(self, "_local", None), "conn", None)
+        if conn is not None:
+            conn.close()
+            self._local.conn = None
 
     def issue(
         self,

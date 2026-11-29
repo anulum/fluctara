@@ -81,10 +81,45 @@ def request_email_change(body: EmailChangeRequest, request: Request) -> dict[str
     """Queue a short-lived proof for the new address and token-free old notice."""
     user_id = _authenticated_user_id(request)
     store = get_user_store()
+    from fluctara.api.v1.auth import _guard
+
     user = store.get_user(user_id)
-    if user is None or store.verify_password(user.email, body.password) is None:
+    if user is None:
         _audit_event(request, "email_change_request", "denied", user_id=user_id)
-        raise HTTPException(401, "Invalid account proof") from None
+        raise HTTPException(
+            401,
+            "Invalid account proof",
+            headers={"X-Fluctara-Auth-Error": "step_up_failed"},
+        ) from None
+    guard = _guard()
+    retry = guard.retry_after(user.email)
+    if retry > 0:
+        _audit_event(request, "email_change_request", "locked", user_id=user_id)
+        raise HTTPException(
+            429,
+            "Too many failed attempts; the account is temporarily locked.",
+            headers={"Retry-After": str(retry)},
+        ) from None
+    if store.verify_password(user.email, body.password) is None:
+        locked_for = guard.record_failure(user.email)
+        _audit_event(
+            request,
+            "email_change_request",
+            "locked" if locked_for else "denied",
+            user_id=user_id,
+        )
+        if locked_for:
+            raise HTTPException(
+                429,
+                "Too many failed attempts; the account is temporarily locked.",
+                headers={"Retry-After": str(locked_for)},
+            ) from None
+        raise HTTPException(
+            401,
+            "Invalid account proof",
+            headers={"X-Fluctara-Auth-Error": "step_up_failed"},
+        ) from None
+    guard.record_success(user.email)
     email = _valid_new_email(body.new_email)
     issued = store.request_email_change(user_id, email)
     if issued is None:

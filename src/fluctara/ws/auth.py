@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from typing import cast
 
+import anyio
 from fastapi import WebSocket, status
 
 from fluctara.config import load_config
@@ -78,11 +79,18 @@ async def authenticate_ws(ws: WebSocket) -> str | None:
     # Only a full ``access`` session may open a socket — reject an ``mfa``
     # password-step challenge or any other typed token.
     result = verify_token(token, secret, expected_type="access")
-    if result is None or result["epoch"] != get_user_store().session_epoch(result["user_id"]):
+    if result is None:
+        await ws.close(code=status.WS_1008_POLICY_VIOLATION)
+        return None
+    current_epoch = await anyio.to_thread.run_sync(
+        lambda uid: get_user_store().session_epoch(uid), result["user_id"]
+    )
+    if result["epoch"] != current_epoch:
         await ws.close(code=status.WS_1008_POLICY_VIOLATION)
         return None
 
     ws.state.user_id = result["user_id"]
     ws.state.security_epoch = result["epoch"]
+    ws.state.token_exp = float(result["exp"])
     await ws.accept()
     return cast(str, result["user_id"])

@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
+from fluctara.platform.auth_tx import rotate_security_epoch_and_revoke_in_tx
 from fluctara.platform.email_identity import normalise_email
 from fluctara.platform.models import User
 from fluctara.platform.passkey_records import (
@@ -136,6 +137,17 @@ def _migrate_email_normalisation(conn: sqlite3.Connection) -> None:
             # no data is lost and the duplicate can be resolved deliberately.
             continue
     conn.execute(f"PRAGMA user_version = {_EMAIL_NORMALISATION_USER_VERSION}")
+
+
+_DUMMY_PASSWORD_HASH: str | None = None
+
+
+def _dummy_password_hash() -> str:
+    """Return one cached PBKDF2 hash used to equalise unknown-email login timing."""
+    global _DUMMY_PASSWORD_HASH
+    if _DUMMY_PASSWORD_HASH is None:
+        _DUMMY_PASSWORD_HASH = hash_password("fluctara-constant-work-timing-dummy")
+    return _DUMMY_PASSWORD_HASH
 
 
 class UserStore:
@@ -413,16 +425,68 @@ class UserStore:
             authority=authority,
         )
 
-    def verify_password(self, email: str, password: str) -> User | None:
-        """Return the user when ``password`` matches.
+    def bump_security_epoch(self, user_id: str) -> int:
+        """Increment ``users.security_epoch`` and rotate passkey epoch atomically.
 
-        ``None`` for an unknown email or a wrong password; an unknown email returns without hashing.
+        Invalidates every previously issued access token and open WebSocket for
+        ``user_id`` once committed.
+
+        Parameters
+        ----------
+        user_id : str
+            Account identifier whose security epoch should advance.
+
+        Returns
+        -------
+        int
+            Updated security epoch (``0`` if the account does not exist).
+        """
+        conn = self._get_conn()
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            cur = conn.execute(
+                "UPDATE users SET security_epoch = security_epoch + 1 WHERE id = ?",
+                (user_id,),
+            )
+            if cur.rowcount == 0:
+                conn.rollback()
+                return 0
+            rotate_passkey_security_epoch(conn, user_id)
+            row = conn.execute(
+                "SELECT security_epoch FROM users WHERE id = ?", (user_id,)
+            ).fetchone()
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        return int(row["security_epoch"]) if row is not None else 0
+
+    def logout_all_atomic(self, user_id: str) -> int:
+        """Atomically advance security epochs and revoke all active refresh tokens."""
+        conn = self._get_conn()
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            new_epoch = rotate_security_epoch_and_revoke_in_tx(conn, user_id)
+            conn.commit()
+        except Exception:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+        return 0 if new_epoch is None else new_epoch
+
+    def verify_password(self, email: str, password: str) -> User | None:
+        """Return the user when ``password`` matches using constant-work PBKDF2.
+
+        Runs a dummy PBKDF2 verification when ``email`` does not match any
+        account so unknown-email lookups cannot be distinguished by response
+        timing.
         """
         conn = self._get_conn()
         row = conn.execute(
             "SELECT * FROM users WHERE email = ?", (normalise_email(email),)
         ).fetchone()
         if row is None:
+            _verify_hash(password, _dummy_password_hash())
             return None
         if not _verify_hash(password, row["password_hash"]):
             return None

@@ -701,7 +701,11 @@ def _ops(args: argparse.Namespace) -> int:
         if args.ops_command == "mail-deliver":
             from fluctara.mail.delivery import MailDeliveryWorker
             from fluctara.mail.provider import get_mail_store, get_mail_transport
+            from fluctara.platform.security_notice_drain import drain_auth_security_notice_outbox
 
+            # Transfer any deferred auth factor-change security notices into the mail outbox
+            # idempotently before draining outbound delivery.
+            drain_auth_security_notice_outbox(limit=args.limit)
             worker = MailDeliveryWorker(get_mail_store(), get_mail_transport())
             summary = worker.drain(args.limit)
             print(

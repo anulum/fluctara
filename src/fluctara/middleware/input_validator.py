@@ -122,11 +122,15 @@ class InputValidatorMiddleware(BaseHTTPMiddleware):
         Response
             Fixed input refusal or the unchanged downstream response.
         """
-        if request.method in ("POST", "PUT", "PATCH"):
-            content_type = request.headers.get("content-type", "")
+        has_body_headers = (
+            "content-length" in request.headers or "transfer-encoding" in request.headers
+        )
+        if request.method in ("POST", "PUT", "PATCH", "DELETE") or has_body_headers:
+            content_type = request.headers.get("content-type", "").lower()
+            media_type = content_type.split(";", 1)[0].strip()
             streamed_limit = (
                 self._streamed_zip_paths.get(request.url.path)
-                if request.method == "POST" and content_type.split(";", 1)[0] == "application/zip"
+                if request.method == "POST" and media_type == "application/zip"
                 else None
             )
             declared_limit = self._max_body_bytes if streamed_limit is None else streamed_limit
@@ -145,16 +149,17 @@ class InputValidatorMiddleware(BaseHTTPMiddleware):
                         status_code=413,
                     )
 
-            if streamed_limit is None and ("json" in content_type or "form" in content_type):
+            if streamed_limit is None:
                 body = await _read_body_within(request, self._max_body_bytes)
                 if body is None:
                     return JSONResponse(
                         {"detail": "Request body too large"},
                         status_code=413,
                     )
-                reason = _contains_suspicious(body.decode("utf-8", errors="replace"))
-                if reason:
-                    return JSONResponse({"detail": reason}, status_code=400)
+                if "json" in content_type or "form" in content_type:
+                    reason = _contains_suspicious(body.decode("utf-8", errors="replace"))
+                    if reason:
+                        return JSONResponse({"detail": reason}, status_code=400)
 
         response: Response = await call_next(request)
         return response

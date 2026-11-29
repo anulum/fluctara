@@ -15,6 +15,7 @@ from typing import Any
 from fluctara.mail.bootstrap import (
     ensure_security_login_alert_mail_contract,
     ensure_security_mfa_mail_contracts,
+    ensure_security_passkey_removed_mail_contract,
     ensure_security_password_changed_mail_contract,
 )
 from fluctara.mail.models import MailQueueRequest
@@ -131,6 +132,73 @@ class SecurityNotificationFlow:
             template_key="security.mfa_disabled",
             event_id=event_id,
             transition="disabled",
+        )
+
+    def queue_mfa_recovery_codes_regenerated(
+        self,
+        *,
+        user: User,
+        event_id: str,
+    ) -> dict[str, Any]:
+        """Queue a mandatory notice after MFA recovery codes are regenerated.
+
+        Parameters
+        ----------
+        user:
+            Account whose MFA recovery codes were replaced.
+        event_id:
+            Stable transition identifier used for outbox idempotency.
+
+        Returns
+        -------
+        dict[str, Any]
+            Persisted outbox row.
+        """
+        return self._queue_mfa_transition(
+            user=user,
+            template_key="security.mfa_recovery_codes_regenerated",
+            event_id=event_id,
+            transition="recovery_codes_regenerated",
+        )
+
+    def queue_passkey_removed(
+        self,
+        *,
+        user: User,
+        event_id: str,
+    ) -> dict[str, Any]:
+        """Queue a mandatory security notice after a passkey is removed.
+
+        Parameters
+        ----------
+        user : User
+            Account whose passkey was removed.
+        event_id : str
+            Stable domain event identifier used for outbox idempotency.
+
+        Returns
+        -------
+        dict[str, Any]
+            Persisted outbox row.
+        """
+        ensure_security_passkey_removed_mail_contract(self._mail_store)
+        return self._mail_service.queue_template(
+            MailQueueRequest(
+                template_key="security.passkey_removed",
+                message_class="security",
+                sender_role="security",
+                to_email=user.email,
+                user_id=user.id,
+                locale="en",
+                variables={"support_email": _support_email()},
+                idempotency_key=f"security.passkey_removed:{event_id}",
+                metadata={
+                    "flow": "account_security",
+                    "transition": "passkey_removed",
+                    "event_id": event_id,
+                    "contains_marketing": False,
+                },
+            )
         )
 
     def queue_login_alert(

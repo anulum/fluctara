@@ -45,8 +45,8 @@ def test_enrollment_is_pending_until_confirmed() -> None:
 
 def test_confirm_promotes_pending_to_active() -> None:
     s = _store()
-    s.start_enrollment("u1", "SECRETSECRET")
-    s.confirm_enrollment("u1", ["aaaa-bbbb", "cccc-dddd"])
+    eid = s.start_enrollment("u1", "SECRETSECRET")
+    s.confirm_enrollment("u1", ["aaaa-bbbb", "cccc-dddd"], expected_enrollment_id=eid)
     assert s.is_enabled("u1")
     assert s.active_secret("u1") == "SECRETSECRET"
     assert s.pending_secret("u1") is None  # the pending slot was cleared
@@ -54,16 +54,16 @@ def test_confirm_promotes_pending_to_active() -> None:
 
 def test_secret_is_sealed_in_the_database() -> None:
     s = _store()
-    s.start_enrollment("u1", "SECRETSECRET")
-    s.confirm_enrollment("u1", [])
+    eid = s.start_enrollment("u1", "SECRETSECRET")
+    s.confirm_enrollment("u1", [], expected_enrollment_id=eid)
     row = s._conn().execute("SELECT secret_sealed FROM mfa WHERE user_id = 'u1'").fetchone()
     assert "SECRETSECRET" not in row["secret_sealed"]  # stored sealed, not raw
 
 
 def test_recovery_codes_are_one_time() -> None:
     s = _store()
-    s.start_enrollment("u1", "SECRETSECRET")
-    s.confirm_enrollment("u1", ["aaaa-bbbb", "cccc-dddd"])
+    eid = s.start_enrollment("u1", "SECRETSECRET")
+    s.confirm_enrollment("u1", ["aaaa-bbbb", "cccc-dddd"], expected_enrollment_id=eid)
     assert s.consume_recovery("u1", "aaaa-bbbb") is True
     assert s.consume_recovery("u1", "aaaa-bbbb") is False  # already spent
     assert s.consume_recovery("u1", "nope-nope") is False  # unknown code
@@ -71,8 +71,8 @@ def test_recovery_codes_are_one_time() -> None:
 
 def test_disable_wipes_everything() -> None:
     s = _store()
-    s.start_enrollment("u1", "SECRETSECRET")
-    s.confirm_enrollment("u1", ["aaaa-bbbb"])
+    eid = s.start_enrollment("u1", "SECRETSECRET")
+    s.confirm_enrollment("u1", ["aaaa-bbbb"], expected_enrollment_id=eid)
     s.disable("u1")
     assert not s.is_enabled("u1")
     assert s.active_secret("u1") is None
@@ -138,8 +138,8 @@ def test_a_rotated_auth_secret_still_opens_and_reseals_mfa_secrets(
     """A rotated auth secret still opens stored MFA secrets and re-seals them."""
     _rotate(monkeypatch, "old-secret", None)
     s = _store()
-    s.start_enrollment("u1", _TOTP)
-    s.confirm_enrollment("u1", ["aaaa-bbbb"])
+    eid = s.start_enrollment("u1", _TOTP)
+    s.confirm_enrollment("u1", ["aaaa-bbbb"], expected_enrollment_id=eid)
     _rotate(monkeypatch, "new-secret", None)
     assert s.active_secret("u1") is None  # without the previous secret: unreadable
     _rotate(monkeypatch, "new-secret", "older-secret, old-secret")
@@ -167,8 +167,8 @@ def test_reseal_all_moves_every_row_and_counts_unreadable_ones(
     """reseal_all moves every row and counts the ones no secret opens."""
     _rotate(monkeypatch, "old-secret", None)
     s = _store()
-    s.start_enrollment("active", _TOTP)
-    s.confirm_enrollment("active", [])
+    eid = s.start_enrollment("active", _TOTP)
+    s.confirm_enrollment("active", [], expected_enrollment_id=eid)
     s.start_enrollment("pending", _TOTP)
     _rotate(monkeypatch, "unknown-secret", None)
     s.start_enrollment("stranded", _TOTP)
@@ -207,8 +207,8 @@ def test_the_process_store_reseals_after_a_rotation(
     monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(database))
     _rotate(monkeypatch, "old-secret", None)
     s = MFAStore(db_path=database)
-    s.start_enrollment("u1", _TOTP)
-    s.confirm_enrollment("u1", [])
+    eid = s.start_enrollment("u1", _TOTP)
+    s.confirm_enrollment("u1", [], expected_enrollment_id=eid)
     _rotate(monkeypatch, "new-secret", "old-secret")
     provider.reset_user_store()
     try:
@@ -227,7 +227,7 @@ def test_mfa_store_refuses_missing_pending_and_corrupt_v2_payloads(tmp_path: Pat
     database = tmp_path / "auth.db"
     store = MFAStore(db_path=database)
     with pytest.raises(ValueError, match="no pending enrollment"):
-        store.confirm_enrollment("no-such-user", ["CODE-1"])
+        store.confirm_enrollment("no-such-user", ["CODE-1"], expected_enrollment_id="any-eid")
 
     short_v2 = "v2:" + base64.urlsafe_b64encode(b"short").decode("ascii")
     with sqlite3.connect(database) as conn:

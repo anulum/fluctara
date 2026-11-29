@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Durable auth security-notice outbox drainer
+"""Production drainer transferring committed auth security notices into the mail outbox."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+
+from fluctara.mail.provider import get_mail_service, get_mail_store
+from fluctara.platform.auth_tx import (
+    DEFAULT_SECURITY_NOTICE_MAX_ATTEMPTS,
+    has_pending_security_notices,
+    list_pending_security_notices,
+    mark_security_notice_result,
+)
+from fluctara.platform.security_notification_service import SecurityNotificationFlow
+from fluctara.platform.user_store_provider import get_mfa_store, get_user_store
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class SecurityNoticeDrainReport:
+    """Outcome summary of one durable security-notice drain cycle.
+
+    Attributes
+    ----------
+    sent:
+        Notices idempotently enqueued into the mail outbox and marked ``sent``.
+    retried:
+        Notices that hit a transient mail-store failure and stay ``pending``.
+    dead_lettered:
+        Notices retired to ``dead_letter`` after exhausting bounded retries or
+        when the owning account or event type is no longer dispatchable.
+    """
+
+    sent: int
+    retried: int
+    dead_lettered: int
+
+
+def drain_auth_security_notice_outbox(
+    *,
+    user_id: str | None = None,
+    limit: int = 100,
+    max_attempts: int = DEFAULT_SECURITY_NOTICE_MAX_ATTEMPTS,
+) -> SecurityNoticeDrainReport:
+    """Drain committed ``security_notice_outbox`` intents into the durable mail outbox.
+
+    Every mail template enqueue carries an ``event_id``-scoped idempotency key, so
+    retries after partial failures or overlapping worker ticks never duplicate email.
+
+    Parameters
+    ----------
+    user_id:
+        Optional account identifier to restrict draining to one user during
+        opportunistic authenticated-route checks. ``None`` drains all pending rows.
+    limit:
+        Maximum pending rows inspected in one pass.
+    max_attempts:
+        Bounded maximum attempts before retiring a failing row to ``dead_letter``.
+
+    Returns
+    -------
+    SecurityNoticeDrainReport
+        Counts of notices sent, kept pending for retry, and dead-lettered.
+    """
+    conn = get_mfa_store()._conn()
+    if not has_pending_security_notices(conn, user_id=user_id):
+        return SecurityNoticeDrainReport(sent=0, retried=0, dead_lettered=0)
+
+    pending = list_pending_security_notices(conn, user_id=user_id, limit=max(1, limit))
+    if not pending:
+        return SecurityNoticeDrainReport(sent=0, retried=0, dead_lettered=0)
+
+    users = get_user_store()
+    sent = 0
+    retried = 0
+    dead_lettered = 0
+
+    for item in pending:
+        event_id = str(item["event_id"])
+        item_user_id = str(item["user_id"])
+        event_type = str(item["event_type"])
+        user = users.get_user(item_user_id)
+        if user is None:
+            outcome = mark_security_notice_result(
+                conn,
+                event_id=event_id,
+                delivered=False,
+                error="user_not_found",
+                max_attempts=max_attempts,
+                permanent_failure=True,
+            )
+            if outcome == "dead_letter":
+                dead_lettered += 1
+            continue
+        try:
+            flow = SecurityNotificationFlow(
+                mail_store=get_mail_store(),
+                mail_service=get_mail_service(),
+            )
+            if event_type == "mfa_enabled":
+                flow.queue_mfa_enabled(user=user, event_id=event_id)
+            elif event_type == "mfa_disabled":
+                flow.queue_mfa_disabled(user=user, event_id=event_id)
+            elif event_type == "mfa_recovery_codes_regenerated":
+                flow.queue_mfa_recovery_codes_regenerated(user=user, event_id=event_id)
+            elif event_type == "passkey_removed":
+                flow.queue_passkey_removed(user=user, event_id=event_id)
+            else:
+                outcome = mark_security_notice_result(
+                    conn,
+                    event_id=event_id,
+                    delivered=False,
+                    error=f"unknown_event_type:{event_type}",
+                    max_attempts=max_attempts,
+                    permanent_failure=True,
+                )
+                if outcome == "dead_letter":
+                    dead_lettered += 1
+                continue
+        except Exception as exc:
+            logger.warning(
+                "Security notice outbox retry deferred for event_id=%s (%s)",
+                event_id,
+                type(exc).__name__,
+            )
+            outcome = mark_security_notice_result(
+                conn,
+                event_id=event_id,
+                delivered=False,
+                error=type(exc).__name__,
+                max_attempts=max_attempts,
+            )
+            if outcome == "dead_letter":
+                dead_lettered += 1
+            elif outcome == "pending":
+                retried += 1
+            continue
+
+        mark_security_notice_result(conn, event_id=event_id, delivered=True)
+        sent += 1
+
+    return SecurityNoticeDrainReport(sent=sent, retried=retried, dead_lettered=dead_lettered)

@@ -19,16 +19,16 @@
 | POST   | `/password-reset/confirm`          | `PasswordResetConfirmRequest`         | Consume a single-use password reset token, update the password, revoke stored refresh sessions, atomically rotate the account session epoch (invalidating active access tokens and pending MFA challenges) and the passkey-registration security epoch (invalidating pending registration ceremonies), queue a password-changed security notice, and clear browser session cookies. |
 | GET    | `/me`                              | —                                     | Retrieve the authenticated user's profile. Requires a current session (Bearer header or access cookie).                                                                                                                                                                                |
 | PATCH  | `/preferences`                     | `PreferencesRequest`                  | Merge user preferences (notification settings, default protocol, preferred carrier frequency, etc.). `time_zone` is the account's IANA time zone (for example `Europe/Zurich`), which ARSIS uses for local time; a name that is not an IANA zone, or the host-dependent `localtime` and the `Factory` placeholder, returns 422.                                                                                                                                                                                  |
-| POST   | `/mfa/enroll`                      | —                                     | Begin TOTP enrollment for the authenticated account.                                                                                                                                                                                                                                   |
-| POST   | `/mfa/enable`                      | `MFACodeRequest`                      | Confirm TOTP enrollment, return one-time recovery codes, and queue a mandatory MFA-enabled security notice.                                                                                                                                                                            |
+| POST   | `/mfa/enroll`                      | `MFAEnrollRequest`                    | Begin TOTP enrollment after fresh password reauthentication. Returns `409` if MFA is already active.                                                                                                                                                                                   |
+| POST   | `/mfa/enable`                      | `MFACodeRequest`                      | Confirm TOTP enrollment, rotate the account security epoch, return 80-bit recovery codes and rotated session credentials, and queue a post-commit MFA-enabled notice.                                                                                                                 |
 | POST   | `/mfa/verify`                      | `MFACodeRequest`                      | Complete the second login step with a TOTP or recovery code and issue the normal browser/API session. The password-only MFA challenge does not queue a login alert; this final session issuance does.                                                                                  |
-| POST   | `/mfa/disable`                     | `MFACodeRequest`                      | Disable TOTP after proving current-code possession and queue a mandatory MFA-disabled security notice.                                                                                                                                                                                 |
+| POST   | `/mfa/disable`                     | `MFACodeRequest`                      | Disable TOTP after proving current-code possession, rotate the account security epoch, and queue a post-commit MFA-disabled security notice.                                                                                                                                           |
 | GET    | `/passkeys`                        | —                                     | List the authenticated account's credential IDs, labels, authenticator properties, transports, and timestamps. Public keys are not returned.                                                                                                                                           |
 | POST   | `/passkeys/registration/options`   | `PasskeyRegistrationOptionsRequest`   | Begin registration after access-token authentication and fresh password reauthentication. The server requires a resident credential and authenticator user verification.                                                                                                               |
 | POST   | `/passkeys/registration/verify`    | `PasskeyRegistrationVerifyRequest`    | Consume the one-use ceremony and verify the browser attestation against the configured RP ID, exact origin, challenge, presence, and user verification before storing the public credential.                                                                                           |
 | POST   | `/passkeys/authentication/options` | `PasskeyAuthenticationOptionsRequest` | Begin passwordless authentication using an optional email hint, or continue the password-step challenge cookie. Options are intentionally non-enumerating and use discoverable resident credentials.                                                                                   |
 | POST   | `/passkeys/authentication/verify`  | `PasskeyAuthenticationVerifyRequest`  | Verify the authenticator signature, RP ID, exact origin, challenge, user verification, credential ownership, and signature counter before issuing the normal session.                                                                                                                  |
-| DELETE | `/passkeys/{credential_id}`        | —                                     | Delete one credential owned by the authenticated account.                                                                                                                                                                                                                              |
+| DELETE | `/passkeys/{credential_id}`        | `PasskeyDeleteRequest`                | Delete one credential owned by the authenticated account after fresh password reauthentication, rotating the security epoch and queuing a passkey-removed security notice.                                                                                                             |
 | GET    | `/audit/events`                    | Query parameters                      | Query the newest verified authentication security events. The caller must hold the operator role configured by `FLUCTARA_OPERATOR_USERS`. Supports `user_id`, `event_type`, `before_sequence`, and bounded `limit` filters.                                                            |
 
 ## One-Time Codes
@@ -36,7 +36,15 @@
 A TOTP code is accepted for the current 30-second step or one step either side, and only once: `/mfa/enable`,
 `/mfa/verify` and `/mfa/disable` record the step of each accepted code and refuse that step or any earlier one for
 the account (RFC 6238, section 5.2). A code that already enabled MFA or completed a login cannot complete another
-login; the next code can. Recovery codes stay single-use.
+login; the next code can. Recovery codes carry 80 bits of Crockford Base32
+entropy (`XXXX-XXXX-XXXX-XXXX`), are stored as keyed HMAC-SHA256 digests,
+and are consumed atomically inside `BEGIN IMMEDIATE` transactions. Each
+`fl_mfa` login challenge carries a unique `jti` recorded on completion so
+a captured challenge cookie cannot be replayed. Calling `/logout-all`,
+`/mfa/enable`, `/mfa/disable`, or `DELETE /passkeys/{credential_id}`
+advances the account security epoch, immediately rejecting prior access
+tokens and closing open WebSockets (expired WebSocket tokens close with
+code `4401`).
 
 ## Verified Account Email Change
 
@@ -157,3 +165,6 @@ Registration ceremonies also capture the account's revocable security epoch. Fre
   "code": "123456"
 }
 ```
+
+
+Security factor mutations (``/mfa/enable``, ``/mfa/disable``, ``/mfa/recovery-codes/regenerate``, and ``DELETE /passkeys/{credential_id}``) persist their chained ``auth_audit_events`` entry and durable ``security_notice_outbox`` intent inside the same ``BEGIN IMMEDIATE`` SQLite transaction as session-epoch rotation and refresh-token revocation. ``/mfa/enable`` requires the server-issued ``enrollment_id`` and supports idempotent lost-response recovery within a short sealed handoff window.

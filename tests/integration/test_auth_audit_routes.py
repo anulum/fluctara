@@ -255,13 +255,15 @@ def test_mfa_lifecycle_and_completed_login_are_audited_through_real_routes(
     login = _login(client, email="mfa-audit@example.test")
     enrolled = client.post(
         "/api/v1/auth/mfa/enroll",
+        json={"password": "old-password-1"},
         headers={"Authorization": f"Bearer {login['token']}"},
     )
     assert enrolled.status_code == 200
     secret = enrolled.json()["secret"]
+    eid = enrolled.json()["enrollment_id"]
     enabled = client.post(
         "/api/v1/auth/mfa/enable",
-        json={"code": _totp(secret, -1)},
+        json={"code": _totp(secret, -1), "enrollment_id": eid},
         headers={"Authorization": f"Bearer {login['token']}"},
     )
     assert enabled.status_code == 200
@@ -284,7 +286,7 @@ def test_mfa_lifecycle_and_completed_login_are_audited_through_real_routes(
     assert disabled.status_code == 200
     monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", user_id)
 
-    events = _query(client, verified.json()["token"])["events"]
+    events = _query(client, disabled.json()["token"])["events"]
     event_types = [event["event_type"] for event in events]
 
     for expected in (
@@ -408,6 +410,7 @@ def test_mfa_enrollment_audit_outage_leaves_no_pending_secret(
 
     failed = client.post(
         "/api/v1/auth/mfa/enroll",
+        json={"password": "old-password-1"},
         headers={"Authorization": f"Bearer {login['token']}"},
     )
 
@@ -424,14 +427,16 @@ def test_mfa_enable_audit_outage_preserves_pending_disabled_state(
     login = _login(client, email="enable-outage@example.test")
     enrolled = client.post(
         "/api/v1/auth/mfa/enroll",
+        json={"password": "old-password-1"},
         headers={"Authorization": f"Bearer {login['token']}"},
     )
     secret = enrolled.json()["secret"]
+    eid = enrolled.json()["enrollment_id"]
     _reject_audit_event(auth_db, "mfa_enabled")
 
     failed = client.post(
         "/api/v1/auth/mfa/enable",
-        json={"code": _totp(secret, -1)},
+        json={"code": _totp(secret, -1), "enrollment_id": eid},
         headers={"Authorization": f"Bearer {login['token']}"},
     )
 
@@ -448,12 +453,14 @@ def test_mfa_disable_audit_outage_preserves_enabled_state(
     login = _login(client, email="disable-outage@example.test")
     enrolled = client.post(
         "/api/v1/auth/mfa/enroll",
+        json={"password": "old-password-1"},
         headers={"Authorization": f"Bearer {login['token']}"},
     )
     secret = enrolled.json()["secret"]
+    eid = enrolled.json()["enrollment_id"]
     enabled = client.post(
         "/api/v1/auth/mfa/enable",
-        json={"code": _totp(secret, -1)},
+        json={"code": _totp(secret, -1), "enrollment_id": eid},
         headers={"Authorization": f"Bearer {login['token']}"},
     )
     assert enabled.status_code == 200
@@ -462,7 +469,7 @@ def test_mfa_disable_audit_outage_preserves_enabled_state(
     failed = client.post(
         "/api/v1/auth/mfa/disable",
         json={"code": _totp(secret, 1)},
-        headers={"Authorization": f"Bearer {login['token']}"},
+        headers={"Authorization": f"Bearer {enabled.json()['token']}"},
     )
 
     assert failed.status_code == 500

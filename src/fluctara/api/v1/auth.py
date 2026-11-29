@@ -18,8 +18,11 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import secrets
+import sqlite3
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any, TypedDict
 
@@ -43,6 +46,11 @@ from fluctara.platform.auth import (
     verify_token,
 )
 from fluctara.platform.auth_audit_store import AuthAuditStore
+from fluctara.platform.auth_tx import (
+    enqueue_security_notice_in_tx,
+    mark_security_notice_result,
+    security_notice_status,
+)
 from fluctara.platform.breach_check import BreachedPasswordError, ensure_password_not_breached
 from fluctara.platform.email_identity import normalise_email
 from fluctara.platform.email_verification_service import EmailVerificationFlow
@@ -53,6 +61,7 @@ from fluctara.platform.models import User
 from fluctara.platform.passkey_store import PasskeyStore
 from fluctara.platform.refresh_store import RefreshTokenStore
 from fluctara.platform.roles import is_operator
+from fluctara.platform.security_notice_drain import drain_auth_security_notice_outbox
 from fluctara.platform.security_notification_service import SecurityNotificationFlow
 from fluctara.platform.store import UserStore
 from fluctara.platform.user_store_provider import (
@@ -65,6 +74,8 @@ from fluctara.platform.user_store_provider import (
     get_refresh_store,
     get_user_store,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -84,9 +95,62 @@ class _AuditRequestContext(TypedDict):
     request_id: str | None
 
 
+_RECOVERY_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+
 def _new_recovery_codes(n: int = 10) -> list[str]:
-    """Human-typable one-time recovery codes (e.g. 'a1b2-c3d4')."""
-    return [f"{secrets.token_hex(2)}-{secrets.token_hex(2)}" for _ in range(n)]
+    """Generate 80-bit Crockford Base32 one-time recovery codes (``XXXX-XXXX-XXXX-XXXX``)."""
+    codes: list[str] = []
+    for _ in range(n):
+        chars = "".join(secrets.choice(_RECOVERY_ALPHABET) for _ in range(16))
+        codes.append(f"{chars[0:4]}-{chars[4:8]}-{chars[8:12]}-{chars[12:16]}")
+    return codes
+
+
+def _verify_reauth_password(
+    request: Request,
+    user: User,
+    password: str,
+    *,
+    event_type: str,
+) -> None:
+    """Verify fresh password proof guarded by ``LoginGuard`` for sensitive security actions."""
+    guard = _guard()
+    retry = guard.retry_after(user.email)
+    if retry > 0:
+        _audit_event(
+            request,
+            event_type,
+            "locked",
+            user_id=user.id,
+            metadata={"reason": "account_lockout"},
+        )
+        raise HTTPException(
+            429,
+            "Too many failed attempts; the account is temporarily locked.",
+            headers={"Retry-After": str(retry)},
+        ) from None
+    if _lazy_store().verify_password(user.email, password) is None:
+        locked_for = guard.record_failure(user.email)
+        _audit_event(
+            request,
+            event_type,
+            "locked" if locked_for else "denied",
+            user_id=user.id,
+            metadata={"reason": "reauthentication_failed"},
+        )
+        if locked_for:
+            raise HTTPException(
+                429,
+                "Too many failed attempts; the account is temporarily locked.",
+                headers={"Retry-After": str(locked_for)},
+            ) from None
+        raise HTTPException(
+            401,
+            "Password reauthentication failed",
+            headers={"X-Fluctara-Auth-Error": "step_up_failed"},
+        ) from None
+    guard.record_success(user.email)
 
 
 def _lazy_store() -> UserStore:
@@ -118,7 +182,7 @@ def _passkeys() -> PasskeyStore:
 
 
 def _set_mfa_cookie(response: Response, user_id: str, security_epoch: int) -> None:
-    """Set the short-lived challenge cookie proving the password step passed."""
+    """Set the short-lived single-use challenge cookie proving the password step passed."""
     # "mfa" is a signed-token type label, not a credential.
     token = create_token(
         user_id,
@@ -126,6 +190,7 @@ def _set_mfa_cookie(response: Response, user_id: str, security_epoch: int) -> No
         ttl_s=MFA_TTL_S,
         token_type="mfa",  # nosec B106
         security_epoch=security_epoch,
+        jti=secrets.token_urlsafe(18),
     )
     response.set_cookie(
         MFA_COOKIE,
@@ -138,8 +203,8 @@ def _set_mfa_cookie(response: Response, user_id: str, security_epoch: int) -> No
     )
 
 
-def _mfa_challenge_user(request: Request) -> tuple[str, int] | None:
-    """The user and epoch carried by a valid, type-correct MFA challenge."""
+def _mfa_challenge_user(request: Request) -> tuple[str, int, str | None, int] | None:
+    """The user, epoch, single-use ``jti``, and expiry of a valid MFA challenge."""
     raw = request.cookies.get(MFA_COOKIE)
     if not raw:
         return None
@@ -149,7 +214,9 @@ def _mfa_challenge_user(request: Request) -> tuple[str, int] | None:
     user_id = str(result["user_id"])
     if result["epoch"] != _lazy_store().session_epoch(user_id):
         return None
-    return user_id, int(result["epoch"])
+    jti_raw = result.get("jti")
+    jti = str(jti_raw) if isinstance(jti_raw, str) else None
+    return user_id, int(result["epoch"]), jti, int(result["exp"])
 
 
 def _secret() -> str:
@@ -622,9 +689,10 @@ def logout(request: Request, response: Response) -> Any:
 
 @router.post("/logout-all")
 def logout_all(request: Request, response: Response) -> Any:
-    """Revoke every refresh token for the caller (log out all devices)."""
+    """Atomically revoke every refresh token, access token, and open WebSocket for the caller."""
     user_id = _extract_user_id(request)
-    _refresh_store().revoke_user(user_id)
+    _refresh_store()  # ensure refresh_tokens table exists in auth.db
+    _lazy_store().logout_all_atomic(user_id)
     _clear_session_cookies(response)
     return {"status": "logged_out_all"}
 
@@ -667,6 +735,10 @@ def get_me(request: Request) -> Any:
     user = store.get_user(user_id)
     if user is None:
         raise HTTPException(404, "User not found") from None
+    try:
+        drain_auth_security_notice_outbox(user_id=user_id, limit=10)
+    except Exception:
+        logger.debug("Opportunistic security-notice drain deferred on /me for %s", user_id)
     return _user_dict(user)
 
 
@@ -689,42 +761,202 @@ def update_preferences(req: PreferencesRequest, request: Request) -> Any:
 
 
 class MFACodeRequest(BaseModel):
-    code: str = Field(..., min_length=4, max_length=20)
+    code: str = Field(..., min_length=4, max_length=32)
+
+
+class MFAEnableRequest(BaseModel):
+    """TOTP confirmation proof bound to the active server-issued enrollment identifier."""
+
+    code: str = Field(..., min_length=4, max_length=32)
+    enrollment_id: str = Field(..., min_length=1, max_length=128)
+
+
+class MFAEnrollRequest(BaseModel):
+    """Password reauthentication proof required before initiating TOTP enrollment."""
+
+    password: str = Field(..., min_length=1, max_length=256)
+
+
+class MFARegenerateRecoveryRequest(BaseModel):
+    """Fresh password and TOTP proof required to replace one-time recovery codes."""
+
+    password: str = Field(..., min_length=1, max_length=256)
+    code: str = Field(..., min_length=4, max_length=32)
+
+
+def _audit_in_tx(
+    conn: sqlite3.Connection,
+    request: Request,
+    event_type: str,
+    outcome: str,
+    *,
+    user_id: str | None = None,
+    subject: str | None = None,
+    metadata: dict[str, bool | int | str] | None = None,
+) -> None:
+    """Append a chained auth audit row inside the caller's open SQLite transaction."""
+    audit = _audit()
+    audit.append_in_tx(
+        conn,
+        event_type,
+        outcome,
+        user_id=user_id,
+        subject=subject,
+        metadata=metadata,
+        **_audit_request_context(request),
+    )
+
+
+def _dispatch_committed_security_notice(
+    conn: sqlite3.Connection,
+    *,
+    event_id: str,
+    enqueue: Callable[[], object],
+    action: str,
+    user_id: str,
+) -> tuple[bool, str]:
+    """Deliver a committed outbox notice and record its durable status."""
+    if security_notice_status(conn, event_id) == "sent":
+        return True, "sent"
+    try:
+        enqueue()
+    except Exception as exc:
+        logger.exception(
+            "Post-commit security notice queued for retry after %s for user %s",
+            action,
+            user_id,
+        )
+        mark_security_notice_result(
+            conn,
+            event_id=event_id,
+            delivered=False,
+            error=type(exc).__name__,
+        )
+        return False, "queued"
+    mark_security_notice_result(conn, event_id=event_id, delivered=True)
+    try:
+        drain_auth_security_notice_outbox(user_id=user_id, limit=10)
+    except Exception:
+        logger.debug("Opportunistic security-notice drain deferred for user %s", user_id)
+    return True, "sent"
+
+
+def _queue_security_notice_safely(enqueue: Callable[[], object], action: str, user_id: str) -> bool:
+    """Queue a post-commit security notice with deterministic idempotency without hiding state."""
+    try:
+        enqueue()
+        return True
+    except Exception:
+        logger.exception(
+            "Post-commit security notice failed after %s committed for user %s",
+            action,
+            user_id,
+        )
+        return False
 
 
 @router.get("/mfa/status")
 def mfa_status(request: Request) -> Any:
-    """Whether the caller has TOTP enabled."""
-    return {"enabled": _mfa().is_enabled(_extract_user_id(request))}
+    """Whether the caller has TOTP enabled; also drains any deferred security notices."""
+    user_id = _extract_user_id(request)
+    try:
+        drain_auth_security_notice_outbox(user_id=user_id, limit=10)
+    except Exception:
+        logger.debug("Opportunistic security-notice drain deferred on /mfa/status for %s", user_id)
+    return {"enabled": _mfa().is_enabled(user_id)}
 
 
 @router.post("/mfa/enroll")
-def mfa_enroll(request: Request) -> Any:
-    """Begin TOTP enrollment: generate a secret and the otpauth provisioning URI
-    (the client renders the QR). Not active until confirmed with a valid code."""
+def mfa_enroll(req: MFAEnrollRequest, request: Request) -> Any:
+    """Begin TOTP enrollment after password reauthentication when MFA is not yet active."""
     user_id = _extract_user_id(request)
     store = _lazy_store()
     user = store.get_user(user_id)
     if user is None:
         raise HTTPException(404, "User not found") from None
+    if _mfa().is_enabled(user_id):
+        _audit_event(
+            request,
+            "mfa_enroll_failed",
+            "denied",
+            user_id=user_id,
+            metadata={"reason": "mfa_already_enabled"},
+        )
+        raise HTTPException(
+            409, "MFA is already enabled; disable it before enrolling a new factor"
+        ) from None
+    _verify_reauth_password(request, user, req.password, event_type="mfa_enroll_failed")
     secret = pyotp.random_base32()
-    _audit_event(request, "mfa_enrollment_started", "success", user_id=user_id)
-    _mfa().start_enrollment(user_id, secret)
+    _audit()  # ensure auth_audit_events table exists before opening tx
+    try:
+        enrollment_id = _mfa().start_enrollment(
+            user_id,
+            secret,
+            in_tx_hook=lambda conn: _audit_in_tx(
+                conn,
+                request,
+                "mfa_enrollment_started",
+                "success",
+                user_id=user_id,
+            ),
+        )
+    except ValueError:
+        raise HTTPException(
+            409, "MFA is already enabled; disable it before enrolling a new factor"
+        ) from None
     uri = pyotp.TOTP(secret).provisioning_uri(name=user.email, issuer_name=_TOTP_ISSUER)
-    return {"secret": secret, "provisioning_uri": uri}
+    return {"secret": secret, "provisioning_uri": uri, "enrollment_id": enrollment_id}
 
 
 @router.post("/mfa/enable")
-def mfa_enable(req: MFACodeRequest, request: Request) -> Any:
-    """Confirm enrollment with a TOTP code; returns one-time recovery codes (shown
-    once). After this, login requires the second factor."""
+def mfa_enable(req: MFAEnableRequest, request: Request, response: Response) -> Any:
+    """Confirm the verified bound enrollment atomically, with safe lost-response recovery."""
     user_id = _extract_user_id(request)
     store = _lazy_store()
     user = store.get_user(user_id)
     if user is None:
         raise HTTPException(404, "User not found") from None
-    pending = _mfa().pending_secret(user_id)
-    if pending is None:
+    if _mfa().is_enabled(user_id):
+        # Recover a just-committed enrollment response lost in transit when the caller
+        # retries the same enrollment_id with a valid live TOTP code inside the TTL.
+        recovered = _mfa().recover_confirmed_enrollment(user_id, req.enrollment_id)
+        if recovered is not None:
+            active_secret, handoff_codes, recovered_epoch = recovered
+            attempt_guard = _check_mfa_attempt_gate(request, user_id, "enable")
+            if _match_totp_step(active_secret, req.code) is None:
+                _record_bad_mfa_code(request, attempt_guard, user_id, "enable")
+            attempt_guard.record_success(user_id, "enable")
+            effective_epoch = max(recovered_epoch, store.session_epoch(user_id))
+            session = _issue_session(response, user_id, effective_epoch)
+            notice_id = f"mfa-enabled:{user_id}:{recovered_epoch}"
+            delivered, notice_state = _dispatch_committed_security_notice(
+                _mfa()._conn(),
+                event_id=notice_id,
+                enqueue=lambda: _security_notification_flow().queue_mfa_enabled(
+                    user=user,
+                    event_id=notice_id,
+                ),
+                action="mfa_enable",
+                user_id=user_id,
+            )
+            return {
+                "enabled": True,
+                "recovery_codes": handoff_codes,
+                "recovered": True,
+                "notification_queued": delivered,
+                "security_notice_status": notice_state,
+                **session,
+            }
+        _audit_event(
+            request,
+            "mfa_enable_failed",
+            "denied",
+            user_id=user_id,
+            metadata={"reason": "mfa_already_enabled"},
+        )
+        raise HTTPException(409, "MFA is already enabled") from None
+    pending_entry = _mfa().pending_enrollment(user_id)
+    if pending_entry is None:
         _audit_event(
             request,
             "mfa_enable_failed",
@@ -733,23 +965,157 @@ def mfa_enable(req: MFACodeRequest, request: Request) -> Any:
             metadata={"reason": "no_pending_enrollment"},
         )
         raise HTTPException(400, "No enrollment in progress") from None
+    pending_secret, pending_enrollment_id = pending_entry
+    if req.enrollment_id != pending_enrollment_id:
+        _audit_event(
+            request,
+            "mfa_enable_failed",
+            "denied",
+            user_id=user_id,
+            metadata={"reason": "stale_enrollment_id"},
+        )
+        raise HTTPException(409, "Pending MFA enrollment changed; restart enrollment") from None
     attempt_guard = _check_mfa_attempt_gate(request, user_id, "enable")
-    if not _accept_totp(user_id, pending, req.code):
+    if not _accept_totp(user_id, pending_secret, req.code):
         _record_bad_mfa_code(request, attempt_guard, user_id, "enable")
     recovery = _new_recovery_codes()
-    _audit_event(request, "mfa_enabled", "success", user_id=user_id)
-    _security_notification_flow().queue_mfa_enabled(
-        user=user,
-        event_id=_security_event_id(),
-    )
-    _mfa().confirm_enrollment(user_id, recovery)
+    _audit()
+    _refresh_store()
+    notice_holder: dict[str, str] = {}
+
+    def _commit_enable_records(conn: sqlite3.Connection, epoch: int | None) -> None:
+        resolved_epoch = 0 if epoch is None else epoch
+        event_id = f"mfa-enabled:{user_id}:{resolved_epoch}"
+        notice_holder["event_id"] = event_id
+        _audit_in_tx(conn, request, "mfa_enabled", "success", user_id=user_id)
+        enqueue_security_notice_in_tx(
+            conn,
+            event_id=event_id,
+            user_id=user_id,
+            event_type="mfa_enabled",
+        )
+
+    try:
+        committed_epoch = _mfa().confirm_enrollment(
+            user_id,
+            recovery,
+            expected_enrollment_id=req.enrollment_id,
+            rotate_sessions=True,
+            in_tx_hook=_commit_enable_records,
+        )
+    except ValueError as exc:
+        raise HTTPException(409, "Pending MFA enrollment changed; restart enrollment") from exc
     attempt_guard.record_success(user_id, "enable")
-    return {"enabled": True, "recovery_codes": recovery}
+    new_epoch = store.bump_security_epoch(user_id) if committed_epoch is None else committed_epoch
+    session = _issue_session(response, user_id, new_epoch)
+    notice_id = notice_holder.get("event_id", f"mfa-enabled:{user_id}:{new_epoch}")
+    delivered, notice_state = _dispatch_committed_security_notice(
+        _mfa()._conn(),
+        event_id=notice_id,
+        enqueue=lambda: _security_notification_flow().queue_mfa_enabled(
+            user=user,
+            event_id=notice_id,
+        ),
+        action="mfa_enable",
+        user_id=user_id,
+    )
+    return {
+        "enabled": True,
+        "recovery_codes": recovery,
+        "notification_queued": delivered,
+        "security_notice_status": notice_state,
+        **session,
+    }
+
+
+@router.post("/mfa/recovery-codes/regenerate")
+def mfa_regenerate_recovery_codes(
+    req: MFARegenerateRecoveryRequest,
+    request: Request,
+    response: Response,
+) -> Any:
+    """Replace one-time recovery codes after password + live TOTP verification."""
+    user_id = _extract_user_id(request)
+    store = _lazy_store()
+    user = store.get_user(user_id)
+    if user is None:
+        raise HTTPException(404, "User not found") from None
+    secret = _mfa().active_secret(user_id)
+    if secret is None:
+        raise HTTPException(400, "MFA is not enabled") from None
+    _verify_reauth_password(
+        request, user, req.password, event_type="mfa_recovery_regenerate_failed"
+    )
+    attempt_guard = _check_mfa_attempt_gate(request, user_id, "disable")
+    if not _accept_totp(user_id, secret, req.code):
+        _record_bad_mfa_code(request, attempt_guard, user_id, "disable")
+    recovery = _new_recovery_codes()
+    _audit()
+    _refresh_store()
+    notice_holder: dict[str, str] = {}
+
+    def _commit_regen_records(conn: sqlite3.Connection, epoch: int | None) -> None:
+        resolved_epoch = 0 if epoch is None else epoch
+        event_id = f"mfa-recovery-regenerated:{user_id}:{resolved_epoch}"
+        notice_holder["event_id"] = event_id
+        _audit_in_tx(conn, request, "mfa_recovery_regenerated", "success", user_id=user_id)
+        enqueue_security_notice_in_tx(
+            conn,
+            event_id=event_id,
+            user_id=user_id,
+            event_type="mfa_recovery_codes_regenerated",
+        )
+
+    try:
+        committed_epoch = _mfa().regenerate_recovery_codes(
+            user_id,
+            recovery,
+            rotate_sessions=True,
+            in_tx_hook=_commit_regen_records,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, "MFA is not enabled") from exc
+    attempt_guard.record_success(user_id, "disable")
+    new_epoch = store.bump_security_epoch(user_id) if committed_epoch is None else committed_epoch
+    session = _issue_session(response, user_id, new_epoch)
+    notice_id = notice_holder.get("event_id", f"mfa-recovery-regenerated:{user_id}:{new_epoch}")
+    delivered, notice_state = _dispatch_committed_security_notice(
+        _mfa()._conn(),
+        event_id=notice_id,
+        enqueue=lambda: _security_notification_flow().queue_mfa_recovery_codes_regenerated(
+            user=user,
+            event_id=notice_id,
+        ),
+        action="mfa_recovery_regenerate",
+        user_id=user_id,
+    )
+    return {
+        "enabled": True,
+        "recovery_codes": recovery,
+        "notification_queued": delivered,
+        "security_notice_status": notice_state,
+        **session,
+    }
 
 
 def _totp_clock() -> datetime:
     """Return the time TOTP codes are checked against (the current UTC time)."""
     return datetime.now(UTC)
+
+
+def _match_totp_step(secret: str, code: str) -> int | None:
+    """Return the matched RFC 6238 time step for ``code`` within +-1 step, without DB mutation."""
+    now = _totp_clock()
+    totp = pyotp.TOTP(secret)
+    interval = int(getattr(totp, "interval", 30))
+    base_step = int(now.timestamp()) // interval
+    clean = code.strip().replace(" ", "")
+    for offset in (-1, 0, 1):
+        step = base_step + offset
+        expected = totp.at(step * interval)
+        if hmac.compare_digest(expected, clean):
+            return step
+    return None
 
 
 def _accept_totp(user_id: str, secret: str, code: str) -> bool:
@@ -780,13 +1146,28 @@ def mfa_verify(req: MFACodeRequest, request: Request, response: Response) -> Any
             metadata={"reason": "missing_or_expired_challenge"},
         )
         raise HTTPException(401, "No or expired MFA challenge") from None
-    user_id, security_epoch = challenge
+    user_id, security_epoch, challenge_jti, challenge_exp = challenge
     attempt_guard = _check_mfa_attempt_gate(request, user_id, "verify")
     secret = _mfa().active_secret(user_id)
-    ok = secret is not None and _accept_totp(user_id, secret, req.code)
+    matched_step = _match_totp_step(secret, req.code) if secret is not None else None
+    ok, reason = _mfa().complete_mfa_challenge(
+        user_id,
+        expected_security_epoch=security_epoch,
+        challenge_jti=challenge_jti,
+        challenge_exp=challenge_exp,
+        totp_step=matched_step,
+        recovery_code=None if matched_step is not None else req.code,
+    )
     if not ok:
-        ok = _mfa().consume_recovery(user_id, req.code)
-    if not ok:
+        if reason in {"challenge_already_used", "challenge_expired", "epoch_mismatch"}:
+            _audit_event(
+                request,
+                "mfa_verify_failed",
+                "denied",
+                user_id=user_id,
+                metadata={"reason": reason},
+            )
+            raise HTTPException(401, "No or expired MFA challenge") from None
         _record_bad_mfa_code(request, attempt_guard, user_id, "verify")
     attempt_guard.record_success(user_id, "verify")
     response.delete_cookie(MFA_COOKIE, path=_REFRESH_PATH)
@@ -805,8 +1186,8 @@ def mfa_verify(req: MFACodeRequest, request: Request, response: Response) -> Any
 
 
 @router.post("/mfa/disable")
-def mfa_disable(req: MFACodeRequest, request: Request) -> Any:
-    """Turn TOTP off (requires a current code to prove possession)."""
+def mfa_disable(req: MFACodeRequest, request: Request, response: Response) -> Any:
+    """Turn TOTP off with a current code, rotate epoch, and emit a post-commit notice."""
     user_id = _extract_user_id(request)
     store = _lazy_store()
     user = store.get_user(user_id)
@@ -825,14 +1206,47 @@ def mfa_disable(req: MFACodeRequest, request: Request) -> Any:
     attempt_guard = _check_mfa_attempt_gate(request, user_id, "disable")
     if not _accept_totp(user_id, secret, req.code):
         _record_bad_mfa_code(request, attempt_guard, user_id, "disable")
-    _audit_event(request, "mfa_disabled", "success", user_id=user_id)
-    _security_notification_flow().queue_mfa_disabled(
-        user=user,
-        event_id=_security_event_id(),
+    _audit()
+    _refresh_store()
+    notice_holder: dict[str, str] = {}
+
+    def _commit_disable_records(conn: sqlite3.Connection, epoch: int | None) -> None:
+        resolved_epoch = 0 if epoch is None else epoch
+        event_id = f"mfa-disabled:{user_id}:{resolved_epoch}"
+        notice_holder["event_id"] = event_id
+        _audit_in_tx(conn, request, "mfa_disabled", "success", user_id=user_id)
+        enqueue_security_notice_in_tx(
+            conn,
+            event_id=event_id,
+            user_id=user_id,
+            event_type="mfa_disabled",
+        )
+
+    committed_epoch = _mfa().disable(
+        user_id,
+        rotate_sessions=True,
+        in_tx_hook=_commit_disable_records,
     )
-    _mfa().disable(user_id)
     attempt_guard.record_success(user_id, "disable")
-    return {"enabled": False}
+    new_epoch = store.bump_security_epoch(user_id) if committed_epoch is None else committed_epoch
+    session = _issue_session(response, user_id, new_epoch)
+    notice_id = notice_holder.get("event_id", f"mfa-disabled:{user_id}:{new_epoch}")
+    delivered, notice_state = _dispatch_committed_security_notice(
+        _mfa()._conn(),
+        event_id=notice_id,
+        enqueue=lambda: _security_notification_flow().queue_mfa_disabled(
+            user=user,
+            event_id=notice_id,
+        ),
+        action="mfa_disable",
+        user_id=user_id,
+    )
+    return {
+        "enabled": False,
+        "notification_queued": delivered,
+        "security_notice_status": notice_state,
+        **session,
+    }
 
 
 @router.get("/audit/events")

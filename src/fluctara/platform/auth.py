@@ -71,6 +71,7 @@ def create_token(
     ttl_s: int = 86400,
     token_type: str = "access",
     security_epoch: int = 0,
+    jti: str | None = None,
 ) -> str:
     """Mint an Ed25519 token, or a legacy HMAC token before activation.
 
@@ -105,12 +106,16 @@ def create_token(
 
     if security_epoch < 0:
         raise ValueError("security_epoch must not be negative")
-    payload = {
+    payload: dict[str, Any] = {
         "sub": user_id,
         "exp": int(time.time()) + ttl_s,
         "typ": token_type,
         "epoch": security_epoch,
     }
+    if jti is not None:
+        if not isinstance(jti, str) or not jti.strip():
+            raise ValueError("jti must be a non-empty string")
+        payload["jti"] = jti
     settings = load_token_signing_settings()
     if settings.signing_enabled:
         return sign_payload(payload, settings)
@@ -220,4 +225,10 @@ def verify_token(
     # A token minted for a different purpose must not satisfy a typed request.
     if expected_type is not None and typ_str != expected_type:
         return None
-    return {"user_id": sub, "exp": exp, "typ": typ_str, "epoch": epoch}
+    jti_val = payload.get("jti")
+    if jti_val is not None and (not isinstance(jti_val, str) or not jti_val.strip()):
+        return None
+    claims: dict[str, Any] = {"user_id": sub, "exp": exp, "typ": typ_str, "epoch": epoch}
+    if jti_val is not None:
+        claims["jti"] = jti_val
+    return claims

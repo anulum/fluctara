@@ -410,6 +410,38 @@ class AuthAuditStore:
             integrity_key_id=self._integrity_key_id,
         )
 
+    def append_in_tx(
+        self,
+        conn: sqlite3.Connection,
+        event_type: str,
+        outcome: str,
+        *,
+        user_id: str | None = None,
+        subject: str | None = None,
+        source_ip: str | None = None,
+        user_agent: str | None = None,
+        request_id: str | None = None,
+        metadata: Mapping[str, bool | int | str] | None = None,
+    ) -> AuthAuditEvent:
+        """Append one chained audit event inside a caller's already-open SQLite transaction.
+
+        Does not commit ``conn`` so the caller's factor mutation, session revocation,
+        security-notice outbox row, and audit entry commit or roll back atomically.
+        """
+        subject_hash = self.subject_fingerprint(subject) if subject else None
+        client_hash = self.client_fingerprint(source_ip, user_agent)
+        with self._lock:
+            return self._append_locked(
+                conn,
+                event_type=event_type,
+                outcome=outcome,
+                user_id=user_id,
+                subject_hash=subject_hash,
+                client_hash=client_hash,
+                request_id=request_id,
+                metadata=metadata,
+            )
+
     def append(
         self,
         event_type: str,

@@ -16,8 +16,13 @@ import secrets
 import sqlite3
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
+from fluctara.platform.auth_tx import (
+    ensure_security_notice_outbox,
+    rotate_security_epoch_and_revoke_in_tx,
+)
 from fluctara.platform.passkey_records import (
     PasskeyChallenge,
     PasskeyCredential,
@@ -311,6 +316,36 @@ class PasskeyStore:
             )
             conn.commit()
         return cur.rowcount == 1
+
+    def delete_credential_and_revoke(
+        self,
+        user_id: str,
+        credential_id: bytes,
+        *,
+        in_tx_hook: Callable[[sqlite3.Connection, int | None], None] | None = None,
+    ) -> tuple[bool, int | None]:
+        """Delete one passkey, rotate epochs, revoke refresh tokens, and commit hooks atomically."""
+        with self._lock:
+            conn = self._conn()
+            ensure_security_notice_outbox(conn)
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                cur = conn.execute(
+                    "DELETE FROM passkey_credentials WHERE user_id = ? AND credential_id = ?",
+                    (user_id, credential_id),
+                )
+                if cur.rowcount != 1:
+                    conn.rollback()
+                    return False, None
+                new_epoch = rotate_security_epoch_and_revoke_in_tx(conn, user_id)
+                if in_tx_hook is not None:
+                    in_tx_hook(conn, new_epoch)
+                conn.commit()
+                return True, new_epoch
+            except Exception:
+                if conn.in_transaction:
+                    conn.rollback()
+                raise
 
     def close(self) -> None:
         """Close the backing store and release its database resources."""

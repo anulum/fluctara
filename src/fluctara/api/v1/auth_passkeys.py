@@ -38,14 +38,23 @@ from webauthn.helpers.structs import (
 from fluctara.api.v1.auth import (
     _REFRESH_PATH,
     MFA_COOKIE,
+    _audit,
     _audit_event,
+    _audit_in_tx,
     _audit_login_success,
+    _dispatch_committed_security_notice,
     _extract_user_id,
+    _issue_session,
     _issue_session_with_login_alert,
+    _mfa,
     _mfa_challenge_user,
+    _refresh_store,
+    _security_notification_flow,
     _user_dict,
+    _verify_reauth_password,
 )
 from fluctara.config import webauthn_origin, webauthn_rp_id, webauthn_rp_name
+from fluctara.platform.auth_tx import enqueue_security_notice_in_tx
 from fluctara.platform.email_identity import normalise_email
 from fluctara.platform.passkey_records import PasskeyCredential
 from fluctara.platform.passkey_store import PasskeyStore
@@ -133,15 +142,7 @@ def registration_options(req: PasskeyRegistrationOptionsRequest, request: Reques
     if user.email_verified_at is None:
         raise HTTPException(403, "Email verification required") from None
     security_epoch = _passkeys().security_epoch(user_id)
-    if _users().verify_password(user.email, req.password) is None:
-        _audit_event(
-            request,
-            "passkey_registration_failed",
-            "denied",
-            user_id=user_id,
-            metadata={"reason": "reauthentication_failed"},
-        )
-        raise HTTPException(401, "Password reauthentication failed") from None
+    _verify_reauth_password(request, user, req.password, event_type="passkey_registration_failed")
     try:
         token, challenge = _passkeys().begin_challenge(
             "registration",
@@ -288,6 +289,9 @@ def authentication_verify(
     snapshot = _users().session_identity_snapshot(user.id)
     if snapshot is None or snapshot[0] != user.email:
         raise HTTPException(401, "Account identity changed during authentication") from None
+    challenge = _mfa_challenge_user(request)
+    if challenge is not None and challenge[2] is not None:
+        _mfa().consume_mfa_challenge(challenge[2], challenge[0], challenge[3])
     response.delete_cookie(MFA_COOKIE, path=_REFRESH_PATH)
     _audit_event(request, "passkey_authenticated", "success", user_id=user.id)
     _audit_login_success(request, user, mfa_satisfied=True)
@@ -299,15 +303,73 @@ def authentication_verify(
     }
 
 
+class PasskeyDeleteRequest(BaseModel):
+    """Password reauthentication proof required before deleting a passkey."""
+
+    password: str = Field(..., min_length=1, max_length=256)
+
+
 @router.delete("/passkeys/{credential_id}")
-def delete_passkey(credential_id: str, request: Request) -> Any:
-    """Remove one credential owned by the authenticated caller."""
+def delete_passkey(
+    credential_id: str,
+    req: PasskeyDeleteRequest,
+    request: Request,
+    response: Response,
+) -> Any:
+    """Remove one credential after password reauthentication, rotating epoch and sending notice."""
     user_id = _extract_user_id(request)
+    user = _users().get_user(user_id)
+    if user is None:
+        raise HTTPException(404, "User not found") from None
+    _verify_reauth_password(request, user, req.password, event_type="passkey_delete_failed")
     try:
         raw_id = base64url_to_bytes(credential_id)
     except (binascii.Error, UnicodeError, ValueError):
         raise HTTPException(404, "Passkey not found") from None
-    if not _passkeys().delete_credential(user_id, raw_id):
+    stored = _passkeys().get_credential(raw_id)
+    if stored is None or stored.user_id != user_id:
         raise HTTPException(404, "Passkey not found") from None
-    _audit_event(request, "passkey_deleted", "success", user_id=user_id)
-    return {"deleted": True}
+    _audit()
+    _refresh_store()
+    notice_holder: dict[str, str] = {}
+
+    def _commit_passkey_delete(conn: sqlite3.Connection, epoch: int | None) -> None:
+        resolved_epoch = 0 if epoch is None else epoch
+        event_id = f"passkey-deleted:{user_id}:{resolved_epoch}"
+        notice_holder["event_id"] = event_id
+        _audit_in_tx(conn, request, "passkey_deleted", "success", user_id=user_id)
+        enqueue_security_notice_in_tx(
+            conn,
+            event_id=event_id,
+            user_id=user_id,
+            event_type="passkey_removed",
+        )
+
+    deleted, committed_epoch = _passkeys().delete_credential_and_revoke(
+        user_id,
+        raw_id,
+        in_tx_hook=_commit_passkey_delete,
+    )
+    if not deleted:
+        raise HTTPException(404, "Passkey not found") from None
+    new_epoch = (
+        _users().bump_security_epoch(user_id) if committed_epoch is None else committed_epoch
+    )
+    session = _issue_session(response, user_id, new_epoch)
+    notice_id = notice_holder.get("event_id", f"passkey-deleted:{user_id}:{new_epoch}")
+    delivered, notice_state = _dispatch_committed_security_notice(
+        _passkeys()._conn(),
+        event_id=notice_id,
+        enqueue=lambda: _security_notification_flow().queue_passkey_removed(
+            user=user,
+            event_id=notice_id,
+        ),
+        action="passkey_delete",
+        user_id=user_id,
+    )
+    return {
+        "deleted": True,
+        "notification_queued": delivered,
+        "security_notice_status": notice_state,
+        **session,
+    }

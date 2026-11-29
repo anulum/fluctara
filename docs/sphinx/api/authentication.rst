@@ -94,13 +94,15 @@ Endpoints
        returns 422.
    * - POST
      - ``/mfa/enroll``
-     - —
-     - Begin TOTP enrollment for the authenticated account.
+     - ``MFAEnrollRequest``
+     - Begin TOTP enrollment after fresh password reauthentication. Returns
+       ``409`` if MFA is already active.
    * - POST
      - ``/mfa/enable``
      - ``MFACodeRequest``
-     - Confirm TOTP enrollment, return one-time recovery codes, and queue a
-       mandatory MFA-enabled security notice.
+     - Confirm TOTP enrollment, rotate the account security epoch, return
+       80-bit Crockford Base32 recovery codes and rotated session credentials,
+       and queue a post-commit MFA-enabled security notice.
    * - POST
      - ``/mfa/verify``
      - ``MFACodeRequest``
@@ -110,8 +112,8 @@ Endpoints
    * - POST
      - ``/mfa/disable``
      - ``MFACodeRequest``
-     - Disable TOTP after proving current-code possession and queue a
-       mandatory MFA-disabled security notice.
+     - Disable TOTP after proving current-code possession, rotate the account
+       security epoch, and queue a post-commit MFA-disabled security notice.
    * - GET
      - ``/passkeys``
      - —
@@ -143,8 +145,10 @@ Endpoints
        issuing the normal session.
    * - DELETE
      - ``/passkeys/{credential_id}``
-     - —
-     - Delete one credential owned by the authenticated account.
+     - ``PasskeyDeleteRequest``
+     - Delete one credential owned by the authenticated account after fresh
+       password reauthentication, rotating the security epoch and queuing a
+       passkey-removed security notice.
    * - GET
      - ``/audit/events``
      - Query parameters
@@ -152,6 +156,19 @@ Endpoints
        must hold the operator role configured by ``FLUCTARA_OPERATOR_USERS``.
        Supports ``user_id``, ``event_type``, ``before_sequence``, and bounded
        ``limit`` filters.
+
+Security Epoch Rotation, Recovery Codes, and Challenge Replay Defence
+---------------------------------------------------------------------
+
+Recovery codes carry 80 bits of Crockford Base32 entropy
+(``XXXX-XXXX-XXXX-XXXX``), are stored as keyed HMAC-SHA256 digests, and
+are consumed atomically inside ``BEGIN IMMEDIATE`` transactions. Each
+``fl_mfa`` login challenge embeds a unique ``jti`` recorded on completion so
+a captured challenge cookie cannot be replayed. Calling ``/logout-all``,
+``/mfa/enable``, ``/mfa/disable``, or ``DELETE /passkeys/{credential_id}``
+advances the account security epoch, immediately rejecting prior access
+tokens and closing open WebSockets (expired WebSocket tokens close with
+code ``4401``).
 
 Verified Account Email Change
 -----------------------------
@@ -352,3 +369,6 @@ Request Models
    {
      "code": "123456"
    }
+
+
+Security factor mutations (``/mfa/enable``, ``/mfa/disable``, ``/mfa/recovery-codes/regenerate``, and ``DELETE /passkeys/{credential_id}``) persist their chained ``auth_audit_events`` entry and durable ``security_notice_outbox`` intent inside the same ``BEGIN IMMEDIATE`` SQLite transaction as session-epoch rotation and refresh-token revocation. ``/mfa/enable`` requires the server-issued ``enrollment_id`` and supports idempotent lost-response recovery within a short sealed handoff window.

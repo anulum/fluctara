@@ -447,6 +447,52 @@ def ensure_security_mfa_mail_contracts(store: SQLiteMailStore) -> None:
             "version": 1,
         }
     )
+    store.upsert_template(
+        {
+            "id": "template-security-mfa-recovery-codes-regenerated",
+            "key": "security.mfa_recovery_codes_regenerated",
+            "message_class": "security",
+            "locale": "en",
+            "subject_template": "Multi-factor authentication recovery codes were regenerated",
+            "text_template": (
+                "New multi-factor authentication recovery codes were generated for your "
+                "Fluctara account, replacing any previous codes. "
+                "If this was not you, contact {support_email} immediately."
+            ),
+            "html_template": None,
+            "required_variables": ["support_email"],
+            "legal_basis": "account_security",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )
+
+
+def ensure_security_passkey_removed_mail_contract(store: SQLiteMailStore) -> None:
+    """Seed the mandatory security sender and template for passkey removal alerts."""
+    _ensure_security_identity(store)
+    store.upsert_template(
+        {
+            "id": "template-security-passkey-removed",
+            "key": "security.passkey_removed",
+            "message_class": "security",
+            "locale": "en",
+            "subject_template": "A passkey was removed from your Fluctara account",
+            "text_template": (
+                "A passkey was removed from your Fluctara account. "
+                "If this was not you, contact {support_email} immediately."
+            ),
+            "html_template": None,
+            "required_variables": ["support_email"],
+            "legal_basis": "account_security",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )
 
 
 def ensure_security_login_alert_mail_contract(store: SQLiteMailStore) -> None:

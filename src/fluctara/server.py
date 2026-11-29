@@ -69,7 +69,10 @@ _API_LICENSE = {
 _AUTH_RATE_LIMIT_PATHS = (
     "/api/v1/auth/login",
     "/api/v1/auth/register",
+    "/api/v1/auth/refresh",
+    "/api/v1/auth/mfa",
     "/api/v1/auth/password-reset",
+    "/api/v1/auth/email/verify",
     "/api/v1/auth/email/resend-verification",
     "/api/v1/auth/email/change",
     "/api/v1/auth/passkeys/authentication",
@@ -136,13 +139,27 @@ def _compose_lifespan(redis_url: str | None) -> Any:
 
     @asynccontextmanager
     async def _lifespan(app_: FastAPI) -> AsyncIterator[None]:
+        import asyncio
+        from contextlib import suppress
+
         from fluctara.api.v1.audio_render_queue import resume_render_queue, stop_render_queue
+        from fluctara.platform.security_notice_drain import drain_auth_security_notice_outbox
         from fluctara.studio.export_lifecycle import resume_studio_exports, stop_studio_exports
 
         materialise_included_routers(app_.routes)
         # Queued renders admitted before a restart continue once workers start.
         resume_render_queue(app_)
         resume_studio_exports(app_)
+
+        poll_interval = _float_env("FLUCTARA_SECURITY_NOTICE_POLL_SECONDS", 2.0)
+
+        async def _security_notice_poller() -> None:
+            while True:
+                with suppress(Exception):
+                    await anyio.to_thread.run_sync(drain_auth_security_notice_outbox)
+                await asyncio.sleep(poll_interval)
+
+        poller_task = asyncio.create_task(_security_notice_poller())
         try:
             if redis_url:
                 from fluctara.ws.backplane import make_lifespan
@@ -152,6 +169,9 @@ def _compose_lifespan(redis_url: str | None) -> Any:
             else:
                 yield
         finally:
+            poller_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await poller_task
             await anyio.to_thread.run_sync(stop_studio_exports, app_)
             await anyio.to_thread.run_sync(stop_render_queue, app_)
             listening_store = getattr(app_.state, "listening_store", None)
@@ -165,6 +185,14 @@ def _compose_lifespan(redis_url: str | None) -> Any:
 def _int_env(name: str, default: int) -> int:
     try:
         value = int(os.environ.get(name, ""))
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+def _float_env(name: str, default: float) -> float:
+    try:
+        value = float(os.environ.get(name, ""))
     except ValueError:
         return default
     return value if value > 0 else default
@@ -407,6 +435,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
             "X-Fluctara-Claim-Stage",
             "X-Fluctara-Carrier-Hz",
             "X-Fluctara-Carrier-Level-dBFS",
+            "X-Fluctara-Auth-Error",
         ],
     )
     app.add_middleware(AccessLogMiddleware)

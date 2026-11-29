@@ -244,9 +244,15 @@ def test_cookie_write_to_an_auth_route_without_csrf_is_blocked(client: TestClien
     """Routes under /api/v1/auth/ resolve their own session and apply the same CSRF rule."""
     body = _login_verified(client)
     assert client.get("/api/v1/auth/mfa/status").status_code == 200
-    assert client.post("/api/v1/auth/mfa/enroll").status_code == 403
+    assert (
+        client.post("/api/v1/auth/mfa/enroll", json={"password": "supersecret1"}).status_code == 403
+    )
     assert client.post("/api/v1/auth/logout-all").status_code == 403
-    enrolled = client.post("/api/v1/auth/mfa/enroll", headers={"X-CSRF-Token": str(body["csrf"])})
+    enrolled = client.post(
+        "/api/v1/auth/mfa/enroll",
+        json={"password": "supersecret1"},
+        headers={"X-CSRF-Token": str(body["csrf"])},
+    )
     assert enrolled.status_code == 200
 
 
@@ -259,7 +265,14 @@ def test_a_bearer_session_wins_over_a_stale_access_cookie(client: TestClient) ->
     headers = {"Authorization": f"Bearer {token}"}
     me = api.get("/api/v1/auth/me", headers=headers)
     assert me.status_code == 200
-    assert api.post("/api/v1/auth/mfa/enroll", headers=headers).status_code == 200
+    assert (
+        api.post(
+            "/api/v1/auth/mfa/enroll",
+            json={"password": "supersecret1"},
+            headers=headers,
+        ).status_code
+        == 200
+    )
 
 
 def test_logout_needs_no_csrf_header(client: TestClient) -> None:
@@ -310,8 +323,12 @@ def _enable_mfa(client: TestClient) -> tuple[str, list[str]]:
     """Register, enroll + enable TOTP; returns (secret, recovery_codes)."""
     _echo_csrf_like_the_app(client)
     _login_verified(client, email="mfa@test.io")
-    secret = client.post("/api/v1/auth/mfa/enroll").json()["secret"]
-    body = client.post("/api/v1/auth/mfa/enable", json={"code": _totp(secret, -1)}).json()
+    enroll_body = client.post("/api/v1/auth/mfa/enroll", json={"password": "supersecret1"}).json()
+    secret = enroll_body["secret"]
+    body = client.post(
+        "/api/v1/auth/mfa/enable",
+        json={"code": _totp(secret, -1), "enrollment_id": enroll_body["enrollment_id"]},
+    ).json()
     assert body["enabled"]
     return secret, body["recovery_codes"]
 
@@ -477,11 +494,23 @@ def test_bad_mfa_enable_and_disable_attempts_are_throttled(client: TestClient) -
     """MFA enrollment and disable endpoints use the same DB-backed throttle."""
     _echo_csrf_like_the_app(client)
     _login_verified(client, email="mfa@test.io")
-    secret = client.post("/api/v1/auth/mfa/enroll").json()["secret"]
+    enroll_data = client.post("/api/v1/auth/mfa/enroll", json={"password": "supersecret1"}).json()
+    secret = enroll_data["secret"]
+    eid = enroll_data["enrollment_id"]
     assert secret
     for _ in range(4):
-        assert client.post("/api/v1/auth/mfa/enable", json={"code": "000000"}).status_code == 401
-    assert client.post("/api/v1/auth/mfa/enable", json={"code": "000000"}).status_code == 429
+        assert (
+            client.post(
+                "/api/v1/auth/mfa/enable", json={"code": "000000", "enrollment_id": eid}
+            ).status_code
+            == 401
+        )
+    assert (
+        client.post(
+            "/api/v1/auth/mfa/enable", json={"code": "000000", "enrollment_id": eid}
+        ).status_code
+        == 429
+    )
 
     client.post("/api/v1/auth/logout")
     reset_user_store()
@@ -489,9 +518,16 @@ def test_bad_mfa_enable_and_disable_attempts_are_throttled(client: TestClient) -
     c = TestClient(create_app(), base_url="https://testserver")
     _echo_csrf_like_the_app(c)
     _login_verified(c, email="mfa-disable@test.io")
-    secret = c.post("/api/v1/auth/mfa/enroll").json()["secret"]
+    enroll2 = c.post("/api/v1/auth/mfa/enroll", json={"password": "supersecret1"}).json()
+    secret = enroll2["secret"]
     code = _totp(secret, -1)
-    assert c.post("/api/v1/auth/mfa/enable", json={"code": code}).status_code == 200
+    assert (
+        c.post(
+            "/api/v1/auth/mfa/enable",
+            json={"code": code, "enrollment_id": enroll2["enrollment_id"]},
+        ).status_code
+        == 200
+    )
     for _ in range(4):
         assert c.post("/api/v1/auth/mfa/disable", json={"code": "000000"}).status_code == 401
     assert c.post("/api/v1/auth/mfa/disable", json={"code": "000000"}).status_code == 429
@@ -515,9 +551,10 @@ def test_disable_mfa_restores_single_factor_login_and_queues_security_notices(
     ]
     assert enabled_notices[1][1:3] == ("security", "queued")
 
-    assert client.post("/api/v1/auth/mfa/disable", json={"code": _totp(secret, 1)}).json() == {
-        "enabled": False
-    }
+    disabled = client.post("/api/v1/auth/mfa/disable", json={"code": _totp(secret, 1)})
+    assert disabled.status_code == 200
+    assert disabled.json()["enabled"] is False
+    assert disabled.json()["token"]
     disabled_notices = _outbox_security_notices(mail_db, "mfa@test.io")
     assert [row[0] for row in disabled_notices] == [
         "security.login_alert",
@@ -598,7 +635,9 @@ def test_mfa_enable_disable_and_verify_refuse_missing_prerequisites_and_audit(
     _echo_csrf_like_the_app(client)
     _login_verified(client, email="mfa-prereq@test.io")
 
-    no_enroll = client.post("/api/v1/auth/mfa/enable", json={"code": "123456"})
+    no_enroll = client.post(
+        "/api/v1/auth/mfa/enable", json={"code": "123456", "enrollment_id": "missing"}
+    )
     assert no_enroll.status_code == 400
     assert no_enroll.json()["detail"] == "No enrollment in progress"
 
@@ -702,8 +741,14 @@ def test_valid_access_token_for_absent_user_returns_404_on_profile_and_mfa_route
     headers = {"Authorization": f"Bearer {token}"}
 
     me = client.get("/api/v1/auth/me", headers=headers)
-    enroll = client.post("/api/v1/auth/mfa/enroll", headers=headers)
-    enable = client.post("/api/v1/auth/mfa/enable", json={"code": "123456"}, headers=headers)
+    enroll = client.post(
+        "/api/v1/auth/mfa/enroll", json={"password": "supersecret1"}, headers=headers
+    )
+    enable = client.post(
+        "/api/v1/auth/mfa/enable",
+        json={"code": "123456", "enrollment_id": "missing"},
+        headers=headers,
+    )
     disable = client.post("/api/v1/auth/mfa/disable", json={"code": "123456"}, headers=headers)
 
     for response in (me, enroll, enable, disable):

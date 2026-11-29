@@ -204,23 +204,39 @@ def test_real_registration_list_and_owner_scoped_delete() -> None:
             "last_used_at": None,
         }
     ]
-    missing = client.delete(
+    missing = client.request(
+        "DELETE",
         "/api/v1/auth/passkeys/a",
+        json={"password": "secret123"},
         headers={"Authorization": f"Bearer {token}"},
     )
     assert missing.status_code == 404
-    not_owned = client.delete(
+    not_owned = client.request(
+        "DELETE",
         f"/api/v1/auth/passkeys/{_b64(b'another-account-credential')}",
+        json={"password": "secret123"},
         headers={"Authorization": f"Bearer {token}"},
     )
     assert not_owned.status_code == 404
-    deleted = client.delete(
+    deleted = client.request(
+        "DELETE",
         f"/api/v1/auth/passkeys/{_b64(credential_id)}",
+        json={"password": "secret123"},
         headers={"Authorization": f"Bearer {token}"},
     )
     assert deleted.status_code == 200
+    assert deleted.json()["deleted"] is True
+    rotated_token = deleted.json()["token"]
+    assert rotated_token
+    assert (
+        client.get(
+            "/api/v1/auth/passkeys",
+            headers={"Authorization": f"Bearer {token}"},
+        ).status_code
+        == 401
+    )
     assert client.get(
-        "/api/v1/auth/passkeys", headers={"Authorization": f"Bearer {token}"}
+        "/api/v1/auth/passkeys", headers={"Authorization": f"Bearer {rotated_token}"}
     ).json() == {"passkeys": []}
 
 

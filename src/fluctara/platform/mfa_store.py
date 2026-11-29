@@ -29,8 +29,11 @@ import json
 import logging
 import os
 import re
+import secrets
 import sqlite3
 import threading
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
@@ -38,6 +41,10 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from fluctara.config import previous_auth_secrets
 from fluctara.platform.auth import get_auth_secret
+from fluctara.platform.auth_tx import (
+    ensure_security_notice_outbox,
+    rotate_security_epoch_and_revoke_in_tx,
+)
 from fluctara.platform.sqlite_paths import ensure_sqlite_parent
 
 logger = logging.getLogger(__name__)
@@ -147,8 +154,45 @@ def _unseal_legacy(sealed: str, secret: str | None = None) -> str | None:
     return bytes(a ^ b for a, b in zip(ct, ks, strict=True)).decode(errors="replace")
 
 
-def _hash_code(code: str) -> str:
+_CREATE_MFA_USED_CHALLENGES = """
+CREATE TABLE IF NOT EXISTS mfa_used_challenges (
+    jti TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+)
+"""
+
+
+def _normalise_recovery_code(code: str) -> str:
+    """Canonicalise a human-entered recovery code by stripping whitespace and hyphens."""
+    return code.strip().replace("-", "").replace(" ", "").upper()
+
+
+def _hash_code(code: str, secret: str | None = None) -> str:
+    """Keyed HMAC-SHA256 digest of a normalised recovery code."""
+    key = (get_auth_secret() if secret is None else secret).encode()
+    msg = b"mfa-recovery-v2:" + _normalise_recovery_code(code).encode()
+    return "v2:" + hmac.new(key, msg, hashlib.sha256).hexdigest()
+
+
+def _legacy_hash_code(code: str) -> str:
+    """Legacy unsalted SHA-256 recovery code digest retained strictly for verifying old rows."""
     return hashlib.sha256(code.strip().replace("-", "").encode()).hexdigest()
+
+
+def _match_recovery_index(codes: list[str], candidate: str) -> int | None:
+    """Locate ``candidate`` across current and rotated auth secrets plus legacy digests."""
+    v2_digests = tuple(
+        _hash_code(candidate, secret) for secret in (get_auth_secret(), *previous_auth_secrets())
+    )
+    legacy_digest = _legacy_hash_code(candidate)
+    for idx, stored in enumerate(codes):
+        if stored.startswith("v2:"):
+            if any(hmac.compare_digest(stored, digest) for digest in v2_digests):
+                return idx
+        elif hmac.compare_digest(stored, legacy_digest):
+            return idx
+    return None
 
 
 class MFAStore:
@@ -173,8 +217,11 @@ class MFAStore:
             return self._shared
         conn = getattr(getattr(self, "_local", None), "conn", None)
         if conn is None:
-            conn = sqlite3.connect(self._db_path)
+            conn = sqlite3.connect(self._db_path, timeout=5.0)
             conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA busy_timeout=5000")
+            conn.execute("PRAGMA foreign_keys=ON")
             self._ensure_schema(conn)
             self._local.conn = conn
         return conn
@@ -188,7 +235,33 @@ class MFAStore:
             conn.execute("ALTER TABLE mfa ADD COLUMN pending_version INTEGER NOT NULL DEFAULT 1")
         if "last_totp_step" not in columns:
             conn.execute("ALTER TABLE mfa ADD COLUMN last_totp_step INTEGER")
+        if "pending_enrollment_id" not in columns:
+            conn.execute("ALTER TABLE mfa ADD COLUMN pending_enrollment_id TEXT")
+        if "last_enrollment_id" not in columns:
+            conn.execute("ALTER TABLE mfa ADD COLUMN last_enrollment_id TEXT")
+        if "recovery_handoff_sealed" not in columns:
+            conn.execute("ALTER TABLE mfa ADD COLUMN recovery_handoff_sealed TEXT")
+        if "recovery_handoff_expires_at" not in columns:
+            conn.execute("ALTER TABLE mfa ADD COLUMN recovery_handoff_expires_at INTEGER")
+        # Explicitly retire legacy unconfirmed pending rows lacking a bound enrollment_id
+        # while preserving all already-enabled (enabled = 1) factors intact.
+        conn.execute(
+            "DELETE FROM mfa WHERE enabled = 0 "
+            "AND (pending_enrollment_id IS NULL OR pending_enrollment_id = '')"
+        )
+        conn.execute(_CREATE_MFA_USED_CHALLENGES)
+        ensure_security_notice_outbox(conn)
         conn.commit()
+
+    def close(self) -> None:
+        """Close the active SQLite connection held by this store."""
+        if self._in_memory:
+            self._shared.close()
+            return
+        conn = getattr(getattr(self, "_local", None), "conn", None)
+        if conn is not None:
+            conn.close()
+            self._local.conn = None
 
     def is_enabled(self, user_id: str) -> bool:
         """Whether the user has confirmed MFA enrollment."""
@@ -197,20 +270,73 @@ class MFAStore:
         )
         return bool(row) and bool(row["enabled"])
 
-    def start_enrollment(self, user_id: str, raw_secret: str) -> None:
-        """Stash a not-yet-confirmed TOTP secret for this user."""
+    def start_enrollment(
+        self,
+        user_id: str,
+        raw_secret: str,
+        *,
+        in_tx_hook: Callable[[sqlite3.Connection], None] | None = None,
+    ) -> str:
+        """Stash a not-yet-confirmed TOTP secret bound to a fresh enrollment identifier.
+
+        Returns
+        -------
+        str
+            Server-generated ``enrollment_id`` that must match when confirming
+            enrollment so a concurrent refresh cannot promote a different secret.
+        """
+        enrollment_id = secrets.token_urlsafe(24)
         conn = self._conn()
-        conn.execute(
-            """
-            INSERT INTO mfa (user_id, pending_sealed, pending_version, enabled)
-            VALUES (?, ?, ?, 0)
-            ON CONFLICT(user_id) DO UPDATE SET
-                pending_sealed = excluded.pending_sealed,
-                pending_version = excluded.pending_version
-            """,
-            (user_id, _seal(raw_secret), MFA_SECRET_VERSION),
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = conn.execute("SELECT enabled FROM mfa WHERE user_id = ?", (user_id,)).fetchone()
+            if row and row["enabled"]:
+                conn.rollback()
+                raise ValueError("MFA is already enabled")
+            conn.execute(
+                """
+                INSERT INTO mfa (
+                    user_id, pending_sealed, pending_version, pending_enrollment_id, enabled
+                )
+                VALUES (?, ?, ?, ?, 0)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    pending_sealed = excluded.pending_sealed,
+                    pending_version = excluded.pending_version,
+                    pending_enrollment_id = excluded.pending_enrollment_id
+                WHERE mfa.enabled = 0
+                """,
+                (user_id, _seal(raw_secret), MFA_SECRET_VERSION, enrollment_id),
+            )
+            if in_tx_hook is not None:
+                in_tx_hook(conn)
+            conn.commit()
+        except Exception:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+        return enrollment_id
+
+    def pending_enrollment(self, user_id: str) -> tuple[str, str] | None:
+        """Return ``(unsealed_secret, enrollment_id)`` for a bound pending row, else ``None``."""
+        row = (
+            self._conn()
+            .execute(
+                "SELECT pending_sealed, pending_version, pending_enrollment_id "
+                "FROM mfa WHERE user_id = ? AND enabled = 0 "
+                "AND pending_sealed IS NOT NULL "
+                "AND pending_enrollment_id IS NOT NULL AND pending_enrollment_id != ''",
+                (user_id,),
+            )
+            .fetchone()
         )
-        conn.commit()
+        if not row or not row["pending_sealed"] or not row["pending_enrollment_id"]:
+            return None
+        secret, reseal = _open(row["pending_sealed"])
+        if secret is None:
+            return None
+        if reseal or row["pending_version"] != MFA_SECRET_VERSION:
+            self._migrate_secret_column(user_id, "pending", secret)
+        return secret, str(row["pending_enrollment_id"])
 
     def pending_secret(self, user_id: str) -> str | None:
         """Return the unconfirmed TOTP secret, unsealed (resealed if stale); else ``None``."""
@@ -229,22 +355,194 @@ class MFAStore:
             self._migrate_secret_column(user_id, "pending", secret)
         return secret
 
-    def confirm_enrollment(self, user_id: str, recovery_codes: list[str]) -> None:
-        """Promote the pending secret to active, store hashed recovery codes."""
+    def confirm_enrollment(
+        self,
+        user_id: str,
+        recovery_codes: list[str],
+        *,
+        expected_enrollment_id: str,
+        rotate_sessions: bool = False,
+        handoff_ttl_seconds: int = 300,
+        in_tx_hook: Callable[[sqlite3.Connection, int | None], None] | None = None,
+    ) -> int | None:
+        """Atomically promote the verified bound pending secret, rotate sessions, and commit hooks.
+
+        Parameters
+        ----------
+        user_id : str
+            Account identifier.
+        recovery_codes : list[str]
+            Freshly minted one-time recovery codes bound to this factor.
+        expected_enrollment_id : str
+            Mandatory server-issued enrollment identifier verified verbatim inside
+            ``BEGIN IMMEDIATE``; unbound legacy rows cannot be promoted.
+        rotate_sessions : bool
+            When ``True``, advances ``users.security_epoch``, rotates passkey
+            epochs, and revokes active ``refresh_tokens`` inside the same SQLite
+            transaction.
+        handoff_ttl_seconds : int
+            Short sealed recovery window enabling safe idempotent recovery when a
+            just-committed response is lost in transit.
+        in_tx_hook : Callable[[sqlite3.Connection, int | None], None] | None
+            Optional transactional hook (for example chained audit + outbox insert)
+            executed inside the same ``BEGIN IMMEDIATE`` transaction before commit.
+
+        Returns
+        -------
+        int | None
+            New ``users.security_epoch`` when ``rotate_sessions`` is ``True`` and
+            the ``users`` table lives on this connection, else ``None``.
+        """
+        if not expected_enrollment_id:
+            raise ValueError("enrollment_id is required")
         conn = self._conn()
-        row = conn.execute(
-            "SELECT pending_sealed FROM mfa WHERE user_id = ?", (user_id,)
-        ).fetchone()
-        if not row or not row["pending_sealed"]:
-            raise ValueError("no pending enrollment")
         hashes = json.dumps([_hash_code(c) for c in recovery_codes])
-        conn.execute(
-            "UPDATE mfa SET secret_sealed = pending_sealed, secret_version = pending_version, "
-            "pending_sealed = NULL, pending_version = ?, "
-            "enabled = 1, recovery_json = ? WHERE user_id = ?",
-            (MFA_SECRET_VERSION, hashes, user_id),
-        )
-        conn.commit()
+        handoff_sealed = _seal(json.dumps(recovery_codes))
+        handoff_exp = int(time.time()) + max(1, handoff_ttl_seconds)
+        new_epoch: int | None = None
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = conn.execute(
+                "SELECT pending_sealed, pending_enrollment_id, enabled FROM mfa WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()
+            if row and row["enabled"]:
+                conn.rollback()
+                raise ValueError("MFA is already enabled")
+            if not row or not row["pending_sealed"]:
+                conn.rollback()
+                raise ValueError("no pending enrollment")
+            if (
+                not row["pending_enrollment_id"]
+                or row["pending_enrollment_id"] != expected_enrollment_id
+            ):
+                conn.rollback()
+                raise ValueError("MFA enrollment state changed")
+            cur = conn.execute(
+                "UPDATE mfa SET secret_sealed = pending_sealed, "
+                "secret_version = pending_version, pending_sealed = NULL, "
+                "pending_enrollment_id = NULL, pending_version = ?, "
+                "last_enrollment_id = ?, recovery_handoff_sealed = ?, "
+                "recovery_handoff_expires_at = ?, enabled = 1, recovery_json = ? "
+                "WHERE user_id = ? AND enabled = 0 AND pending_sealed IS NOT NULL "
+                "AND pending_enrollment_id = ?",
+                (
+                    MFA_SECRET_VERSION,
+                    expected_enrollment_id,
+                    handoff_sealed,
+                    handoff_exp,
+                    hashes,
+                    user_id,
+                    expected_enrollment_id,
+                ),
+            )
+            if cur.rowcount != 1:
+                conn.rollback()
+                raise ValueError("MFA enrollment state changed")
+            if rotate_sessions:
+                new_epoch = rotate_security_epoch_and_revoke_in_tx(conn, user_id)
+            if in_tx_hook is not None:
+                in_tx_hook(conn, new_epoch)
+            conn.commit()
+        except Exception:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+        return new_epoch
+
+    def recover_confirmed_enrollment(
+        self,
+        user_id: str,
+        enrollment_id: str,
+    ) -> tuple[str, list[str], int] | None:
+        """Return sealed handoff recovery codes for a just-committed enrollment retry.
+
+        Purges expired handoff blobs automatically and returns ``None`` unless
+        ``enrollment_id`` matches ``last_enrollment_id`` inside the TTL window.
+        """
+        if not enrollment_id:
+            return None
+        conn = self._conn()
+        now = int(time.time())
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.execute(
+                "UPDATE mfa SET recovery_handoff_sealed = NULL, "
+                "recovery_handoff_expires_at = NULL "
+                "WHERE recovery_handoff_expires_at IS NOT NULL "
+                "AND recovery_handoff_expires_at <= ?",
+                (now,),
+            )
+            row = conn.execute(
+                "SELECT secret_sealed, last_enrollment_id, recovery_handoff_sealed, "
+                "recovery_handoff_expires_at FROM mfa WHERE user_id = ? AND enabled = 1",
+                (user_id,),
+            ).fetchone()
+            if (
+                not row
+                or row["last_enrollment_id"] != enrollment_id
+                or not row["recovery_handoff_sealed"]
+                or row["recovery_handoff_expires_at"] is None
+                or int(row["recovery_handoff_expires_at"]) <= now
+            ):
+                conn.commit()
+                return None
+            secret, _ = _open(row["secret_sealed"])
+            codes_raw, _ = _open(row["recovery_handoff_sealed"])
+            if secret is None or codes_raw is None:
+                conn.commit()
+                return None
+            epoch = 0
+            has_users = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'"
+            ).fetchone()
+            if has_users is not None:
+                u_row = conn.execute(
+                    "SELECT security_epoch FROM users WHERE id = ?",
+                    (user_id,),
+                ).fetchone()
+                if u_row is not None:
+                    epoch = int(u_row["security_epoch"])
+            conn.commit()
+            codes: list[str] = json.loads(codes_raw)
+            return secret, codes, epoch
+        except Exception:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+
+    def regenerate_recovery_codes(
+        self,
+        user_id: str,
+        recovery_codes: list[str],
+        *,
+        rotate_sessions: bool = False,
+        in_tx_hook: Callable[[sqlite3.Connection, int | None], None] | None = None,
+    ) -> int | None:
+        """Atomically replace one-time recovery codes for an enabled MFA factor."""
+        conn = self._conn()
+        hashes = json.dumps([_hash_code(c) for c in recovery_codes])
+        new_epoch: int | None = None
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            cur = conn.execute(
+                "UPDATE mfa SET recovery_json = ?, recovery_handoff_sealed = NULL, "
+                "recovery_handoff_expires_at = NULL WHERE user_id = ? AND enabled = 1",
+                (hashes, user_id),
+            )
+            if cur.rowcount != 1:
+                conn.rollback()
+                raise ValueError("MFA is not enabled")
+            if rotate_sessions:
+                new_epoch = rotate_security_epoch_and_revoke_in_tx(conn, user_id)
+            if in_tx_hook is not None:
+                in_tx_hook(conn, new_epoch)
+            conn.commit()
+        except Exception:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+        return new_epoch
 
     def active_secret(self, user_id: str) -> str | None:
         """Return the confirmed TOTP secret when MFA is enabled, unsealed (resealed if stale)."""
@@ -293,28 +591,156 @@ class MFAStore:
         return cursor.rowcount == 1
 
     def consume_recovery(self, user_id: str, code: str) -> bool:
-        """Spend a one-time recovery code (removes it); True if it matched."""
+        """Atomically spend a one-time recovery code across current and rotated auth secrets."""
         conn = self._conn()
-        row = conn.execute("SELECT recovery_json FROM mfa WHERE user_id = ?", (user_id,)).fetchone()
-        if not row:
-            return False
-        codes: list[str] = json.loads(row["recovery_json"])
-        target = _hash_code(code)
-        if target not in codes:
-            return False
-        codes.remove(target)
-        conn.execute(
-            "UPDATE mfa SET recovery_json = ? WHERE user_id = ?",
-            (json.dumps(codes), user_id),
-        )
-        conn.commit()
-        return True
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = conn.execute(
+                "SELECT recovery_json FROM mfa WHERE user_id = ?", (user_id,)
+            ).fetchone()
+            if not row:
+                conn.rollback()
+                return False
+            codes: list[str] = json.loads(row["recovery_json"])
+            match_idx = _match_recovery_index(codes, code)
+            if match_idx is None:
+                conn.rollback()
+                return False
+            codes.pop(match_idx)
+            conn.execute(
+                "UPDATE mfa SET recovery_json = ? WHERE user_id = ?",
+                (json.dumps(codes), user_id),
+            )
+            conn.commit()
+            return True
+        except Exception:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
 
-    def disable(self, user_id: str) -> None:
-        """Turn MFA off and wipe the stored secret + recovery codes."""
+    def consume_mfa_challenge(self, jti: str, user_id: str, expires_at: int) -> bool:
+        """Atomically mark an ``fl_mfa`` challenge ``jti`` spent so it cannot be replayed."""
         conn = self._conn()
-        conn.execute("DELETE FROM mfa WHERE user_id = ?", (user_id,))
-        conn.commit()
+        now = int(time.time())
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.execute("DELETE FROM mfa_used_challenges WHERE expires_at < ?", (now,))
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO mfa_used_challenges (jti, user_id, expires_at) "
+                "VALUES (?, ?, ?)",
+                (jti, user_id, expires_at),
+            )
+            conn.commit()
+            return cur.rowcount == 1
+        except Exception:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+
+    def complete_mfa_challenge(
+        self,
+        user_id: str,
+        *,
+        expected_security_epoch: int,
+        challenge_jti: str | None,
+        challenge_exp: int,
+        totp_step: int | None = None,
+        recovery_code: str | None = None,
+    ) -> tuple[bool, str]:
+        """Atomically verify epoch + unspent challenge and spend TOTP step or recovery code.
+
+        Guarantees that a replayed, expired, or epoch-stale challenge can never
+        consume a one-time recovery code or advance ``last_totp_step``, and that
+        an invalid proof rolls back without burning the challenge ``jti``.
+        """
+        conn = self._conn()
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            now = int(time.time())
+            if now >= challenge_exp:
+                conn.rollback()
+                return False, "challenge_expired"
+            has_users = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'"
+            ).fetchone()
+            if has_users is not None:
+                u_row = conn.execute(
+                    "SELECT security_epoch FROM users WHERE id = ?",
+                    (user_id,),
+                ).fetchone()
+                if u_row is None or int(u_row["security_epoch"]) != expected_security_epoch:
+                    conn.rollback()
+                    return False, "epoch_mismatch"
+            if challenge_jti is not None:
+                conn.execute("DELETE FROM mfa_used_challenges WHERE expires_at < ?", (now,))
+                cur_jti = conn.execute(
+                    "INSERT OR IGNORE INTO mfa_used_challenges (jti, user_id, expires_at) "
+                    "VALUES (?, ?, ?)",
+                    (challenge_jti, user_id, challenge_exp),
+                )
+                if cur_jti.rowcount != 1:
+                    conn.rollback()
+                    return False, "challenge_already_used"
+            if totp_step is not None:
+                cur_step = conn.execute(
+                    "UPDATE mfa SET last_totp_step = ? WHERE user_id = ? AND enabled = 1 "
+                    "AND (last_totp_step IS NULL OR last_totp_step < ?)",
+                    (totp_step, user_id, totp_step),
+                )
+                if cur_step.rowcount != 1:
+                    conn.rollback()
+                    return False, "invalid_code"
+            elif recovery_code is not None:
+                m_row = conn.execute(
+                    "SELECT recovery_json FROM mfa WHERE user_id = ? AND enabled = 1",
+                    (user_id,),
+                ).fetchone()
+                if m_row is None:
+                    conn.rollback()
+                    return False, "invalid_code"
+                codes: list[str] = json.loads(m_row["recovery_json"])
+                match_idx = _match_recovery_index(codes, recovery_code)
+                if match_idx is None:
+                    conn.rollback()
+                    return False, "invalid_code"
+                codes.pop(match_idx)
+                conn.execute(
+                    "UPDATE mfa SET recovery_json = ? WHERE user_id = ?",
+                    (json.dumps(codes), user_id),
+                )
+            else:
+                conn.rollback()
+                return False, "invalid_code"
+            conn.commit()
+            return True, "ok"
+        except Exception:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+
+    def disable(
+        self,
+        user_id: str,
+        *,
+        rotate_sessions: bool = False,
+        in_tx_hook: Callable[[sqlite3.Connection, int | None], None] | None = None,
+    ) -> int | None:
+        """Turn MFA off, wipe secret + recovery codes, rotate sessions, and run tx hooks."""
+        conn = self._conn()
+        new_epoch: int | None = None
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.execute("DELETE FROM mfa WHERE user_id = ?", (user_id,))
+            if rotate_sessions:
+                new_epoch = rotate_security_epoch_and_revoke_in_tx(conn, user_id)
+            if in_tx_hook is not None:
+                in_tx_hook(conn, new_epoch)
+            conn.commit()
+        except Exception:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+        return new_epoch
 
     def reseal_all(self) -> tuple[int, int]:
         """Re-seal every stored TOTP secret under the current auth secret.
