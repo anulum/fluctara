@@ -36,15 +36,18 @@ suits the current account count; a ranked index is the next step at larger scale
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, cast
 
 from sqlalchemy.orm import Session
 
 from fluctara.db.persistent import PersistentEngineMixin
+from fluctara.platform.account_time import TIME_ZONE_PREFERENCE, valid_time_zone
+from fluctara.platform.user_store_provider import get_user_store
 from fluctara.rewards.achievements import newly_earned
 from fluctara.rewards.challenges import (
     ChallengeMetric,
@@ -57,11 +60,18 @@ from fluctara.rewards.challenges import (
 from fluctara.rewards.leaderboard import Participant, normalise_display_name, ranked_rows
 from fluctara.rewards.levels import level_for_xp
 from fluctara.rewards.listening import (
+    MAX_REST_DAYS_PER_WEEK,
     Interval,
     apply_listening,
     current_streak,
     longest_streak,
     new_listening_state,
+    reconcile_time_zone,
+    resolve_time_zone,
+    rest_days_in_iso_week,
+)
+from fluctara.rewards.listening import (
+    record_rest_day as record_listening_rest_day,
 )
 from fluctara.rewards.skill_trees import unlock_refusal
 
@@ -119,25 +129,170 @@ class RewardsStore(PersistentEngineMixin):
         """Return the stored progress of ``user_id``, or the empty record."""
         return self._load("progress", user_id) or self._default_progress(user_id)
 
+    @staticmethod
+    def _saved_account_time_zone(user_id: str) -> str | None:
+        """Return the validated IANA zone saved on the account profile, or ``None``."""
+        if not user_id:
+            return None
+        user = get_user_store().get_user(user_id)
+        preferences = getattr(user, "preferences", None) or {}
+        zone = valid_time_zone(preferences.get(TIME_ZONE_PREFERENCE))
+        return zone.key if zone is not None else None
+
+    def _resolve_account_time_zone(self, user_id: str, record: dict[str, Any]) -> tuple[str, str]:
+        """Return ``(iana_time_zone, source)`` for ``user_id`` without writing.
+
+        Precedence:
+        1. ``"rewards"`` — deliberate per-rewards override in ``record["streak_time_zone"]``.
+        2. ``"account"`` — shared account ``time_zone`` preference from the user store.
+        3. ``"schedule"`` — legacy audio schedule time zone when no account zone is saved.
+        4. ``"default"`` — ``"UTC"``.
+        """
+        explicit = record.get("streak_time_zone")
+        if isinstance(explicit, str) and explicit.strip():
+            explicit_zone = valid_time_zone(explicit.strip())
+            if explicit_zone is not None:
+                return explicit_zone.key, "rewards"
+        account_tz = self._saved_account_time_zone(user_id)
+        if account_tz is not None:
+            return account_tz, "account"
+        if self._db is not None:
+            from fluctara.scheduling.audio_schedule import AudioScheduleStore
+
+            schedule_prefs = AudioScheduleStore(self._db).get(user_id)
+            if schedule_prefs is not None and schedule_prefs.time_zone.strip():
+                sched_zone = valid_time_zone(schedule_prefs.time_zone.strip())
+                if sched_zone is not None:
+                    return sched_zone.key, "schedule"
+        return "UTC", "default"
+
+    @staticmethod
+    def _reconciled_listening(
+        record: dict[str, Any], *, now: datetime, tz_name: str
+    ) -> dict[str, Any]:
+        """Return a read-only listening state reconciled to ``tz_name`` without mutating."""
+        raw = record.get("listening")
+        if not raw:
+            return new_listening_state()
+        view: dict[str, Any] = copy.deepcopy(raw)
+        reconcile_time_zone(view, now=now, time_zone=tz_name)
+        return view
+
     def _progress_view(self, record: dict[str, Any]) -> dict[str, Any]:
         """Return the published progress, with the level and streaks derived now.
 
-        ``streak_days`` is the run of active UTC days ending today or yesterday;
-        ``streak_best`` the longest run the server recorded.
+        ``streak_days`` is the run of active local days (in the account's IANA time zone,
+        bridged by recorded non-punitive rest days) ending today or yesterday;
+        ``streak_best`` is the longest run the server recorded.
         """
         xp = int(record.get("xp", 0))
-        listening = record.get("listening") or new_listening_state()
+        now = self._now()
+        tz_name, _ = self._resolve_account_time_zone(str(record["user_id"]), record)
+        listening = self._reconciled_listening(record, now=now, tz_name=tz_name)
         return {
             "user_id": record["user_id"],
             "xp": xp,
             "level": level_for_xp(xp),
             "coins": int(record.get("coins", 0)),
-            "streak_days": current_streak(listening, self._now()),
+            "streak_days": current_streak(listening, now, time_zone=tz_name),
             "streak_best": longest_streak(listening),
             "sessions_completed": int(listening["sessions_completed"]),
             "listening_minutes": int(float(listening["listening_seconds"]) // 60),
             "achievements": list(record.get("achievements", [])),
             "skill_nodes_unlocked": list(record.get("skill_nodes_unlocked", [])),
+        }
+
+    def streak_preferences(self, user_id: str) -> dict[str, Any]:
+        """Return the account's local streak time zone, rest days, and weekly allowance."""
+        record = self._progress_record(user_id)
+        now = self._now()
+        tz_name, source = self._resolve_account_time_zone(user_id, record)
+        listening = self._reconciled_listening(record, now=now, tz_name=tz_name)
+        today_local = now.astimezone(resolve_time_zone(tz_name)).date()
+        rest_days = sorted(str(d) for d in listening.get("rest_days", []))
+        return {
+            "time_zone": tz_name,
+            "time_zone_source": source,
+            "account_time_zone": self._saved_account_time_zone(user_id),
+            "current_local_day": today_local.isoformat(),
+            "rest_days": rest_days[-30:],
+            "rest_days_used_this_week": rest_days_in_iso_week(listening, today_local),
+            "rest_days_per_week_limit": MAX_REST_DAYS_PER_WEEK,
+            "streak_days": current_streak(listening, now, time_zone=tz_name),
+            "streak_best": longest_streak(listening),
+        }
+
+    def set_streak_time_zone(self, user_id: str, time_zone: str | None) -> dict[str, Any]:
+        """Persist a validated IANA override or clear it to follow the account time zone.
+
+        Passing ``None`` removes any rewards-specific override so the account falls back to
+        its shared account ``time_zone`` preference (then schedule, then ``UTC``). Retained
+        48-hour listening intervals, recent daily cap buckets, active days, and rest markers
+        are reconciled to the resulting zone while preserving earned XP, coins, and
+        pre-window historical streaks.
+
+        Raises
+        ------
+        ValueError
+            If ``time_zone`` is not ``None`` and not a valid portable IANA time zone name.
+        """
+        zone = None if time_zone is None else resolve_time_zone(time_zone)
+        now = self._now()
+
+        def _apply(record: dict[str, Any]) -> dict[str, Any]:
+            if zone is None:
+                record.pop("streak_time_zone", None)
+                effective_tz, _ = self._resolve_account_time_zone(user_id, record)
+            else:
+                record["streak_time_zone"] = zone.key
+                effective_tz = zone.key
+            listening = record.get("listening")
+            if isinstance(listening, dict):
+                reconcile_time_zone(listening, now=now, time_zone=effective_tz)
+            record["updated_at"] = now.isoformat()
+            return record
+
+        self._mutate(
+            "progress",
+            user_id,
+            _apply,
+            user_id=user_id,
+            create_default=lambda: self._default_progress(user_id),
+        )
+        return self.streak_preferences(user_id)
+
+    def record_rest_day(self, user_id: str, *, day: date | None = None) -> dict[str, Any]:
+        """Record a non-punitive rest/grace day for ``user_id`` without awarding XP or coins.
+
+        Raises
+        ------
+        ValueError
+            If ``day`` lies outside ``[today - 1 day, today + 1 day]`` in the account's zone.
+        RestDayLimitError
+            If the account already used :data:`MAX_REST_DAYS_PER_WEEK` rest days in that week.
+        """
+        now = self._now()
+        recorded_holder: list[date] = []
+
+        def _apply(record: dict[str, Any]) -> dict[str, Any]:
+            tz_name, _ = self._resolve_account_time_zone(user_id, record)
+            state = record.setdefault("listening", new_listening_state())
+            recorded = record_listening_rest_day(state, now=now, day=day, time_zone=tz_name)
+            recorded_holder.append(recorded)
+            record["updated_at"] = now.isoformat()
+            return record
+
+        result = self._mutate(
+            "progress",
+            user_id,
+            _apply,
+            user_id=user_id,
+            create_default=lambda: self._default_progress(user_id),
+        )
+        return {
+            "rest_day": recorded_holder[0].isoformat(),
+            "streak": self.streak_preferences(user_id),
+            "progress": self._progress_view(cast(dict[str, Any], result)),
         }
 
     def progress(self, user_id: str) -> dict[str, Any]:
@@ -181,12 +336,14 @@ class RewardsStore(PersistentEngineMixin):
 
         def _apply(record: dict[str, Any]) -> dict[str, Any]:
             state = record.setdefault("listening", new_listening_state())
+            tz_name, _ = self._resolve_account_time_zone(user_id, record)
             award = apply_listening(
                 state,
                 receipt_id=receipt_id,
                 receipt_created_at=receipt_created_at,
                 intervals=intervals,
                 now=now,
+                time_zone=tz_name,
             )
             earned = newly_earned(
                 record.get("achievements", []),

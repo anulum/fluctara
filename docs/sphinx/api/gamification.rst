@@ -62,6 +62,26 @@ Progress & Levels
    * - GET
      - ``/summary``
      - ``user_id``, the ``progress`` object above and ``achievements_count``.
+   * - GET
+     - ``/streak/settings``
+     - Resolved IANA ``time_zone``, ``time_zone_source`` (``rewards``,
+       ``account``, ``schedule`` or ``default``), ``account_time_zone``,
+       ``current_local_day``, recorded ``rest_days``, weekly rest-day count
+       and limit (2 per ISO week), ``streak_days`` and ``streak_best``.
+   * - PUT
+     - ``/streak/settings``
+     - ``{"time_zone": "Area/Location"}`` to set a portable IANA override or
+       ``{"time_zone": null}`` to follow the shared account time zone.
+       Reconciles retained 48-hour intervals, daily cap buckets, active days
+       and out-of-window rest markers while preserving earned XP, coins,
+       session counts and pre-window historical streaks. 422 on invalid zone.
+   * - POST
+     - ``/streak/rest-day``
+     - ``{"day": "YYYY-MM-DD"}`` (optional; defaults to today) to record a
+       non-punitive rest or grace day for yesterday, today or tomorrow in the
+       resolved time zone without adding XP, coins or active-day counts. 422
+       outside ``[today - 1 day, today + 1 day]``; 409 once 2 rest days are
+       used in that ISO week.
 
 Levels are reached at 0, 100, 250, 500, 1000, 1750, 2750, 4000, 5500, 7500,
 10000, 13500, 18000, 23500, 30000, 38000, 47000, 57000, 68000 and 80000 XP
@@ -100,11 +120,16 @@ How the time is measured (``src/fluctara/rewards/listening.py``):
   repeated or overlapping sessions count once, and calling the route again
   after more playback adds only the new time.
 - Each whole minute earns 10 XP and each 5 minutes one coin, up to 4 hours of
-  covered time per UTC day.
+  covered time per local calendar day in the account's resolved IANA time zone.
+  Precedence is: deliberate rewards override (``streak_time_zone``) -> shared
+  account ``time_zone`` preference (``PATCH /api/v1/auth/preferences``) ->
+  audio schedule time zone -> ``UTC``.
 - A session counts as completed once its own newly covered time reaches 60
-  seconds. A UTC day with at least 60 covered seconds is an active day;
-  ``streak_days`` is the run of active days ending today or yesterday,
-  ``streak_best`` the longest run.
+  seconds. A local calendar day with at least 60 covered seconds is an active
+  day; ``streak_days`` is the count of server-measured active days up to today
+  in the resolved zone ending today or yesterday (optionally bridged by up to 2
+  non-punitive rest days per ISO week without adding XP, coins or active-day
+  counts), and ``streak_best`` is the longest run.
 - Achievements whose requirement names ``sessions`` or ``streak`` are earned
   in the same write. The others (focus minutes, protocol variety, sleep
   sessions, connected devices, completed challenges, early sign-up) have no

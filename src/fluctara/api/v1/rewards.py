@@ -20,6 +20,7 @@ operators; participants record their own progress, which earns no reward.
 from __future__ import annotations
 
 from dataclasses import asdict
+from datetime import date
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
@@ -49,6 +50,7 @@ from fluctara.rewards.listening import (
     CLAIM_WINDOW,
     ClaimWindowClosedError,
     ListeningLimitError,
+    RestDayLimitError,
     parse_server_time,
     receipt_session_intervals,
 )
@@ -129,6 +131,18 @@ class FriendRequest(_Body):
     friend_id: str = Field(min_length=1, max_length=128)
 
 
+class StreakSettingsRequest(_Body):
+    """IANA time zone override for local streaks, or ``null`` to follow the account zone."""
+
+    time_zone: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class RestDayRequest(_Body):
+    """Optional local calendar date (``YYYY-MM-DD``) to mark as a non-punitive rest day."""
+
+    day: str | None = Field(default=None, min_length=10, max_length=10)
+
+
 # --- Progress and levels ---
 
 
@@ -153,6 +167,43 @@ def get_summary(user_id: UserId, store: Store) -> dict[str, Any]:
         "progress": progress,
         "achievements_count": len(progress["achievements"]),
     }
+
+
+# --- Streak time zone & non-punitive rest days ---
+
+
+@router.get("/streak/settings")
+def get_streak_settings(user_id: UserId, store: Store) -> dict[str, Any]:
+    """Return the caller's streak IANA time zone, rest days, and weekly rest-day allowance."""
+    return store.streak_preferences(user_id)
+
+
+@router.put("/streak/settings")
+def set_streak_settings(
+    req: StreakSettingsRequest, user_id: UserId, store: Store
+) -> dict[str, Any]:
+    """Persist a validated IANA override or clear it (`null`) to follow the account time zone."""
+    try:
+        return store.set_streak_time_zone(user_id, req.time_zone)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+@router.post("/streak/rest-day")
+def record_streak_rest_day(req: RestDayRequest, user_id: UserId, store: Store) -> dict[str, Any]:
+    """Record a non-punitive rest/grace day that preserves streak continuity without adding XP."""
+    parsed_day: date | None = None
+    if req.day is not None:
+        try:
+            parsed_day = date.fromisoformat(req.day)
+        except ValueError:
+            raise HTTPException(422, "day must be an ISO calendar date YYYY-MM-DD") from None
+    try:
+        return store.record_rest_day(user_id, day=parsed_day)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except RestDayLimitError as exc:
+        raise HTTPException(409, str(exc)) from None
 
 
 # --- Session awards ---

@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-28 — Local-timezone practice streaks and non-punitive rest days)
+
+- Aligned reward daily caps and streak day boundaries to the account's shared IANA time zone (`time_zone` preference), with an explicit per-rewards override (`PUT /api/v1/gamification/streak/settings`, or `{"time_zone": null}` to follow the account clock), schedule fallback, and `UTC` default.
+- Added deterministic time-zone transition reconciliation (`reconcile_time_zone`) so switching time zones re-buckets retained 48-hour listening intervals, updates recent daily cap buckets, excises future active days or out-of-window rest markers, and preserves earned XP, coins, session counts, and pre-window historical streaks.
+- Added non-punitive weekly rest/grace days (`POST /api/v1/gamification/streak/rest-day`) supporting yesterday (grace), today, and tomorrow (planned) up to 2 per ISO calendar week without adding XP, coins, or active-day counts, and updated both API manuals (`docs/manual/api/gamification.md` and `docs/sphinx/api/gamification.rst`).
+
 ### Added (2026-11-28 — Shared seven-class evidence contract, live claim disclosures & presentation lens)
 
 - Added canonical seven-class epistemic contract (`fluctara.claims.policy.EvidenceClass`, `EVIDENCE_CLASSES`, `EVIDENCE_LABELS`, `CLAIM_STAGE_TO_EVIDENCE_CLASS`, `evidence_class_for_claim`, `disclosure_for_claim`, and `evidence_contract_table`) backed by committed `schemas/evidence-contract.json`.
