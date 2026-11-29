@@ -552,16 +552,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#rand@0.10.3",
+      "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#rand@0.10.4",
       "author": "The Rand Project Developers, The Rust Project Developers",
       "name": "rand",
-      "version": "0.10.3",
+      "version": "0.10.4",
       "description": "Random number generators and other randomness functionality. ",
       "scope": "required",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "65c9fb96cbc91e3478eaae79a69fcd3f1ae4ad052e471fe6732fff548984b4af"
+          "content": "8f6fa277c67e6ea590466f04c3fe82cb509f0864fe470643e5570de9514a9b11"
         }
       ],
       "licenses": [
@@ -569,7 +569,7 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/rand@0.10.3",
+      "purl": "pkg:cargo/rand@0.10.4",
       "externalReferences": [
         {
           "type": "documentation",
@@ -973,7 +973,7 @@
       "ref": "path+file://fluctara-rs/crates/fluctara-sc#0.1.0",
       "dependsOn": [
         "path+file://fluctara-rs/crates/fluctara-types#0.1.0",
-        "registry+https://github.com/rust-lang/crates.io-index#rand@0.10.3",
+        "registry+https://github.com/rust-lang/crates.io-index#rand@0.10.4",
         "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.229"
       ]
     },
@@ -1067,7 +1067,7 @@
       ]
     },
     {
-      "ref": "registry+https://github.com/rust-lang/crates.io-index#rand@0.10.3",
+      "ref": "registry+https://github.com/rust-lang/crates.io-index#rand@0.10.4",
       "dependsOn": [
         "registry+https://github.com/rust-lang/crates.io-index#chacha20@0.10.2",
         "registry+https://github.com/rust-lang/crates.io-index#getrandom@0.4.3",

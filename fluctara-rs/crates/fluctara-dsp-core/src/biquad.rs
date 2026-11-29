@@ -22,8 +22,12 @@ use crate::processor::StereoBlockProcessor;
 /// Second-order Direct Form II Transposed IIR biquad section in `f64` precision.
 ///
 /// Implements the difference equation
-/// $$y[n] = b_0 x[n] + b_1 x[n-1] + b_2 x[n-2] - a_1 y[n-1] - a_2 y[n-2]$$
-/// using transposed Direct Form II state variables $(z_1, z_2)$ for superior fixed/floating-point
+///
+/// ```text
+/// y[n] = b_0 x[n] + b_1 x[n-1] + b_2 x[n-2] - a_1 y[n-1] - a_2 y[n-2]
+/// ```
+///
+/// using transposed Direct Form II state variables `z_1` and `z_2` for superior fixed/floating-point
 /// dynamic range (Oppenheim & Schafer 2010).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Biquad {

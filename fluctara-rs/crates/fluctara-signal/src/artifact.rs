@@ -86,7 +86,7 @@ pub const ASR_MIN_CHANNELS: usize = 8;
 /// Maximum EEG channel count supported by bounded-memory [`ArtifactPipeline`].
 pub const ARTIFACT_MAX_CHANNELS: usize = 32;
 
-/// Maximum IMU reference axes supported by [`ImuMotionCanceller`] (`3` accel or `6` accel+gyro).
+/// Maximum IMU reference axes supported (`3` from the accelerometer or `6` with the gyroscope).
 pub const ARTIFACT_MAX_IMU_AXES: usize = 6;
 
 /// Maximum FIR tap delay line length per IMU axis (`1..=8`).
@@ -128,7 +128,7 @@ pub const DEFAULT_RLS_DELTA: f64 = 15.0;
 pub const DEFAULT_IMU_STILLNESS_DEAD_ZONE: f64 = 6.4e-5;
 
 /// Causal first-order DC-blocker corner frequency ($\text{Hz}$) applied identically to IMU
-/// regressors and EEG targets inside [`ImuMotionCanceller`].
+/// regressors and EEG targets inside the motion canceller.
 pub const DEFAULT_IMU_DC_BLOCK_HZ: f64 = 0.05;
 
 /// Minimum calibration duration required to fit clean ASR statistics, in seconds ($\text{s}$).

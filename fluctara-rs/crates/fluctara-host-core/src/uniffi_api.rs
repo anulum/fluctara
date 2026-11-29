@@ -8,7 +8,7 @@
 
 //! UniFFI-exported multi-language surface (Swift, Kotlin, and Python) over the Fluctara host core.
 //!
-//! All state transitions run through [`Mutex`]-protected safe Rust wrappers in [`crate::engine`],
+//! All state transitions run through [`std::sync::Mutex`]-protected safe Rust wrappers in [`crate::engine`],
 //! ensuring thread-safe foreign access and exact parity with the C ABI and `fluctara-wasm`.
 
 use std::sync::Mutex;

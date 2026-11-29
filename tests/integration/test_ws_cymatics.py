@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import time
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -290,17 +291,22 @@ def test_ws_grid_override_is_bounded_and_connection_local() -> None:
         assert reconnected.receive_json()["resolution"] == 128
 
 
-def test_ws_expired_token_closes_before_processing() -> None:
-    """A real short-lived access token loses an already-established socket."""
+def test_ws_expired_token_closes_before_processing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The shared frame guard closes an authenticated socket on input after expiry."""
+    client = _fresh_client()
+    now = time.time()
+    clock = SimpleNamespace(time=lambda: now)
+    monkeypatch.setattr("fluctara.platform.auth.time", clock)
+    monkeypatch.setattr("fluctara.middleware.ws_epoch.time", clock)
     token = create_token("cymatics-expiry-input", _AUTH_SECRET, ttl_s=2)
-    with _fresh_client().websocket_connect(f"/ws/cymatics?token={token}") as ws:
+    with client.websocket_connect(f"/ws/cymatics?token={token}") as ws:
         ws.send_json({"action": "configure", "resolution": 8})
         assert ws.receive_json()["type"] == "configured"
-        time.sleep(2.1)
+        now += 3
         ws.send_json({"action": "chladni"})
         with pytest.raises(WebSocketDisconnect) as closed:
             ws.receive_json()
-        assert closed.value.code == 1008
+        assert closed.value.code == 4401
 
 
 def test_ws_expired_token_closes_before_output(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -308,6 +314,11 @@ def test_ws_expired_token_closes_before_output(monkeypatch: pytest.MonkeyPatch) 
     from fluctara.cymatics.generator import CymaticsGenerator
 
     original = CymaticsGenerator.lissajous
+    client = _fresh_client()
+    now = time.time()
+    clock = SimpleNamespace(time=lambda: now)
+    monkeypatch.setattr("fluctara.platform.auth.time", clock)
+    monkeypatch.setattr("fluctara.middleware.ws_epoch.time", clock)
 
     def delayed(
         self: CymaticsGenerator,
@@ -316,12 +327,14 @@ def test_ws_expired_token_closes_before_output(monkeypatch: pytest.MonkeyPatch) 
         phase: float = 0.0,
         n_points: int = 1000,
     ) -> dict[str, Any]:
-        time.sleep(2.1)
-        return original(self, freq_x, freq_y, phase, n_points)
+        nonlocal now
+        result = original(self, freq_x, freq_y, phase, n_points)
+        now += 3
+        return result
 
     monkeypatch.setattr(CymaticsGenerator, "lissajous", delayed)
     token = create_token("cymatics-expiry-output", _AUTH_SECRET, ttl_s=2)
-    with _fresh_client().websocket_connect(f"/ws/cymatics?token={token}") as ws:
+    with client.websocket_connect(f"/ws/cymatics?token={token}") as ws:
         ws.send_json({"action": "lissajous", "n_points": 2})
         with pytest.raises(WebSocketDisconnect) as closed:
             ws.receive_json()

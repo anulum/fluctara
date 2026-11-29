@@ -56,6 +56,7 @@ jobs:
         run: |
           . .venv/bin/activate
           pytest tests/unit/test_studio_export*.py tests/integration/test_studio_export*.py \
+            tests/unit/test_ultrasonic_dsp_prerequisites.py \
             tests/integration/test_resource_schema.py tests/integration/test_resource_workers.py \
             tests/integration/test_privacy_store_adapters.py \
             --basetemp=/mnt/fluctara-studio-exports/pytest \

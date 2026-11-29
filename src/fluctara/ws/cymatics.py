@@ -70,8 +70,9 @@ async def cymatics_stream(ws: WebSocket) -> None:
     """Serve connection-local studies; input refusals preserve the last valid grid.
 
     Accept text JSON objects up to 8 MiB. Authentication uses the shared cookie
-    or query-token verifier; expired access closes with 1008 before work and
-    output. The existing epoch middleware independently guards account changes.
+    or query-token verifier. The shared frame guard closes expired access
+    with 4401 before delivering input. The local expiry checks can close
+    with 1008 before starting work or returning a completed study.
     CPU work runs off the event loop. Unsupported actions and malformed payloads
     return fixed errors without reflecting user content; unexpected faults are
     logged and return a fixed generation-failure message.

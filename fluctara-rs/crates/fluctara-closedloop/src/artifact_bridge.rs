@@ -7,12 +7,12 @@
 // Fluctara — Closed-Loop Artifact Cleaning Gate Bridge
 
 //! Zero-allocation bridge coupling [`fluctara_signal::ArtifactPipeline`] directly into
-//! [`ClosedLoopAudioEngine::ingest_samples`] with deterministic [`RealtimeQualityFlag`]
+//! [`ClosedLoopAudioEngine::ingest_samples`] with deterministic [`fluctara_signal::RealtimeQualityFlag`]
 //! propagation.
 //!
 //! When an EEG block breaches amplitude, excess-kurtosis, or EMG micro-veto ceilings (or
 //! Online ASR rejects all components), every mapped channel is marked
-//! [`RealtimeQualityFlag::Invalid`] so Tier-1 sub-cycle actuation holds safely without
+//! [`fluctara_signal::RealtimeQualityFlag::Invalid`] so Tier-1 sub-cycle actuation holds safely without
 //! firing on movement or ocular artefacts.
 
 use fluctara_signal::RealtimeQualityFlag;

@@ -210,8 +210,8 @@ fn dot12(history: &[f64; FIR_TAPS], head: usize, coeffs: &[f64; FIR_TAPS]) -> f6
 
 /// Stereo-linked lookahead true-peak brickwall limiter.
 ///
-/// Extends [`crate::ebu::TRUE_PEAK_FIR`] (`4x` polyphase BS.1770 filter at `<= 48 kHz`)
-/// and [`crate::ebu::TRUE_PEAK_FIR_2X`] (`2x` half-sample FIR at `<= 96 kHz`; `1x`
+/// Extends the `4x` polyphase BS.1770 filter at `<= 48 kHz`
+/// and the `2x` half-sample FIR at `<= 96 kHz` (`1x`
 /// sample-peak above `96 kHz`) with a causal lookahead delay (`5 ms` default) and
 /// monotonic sliding-window gain smoothing. Because gain is identical across L and R
 /// and held across the full 12-tap FIR footprint of any transient, post-limiter true

@@ -627,7 +627,7 @@ impl BurgArPredictor {
     }
 
     /// Return the fitted AR coefficients $a_1, \dots, a_p$ in the recursion
-    /// $\hat{y}[n] = -\sum_{j=1}^{p} a_j y[n - j]$.
+    /// `y_hat[n] = -sum(a_j * y[n - j], j = 1..p)`.
     #[must_use]
     pub fn coefficients(&self) -> &[f64] {
         &self.ar_coeffs[..self.order]

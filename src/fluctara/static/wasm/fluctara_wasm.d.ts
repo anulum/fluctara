@@ -307,7 +307,7 @@ export class WasmCompiledKuramoto {
 /**
  * Browser-facing WebAssembly wrapper for [`CompiledKuramotoV2`].
  *
- * Runs the identical pure-Rust [`libm`] + `Pcg64Mcg` complex Stuart-Landau
+ * Runs the identical pure-Rust `libm` + `Pcg64Mcg` complex Stuart-Landau
  * multi-organ oscillator integrator (with dual fast/slow delay rings, $n:m$
  * harmonic phase, RSA phase-to-frequency, and PAC phase-to-amplitude coupling)
  * as native `fluctara-physics` and PyO3 `RustCompiledKuramotoV2`, yielding
