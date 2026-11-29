@@ -31,10 +31,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable branch
         with:
           toolchain: 1.98.1
-      - name: Install the media contract tools
+      - name: Install the media contract tools and card font
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs
+          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs fonts-droid-fallback
       - run: |
           python -m venv .venv
           . .venv/bin/activate
@@ -141,6 +141,7 @@ jobs:
             tests/integration/test_evs_websocket_runtime.py \
             tests/integration/test_scpn_bridge_runtime.py \
             tests/integration/test_ws_scpn.py \
+            tests/integration/test_l16_closure_and_topology.py \
             tests/integration/test_ssgf_routes.py \
             tests/integration/test_ssgf_workspace.py \
             tests/integration/test_ws_ssgf.py \

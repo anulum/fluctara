@@ -141,16 +141,14 @@ async def _local_broadcast_room(
     if payload.get("type") == "participant_left" and payload.get("left") is True:
         # An explicit leave: stop delivering to that account on this worker too.
         clients.pop(str(payload.get("user_id")), None)
-    dead: list[str] = []
-    for uid, ws in clients.items():
-        if uid == exclude:
+    for uid, ws in tuple(clients.items()):
+        if uid == exclude or clients.get(uid) is not ws:
             continue
         try:
             await ws.send_json(payload)
         except Exception:
-            dead.append(uid)
-    for uid in dead:
-        clients.pop(uid, None)
+            if clients.get(uid) is ws:
+                clients.pop(uid, None)
     if payload.get("type") == "room_deleted":
         # Deleted: no socket on this worker stays in the room.
         _room_clients.pop(room_id, None)

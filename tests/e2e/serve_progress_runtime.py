@@ -38,6 +38,7 @@ def main() -> None:
         disposable_runtime(args.state, prefix="progress-real-") as (temp, state),
     ):
         # Bind before the ASGI lifespan can start background work against these stores.
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         listener.bind(("127.0.0.1", args.port))
         secret = secrets.token_urlsafe(48)
         os.environ.update(

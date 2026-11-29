@@ -206,7 +206,8 @@ class TestResponseSharing:
     def _quiet(self, ws: Any) -> None:
         """Assert no message is pending: the next one is the answer to a ``status``."""
         ws.send_json({"action": "status"})
-        assert ws.receive_json()["type"] == "room_status"
+        reply = ws.receive_json()
+        assert reply["type"] == "room_status", reply
 
     def test_each_member_receives_only_what_the_sender_shares(
         self, monkeypatch: pytest.MonkeyPatch
@@ -223,10 +224,11 @@ class TestResponseSharing:
 
         monkeypatch.setattr(backplane, "publish", _record)
         with (
-            _as(users[0]).websocket_connect(_ws_url(users[0])) as host,
-            _as(users[1]).websocket_connect(_ws_url(users[1])) as room_ws,
-            _as(users[2]).websocket_connect(_ws_url(users[2])) as hst,
-            _as(users[3]).websocket_connect(_ws_url(users[3])) as agg,
+            TestClient(_app) as sockets,
+            sockets.websocket_connect(_ws_url(users[0])) as host,
+            sockets.websocket_connect(_ws_url(users[1])) as room_ws,
+            sockets.websocket_connect(_ws_url(users[2])) as hst,
+            sockets.websocket_connect(_ws_url(users[3])) as agg,
         ):
             host.send_json({"action": "create", "display_name": "Host"})
             rid = host.receive_json()["room_id"]
@@ -240,9 +242,7 @@ class TestResponseSharing:
                 ws.send_json({"action": "share", "share": share})
                 assert ws.receive_json() == {"type": "share_set", "share": share}
 
-            # Each socket runs on its own loop in the test client, so the sender first reads its
-            # own answer and a status round trip — the server has then finished every send — and
-            # only then do the others read what was buffered for them.
+            # A status round trip proves all projected sends have finished before the next update.
             room_ws.send_json({"action": "evs_update", "evs_score": 30.0})
             for ws in (room_ws, host, hst, agg):
                 got = ws.receive_json()
@@ -819,8 +819,9 @@ class TestSynchronisedStart:
     def test_ping_pong_and_a_socket_start_with_a_lead(self) -> None:
         """``pong`` echoes ``t0``; ``session_started`` carries the moment playback begins."""
         with (
-            _as("ss_host").websocket_connect(_ws_url("ss_host")) as host,
-            _as("ss_bob").websocket_connect(_ws_url("ss_bob")) as bob,
+            TestClient(_app) as sockets,
+            sockets.websocket_connect(_ws_url("ss_host")) as host,
+            sockets.websocket_connect(_ws_url("ss_bob")) as bob,
         ):
             for t0, echoed in ((12345, 12345), ("x", None), (True, None), (float("inf"), None)):
                 bob.send_json({"action": "ping", "t0": t0})
@@ -847,19 +848,20 @@ class TestSynchronisedStart:
             assert 2_000 < started["starts_at_ms"] - started["server_ms"] <= 3_000
             assert status["starts_at_ms"] == started["starts_at_ms"]
             assert bob.receive_json()["starts_at_ms"] == started["starts_at_ms"]
-            with _as("ss_late").websocket_connect(_ws_url("ss_late")) as late:
+            with sockets.websocket_connect(_ws_url("ss_late")) as late:
                 late.send_json({"action": "join", "code": _code(rid), "display_name": "Late"})
                 joined = late.receive_json()
                 assert joined["starts_at_ms"] == started["starts_at_ms"]
                 assert joined["position_ms"] == 0 and joined["countdown_ms"] > 0
                 assert joined["status"] == "active" and joined["paused_at_ms"] is None
+                assert host.receive_json()["type"] == "participant_joined"
+                # Let the application handle the disconnect before TestClient cancels its task.
+                late.close()
+                assert host.receive_json() == {"type": "participant_left", "user_id": "ss_late"}
             host.send_json({"action": "pause"})
-            # The late joiner's join and its socket closing reach the host too; the closing
-            # frame is sent asynchronously, so the three may arrive in either order.
-            frames = {f["type"]: f for f in (host.receive_json() for _ in range(3))}
-            assert set(frames) == {"participant_joined", "participant_left", "session_paused"}
-            assert frames["session_paused"]["paused_at_ms"] is not None
-            with _as("ss_later").websocket_connect(_ws_url("ss_later")) as later:
+            paused = host.receive_json()
+            assert paused["type"] == "session_paused" and paused["paused_at_ms"] is not None
+            with sockets.websocket_connect(_ws_url("ss_later")) as later:
                 later.send_json({"action": "join", "code": _code(rid), "display_name": "Later"})
                 joined = later.receive_json()
                 assert joined["status"] == "paused" and joined["paused_at_ms"] is not None

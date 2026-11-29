@@ -13,6 +13,7 @@ import json
 import runpy
 import sys
 from pathlib import Path
+from typing import cast
 
 import pytest
 import tools.sweep_figures as figure_sweep
@@ -23,6 +24,7 @@ from fluctara.cymatics.parameter_space import (
     FIGURE_PARAMETER_SPACES,
     FigureParameterSpace,
     ParameterAxis,
+    ParameterPoint,
     parameter_points,
 )
 from tests.unit._perf_budget import perf_budget
@@ -157,30 +159,67 @@ def test_unbuildable_point_and_missing_builder_fail_explicitly() -> None:
         figure_sweep.evaluate(FigureParameterSpace("missing"), {}, WIDE)
 
 
-# The exhaustive sweep evaluates all 180 points across 24 angles and four
-# viewing distances. Coverage traces the full per-traverse numerical scan.
-@pytest.mark.timeout(perf_budget(180.0))
-def test_full_real_sweep_matches_the_committed_safe_region_report(
-    capsys: pytest.CaptureFixture[str],
+@pytest.fixture(scope="module")
+def committed_report() -> figure_sweep.SweepReport:
+    """Read the catalogue baseline shared by the figure checks."""
+    return cast(figure_sweep.SweepReport, json.loads(REPORT.read_text(encoding="utf-8")))
+
+
+# Each case traces the full 24-angle, four-distance scan for one parameter point.
+@pytest.mark.timeout(perf_budget(30.0))
+@pytest.mark.parametrize(
+    ("space", "index", "point"),
+    [
+        pytest.param(space, index, point, id=f"{space.figure}-{index + 1}")
+        for space in FIGURE_PARAMETER_SPACES
+        for index, point in enumerate(parameter_points(space))
+    ],
+)
+def test_real_sweep_matches_the_committed_safe_region_report(
+    space: FigureParameterSpace,
+    index: int,
+    point: ParameterPoint,
+    committed_report: figure_sweep.SweepReport,
 ) -> None:
-    """Recheck all 180 points and both spiral hands, including under branch tracing."""
+    """Compare a live screening result with its exact catalogue entry."""
 
-    expected: object = json.loads(REPORT.read_text(encoding="utf-8"))
-    actual = figure_sweep.sweep(WIDE)
+    outcome = figure_sweep.evaluate(space, point, WIDE)
+    assert (
+        figure_sweep.PointResult(parameters=point, **outcome)
+        == (committed_report["figures"][space.figure]["points"][index])
+    )
 
-    assert actual == expected
-    assert set(actual["figures"]) == set(fields.FIELD_BUILDERS)
-    assert actual["figures"]["spiral-left"]["searched"] == 36
+
+def test_committed_report_covers_all_figures_and_preserves_spiral_symmetry(
+    committed_report: figure_sweep.SweepReport,
+) -> None:
+    """The independently verified figure reports retain both spiral hands."""
+
+    assert committed_report["schema_id"] == "fluctara.figure-safe-regions.v1"
+    assert committed_report["aspect"] == WIDE
+    assert committed_report["resolution"] == figure_sweep.SWEEP_RESOLUTION
+    assert committed_report["geometries"] == figure_sweep.VIEWING_GEOMETRIES
+    figures = committed_report["figures"]
+    assert set(figures) == set(fields.FIELD_BUILDERS)
+    for space in FIGURE_PARAMETER_SPACES:
+        result = figures[space.figure]
+        assert result["searched"] == len(result["points"]) == len(list(parameter_points(space)))
+        assert result["safe_everywhere"] == sum(
+            bool(p.get("safe_everywhere")) for p in result["points"]
+        )
+        assert result["safe_somewhere"] == sum(
+            bool(p.get("safe_at")) and not p.get("safe_everywhere") for p in result["points"]
+        )
+    assert figures["spiral-left"]["searched"] == figures["spiral-right"]["searched"] == 36
     left_classification = [
         (point["parameters"], point["built"], point.get("safe_everywhere"), point.get("safe_at"))
-        for point in actual["figures"]["spiral-left"]["points"]
+        for point in figures["spiral-left"]["points"]
     ]
     right_classification = [
         (point["parameters"], point["built"], point.get("safe_everywhere"), point.get("safe_at"))
-        for point in actual["figures"]["spiral-right"]["points"]
+        for point in figures["spiral-right"]["points"]
     ]
     assert left_classification == right_classification
-    assert "spiral-left" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("value", ["not-a-number", "0", "nan", "inf"])
@@ -213,6 +252,7 @@ def test_cli_writes_only_when_requested(
     assert "written:" in capsys.readouterr().out
 
 
+@pytest.mark.timeout(perf_budget(45.0))
 def test_script_entrypoint_runs_real_screening(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],

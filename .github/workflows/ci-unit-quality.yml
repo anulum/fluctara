@@ -41,10 +41,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
         with:
           toolchain: 1.98.1
-      - name: Install the media contract tools
+      - name: Install the media contract tools and card font
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs
+          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs fonts-droid-fallback
       # Hash-locked environment (supply-chain gate). Regenerate after any
       # pyproject dependency change (--prerelease=if-necessary admits the OTel
       # transitive opentelemetry-semantic-conventions 0.65b0, which has no stable
@@ -229,10 +229,10 @@ jobs:
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
         with:
           node-version: "24"
-      - name: Install the media contract tools
+      - name: Install the media contract tools and card font
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs
+          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs fonts-droid-fallback
       - run: pip install --require-hashes -r requirements-ci-py3.12.txt
       - run: pip install -e . --no-deps
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30

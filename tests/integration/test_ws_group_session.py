@@ -153,13 +153,17 @@ def _client_for(subject: str) -> tuple[TestClient, str]:
 def test_ws_group_guest_joins_room_under_own_identity() -> None:
     """A second user joins a host's room; the participant id is the joiner's token."""
     _fresh_client()  # ensure the shared app exists
-    host_client, host_token = _client_for("host")
-    guest_client, guest_token = _client_for("guest")
-    with host_client.websocket_connect(f"/ws/group?token={host_token}") as host:
+    assert _app is not None
+    host_token = create_token("host", _AUTH_SECRET)
+    guest_token = create_token("guest", _AUTH_SECRET)
+    with (
+        TestClient(_app) as sockets,
+        sockets.websocket_connect(f"/ws/group?token={host_token}") as host,
+    ):
         host.send_json({"action": "create"})
         created = host.receive_json()
         room_id = created["room_id"]
-        with guest_client.websocket_connect(f"/ws/group?token={guest_token}") as guest:
+        with sockets.websocket_connect(f"/ws/group?token={guest_token}") as guest:
             # A room id alone admits only the invited; the host's join code admits the guest.
             guest.send_json(
                 {"action": "join", "code": created["join_code"], "display_name": "Guest"}
