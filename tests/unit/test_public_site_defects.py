@@ -15,7 +15,6 @@ import shutil
 import subprocess
 from pathlib import Path
 
-import pytest
 from tools.public_site_gate import SiteParser, parse_csp_policy, validate_page_basics
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -117,8 +116,7 @@ def test_public_site_gate_rejects_malformed_landmarks_and_ambiguous_csp() -> Non
 def test_main_js_fast_reentry_and_pagehide_close_every_audio_context() -> None:
     """Fast Start-Stop-Start-Stop during fade and mid-fade pagehide leave 0 running contexts."""
     node = shutil.which("node")
-    if node is None:
-        pytest.skip("node not installed")
+    assert node is not None, "node is required to execute the shipped site scripts"
     script = r"""
 const fs = require("fs");
 const vm = require("vm");
@@ -250,8 +248,7 @@ console.log(JSON.stringify({
 def test_preview_js_entrainment_safety_unavailable_media_and_single_raf_owner() -> None:
     """Execute shipped preview.js across all 8 profiles, media failure, and visibility cycles."""
     node = shutil.which("node")
-    if node is None:
-        pytest.skip("node not installed")
+    assert node is not None, "node is required to execute the shipped site scripts"
     script = r"""
 const fs = require("fs");
 const vm = require("vm");
