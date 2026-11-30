@@ -120,10 +120,17 @@ class TestORMDataCollectionPerformance:
     """Data point storage persists on the telemetry-ingest path."""
 
     def test_store_budget(self) -> None:
+        """400 writes and one listing stay within the calling thread's CPU budget.
+
+        The budget is measured as this thread's CPU time, not wall-clock time: in a
+        long single-process suite, another thread holding the GIL stretches the
+        wall clock by tens of times while the store's own work is unchanged. The
+        in-memory store does no I/O, so its whole cost is CPU on this thread.
+        """
         eng = _engine()
-        start = time.perf_counter()
+        start = time.thread_time()
         for i in range(400):
             eng.store_data_point("u1", "hr", 60.0 + i % 40)
         eng.list_data_points("u1", limit=100)
-        elapsed = time.perf_counter() - start
+        elapsed = time.thread_time() - start
         assert elapsed < perf_budget(6.0), f"datacollection orm too slow: {elapsed:.3f}s"
