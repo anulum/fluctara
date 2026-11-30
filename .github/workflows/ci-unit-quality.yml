@@ -85,7 +85,8 @@ jobs:
         # TestClient e2e files are plain pytest; the browser smoke self-skips
         # here (playwright importorskip — the e2e extra is not in these
         # lockfiles) and runs for real in the dedicated browser-smoke job.
-        timeout-minutes: 90
+        # The full 3.13 suite can exceed 90 minutes on a slower hosted runner.
+        timeout-minutes: 135
       - name: Enforce exact public catalogue publication coverage
         if: ${{ matrix.lock-python == '3.11' }}
         env:
