@@ -144,11 +144,16 @@ def test_production_rights_authority_requires_explicit_hmac_key(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Production refuses a missing or short HMAC key and accepts an explicit 32-byte key."""
+    """Production refuses a missing or short HMAC key and accepts an explicit 32-byte key.
+
+    The 32-byte floor holds for a key the caller passes as well as for the environment key.
+    """
     monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
     monkeypatch.delenv("FLUCTARA_PRIVACY_HMAC_KEY", raising=False)
     with pytest.raises(RuntimeError, match="FLUCTARA_PRIVACY_HMAC_KEY"):
         RightsJobStore(str(tmp_path / "rights.db"))
+    with pytest.raises(RuntimeError, match="at least 32 bytes"):
+        RightsJobStore(str(tmp_path / "rights.db"), hmac_key=b"x" * 31)
     monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "too-short")
     with pytest.raises(RuntimeError, match="at least 32 bytes"):
         RightsJobStore(str(tmp_path / "rights.db"))

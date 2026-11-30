@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-11-30 — Coverage gate gaps in rewards, refresh tokens, privacy and devices)
+
+- The combined coverage gate failed on main for four file groups. Tests now show that a multi-day streak running into the 48-hour claim window keeps its earlier days when the account time zone moves west, that time recorded after the server clock stepped back is never booked on a day after today, that a stored rewards zone or a saved schedule zone outside the portable IANA set falls back to the account zone or to UTC, that closing a file-backed refresh-token store twice is harmless, that a caller-supplied privacy key shorter than 32 bytes is refused in production, and that withdrawing biometric consent clears the owner's cached frames while a stream loss after a deliberate disconnect records nothing.
+- Two guards no caller reaches are removed and the active-run splitter closes its last segment with the day after the run; reward, streak and rest-day results are unchanged.
+
 ### Added (2026-11-28 — Local-timezone practice streaks and non-punitive rest days)
 
 - Aligned reward daily caps and streak day boundaries to the account's shared IANA time zone (`time_zone` preference), with an explicit per-rewards override (`PUT /api/v1/gamification/streak/settings`, or `{"time_zone": null}` to follow the account clock), schedule fallback, and `UTC` default.

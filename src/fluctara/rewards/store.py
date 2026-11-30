@@ -132,8 +132,6 @@ class RewardsStore(PersistentEngineMixin):
     @staticmethod
     def _saved_account_time_zone(user_id: str) -> str | None:
         """Return the validated IANA zone saved on the account profile, or ``None``."""
-        if not user_id:
-            return None
         user = get_user_store().get_user(user_id)
         preferences = getattr(user, "preferences", None) or {}
         zone = valid_time_zone(preferences.get(TIME_ZONE_PREFERENCE))

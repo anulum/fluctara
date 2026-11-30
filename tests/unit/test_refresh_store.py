@@ -168,3 +168,18 @@ def test_rotation_rolls_back_when_replacement_hash_already_exists() -> None:
         store.rotate_with_epoch(old, collision)
     assert store.is_active(old)
     assert store.is_active(collision)
+
+
+def test_closing_a_file_store_twice_is_harmless_and_the_next_call_reopens_it(
+    tmp_path: Path,
+) -> None:
+    """A second ``close`` finds no connection; the next call reopens the same file."""
+    store = RefreshTokenStore(tmp_path / "auth.db")
+    tok = new_refresh_token()
+    store.issue("u1", tok)
+
+    store.close()
+    store.close()
+
+    assert store.is_active(tok)
+    store.close()

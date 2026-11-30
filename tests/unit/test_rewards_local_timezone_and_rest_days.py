@@ -765,3 +765,100 @@ class TestSharedAccountTimeAndReconciliation:
             provider.reset_user_store()
             db.close()
             engine.dispose()
+
+
+class TestReconcileEdgesAndLegacyZones:
+    """Zone reconciliation of long streaks and stepped-back clocks; zones the policy refuses."""
+
+    def test_a_streak_running_into_the_claim_window_keeps_its_earlier_days_on_a_zone_move(
+        self,
+    ) -> None:
+        """A five-day UTC streak re-projected to Los Angeles keeps its pre-window head."""
+        state = new_listening_state()
+        for offset in range(5):
+            day_noon = datetime(2026, 11, 24, 12, 0, tzinfo=UTC) + timedelta(days=offset)
+            apply_listening(
+                state,
+                receipt_id=f"r-noon-{offset}",
+                receipt_created_at=day_noon,
+                intervals=[Interval(day_noon, day_noon + timedelta(minutes=3))],
+                now=day_noon + timedelta(minutes=5),
+                time_zone="UTC",
+            )
+        now = datetime(2026, 11, 28, 12, 5, tzinfo=UTC)
+        assert state["active_runs"] == [["2026-11-24", "2026-11-28"]]
+
+        # 12:00 UTC is 04:00 in Los Angeles: the two in-window days are re-bucketed onto the
+        # same local dates, and the days before the window must survive the excision.
+        assert reconcile_time_zone(state, now=now, time_zone="America/Los_Angeles") is True
+        assert state["active_runs"] == [["2026-11-24", "2026-11-28"]]
+        assert current_streak(state, now, time_zone="America/Los_Angeles") == 5
+        assert longest_streak(state) == 5
+
+    def test_time_recorded_after_a_stepped_back_clock_is_not_booked_on_a_future_day(
+        self,
+    ) -> None:
+        """Covered time stamped after ``now`` earns no day bucket or active day after today."""
+        state = new_listening_state()
+        recorded_at = datetime(2026, 11, 28, 12, 0, tzinfo=UTC)
+        apply_listening(
+            state,
+            receipt_id="r-ahead",
+            receipt_created_at=recorded_at,
+            intervals=[Interval(recorded_at, recorded_at + timedelta(minutes=3))],
+            now=recorded_at + timedelta(minutes=5),
+            time_zone="UTC",
+        )
+        assert state["active_runs"] == [["2026-11-28", "2026-11-28"]]
+
+        stepped_back = datetime(2026, 11, 27, 12, 5, tzinfo=UTC)
+        assert reconcile_time_zone(state, now=stepped_back, time_zone="Europe/Berlin") is True
+        assert "2026-11-28" not in state["days"]
+        assert state["active_runs"] == []
+        assert current_streak(state, stepped_back, time_zone="Europe/Berlin") == 0
+
+    def test_a_stored_rewards_zone_the_policy_now_refuses_falls_back_to_the_account_zone(
+        self,
+    ) -> None:
+        """A stored override the portable IANA set no longer lists yields to the account zone."""
+        import fluctara.platform.user_store_provider as provider
+        from fluctara.platform.store import UserStore
+
+        provider.reset_user_store()
+        user_store = UserStore(":memory:")
+        provider._store = user_store
+        try:
+            user_id = user_store.create_user("legacy-tz@example.test", "Legacy", "secret123").id
+            user_store.update_preferences(user_id, {"time_zone": "Asia/Tokyo"})
+            store = RewardsStore()
+            # Loadable by zoneinfo but not a portable zone, like a saved override whose zone a
+            # later tzdata release dropped.
+            legacy = {**RewardsStore._default_progress(user_id), "streak_time_zone": "Factory"}
+            store._store("progress", user_id, legacy, user_id=user_id)
+
+            prefs = store.streak_preferences(user_id)
+            assert prefs["time_zone"] == "Asia/Tokyo"
+            assert prefs["time_zone_source"] == "account"
+        finally:
+            provider.reset_user_store()
+
+    def test_a_schedule_zone_the_policy_refuses_falls_back_to_utc(self) -> None:
+        """A saved audio schedule zone outside the portable IANA set is not inherited."""
+        engine, db = _make_db()
+        try:
+            AudioScheduleStore(db).save(
+                "alice",
+                SchedulePreferences(
+                    wake_time=time(7, 0),
+                    sleep_time=time(23, 0),
+                    quiet_start=time(22, 30),
+                    quiet_end=time(6, 30),
+                    time_zone="Factory",
+                ),
+            )
+            prefs = RewardsStore(db=db).streak_preferences("alice")
+            assert prefs["time_zone"] == "UTC"
+            assert prefs["time_zone_source"] == "default"
+        finally:
+            db.close()
+            engine.dispose()

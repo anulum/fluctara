@@ -327,6 +327,40 @@ def test_disconnect_physical_preserves_synthetic_and_clears_physical_sample(
     mgr.disconnect(synthetic["device_id"], owner="alice")
 
 
+def test_forget_biometrics_clears_the_owners_cached_frames_from_a_synthetic_stream() -> None:
+    """Withdrawal clears the owner's latest frames even when no physical stream remains."""
+    mgr = DeviceOrchestrator()
+    _insert(mgr, "dev_alice", owner="alice")
+    mgr._connections["dev_alice"].synthetic = MagicMock()
+    _insert(mgr, "dev_bob", owner="bob")
+    mgr._on_device_data("dev_bob", {"hr_rr_ms": 900.0})
+    mgr._on_device_data("dev_alice", {"hr_rr_ms": 800.0})
+
+    # Nothing physical to stop; the owner's sample and the global sample are both cleared.
+    assert mgr.forget_biometrics("alice") == 1
+    assert mgr.latest_data(owner="alice") is None
+    assert mgr.latest_data() is None
+    assert must(mgr.latest_data(owner="bob"))["hr_rr_ms"] == 900.0
+    assert set(mgr.status()["connections"]) == {"dev_alice", "dev_bob"}
+    # A second withdrawal finds nothing left to clear.
+    assert mgr.forget_biometrics("alice") == 0
+
+
+def test_a_loss_reported_after_a_deliberate_disconnect_records_nothing() -> None:
+    """A stream loss that loses the race to ``disconnect`` stops and records nothing more."""
+    mgr = DeviceOrchestrator()
+    adapter = MagicMock()
+    _insert(mgr, "dev_alice", owner="alice")
+    mgr._connections["dev_alice"].adapter = adapter
+    mgr.disconnect("dev_alice", owner="alice")
+    adapter.disconnect.assert_called_once()
+
+    mgr._on_device_lost("dev_alice", "transport_error")
+
+    adapter.disconnect.assert_called_once()
+    assert mgr.lost_devices() == []
+
+
 def test_on_device_data_full_window_drives_band_powers() -> None:
     """A full EEG window drives band-power computation."""
     mgr = DeviceOrchestrator()

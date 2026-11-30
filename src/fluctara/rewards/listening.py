@@ -332,17 +332,13 @@ def _remove_active_days(
         last = min(date.fromisoformat(last_iso), max_day)
         if first > last:
             continue
-        cuts = sorted(day for day in remove if first <= day <= last)
-        if not cuts:
-            kept.append((first, last))
-            continue
+        # The day after ``last`` closes the final segment, so a run without cuts stays whole.
+        bounds = [*sorted(day for day in remove if first <= day <= last), last + timedelta(days=1)]
         seg_start = first
-        for cut in cuts:
+        for cut in bounds:
             if seg_start < cut:
                 kept.append((seg_start, cut - timedelta(days=1)))
             seg_start = cut + timedelta(days=1)
-        if seg_start <= last:
-            kept.append((seg_start, last))
     return [[a.isoformat(), b.isoformat()] for a, b in kept[-MAX_ACTIVE_RUNS:]]
 
 
@@ -500,8 +496,7 @@ def reconcile_time_zone(
         for interval in all_covered
         if interval.end > window_start
     ]
-    if "covered" in state:
-        state["covered"] = [[i.start.isoformat(), i.end.isoformat()] for i in eligible_covered]
+    state["covered"] = [[i.start.isoformat(), i.end.isoformat()] for i in eligible_covered]
     old_day_seconds = split_by_local_day(eligible_covered, old_zone)
     new_day_seconds = split_by_local_day(eligible_covered, new_zone)
 
