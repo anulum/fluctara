@@ -28,6 +28,7 @@ class ORMSessionAnalytics(PersistentEngineMixin):
     """
 
     _engine_name = "analytics"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         """Initialise the analytics store with an optional SQLAlchemy session."""

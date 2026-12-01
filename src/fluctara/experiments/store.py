@@ -35,12 +35,14 @@ from fluctara.contracts.self_tracking_study import (
     StudyProtocol,
     StudyStatus,
 )
+from fluctara.db import field_seal
 from fluctara.db.models import SelfTrackingPeriodRecord, SelfTrackingStudyRecord
 from fluctara.experiments.analysis import analyse_study
 from fluctara.experiments.persistence import (
     StudyConflictError,
     StudyPersistence,
     canonical_json,
+    seal_phi_json,
 )
 
 _SEVERITY_RANK = {
@@ -132,13 +134,15 @@ class SelfTrackingStudyStore(StudyPersistence):
                 SelfTrackingPeriodRecord.row_id == period.row_id,
                 SelfTrackingPeriodRecord.observation_json.is_(None),
             )
-            .values(observation_json=canonical_json(observation))
+            .values(observation_json=seal_phi_json(canonical_json(observation)))
         )
         if int(getattr(result, "rowcount", 0)) != 1:
             self._db.rollback()
             existing = self._period_row(owner_id, study_id, period_index)
             assert existing.observation_json is not None
-            prior = PeriodObservation.model_validate_json(existing.observation_json)
+            prior = PeriodObservation.model_validate_json(
+                field_seal.unseal(existing.observation_json)
+            )
             if prior.model_dump(exclude={"recorded_at"}) != observation.model_dump(
                 exclude={"recorded_at"}
             ):
@@ -272,7 +276,9 @@ class SelfTrackingStudyStore(StudyPersistence):
         for row in rows:
             if row.observation_json is None:
                 continue
-            observation = PeriodObservation.model_validate_json(row.observation_json)
+            observation = PeriodObservation.model_validate_json(
+                field_seal.unseal(row.observation_json)
+            )
             if observation.outcome_value is not None:
                 break
             consecutive += 1

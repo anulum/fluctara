@@ -54,6 +54,7 @@ class ORMValidationStudyStore(PersistentEngineMixin):
     """Persistent validation study store: studies, participants, adverse events."""
 
     _engine_name = "clinicalvalidation"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None):
         """Bind the store to ``db``, or keep records in memory without one."""

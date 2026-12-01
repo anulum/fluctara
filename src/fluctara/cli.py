@@ -307,6 +307,20 @@ def main(argv: list[str] | None = None) -> int:
         default=500,
         help="Rows read and sealed per transaction",
     )
+    phi_reseal.add_argument(
+        "--max-batches",
+        type=int,
+        default=None,
+        help="Optional maximum batches per invocation; repeat until remaining_plaintext_rows=0",
+    )
+    phi_reseal.add_argument(
+        "--vacuum",
+        action="store_true",
+        help=(
+            "After all live rows are sealed under --apply, truncate the SQLite WAL "
+            "and run VACUUM to rewrite historical freelist pages (maintenance window)"
+        ),
+    )
     phi_reseal.add_argument("--receipt", required=True, help="JSON report output path")
     partner_keys = ops_sub.add_parser(
         "partner-keys-migrate",
@@ -652,7 +666,7 @@ def _ops(args: argparse.Namespace) -> int:
             return 0
         if args.ops_command == "phi-reseal":
             from fluctara.db.engine import default_database_url
-            from fluctara.db.phi_reseal import reseal_plaintext_rows, sealed_engine_names
+            from fluctara.db.phi_reseal import reseal_all_plaintext_phi, sealed_engine_names
 
             reseal_receipt = _new_artefact_path(args.receipt)
             # The service's database, resolved as the service resolves it; SQLite waits
@@ -663,15 +677,21 @@ def _ops(args: argparse.Namespace) -> int:
             )
             try:
                 with Session(bind) as db:
-                    reseal = reseal_plaintext_rows(
-                        db, sealed_engine_names(), apply=args.apply, batch_size=args.batch_size
+                    reseal = reseal_all_plaintext_phi(
+                        db,
+                        engines=sealed_engine_names(),
+                        apply=args.apply,
+                        batch_size=args.batch_size,
+                        max_batches=args.max_batches,
+                        vacuum=bool(args.vacuum),
                     )
             finally:
                 bind.dispose()
             _write_json_atomic(reseal_receipt, reseal.to_json())
             print(
                 f"PHI re-seal ({'applied' if reseal.applied else 'dry run'}): "
-                f"plaintext_rows={reseal.plaintext_rows} sealed_rows={reseal.sealed_rows}"
+                f"plaintext_rows={reseal.plaintext_rows} sealed_rows={reseal.sealed_rows} "
+                f"remaining_plaintext_rows={reseal.remaining_plaintext_rows}"
             )
             return 0
         if args.ops_command == "partner-keys-migrate":

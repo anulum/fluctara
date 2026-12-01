@@ -27,6 +27,7 @@ class ORMProtocolSessionStore(PersistentEngineMixin):
     """
 
     _engine_name = "protocols"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None):
         """Bind the store to ``db``, or keep sessions in memory without one."""

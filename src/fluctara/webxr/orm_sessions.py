@@ -29,6 +29,7 @@ class ORMXRSessionStore(PersistentEngineMixin):
     """Persistent XR store behind the native WebXR routes."""
 
     _engine_name = "webxr"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)

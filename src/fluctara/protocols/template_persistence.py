@@ -43,6 +43,7 @@ class TemplateSessionStore(PersistentEngineMixin):
     """
 
     _engine_name = "protocol_templates"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         """Bind the store to ``db``, or keep sessions in memory without one."""

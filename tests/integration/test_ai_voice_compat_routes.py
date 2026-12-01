@@ -53,8 +53,13 @@ def test_service_owner_scoping_isolates_the_same_twin_id() -> None:
     assert owners == ["alice", "bob"]
 
 
-def test_ai_voice_status_and_analysis_routes(client: TestClient) -> None:
+def test_ai_voice_status_and_analysis_routes(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Status reports phase 37 and a float32 recording is analysed into bounded indicators."""
+    monkeypatch.setattr(
+        "fluctara.api.v1.aivoicecompat.require_biometric_choice", lambda _user_id: None
+    )
     status = client.get("/api/v3/ai-voice/status")
     assert status.status_code == 200
     status_data = status.json()

@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from fluctara.api.v1.audio_accounting import AudioResourceRoute
 from fluctara.api.v1.audio_render_queue import RenderedStreamResponse, estimated_output_bytes
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.voiceai.compat import AIVoiceCompatService, get_ai_voice_compat_service
 from fluctara.voiceai.soundscape_audio import (
     SoundscapeMood,
@@ -66,8 +67,10 @@ def analyze_voice_biomarkers(
         "mood",
         pattern="^(mood|stress|fatigue|depression_indicators|anxiety_indicators)$",
     ),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Analyse a raw float32 or 16-bit PCM recording for voice biomarkers."""
+    """Analyse a raw float32 or 16-bit PCM recording after biometric-choice consent."""
+    require_biometric_choice(user_id)
     return _service().analyze_voice(audio_data, analysis_type)
 
 

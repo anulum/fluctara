@@ -45,6 +45,7 @@ class CoachSessionStore(PersistentEngineMixin):
     """
 
     _engine_name = "intelligence_coach"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         """Bind the store to ``db``, or keep conversations in memory without one."""

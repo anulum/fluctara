@@ -40,6 +40,7 @@ class ORMReportStore(PersistentEngineMixin):
     """Persistent report store: reports, schedules, submissions (owner-scoped)."""
 
     _engine_name = "reporting"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         """Initialise the reporting store with an optional SQLAlchemy session."""

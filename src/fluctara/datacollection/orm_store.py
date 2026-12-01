@@ -22,6 +22,7 @@ class ORMDataCollectionStore(PersistentEngineMixin):
     """Persistent data collection store: consents, data points, outcomes, self-reports."""
 
     _engine_name = "datacollection"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         """Initialise the store with an optional SQLAlchemy session."""

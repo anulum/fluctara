@@ -80,6 +80,7 @@ _app.dependency_overrides[get_db] = _override_get_db
 def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
     """These tests exercise persistence; the biometric choice has its own tests."""
     monkeypatch.setattr("fluctara.api.v1.lazarus.require_biometric_choice", lambda user_id: None)
+    monkeypatch.setattr("fluctara.ws.lazarus.require_biometric_choice", lambda user_id: None)
 
 
 @pytest.fixture(autouse=True)

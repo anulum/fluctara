@@ -52,6 +52,7 @@ class VisualCalibrationService(PersistentEngineMixin):
     """Persist exact instrument measurements without promoting unsupported displays."""
 
     _engine_name = "visual_calibration_profiles"
+    _seal_at_rest = True
 
     def __init__(
         self,

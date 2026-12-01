@@ -21,6 +21,7 @@ from fluctara.contracts.self_tracking_results import (
     StudySnapshot,
 )
 from fluctara.contracts.self_tracking_study import StudyProtocol, StudyStatus
+from fluctara.db import field_seal
 from fluctara.db.models import (
     SelfTrackingEventRecord,
     SelfTrackingPeriodRecord,
@@ -34,6 +35,14 @@ class StudyNotFoundError(LookupError):
 
 class StudyConflictError(RuntimeError):
     """Immutable content or current lifecycle conflicts with a mutation."""
+
+
+def seal_phi_json(raw: str) -> str:
+    """Seal a JSON payload at rest when PHI encryption is enabled; fail closed in production."""
+    field_seal.ensure_writable()
+    if field_seal.phi_seal_enabled():
+        return field_seal.seal(raw)
+    return raw
 
 
 def canonical_json(value: BaseModel) -> str:
@@ -94,11 +103,14 @@ class StudyPersistence:
             protocol=StudyProtocol.model_validate_json(row.protocol_json),
             status=StudyStatus(row.status),
             observations=tuple(
-                PeriodObservation.model_validate_json(item.observation_json)
+                PeriodObservation.model_validate_json(field_seal.unseal(item.observation_json))
                 for item in periods
                 if item.observation_json is not None
             ),
-            events=tuple(StudyEvent.model_validate_json(item.event_json) for item in events),
+            events=tuple(
+                StudyEvent.model_validate_json(field_seal.unseal(item.event_json))
+                for item in events
+            ),
             stopped_reason=row.stopped_reason,
             updated_at=utc(row.updated_at),
         )
@@ -109,7 +121,7 @@ class StudyPersistence:
                 owner_id=owner_id,
                 study_id=study_id,
                 event_id=event.event_id,
-                event_json=canonical_json(event),
+                event_json=seal_phi_json(canonical_json(event)),
                 occurred_at=event.occurred_at,
             )
         )

@@ -27,6 +27,7 @@ class _RetiredMultipersonRooms(PersistentEngineMixin):
     """The rooms the retired surface stored, under its engine name."""
 
     _engine_name = "multiperson_compat"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         self._init_persistent(db)

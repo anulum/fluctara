@@ -36,6 +36,7 @@ class DoseStore(PersistentEngineMixin):
     """ORM persistence of per-user dose-response models (engine ``"intelligence_dose"``)."""
 
     _engine_name = "intelligence_dose"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         """Bind the store to ``db``, or keep models in memory without one."""

@@ -40,20 +40,54 @@ from fluctara.db.models import (
     BodyProfileRevisionRecord,
     ClinicalOutcome,
     ConsentRecord,
+    ConstraintCandidateRecord,
     ContextEventRecord,
     ContextProfileRecord,
+    CosmicLabExplorationRecord,
+    CosmicLabRevisionRecord,
+    CosmicLabTombstoneRecord,
     EntSession,
+    EvidenceFindingHeadRecord,
+    EvidenceFindingRevisionRecord,
+    EvidenceFrameKeyRecord,
+    EvidenceFrameRecord,
     GenericStore,
     GroupSession,
+    MeasureQualificationRevisionRecord,
     Notification,
     NotificationEscalationPolicy,
     NotificationPreference,
     NotificationRule,
+    OperationalAlertRecord,
+    OperationalObservationRecord,
+    OperationalPageRecord,
+    OperationalProjectionRecord,
+    OperationalReconciliationRecord,
+    OutcomeRegistryRevisionRecord,
     PersonalDataFieldTombstoneRecord,
     Preset,
     Profile,
+    ProgrammeAssetRecord,
+    ProgrammeAuditRecord,
+    ProgrammeCollectionRecord,
+    ProgrammeCollectionRevisionRecord,
+    ProgrammeIdempotencyRecord,
+    ProgrammeRecord,
+    ProgrammeSkuRecord,
+    ProgrammeVersionRecord,
+    ProgrammeVersionStateRecord,
+    QualificationAuditRecord,
+    QualificationClaimRecord,
     QuestionnaireResponseRecord,
     Report,
+    SelfTrackingEventRecord,
+    SelfTrackingPeriodRecord,
+    SelfTrackingStudyRecord,
+    SessionHistoryAnnotationRecord,
+    SessionHistoryRecord,
+    SessionHistorySyncRecord,
+    StudioProjectRecord,
+    StudioRevisionRecord,
     TenantMember,
     User,
 )
@@ -140,11 +174,88 @@ def _contains_identifier(value: Any, identifiers: frozenset[str]) -> bool:
     return isinstance(value, str) and value in identifiers
 
 
+# Tables intentionally outside SQLAlchemyRightsAdapter because they are owned by
+# a dedicated adapter (generic_store), hold non-personal system/catalogue rows,
+# or belong to merchant/statutory commerce retention custody.
+NON_PERSONAL_OR_SEPARATE_AUTHORITY_TABLES: frozenset[str] = frozenset(
+    {
+        "generic_store",
+        "tenants",
+        "research_studies",
+        "evidence_migrations",
+        "integration_service_keys",
+        "commerce_orders",
+        "commerce_payment_attempts",
+        "commerce_entitlements",
+        "commerce_download_grants",
+        "commerce_events",
+        "commerce_replays",
+        "commerce_checkouts",
+        "commerce_provider_events",
+        "commerce_deliveries",
+        "commerce_purchase_access",
+        "commerce_purchase_assets",
+    }
+)
+
+
 class SQLAlchemyRightsAdapter:
     """Export and erase owner-scoped rows in the primary ORM store."""
 
     component_id = "CMP-ORM"
     manifest_version = MANIFEST_VERSION
+
+    _OWNER_ID_MODELS = frozenset(
+        {
+            BodyProfileRecord,
+            BodyProfileRevisionRecord,
+            ContextProfileRecord,
+            ContextEventRecord,
+            PersonalDataFieldTombstoneRecord,
+            ConstraintCandidateRecord,
+            SessionHistoryRecord,
+            SessionHistoryAnnotationRecord,
+            SessionHistorySyncRecord,
+            CosmicLabExplorationRecord,
+            CosmicLabRevisionRecord,
+            CosmicLabTombstoneRecord,
+            OutcomeRegistryRevisionRecord,
+            SelfTrackingStudyRecord,
+            SelfTrackingPeriodRecord,
+            SelfTrackingEventRecord,
+            StudioProjectRecord,
+            StudioRevisionRecord,
+            EvidenceFrameKeyRecord,
+            EvidenceFrameRecord,
+            EvidenceFindingHeadRecord,
+            EvidenceFindingRevisionRecord,
+            MeasureQualificationRevisionRecord,
+            QualificationClaimRecord,
+            QualificationAuditRecord,
+            OperationalObservationRecord,
+            OperationalAlertRecord,
+            OperationalPageRecord,
+            OperationalProjectionRecord,
+            OperationalReconciliationRecord,
+            ProgrammeRecord,
+            ProgrammeVersionRecord,
+            ProgrammeVersionStateRecord,
+            ProgrammeAssetRecord,
+            ProgrammeSkuRecord,
+            ProgrammeCollectionRecord,
+            ProgrammeCollectionRevisionRecord,
+            ProgrammeAuditRecord,
+            ProgrammeIdempotencyRecord,
+        }
+    )
+
+    _RETAINED_AUDIT_MODELS = (
+        AuditEntry,
+        QualificationAuditRecord,
+        ProgrammeAuditRecord,
+    )
+
+    _UNSEALED_EXPORT_COLUMNS = frozenset({"observation_json", "event_json"})
 
     _DIRECT_TABLES = (
         User,
@@ -161,6 +272,40 @@ class SQLAlchemyRightsAdapter:
         Report,
         AnalyticsEvent,
         QuestionnaireResponseRecord,
+        ConstraintCandidateRecord,
+        SessionHistoryRecord,
+        SessionHistoryAnnotationRecord,
+        SessionHistorySyncRecord,
+        CosmicLabExplorationRecord,
+        CosmicLabRevisionRecord,
+        CosmicLabTombstoneRecord,
+        OutcomeRegistryRevisionRecord,
+        SelfTrackingStudyRecord,
+        SelfTrackingPeriodRecord,
+        SelfTrackingEventRecord,
+        StudioProjectRecord,
+        StudioRevisionRecord,
+        EvidenceFrameKeyRecord,
+        EvidenceFrameRecord,
+        EvidenceFindingHeadRecord,
+        EvidenceFindingRevisionRecord,
+        MeasureQualificationRevisionRecord,
+        QualificationClaimRecord,
+        QualificationAuditRecord,
+        OperationalObservationRecord,
+        OperationalAlertRecord,
+        OperationalPageRecord,
+        OperationalProjectionRecord,
+        OperationalReconciliationRecord,
+        ProgrammeRecord,
+        ProgrammeVersionRecord,
+        ProgrammeVersionStateRecord,
+        ProgrammeAssetRecord,
+        ProgrammeSkuRecord,
+        ProgrammeCollectionRecord,
+        ProgrammeCollectionRevisionRecord,
+        ProgrammeAuditRecord,
+        ProgrammeIdempotencyRecord,
         AuditEntry,
     )
 
@@ -170,6 +315,38 @@ class SQLAlchemyRightsAdapter:
         ContextProfileRecord,
         BodyProfileRevisionRecord,
         BodyProfileRecord,
+        ConstraintCandidateRecord,
+        SessionHistoryAnnotationRecord,
+        SessionHistorySyncRecord,
+        SessionHistoryRecord,
+        CosmicLabTombstoneRecord,
+        CosmicLabRevisionRecord,
+        CosmicLabExplorationRecord,
+        SelfTrackingEventRecord,
+        SelfTrackingPeriodRecord,
+        SelfTrackingStudyRecord,
+        OutcomeRegistryRevisionRecord,
+        StudioRevisionRecord,
+        StudioProjectRecord,
+        EvidenceFrameRecord,
+        EvidenceFrameKeyRecord,
+        EvidenceFindingRevisionRecord,
+        EvidenceFindingHeadRecord,
+        MeasureQualificationRevisionRecord,
+        QualificationClaimRecord,
+        OperationalPageRecord,
+        OperationalAlertRecord,
+        OperationalObservationRecord,
+        OperationalProjectionRecord,
+        OperationalReconciliationRecord,
+        ProgrammeIdempotencyRecord,
+        ProgrammeCollectionRevisionRecord,
+        ProgrammeCollectionRecord,
+        ProgrammeSkuRecord,
+        ProgrammeAssetRecord,
+        ProgrammeVersionStateRecord,
+        ProgrammeVersionRecord,
+        ProgrammeRecord,
         AnalyticsEvent,
         NotificationEscalationPolicy,
         NotificationRule,
@@ -252,13 +429,7 @@ class SQLAlchemyRightsAdapter:
             return User.id == subject_id
         if model is GroupSession:
             return GroupSession.host_user_id == subject_id
-        if model in {
-            BodyProfileRecord,
-            BodyProfileRevisionRecord,
-            ContextProfileRecord,
-            ContextEventRecord,
-            PersonalDataFieldTombstoneRecord,
-        }:
+        if model in self._OWNER_ID_MODELS:
             return model.owner_id == subject_id
         return model.user_id == subject_id
 
@@ -269,7 +440,14 @@ class SQLAlchemyRightsAdapter:
             rows = self._db.execute(
                 select(model.__table__).where(self._subject_clause(model, subject_id))
             ).mappings()
-            values = [_mapping_without_secrets(dict(row)) for row in rows]
+            values = []
+            for row in rows:
+                cleaned = _mapping_without_secrets(dict(row))
+                for col in self._UNSEALED_EXPORT_COLUMNS:
+                    raw_col = cleaned.get(col)
+                    if isinstance(raw_col, str):
+                        cleaned[col] = field_seal.unseal(raw_col)
+                values.append(cleaned)
             if values:
                 artifact[model.__tablename__] = values
         session_ids = self._db.scalars(
@@ -318,11 +496,17 @@ class SQLAlchemyRightsAdapter:
                     self._db.execute(delete(model).where(self._subject_clause(model, subject_id))),
                 )
                 deleted += int(result.rowcount or 0)
-            retained = int(
-                self._db.scalar(
-                    select(AuditEntry.id).where(AuditEntry.user_id == subject_id).limit(1)
+            retained = sum(
+                int(
+                    self._db.scalar(
+                        select(1)
+                        .select_from(model.__table__)
+                        .where(self._subject_clause(model, subject_id))
+                        .limit(1)
+                    )
+                    is not None
                 )
-                is not None
+                for model in self._RETAINED_AUDIT_MODELS
             )
             self._db.commit()
         except Exception:
@@ -585,6 +769,16 @@ class SQLiteAuthRightsAdapter(SQLiteRightsAdapter):
             "DELETE FROM email_verification_tokens WHERE user_id=?",
         ),
         (
+            "email_change_reservations",
+            "SELECT * FROM email_change_reservations WHERE user_id=? ORDER BY rowid",
+            "DELETE FROM email_change_reservations WHERE user_id=?",
+        ),
+        (
+            "email_change_requests",
+            "SELECT * FROM email_change_requests WHERE user_id=? ORDER BY rowid",
+            "DELETE FROM email_change_requests WHERE user_id=?",
+        ),
+        (
             "passkey_challenges",
             "SELECT * FROM passkey_challenges WHERE user_id=? ORDER BY rowid",
             "DELETE FROM passkey_challenges WHERE user_id=?",
@@ -636,6 +830,16 @@ class SQLiteAuthRightsAdapter(SQLiteRightsAdapter):
                     )
                     if rows:
                         artifact["login_attempts"] = rows
+                if "email_change_approvals" in tables and "email_change_requests" in tables:
+                    rows = self._rows(
+                        conn,
+                        "SELECT a.* FROM email_change_approvals a "
+                        "JOIN email_change_requests r ON a.change_id = r.id "
+                        "WHERE r.user_id=? ORDER BY a.rowid",
+                        subject_id,
+                    )
+                    if rows:
+                        artifact["email_change_approvals"] = rows
                 if "auth_audit_events" in tables:
                     rows = self._rows(conn, self._AUDIT_QUERY, subject_id)
                     if rows:
@@ -649,6 +853,13 @@ class SQLiteAuthRightsAdapter(SQLiteRightsAdapter):
             if operation == RightsOperation.ERASURE:
                 deleted = 0
                 conn.execute("BEGIN IMMEDIATE")
+                if "email_change_approvals" in tables and "email_change_requests" in tables:
+                    deleted += self._delete(
+                        conn,
+                        "DELETE FROM email_change_approvals "
+                        "WHERE change_id IN (SELECT id FROM email_change_requests WHERE user_id=?)",
+                        subject_id,
+                    )
                 for table, _query, statement in self._USER_TABLES:
                     if table in tables:
                         deleted += self._delete(conn, statement, subject_id)
@@ -879,10 +1090,20 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
         self,
         path: str,
         email_getter: Callable[[str], str | None] | None = None,
+        *,
+        job_email_getter: Callable[[str, str], str | None] | None = None,
+        prepare_erasure_hook: Callable[[str, str], None] | None = None,
     ) -> None:
-        """Bind the billing database and the ORM lookup of the subject's grant email."""
+        """Bind the billing database and durable pre-erasure subject email attribution."""
         super().__init__(path)
         self._email_getter = email_getter or (lambda _subject_id: None)
+        self._job_email_getter = job_email_getter
+        self._prepare_erasure_hook = prepare_erasure_hook
+
+    def prepare_erasure(self, subject_id: str, job_id: str) -> None:
+        """Capture durable pre-erasure identity attribution before any component deletes users."""
+        if self._prepare_erasure_hook is not None:
+            self._prepare_erasure_hook(subject_id, job_id)
 
     def retire_held_processing(self, subject_id: str) -> None:
         """Retire optional Studio work while a legal hold retains billing content.
@@ -924,7 +1145,6 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
         are cancelled through the ledger, running children receive cancellation,
         and original billing/result custody is preserved without claiming deletion.
         """
-        del job_id
         conn = self._connect()
         if conn is None:
             return AdapterResult(ComponentStatus.NOT_APPLICABLE, "billing.store_not_active")
@@ -946,7 +1166,11 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
                             for column in self._CORRELATION_COLUMNS.get(table, ())
                             if row.get(column)
                         )
-            email = self._email_getter(subject_id)
+            email = (
+                self._job_email_getter(subject_id, job_id)
+                if self._job_email_getter is not None
+                else self._email_getter(subject_id)
+            )
             if email:
                 identifiers.add(email)
                 if "grants" in tables:
@@ -1143,9 +1367,14 @@ class BiometricForgetterRightsAdapter:
     component_id = "CMP-BIOMETRIC"
     manifest_version = MANIFEST_VERSION
 
-    def __init__(self, db: Session) -> None:
-        """Bind the request session the database-backed forgetters use."""
+    def __init__(
+        self,
+        db: Session,
+        before_process: Callable[[str, str], None] | None = None,
+    ) -> None:
+        """Bind the request session and an optional pre-erasure identity snapshot hook."""
         self._db = db
+        self._before_process = before_process
 
     def process(
         self,
@@ -1153,8 +1382,9 @@ class BiometricForgetterRightsAdapter:
         subject_id: str,
         job_id: str,
     ) -> AdapterResult:
-        """Forget the subject's biometric readings on erasure; nothing else applies."""
-        del job_id
+        """Snapshot subject identity if configured, then forget biometric readings on erasure."""
+        if self._before_process is not None:
+            self._before_process(subject_id, job_id)
         if operation != RightsOperation.ERASURE:
             return AdapterResult(ComponentStatus.NOT_APPLICABLE, "biometric.no_action")
         from fluctara.privacy.biometric_retention import forget_biometric_data
@@ -1374,23 +1604,70 @@ def _existing_arsis_service() -> Any | None:
     return existing_arsis_service()
 
 
+def _snapshot_subject_email(db: Session, auth_path: str, subject_id: str) -> str | None:
+    """Resolve the subject email from authoritative ``auth.db`` first, falling back to ORM."""
+    if auth_path != ":memory:" and Path(auth_path).is_file():
+        conn = sqlite3.connect(auth_path, timeout=5.0)
+        try:
+            tables = {
+                str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+            }
+            if "users" in tables:
+                row = conn.execute("SELECT email FROM users WHERE id=?", (subject_id,)).fetchone()
+                if row and row[0]:
+                    return str(row[0])
+        finally:
+            conn.close()
+    orm_email = db.scalar(select(User.email).where(User.id == subject_id))
+    return str(orm_email) if orm_email else None
+
+
 def build_default_adapters(db: Session, store: RightsJobStore) -> list[RightsAdapter]:
     """Build every mandatory manifest adapter from current authorities."""
 
     from fluctara.api.v1.sessions import get_store as get_session_store
     from fluctara.devices.wearables_compat import get_wearables_compat_service
 
-    def email_for_subject(subject_id: str) -> str | None:
-        """Look up the account email that billing grants are keyed by."""
-        return db.scalar(select(User.email).where(User.id == subject_id))
+    auth_path = auth_db_path()
+    email_snapshot: dict[tuple[str, str], str | None] = {}
+
+    def capture_subject_email(subject_id: str, job_id: str) -> None:
+        """Persist subject email in job-scoped storage before user rows are erased."""
+        key = (subject_id, job_id)
+        if key in email_snapshot:
+            return
+        email = store.erasure_billing_email(subject_id, job_id)
+        if email is None:
+            email = _snapshot_subject_email(db, auth_path, subject_id)
+            if email:
+                store.record_erasure_billing_email(subject_id, job_id, email)
+        email_snapshot[key] = email
+
+    def email_for_subject_job(subject_id: str, job_id: str) -> str | None:
+        """Return the durable pre-erasure email for ``(subject_id, job_id)``."""
+        key = (subject_id, job_id)
+        if key in email_snapshot and email_snapshot[key]:
+            return email_snapshot[key]
+        persisted = store.erasure_billing_email(subject_id, job_id)
+        if persisted:
+            email_snapshot[key] = persisted
+            return persisted
+        live = _snapshot_subject_email(db, auth_path, subject_id)
+        if live:
+            email_snapshot[key] = live
+        return live
 
     return [
-        BiometricForgetterRightsAdapter(db),
+        BiometricForgetterRightsAdapter(db, before_process=capture_subject_email),
         CompatMemoryRightsAdapter(),
         SQLAlchemyRightsAdapter(db, store),
-        SQLiteAuthRightsAdapter(auth_db_path()),
+        SQLiteAuthRightsAdapter(auth_path),
         SQLiteMailRightsAdapter(mail_db_path()),
-        SQLiteBillingRightsAdapter(billing_db_path(), email_for_subject),
+        SQLiteBillingRightsAdapter(
+            billing_db_path(),
+            job_email_getter=email_for_subject_job,
+            prepare_erasure_hook=capture_subject_email,
+        ),
         AuxiliaryStoreRightsAdapter(
             get_session_store, _existing_outcome_tracker, _existing_arsis_service
         ),
@@ -1411,6 +1688,7 @@ __all__ = [
     "CompatMemoryRightsAdapter",
     "DeviceRightsAdapter",
     "GenericStoreRightsAdapter",
+    "NON_PERSONAL_OR_SEPARATE_AUTHORITY_TABLES",
     "ProcessorRightsAdapter",
     "SQLAlchemyRightsAdapter",
     "SQLiteAuthRightsAdapter",

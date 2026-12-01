@@ -65,6 +65,7 @@ class LazarusSessionStore(PersistentEngineMixin):
     """
 
     _engine_name = "coherencehealing"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         self._init_persistent(db)
@@ -180,3 +181,12 @@ class PersistedHealingSessions:
         summary = self._engine.end_session(owner=owner)
         self._store.delete(owner)
         return summary
+
+
+def forget_coherence_healing_biometrics(user_id: str, db: Session) -> int:
+    """Delete persisted and live in-memory coherence-healing state for ``user_id``."""
+    from fluctara.coherencehealing.simulator import shared_engine
+
+    db_removed = int(LazarusSessionStore(db).delete(user_id))
+    mem_removed = shared_engine().forget_owner(user_id)
+    return db_removed + mem_removed

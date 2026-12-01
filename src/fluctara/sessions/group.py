@@ -690,6 +690,7 @@ class GroupRoomManager(PersistentEngineMixin):
     """
 
     _engine_name = "group"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         self._init_persistent(db)

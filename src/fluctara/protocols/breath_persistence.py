@@ -48,6 +48,7 @@ class BreathResonanceStore(PersistentEngineMixin):
     """ORM persistence of the per-user resonance frequency (engine ``"breath_resonance"``)."""
 
     _engine_name = "breath_resonance"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         """Bind the store to ``db``, or keep the rates in memory without one."""

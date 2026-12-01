@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security (2026-11-27 — GDPR schema completeness, post-email-change erasure, at-rest PHI sealing, and biometric consent)
+
+- **Post-email-change GDPR export and erasure.** `SQLiteAuthRightsAdapter` now exports and erases `email_change_approvals`, `email_change_reservations`, and `email_change_requests` ahead of `DELETE FROM users`, preventing foreign-key constraint failures when erasing an account after a verified email change.
+- **Complete owner-scoped ORM privacy coverage and pre-erasure email snapshot.** `SQLAlchemyRightsAdapter` now covers all owner-scoped ORM tables (session history, Studio projects and revisions, Experimental Lab explorations and tombstones, self-tracking studies/periods/events, constraint candidates, evidence frames and findings, measure qualification, qualification claims, operational records, and programmes) while retaining hash-chained audit logs (`AuditEntry`, `QualificationAuditRecord`, `ProgrammeAuditRecord`) under the existing audit-retention boundary. `build_default_adapters` captures the subject's authoritative email from `auth.db` (falling back to ORM `User`) before any adapter deletes user rows so `SQLiteBillingRightsAdapter` retains email-keyed grants accurately.
+- **At-rest AES-256-GCM sealing for clinical, coaching, personalisation, and self-tracking data.** Enabled `_seal_at_rest = True` across all 27 previously plaintext clinical, coaching, personalisation, biometric, accessibility, and research `PersistentEngineMixin` stores and sealed `SelfTrackingPeriodRecord.observation_json` and `SelfTrackingEventRecord.event_json` at rest (unsealing transparently on authorised reads and GDPR export), enforced by schema-completeness and engine-classification test gates.
+- **Biometric consent and WebSocket input validation.** `POST /api/v3/ai-voice/analyze-voice` and `/ws/lazarus/{session_id}` now enforce `require_biometric_choice`, `/ws/lazarus/{session_id}` bounds finite `0 < dt <= 60` and `0 <= biometric_coherence <= 1`, and `fluctara.coherencehealing.persistence:forget_coherence_healing_biometrics` is registered in `BIOMETRIC_FORGETTERS` to clear both persisted and live in-memory healing state.
+
 ### Added (2026-12-01 — Per-module thread CPU report from the CI suite shards)
 
 - Each CI suite shard writes `threads-<shard>.jsonl` into its shard report artifact. For every test module it records the wall time, the main thread's CPU time, and the CPU time of every other live thread while the module ran, so a CPU-busy thread of any origin can be traced to the module that started it. The report never fails a test.

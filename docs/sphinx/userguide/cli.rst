@@ -405,7 +405,7 @@ with it, ``FLUCTARA_PHI_ENCRYPTION_KEY`` must be set. Each row is sealed only if
 it still holds the payload that was read, so rows the service rewrites
 meanwhile keep their new value, and ``updated_at`` is unchanged. The command
 refuses an engine whose classes disagree on sealing, and an existing receipt
-before it reads or seals any row. The receipt holds counts and engine names only.
+before it reads or seals any row. The pass covers sealing ``generic_store`` engines as well as ``self_tracking_periods`` and ``self_tracking_events``. Pass ``--max-batches`` to bound work per run and repeat until ``remaining_plaintext_rows`` reaches 0. ``completed: true`` (``completion_scope: "live_sql_rows"``) qualifies live SQL column values; physical retirement of pre-seal plaintext in SQLite WAL frames and freelist pages is reported separately under ``storage_retirement``. After live rows reach 0, quiesce active database connections (readers and writers) and run ``fluctara ops phi-reseal --apply --vacuum`` until ``storage_retirement.wal_checkpoint_truncated`` and ``storage_retirement.vacuum_executed`` are both ``true`` (pre-migration backups follow the operator retention-rotation policy). The receipt holds counts, target names, storage-retirement status, and engine names only.
 
 .. code-block:: bash
 

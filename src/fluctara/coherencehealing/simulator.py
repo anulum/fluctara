@@ -274,6 +274,15 @@ class CoherenceHealingSimulator:
     def coupling_matrix(self) -> npt.NDArray[np.float64]:
         return self._Knm
 
+    def forget_owner(self, owner: str | None) -> int:
+        """Remove any in-memory session, phase vector, and native handle for ``owner``."""
+        key = self._key(owner)
+        removed = int(key in self._sessions or key in self._phases or key in self._rust_engines)
+        self._sessions.pop(key, None)
+        self._phases.pop(key, None)
+        self._rust_engines.pop(key, None)
+        return removed
+
     def phases_of(self, owner: str | None = None) -> npt.NDArray[np.float64] | None:
         """The owner's live Kuramoto phase vector, or ``None`` if no session."""
         return self._phases.get(self._key(owner))

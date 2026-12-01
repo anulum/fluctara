@@ -57,6 +57,7 @@ class ORMFederatedRegistry(PersistentEngineMixin):
     """
 
     _engine_name = "federated"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         self._init_persistent(db)

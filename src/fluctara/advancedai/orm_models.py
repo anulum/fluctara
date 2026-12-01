@@ -22,6 +22,7 @@ class ORMModelStore(PersistentEngineMixin):
     """Persistent model store: training runs and model configs."""
 
     _engine_name = "advancedai"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         """Initialise the model store with an optional SQLAlchemy session."""

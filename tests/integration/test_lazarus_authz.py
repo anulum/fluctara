@@ -40,6 +40,7 @@ _MALLORY = create_token("mallory", _AUTH_SECRET)
 def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
     """These tests exercise the routes; the biometric choice has its own tests."""
     monkeypatch.setattr("fluctara.api.v1.lazarus.require_biometric_choice", lambda user_id: None)
+    monkeypatch.setattr("fluctara.ws.lazarus.require_biometric_choice", lambda user_id: None)
 
 
 @pytest.fixture(autouse=True)

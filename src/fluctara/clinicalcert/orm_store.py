@@ -30,6 +30,7 @@ class ORMCertificationStore(PersistentEngineMixin):
     """Persistent certification store: submissions, trials, participants, insurance codes."""
 
     _engine_name = "clinicalcert"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         """Initialise the certification store with an optional SQLAlchemy session."""

@@ -32,6 +32,7 @@ class OptimizerOutcomeStore(PersistentEngineMixin):
     """Append-only persistence for protocol-optimiser outcomes, keyed by user."""
 
     _engine_name = "intelligence_optimizer"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         """Bind the store to ``db``, or keep observations in memory without one."""

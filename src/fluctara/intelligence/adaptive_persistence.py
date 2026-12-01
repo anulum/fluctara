@@ -64,6 +64,7 @@ class AdaptiveCompatStore(PersistentEngineMixin):
     """
 
     _engine_name = "intelligence_adaptive"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         """Bind the store to ``db``, or keep profiles in memory without one."""

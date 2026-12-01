@@ -14,17 +14,19 @@ public brand); the implementation is the content-named
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.coherencehealing.simulator import (
     CoherenceHealingSimulator,
     UnknownHealingTargetError,
     shared_engine,
 )
-from fluctara.ws.auth import authenticate_ws
+from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -97,7 +99,35 @@ async def lazarus_stream(ws: WebSocket, session_id: str) -> None:
                 elif action == "update":
                     dt = msg.get("dt", 0.01)
                     bio = msg.get("biometric_coherence", 0.0)
-                    result = svc.update(dt, bio, user_id)
+                    if (
+                        isinstance(dt, bool)
+                        or not isinstance(dt, int | float)
+                        or not math.isfinite(float(dt))
+                        or not (0.0 < float(dt) <= 60.0)
+                    ):
+                        await ws.send_json(
+                            {"type": "error", "msg": "dt must be finite and in (0, 60]"}
+                        )
+                        continue
+                    if (
+                        isinstance(bio, bool)
+                        or not isinstance(bio, int | float)
+                        or not math.isfinite(float(bio))
+                        or not (0.0 <= float(bio) <= 1.0)
+                    ):
+                        await ws.send_json(
+                            {
+                                "type": "error",
+                                "msg": "biometric_coherence must be finite and in [0, 1]",
+                            }
+                        )
+                        continue
+                    try:
+                        require_biometric_choice(user_id)
+                    except HTTPException:
+                        await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                        continue
+                    result = svc.update(float(dt), float(bio), user_id)
                     await ws.send_json({"type": "state", **result})
 
                 elif action == "stop":

@@ -106,6 +106,8 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.api.v1.notifications:forget_biometric_notifications",
     # Session outcomes: metric values named like body readings (the rating stays).
     "fluctara.api.v1.aigencompat:forget_outcome_biometric_metrics",
+    # Coherence healing: persisted and in-memory biometric-driven healing sessions.
+    "fluctara.coherencehealing.persistence:forget_coherence_healing_biometrics",
 )
 """Every biometric store's forgetter, as ``"module:function"``."""
 

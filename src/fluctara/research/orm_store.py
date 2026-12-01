@@ -28,6 +28,7 @@ class ORMResearchStore(PersistentEngineMixin):
     """Persistent research store: studies, participants, protocols, publications."""
 
     _engine_name = "research"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None):
         """Bind the store to ``db``, or keep records in memory without one."""

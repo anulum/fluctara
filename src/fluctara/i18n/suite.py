@@ -252,6 +252,7 @@ class I18nAccessibilitySuite(PersistentEngineMixin):
     """Persistent i18n & accessibility suite: translations, profiles, WCAG audits, ARIA."""
 
     _engine_name = "i18n"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         self._init_persistent(db)

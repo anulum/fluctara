@@ -41,6 +41,7 @@ class PortableProfileStore(PersistentEngineMixin):
     """Owner-scoped storage of each account's portable profile document."""
 
     _engine_name = "profile_io"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         self._init_persistent(db)

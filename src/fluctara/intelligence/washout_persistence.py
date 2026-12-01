@@ -37,6 +37,7 @@ class WashoutStore(PersistentEngineMixin):
     """ORM persistence of per-user washout trackers (engine ``"intelligence_washout"``)."""
 
     _engine_name = "intelligence_washout"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
         """Bind the store to ``db``, or keep trackers in memory without one."""

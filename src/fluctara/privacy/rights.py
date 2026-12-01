@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 from fluctara.config import is_production, privacy_hmac_key
+from fluctara.db import field_seal
 from fluctara.privacy.processing_retirement import retire_processing_under_hold
 from fluctara.privacy.registry import (
     COMPONENT_BY_ID,
@@ -367,6 +368,13 @@ class RightsJobStore:
                     created_at TEXT NOT NULL,
                     FOREIGN KEY(job_id) REFERENCES rights_jobs(job_id) ON DELETE CASCADE
                 );
+                CREATE TABLE IF NOT EXISTS rights_erasure_context (
+                    job_id TEXT PRIMARY KEY,
+                    subject_id TEXT NOT NULL,
+                    billing_email_sealed TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(job_id) REFERENCES rights_jobs(job_id) ON DELETE CASCADE
+                );
                 """
             )
             component_columns = {
@@ -482,6 +490,53 @@ class RightsJobStore:
         result = self._public_job(row)
         result["created_now"] = True
         return result
+
+    def record_erasure_billing_email(
+        self,
+        subject_id: str,
+        job_id: str,
+        email: str,
+    ) -> None:
+        """Persist a minimal job-scoped billing email lookup for resumed erasures.
+
+        The lookup is sealed with :mod:`fluctara.db.field_seal` whenever PHI
+        encryption is active (failing closed in production without a key),
+        uses ``INSERT OR IGNORE`` so the earliest pre-erasure capture wins, and
+        is atomically deleted when :meth:`finalize` marks the job completed.
+        """
+        normalized = email.strip()
+        if not normalized:
+            return
+        field_seal.ensure_writable()
+        stored = field_seal.seal(normalized) if field_seal.phi_seal_enabled() else normalized
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT OR IGNORE INTO rights_erasure_context(
+                    job_id, subject_id, billing_email_sealed, created_at
+                )
+                SELECT ?, ?, ?, ?
+                WHERE EXISTS(
+                    SELECT 1 FROM rights_jobs WHERE job_id=? AND subject_id=?
+                )
+                """,
+                (job_id, subject_id, stored, self._timestamp(), job_id, subject_id),
+            )
+            self._conn.commit()
+
+    def erasure_billing_email(self, subject_id: str, job_id: str) -> str | None:
+        """Return the preserved pre-erasure billing email for ``(subject_id, job_id)``."""
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT billing_email_sealed FROM rights_erasure_context
+                WHERE job_id=? AND subject_id=?
+                """,
+                (job_id, subject_id),
+            ).fetchone()
+        if row is None or not row[0]:
+            return None
+        return field_seal.unseal(str(row[0]))
 
     def get_job(self, subject_id: str, job_id: str) -> dict[str, Any] | None:
         """Owner-scoped lookup; foreign and absent jobs are indistinguishable."""
@@ -710,6 +765,11 @@ class RightsJobStore:
                     """,
                     (status.value, now, completed_at, digest, job_id, subject_id, lease_token),
                 )
+                if status in {JobStatus.COMPLETED, JobStatus.CANCELLED}:
+                    self._conn.execute(
+                        "DELETE FROM rights_erasure_context WHERE job_id=? AND subject_id=?",
+                        (job_id, subject_id),
+                    )
                 self._conn.commit()
                 return receipt
             except Exception:
@@ -1335,6 +1395,11 @@ class RightsCoordinator:
         if token is None:
             return None
         operation = RightsOperation(job["operation"])
+        if operation == RightsOperation.ERASURE:
+            for adapter in self._adapters.values():
+                prepare = getattr(adapter, "prepare_erasure", None)
+                if callable(prepare):
+                    prepare(subject_id, job_id)
         rows = {row["component_id"]: row for row in self.store.component_rows(subject_id, job_id)}
         artifacts: dict[str, Any] = {}
         for component in COMPONENTS:
