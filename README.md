@@ -273,6 +273,12 @@ and 3.13, and on 3.12 as an eight-way sharded coverage run whose partials are
 combined and gated at <!-- metric:coverage_floor -->99.29 %<!-- /metric -->; the whole suite runs once more on 3.12 against the
 maturin-built Rust extension, and Rust (fmt, clippy, test) on every push.
 
+The Python test extra installs HTTPX2 for Starlette's `TestClient`. To run the
+optional SCPN comparison CLI outside a development installation, install
+`fluctara[all,parity]` and run `python -m fluctara.parity.scpn_slice --help`.
+If `--standalone-python` selects another environment, install the comparison
+application and its own `TestClient` dependencies there.
+
 ## Documentation
 
 99 pages (98 topic pages below, plus the root index) organised by topic:

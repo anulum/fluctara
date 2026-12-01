@@ -20,6 +20,7 @@ import httpx
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from httpx2 import Response as ClientResponse
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -232,23 +233,20 @@ def _attempt_id() -> str:
         return db.query(CommerceCheckoutRecord).one().attempt_id
 
 
-def _signed_post(client: TestClient, event: Mapping[str, object]) -> httpx.Response:
+def _signed_post(client: TestClient, event: Mapping[str, object]) -> ClientResponse:
     body = json.dumps(event, sort_keys=True).encode()
     timestamp = datetime.now(UTC)
     message_id = f"msg-{event['id']}"
     signature = Webhook(SECRET).sign(message_id, timestamp, body.decode())
-    return cast(
-        httpx.Response,
-        client.post(
-            f"{API}/webhooks/polar",
-            content=body,
-            headers={
-                "webhook-id": message_id,
-                "webhook-timestamp": str(int(timestamp.timestamp())),
-                "webhook-signature": signature,
-                "content-type": "application/json",
-            },
-        ),
+    return client.post(
+        f"{API}/webhooks/polar",
+        content=body,
+        headers={
+            "webhook-id": message_id,
+            "webhook-timestamp": str(int(timestamp.timestamp())),
+            "webhook-signature": signature,
+            "content-type": "application/json",
+        },
     )
 
 

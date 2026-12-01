@@ -236,7 +236,9 @@ def test_cookie_mutation_without_csrf_is_blocked(client: TestClient) -> None:
 
 def test_cookie_mutation_with_matching_csrf_passes(client: TestClient) -> None:
     body = _login_verified(client)
-    r = client.post("/api/v1/sessions", json={}, headers={"X-CSRF-Token": body["csrf"]})
+    csrf = body["csrf"]
+    assert isinstance(csrf, str)
+    r = client.post("/api/v1/sessions", json={}, headers={"X-CSRF-Token": csrf})
     assert r.status_code == 200
 
 
@@ -304,6 +306,7 @@ def test_refresh_rotates_and_old_token_dies(client: TestClient) -> None:
 def test_reused_refresh_token_is_rejected(client: TestClient) -> None:
     _login_verified(client)
     stolen = client.cookies.get(REFRESH_COOKIE)
+    assert stolen is not None
     client.post("/api/v1/auth/refresh")  # rotates `stolen` away
     # Replaying the old refresh token is detected → 401 + cookies cleared.
     replay = TestClient(create_app(), base_url="https://testserver")

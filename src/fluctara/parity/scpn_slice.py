@@ -15,9 +15,7 @@ import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
-
-from fastapi.testclient import TestClient
+from typing import TYPE_CHECKING, Any
 
 from fluctara.parity.harness import (
     EndpointCase,
@@ -28,6 +26,9 @@ from fluctara.parity.harness import (
 )
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.server import create_app
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
 
 
 def build_scpn_cases() -> tuple[EndpointCase, ...]:
@@ -194,6 +195,8 @@ def main() -> int:
 
 
 def _default_fluctara_client() -> TestClient:
+    from fastapi.testclient import TestClient
+
     client = TestClient(create_app())
     client.headers["Authorization"] = f"Bearer {create_token('parity_harness', get_auth_secret())}"
     return client

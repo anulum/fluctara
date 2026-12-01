@@ -16,10 +16,10 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import cast
 
-import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from httpx2 import Response
 
 from fluctara.api.v1 import billing as billing_mod
 from fluctara.api.v1.commerce_unavailable import CHECKOUT_UNAVAILABLE, MEMBERSHIP_UNAVAILABLE
@@ -57,25 +57,22 @@ def _create_checkout(
     *,
     tier: str = "PREMIUM",
     interval: str = "monthly",
-) -> httpx.Response:
-    return cast(
-        httpx.Response,
-        client.post(
-            "/api/v1/billing/checkout/session",
-            json={"tier": tier, "interval": interval},
-        ),
+) -> Response:
+    return client.post(
+        "/api/v1/billing/checkout/session",
+        json={"tier": tier, "interval": interval},
     )
 
 
-def _complete(client: TestClient, session_id: str) -> httpx.Response:
-    return cast(httpx.Response, client.post(f"/api/v1/billing/checkout/complete/{session_id}"))
+def _complete(client: TestClient, session_id: str) -> Response:
+    return client.post(f"/api/v1/billing/checkout/complete/{session_id}")
 
 
 def _signed_webhook_post(
     client: TestClient,
     secret: str,
     event: Mapping[str, object],
-) -> httpx.Response:
+) -> Response:
     """POST a webhook event with a valid Stripe-Signature for `secret`."""
     return _signed_raw_webhook_post(client, secret, json.dumps(event).encode())
 
@@ -84,7 +81,7 @@ def _signed_raw_webhook_post(
     client: TestClient,
     secret: str,
     body: bytes,
-) -> httpx.Response:
+) -> Response:
     """POST a raw webhook body with a valid Stripe-Signature for `secret`."""
     import hashlib
     import hmac
@@ -92,16 +89,13 @@ def _signed_raw_webhook_post(
 
     ts = int(time.time())
     digest = hmac.new(secret.encode(), f"{ts}".encode() + b"." + body, hashlib.sha256).hexdigest()
-    return cast(
-        httpx.Response,
-        client.post(
-            "/api/v1/billing/webhook",
-            content=body,
-            headers={
-                "Stripe-Signature": f"t={ts},v1={digest}",
-                "Content-Type": "application/json",
-            },
-        ),
+    return client.post(
+        "/api/v1/billing/webhook",
+        content=body,
+        headers={
+            "Stripe-Signature": f"t={ts},v1={digest}",
+            "Content-Type": "application/json",
+        },
     )
 
 
@@ -976,7 +970,7 @@ def _polar_signed_post(
     secret: str,
     event: Mapping[str, object],
     msg_id: str = "",
-) -> httpx.Response:
+) -> Response:
     """POST a Polar event with a valid standard-webhooks signature for `secret`."""
     from datetime import UTC, datetime
 
@@ -987,18 +981,15 @@ def _polar_signed_post(
     msg_id = msg_id or f"msg_{data['id']}"
     ts = datetime.now(UTC)
     signature = Webhook(secret).sign(msg_id, ts, body.decode())
-    return cast(
-        httpx.Response,
-        client.post(
-            "/api/v1/billing/webhook",
-            content=body,
-            headers={
-                "webhook-id": msg_id,
-                "webhook-timestamp": str(int(ts.timestamp())),
-                "webhook-signature": signature,
-                "Content-Type": "application/json",
-            },
-        ),
+    return client.post(
+        "/api/v1/billing/webhook",
+        content=body,
+        headers={
+            "webhook-id": msg_id,
+            "webhook-timestamp": str(int(ts.timestamp())),
+            "webhook-signature": signature,
+            "Content-Type": "application/json",
+        },
     )
 
 

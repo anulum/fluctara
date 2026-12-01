@@ -17,7 +17,7 @@ from typing import cast
 
 import pytest
 from fastapi.testclient import TestClient
-from httpx import Response
+from httpx2 import Response
 
 from fluctara.api.v1 import billing as billing_routes
 from fluctara.billing.grant_authority_store import GrantAction, GrantAuthorityStore
@@ -98,17 +98,14 @@ def _apply(
     operation_id: str,
 ) -> Response:
     """Submit exactly one preview-bound HTTP mutation."""
-    return cast(
-        Response,
-        client.post(
-            f"{API}/apply",
-            json={
-                **payload,
-                "preview_sha256": preview["preview_sha256"],
-                "operation_id": operation_id,
-            },
-            headers={"X-CSRF-Token": client.cookies[CSRF_COOKIE]},
-        ),
+    return client.post(
+        f"{API}/apply",
+        json={
+            **payload,
+            "preview_sha256": preview["preview_sha256"],
+            "operation_id": operation_id,
+        },
+        headers={"X-CSRF-Token": client.cookies[CSRF_COOKIE]},
     )
 
 

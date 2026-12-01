@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import sys
 
-import httpx
+from httpx2 import Response
 
 #: Whether this interpreter decodes a depth-5000 body (CPython 3.12 and later).
 DECODES_DEPTH_5000 = sys.version_info >= (3, 12)
@@ -37,7 +37,7 @@ REFUSED_DEPTHS: tuple[int, ...] = (20000,) if DECODES_DEPTH_5000 else (5000, 200
 PARSE_REFUSAL = {"detail": "There was an error parsing the body"}
 
 
-def assert_parse_refusal(response: httpx.Response) -> None:
+def assert_parse_refusal(response: Response) -> None:
     """Assert FastAPI's fixed ``400`` refusal of a body the decoder could not take."""
     assert response.status_code == 400, response.text
     assert response.json() == PARSE_REFUSAL

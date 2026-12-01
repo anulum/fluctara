@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 from fastapi.testclient import TestClient
-from httpx import Response
+from httpx2 import Response
 
 import fluctara.api.v1.aicompat as tuning
 import fluctara.api.v1.aicontentcompat as scripts

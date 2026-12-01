@@ -12,9 +12,11 @@ from __future__ import annotations
 import json
 import os
 import runpy
+import subprocess
 import sys
 from pathlib import Path
 
+import httpx2
 import pytest
 from fastapi import FastAPI
 from fastapi.responses import PlainTextResponse
@@ -30,6 +32,21 @@ from fluctara.parity.harness import (
     run_standalone_endpoint_cases,
 )
 from fluctara.parity.scpn_slice import build_scpn_cases, main, run_scpn_slice, write_report
+
+
+def test_importing_parity_primitives_does_not_load_the_test_client() -> None:
+    """Import the parity API and CLI in a fresh process without loading the transport."""
+    script = (
+        "import sys; "
+        "from fluctara.parity import EndpointCase; "
+        "from fluctara.parity.scpn_slice import build_scpn_cases; "
+        "assert 'starlette.testclient' not in sys.modules; "
+        "assert 'httpx2' not in sys.modules"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True, timeout=30
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_probe_standalone_import_reports_missing_module(tmp_path: Path) -> None:
@@ -83,7 +100,9 @@ def test_run_endpoint_case_captures_status_json_and_elapsed_time() -> None:
         semantic_paths=("success", "state.R_global", "state.phases"),
     )
 
-    snapshot = run_endpoint_case(TestClient(app), case)
+    with TestClient(app) as client:
+        assert isinstance(client, httpx2.Client)
+        snapshot = run_endpoint_case(client, case)
 
     assert snapshot.status_code == 200
     assert snapshot.json_body["state"]["R_global"] == 1.0

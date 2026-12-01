@@ -14,9 +14,9 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, cast
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
+from httpx2 import Response
 
 from fluctara.mail.provider import get_mail_store, reset_mail_provider
 from fluctara.mail.unsubscribe import MailUnsubscribeLinkService
@@ -52,7 +52,7 @@ def client_with_mail_db(
     reset_mail_provider(close_store=True)
 
 
-def _json(response: httpx.Response) -> dict[str, Any]:
+def _json(response: Response) -> dict[str, Any]:
     return cast(dict[str, Any], response.json())
 
 

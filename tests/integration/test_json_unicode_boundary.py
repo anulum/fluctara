@@ -47,6 +47,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
+from httpx2 import Response as ClientResponse
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -164,7 +165,7 @@ def boundary_env(
         reset_evidence_graph_store()
 
 
-def _assert_422_with_security_headers(response: httpx.Response, expected_loc: list[Any]) -> None:
+def _assert_422_with_security_headers(response: ClientResponse, expected_loc: list[Any]) -> None:
     """Assert a UTF-8 serialisable 422 response carrying outer security headers."""
     assert response.status_code == 422, response.text
     decoded = response.content.decode("utf-8")
@@ -574,7 +575,7 @@ def _deep_json_list(depth: int) -> str:
     return "[" * depth + "1" + "]" * depth
 
 
-def _assert_bounded_422(response: httpx.Response, expected_marker: str) -> None:
+def _assert_bounded_422(response: ClientResponse, expected_marker: str) -> None:
     """Assert a UTF-8 422 response whose detail carries ``expected_marker`` and security headers."""
     assert response.status_code == 422, response.text
     decoded = response.content.decode("utf-8")

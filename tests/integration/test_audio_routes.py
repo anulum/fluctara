@@ -26,7 +26,7 @@ from typing import Any, NoReturn, cast
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from httpx import Response
+from httpx2 import Response
 
 from fluctara.api.v1.audio import ENGINE_UNAVAILABLE
 from fluctara.audio.synthesizer import _HAS_RUST

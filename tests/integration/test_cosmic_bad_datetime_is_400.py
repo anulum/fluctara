@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import pytest
 from fastapi.testclient import TestClient
-from httpx import Response
+from httpx2 import Response
 
 from fluctara.api.v1.cosmic import _birth_moment
 from fluctara.platform.auth import create_token

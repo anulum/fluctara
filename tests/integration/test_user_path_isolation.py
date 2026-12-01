@@ -32,7 +32,7 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from httpx import Response
+from httpx2 import Response
 
 from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
 from fluctara.api.v1 import notifications

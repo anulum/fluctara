@@ -33,7 +33,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from httpx import Response
+from httpx2 import Response
 
 import fluctara.api.v1.effectiveness_compat as eff_module
 import fluctara.api.v1.gamma_compat as gamma_module

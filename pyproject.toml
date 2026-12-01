@@ -106,8 +106,12 @@ dev = [
     "boto3-stubs[s3]>=1.43.0,<2",  # typed private object-delivery boundary
     "bandit==1.9.4",  # fleet-standard pin; security static-analysis (P3 baseline)
     "httpx>=0.28.0",
+    "httpx2>=2.17.0",  # Starlette TestClient transport
     "jsonschema>=4.23.0",  # Draft 2020-12 contract fixtures (tests only)
     "pyswisseph>=2.10.3",  # Swiss Ephemeris — house/ascendant validation oracle (tests only)
+]
+parity = [
+    "httpx2>=2.17.0",  # optional SCPN comparison CLI
 ]
 docs = [
     # The manual is MkDocs Material with mkdocstrings in place of Sphinx autodoc;

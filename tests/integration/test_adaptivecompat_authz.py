@@ -23,7 +23,7 @@ from typing import cast
 
 import pytest
 from fastapi.testclient import TestClient
-from httpx import Response
+from httpx2 import Response
 
 from fluctara.intelligence import adaptive_session_compat as asc
 from fluctara.platform.auth import create_token
@@ -70,7 +70,7 @@ def _create(
 
 
 def _state(client: TestClient, headers: dict[str, str], session_id: str) -> Response:
-    return cast("Response", client.get(f"{_BASE}/session/{session_id}/state", headers=headers))
+    return client.get(f"{_BASE}/session/{session_id}/state", headers=headers)
 
 
 class TestAdaptiveSessionOwnerScoping:

@@ -19,9 +19,9 @@ from pathlib import Path
 from threading import Barrier
 from typing import Any
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
+from httpx2 import Response
 
 from fluctara.api.v1 import billing
 from fluctara.api.v1.audio import NoiseRequest
@@ -63,7 +63,7 @@ def test_independent_http_workers_contend_for_last_unit(
     with TestClient(create_app()) as other:
         other.headers.update(client.headers)
 
-        def render(job: tuple[TestClient, str, str]) -> tuple[str, str, httpx.Response]:
+        def render(job: tuple[TestClient, str, str]) -> tuple[str, str, Response]:
             """Synchronise independent HTTP requests before entering their real native routes."""
             transport, key, endpoint = job
             barrier.wait(timeout=10)

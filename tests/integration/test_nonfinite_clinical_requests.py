@@ -23,7 +23,7 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
-from httpx import Response
+from httpx2 import Response
 
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
