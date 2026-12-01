@@ -475,9 +475,13 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     if metrics is not None:
 
         @app.get("/metrics", include_in_schema=False)
-        async def metrics_endpoint() -> Response:
+        async def metrics_endpoint(request: Request) -> Response:
+            """Serve the metrics registry to the host's local collector."""
+            headers = {"Cache-Control": "no-store"}
+            if request.client is None or request.client.host not in {"127.0.0.1", "::1"}:
+                return Response(status_code=404, headers=headers)
             payload, content_type = metrics.exposition()
-            return Response(content=payload, media_type=content_type)
+            return Response(content=payload, media_type=content_type, headers=headers)
 
     if _STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(_STATIC_DIR), html=True), name="static")

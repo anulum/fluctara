@@ -31,6 +31,13 @@ origin. `api.fluctara.com` stays while providers still call the URLs registered 
 it; customer-facing defaults (access links, download tickets, the checkout
 confirmation) follow `FLUCTARA_APP_BASE_URL` and therefore the app host.
 
+The Caddy sites reject public requests for `/metrics`. With
+`FLUCTARA_METRICS_ENABLED=1`, scrape the loopback backend directly at
+`http://127.0.0.1:8000/metrics`. The scrape response is marked `no-store`.
+The API proxy on both hosts leaves API responses uncompressed. Responses
+to requests carrying FLUCTARA credentials and responses that set cookies
+use `private, no-store`.
+
 The host keeps no Git checkout and no repository credentials. Every release is the
 exact tree of one published commit, pushed from the canonical local checkout.
 
