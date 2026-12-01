@@ -254,6 +254,22 @@ fn sort_eigenpairs(eigvals: &mut [f64], eigvecs: &mut [f64], n: usize) {
     }
 }
 
+/// Whether the rotation for one off-diagonal entry is skipped and the entry set to zero.
+///
+/// An entry that is exactly zero needs no rotation. Rotating it anyway only turns the
+/// basis of a degenerate eigenspace: with equal diagonal entries the rotation is 45°,
+/// and it would repeat on every later sweep that other pairs still need. From the
+/// fifth sweep on, an entry too small to change either diagonal entry when added at
+/// a hundred times its size is treated the same way, so a near-degenerate pair is
+/// not turned by an angle that its rounding noise decides.
+fn off_diagonal_is_negligible(apq: f64, app: f64, aqq: f64, sweep: usize) -> bool {
+    if apq == 0.0 {
+        return true;
+    }
+    let g = 100.0 * apq.abs();
+    sweep >= 4 && app.abs() + g == app.abs() && aqq.abs() + g == aqq.abs()
+}
+
 /// Cyclic Jacobi eigendecomposition for symmetric n×n matrix.
 ///
 /// `a` is n×n row-major (destroyed — diagonal becomes eigenvalues).
@@ -299,12 +315,17 @@ fn jacobi_eigen_symmetric(a: &mut [f64], n: usize, eigvals_out: &mut [f64], v_ou
         for p in 0..n {
             for q in (p + 1)..n {
                 let apq = a[p * n + q];
+                let app = a[p * n + p];
+                let aqq = a[q * n + q];
+                if off_diagonal_is_negligible(apq, app, aqq, _sweep) {
+                    a[p * n + q] = 0.0;
+                    a[q * n + p] = 0.0;
+                    continue;
+                }
                 if apq.abs() < threshold {
                     continue;
                 }
 
-                let app = a[p * n + p];
-                let aqq = a[q * n + q];
                 let diff = aqq - app;
 
                 let t = if diff.abs() < 1e-300 {
@@ -363,6 +384,74 @@ fn jacobi_eigen_symmetric(a: &mut [f64], n: usize, eigvals_out: &mut [f64], v_ou
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A 2×2 degenerate block (eigenvalue 1.0 twice, already diagonal) beside a dense
+    /// 24×24 block of seeded values in [0, 1), which needs more than four sweeps.
+    fn degenerate_block_beside_dense_block() -> (Vec<f64>, usize) {
+        let m = 24;
+        let n = m + 2;
+        let mut a = vec![0.0; n * n];
+        a[0] = 1.0;
+        a[n + 1] = 1.0;
+        let mut state: u64 = 0x2545_F491_4F6C_DD1D;
+        for i in 0..m {
+            for j in i..m {
+                state = state
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                let value = f64::from(u32::try_from(state >> 40).unwrap_or(0)) / 16_777_216.0;
+                a[(i + 2) * n + (j + 2)] = value;
+                a[(j + 2) * n + (i + 2)] = value;
+            }
+        }
+        (a, n)
+    }
+
+    #[test]
+    fn test_degenerate_eigenspace_is_not_rotated_while_other_pairs_converge() {
+        let (mut a, n) = degenerate_block_beside_dense_block();
+        let mut eigvals = vec![0.0; n];
+        let mut eigvecs = vec![0.0; n * n];
+        jacobi_eigen_symmetric(&mut a, n, &mut eigvals, &mut eigvecs);
+
+        // The two degenerate eigenpairs keep the basis they started in: e0 and e1.
+        assert_eq!(eigvals[0], 1.0);
+        assert_eq!(eigvals[1], 1.0);
+        for r in 0..n {
+            let expected0 = if r == 0 { 1.0 } else { 0.0 };
+            let expected1 = if r == 1 { 1.0 } else { 0.0 };
+            assert_eq!(eigvecs[r * n], expected0, "column 0, row {r}");
+            assert_eq!(eigvecs[r * n + 1], expected1, "column 1, row {r}");
+        }
+        // The dense block still diagonalises: A v = λ v for each of its eigenpairs.
+        let (original, _) = degenerate_block_beside_dense_block();
+        for k in 2..n {
+            for r in 0..n {
+                let av: f64 = (0..n)
+                    .map(|c| original[r * n + c] * eigvecs[c * n + k])
+                    .sum();
+                assert!(
+                    (av - eigvals[k] * eigvecs[r * n + k]).abs() < 1e-10,
+                    "pair {k}, row {r}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_off_diagonal_is_negligible() {
+        // Exactly zero is skipped in every sweep, so it never forces a 45° rotation.
+        assert!(off_diagonal_is_negligible(0.0, 1.0, 1.0, 0));
+        assert!(off_diagonal_is_negligible(-0.0, 2.0, 2.0, 7));
+        // A rounding-noise entry beside a near-tie is skipped from the fifth sweep on.
+        let tie = 1.0 + f64::EPSILON;
+        assert!(!off_diagonal_is_negligible(1e-20, 1.0, tie, 3));
+        assert!(off_diagonal_is_negligible(1e-20, 1.0, tie, 4));
+        // An entry that still moves a diagonal entry is rotated, and so is any entry
+        // beside zero diagonal entries.
+        assert!(!off_diagonal_is_negligible(1e-3, 1.0, 1.0, 9));
+        assert!(!off_diagonal_is_negligible(1e-20, 0.0, 0.0, 9));
+    }
 
     #[test]
     fn test_identity_eigenvalues() {

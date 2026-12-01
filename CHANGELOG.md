@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-01 — Jacobi eigenvectors of a repeated eigenvalue keep their basis)
+
+- The SSGF spectral step's Jacobi eigensolver rotated pairs whose off-diagonal entry was already exactly zero once its threshold reached zero (fifth sweep on). With equal diagonal entries that rotation is 45°, so the eigenvectors of a repeated eigenvalue turned by a multiple of 45° for every extra sweep the other pairs needed, which moved the Fiedler vector the gauge alignment follows. Exactly-zero entries are now skipped in every sweep, and from the fifth sweep an entry too small to change either diagonal entry is set to zero instead of rotated (the Numerical Recipes test). Eigenvalues are unchanged; a new test keeps a degenerate block's basis exact while a dense block beside it converges.
+
 ### Fixed (2026-12-01 — Account erasure clears remaining process-memory stores)
 
 - Account erasure clears current Advanced AI, coaching, lesson, entrainment, immersive, visualiser, GENUS, optimiser, and breath-pacer account state in the serving worker. It resets the visualiser object held by any open socket and clears the process-wide Advanced AI suite alongside the API route's suite.
