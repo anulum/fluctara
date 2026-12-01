@@ -14,12 +14,71 @@ permissions:
   contents: read
 
 jobs:
-  # Full-suite correctness on the non-coverage interpreters. Python 3.12 is
-  # exercised by the sharded coverage job below.
-  python:
-    # ffmpeg jobs stay on the production host's Ubuntu 24.04 (FFmpeg 6.1): FFmpeg 8 on
-    # newer images drops the BT.709 transfer tag, and released videos bind the
-    # renderer sources by digest, so the renderer changes only with a re-release.
+  # Builds the host-core artifacts once for every Python leg below and verifies
+  # the eight-shard split of the suite legs.
+  host-core:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.14"
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
+        with:
+          toolchain: 1.98.1
+      - run: pip install --require-hashes -r requirements-ci-py3.12.txt
+      - name: Require eight shards per leg covering every test module once
+        run: |
+          python - <<'PY'
+          import subprocess
+          import yaml
+
+          with open(".github/workflows/ci-unit-quality.yml", encoding="utf-8") as handle:
+              jobs = yaml.safe_load(handle)["jobs"]
+
+          def listing(command):
+              return subprocess.run(
+                  ["bash", "-c", command], check=True, capture_output=True, text=True
+              ).stdout.split()
+
+          modules = listing("find tests -name 'test_*.py' | sort")
+          # Built in two parts so the workflow engine does not expand the matrix expression here.
+          selection = "awk -v n=8 -v k=$" + "{{ matrix.shard }} 'NR % n == k'"
+          for name in ("python", "coverage"):
+              if jobs[name]["strategy"]["matrix"]["shard"] != list(range(8)):
+                  raise SystemExit(f"{name} must run shards 0..7")
+              if not any(selection in step.get("run", "") for step in jobs[name]["steps"]):
+                  raise SystemExit(f"{name} shards must select modules with the verified awk split")
+          assigned = [
+              module
+              for k in range(8)
+              for module in listing(
+                  f"find tests -name 'test_*.py' | sort | awk -v n=8 -v k={k} 'NR % n == k'"
+              )
+          ]
+          if sorted(assigned) != sorted(modules) or len(assigned) != len(set(assigned)):
+              raise SystemExit("shards must cover every test module exactly once")
+          print(f"{len(modules)} test modules in 8 shards per leg")
+          PY
+      - name: Build the host-core artifacts once
+        run: |
+          cargo build --manifest-path fluctara-rs/Cargo.toml -p fluctara-host-core --profile host-core-release --locked
+          cargo build --manifest-path fluctara-rs/Cargo.toml -p fluctara-host-core --profile host-core-release --locked --features bindgen-cli --bin fluctara-uniffi-bindgen
+          mkdir -p host-core
+          cp fluctara-rs/target/host-core-release/libfluctara_host_core.a \
+            fluctara-rs/target/host-core-release/libfluctara_host_core.so \
+            fluctara-rs/target/host-core-release/fluctara-uniffi-bindgen host-core/
+          (cd host-core && sha256sum libfluctara_host_core.a libfluctara_host_core.so fluctara-uniffi-bindgen > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-host-core
+          path: host-core/
+          retention-days: 1
+          if-no-files-found: error
+
+  # Builds the Studio native renderer wheel once per Python ABI; every leg of that
+  # interpreter installs exactly this file, checked against SHA256SUMS.
+  native-wheels:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -27,8 +86,50 @@ jobs:
         include:
           - python-version: "3.11.16"
             lock-python: "3.11"
+          - python-version: "3.12.14"
+            lock-python: "3.12"
           - python-version: "3.13.15"
             lock-python: "3.13"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
+        with:
+          toolchain: 1.98.1
+      - run: pip install --require-hashes -r requirements-ci-py${{ matrix.lock-python }}.txt
+      - name: Build the Studio native renderer wheel for this interpreter
+        run: |
+          maturin build --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml --out native
+          test "$(find native -name '*.whl' | wc -l)" -eq 1
+          (cd native && sha256sum ./*.whl > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-native-py${{ matrix.lock-python }}
+          path: native/
+          retention-days: 1
+          if-no-files-found: error
+
+  # Full-suite correctness on the non-coverage interpreters, eight module shards
+  # per interpreter. Python 3.12 is exercised by the sharded coverage job below.
+  python:
+    # ffmpeg jobs stay on the production host's Ubuntu 24.04 (FFmpeg 6.1): FFmpeg 8 on
+    # newer images drops the BT.709 transfer tag, and released videos bind the
+    # renderer sources by digest, so the renderer changes only with a re-release.
+    needs: [host-core, native-wheels]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        lock-python: ["3.11", "3.13"]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+        include:
+          - lock-python: "3.11"
+            python-version: "3.11.16"
+          - lock-python: "3.13"
+            python-version: "3.13.15"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -54,16 +155,24 @@ jobs:
       #     -o requirements-ci-py3.1X.txt
       - run: pip install --require-hashes -r requirements-ci-py${{ matrix.lock-python }}.txt
       - run: pip install -e . --no-deps
-      - name: Install the actual Studio native renderer and host-core artifacts for this interpreter
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unit-native-py${{ matrix.lock-python }}
+          path: native
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unit-host-core
+          path: host-core
+      - name: Install the shared Studio native renderer and host-core artifacts
         run: |
-          maturin build --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml --out "$RUNNER_TEMP/studio-native-wheels"
-          pip install --no-deps "$RUNNER_TEMP"/studio-native-wheels/*.whl
-          cargo build --manifest-path fluctara-rs/Cargo.toml -p fluctara-host-core --profile host-core-release --locked
-          cargo build --manifest-path fluctara-rs/Cargo.toml -p fluctara-host-core --profile host-core-release --locked --features bindgen-cli --bin fluctara-uniffi-bindgen
+          (cd native && sha256sum --check --strict SHA256SUMS)
+          (cd host-core && sha256sum --check --strict SHA256SUMS)
+          pip install --no-deps native/*.whl
+          chmod +x host-core/fluctara-uniffi-bindgen
           {
-            echo "FLUCTARA_HOST_CORE_STATIC_LIB=$PWD/fluctara-rs/target/host-core-release/libfluctara_host_core.a"
-            echo "FLUCTARA_HOST_CORE_SHARED_LIB=$PWD/fluctara-rs/target/host-core-release/libfluctara_host_core.so"
-            echo "FLUCTARA_UNIFFI_BINDGEN_BIN=$PWD/fluctara-rs/target/host-core-release/fluctara-uniffi-bindgen"
+            echo "FLUCTARA_HOST_CORE_STATIC_LIB=$PWD/host-core/libfluctara_host_core.a"
+            echo "FLUCTARA_HOST_CORE_SHARED_LIB=$PWD/host-core/libfluctara_host_core.so"
+            echo "FLUCTARA_UNIFFI_BINDGEN_BIN=$PWD/host-core/fluctara-uniffi-bindgen"
           } >> "$GITHUB_ENV"
       - name: Provision finite disposable test custody
         run: |
@@ -76,7 +185,7 @@ jobs:
           sudo chown "$(id -u):$(id -g)" /mnt/fluctara-test-custody
           sudo chmod 0700 /mnt/fluctara-test-custody
           mkdir -m 700 /mnt/fluctara-test-custody/tmp
-      - run: pytest tests/ --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=30
+      - name: Run suite shard ${{ matrix.shard }} of 8
         env:
           TMPDIR: /mnt/fluctara-test-custody/tmp
         # No coverage here, so --timeout stays at 30 s (no tracing inflation) and
@@ -85,10 +194,64 @@ jobs:
         # TestClient e2e files are plain pytest; the browser smoke self-skips
         # here (playwright importorskip — the e2e extra is not in these
         # lockfiles) and runs for real in the dedicated browser-smoke job.
-        # The full 3.13 suite can exceed 90 minutes on a slower hosted runner.
-        timeout-minutes: 135
+        run: |
+          mapfile -t FILES < <(find tests -name 'test_*.py' | sort | awk -v n=8 -v k=${{ matrix.shard }} 'NR % n == k')
+          echo "Python ${{ matrix.lock-python }} shard ${{ matrix.shard }} of 8: ${#FILES[@]} test modules"
+          test "${#FILES[@]}" -gt 0
+          pytest "${FILES[@]}" --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=30
+      - name: Release owned test custody
+        if: always()
+        run: |
+          if mountpoint -q /mnt/fluctara-test-custody; then
+            sudo umount /mnt/fluctara-test-custody
+          fi
+
+  # The exact-coverage gates of the tooling and paid-asset surfaces, measured on
+  # Python 3.11 with the shared native renderer installed.
+  python-gates:
+    # ffmpeg jobs stay on the production host's Ubuntu 24.04 (FFmpeg 6.1): FFmpeg 8 on
+    # newer images drops the BT.709 transfer tag, and released videos bind the
+    # renderer sources by digest, so the renderer changes only with a re-release.
+    needs: [host-core, native-wheels]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11.16"
+      - name: Setup Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+        with:
+          node-version: "24"
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
+        with:
+          toolchain: 1.98.1
+      - name: Install the media contract tools and card font
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs fonts-droid-fallback
+      - run: pip install --require-hashes -r requirements-ci-py3.11.txt
+      - run: pip install -e . --no-deps
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unit-native-py3.11
+          path: native
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unit-host-core
+          path: host-core
+      - name: Install the shared Studio native renderer and host-core artifacts
+        run: |
+          (cd native && sha256sum --check --strict SHA256SUMS)
+          (cd host-core && sha256sum --check --strict SHA256SUMS)
+          pip install --no-deps native/*.whl
+          chmod +x host-core/fluctara-uniffi-bindgen
+          {
+            echo "FLUCTARA_HOST_CORE_STATIC_LIB=$PWD/host-core/libfluctara_host_core.a"
+            echo "FLUCTARA_HOST_CORE_SHARED_LIB=$PWD/host-core/libfluctara_host_core.so"
+            echo "FLUCTARA_UNIFFI_BINDGEN_BIN=$PWD/host-core/fluctara-uniffi-bindgen"
+          } >> "$GITHUB_ENV"
       - name: Enforce exact public catalogue publication coverage
-        if: ${{ matrix.lock-python == '3.11' }}
         env:
           COVERAGE_FILE: /tmp/fluctara-public-catalogue-coverage/.coverage
         run: |
@@ -102,7 +265,6 @@ jobs:
             --include='tools/public_catalogue_site.py,tools/public_offer_skus.py,tools/public_purchase_controls.py' \
             --show-missing --precision=2 --fail-under=100
       - name: Enforce exact figure safety-envelope coverage
-        if: ${{ matrix.lock-python == '3.11' }}
         env:
           COVERAGE_FILE: /tmp/fluctara-figure-sweep-coverage/.coverage
         run: |
@@ -114,7 +276,6 @@ jobs:
             --include='tools/sweep_figures.py,src/fluctara/cymatics/parameter_space.py' \
             --show-missing --precision=2 --fail-under=100
       - name: Enforce exact paid audiovisual pipeline coverage
-        if: ${{ matrix.lock-python == '3.11' }}
         env:
           COVERAGE_FILE: /tmp/fluctara-offer-videos-coverage/.coverage
         run: |
@@ -134,7 +295,6 @@ jobs:
             --include='src/fluctara/audiovisual/programme_video_*.py,tools/offer_video_catalogue.py,tools/build_offer_videos.py,tools/verify_offer_video_release.py' \
             --show-missing --precision=2 --fail-under=100
       - name: Enforce exact paid-asset projection and custody coverage
-        if: ${{ matrix.lock-python == '3.11' }}
         env:
           COVERAGE_FILE: /tmp/fluctara-paid-assets-coverage/.coverage
         run: |
@@ -149,7 +309,6 @@ jobs:
             --include='tools/export_offer_skus.py,tools/stage_release_custody.py' \
             --show-missing --precision=2 --fail-under=100
       - name: Enforce exact portable recovery coverage
-        if: ${{ matrix.lock-python == '3.11' }}
         env:
           COVERAGE_FILE: /tmp/fluctara-recovery-coverage/.coverage
         run: |
@@ -162,12 +321,6 @@ jobs:
           coverage report \
             --include='src/fluctara/contracts/recovery.py,src/fluctara/ops/recovery_bundle.py,src/fluctara/ops/recovery_sources.py,src/fluctara/ops/recovery_restore.py,src/fluctara/ops/recovery_reconciliation.py' \
             --show-missing --precision=2 --fail-under=100
-      - name: Release owned test custody
-        if: always()
-        run: |
-          if mountpoint -q /mnt/fluctara-test-custody; then
-            sudo umount /mnt/fluctara-test-custody
-          fi
 
   # Python 3.11 tracing misses executed lines after the recovery body's async
   # iteration. Measure on the same interpreter as aggregate coverage, while
@@ -198,7 +351,7 @@ jobs:
 
   # Coverage is measured on 3.12 and SHARDED so no single leg runs
   # the whole suite under tracing (the un-sharded 3.12 leg reached ~80 min). Test
-  # files are split round-robin across three shards over the sorted (unit +
+  # files are split round-robin across eight shards over the sorted (unit +
   # integration + e2e) list: modulo-N on a sorted list interleaves the heavy
   # create_app/WS integration files with the light unit files, so each shard
   # gets a proportional slice of both and the wall-clock stays balanced without
@@ -207,7 +360,7 @@ jobs:
   # cymatics, orchestrator, VIBRANA, federated/PAC kernels, intelligence, HDF5
   # research export, EVS, SCPN and SSGF surfaces. Studio's actual native renderer
   # is present in every shard; native-absent refusal probes isolate their imports.
-  # `coverage-gate` combines six files (including PostgreSQL and Studio) and enforces the 99.29 %
+  # `coverage-gate` combines eleven files (including PostgreSQL and Studio) and enforces the 99.29 %
   # floor on the union. No
   # xdist: the perf budgets are inline wall-clock asserts and parallel workers
   # would inflate them past even the coverage-aware multiplier. To rebalance as
@@ -217,10 +370,13 @@ jobs:
     # ffmpeg jobs stay on the production host's Ubuntu 24.04 (FFmpeg 6.1): FFmpeg 8 on
     # newer images drops the BT.709 transfer tag, and released videos bind the
     # renderer sources by digest, so the renderer changes only with a re-release.
+    needs: [host-core, native-wheels]
     runs-on: ubuntu-24.04
+    timeout-minutes: 75
     strategy:
+      fail-fast: false
       matrix:
-        shard: [0, 1, 2]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -239,16 +395,24 @@ jobs:
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
         with:
           toolchain: 1.98.1
-      - name: Install the actual Studio native renderer and host-core artifacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unit-native-py3.12
+          path: native
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unit-host-core
+          path: host-core
+      - name: Install the shared Studio native renderer and host-core artifacts
         run: |
-          maturin build --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml --out "$RUNNER_TEMP/studio-native-wheels"
-          pip install --no-deps "$RUNNER_TEMP"/studio-native-wheels/*.whl
-          cargo build --manifest-path fluctara-rs/Cargo.toml -p fluctara-host-core --profile host-core-release --locked
-          cargo build --manifest-path fluctara-rs/Cargo.toml -p fluctara-host-core --profile host-core-release --locked --features bindgen-cli --bin fluctara-uniffi-bindgen
+          (cd native && sha256sum --check --strict SHA256SUMS)
+          (cd host-core && sha256sum --check --strict SHA256SUMS)
+          pip install --no-deps native/*.whl
+          chmod +x host-core/fluctara-uniffi-bindgen
           {
-            echo "FLUCTARA_HOST_CORE_STATIC_LIB=$PWD/fluctara-rs/target/host-core-release/libfluctara_host_core.a"
-            echo "FLUCTARA_HOST_CORE_SHARED_LIB=$PWD/fluctara-rs/target/host-core-release/libfluctara_host_core.so"
-            echo "FLUCTARA_UNIFFI_BINDGEN_BIN=$PWD/fluctara-rs/target/host-core-release/fluctara-uniffi-bindgen"
+            echo "FLUCTARA_HOST_CORE_STATIC_LIB=$PWD/host-core/libfluctara_host_core.a"
+            echo "FLUCTARA_HOST_CORE_SHARED_LIB=$PWD/host-core/libfluctara_host_core.so"
+            echo "FLUCTARA_UNIFFI_BINDGEN_BIN=$PWD/host-core/fluctara-uniffi-bindgen"
           } >> "$GITHUB_ENV"
       - name: Provision finite disposable test custody
         run: |
@@ -261,21 +425,21 @@ jobs:
           sudo chown "$(id -u):$(id -g)" /mnt/fluctara-test-custody
           sudo chmod 0700 /mnt/fluctara-test-custody
           mkdir -m 700 /mnt/fluctara-test-custody/tmp
-      - name: Run coverage shard ${{ matrix.shard }} of 3
+      - name: Run coverage shard ${{ matrix.shard }} of 8
         env:
           TMPDIR: /mnt/fluctara-test-custody/tmp
-        # --cov-fail-under=0 because a single shard sees only ~1/3 of the tests
+        # --cov-fail-under=0 because a single shard sees only ~1/8 of the tests
         # and would otherwise trip pyproject's fail_under=99.29; the gate enforces
         # 99.29 % on the combined data. --timeout is 90 s: coverage tracing inflates
         # the heaviest tests (a fresh create_app registers 60+ routers) past 30 s
         # without their being hung.
         run: |
           # Every test module under tests/, so none runs unmeasured (a top-level one did).
-          mapfile -t FILES < <(find tests -name 'test_*.py' | sort | awk 'NR % 3 == ${{ matrix.shard }}')
-          echo "Shard ${{ matrix.shard }}: ${#FILES[@]} test files"
+          mapfile -t FILES < <(find tests -name 'test_*.py' | sort | awk -v n=8 -v k=${{ matrix.shard }} 'NR % n == k')
+          echo "Shard ${{ matrix.shard }} of 8: ${#FILES[@]} test files"
+          test "${#FILES[@]}" -gt 0
           pytest "${FILES[@]}" --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=90 --cov=src/fluctara --cov-report= --cov-fail-under=0
           mv .coverage .coverage.shard${{ matrix.shard }}
-        timeout-minutes: 120
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-data-${{ matrix.shard }}

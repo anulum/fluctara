@@ -29,7 +29,7 @@ All gates must pass before merge to main.
 |------|-----|------------------|
 | ruff check | `python` | `ruff check src/ tests/` |
 | ruff format | `python` | `ruff format --check src/ tests/` |
-| pytest + coverage | `coverage` / `coverage-gate` | three Python 3.12 shards combine before `coverage report --fail-under=96`; Python 3.11/3.13 run the plain suite |
+| pytest + coverage | `coverage` / `coverage-gate` | eight Python 3.12 shards and three runtime producers combine before the coverage floor; Python 3.11/3.13 run the plain suite in eight shards each |
 | mypy (strict) | `mypy` | `mypy src/fluctara/ --ignore-missing-imports` |
 | pip-audit | `security-python` | Python dependency security scan |
 | bandit | `security-python` | `bandit -r src --severity-level medium` |

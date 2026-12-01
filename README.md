@@ -322,8 +322,10 @@ Health check: `GET /health`
 
 | Job | What it checks |
 |-----|---------------|
-| `python (3.11/3.13)` | ruff lint, ruff format, plain full-suite pass (no coverage) |
-| `coverage (0/1/2)` | full suite on 3.12, sharded three ways, each writing a partial coverage file |
+| `host-core`, `native-wheels` | build the host-core artifacts once and one native renderer wheel per Python ABI; verify the eight-shard split |
+| `python (3.11/3.13, 0–7)` | plain full-suite pass (no coverage), eight module shards per interpreter |
+| `python-gates` | exact-coverage gates of the catalogue, figure sweep, paid audiovisual, paid-asset and recovery tooling (3.11) |
+| `coverage (0–7)` | full suite on 3.12, eight module shards, each writing a partial coverage file |
 | `coverage-gate` | combines the shard partials and enforces the <!-- metric:coverage_floor -->99.29 %<!-- /metric --> coverage floor on the union |
 | `native-runtime` | builds the Rust extension wheel and host-core artifacts once and verifies the eight-shard split |
 | `python-with-rust` | compiled-path gates and the Rust-runtime coverage artifact, on the shared extension |

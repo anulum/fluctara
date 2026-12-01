@@ -190,11 +190,11 @@ def test_live_inventory_is_complete_unique_bounded_and_green(
 
     assert policy["schema_version"] == 1
     assert len(policy["categories"]) == 9
-    assert len(jobs) == len(set(jobs)) == len(policy["job_order"]) == 24
+    assert len(jobs) == len(set(jobs)) == len(policy["job_order"]) == 27
     assert len(policy["standalone_workflows"]) == 1
     flow = policy["artifact_flows"][0]
     assert "studio-export-qualification" in flow["producer_jobs"]
-    assert "product-validation" in flow["producer_categories"] and flow["expected_files"] == 6
+    assert "product-validation" in flow["producer_categories"] and flow["expected_files"] == 11
     assert modularity.audit_ci_workflow_modularity(policy) == []
     assert modularity.main() == 0
     assert "stable required-gate" in capsys.readouterr().out

@@ -24,7 +24,7 @@
       "taxonomy_category": 4,
       "workflow": ".github/workflows/ci-unit-quality.yml",
       "caller_needs": [],
-      "jobs": ["python", "storefront-coverage", "coverage", "rust"]
+      "jobs": ["host-core", "native-wheels", "python", "python-gates", "storefront-coverage", "coverage", "rust"]
     },
     {
       "id": "integration-runtime",
@@ -89,7 +89,10 @@
     "native-docs",
     "manual",
     "sphinx",
+    "host-core",
+    "native-wheels",
     "python",
+    "python-gates",
     "storefront-coverage",
     "coverage",
     "coverage-gate",
@@ -120,7 +123,7 @@
       "producer_categories": ["unit-quality", "integration-runtime", "compiler-ffi", "product-validation"],
       "producer_jobs": ["coverage", "postgres", "python-with-rust", "studio-export-qualification"],
       "artifact_pattern": "coverage-data-*",
-      "expected_files": 6
+      "expected_files": 11
     }
   ]
 }
