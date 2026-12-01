@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -46,6 +47,8 @@ def reset_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Non
     auth_db = tmp_path / "auth.db"
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(app_db))
     monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(auth_db))
+    # Templates and escalation policies are tenant-global operator configuration.
+    monkeypatch.setenv(OPERATOR_ENV, _OPERATOR)
     provider.reset_user_store()
     engine_mod.init_db(f"sqlite:///{app_db}")
     notif_module._templates.clear()
@@ -66,8 +69,13 @@ def reset_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Non
         notif_module._user_prefs.clear()
 
 
+_OPERATOR = "notify-operator"
+
+
 def _create_template(client: TestClient, name: str = "welcome") -> str:
-    r = client.post(
+    """Create a template as the operator; ``client`` is the account that later uses it."""
+    del client
+    r = _as(_OPERATOR).post(
         "/api/v3/notifications/templates",
         json={
             "name": name,
@@ -114,7 +122,7 @@ class TestStatus:
 
 class TestTemplates:
     def test_create_template(self, client: TestClient) -> None:
-        r = client.post(
+        r = _as(_OPERATOR).post(
             "/api/v3/notifications/templates",
             json={
                 "name": "welcome",
@@ -133,7 +141,7 @@ class TestTemplates:
         assert body["variables"] == ["name"]
 
     def test_create_template_invalid_channel(self, client: TestClient) -> None:
-        r = client.post(
+        r = _as(_OPERATOR).post(
             "/api/v3/notifications/templates",
             json={
                 "name": "x",
@@ -145,7 +153,7 @@ class TestTemplates:
         assert r.status_code == 400
 
     def test_create_template_invalid_priority(self, client: TestClient) -> None:
-        r = client.post(
+        r = _as(_OPERATOR).post(
             "/api/v3/notifications/templates",
             json={
                 "name": "x",
@@ -157,7 +165,7 @@ class TestTemplates:
         assert r.status_code == 400
 
     def test_create_template_empty_name(self, client: TestClient) -> None:
-        r = client.post(
+        r = _as(_OPERATOR).post(
             "/api/v3/notifications/templates",
             json={"name": "", "subject": "x", "body": "x"},
         )
@@ -596,7 +604,7 @@ class TestAlertRules:
 
 class TestEscalation:
     def test_create_escalation(self, client: TestClient) -> None:
-        r = client.post(
+        r = _as(_OPERATOR).post(
             "/api/v3/notifications/escalation",
             json={
                 "name": "On-call",
@@ -612,14 +620,14 @@ class TestEscalation:
         assert len(body["steps"]) == 2
 
     def test_create_escalation_empty_steps(self, client: TestClient) -> None:
-        r = client.post(
+        r = _as(_OPERATOR).post(
             "/api/v3/notifications/escalation",
             json={"name": "x", "steps": []},
         )
         assert r.status_code == 422
 
     def test_list_escalation(self, client: TestClient) -> None:
-        client.post(
+        _as(_OPERATOR).post(
             "/api/v3/notifications/escalation",
             json={"name": "x", "steps": [{"action": "notify_owner"}]},
         )
@@ -683,3 +691,46 @@ class TestPreferences:
         )
         body = client.get("/api/v3/notifications/preferences/alice").json()
         assert body["digest_frequency"] == "weekly"
+
+
+class TestTenantGlobalWritesAreOperatorOnly:
+    """Templates and escalation policies are read by every account, so only operators write."""
+
+    def test_a_regular_account_cannot_create_templates_or_policies(
+        self, client: TestClient
+    ) -> None:
+        """403 for an ordinary signed-in account, and nothing is stored."""
+        template = {"name": "x", "subject": "x", "body": "x"}
+        policy = {"name": "x", "steps": [{"action": "notify_owner"}]}
+        assert client.post("/api/v3/notifications/templates", json=template).status_code == 403
+        assert client.post("/api/v3/notifications/escalation", json=policy).status_code == 403
+        assert client.get("/api/v3/notifications/templates").json() == {"templates": []}
+        assert client.get("/api/v3/notifications/escalation").json() == {"policies": []}
+
+    def test_the_stores_are_bounded(self) -> None:
+        """At most 500 templates and 200 policies; one more is 409."""
+        operator = _as(_OPERATOR)
+        for i in range(notif_module.MAX_TEMPLATES):
+            notif_module._templates[f"tpl_{i}"] = {"id": f"tpl_{i}"}
+        for i in range(notif_module.MAX_ESCALATIONS):
+            notif_module._escalations[f"esc_{i}"] = {"id": f"esc_{i}"}
+        template = {"name": "x", "subject": "x", "body": "x"}
+        policy = {"name": "x", "steps": [{"action": "notify_owner"}]}
+        assert operator.post("/api/v3/notifications/templates", json=template).status_code == 409
+        assert operator.post("/api/v3/notifications/escalation", json=policy).status_code == 409
+
+    @pytest.mark.parametrize(
+        ("path", "body"),
+        [
+            ("templates", {"name": "x", "subject": "s" * 1_001, "body": "x"}),
+            ("templates", {"name": "x", "subject": "x", "body": "b" * 20_001}),
+            ("templates", {"name": "x", "subject": "x", "body": "x", "variables": ["v"] * 51}),
+            ("templates", {"name": "x", "subject": "x", "body": "x", "variables": ["v" * 101]}),
+            ("templates", {"name": "x", "subject": "x", "body": "x", "channels": ["in_app"] * 11}),
+            ("escalation", {"name": "x", "steps": [{"action": "notify_owner"}] * 21}),
+        ],
+    )
+    def test_oversized_fields_are_422(self, path: str, body: dict[str, Any]) -> None:
+        """Subject, body, variables, channels and steps are bounded."""
+        response = _as(_OPERATOR).post(f"/api/v3/notifications/{path}", json=body)
+        assert response.status_code == 422, response.text

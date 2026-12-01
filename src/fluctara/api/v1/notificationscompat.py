@@ -49,7 +49,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from threading import RLock
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -132,6 +132,13 @@ class DigestFrequency(StrEnum):
 # -----------------------------------------------------------------------------
 
 _LOCK = RLock()
+#: Most tenant-global templates and escalation policies the process keeps (since 2026-12-01).
+MAX_TEMPLATES = 500
+MAX_ESCALATIONS = 200
+#: Longest template subject and body, in characters.
+MAX_TEMPLATE_SUBJECT = 1_000
+MAX_TEMPLATE_BODY = 20_000
+
 _templates: dict[str, dict[str, Any]] = {}
 _notifications: dict[str, dict[str, Any]] = {}
 _rules: dict[str, dict[str, Any]] = {}
@@ -183,14 +190,18 @@ class SendFromTemplateRequest(BaseModel):
 
 
 class CreateTemplateRequest(BaseModel):
-    """Request payload for registering a reusable notification template."""
+    """Request payload for registering a reusable notification template (bounded since 2026-12)."""
 
     name: str = Field(..., min_length=1, max_length=200)
-    subject: str = Field(..., min_length=1)
-    body: str = Field(..., min_length=1)
-    channels: list[str] = Field(default_factory=lambda: ["in_app"])
-    priority: str = "normal"
-    variables: list[str] = Field(default_factory=list)
+    subject: str = Field(..., min_length=1, max_length=MAX_TEMPLATE_SUBJECT)
+    body: str = Field(..., min_length=1, max_length=MAX_TEMPLATE_BODY)
+    channels: list[Annotated[str, Field(max_length=40)]] = Field(
+        default_factory=lambda: ["in_app"], max_length=10
+    )
+    priority: str = Field("normal", max_length=40)
+    variables: list[Annotated[str, Field(max_length=100)]] = Field(
+        default_factory=list, max_length=50
+    )
 
 
 class AlertCondition(BaseModel):
@@ -230,10 +241,10 @@ class EvaluateAlertRequest(BaseModel):
 
 
 class CreateEscalationRequest(BaseModel):
-    """Request payload for creating a notification escalation policy."""
+    """Request payload for creating a notification escalation policy (bounded since 2026-12-01)."""
 
     name: str = Field(..., min_length=1, max_length=200)
-    steps: list[dict[str, Any]] = Field(..., min_length=1)
+    steps: list[dict[str, Any]] = Field(..., min_length=1, max_length=20)
 
 
 class SetPrefsRequest(BaseModel):
@@ -286,9 +297,12 @@ def status(
 @router.post("/templates")
 def create_template(
     request: CreateTemplateRequest,
-    user_id: str = Depends(get_current_user_id),
+    _operator: str = Depends(require_operator),
 ) -> dict[str, Any]:
-    """Store a tenant-global notification template."""
+    """Store a tenant-global notification template; operators only, at most 500.
+
+    Until 2026-12-01 any signed-in account could add templates that every account reads.
+    """
     channels = _parse_channels(request.channels)
     priority = _parse_enum(request.priority, NotifPriority, "priority").value
     template_id = f"tpl_{uuid.uuid4().hex[:12]}"
@@ -303,6 +317,8 @@ def create_template(
         "created_at": _now_iso(),
     }
     with _LOCK:
+        if len(_templates) >= MAX_TEMPLATES:
+            raise HTTPException(409, f"At most {MAX_TEMPLATES} templates are kept")
         _templates[template_id] = record
     return dict(record)
 
@@ -731,9 +747,12 @@ def evaluate_alert(
 @router.post("/escalation")
 def create_escalation(
     request: CreateEscalationRequest,
-    user_id: str = Depends(get_current_user_id),
+    _operator: str = Depends(require_operator),
 ) -> dict[str, Any]:
-    """Store a tenant-global escalation policy."""
+    """Store a tenant-global escalation policy; operators only, at most 200.
+
+    Until 2026-12-01 any signed-in account could add policies that every account reads.
+    """
     pol_id = f"esc_{uuid.uuid4().hex[:12]}"
     record = {
         "id": pol_id,
@@ -742,6 +761,8 @@ def create_escalation(
         "created_at": _now_iso(),
     }
     with _LOCK:
+        if len(_escalations) >= MAX_ESCALATIONS:
+            raise HTTPException(409, f"At most {MAX_ESCALATIONS} escalation policies are kept")
         _escalations[pol_id] = record
     return dict(record)
 

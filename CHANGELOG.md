@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-01 — Only operators write the v3 notification templates and escalation policies)
+
+- **The defect.** Templates and escalation policies under `/api/v3/notifications` are tenant-global: every signed-in account reads them. Even so, any signed-in account could create them, the stores had no count bound, and subject, body, variables and steps were unbounded.
+- **The fix.** `POST /templates` and `POST /escalation` now require the operator role; any other account gets a 403.
+  - At most 500 templates and 200 policies are kept; one more gets a 409.
+  - Bounds on templates: subject 1,000 characters, body 20,000, at most 50 variables of 100 characters, and at most 10 channels.
+  - Bounds on policies: at most 20 steps.
+  - Reads stay open to signed-in accounts. The app does not use these routes, and the per-user `/api/v1/notifications` routes are unchanged.
+
 ### Fixed (2026-12-01 — Temporal channels belong to the account that fills them)
 
 - **The defect.** `/api/v1/temporal` kept one channel namespace for every signed-in account. Any account could ingest into a channel and read another account's data back through every analysis: cycles, trend, prediction, correlation, template match, patterns, rhythms, optimal timing and forecast.
