@@ -196,6 +196,7 @@ jobs:
           TMPDIR: /mnt/fluctara-test-custody/tmp
           LANE: ${{ matrix.lane }}
           SHARD: ${{ matrix.shard }}
+          FLUCTARA_THREAD_CPU_REPORT: shard-report/${{ matrix.lane }}/threads-${{ matrix.shard }}.jsonl
         # No coverage here, so --timeout stays at 30 s (no tracing inflation) and
         # the perf budgets run at base. Studio requires the real extension;
         # genuine native-absent refusal tests use isolated interpreters. tests/e2e runs too: the
@@ -447,6 +448,7 @@ jobs:
           TMPDIR: /mnt/fluctara-test-custody/tmp
           LANE: coverage
           SHARD: ${{ matrix.shard }}
+          FLUCTARA_THREAD_CPU_REPORT: shard-report/coverage/threads-${{ matrix.shard }}.jsonl
         # --cov-fail-under=0 because a single shard sees only ~1/8 of the tests
         # and would otherwise trip pyproject's fail_under=99.29; the gate enforces
         # 99.29 % on the combined data. --timeout is 90 s: coverage tracing inflates

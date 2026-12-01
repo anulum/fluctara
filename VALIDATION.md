@@ -74,6 +74,11 @@ shard's projected time passes 15 minutes, the plan warns with the shard count th
 would fit and names the module that dominates it, so the matrix can grow with the
 suite.
 
+Every test module must stop the threads it starts: `tests/conftest.py` fails a module that
+leaves a thread running project code. Each suite shard also writes `threads-<shard>.jsonl`
+into its shard report artifact, a report-only record of the CPU time every live thread used
+during each module.
+
 ---
 
 © 1996–2026 Miroslav Šotek. All rights reserved.

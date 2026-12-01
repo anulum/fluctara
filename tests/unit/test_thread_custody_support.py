@@ -10,11 +10,20 @@
 from __future__ import annotations
 
 import functools
+import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
-from tests.thread_custody_support import describe, left_running, runs_project_code
+from tests.thread_custody_support import (
+    append_cpu_report,
+    cpu_snapshot,
+    describe,
+    left_running,
+    runs_project_code,
+    thread_cpu_seconds,
+)
 
 
 def _wait(stop: threading.Event) -> None:
@@ -109,3 +118,61 @@ def test_threads_alive_before_the_module_and_library_workers_are_ignored() -> No
         finally:
             stop.set()
             earlier.join(5.0)
+
+
+def _spin(stop: threading.Event) -> None:
+    """Burn CPU until ``stop`` is set; a project-code thread target."""
+    while not stop.is_set():
+        sum(range(1000))
+
+
+def test_thread_cpu_seconds_reads_a_live_thread_and_nothing_else() -> None:
+    """A running busy thread reports CPU time; an unstarted or finished one reports none."""
+    stop = threading.Event()
+    busy = threading.Thread(target=_spin, args=(stop,), daemon=True)
+    assert thread_cpu_seconds(busy) is None
+    busy.start()
+    try:
+        deadline = time.monotonic() + 5.0
+        seconds = thread_cpu_seconds(busy)
+        while (seconds is None or seconds < 0.05) and time.monotonic() < deadline:
+            time.sleep(0.05)
+            seconds = thread_cpu_seconds(busy)
+        assert seconds is not None and seconds >= 0.05
+        assert busy in cpu_snapshot()
+    finally:
+        stop.set()
+        busy.join(5.0)
+    assert thread_cpu_seconds(busy) is None
+
+
+def test_the_cpu_report_puts_the_busiest_thread_first(tmp_path: Path) -> None:
+    """One JSON line per module names each live thread, busiest first, and the main thread's CPU."""
+    report = tmp_path / "threads.jsonl"
+    stop = threading.Event()
+    idle = threading.Thread(target=_wait, args=(stop,), name="idle", daemon=True)
+    idle.start()
+    start = cpu_snapshot()
+    busy = threading.Thread(target=_spin, args=(stop,), name="busy", daemon=True)
+    busy.start()
+    try:
+        deadline = time.monotonic() + 5.0
+        while (thread_cpu_seconds(busy) or 0.0) < 0.05 and time.monotonic() < deadline:
+            time.sleep(0.05)
+        append_cpu_report(report, "tests/unit/test_x.py", start, 1.5)
+        append_cpu_report(report, "tests/unit/test_y.py", cpu_snapshot(), 0.25)
+    finally:
+        stop.set()
+        busy.join(5.0)
+        idle.join(5.0)
+    first, second = (json.loads(line) for line in report.read_text(encoding="utf-8").splitlines())
+    assert first["module"] == "tests/unit/test_x.py"
+    assert first["elapsed_seconds"] == 1.5
+    assert first["main_cpu_seconds"] >= 0.0
+    top = first["threads"][0]
+    assert top["thread"].startswith("busy daemon=True target=")
+    assert top["started_here"] is True
+    assert top["cpu_seconds"] >= 0.05
+    idle_row = next(row for row in first["threads"] if row["thread"].startswith("idle "))
+    assert idle_row["started_here"] is False
+    assert second["module"] == "tests/unit/test_y.py"

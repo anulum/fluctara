@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-01 — Per-module thread CPU report from the CI suite shards)
+
+- Each CI suite shard writes `threads-<shard>.jsonl` into its shard report artifact. For every test module it records the wall time, the main thread's CPU time, and the CPU time of every other live thread while the module ran, so a CPU-busy thread of any origin can be traced to the module that started it. The report never fails a test.
+
 ### Fixed (2026-12-01 — Dropped session orchestrators stop their devices)
 
 - A session orchestrator that the per-account registry drops now ends its session first: idle for 30 minutes, beyond the account cap, discarded, or reset. Its synthetic generator or hardware adapter stops instead of streaming into an orchestrator no request can reach, as happened when a tab closed mid-session. Dropped sessions are still not recorded. `AccountState` gains an `on_evict` callback that receives every instance it drops without handing it back to a caller; the callback runs outside its lock.

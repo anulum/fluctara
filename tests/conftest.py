@@ -9,8 +9,10 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -19,7 +21,13 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.types import ASGIApp
 
-from tests.thread_custody_support import describe, left_running
+from tests.thread_custody_support import (
+    CPU_REPORT_ENV,
+    append_cpu_report,
+    cpu_snapshot,
+    describe,
+    left_running,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SRC_PATH = PROJECT_ROOT / "src"
@@ -70,14 +78,22 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 @pytest.fixture(scope="module", autouse=True)
-def _no_project_thread_outlives_its_module() -> Iterator[None]:
+def _no_project_thread_outlives_its_module(request: pytest.FixtureRequest) -> Iterator[None]:
     """Fail a module whose tests leave a thread running project code.
 
     A device generator or worker left running competes for the GIL with every later test;
-    :mod:`tests.thread_custody_support` explains which threads count.
+    :mod:`tests.thread_custody_support` explains which threads count, and the per-module CPU
+    report it writes when ``FLUCTARA_THREAD_CPU_REPORT`` is set.
     """
+    report = os.environ.get(CPU_REPORT_ENV)
     before = set(threading.enumerate())
+    started = time.monotonic()
+    cpu_at_start = cpu_snapshot() if report else {}
     yield
+    if report:
+        append_cpu_report(
+            Path(report), request.node.nodeid, cpu_at_start, time.monotonic() - started
+        )
     survivors = left_running(before)
     if survivors:
         pytest.fail(

@@ -376,6 +376,7 @@ jobs:
           TMPDIR: /mnt/fluctara-test-custody/tmp
           LANE: rust
           SHARD: ${{ matrix.shard }}
+          FLUCTARA_THREAD_CPU_REPORT: shard-report/rust/threads-${{ matrix.shard }}.jsonl
         run: |
           . .venv/bin/activate
           mapfile -t FILES < "shard-plan/$LANE/shard-$SHARD.txt"
