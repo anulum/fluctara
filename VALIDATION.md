@@ -16,7 +16,7 @@ at two significant digits); pytest collects more at runtime through parametrisat
 | **Total** | **<!-- metric:total_tests -->16,000+<!-- /metric -->** | |
 
 CI runs the whole Python suite (unit + integration + e2e) as a plain
-full-suite pass on Python 3.11 and 3.13, and on 3.12 as a three-way sharded
+full-suite pass on Python 3.11 and 3.13, and on 3.12 as an eight-way sharded
 coverage run whose partials are combined and gated at <!-- metric:coverage_floor -->99.29 %<!-- /metric -->; the whole suite
 runs once more on 3.12 with the compiled Rust extension; Rust tests run on
 Ubuntu stable.
@@ -63,6 +63,16 @@ Built with maturin. The `native-runtime` CI job builds the extension wheel with
 exact files (checked against `SHA256SUMS`). The shards run the whole suite,
 e2e included, against the extension — the production configuration, not a
 keyword subset. Every test module runs in exactly one shard.
+
+`tools/ci_test_shards.py` plans the shards of every lane (Python 3.11, 3.13, the
+3.12 coverage run and the Rust path) from one inventory of the test modules. It
+places the longest modules first on the least loaded shard, using the durations
+the JUnit reports of the last push to main recorded; a module with no record yet
+counts at the median, and a lane with no record falls back to an even round-robin
+split. A module that no longer exists drops out of the record. When the slowest
+shard's projected time passes 15 minutes, the plan warns with the shard count that
+would fit and names the module that dominates it, so the matrix can grow with the
+suite.
 
 ---
 

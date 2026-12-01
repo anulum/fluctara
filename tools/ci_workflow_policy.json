@@ -24,7 +24,7 @@
       "taxonomy_category": 4,
       "workflow": ".github/workflows/ci-unit-quality.yml",
       "caller_needs": [],
-      "jobs": ["host-core", "native-wheels", "python", "python-gates", "storefront-coverage", "coverage", "rust"]
+      "jobs": ["host-core", "native-wheels", "python", "python-gates", "storefront-coverage", "coverage", "shard-timings", "rust"]
     },
     {
       "id": "integration-runtime",
@@ -52,7 +52,7 @@
       "taxonomy_category": 6,
       "workflow": ".github/workflows/ci-compiler-ffi.yml",
       "caller_needs": [],
-      "jobs": ["native-runtime", "python-with-rust", "python-with-rust-suite"]
+      "jobs": ["native-runtime", "python-with-rust", "python-with-rust-suite", "rust-shard-timings"]
     },
     {
       "id": "experience-bundles",
@@ -95,6 +95,7 @@
     "python-gates",
     "storefront-coverage",
     "coverage",
+    "shard-timings",
     "coverage-gate",
     "browser-fixture-lifetime",
     "postgres",
@@ -111,6 +112,7 @@
     "native-runtime",
     "python-with-rust",
     "python-with-rust-suite",
+    "rust-shard-timings",
     "security-rust",
     "secret-scan"
   ],

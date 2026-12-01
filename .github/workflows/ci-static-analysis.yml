@@ -60,11 +60,12 @@ jobs:
           COVERAGE_FILE: ${{ runner.temp }}/ci-workflow-policy.coverage
         run: |
           python -m coverage run --branch \
-            --source=tools.ci_workflow_inventory,tools.audit_ci_workflow_modularity,tools.ci_environment_gate,tools.audit_ci_command_parity \
+            --source=tools.ci_workflow_inventory,tools.audit_ci_workflow_modularity,tools.ci_environment_gate,tools.audit_ci_command_parity,tools.ci_test_shards \
             -m pytest tests/unit/test_ci_workflow_modularity.py \
-            tests/unit/test_ci_environment_gate.py tests/unit/test_ci_command_parity.py -q --timeout=30
+            tests/unit/test_ci_environment_gate.py tests/unit/test_ci_command_parity.py \
+            tests/unit/test_ci_test_shards.py -q --timeout=30
           python -m coverage report \
-            --include='tools/ci_workflow_inventory.py,tools/audit_ci_workflow_modularity.py,tools/ci_environment_gate.py,tools/audit_ci_command_parity.py' \
+            --include='tools/ci_workflow_inventory.py,tools/audit_ci_workflow_modularity.py,tools/ci_environment_gate.py,tools/audit_ci_command_parity.py,tools/ci_test_shards.py' \
             --show-missing --precision=2 --fail-under=100
 
   python-lint:

@@ -9,48 +9,53 @@
 
 The shards used to select ``tests/unit``, ``tests/integration`` and ``tests/e2e`` only,
 so ``tests/test_cosmic_lab.py`` ran in the plain suite but never in a measured run, and
-the store it exercises reported 28 % coverage.
+the store it exercises reported 28 % coverage. The shards now run the module lists
+that ``tools/ci_test_shards.py`` plans from one inventory, so the inventory must hold
+every tracked test module and no shard may select modules on its own.
 """
 
 from __future__ import annotations
 
-import re
 import subprocess
 from pathlib import Path
 
+from tools.ci_test_shards import discover
+
 ROOT = Path(__file__).resolve().parents[2]
-
-
-def _shard_roots() -> list[str]:
-    """Return the directories every shard selection searches for test modules.
-
-    The workflow selects modules in several places (the shard verifier, the plain
-    suite shards and the coverage shards); all of them must search the same roots.
-    """
-    workflow = (ROOT / ".github" / "workflows" / "ci-unit-quality.yml").read_text(encoding="utf-8")
-    found: list[str] = re.findall(r"find (.+?) -name 'test_\*\.py'", workflow)
-    assert found, "no shard module selection found"
-    assert len(set(found)) == 1, found
-    return found[0].split()
+WORKFLOWS = ROOT / ".github" / "workflows"
 
 
 def _tracked_test_modules() -> list[str]:
-    """Return every tracked ``test_*.py`` module under ``tests/``."""
+    """Return every tracked module under ``tests/`` that pytest collects by name."""
     listed = subprocess.run(
         ["git", "ls-files", "tests"], cwd=ROOT, capture_output=True, text=True, check=True
     ).stdout.splitlines()
-    return [path for path in listed if Path(path).name.startswith("test_") and path.endswith(".py")]
+    return [
+        path
+        for path in listed
+        if path.endswith(".py")
+        and (Path(path).name.startswith("test_") or Path(path).name.endswith("_test.py"))
+    ]
 
 
 def test_the_shards_select_every_test_module() -> None:
-    """Each tracked test module lies under a directory the shards search."""
-    roots = _shard_roots()
+    """Each tracked test module is in the inventory the shard planner divides."""
     modules = _tracked_test_modules()
     assert len(modules) > 1000
-    unmeasured = [
-        path for path in modules if not any(path.startswith(f"{root}/") for root in roots)
-    ]
-    assert unmeasured == []
+    assert sorted(set(modules) - set(discover(ROOT))) == []
+
+
+def test_every_suite_shard_runs_the_planned_module_list() -> None:
+    """The suite and coverage shards read their modules from the plan, not from a search.
+
+    A second selection beside the planner could drift from it and leave a module
+    unmeasured, so no shard job may search the test tree itself.
+    """
+    for name in ("ci-unit-quality.yml", "ci-compiler-ffi.yml"):
+        workflow = (WORKFLOWS / name).read_text(encoding="utf-8")
+        assert "find tests" not in workflow, name
+        assert "python tools/ci_test_shards.py plan " in workflow, name
+        assert 'mapfile -t FILES < "shard-plan/$LANE/shard-$SHARD.txt"' in workflow, name
 
 
 def test_test_modules_live_in_their_kind_directories() -> None:

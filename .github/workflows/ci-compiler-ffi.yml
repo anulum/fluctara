@@ -16,8 +16,8 @@ permissions:
 jobs:
   native-runtime:
     # Builds the Rust extension wheel and the host-core artifacts once for this
-    # Python ABI. The focused job and every suite shard install exactly these
-    # files (verified by SHA256SUMS) instead of compiling them again.
+    # Python ABI, and plans the duration-balanced suite shards. The focused job and
+    # every suite shard install exactly these files (verified by SHA256SUMS).
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -43,41 +43,24 @@ jobs:
             fluctara-rs/target/host-core-release/fluctara-uniffi-bindgen native-runtime/host-core/
           test "$(find native-runtime/wheel -name '*.whl' | wc -l)" -eq 1
           (cd native-runtime && sha256sum wheel/*.whl host-core/* > SHA256SUMS)
-      - name: Require exactly eight suite shards covering every test module once
+      - name: Restore the latest measured rust module durations
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: shard-timings/rust.json
+          key: fluctara-test-timings-rust-${{ github.sha }}
+          restore-keys: |
+            fluctara-test-timings-rust-
+      - name: Plan eight duration-balanced Rust-path shards from one snapshot
         run: |
           . .venv/bin/activate
-          python - <<'PY'
-          import subprocess
-          import yaml
-
-          with open(".github/workflows/ci-compiler-ffi.yml", encoding="utf-8") as handle:
-              workflow = yaml.safe_load(handle)
-          suite = workflow["jobs"]["python-with-rust-suite"]
-          shards = suite["strategy"]["matrix"]["shard"]
-          if shards != list(range(8)):
-              raise SystemExit(f"suite matrix must be shards 0..7, found {shards}")
-          # Built in two parts so the workflow engine does not expand the matrix expression here.
-          selection = "awk -v n=8 -v k=$" + "{{ matrix.shard }} 'NR % n == k'"
-          if not any(selection in step.get("run", "") for step in suite["steps"]):
-              raise SystemExit("suite shards must select modules with the verified awk split")
-          def listing(command):
-              return subprocess.run(
-                  ["bash", "-c", command], check=True, capture_output=True, text=True
-              ).stdout.split()
-
-          modules = listing("find tests -name 'test_*.py' | sort")
-          # The exact selection each shard runs.
-          assigned = [
-              module
-              for k in shards
-              for module in listing(
-                  f"find tests -name 'test_*.py' | sort | awk -v n=8 -v k={k} 'NR % n == k'"
-              )
-          ]
-          if sorted(assigned) != sorted(modules) or len(assigned) != len(set(assigned)):
-              raise SystemExit("suite shards must cover every test module exactly once")
-          print(f"{len(modules)} test modules in {len(shards)} shards")
-          PY
+          python tools/ci_test_shards.py plan --lane rust --count 8 --timings-dir shard-timings --output shard-plan
+          python tools/ci_test_shards.py verify-matrix --workflow .github/workflows/ci-compiler-ffi.yml --job python-with-rust-suite --count 8
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-shard-plan
+          path: shard-plan/
+          retention-days: 7
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-runtime-py312
@@ -325,8 +308,8 @@ jobs:
 
   python-with-rust-suite:
     # The complete production-configuration suite against the shared extension,
-    # split into eight round-robin module shards. Every
-    # test module runs in exactly one shard (native-runtime verifies the split);
+    # split into eight duration-balanced module shards planned by native-runtime.
+    # Every test module runs in exactly one shard (rust-shard-timings verifies it);
     # the per-test --timeout=30 still catches a genuinely hung test. tests/e2e
     # runs here too, so the Rust-gated e2e classes execute with the extension.
     needs: native-runtime
@@ -373,6 +356,10 @@ jobs:
             echo "FLUCTARA_HOST_CORE_SHARED_LIB=$PWD/native-runtime/host-core/libfluctara_host_core.so"
             echo "FLUCTARA_UNIFFI_BINDGEN_BIN=$PWD/native-runtime/host-core/fluctara-uniffi-bindgen"
           } >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rust-shard-plan
+          path: shard-plan
       - name: Provision finite disposable test custody
         run: |
           umask 077
@@ -387,15 +374,54 @@ jobs:
       - name: Run Rust-path suite shard ${{ matrix.shard }} of 8
         env:
           TMPDIR: /mnt/fluctara-test-custody/tmp
+          LANE: rust
+          SHARD: ${{ matrix.shard }}
         run: |
           . .venv/bin/activate
-          mapfile -t FILES < <(find tests -name 'test_*.py' | sort | awk -v n=8 -v k=${{ matrix.shard }} 'NR % n == k')
-          echo "Rust-path shard ${{ matrix.shard }} of 8: ${#FILES[@]} test modules"
+          mapfile -t FILES < "shard-plan/$LANE/shard-$SHARD.txt"
+          echo "Rust-path shard $SHARD of 8: ${#FILES[@]} test modules"
           test "${#FILES[@]}" -gt 0
-          pytest "${FILES[@]}" --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=30
+          mkdir -p "shard-report/$LANE"
+          cp "shard-plan/$LANE/shard-$SHARD.txt" "shard-report/$LANE/"
+          pytest "${FILES[@]}" --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=30 --junitxml="shard-report/$LANE/junit-$SHARD.xml"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-shard-report-${{ matrix.shard }}
+          path: shard-report/
+          retention-days: 7
+          if-no-files-found: error
       - name: Release owned test custody
         if: always()
         run: |
           if mountpoint -q /mnt/fluctara-test-custody; then
             sudo umount /mnt/fluctara-test-custody
           fi
+
+  rust-shard-timings:
+    # Requires every Rust-path shard to have run its planned list, records the
+    # measured module durations and keeps them for later plans when main is pushed.
+    needs: [native-runtime, python-with-rust-suite]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.14"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rust-shard-plan
+          path: shard-plan
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: rust-shard-report-*
+          path: shard-reports
+          merge-multiple: true
+      - name: Verify the executed shards and record the measured durations
+        run: python tools/ci_test_shards.py record --lane rust --count 8 --plan-dir shard-plan --reports-dir shard-reports --output-dir shard-timings
+      - name: Retain the rust durations measured on main
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: shard-timings/rust.json
+          key: fluctara-test-timings-rust-${{ github.run_id }}-${{ github.run_attempt }}

@@ -14,8 +14,8 @@ permissions:
   contents: read
 
 jobs:
-  # Builds the host-core artifacts once for every Python leg below and verifies
-  # the eight-shard split of the suite legs.
+  # Builds the host-core artifacts once for every Python leg below and plans the
+  # duration-balanced eight-shard split of the suite legs from one timing snapshot.
   host-core:
     runs-on: ubuntu-24.04
     steps:
@@ -27,39 +27,39 @@ jobs:
         with:
           toolchain: 1.98.1
       - run: pip install --require-hashes -r requirements-ci-py3.12.txt
-      - name: Require eight shards per leg covering every test module once
+      - name: Restore the latest measured py311 module durations
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: shard-timings/py311.json
+          key: fluctara-test-timings-py311-${{ github.sha }}
+          restore-keys: |
+            fluctara-test-timings-py311-
+      - name: Restore the latest measured py313 module durations
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: shard-timings/py313.json
+          key: fluctara-test-timings-py313-${{ github.sha }}
+          restore-keys: |
+            fluctara-test-timings-py313-
+      - name: Restore the latest measured coverage module durations
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: shard-timings/coverage.json
+          key: fluctara-test-timings-coverage-${{ github.sha }}
+          restore-keys: |
+            fluctara-test-timings-coverage-
+      - name: Plan eight duration-balanced shards per lane from one snapshot
+        # Every discovered module runs in exactly one shard; measured durations only
+        # order the assignment. A missing snapshot gives the deterministic round robin.
         run: |
-          python - <<'PY'
-          import subprocess
-          import yaml
-
-          with open(".github/workflows/ci-unit-quality.yml", encoding="utf-8") as handle:
-              jobs = yaml.safe_load(handle)["jobs"]
-
-          def listing(command):
-              return subprocess.run(
-                  ["bash", "-c", command], check=True, capture_output=True, text=True
-              ).stdout.split()
-
-          modules = listing("find tests -name 'test_*.py' | sort")
-          # Built in two parts so the workflow engine does not expand the matrix expression here.
-          selection = "awk -v n=8 -v k=$" + "{{ matrix.shard }} 'NR % n == k'"
-          for name in ("python", "coverage"):
-              if jobs[name]["strategy"]["matrix"]["shard"] != list(range(8)):
-                  raise SystemExit(f"{name} must run shards 0..7")
-              if not any(selection in step.get("run", "") for step in jobs[name]["steps"]):
-                  raise SystemExit(f"{name} shards must select modules with the verified awk split")
-          assigned = [
-              module
-              for k in range(8)
-              for module in listing(
-                  f"find tests -name 'test_*.py' | sort | awk -v n=8 -v k={k} 'NR % n == k'"
-              )
-          ]
-          if sorted(assigned) != sorted(modules) or len(assigned) != len(set(assigned)):
-              raise SystemExit("shards must cover every test module exactly once")
-          print(f"{len(modules)} test modules in 8 shards per leg")
-          PY
+          python tools/ci_test_shards.py plan --lane py311 --lane py313 --lane coverage --count 8 --timings-dir shard-timings --output shard-plan
+          python tools/ci_test_shards.py verify-matrix --workflow .github/workflows/ci-unit-quality.yml --job python --job coverage --count 8
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-shard-plan
+          path: shard-plan/
+          retention-days: 7
+          if-no-files-found: error
       - name: Build the host-core artifacts once
         run: |
           cargo build --manifest-path fluctara-rs/Cargo.toml -p fluctara-host-core --profile host-core-release --locked
@@ -128,8 +128,10 @@ jobs:
         include:
           - lock-python: "3.11"
             python-version: "3.11.16"
+            lane: py311
           - lock-python: "3.13"
             python-version: "3.13.15"
+            lane: py313
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -174,6 +176,10 @@ jobs:
             echo "FLUCTARA_HOST_CORE_SHARED_LIB=$PWD/host-core/libfluctara_host_core.so"
             echo "FLUCTARA_UNIFFI_BINDGEN_BIN=$PWD/host-core/fluctara-uniffi-bindgen"
           } >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unit-shard-plan
+          path: shard-plan
       - name: Provision finite disposable test custody
         run: |
           umask 077
@@ -188,6 +194,8 @@ jobs:
       - name: Run suite shard ${{ matrix.shard }} of 8
         env:
           TMPDIR: /mnt/fluctara-test-custody/tmp
+          LANE: ${{ matrix.lane }}
+          SHARD: ${{ matrix.shard }}
         # No coverage here, so --timeout stays at 30 s (no tracing inflation) and
         # the perf budgets run at base. Studio requires the real extension;
         # genuine native-absent refusal tests use isolated interpreters. tests/e2e runs too: the
@@ -195,10 +203,18 @@ jobs:
         # here (playwright importorskip — the e2e extra is not in these
         # lockfiles) and runs for real in the dedicated browser-smoke job.
         run: |
-          mapfile -t FILES < <(find tests -name 'test_*.py' | sort | awk -v n=8 -v k=${{ matrix.shard }} 'NR % n == k')
-          echo "Python ${{ matrix.lock-python }} shard ${{ matrix.shard }} of 8: ${#FILES[@]} test modules"
+          mapfile -t FILES < "shard-plan/$LANE/shard-$SHARD.txt"
+          echo "Python ${{ matrix.lock-python }} shard $SHARD of 8: ${#FILES[@]} test modules"
           test "${#FILES[@]}" -gt 0
-          pytest "${FILES[@]}" --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=30
+          mkdir -p "shard-report/$LANE"
+          cp "shard-plan/$LANE/shard-$SHARD.txt" "shard-report/$LANE/"
+          pytest "${FILES[@]}" --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=30 --junitxml="shard-report/$LANE/junit-$SHARD.xml"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-shard-report-${{ matrix.lane }}-${{ matrix.shard }}
+          path: shard-report/
+          retention-days: 7
+          if-no-files-found: error
       - name: Release owned test custody
         if: always()
         run: |
@@ -349,23 +365,20 @@ jobs:
             --include='src/fluctara/api/v1/purchase_pages.py,tools/import_offer_catalogue.py' \
             --show-missing --precision=2 --fail-under=100
 
-  # Coverage is measured on 3.12 and SHARDED so no single leg runs
-  # the whole suite under tracing (the un-sharded 3.12 leg reached ~80 min). Test
-  # files are split round-robin across eight shards over the sorted (unit +
-  # integration + e2e) list: modulo-N on a sorted list interleaves the heavy
-  # create_app/WS integration files with the light unit files, so each shard
-  # gets a proportional slice of both and the wall-clock stays balanced without
-  # a duration database. Each shard writes a partial data file; the compiled
-  # Rust job adds deterministic real biometrics, entrainment, breath-pacer,
-  # cymatics, orchestrator, VIBRANA, federated/PAC kernels, intelligence, HDF5
-  # research export, EVS, SCPN and SSGF surfaces. Studio's actual native renderer
-  # is present in every shard; native-absent refusal probes isolate their imports.
-  # `coverage-gate` combines eleven files (including PostgreSQL and Studio) and enforces the 99.29 %
-  # floor on the union. No
-  # xdist: the perf budgets are inline wall-clock asserts and parallel workers
-  # would inflate them past even the coverage-aware multiplier. To rebalance as
-  # the suite grows, add shard indices to the matrix and bump the modulus.
-
+  # Coverage is measured on 3.12 and SHARDED so no single leg runs the whole suite
+  # under tracing. host-core plans the eight shards from the latest measured module
+  # durations of this lane (longest first onto the least-loaded shard; a module
+  # without history weighs the median, so new tests enter at once), and
+  # shard-timings records this run's durations for the next plan. Each shard writes
+  # a partial data file; the compiled Rust job adds deterministic real biometrics,
+  # entrainment, breath-pacer, cymatics, orchestrator, VIBRANA, federated/PAC
+  # kernels, intelligence, HDF5 research export, EVS, SCPN and SSGF surfaces.
+  # Studio's actual native renderer is present in every shard; native-absent
+  # refusal probes isolate their imports. `coverage-gate` combines eleven files
+  # (including PostgreSQL and Studio) and enforces the 99.29 % floor on the union.
+  # No xdist: the perf budgets are inline wall-clock asserts and parallel workers
+  # would inflate them past even the coverage-aware multiplier. When the planner
+  # warns that a shard outgrows its target, raise the matrix and the plan count.
   coverage:
     # ffmpeg jobs stay on the production host's Ubuntu 24.04 (FFmpeg 6.1): FFmpeg 8 on
     # newer images drops the BT.709 transfer tag, and released videos bind the
@@ -414,6 +427,10 @@ jobs:
             echo "FLUCTARA_HOST_CORE_SHARED_LIB=$PWD/host-core/libfluctara_host_core.so"
             echo "FLUCTARA_UNIFFI_BINDGEN_BIN=$PWD/host-core/fluctara-uniffi-bindgen"
           } >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unit-shard-plan
+          path: shard-plan
       - name: Provision finite disposable test custody
         run: |
           umask 077
@@ -428,6 +445,8 @@ jobs:
       - name: Run coverage shard ${{ matrix.shard }} of 8
         env:
           TMPDIR: /mnt/fluctara-test-custody/tmp
+          LANE: coverage
+          SHARD: ${{ matrix.shard }}
         # --cov-fail-under=0 because a single shard sees only ~1/8 of the tests
         # and would otherwise trip pyproject's fail_under=99.29; the gate enforces
         # 99.29 % on the combined data. --timeout is 90 s: coverage tracing inflates
@@ -435,10 +454,12 @@ jobs:
         # without their being hung.
         run: |
           # Every test module under tests/, so none runs unmeasured (a top-level one did).
-          mapfile -t FILES < <(find tests -name 'test_*.py' | sort | awk -v n=8 -v k=${{ matrix.shard }} 'NR % n == k')
-          echo "Shard ${{ matrix.shard }} of 8: ${#FILES[@]} test files"
+          mapfile -t FILES < "shard-plan/$LANE/shard-$SHARD.txt"
+          echo "Coverage shard $SHARD of 8: ${#FILES[@]} test modules"
           test "${#FILES[@]}" -gt 0
-          pytest "${FILES[@]}" --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=90 --cov=src/fluctara --cov-report= --cov-fail-under=0
+          mkdir -p "shard-report/$LANE"
+          cp "shard-plan/$LANE/shard-$SHARD.txt" "shard-report/$LANE/"
+          pytest "${FILES[@]}" --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=90 --cov=src/fluctara --cov-report= --cov-fail-under=0 --junitxml="shard-report/$LANE/junit-$SHARD.xml"
           mv .coverage .coverage.shard${{ matrix.shard }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -447,12 +468,59 @@ jobs:
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-shard-report-coverage-${{ matrix.shard }}
+          path: shard-report/
+          retention-days: 7
+          if-no-files-found: error
       - name: Release owned test custody
         if: always()
         run: |
           if mountpoint -q /mnt/fluctara-test-custody; then
             sudo umount /mnt/fluctara-test-custody
           fi
+
+  # Requires every shard to have run its planned list, records the measured module
+  # durations of each lane and keeps them for later plans when main is pushed.
+  shard-timings:
+    needs: [host-core, python, coverage]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.14"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unit-shard-plan
+          path: shard-plan
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: unit-shard-report-*
+          path: shard-reports
+          merge-multiple: true
+      - name: Verify the executed shards and record the measured durations
+        run: python tools/ci_test_shards.py record --lane py311 --lane py313 --lane coverage --count 8 --plan-dir shard-plan --reports-dir shard-reports --output-dir shard-timings
+      - name: Retain the py311 durations measured on main
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: shard-timings/py311.json
+          key: fluctara-test-timings-py311-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Retain the py313 durations measured on main
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: shard-timings/py313.json
+          key: fluctara-test-timings-py313-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Retain the coverage durations measured on main
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: shard-timings/coverage.json
+          key: fluctara-test-timings-coverage-${{ github.run_id }}-${{ github.run_attempt }}
 
   rust:
     runs-on: ubuntu-26.04

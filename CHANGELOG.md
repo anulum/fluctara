@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-12-01 — CI suite shards balanced by recorded test durations)
+
+- The eight suite shards of each CI lane (Python 3.11, 3.13, the 3.12 coverage run and the Rust path) are now planned from the module durations that the shards' JUnit reports recorded on the last push to main, longest first, instead of an alphabetical split; one coverage shard had taken 44 minutes while the others took 18 to 33.
+- A module with no record counts at the median, a lane with no record falls back to an even round-robin split, and the plan warns with the shard count that would fit once the slowest shard passes 15 minutes, so new tests and modules keep the shards balanced.
+
 ### Fixed (2026-11-30 — Coverage gate gaps in rewards, refresh tokens, privacy and devices)
 
 - The combined coverage gate failed on main for four file groups. Tests now show that a multi-day streak running into the 48-hour claim window keeps its earlier days when the account time zone moves west, that time recorded after the server clock stepped back is never booked on a day after today, that a stored rewards zone or a saved schedule zone outside the portable IANA set falls back to the account zone or to UTC, that closing a file-backed refresh-token store twice is harmless, that a caller-supplied privacy key shorter than 32 bytes is refused in production, and that withdrawing biometric consent clears the owner's cached frames while a stream loss after a deliberate disconnect records nothing.

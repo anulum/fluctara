@@ -269,7 +269,7 @@ Counts are `def test_` definitions (the `tools/repo_metrics.py` method); pytest
 collects more instances because many are parametrised.
 
 CI runs the unit + integration suite as a plain full-suite pass on Python 3.11
-and 3.13, and on 3.12 as a three-way sharded coverage run whose partials are
+and 3.13, and on 3.12 as an eight-way sharded coverage run whose partials are
 combined and gated at <!-- metric:coverage_floor -->99.29 %<!-- /metric -->; the whole suite runs once more on 3.12 against the
 maturin-built Rust extension, and Rust (fmt, clippy, test) on every push.
 
@@ -322,14 +322,15 @@ Health check: `GET /health`
 
 | Job | What it checks |
 |-----|---------------|
-| `host-core`, `native-wheels` | build the host-core artifacts once and one native renderer wheel per Python ABI; verify the eight-shard split |
-| `python (3.11/3.13, 0–7)` | plain full-suite pass (no coverage), eight module shards per interpreter |
+| `host-core`, `native-wheels` | build the host-core artifacts once and one native renderer wheel per Python ABI; plan each lane's eight shards from recorded module durations and verify the matrices |
+| `python (3.11/3.13, 0–7)` | plain full-suite pass (no coverage), eight duration-balanced module shards per interpreter |
 | `python-gates` | exact-coverage gates of the catalogue, figure sweep, paid audiovisual, paid-asset and recovery tooling (3.11) |
-| `coverage (0–7)` | full suite on 3.12, eight module shards, each writing a partial coverage file |
+| `coverage (0–7)` | full suite on 3.12, eight duration-balanced module shards, each writing a partial coverage file |
+| `shard-timings`, `rust-shard-timings` | record each module's duration from the shards' JUnit reports; a push to main saves them for the next plan |
 | `coverage-gate` | combines the shard partials and enforces the <!-- metric:coverage_floor -->99.29 %<!-- /metric --> coverage floor on the union |
-| `native-runtime` | builds the Rust extension wheel and host-core artifacts once and verifies the eight-shard split |
+| `native-runtime` | builds the Rust extension wheel and host-core artifacts once and plans the eight Rust-path shards from recorded module durations |
 | `python-with-rust` | compiled-path gates and the Rust-runtime coverage artifact, on the shared extension |
-| `python-with-rust-suite (0–7)` | full suite against the shared Rust extension, eight module shards |
+| `python-with-rust-suite (0–7)` | full suite against the shared Rust extension, eight duration-balanced module shards |
 | `rust` | cargo fmt, cargo clippy (zero-warnings), cargo test |
 | `mypy` | strict type checking |
 | `security-python` | pip-audit dependency scan, bandit medium+ gate |
