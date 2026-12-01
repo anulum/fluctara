@@ -86,7 +86,7 @@ behind Caddy).
 Controls: root-only env file for secrets, non-root service user
 (`fluctara`), a manual host snapshot before risky deploys while the
 scheduled dump is paused, Alembic run only under the service environment and
-a `/health` check after every restart, mail delivery
+a `/ready` check after every restart, mail delivery
 sink-gated until an evidence-backed readiness report exists (no accidental
 live mail). Residual: single-host deployment — availability is best-effort
 (one VPS, no HA), accepted at this stage.

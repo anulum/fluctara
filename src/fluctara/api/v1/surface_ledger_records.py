@@ -68,7 +68,21 @@ SERVER_ROUTE_RECORDS: tuple[_S, ...] = (
         _A.PLATFORM,
         _D.SERVER_ONLY,
         frozenset({_C.PLATFORM_PROBE}),
-        "Container and deploy health probe.",
+        "Legacy service health report.",
+    ),
+    _S(
+        "/live",
+        _A.PLATFORM,
+        _D.SERVER_ONLY,
+        frozenset({_C.PLATFORM_PROBE}),
+        "Process liveness without dependency checks.",
+    ),
+    _S(
+        "/ready",
+        _A.PLATFORM,
+        _D.SERVER_ONLY,
+        frozenset({_C.PLATFORM_PROBE}),
+        "Container and deploy readiness probe for configured dependencies.",
     ),
     _S(
         "/metrics",

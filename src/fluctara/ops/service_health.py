@@ -27,9 +27,18 @@ import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
 from fluctara import __version__
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from fluctara.ws.backplane import WsBackplane
 
 #: Import time of this module, used as the process's start time.
 _STARTED_AT: datetime = datetime.now(UTC)
@@ -90,3 +99,49 @@ def service_health_report() -> dict[str, Any]:
     report["timestamp"] = datetime.now(UTC).isoformat()
     report["uptime_seconds"] = uptime_seconds()
     return report
+
+
+def probe_router(*, redis_configured: bool) -> APIRouter:
+    """Register process liveness, dependency readiness and the legacy health route."""
+    router = APIRouter()
+
+    @router.get("/live", response_class=JSONResponse)
+    async def live() -> JSONResponse:
+        """Report a responsive process without contacting dependencies."""
+        return JSONResponse({"status": "ok"}, headers={"Cache-Control": "no-store"})
+
+    @router.get(
+        "/ready",
+        response_class=JSONResponse,
+        responses={503: {"description": "A required service dependency is unavailable"}},
+    )
+    async def ready(request: Request) -> JSONResponse:
+        """Probe the database, configured Redis and the owned lifespan worker."""
+        checks = await run_in_threadpool(service_health)
+        state = request.app.state
+        if redis_configured:
+            backplane: WsBackplane | None = getattr(state, "ws_backplane", None)
+            checks["redis"] = (
+                "ok" if backplane is not None and await backplane.ready() else "unavailable"
+            )
+        else:
+            checks["redis"] = "disabled"
+        worker_ready: Callable[[], bool] | None = getattr(
+            request.state, "security_notice_ready", None
+        )
+        checks["workers"] = "ok" if worker_ready is not None and worker_ready() else "unavailable"
+        unavailable = "unavailable" in checks.values()
+        if unavailable:
+            checks["status"] = "degraded"
+        return JSONResponse(
+            checks,
+            status_code=503 if unavailable else 200,
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @router.get("/health")
+    def health() -> dict[str, str]:
+        """Keep the legacy health report available to existing callers."""
+        return service_health()
+
+    return router

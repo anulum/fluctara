@@ -19,7 +19,7 @@
   install owned by the unprivileged service user (runtime-only paths kept),
   rebuilds the Rust extension when Rust sources changed, rehearses and runs
   Alembic only when migrations changed, dry-imports the app, records
-  `DEPLOYED_SHA`, and restarts the service behind a `/health` check. The host
+  `DEPLOYED_SHA`, and restarts the service behind a `/ready` check. The host
   keeps no Git checkout and no repository credentials.
 
 ## Supply-chain integrity already in force

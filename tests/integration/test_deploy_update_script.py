@@ -213,6 +213,7 @@ def test_docs_change_syncs_tree_and_skips_rust_and_migrations(tmp_path: Path) ->
     assert "sqlite-safety-gate" not in calls
     assert "alembic" not in calls
     assert "systemctl restart fluctara" in calls
+    assert "curl -fsS http://127.0.0.1:8000/ready" in calls
     assert "1 changed path(s)" in result.stdout
     assert "Rust source unchanged" in result.stdout
     assert "Migrations unchanged" in result.stdout

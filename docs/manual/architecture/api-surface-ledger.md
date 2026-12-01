@@ -15,7 +15,7 @@ The snapshot may over-state use but never under-state it. A part of a path it ca
 
 **The public website.** The site in `docs/site` posts purchase forms to `https://api.fluctara.com/api/v1/public-purchases/checkout` and links to `/api/v1/public-purchases/recover`. The ledger reads every HTML page for form actions and links on that origin, so a new call from the site is seen without a copy.
 
-**Everyone else** is named on the record: `payment_provider` (Polar webhooks), `operator` (operator-only routes, metrics), `platform_probe` (`/health`), `development` (schema pages outside production), `mail_link`, `website`.
+**Everyone else** is named on the record: `payment_provider` (Polar webhooks), `operator` (operator-only routes, metrics), `platform_probe` (`/live`, `/ready`, `/health`), `development` (schema pages outside production), `mail_link`, `website`.
 
 The current consumer snapshot includes the studio export client. Its `studio_exports` registration is `in_app`, and the mounted-route test binds submission, listing, reading, cancellation, download-access issuance and download delivery to the maintained client. The cross-repository parity guard uses this snapshot and the active `fluctara-app` source; it does not read the archived Svelte endpoint catalogue.
 
@@ -73,7 +73,7 @@ The tool exits 1 when the copy differs from the app's snapshot and reports, with
 | `in_app` | 50 |
 | `server_only` | 3 (`purchase_access`, `purchase_pages`, `operations`) |
 | `triage_pending` | 162, including all 74 compatibility families |
-| Server-level routes | 8 (`/`, `/static`, `/health`, `/metrics`, and the four schema pages) |
+| Server-level routes | 10 (`/`, `/static`, three service probes, `/metrics`, and the four schema pages) |
 | App requests in the snapshot | 203, all reaching a mounted route |
 | Website requests | 2, both reaching a mounted route |
 

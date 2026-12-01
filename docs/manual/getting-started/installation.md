@@ -76,12 +76,7 @@ python -m pytest tests/ -q
 fluctara serve
 ```
 
-Navigate to `http://localhost:8000/health` to verify the server is running. The response should include:
-
-``` json
-{
-  "api": "ok",
-  "version": "0.1.0",
-  "status": "ok"
-}
-```
+Open `http://localhost:8000/live` to verify that the process responds. Then
+open `http://localhost:8000/ready`. It returns HTTP 200 with `"status": "ok"`
+when the database, the background worker and any configured Redis backplane
+are ready.

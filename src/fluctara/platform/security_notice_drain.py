@@ -9,8 +9,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
+
+import anyio
 
 from fluctara.mail.provider import get_mail_service, get_mail_store
 from fluctara.platform.auth_tx import (
@@ -149,3 +154,38 @@ def drain_auth_security_notice_outbox(
         sent += 1
 
     return SecurityNoticeDrainReport(sent=sent, retried=retried, dead_lettered=dead_lettered)
+
+
+@asynccontextmanager
+async def security_notice_worker(poll_interval: float) -> AsyncIterator[Callable[[], bool]]:
+    """Run one lifespan's outbox worker and expose its own readiness check."""
+    stop = asyncio.Event()
+    last_cycle_ok = False
+
+    async def poll() -> None:
+        """Drain pending notices until this lifespan shuts down."""
+        nonlocal last_cycle_ok
+        while not stop.is_set():
+            try:
+                await anyio.to_thread.run_sync(drain_auth_security_notice_outbox)
+            except Exception:
+                last_cycle_ok = False
+            else:
+                last_cycle_ok = True
+            with anyio.move_on_after(poll_interval):
+                await stop.wait()
+
+    task = asyncio.create_task(poll(), name="security-notice-poller")
+
+    def ready() -> bool:
+        """Require a successful cycle and a worker that is still running."""
+        return last_cycle_ok and not task.done()
+
+    try:
+        yield ready
+    finally:
+        # Finish any in-flight drain without intercepting cancellation of the lifespan.
+        stop.set()
+        await asyncio.wait((task,))
+        if not task.cancelled():
+            task.result()

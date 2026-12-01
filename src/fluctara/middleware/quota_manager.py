@@ -52,7 +52,13 @@ RESOURCE_PATHS: dict[str, str] = {
 #: and payment-provider webhooks are authenticated by their signature inside the endpoint,
 #: so an exhausted budget must never make a provider's delivery fail.
 QUOTA_EXEMPT_PATHS: frozenset[str] = frozenset(
-    {"/health", "/api/v1/billing/webhook", "/api/v1/order-checkout/webhooks/polar"}
+    {
+        "/health",
+        "/live",
+        "/ready",
+        "/api/v1/billing/webhook",
+        "/api/v1/order-checkout/webhooks/polar",
+    }
 )
 
 #: How long a resolved default-tier answer is reused before billing is asked again, so a

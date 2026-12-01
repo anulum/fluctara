@@ -21,7 +21,7 @@ This walkthrough takes you from zero to a complete scored entrainment session wi
 fluctara serve
 ```
 
-Verify at `http://localhost:8000/health`.
+Verify readiness at `http://localhost:8000/ready`.
 
 ## Step 2 — Set the Target Frequency
 

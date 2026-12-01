@@ -138,6 +138,15 @@ def test_the_container_migrates_before_it_serves() -> None:
     ]
 
 
+def test_container_healthchecks_use_dependency_readiness() -> None:
+    """Both healthcheck entry points reject an unavailable service dependency."""
+    runtime = _instructions(_stages()[2])
+    probe = next(step for step in runtime if step.startswith("HEALTHCHECK "))
+    assert "http://localhost:8000/ready" in probe
+    compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    assert "httpx.get('http://localhost:8000/ready').raise_for_status()" in compose
+
+
 def _image_environment() -> dict[str, str]:
     """Return the runtime stage's ENV settings."""
     settings: dict[str, str] = {}

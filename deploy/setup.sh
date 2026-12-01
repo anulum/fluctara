@@ -134,7 +134,7 @@ main() {
   echo "  1. Add the protected Ed25519 token key and the vault values to ${env_file}, then restart fluctara."
   echo "  2. Host operator: install the FLUCTARA site from the frontend repository"
   echo "     (operations/caddy/fluctara.caddy) and point app.fluctara.com and api.fluctara.com here."
-  echo "  3. Check: curl -fsS http://127.0.0.1:8000/health"
+  echo "  3. Check: curl -fsS http://127.0.0.1:8000/ready"
 }
 
 # Write the first environment file: generated secrets, data paths and safe mail defaults.

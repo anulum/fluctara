@@ -86,6 +86,17 @@ class WsBackplane:
         """Return whether the subscriber task is live."""
         return self._reader is not None and not self._reader.done()
 
+    async def ready(self) -> bool:
+        """Report a live subscription whose Redis connection answers PING."""
+        client = self._client
+        if not self.running or client is None:
+            return False
+        try:
+            async with asyncio.timeout(2.0):
+                return bool(await client.ping())
+        except Exception:
+            return False
+
     async def start(self) -> bool:
         """Connect, subscribe, and spawn the reader task.
 
@@ -266,16 +277,19 @@ def make_lifespan(url: str) -> Any:
     """
 
     @asynccontextmanager
-    async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         global _active
         backplane = WsBackplane(url)
         if await backplane.start():
             _active = backplane
+            app.state.ws_backplane = backplane
         try:
             yield
         finally:
             if _active is backplane:
                 _active = None
+            if getattr(app.state, "ws_backplane", None) is backplane:
+                del app.state.ws_backplane
             await backplane.stop()
 
     return _lifespan

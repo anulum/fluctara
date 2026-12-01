@@ -88,5 +88,5 @@ Each domain package typically contains:
     - `AccessLogMiddleware`
     - `RequestIDMiddleware` — X-Request-ID injection
 3.  Loads all routers from the lazy registry (see [Lazy Router Registry](lazy-registry.md))
-4.  Adds `GET /health` endpoint
+4.  Registers `GET /live` for process liveness, `GET /ready` for dependency readiness, and the legacy `GET /health` report
 5.  Mounts static files at `/static` if available

@@ -21,6 +21,7 @@ import json
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -63,6 +64,13 @@ class _FakeRedis:
         self.pubsub_obj = _FakePubSub()
         self.closed = False
         self.fail_publish = False
+        self.fail_ping = False
+
+    async def ping(self) -> bool:
+        """Answer a PING or simulate loss of the Redis connection."""
+        if self.fail_ping:
+            raise ConnectionError("gone")
+        return True
 
     def pubsub(self) -> _FakePubSub:
         return self.pubsub_obj
@@ -125,6 +133,19 @@ class TestStartStop:
         assert bp.running is False
         assert fake_redis.pubsub_obj.closed is True
         assert fake_redis.closed is True
+
+    async def test_ready_requires_subscriber_and_pong(self, fake_redis: _FakeRedis) -> None:
+        """The probe requires both the subscriber task and a successful Redis round trip."""
+        bp = WsBackplane("redis://localhost:6379/0")
+        assert await bp.ready() is False
+        assert await bp.start() is True
+        try:
+            assert await bp.ready() is True
+            fake_redis.fail_ping = True
+            assert await bp.ready() is False
+        finally:
+            await bp.stop()
+        assert await bp.ready() is False
 
     async def test_start_connection_failure_degrades(self, fake_redis: _FakeRedis) -> None:
         fake_redis.pubsub_obj.fail_subscribe = True
@@ -617,9 +638,12 @@ class TestLifespan:
     ) -> None:
         monkeypatch.setattr(backplane, "_active", None)
         lifespan = make_lifespan("redis://localhost:6379/0")
-        async with lifespan(None):
+        app = FastAPI()
+        async with lifespan(app):
             assert backplane.active() is not None
             assert must(backplane.active()).running is True
+            assert app.state.ws_backplane is backplane.active()
+        assert not hasattr(app.state, "ws_backplane")
         assert backplane.active() is None
         assert fake_redis.closed is True
 
@@ -629,8 +653,10 @@ class TestLifespan:
         monkeypatch.setattr(backplane, "_active", None)
         fake_redis.pubsub_obj.fail_subscribe = True
         lifespan = make_lifespan("redis://localhost:6379/0")
-        async with lifespan(None):
+        app = FastAPI()
+        async with lifespan(app):
             assert backplane.active() is None
+            assert not hasattr(app.state, "ws_backplane")
         assert backplane.active() is None
 
 

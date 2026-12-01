@@ -137,12 +137,9 @@ def _compose_lifespan(redis_url: str | None) -> Any:
     """
 
     @asynccontextmanager
-    async def _lifespan(app_: FastAPI) -> AsyncIterator[None]:
-        import asyncio
-        from contextlib import suppress
-
+    async def _lifespan(app_: FastAPI) -> AsyncIterator[dict[str, object]]:
         from fluctara.api.v1.audio_render_queue import resume_render_queue, stop_render_queue
-        from fluctara.platform.security_notice_drain import drain_auth_security_notice_outbox
+        from fluctara.platform.security_notice_drain import security_notice_worker
         from fluctara.studio.export_lifecycle import resume_studio_exports, stop_studio_exports
 
         materialise_included_routers(app_.routes)
@@ -151,28 +148,18 @@ def _compose_lifespan(redis_url: str | None) -> Any:
         resume_studio_exports(app_)
 
         poll_interval = _float_env("FLUCTARA_SECURITY_NOTICE_POLL_SECONDS", 2.0)
-        stop_poller = asyncio.Event()
-
-        async def _security_notice_poller() -> None:
-            while not stop_poller.is_set():
-                with suppress(Exception):
-                    await anyio.to_thread.run_sync(drain_auth_security_notice_outbox)
-                with anyio.move_on_after(poll_interval):
-                    await stop_poller.wait()
-
-        poller_task = asyncio.create_task(_security_notice_poller())
         try:
-            if redis_url:
-                from fluctara.ws.backplane import make_lifespan
+            async with security_notice_worker(poll_interval) as worker_ready:
+                # ASGI copies lifespan state into the requests it serves.
+                state: dict[str, object] = {"security_notice_ready": worker_ready}
+                if redis_url:
+                    from fluctara.ws.backplane import make_lifespan
 
-                async with make_lifespan(redis_url)(app_):
-                    yield
-            else:
-                yield
+                    async with make_lifespan(redis_url)(app_):
+                        yield state
+                else:
+                    yield state
         finally:
-            # The thread must finish before the caller closes its database custody.
-            stop_poller.set()
-            await poller_task
             await anyio.to_thread.run_sync(stop_studio_exports, app_)
             await anyio.to_thread.run_sync(stop_render_queue, app_)
             listening_store = getattr(app_.state, "listening_store", None)
@@ -466,11 +453,9 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     for lazy in ROUTERS + WS_ROUTERS:
         app.include_router(lazy.load())
 
-    @app.get("/health")
-    async def health() -> dict[str, str]:
-        from fluctara.ops.service_health import service_health
+    from fluctara.ops.service_health import probe_router
 
-        return service_health()
+    app.include_router(probe_router(redis_configured=bool(cfg.redis_url)))
 
     if metrics is not None:
 

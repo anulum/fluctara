@@ -53,7 +53,7 @@ main() {
   APP_USER="${FLUCTARA_APP_USER:-fluctara}"
   APP_HOME="${FLUCTARA_APP_HOME:-/home/${APP_USER}}"
   SERVICE="${FLUCTARA_SERVICE:-fluctara}"
-  HEALTH_URL="${FLUCTARA_HEALTH_URL:-http://127.0.0.1:8000/health}"
+  HEALTH_URL="${FLUCTARA_HEALTH_URL:-http://127.0.0.1:8000/ready}"
   HEALTH_TIMEOUT="${FLUCTARA_HEALTH_TIMEOUT:-120}"
   # The host is shared: the Rust build gets two jobs at low priority.
   BUILD_JOBS="${FLUCTARA_CARGO_BUILD_JOBS:-2}"

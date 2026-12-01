@@ -93,7 +93,7 @@ Keep the client in the foreground anyway: staging (about 36 MB) does depend on i
 6. rehearses Alembic against restored staging copies and runs the live migration
    only when `src/fluctara/db/migrations/` changed;
 7. dry-imports the app before touching the service, records `DEPLOYED_SHA`,
-   restarts, polls `/health` through the cold start, requires `/health` to report
+   restarts, polls `/ready` through the cold start, requires it to report
    that commit as its `release`, and removes the staged tree.
 
 `FLUCTARA_FORCE_RUST=1` and `FLUCTARA_FORCE_MIGRATE=1` override the two skips.
@@ -161,8 +161,22 @@ from the vault never enter the repository; the template only names them:
 stat -c '%U:%G %a %n' /etc/fluctara/fluctara.env
 # Newly provisioned file: root:fluctara 600 /etc/fluctara/fluctara.env
 systemctl restart fluctara
-curl -fsS http://127.0.0.1:8000/health
+curl -fsS http://127.0.0.1:8000/ready
 ```
+
+## Service probes
+
+Use `GET /live` to check that the API process responds. It returns HTTP 200
+without contacting a dependency. Use `GET /ready` for container checks,
+deployment validation and load balancer routing. It returns HTTP 503 until
+the database query succeeds, the security-notice worker completes a cycle,
+and the Redis subscriber and PING checks pass when Redis is configured.
+Studio and render-queue workers are started on demand when work is available.
+
+The older `GET /health` retains its report and HTTP 200 contract. The readiness
+response includes the recorded release SHA used by the update script.
+`FLUCTARA_HEALTH_URL` remains available to override the update script's
+readiness URL.
 
 ## Container deployment
 
@@ -175,7 +189,7 @@ browser-facing HTTPS origin on that domain or one of its subdomains.
 
 ```bash
 docker compose --env-file /path/to/protected.env up --build -d
-curl -fsS http://127.0.0.1:8000/health
+curl -fsS http://127.0.0.1:8000/ready
 ```
 
 Compose binds port 8000 to host loopback. Point the host's TLS reverse proxy
