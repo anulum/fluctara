@@ -218,7 +218,9 @@ def find_knee(levels: Sequence[LevelResult]) -> int | None:
 REQUIRED_BEYOND_SETUP = ("FLUCTARA_WEBAUTHN_RP_ID", "FLUCTARA_WEBAUTHN_ORIGIN")
 
 
-def production_env(data_dir: Path, auth_secret: str, privacy_key: str) -> dict[str, str]:
+def production_env(
+    data_dir: Path, auth_secret: str, privacy_key: str, phi_key: str
+) -> dict[str, str]:
     """The environment ``deploy/setup.sh`` writes for production, rooted at ``data_dir``.
 
     Mail stays a sink, as in production. Only the data paths and secrets differ, plus the
@@ -229,6 +231,7 @@ def production_env(data_dir: Path, auth_secret: str, privacy_key: str) -> dict[s
     return {
         "FLUCTARA_AUTH_SECRET": auth_secret,
         "FLUCTARA_PRIVACY_HMAC_KEY": privacy_key,
+        "FLUCTARA_PHI_ENCRYPTION_KEY": phi_key,
         "FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC": "true",
         "FLUCTARA_PRODUCTION": "true",
         "FLUCTARA_DB_PATH": f"{d}/app.db",
@@ -776,9 +779,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     repo = Path(__file__).resolve().parents[1]
     data_dir = Path(tempfile.mkdtemp(prefix="fluctara-load-"))
     auth_secret, privacy_key = secrets.token_hex(32), secrets.token_hex(32)
-    env = production_env(data_dir, auth_secret, privacy_key)
-    # Each disposable database needs an independent key for production-mode PHI writes.
-    env["FLUCTARA_PHI_ENCRYPTION_KEY"] = secrets.token_hex(32)
+    env = production_env(data_dir, auth_secret, privacy_key, secrets.token_hex(32))
     accounts = provision_accounts(Path(env["FLUCTARA_AUTH_DB_PATH"]), auth_secret, args.accounts)
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     scenarios: dict[str, Any] = {}

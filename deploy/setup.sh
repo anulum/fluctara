@@ -106,8 +106,6 @@ main() {
   if [[ ! -f "${env_file}" ]]; then
     echo "==> Environment file ${env_file}"
     write_env_template "${env_file}" "${data_dir}" "${backup_dir}"
-    chown "root:${APP_USER}" "${env_file}"
-    chmod 640 "${env_file}"
   fi
 
   # The loader comes from the release tree verified above.
@@ -145,13 +143,17 @@ main() {
 #   $1  environment file path
 #   $2  data directory
 #   $3  backup directory
-write_env_template() {
-  local auth_secret privacy_key
+write_env_template() (
+  local auth_secret privacy_key phi_key pending_env
   auth_secret="$(openssl rand -hex 32)"
   privacy_key="$(openssl rand -hex 32)"
-  cat > "$1" <<ENVEOF
+  phi_key="$(openssl rand -hex 32)"
+  pending_env="$(mktemp -- "$1.XXXXXX")"
+  trap 'rm -f -- "${pending_env}"' EXIT
+  cat > "${pending_env}" <<ENVEOF
 FLUCTARA_AUTH_SECRET=${auth_secret}
 FLUCTARA_PRIVACY_HMAC_KEY=${privacy_key}
+FLUCTARA_PHI_ENCRYPTION_KEY=${phi_key}
 # Ed25519 rollout: add FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY and
 # FLUCTARA_TOKEN_SIGNING_KID after generating a protected key seed. Keep this
 # true until every legacy token has exceeded its maximum lifetime.
@@ -180,7 +182,11 @@ FLUCTARA_PORT=8000
 # Local paid-media custody directory (digest-addressed immutable files, root:fluctara 0750):
 # FLUCTARA_COMMERCE_ASSET_ROOT=/srv/fluctara-paid-media
 ENVEOF
-}
+  chown "root:${APP_USER}" "${pending_env}"
+  chmod 600 "${pending_env}"
+  # Publish the completed file without replacing an existing operator configuration.
+  ln -T -- "${pending_env}" "$1"
+)
 
 # Write the API service and the mail outbox drain (service + one-minute timer).
 #

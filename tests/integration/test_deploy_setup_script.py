@@ -20,6 +20,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -193,24 +194,86 @@ def test_fresh_host_is_provisioned_in_order(tmp_path: Path) -> None:
 
 
 def test_environment_template_has_fresh_secrets_paths_and_grant_names(tmp_path: Path) -> None:
-    """The first env file is private, has two distinct secrets and names the grant variables."""
+    """The first env file is root-only, with independent keys and named grants."""
     harness = SetupHarness(tmp_path)
 
     result = harness.run()
 
     assert result.returncode == 0, result.stderr
     text = harness.env_file.read_text()
-    assert oct(harness.env_file.stat().st_mode & 0o777) == "0o640"
-    auth = re.search(r"^FLUCTARA_AUTH_SECRET=([0-9a-f]{64})$", text, re.M)
-    privacy = re.search(r"^FLUCTARA_PRIVACY_HMAC_KEY=([0-9a-f]{64})$", text, re.M)
-    assert auth and privacy and auth.group(1) != privacy.group(1)
+    assert oct(harness.env_file.stat().st_mode & 0o777) == "0o600"
+    key_names = ("AUTH_SECRET", "PRIVACY_HMAC_KEY", "PHI_ENCRYPTION_KEY")
+    keys = [re.search(rf"^FLUCTARA_{name}=([0-9a-f]{{64}})$", text, re.M) for name in key_names]
+    key_values = {key.group(1) for key in keys if key is not None}
+    if len(key_values) != len(key_names):
+        raise AssertionError("expected three distinct 32-byte generated keys")
     assert f"FLUCTARA_BILLING_DB_PATH={harness.data_dir}/billing.db" in text
     assert "FLUCTARA_MAIL_ALLOW_REAL_SEND=false" in text
     assert "# FLUCTARA_BILLING_GRANTED_ACCESS='{" in text
     assert "# FLUCTARA_OPERATOR_USERS=" in text
     assert "# FLUCTARA_COMMERCE_ASSET_ROOT=/srv/fluctara-paid-media" in text
     assert "/srv/fluctara-paid-media" in (REPO_ROOT / "deploy" / "README.md").read_text()
-    assert f"chown root:fluctara {harness.env_file}" in harness.calls
+    assert f"chown root:fluctara {harness.env_file}." in harness.calls
+    assert not list(harness.config_dir.glob("fluctara.env.*"))
+
+
+def test_fresh_environment_seals_persistent_group_records(tmp_path: Path) -> None:
+    """Load the actual production template and round-trip a sealed group room."""
+    harness = SetupHarness(tmp_path)
+    result = harness.run()
+    assert result.returncode == 0, result.stderr
+    script = """
+from sqlalchemy import select
+from fluctara.config import is_production
+from fluctara.db.engine import get_session
+from fluctara.db.field_seal import SEALED_PAYLOAD_PREFIX
+from fluctara.db.models import GenericStore
+from fluctara.sessions.group import GroupRoomManager
+
+assert is_production()
+with get_session() as db:
+    room = GroupRoomManager(db=db).create_room("setup-test-user")
+    stored = db.scalar(select(GenericStore.data_json).where(
+        GenericStore.engine == "group",
+        GenericStore.entity_type == "room",
+        GenericStore.entity_id == room.room_id,
+    ))
+    assert stored is not None and stored.startswith(SEALED_PAYLOAD_PREFIX)
+with get_session() as db:
+    reopened = GroupRoomManager(db=db).refresh_room(room.room_id)
+    assert reopened is not None and reopened.host_user_id == "setup-test-user"
+"""
+    probe = subprocess.run(
+        [
+            "bash",
+            "-ec",
+            'source "$1"; load_systemd_env_file "$2"; exec "$3" -c "$4"',
+            "--",
+            str(REPO_ROOT / "deploy" / "env_file.sh"),
+            str(harness.env_file),
+            sys.executable,
+            script,
+        ],
+        cwd=tmp_path,
+        env={"PATH": os.defpath, "PYTHONPATH": str(REPO_ROOT / "src")},
+        capture_output=True,
+        text=True,
+        timeout=45,
+    )
+    assert probe.returncode == 0, probe.stderr
+
+
+def test_setup_keeps_failed_environment_preparation_unpublished(tmp_path: Path) -> None:
+    """An ownership error leaves neither the installed env nor a staging file."""
+    harness = SetupHarness(tmp_path)
+    _write_stub(harness.stub_bin / "chown", '[[ "$*" != *"/fluctara.env."* ]]\n')
+
+    result = harness.run()
+
+    assert result.returncode != 0
+    assert not harness.env_file.exists()
+    assert not list(harness.config_dir.glob("fluctara.env.*"))
+    assert "systemctl enable" not in harness.calls
 
 
 def test_api_unit_carries_proxy_headers_isolation_and_limits(tmp_path: Path) -> None:

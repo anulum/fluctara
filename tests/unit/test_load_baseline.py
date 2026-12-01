@@ -182,12 +182,13 @@ class TestConfiguration:
         block = template.split("<<ENVEOF", 1)[1].split("ENVEOF", 1)[0]
         lines = [line for line in block.splitlines() if "=" in line and not line.startswith("#")]
         keys = {line.split("=", 1)[0] for line in lines}
-        env = lb.production_env(Path("/data"), "s" * 64, "k" * 64)
+        env = lb.production_env(Path("/data"), "s" * 64, "k" * 64, "p" * 64)
         assert keys - {"FLUCTARA_PORT"} == set(env) - set(lb.REQUIRED_BEYOND_SETUP)
         assert not keys & set(lb.REQUIRED_BEYOND_SETUP)
         assert env["FLUCTARA_PRODUCTION"] == "true"
         assert env["FLUCTARA_MAIL_TRANSPORT"] == "sink"
         assert env["FLUCTARA_DB_URL"] == "sqlite:////data/app.db"
+        assert env["FLUCTARA_PHI_ENCRYPTION_KEY"] == "p" * 64
 
     def test_the_route_mix_is_seeded_and_weighted(self) -> None:
         """The same seed gives the same routes; weights set the proportions."""

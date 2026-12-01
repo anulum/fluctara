@@ -127,8 +127,12 @@ schema, and the two systemd units with the limits above. It does not touch the T
 proxy, the firewall or DNS: the host operator installs the FLUCTARA Caddy site and
 points `app.fluctara.com` and `api.fluctara.com` at the host.
 
-The generated environment file (`root:fluctara`, mode 640) holds distinct 32-byte
-auth and privacy-HMAC secrets, the eight database paths and safe mail defaults. Add
+The generated environment file (`root:fluctara`, mode 600) holds separate
+32-byte auth, privacy-HMAC and PHI encryption keys, the eight database paths and
+safe mail defaults. Store `FLUCTARA_PHI_ENCRYPTION_KEY` in the protected vault
+separately from the database backups and the other keys. Use the original PHI
+key when restoring encrypted records. Provisioning keeps any existing
+environment file and key. Add
 the protected Ed25519 signing seed and key ID described in the configuration guide;
 never reuse either generated HMAC secret as the Ed25519 seed. Delivery-receipt
 integrity uses a domain-separated key derived from the privacy HMAC key. Values
@@ -146,7 +150,7 @@ from the vault never enter the repository; the template only names them:
 
 ```bash
 stat -c '%U:%G %a %n' /etc/fluctara/fluctara.env
-# Expected: root:fluctara 640 /etc/fluctara/fluctara.env
+# Newly provisioned file: root:fluctara 600 /etc/fluctara/fluctara.env
 systemctl restart fluctara
 curl -fsS http://127.0.0.1:8000/health
 ```
