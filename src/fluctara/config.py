@@ -605,8 +605,8 @@ def phi_encryption_key() -> str | None:
     is dedicated — independent of ``FLUCTARA_AUTH_SECRET`` — so the PHI key can be
     rotated on its own schedule and an auth-secret compromise does not disclose
     stored PHI. When unset (the dev/test default), sealing is disabled and PHI
-    stores fall back to plaintext JSON; production is expected to set it, and PHI
-    writes fail closed there when it is absent (see
+    stores fall back to plaintext JSON. Production startup requires this key.
+    Direct PHI writes also fail closed without it (see
     :func:`fluctara.db.field_seal.ensure_writable`).
 
     Returns
@@ -939,7 +939,7 @@ def load_config() -> FluctaraConfig:
     ):
         raise RuntimeError("FLUCTARA_PRIVACY_HMAC_KEY must contain at least 32 bytes")
 
-    return FluctaraConfig(
+    config = FluctaraConfig(
         sample_rate=int(os.environ.get("FLUCTARA_SAMPLE_RATE", "44100")),
         server_host=os.environ.get("FLUCTARA_HOST", "0.0.0.0"),  # nosec B104
         server_port=int(os.environ.get("FLUCTARA_PORT", "8000")),
@@ -971,3 +971,8 @@ def load_config() -> FluctaraConfig:
         webauthn_origin=webauthn_origin(),
         webauthn_rp_name=webauthn_rp_name(),
     )
+
+    # Keep established configuration errors ahead of the new startup guard.
+    if _production_mode() and not (config.phi_encryption_key and config.phi_encryption_key.strip()):
+        raise RuntimeError("FLUCTARA_PHI_ENCRYPTION_KEY must be explicit in production")
+    return config

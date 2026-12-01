@@ -61,11 +61,22 @@ def test_create_app_succeeds() -> None:
     assert app is not None
 
 
-def test_create_app_fails_closed_without_production_auth_secret(
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        pytest.param("FLUCTARA_AUTH_SECRET", None, id="auth-unset"),
+        pytest.param("FLUCTARA_PHI_ENCRYPTION_KEY", None, id="phi-unset"),
+        pytest.param("FLUCTARA_PHI_ENCRYPTION_KEY", "", id="phi-empty"),
+        pytest.param("FLUCTARA_PHI_ENCRYPTION_KEY", "  \t", id="phi-whitespace"),
+    ],
+)
+def test_create_app_fails_closed_without_a_production_key(
     monkeypatch: MonkeyPatch,
     tmp_path: Path,
+    key: str,
+    value: str | None,
 ) -> None:
-    """In production, a missing auth secret stops the application from starting."""
+    """A missing or blank required key stops the production application at startup."""
     from fluctara.server import create_app
 
     monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
@@ -84,9 +95,16 @@ def test_create_app_fails_closed_without_production_auth_secret(
         str(tmp_path / "claim-lifecycle.db"),
     )
     monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "p" * 32)
-    monkeypatch.delenv("FLUCTARA_AUTH_SECRET", raising=False)
+    monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "synthetic-startup-auth-key")
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-startup-phi-key")
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_RP_ID", "fluctara.test")
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_ORIGIN", "https://fluctara.test")
+    if value is None:
+        monkeypatch.delenv(key, raising=False)
+    else:
+        monkeypatch.setenv(key, value)
 
-    with pytest.raises(RuntimeError, match="FLUCTARA_AUTH_SECRET"):
+    with pytest.raises(RuntimeError, match=key):
         create_app()
 
 

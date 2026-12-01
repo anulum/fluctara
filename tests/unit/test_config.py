@@ -458,6 +458,7 @@ def test_production_mode_requires_explicit_auxiliary_db_paths(
     )
     monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "production-secret")
     monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "p" * 32)
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", " synthetic-phi-key ")
     monkeypatch.setenv("FLUCTARA_WEBAUTHN_RP_ID", "fluctara.com")
     monkeypatch.setenv("FLUCTARA_WEBAUTHN_ORIGIN", "https://fluctara.com")
     assert load_config().mail_db_path == "/var/lib/fluctara/mail.db"
@@ -465,6 +466,7 @@ def test_production_mode_requires_explicit_auxiliary_db_paths(
     assert load_config().delivery_db_path == "/var/lib/fluctara/delivery.db"
     assert load_config().evidence_graph_db_path == "/var/lib/fluctara/evidence-graph.db"
     assert load_config().claim_lifecycle_db_path == "/var/lib/fluctara/claim-lifecycle.db"
+    assert load_config().phi_encryption_key == " synthetic-phi-key "
 
 
 def test_production_mode_requires_explicit_auth_secret(

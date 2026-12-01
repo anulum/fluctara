@@ -139,7 +139,9 @@ The generated environment file (`root:fluctara`, mode 600) holds separate
 safe mail defaults. Store `FLUCTARA_PHI_ENCRYPTION_KEY` in the protected vault
 separately from the database backups and the other keys. Use the original PHI
 key when restoring encrypted records. Provisioning keeps any existing
-environment file and key. Add
+environment file and key. Production startup rejects a missing or blank PHI
+key. Check that an existing environment file contains the original key before
+starting a new release. Add
 the protected Ed25519 signing seed and key ID described in the configuration guide;
 never reuse either generated HMAC secret as the Ed25519 seed. Delivery-receipt
 integrity uses a domain-separated key derived from the privacy HMAC key. Values
