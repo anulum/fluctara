@@ -14,7 +14,8 @@ The harness starts the API the way production runs it:
   pinned to CPUs with ``--server-cpus``;
 - ``FLUCTARA_PRODUCTION=true``;
 - the production SQLite stores in a fresh data directory;
-- generated secrets and mail as a sink.
+- generated secrets, including an independent PHI encryption key for the fresh stores;
+- mail as a sink.
 
 The environment mirrors the template in ``deploy/setup.sh``, and a test keeps
 the two in step.

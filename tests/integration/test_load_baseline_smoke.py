@@ -28,8 +28,11 @@ from tests.unit._perf_budget import perf_budget
 
 # Three real server lifecycles, account provisioning and two levels per scenario.
 @pytest.mark.timeout(perf_budget(90.0))
-def test_a_short_ramp_of_every_scenario_measures_the_real_api(tmp_path: Path) -> None:
+def test_a_short_ramp_of_every_scenario_measures_the_real_api(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Two levels per scenario: operations, no errors, process readings, a full report."""
+    monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY", raising=False)
     rc = lb.main(
         [
             "--out",

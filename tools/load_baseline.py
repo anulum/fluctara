@@ -777,6 +777,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     data_dir = Path(tempfile.mkdtemp(prefix="fluctara-load-"))
     auth_secret, privacy_key = secrets.token_hex(32), secrets.token_hex(32)
     env = production_env(data_dir, auth_secret, privacy_key)
+    # Each disposable database needs an independent key for production-mode PHI writes.
+    env["FLUCTARA_PHI_ENCRYPTION_KEY"] = secrets.token_hex(32)
     accounts = provision_accounts(Path(env["FLUCTARA_AUTH_DB_PATH"]), auth_secret, args.accounts)
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     scenarios: dict[str, Any] = {}
