@@ -284,3 +284,27 @@ def test_update_preferences_quiet_hours() -> None:
     prefs = eng.update_preferences("u1", quiet_hours_start=22, quiet_hours_end=7)
     assert prefs.quiet_hours_start == 22
     assert prefs.quiet_hours_end == 7
+
+
+def test_erase_user_forgets_only_that_accounts_records() -> None:
+    """Erasing one account drops its notifications, rules and preferences and nothing else."""
+    center = NotificationCenter()
+    center.send("alice", "system_alert", {"alert_title": "One"})
+    center.send("alice", "system_alert", {"alert_title": "Two"})
+    center.send("bob", "system_alert", {"alert_title": "Bob"})
+    condition = [{"metric": "streak_days", "operator": "gt", "threshold": 1}]
+    center.create_rule("Alice rule", "alice", condition, "evs_milestone")
+    center.create_rule("Bob rule", "bob", condition, "evs_milestone")
+    center.update_preferences("alice", digest_frequency="daily")
+    center.update_preferences("bob", digest_frequency="weekly")
+    center.create_escalation_policy("Shared", [{"after_seconds": 60, "channel": "in_app"}])
+
+    assert center.erase_user("alice") == 4
+    assert center.list_notifications("alice") == []
+    assert center.list_rules("alice") == []
+    assert [n["metadata"] for n in center.list_notifications("bob")] == [{"alert_title": "Bob"}]
+    assert [rule["name"] for rule in center.list_rules("bob")] == ["Bob rule"]
+    assert center.get_preferences("bob").digest_frequency == "weekly"
+    assert len(center.list_escalation_policies()) == 1
+    assert center.erase_user("alice") == 0
+    assert center.erase_user("nobody") == 0

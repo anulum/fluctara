@@ -17,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.devices as devices_mod
+import fluctara.api.v1.notifications as notifications_mod
 from fluctara.api.v1.claims import existing_claim_lifecycle_store, reset_claim_lifecycle_store
 from fluctara.api.v1.clinical import existing_outcome_tracker, reset_outcome_tracker
 from fluctara.api.v1.delivery import existing_delivery_store, reset_delivery_store
@@ -36,6 +37,7 @@ from fluctara.privacy.adapters import BiometricForgetterRightsAdapter
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.privacy.rights import ComponentStatus, RightsOperation
 from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.ws import notifications as ws_notifications
 from tests.evidence_rights_support import seed_evidence
 
 EVIDENCE_STORE_FILES = ("delivery.db", "evidence-graph.db", "claim-lifecycle.db")
@@ -742,3 +744,65 @@ def test_anonymize_pseudonymises_device_and_voice_identifiers(privacy_app: Any) 
         assert body[name] != record[name]
         assert len(body[name]) == 12
     assert body["heart_rate"] == 64.0
+
+
+def test_account_erasure_clears_both_in_memory_notification_centres_and_keeps_others(
+    privacy_app: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Erasure removes every notification the REST route and the socket kept for the owner.
+
+    The biometric ones go through ``CMP-BIOMETRIC`` first; the two ordinary ones (one per
+    centre) go through ``CMP-COMPAT-MEMORY``, which therefore counts exactly two records. The
+    other owner keeps all four.
+    """
+    monkeypatch.setattr(notifications_mod, "_inmem", None)
+    monkeypatch.setattr(ws_notifications, "_engine", None)
+    monkeypatch.setattr(ws_notifications, "_subscribers", {})
+    plain = {"alert_title": "Plain", "alert_body": "Calm"}
+    reading = {"alert_title": "Check-in", "vitals": [{"Pulse": 61}]}
+    owner = _seed_user("owner@x.com")
+    other = _seed_user("other@x.com")
+    clients = {user: _client(privacy_app, user) for user in (owner, other)}
+    for user, client in clients.items():
+        granted = client.post(
+            "/api/v1/privacy/consent",
+            json={
+                "purpose": "PUR-BIOMETRIC",
+                "granted": True,
+                "notice_version": PURPOSE_REGISTRY_VERSION,
+            },
+        )
+        assert granted.status_code == 200, granted.text
+        for context in (plain, reading):
+            sent = client.post(
+                "/api/v1/notifications/send",
+                json={"template_id": "system_alert", "context": context},
+            )
+            assert sent.status_code == 200, sent.text
+        token = create_token(user, _AUTH_SECRET)
+        with client.websocket_connect(f"/ws/notifications?token={token}") as ws:
+            ws.send_json({"action": "subscribe", "user_id": user})
+            assert ws.receive_json()["type"] == "subscribed"
+            for context in (plain, reading):
+                ws.send_json({"action": "send", "template_id": "system_alert", "context": context})
+                assert ws.receive_json()["type"] == "notification"
+                assert ws.receive_json()["type"] == "sent"
+
+    engine = ws_notifications._engine
+    rest = notifications_mod._inmem
+    assert engine is not None and rest is not None
+    erased = clients[owner].delete("/api/v1/privacy/data?idempotency_key=erase-socket-memory")
+    assert erased.status_code == 200, erased.text
+    receipt = erased.json()["receipt"]
+    assert receipt["status"] == "completed"
+    compat = next(
+        row for row in receipt["components"] if row["component_id"] == "CMP-COMPAT-MEMORY"
+    )
+    assert compat["component_status"] == "completed"
+    assert compat["record_count"] == 2
+
+    expected = sorted([plain, reading], key=str)
+    for centre in (engine, rest):
+        assert centre.list_notifications(owner) == []
+        kept = sorted((item["metadata"] for item in centre.list_notifications(other)), key=str)
+        assert kept == expected

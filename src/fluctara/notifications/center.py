@@ -273,6 +273,20 @@ class NotificationCenter:
             del self._notifications[nid]
         return len(doomed)
 
+    def erase_user(self, user_id: str) -> int:
+        """Forget every notification, alert rule and preference ``user_id`` holds here.
+
+        Escalation policies belong to no account and stay. Returns how many records went.
+        """
+        notifications = [nid for nid, n in self._notifications.items() if n.user_id == user_id]
+        rules = [rid for rid, rule in self._rules.items() if rule.user_id == user_id]
+        for nid in notifications:
+            del self._notifications[nid]
+        for rid in rules:
+            del self._rules[rid]
+        preferences = 1 if self._prefs.pop(user_id, None) is not None else 0
+        return len(notifications) + len(rules) + preferences
+
     def list_notifications(
         self, user_id: str, limit: int = 50, status: str | None = None
     ) -> list[dict[str, Any]]:

@@ -358,6 +358,19 @@ def forget_biometric_notifications(user_id: str, db: Session) -> int:
     return deleted
 
 
+def erase_user_data(user_id: str) -> int:
+    """Forget ``user_id``'s notifications, rules and preferences held by the in-memory centre.
+
+    Account erasure calls this through
+    :data:`fluctara.privacy.compat_memory_erasure.COMPAT_MEMORY_ERASERS`, after
+    :func:`forget_biometric_notifications` has removed the biometric ones. The database rows
+    belong to the SQLAlchemy rights adapter. Returns how many records went.
+    """
+    if _inmem is None:
+        return 0
+    return _inmem.erase_user(user_id)
+
+
 def _validated_channels(channels: list[str] | None) -> list[str] | None:
     try:
         return validate_legacy_notification_channels(channels)

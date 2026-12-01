@@ -61,6 +61,19 @@ def forget_socket_biometric_notifications(user_id: str, db: Session) -> int:
     return _engine.forget_with_metadata_keys(user_id, is_biometric_name)
 
 
+def erase_user_data(user_id: str) -> int:
+    """Forget ``user_id``'s notifications, rules and preferences held in the socket's memory.
+
+    Account erasure calls this through
+    :data:`fluctara.privacy.compat_memory_erasure.COMPAT_MEMORY_ERASERS`, after
+    :func:`forget_socket_biometric_notifications` has removed the biometric ones, so ordinary
+    notifications the socket rendered do not outlive the account. Returns how many records went.
+    """
+    if _engine is None:
+        return 0
+    return _engine.erase_user(user_id)
+
+
 async def _local_broadcast_to_user(user_id: str, payload: dict[str, Any]) -> int:
     """Push a payload to this worker's connections for a user; return send count."""
     sockets = _subscribers.get(user_id, set())

@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-01 — Account erasure clears the in-memory notification centres)
+
+- Account erasure deleted a user's notification rows but left every ordinary notification that the REST route or the notification socket had rendered in its in-memory centre, along with the user's alert rules and preferences kept there. Two new erasers, run by the compatibility-memory rights component, now clear them after the biometric forgetters have removed the biometric ones. Other accounts' notifications and the shared escalation policies stay, and withdrawing the biometric choice still keeps ordinary notifications.
+
 ### Fixed (2026-12-01 — Socket notifications forget biometric context on withdrawal)
 
 - The notification socket keeps every notification it renders in process memory, with the `send` context or the `evaluate_rules` metrics as metadata. Withdrawing `PUR-BIOMETRIC` or erasing an account deleted only the database copies, so a notification fired from a body reading (heart rate, HRV, pulse at any depth) stayed in memory. A new biometric forgetter, `forget_socket_biometric_notifications`, now clears those in-memory copies too; non-biometric notifications stay.
