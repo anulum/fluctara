@@ -15,13 +15,15 @@ cross-channel correlation, the date-validated ``events/near`` lookup (+ its 400)
 the per-user derived surfaces (patterns / rhythms / optimal / forecast, incl. the
 empty-buffer forecast), and the auth contract (non-exempt prefix -> 401 anonymous).
 
-Channels are a global un-owned namespace (per the module docstring), so these
-tests assert the analysis contract, not an ownership boundary.
+Since 2026-12-01 every account has its own channels: ``TestAccountIsolation`` pins
+that two accounts using the same channel name see nothing of each other, on every
+read, and ``TestAccountBounds`` pins the channel, batch, name and window bounds.
 """
 
 from __future__ import annotations
 
 import math
+import threading
 from collections.abc import Iterator
 from typing import Any
 
@@ -61,15 +63,15 @@ _app.dependency_overrides[get_db] = _override_get_db
 
 @pytest.fixture(autouse=True)
 def _reset_engine() -> Iterator[None]:
-    # Fresh schema + fresh analyzer/stream globals per test, so neither the
+    # Fresh schema + no account working sets per test, so neither the
     # in-memory working set nor persisted segments leak across tests.
     Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
-    temporal._inmem = None
-    temporal._stream = None
+    temporal._streams.clear()
+    temporal._erased.clear()
     yield
-    temporal._inmem = None
-    temporal._stream = None
+    temporal._streams.clear()
+    temporal._erased.clear()
 
 
 def _as(user_id: str = "temporal-user") -> TestClient:
@@ -311,6 +313,131 @@ class TestUserScopedDerivations:
         assert populated["channel"] == "focus"
 
 
+def _series(channel: str, values: list[float]) -> list[dict[str, float | str]]:
+    return [
+        {"channel": channel, "value": v, "timestamp": 1_000_000.0 + i} for i, v in enumerate(values)
+    ]
+
+
+class TestAccountIsolation:
+    """Two accounts using the same channel name see nothing of each other."""
+
+    def test_every_read_sees_only_the_callers_own_channel(self) -> None:
+        """Alice's rising ``focus`` and Bob's falling ``focus`` stay apart on every read."""
+        alice, bob = _as("alice"), _as("bob")
+        rising = [float(i) for i in range(120)]
+        falling = [float(120 - i) for i in range(120)]
+        assert alice.post(f"{_BASE}/ingest/batch", json=_series("focus", rising)).status_code == 200
+        assert bob.post(f"{_BASE}/ingest/batch", json=_series("focus", falling)).status_code == 200
+
+        assert alice.get(f"{_BASE}/trend/focus").json()["direction"] == "rising"
+        assert bob.get(f"{_BASE}/trend/focus").json()["direction"] == "falling"
+        assert alice.get(f"{_BASE}/optimal").json()["recommendation"] == "now — rising trend"
+        assert bob.get(f"{_BASE}/optimal").json()["recommendation"] == "wait 2h — falling trend"
+        alice_next = alice.post(f"{_BASE}/predict", json={"channel": "focus", "n_points": 3})
+        bob_next = bob.post(f"{_BASE}/predict", json={"channel": "focus", "n_points": 3})
+        assert alice_next.json()["values"][0] > 100 > bob_next.json()["values"][0]
+
+    def test_a_channel_of_another_account_reads_as_empty(self) -> None:
+        """Bob reads Alice's channel name as a channel he never filled."""
+        alice, bob = _as("alice"), _as("bob")
+        osc = [math.sin(2 * math.pi * i / 16) for i in range(128)]
+        assert alice.post(f"{_BASE}/ingest/batch", json=_series("osc", osc)).status_code == 200
+        assert alice.get(f"{_BASE}/cycles/osc").json()["cycles"]
+
+        assert bob.get(f"{_BASE}/cycles/osc").json() == {"cycles": []}
+        assert bob.get(f"{_BASE}/trend/osc").json() == {"direction": "stable", "strength": 0.0}
+        assert bob.get(f"{_BASE}/patterns").json() == {"user_id": "bob", "patterns": []}
+        assert bob.get(f"{_BASE}/rhythms").json() == {"user_id": "bob"}
+        assert bob.get(f"{_BASE}/forecast").json() == {
+            "user_id": "bob",
+            "days": 7,
+            "forecasts": [],
+        }
+        assert bob.get(f"{_BASE}/templates/match/osc", params={"threshold": 0}).json() == {
+            "matches": []
+        }
+        both = bob.post(f"{_BASE}/correlate", json={"channels": ["osc", "osc2"]}).json()
+        assert both == {"correlations": []}
+
+    def test_erasing_one_account_leaves_the_other(self) -> None:
+        """Erasure drops the account's unflushed samples; the other account keeps its own."""
+        alice, bob = _as("alice"), _as("bob")
+        values = [float(i) for i in range(40)]  # below the flush boundary: memory only
+        assert alice.post(f"{_BASE}/ingest/batch", json=_series("focus", values)).status_code == 200
+        assert bob.post(f"{_BASE}/ingest/batch", json=_series("focus", values)).status_code == 200
+
+        assert temporal.erase_user_data("alice") == 1
+        assert temporal.erase_user_data("alice") == 0
+        # From the erasure hook on, the erased account is refused; the other is untouched.
+        assert alice.get(f"{_BASE}/trend/focus").status_code == 410
+        assert alice.post(f"{_BASE}/ingest", json={"channel": "focus"}).status_code == 410
+        assert bob.get(f"{_BASE}/trend/focus").json()["direction"] == "rising"
+
+
+class TestAccountBounds:
+    """The account's channel count, the batch, a channel name and the event window are bounded."""
+
+    def test_a_new_channel_beyond_sixteen_is_409(self) -> None:
+        """Sixteen channels are taken; a seventeenth is refused, an existing one still accepted."""
+        cm = _as("alice")
+        for i in range(16):
+            r = cm.post(f"{_BASE}/ingest", json={"channel": f"c{i}", "value": 1.0})
+            assert r.status_code == 200, r.text
+        refused = cm.post(f"{_BASE}/ingest", json={"channel": "c16", "value": 1.0})
+        assert refused.status_code == 409
+        assert "at most 16" in refused.json()["detail"]
+        assert cm.post(f"{_BASE}/ingest", json={"channel": "c0", "value": 2.0}).status_code == 200
+        # Another account's bound is its own.
+        assert _as("bob").post(f"{_BASE}/ingest", json={"channel": "c16"}).status_code == 200
+
+    def test_reading_unknown_channels_creates_none(self) -> None:
+        """Reads of 40 names never ingested leave room for all sixteen channels."""
+        cm = _as("alice")
+        for i in range(40):
+            assert cm.get(f"{_BASE}/trend/ghost{i}").status_code == 200
+        for i in range(16):
+            assert cm.post(f"{_BASE}/ingest", json={"channel": f"c{i}"}).status_code == 200
+
+    def test_a_batch_that_would_exceed_the_channels_is_refused_whole(self) -> None:
+        """A batch bringing a seventeenth channel is 409 and takes none of its values."""
+        cm = _as("alice")
+        for i in range(15):
+            assert cm.post(f"{_BASE}/ingest", json={"channel": f"c{i}"}).status_code == 200
+        batch = [{"channel": "c0", "value": 9.0}, {"channel": "n1"}, {"channel": "n2"}]
+        assert cm.post(f"{_BASE}/ingest/batch", json=batch).status_code == 409
+        assert temporal._get_stream("alice").analyzer.buffer_size("c0") == 1
+        assert temporal._get_stream("alice").analyzer.buffer_size("n1") == 0
+
+    def test_a_batch_takes_at_most_1000_values(self) -> None:
+        """1000 values are taken; 1001 are 422."""
+        cm = _as("alice")
+        assert cm.post(f"{_BASE}/ingest/batch", json=[{"channel": "c"}] * 1000).json() == {
+            "status": "ok",
+            "count": 1000,
+        }
+        assert cm.post(f"{_BASE}/ingest/batch", json=[{"channel": "c"}] * 1001).status_code == 422
+
+    def test_a_channel_name_holds_at_most_128_characters(self) -> None:
+        """A 128-character name is taken; 129 are 422 in a body and in a path."""
+        cm = _as("alice")
+        assert cm.post(f"{_BASE}/ingest", json={"channel": "x" * 128}).status_code == 200
+        assert cm.post(f"{_BASE}/ingest", json={"channel": "x" * 129}).status_code == 422
+        assert cm.get(f"{_BASE}/trend/{'x' * 129}").status_code == 422
+        r = cm.post(f"{_BASE}/correlate", json={"channels": ["a", "x" * 129]})
+        assert r.status_code == 422
+
+    @pytest.mark.parametrize(
+        ("window_days", "status"), [(0, 200), (366, 200), (-1, 422), (367, 422)]
+    )
+    def test_the_event_window_is_0_to_366_days(self, window_days: int, status: int) -> None:
+        """``window_days`` off 0–366 is 422; it used to be unbounded."""
+        r = _as().get(
+            f"{_BASE}/events/near", params={"date": "2025-06-01", "window_days": window_days}
+        )
+        assert r.status_code == status
+
+
 class TestAuthContract:
     def test_surface_requires_authentication(self) -> None:
         anon = TestClient(create_app())
@@ -319,3 +446,61 @@ class TestAuthContract:
         )
         assert anon.get(f"{_BASE}/trend/focus").status_code == 401
         assert anon.get(f"{_BASE}/patterns").status_code == 401
+
+
+class TestConcurrentAdmission:
+    """A batch's channels are admitted as one step, and a retired stream answers 410."""
+
+    def test_a_concurrent_batch_cannot_take_the_room_an_admitted_batch_holds(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Batch A is admitted and paused; batch B is refused whole; A then lands whole."""
+        cm = _as("alice")
+        for i in range(14):
+            assert cm.post(f"{_BASE}/ingest", json={"channel": f"c{i}"}).status_code == 200
+        stream = temporal._get_stream("alice")
+        real_ingest = stream.ingest
+        admitted, release = threading.Event(), threading.Event()
+
+        def paused_ingest(channel: str, *args: Any, **kwargs: Any) -> None:
+            # The route runs in the app's worker thread: pause batch A at its first item.
+            if channel == "n1" and not admitted.is_set():
+                admitted.set()
+                release.wait(timeout=30)
+            real_ingest(channel, *args, **kwargs)
+
+        monkeypatch.setattr(stream, "ingest", paused_ingest)
+        results: dict[str, int] = {}
+
+        def batch_a() -> None:
+            body = _series("n1", [1.0] * 5) + _series("n2", [2.0] * 5)
+            results["a"] = _as("alice").post(f"{_BASE}/ingest/batch", json=body).status_code
+
+        a = threading.Thread(target=batch_a)
+        a.start()
+        assert admitted.wait(timeout=30)
+        b_body = _series("m1", [3.0] * 5) + _series("m2", [4.0] * 5)
+        results["b"] = cm.post(f"{_BASE}/ingest/batch", json=b_body).status_code
+        release.set()
+        a.join(timeout=60)
+
+        assert results == {"a": 200, "b": 409}
+        analyzer = stream.analyzer
+        assert (analyzer.buffer_size("n1"), analyzer.buffer_size("n2")) == (5, 5)
+        assert (analyzer.buffer_size("m1"), analyzer.buffer_size("m2")) == (0, 0)
+
+    def test_a_request_holding_a_retired_stream_is_410_on_both_ingest_routes(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Erasure can retire the stream after a request has fetched it; the request is 410."""
+        from fluctara.temporal.analyzer import TemporalAnalyzer
+        from fluctara.temporal.segments import PersistedTemporalStream
+
+        retired = PersistedTemporalStream(TemporalAnalyzer())
+        retired.retire()
+        monkeypatch.setattr(temporal, "_get_stream", lambda _user_id: retired)
+        cm = _as("alice")
+        assert cm.post(f"{_BASE}/ingest", json={"channel": "focus"}).status_code == 410
+        r = cm.post(f"{_BASE}/ingest/batch", json=_series("focus", [1.0]))
+        assert r.status_code == 410
+        assert "being erased" in r.json()["detail"]

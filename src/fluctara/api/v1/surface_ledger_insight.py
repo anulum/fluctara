@@ -442,10 +442,9 @@ INSIGHT_REGISTRATION_RECORDS: tuple[_R, ...] = (
         frozenset(),
         (
             "Bring recorded-channel cycle/trend/correlation and caller "
-            "pattern/forecast views into Insight. Preserve shared-channel "
-            "versus caller namespaces, write-behind loss and source/time "
-            "metadata; a global signal channel is not a private personal "
-            "observation."
+            "pattern/forecast views into Insight. Preserve the per-account "
+            "channels (since 2026-12-01), write-behind loss and source/time "
+            "metadata; a channel is not a body reading."
         ),
     ),
     _R(

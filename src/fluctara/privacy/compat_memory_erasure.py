@@ -115,6 +115,8 @@ COMPAT_MEMORY_ERASERS: tuple[str, ...] = (
     "fluctara.api.v1.ssgfcompat:erase_user_data",
     # Cloud sync route: in-memory backups, shared protocols, and per-account ratings.
     "fluctara.api.v1.sync:erase_user_data",
+    # Temporal route: per-account analysers, unflushed samples and flush counters.
+    "fluctara.api.v1.temporal:erase_user_data",
     # Tenant compat: owned tenants, branding, members, settings, domains, audit entries.
     "fluctara.api.v1.tenantcompat:erase_user_data",
     # VIBRANA entrainment compat: remaining per-account sync settings state.

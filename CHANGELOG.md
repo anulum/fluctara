@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-01 — Temporal channels belong to the account that fills them)
+
+- **The defect.** `/api/v1/temporal` kept one channel namespace for every signed-in account. Any account could ingest into a channel and read another account's data back through every analysis: cycles, trend, prediction, correlation, template match, patterns, rhythms, optimal timing and forecast.
+- **The fix.** Each account now has its own analyser, its own write-behind stream and its own stored rows. The rows are owned through the GenericStore owner column, and their ids are qualified by the account. Two accounts using the same channel name therefore see nothing of each other, including after a restart.
+- **Old rows.** Rows stored before this change have no owner. They are left in place and never read.
+- **Unknown names.** A name the caller never used reads as an empty channel and creates no state.
+- **Bounds.** An account keeps at most 16 channels. A new one beyond that is a 409, and a batch that would bring one is refused whole before any value is taken. A batch holds at most 1000 values, which was unbounded before. A channel name holds at most 128 characters. `/events/near` takes `window_days` from 0 to 366.
+- **Erasure.** Account erasure removes the stored rows through the GenericStore rights component. The new process-memory eraser runs before that purge: it fences the account, so later requests get a 410, retires the account's stream, and returns only after every flush already writing has committed.
+- **Concurrent batches.** A batch's channels are admitted under one lock, so a concurrent request cannot take its room.
+- **Body readings.** Channels named like a body reading are still refused, now because this surface is not covered by the biometric choice.
+
 ### Changed (2026-12-01 — The ledger's app consumption copy is the app's current one again)
 
 - The API surface ledger's copy of the app consumption snapshot is the app's current one (`3a12f1b6`, 322 requests). The copy had fallen 22 requests behind, so the ledger saw these routes as unused:

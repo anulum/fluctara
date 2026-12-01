@@ -285,16 +285,29 @@ states which:
   account that created them. An outcome metric named like a body reading (`heart_rate`, `hrv_rmssd`, …) needs the
   explicit `PUR-BIOMETRIC` choice, and withdrawing the choice removes such metrics from the outcomes (the rating
   stays; since 2026-11-21).
-- **`/api/v1/temporal`** analyses time series per channel in one namespace shared by every signed-in account. A
-  channel named like a body reading (`heart_rate`, `HeartRate`, `hr`, … in any capitals or separators) is refused with
-  422, because every account can read a channel (since 2026-11-21); personal readings do not belong there.
-  Every input that sets the size of an answer is bounded, and outside the bounds the route answers 422 (since
-  2026-11-24; before, one request could ask for billions of points, and a negative value was a 500): `/predict` takes
-  `n_points` 1–1000 and `horizon_s` up to 30 days, `/forecast` takes `days` 1–30 and returns four points a day,
-  `/correlate` takes at most 16 channels and `max_lag` 0–5000 samples (a channel keeps its newest 10000), and
-  `/cycles/{channel}` takes finite frequency bounds, `min_freq` ≥ 0 and `max_freq` > 0. `/forecast` reads the first
-  channel of the shared namespace, not a channel of the caller's. A JSON boolean is not a number for `n_points`,
-  `horizon_s` or `max_lag` (422 instead of 1), and `/templates/match/{channel}` takes a finite `threshold` from 0 to 1.
+- **`/api/v1/temporal`** analyses time series per channel. Every account has its own channels (since 2026-12-01).
+  Ingest and every read see only the caller's channels, so two accounts using the same name see nothing of each other.
+  `/patterns`, `/rhythms`, `/optimal` and `/forecast` read the caller's first channels, and a name the caller never
+  used reads as an empty channel. Rows stored before 2026-12-01 had no owner and are not read.
+  - **Erasure.** Account erasure removes the stored rows and the samples not yet stored. From the moment erasure
+    starts, the account's requests get a 410, and the erasure waits until any write already in progress has finished.
+  - **Names.** A channel named like a body reading (`heart_rate`, `HeartRate`, `hr`, … in any capitals or
+    separators) is refused with 422, because this surface is not covered by the biometric choice (since 2026-11-21).
+    Personal readings do not belong there.
+  - **Account bounds (since 2026-12-01).**
+    - An account keeps at most 16 channels. A new one beyond that is a 409, and a batch that would bring one is
+      refused whole.
+    - A batch holds at most 1000 values.
+    - A channel name holds at most 128 characters.
+    - `/events/near` takes `window_days` from 0 to 366.
+  - **Answer-size bounds (since 2026-11-24).** Every input that sets the size of an answer is bounded, and outside the
+    bounds the route answers 422. Before, one request could ask for billions of points, and a negative value was a 500.
+    - `/predict` takes `n_points` 1–1000 and `horizon_s` up to 30 days.
+    - `/forecast` takes `days` 1–30 and returns four points a day.
+    - `/correlate` takes at most 16 channels and `max_lag` 0–5000 samples; a channel keeps its newest 10000.
+    - `/cycles/{channel}` takes finite frequency bounds, `min_freq` ≥ 0 and `max_freq` > 0.
+    - `/templates/match/{channel}` takes a finite `threshold` from 0 to 1.
+    - A JSON boolean is not a number for `n_points`, `horizon_s` or `max_lag`: it is a 422, not read as 1.
 - **`/api/v5/ai-content`** assembles scripts from a written template library (`method: template_library`). The
   state labels (`stressed`, `flow`, …) are threshold rules over the values the client reports, published with
   `state_basis`, and an adaptation answer says `applied: false` because the client applies it. A script's breathing

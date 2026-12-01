@@ -10,9 +10,9 @@
 Alert-rule evaluation and session outcomes take a free-form ``metrics`` dictionary and keep
 it. A metric named like a reading (``hrv_rmssd``, ``heart_rate`` …) needs the choice; other
 metrics do not. Withdrawing the choice deletes the notifications fired from such metrics and
-removes such metrics from the outcomes. The shared temporal namespace refuses channels named
-like readings, because every signed-in account can read a channel. Names are compared in
-field form, so capitals, outer spaces, hyphens and camel case do not hide a reading.
+removes such metrics from the outcomes. Temporal channels refuse names like readings, because
+that surface is not covered by the choice. Names are compared in field form, so capitals,
+outer spaces, hyphens and camel case do not hide a reading.
 """
 
 from __future__ import annotations
@@ -200,9 +200,7 @@ def test_outcome_metrics_named_like_readings_need_the_choice_and_leave_with_it(a
 
 @pytest.mark.parametrize("channel", ["heart_rate", "HeartRate", "SpO2", "hr"])
 @pytest.mark.parametrize("path", ["/api/v1/temporal/ingest", "/api/v1/temporal/ingest/batch"])
-def test_the_shared_temporal_namespace_refuses_reading_named_channels(
-    app: Any, path: str, channel: str
-) -> None:
+def test_temporal_channels_refuse_reading_named_channels(app: Any, path: str, channel: str) -> None:
     """A channel named like a reading is refused for everyone; a neutral channel is kept."""
     carol = _as(app, "temporal-channel")
     _grant("temporal-channel")
@@ -213,5 +211,5 @@ def test_the_shared_temporal_namespace_refuses_reading_named_channels(
 
     refused = carol.post(path, json=body(channel))
     assert refused.status_code == 422
-    assert "every signed-in account can read a channel" in refused.text
+    assert "temporal channels are not covered by the biometric choice" in refused.text
     assert carol.post(path, json=body("focus_minutes")).status_code == 200

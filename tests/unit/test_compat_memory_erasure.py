@@ -237,7 +237,6 @@ def test_noncompat_route_state_has_an_erasure_authority_or_classification() -> N
         "fluctara.api.v1.privacy": "Rights jobs and receipts handled by CMP-RIGHTS.",
         "fluctara.api.v1.scpn": "Knowledge catalogue and bridge erased by CMP-ORM.",
         "fluctara.api.v1.sessions": "Durable session data handled by CMP-AUXILIARY.",
-        "fluctara.api.v1.temporal": "Shared namespace without account identity.",
         "fluctara.api.v1.visual": "Stateless visual safety calculator.",
         "fluctara.api.v1.webxr": "Static environments; owner sessions use the ORM.",
         "fluctara.intelligence.arsis": "ARSIS cache and side store handled by CMP-AUXILIARY.",
