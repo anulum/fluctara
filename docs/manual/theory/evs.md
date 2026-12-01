@@ -89,7 +89,7 @@ clamped to [0, 100]. Signal quality does not enter the score; it lowers `confide
 | **D** | ≥ 20                |
 | **F** | < 20                |
 
-With no snapshots the summary is all zeros and grade `F`.
+With no snapshots the summary is all zeros and grade `F`. The summary and the snapshot count cover every snapshot of the session. `history(n)` returns only retained snapshots: at least the most recent 7,200 (one hour at the default interval), so a long session does not grow without bound. A window holding a NaN or infinite sample is rejected as an artifact.
 
 ## WebSocket streaming
 

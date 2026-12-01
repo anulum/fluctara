@@ -119,7 +119,8 @@ Artifact heuristics
 Amplitude checks interpret samples in microvolts. ``has_artifact`` compares the
 whole input, not only the FFT window, with a fixed peak-to-peak threshold of
 150 µV; empty input and equality return false. ``has_artifact_above`` accepts an
-unchecked alternate threshold.
+unchecked alternate threshold. A NaN or infinite sample makes either check true,
+whatever the threshold, so a non-finite window never reaches the spectrum.
 
 ``classify_artifact`` uses the whole input and a positive finite rate in Hz.
 Movement takes priority when the largest adjacent-sample step is an outlier

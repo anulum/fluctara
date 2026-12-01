@@ -62,11 +62,23 @@ pub struct EVSScorer {
     // Rolling EVS for temporal consistency
     rolling_evs: VecDeque<f64>,
 
-    // Session history
+    // Session history: the most recent snapshots, and running totals over all of them
     snapshots: Vec<EVSSnapshot>,
+    history_cap: usize,
+    produced: usize,
+    verified: usize,
+    score_sum: f64,
+    confidence_sum: f64,
+    peak_score: f64,
     artifact_count: usize,
     total_windows: usize,
 }
+
+/// How many of the most recent snapshots a scorer keeps for [`EVSScorer::history`].
+///
+/// One hour at the default 500 ms update interval. The session summary does not
+/// depend on it: it is kept as running totals over every snapshot produced.
+pub const HISTORY_CAP: usize = 7_200;
 
 impl EVSScorer {
     /// Build a scorer for the given configuration.
@@ -90,8 +102,42 @@ impl EVSScorer {
             last_baseline_report: None,
             samples_since_update: 0,
             snapshots: Vec::new(),
+            history_cap: HISTORY_CAP,
+            produced: 0,
+            verified: 0,
+            score_sum: 0.0,
+            confidence_sum: 0.0,
+            peak_score: 0.0,
             artifact_count: 0,
             total_windows: 0,
+        }
+    }
+
+    /// Forget every snapshot and the running totals built from them.
+    fn clear_history(&mut self) {
+        self.snapshots.clear();
+        self.produced = 0;
+        self.verified = 0;
+        self.score_sum = 0.0;
+        self.confidence_sum = 0.0;
+        self.peak_score = 0.0;
+    }
+
+    /// Count a snapshot into the running totals, then keep it in the bounded history.
+    ///
+    /// The history is trimmed back to `history_cap` once it reaches twice that, so
+    /// trimming costs O(1) per snapshot on average and at least the last
+    /// `history_cap` snapshots are always available.
+    fn record_snapshot(&mut self, snap: EVSSnapshot) {
+        self.produced += 1;
+        self.verified += usize::from(snap.is_verified);
+        self.score_sum += snap.evs_score;
+        self.confidence_sum += snap.confidence;
+        self.peak_score = self.peak_score.max(snap.evs_score);
+        self.snapshots.push(snap);
+        if self.snapshots.len() >= 2 * self.history_cap {
+            let excess = self.snapshots.len() - self.history_cap;
+            self.snapshots.drain(..excess);
         }
     }
 
@@ -115,7 +161,7 @@ impl EVSScorer {
     pub fn set_target(&mut self, hz: f64) {
         self.target_hz = Some(hz);
         self.target_band = Some(BrainwaveBand::from_frequency(hz));
-        self.snapshots.clear();
+        self.clear_history();
         self.rolling_evs.clear();
         self.artifact_count = 0;
         self.total_windows = 0;
@@ -411,14 +457,14 @@ impl EVSScorer {
 
         let temporal_consistency = if self.rolling_evs.len() >= 2 {
             let n_roll = self.rolling_evs.len() as f64;
-            let mut sum = 0.0;
-            let mut sum_sq = 0.0;
-            for &v in &self.rolling_evs {
-                sum += v;
-                sum_sq += v * v;
-            }
-            // let _mean = sum / n_roll;
-            let variance = (sum_sq - (sum * sum) / n_roll) / (n_roll - 1.0);
+            // Two passes: the mean first, then the squared deviations from it.
+            let mean = self.rolling_evs.iter().sum::<f64>() / n_roll;
+            let squares: f64 = self
+                .rolling_evs
+                .iter()
+                .map(|v| (v - mean) * (v - mean))
+                .sum();
+            let variance = squares / (n_roll - 1.0);
             let std = variance.max(0.0).sqrt();
             (1.0 - (std / 30.0).min(1.0)).max(0.0)
         } else {
@@ -476,7 +522,7 @@ impl EVSScorer {
             },
         };
 
-        self.snapshots.push(snap.clone());
+        self.record_snapshot(snap.clone());
         Some(snap)
     }
 
@@ -489,7 +535,7 @@ impl EVSScorer {
     /// which is indistinguishable from a session that scored badly rather than
     /// one that produced nothing.
     pub fn session_summary(&self, duration_s: f64) -> EVSSessionSummary {
-        if self.snapshots.is_empty() {
+        if self.produced == 0 {
             return EVSSessionSummary {
                 total_duration_s: duration_s,
                 avg_evs_score: 0.0,
@@ -503,15 +549,13 @@ impl EVSScorer {
             };
         }
 
-        let scores: Vec<f64> = self.snapshots.iter().map(|s| s.evs_score).collect();
-        let confidences: Vec<f64> = self.snapshots.iter().map(|s| s.confidence).collect();
-        let verified = self.snapshots.iter().filter(|s| s.is_verified).count();
-        let n = scores.len();
-
-        let avg_evs = scores.iter().sum::<f64>() / n as f64;
-        let peak_evs = scores.iter().cloned().fold(0.0f64, f64::max);
+        // Running totals over every snapshot produced, not only the retained history.
+        let n = self.produced;
+        let verified = self.verified;
+        let avg_evs = self.score_sum / n as f64;
+        let peak_evs = self.peak_score;
         let time_verified_pct = (verified as f64 / n as f64) * 100.0;
-        let avg_conf = confidences.iter().sum::<f64>() / n as f64;
+        let avg_conf = self.confidence_sum / n as f64;
 
         EVSSessionSummary {
             total_duration_s: duration_s,
@@ -531,10 +575,11 @@ impl EVSScorer {
         self.snapshots.last()
     }
 
-    /// The last `n` snapshots, or all of them when fewer exist.
+    /// The last `n` retained snapshots, or all retained ones when fewer exist.
     ///
-    /// Snapshots are kept for the whole session and nothing bounds the history,
-    /// so memory grows with session length.
+    /// At least the last `HISTORY_CAP` snapshots are retained; older ones are
+    /// dropped so memory does not grow with session length. Counts and the session
+    /// summary still cover every snapshot.
     pub fn history(&self, n: usize) -> &[EVSSnapshot] {
         let len = self.snapshots.len();
         if n >= len {
@@ -544,9 +589,9 @@ impl EVSScorer {
         }
     }
 
-    /// How many snapshots the session has produced.
+    /// How many snapshots the session has produced, including ones no longer retained.
     pub fn snapshot_count(&self) -> usize {
-        self.snapshots.len()
+        self.produced
     }
 
     /// How many windows were rejected as artifacts.
@@ -573,7 +618,7 @@ impl EVSScorer {
         self.sample_buf.clear();
         self.samples_since_update = 0;
         self.rolling_evs.clear();
-        self.snapshots.clear();
+        self.clear_history();
         self.artifact_count = 0;
         self.total_windows = 0;
     }
@@ -586,13 +631,10 @@ fn signal_quality_metric(samples: &[f64]) -> f64 {
         return 0.0;
     }
     let n = samples.len() as f64;
-    let mut sum = 0.0;
-    let mut sum_sq = 0.0;
-    for &s in samples {
-        sum += s;
-        sum_sq += s * s;
-    }
-    let variance = (sum_sq - (sum * sum) / n) / n;
+    // Two passes: `sum_sq - sum²/n` loses precision as the window's DC offset grows
+    // relative to its spread, and returns garbage once the offset dominates.
+    let mean = samples.iter().sum::<f64>() / n;
+    let variance = samples.iter().map(|s| (s - mean) * (s - mean)).sum::<f64>() / n;
     if !(1.0..=10_000.0).contains(&variance) {
         return 0.3;
     }
@@ -870,6 +912,98 @@ mod tests {
             let last2 = eng.history(2);
             assert_eq!(last2.len(), 2);
         }
+    }
+
+    fn scorer_with_alpha_baseline() -> EVSScorer {
+        let mut eng = EVSScorer::new(make_config());
+        eng.start_baseline();
+        for &s in &alpha_signal(256, 256.0, 5.0) {
+            eng.add_baseline_sample(s);
+        }
+        eng.finalize_baseline();
+        eng.set_target(10.0);
+        eng
+    }
+
+    #[test]
+    fn live_non_finite_sample_is_an_artifact_and_never_reaches_the_rolling_scores() {
+        let mut eng = scorer_with_alpha_baseline();
+        let signal = alpha_signal(1024, 256.0, 50.0);
+        for &s in &signal[..512] {
+            let _ = eng.add_sample(s);
+        }
+        let (snapshots_before, artifacts_before) = (eng.snapshot_count(), eng.artifact_count());
+
+        let _ = eng.add_sample(f64::NAN);
+        let mut produced = Vec::new();
+        for &s in &signal[512..] {
+            produced.extend(eng.add_sample(s));
+        }
+
+        // Every window holding the NaN is rejected; once it has left the window,
+        // scoring resumes with finite values only.
+        assert!(eng.artifact_count() > artifacts_before);
+        assert!(eng.snapshot_count() > snapshots_before);
+        assert!(
+            produced
+                .iter()
+                .all(|snap| snap.evs_score.is_finite() && snap.temporal_consistency.is_finite())
+        );
+        assert!(eng.rolling_evs.iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn history_is_bounded_while_counts_and_summary_cover_every_snapshot() {
+        let mut eng = scorer_with_alpha_baseline();
+        eng.history_cap = 4;
+        let mut all = Vec::new();
+        for &s in &alpha_signal(256 * 4, 256.0, 50.0) {
+            all.extend(eng.add_sample(s));
+        }
+        assert!(all.len() > 8, "produced {}", all.len());
+        assert_eq!(eng.snapshot_count(), all.len());
+
+        // Retained: at least the cap, always fewer than twice the cap, newest last.
+        let retained = eng.history(usize::MAX).len();
+        assert!((4..8).contains(&retained), "retained {retained}");
+        let newest: Vec<f64> = eng.history(4).iter().map(|s| s.evs_score).collect();
+        let expected: Vec<f64> = all[all.len() - 4..].iter().map(|s| s.evs_score).collect();
+        assert_eq!(newest, expected);
+
+        // The summary is what a full history would give, bit for bit.
+        let summary = eng.session_summary(4.0);
+        let n = all.len() as f64;
+        let verified = all.iter().filter(|s| s.is_verified).count();
+        assert_eq!(summary.total_snapshots, all.len());
+        assert_eq!(summary.verified_snapshots, verified);
+        assert_eq!(
+            summary.avg_evs_score,
+            all.iter().map(|s| s.evs_score).sum::<f64>() / n
+        );
+        assert_eq!(
+            summary.avg_confidence,
+            all.iter().map(|s| s.confidence).sum::<f64>() / n
+        );
+        assert_eq!(
+            summary.peak_evs_score,
+            all.iter().map(|s| s.evs_score).fold(0.0, f64::max)
+        );
+        assert_eq!(summary.time_verified_pct, verified as f64 / n * 100.0);
+
+        eng.reset();
+        assert_eq!(eng.snapshot_count(), 0);
+        assert_eq!(eng.session_summary(0.0).total_snapshots, 0);
+    }
+
+    #[test]
+    fn signal_quality_ignores_a_large_dc_offset() {
+        let signal = alpha_signal(256, 256.0, 30.0);
+        let offset: Vec<f64> = signal.iter().map(|v| v + 1e8).collect();
+        let (plain, shifted) = (
+            signal_quality_metric(&signal),
+            signal_quality_metric(&offset),
+        );
+        assert!((plain - shifted).abs() < 1e-9, "{plain} vs {shifted}");
     }
 
     #[test]

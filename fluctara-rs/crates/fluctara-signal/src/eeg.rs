@@ -292,11 +292,16 @@ impl EEGProcessor {
     /// Compare whole-input peak-to-peak amplitude with a threshold in microvolts.
     ///
     /// Empty input is false; equality is false. Rate and FFT length are irrelevant.
-    /// Finite samples and a finite nonnegative threshold are caller preconditions;
-    /// there is no validation of units, NaNs or acquisition quality.
+    /// A non-finite sample (NaN or ±∞) is always an artifact: `f64::min` and
+    /// `f64::max` would otherwise skip a NaN and let the window through to the
+    /// spectrum. A finite nonnegative threshold is a caller precondition; there is no
+    /// validation of units or acquisition quality.
     pub fn has_artifact_above(&self, signal: &[f64], threshold_uv: f64) -> bool {
         if signal.is_empty() {
             return false;
+        }
+        if signal.iter().any(|v| !v.is_finite()) {
+            return true;
         }
         let min = signal.iter().cloned().reduce(f64::min).unwrap();
         let max = signal.iter().cloned().reduce(f64::max).unwrap();
@@ -754,6 +759,12 @@ mod tests {
         assert!(!proc.has_artifact_above(&artifact, 250.0));
         assert!(proc.has_artifact_above(&artifact, 199.0));
         assert!(!proc.has_artifact_above(&[], 0.0));
+        // A NaN or infinite sample is an artifact at any threshold, even beside
+        // values that would pass on their own.
+        assert!(proc.has_artifact_above(&[1.0, f64::NAN, 2.0], 1e9));
+        assert!(proc.has_artifact_above(&[f64::NAN], 1e9));
+        assert!(proc.has_artifact_above(&[0.0, f64::INFINITY], 1e9));
+        assert!(proc.has_artifact_above(&[f64::NEG_INFINITY, 0.0], 1e9));
     }
 
     #[test]

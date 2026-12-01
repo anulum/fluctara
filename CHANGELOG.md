@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-01 — Live EVS scoring rejects non-finite samples and bounds its history)
+
+- A NaN sample in the live EVS stream passed the artifact check, because `has_artifact_above` took the peak-to-peak range with `f64::min`/`f64::max`, which skip NaN. The window was scored from NaN band powers instead of being rejected: in a test, a steady 10 Hz tone scored 12–21 while one NaN sample was in the window, against 90 without it, and those scores entered the rolling consistency term. A NaN or infinite sample is now always an artifact, as it already was for the baseline.
+- The rolling-score and signal-quality variances are computed in two passes, so a large DC offset no longer cancels the variance.
+- The scorer keeps at least the most recent 7,200 snapshots for `history` instead of every snapshot of the session. The session summary and the snapshot count are kept as running totals and give the same values a full history would.
+
 ### Fixed (2026-12-01 — Jacobi eigenvectors of a repeated eigenvalue keep their basis)
 
 - The SSGF spectral step's Jacobi eigensolver rotated pairs whose off-diagonal entry was already exactly zero once its threshold reached zero (fifth sweep on). With equal diagonal entries that rotation is 45°, so the eigenvectors of a repeated eigenvalue turned by a multiple of 45° for every extra sweep the other pairs needed, which moved the Fiedler vector the gauge alignment follows. Exactly-zero entries are now skipped in every sweep, and from the fifth sweep an entry too small to change either diagonal entry is set to zero instead of rotated (the Numerical Recipes test). Eigenvalues are unchanged; a new test keeps a degenerate block's basis exact while a dense block beside it converges.

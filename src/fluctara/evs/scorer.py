@@ -120,13 +120,13 @@ class EVSScorer:
         return result
 
     def history(self, n: int = 50) -> list[dict[str, Any]]:
-        """Return the last ``n`` snapshots, or all of them when fewer exist."""
+        """Return the last ``n`` retained snapshots (at least the most recent 7,200 are kept)."""
         result: list[dict[str, Any]] = self._engine.history(n)
         return result
 
     @property
     def snapshot_count(self) -> int:
-        """Return how many snapshots the session has produced."""
+        """Return how many snapshots the session has produced, retained or not."""
         result: int = self._engine.snapshot_count
         return result
 
