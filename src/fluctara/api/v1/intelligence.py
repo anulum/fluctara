@@ -138,6 +138,13 @@ def forget_biometric_state(user_id: str, db: Session) -> int:
     return forgotten
 
 
+def erase_user_data(user_id: str) -> int:
+    """Clear the account's non-biometric optimiser caches and hydration markers."""
+    keys = {key for key in _hydrated.copy() if key[0] == user_id}
+    _hydrated.difference_update(keys)
+    return len(keys) + (_optimizer.erase_user(user_id) if _optimizer is not None else 0)
+
+
 # --- Recommendations ---
 
 

@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-01 — Account erasure clears remaining process-memory stores)
+
+- Account erasure clears current Advanced AI, coaching, lesson, entrainment, immersive, visualiser, GENUS, optimiser, and breath-pacer account state in the serving worker. It resets the visualiser object held by any open socket and clears the process-wide Advanced AI suite alongside the API route's suite.
+
 ### Fixed (2026-12-01 — Account erasure clears the in-memory notification centres)
 
 - Account erasure deleted a user's notification rows but left every ordinary notification that the REST route or the notification socket had rendered in its in-memory centre, along with the user's alert rules and preferences kept there. Two new erasers, run by the compatibility-memory rights component, now clear them after the biometric forgetters have removed the biometric ones. Other accounts' notifications and the shared escalation policies stay, and withdrawing the biometric choice still keeps ordinary notifications.

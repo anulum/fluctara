@@ -231,6 +231,10 @@ class ImmersiveSuite:
         self._sessions[sid] = session
         return session
 
+    def erase_sessions(self, session_ids: set[str]) -> int:
+        """Remove the identified sessions and return the number removed."""
+        return sum(self._sessions.pop(session_id, None) is not None for session_id in session_ids)
+
     def stop_session(self, session_id: str) -> ImmersiveSession | None:
         s = self._sessions.get(session_id)
         if s:

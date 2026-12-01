@@ -5,27 +5,26 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Non-biometric process-memory compatibility store erasure registry
-"""What account erasure removes from process-memory compatibility stores.
+"""What account erasure removes from registered process-memory stores.
 
-Compatibility routes and services that keep non-biometric per-account records in
-process memory (module dicts, lists, or lazy process-local service singletons)
-are not reached by the SQLAlchemy, SQLite, or GenericStore rights adapters.
+Current and compatibility routes keep some per-account records in module
+collections and process-local service singletons. These records have their
+own erasure hooks alongside the durable stores' rights adapters.
 Account erasure runs every hook declared in :data:`COMPAT_MEMORY_ERASERS`
 through rights component ``CMP-COMPAT-MEMORY``
 (:class:`fluctara.privacy.adapters.CompatMemoryRightsAdapter`, since component
 manifest ``2026-11-24.2``), clearing per-account records in the serving process.
 
 Biometric readings in process memory are erased first by ``CMP-BIOMETRIC``
-(:data:`fluctara.privacy.biometric_retention.BIOMETRIC_FORGETTERS`); each hook
-here removes the remaining non-biometric account records under the same lock
-the module writes with, so each datum has one owner and nothing is counted
-twice.
+(:data:`fluctara.privacy.biometric_retention.BIOMETRIC_FORGETTERS`). Each
+registered hook here removes the subject's remaining process-local records
+and returns the count removed from its store.
 
 At runtime, :func:`erase_compat_memory_data` skips any module not currently in
 :data:`sys.modules`: a pure process-memory module that was never imported in
 the serving process holds no records, and skipping dormant modules preserves
 lazy startup and memory budgets. The contract test suite imports and exercises
-every declared eraser and scans compatibility modules for undeclared state.
+every declared eraser and audits the compatibility and current route modules.
 """
 
 from __future__ import annotations
@@ -40,6 +39,8 @@ CompatMemoryEraser = Callable[[str], int]
 """Erase one in-memory compatibility store's records for ``user_id``; return count removed."""
 
 COMPAT_MEMORY_ERASERS: tuple[str, ...] = (
+    "fluctara.advancedai.suite:erase_user_data",
+    "fluctara.api.v1.advancedai:erase_user_data",
     # Advanced AI compat: birth dates, outcomes, learned patterns, chat history.
     "fluctara.api.v1.advancedaicompat.state:erase_user_data",
     # Protocol tuning compat: remaining non-biometric profiles and sessions.
@@ -50,6 +51,7 @@ COMPAT_MEMORY_ERASERS: tuple[str, ...] = (
     "fluctara.api.v1.aigencompat:erase_user_data",
     # Analytics compat: session summaries, goals, and insights.
     "fluctara.api.v1.analyticscompat.state:erase_user_data",
+    "fluctara.api.v1.braincoach:erase_user_data",
     # CGM compat: per-account session state.
     "fluctara.api.v1.cgmcompat:erase_user_data",
     # Clinical certification compat: owned trials and submissions.
@@ -68,16 +70,21 @@ COMPAT_MEMORY_ERASERS: tuple[str, ...] = (
     "fluctara.api.v1.contentcompat:erase_user_data",
     # Data collection compat: consents and outcomes.
     "fluctara.api.v1.datacompat:erase_user_data",
+    "fluctara.api.v1.educational:erase_user_data",
     # EEG compat: per-account compatibility service instance.
     "fluctara.api.v1.eeg_compat:erase_user_data",
+    "fluctara.api.v1.entrainment:erase_user_data",
     # Gamification compat: progress, achievements, leaderboard, friend requests, challenges.
     "fluctara.api.v1.gamificationcompat:erase_user_data",
     # Gamma compat: per-account compatibility service instance.
     "fluctara.api.v1.gamma_compat:erase_user_data",
+    "fluctara.api.v1.genus:erase_user_data",
     # GENUS compat: enrollments, sessions, and compliance records.
     "fluctara.api.v1.genuscompat:erase_user_data",
     # i18n compat: user locale preferences and owned accessibility profiles.
     "fluctara.api.v1.i18ncompat:erase_user_data",
+    "fluctara.api.v1.immersive:erase_user_data",
+    "fluctara.api.v1.intelligence:erase_user_data",
     # Marketplace compat: developers, owned plugins, installs, and reviews.
     "fluctara.api.v1.marketplacecompat:erase_user_data",
     # Mobile compat: registered push notification tokens.
@@ -124,12 +131,14 @@ COMPAT_MEMORY_ERASERS: tuple[str, ...] = (
     "fluctara.intelligence.adaptive_compat:erase_user_data",
     # Clinical protocols compat service: per-account GENUS consistency trackers.
     "fluctara.protocols.clinical_protocols_compat:erase_user_data",
+    "fluctara.sacredgeometry.accounts:erase_user_data",
     # Voice AI compat service: per-account digital-twin profiles and in-memory twin states.
     "fluctara.voiceai.compat:erase_user_data",
+    "fluctara.ws.breath_pacer:erase_user_data",
     # Notification socket: the notifications it rendered, with their context, in memory.
     "fluctara.ws.notifications:erase_user_data",
 )
-"""Every process-memory compatibility store eraser, as ``"module:function"``."""
+"""Registered process-local account erasers, as ``"module:function"``."""
 
 COMPAT_MEMORY_EXCLUSIONS: MappingProxyType[str, str] = MappingProxyType(
     {

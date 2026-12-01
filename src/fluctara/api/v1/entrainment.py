@@ -37,6 +37,11 @@ router = APIRouter(prefix="/api/v1/entrainment", tags=["entrainment"])
 _sessions: dict[str, dict[str, Any]] = {}
 
 
+def erase_user_data(user_id: str) -> int:
+    """Remove the account's local protocol runners and return their count."""
+    return len(_sessions.pop(user_id, {}))
+
+
 def _get_or_create_engine(user_id: str, session_id: str, protocol_id: str = "instant_calm") -> Any:
     """Return the caller's engine for ``session_id``, creating it if absent.
 

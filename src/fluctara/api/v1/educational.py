@@ -52,6 +52,11 @@ def _get_edu() -> LessonLibrary:
     return _edu
 
 
+def erase_user_data(user_id: str) -> int:
+    """Remove held progress for the account without initialising the lesson library."""
+    return _edu.erase_user(user_id) if _edu is not None else 0
+
+
 @edu_router.get("/lessons")
 async def list_lessons(
     category: str | None = None, difficulty: str | None = None

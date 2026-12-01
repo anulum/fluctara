@@ -52,6 +52,11 @@ def _get_battery() -> CognitiveBattery:
     return _battery
 
 
+def erase_user_data(user_id: str) -> int:
+    """Remove the account's cached cognitive scores without initialising the battery."""
+    return _battery.erase_user(user_id) if _battery is not None else 0
+
+
 GENUS_PROTOCOL = {
     "id": "genus_40hz",
     "name": "GENUS — Gamma Entrainment Using Sensory Stimulation",

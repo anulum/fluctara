@@ -212,6 +212,90 @@ def test_all_stateful_compat_modules_are_declared_or_explicitly_excluded() -> No
     assert unclassified == [], f"Unclassified stateful compat modules: {unclassified}"
 
 
+def test_noncompat_route_state_has_an_erasure_authority_or_classification() -> None:
+    """Catch new process-state candidates in current REST/socket ownership surfaces."""
+    # Inventory sections A, B and D, verified against the live route consumers.
+    classified = {
+        "fluctara.api.v1.atlas": "Static body atlas catalogue.",
+        "fluctara.api.v1.audio_render_queue": "Generated router objects only.",
+        "fluctara.api.v1.billing": "Billing persistence is covered by CMP-BILLING.",
+        "fluctara.api.v1.bodyatlas": "Static body atlas catalogue.",
+        "fluctara.api.v1.cgmreports": "Stateless builder over readings in the current request.",
+        "fluctara.api.v1.chakrafreq": "Static chakra frequency catalogue.",
+        "fluctara.api.v1.claims": "Durable claim store handled by CMP-INTEGRITY.",
+        "fluctara.api.v1.clinical": "Durable outcome tracker handled by CMP-AUXILIARY.",
+        "fluctara.api.v1.cosmic": "Shared geometry and calendar calculators.",
+        "fluctara.api.v1.crossmodal": "Shared namespace without per-account records.",
+        "fluctara.api.v1.cymatics": "Stateless pattern computations.",
+        "fluctara.api.v1.delivery": "Durable delivery store handled by CMP-INTEGRITY.",
+        "fluctara.api.v1.devices": "Device readings are handled by CMP-BIOMETRIC.",
+        "fluctara.api.v1.discovery": "Read-only insight helper has no route that adds sessions.",
+        "fluctara.api.v1.enterprise": "Public routes operate on owner-scoped ORM stores.",
+        "fluctara.api.v1.evidence_graph": "Durable evidence store handled by CMP-INTEGRITY.",
+        "fluctara.api.v1.knowledgebase": "Static knowledge catalogue.",
+        "fluctara.api.v1.multitenant": "Public routes operate on owner-scoped ORM stores.",
+        "fluctara.api.v1.privacy": "Rights jobs and receipts handled by CMP-RIGHTS.",
+        "fluctara.api.v1.scpn": "Knowledge catalogue and bridge erased by CMP-ORM.",
+        "fluctara.api.v1.sessions": "Durable session data handled by CMP-AUXILIARY.",
+        "fluctara.api.v1.temporal": "Shared namespace without account identity.",
+        "fluctara.api.v1.visual": "Stateless visual safety calculator.",
+        "fluctara.api.v1.webxr": "Static environments; owner sessions use the ORM.",
+        "fluctara.intelligence.arsis": "ARSIS cache and side store handled by CMP-AUXILIARY.",
+        "fluctara.ws.backplane": "Current process routing and connection state.",
+        "fluctara.ws.devices": "Device readings are handled by CMP-BIOMETRIC.",
+        "fluctara.ws.evs": "Open transport sockets only.",
+        "fluctara.ws.group_session": "Active client connections and a DB-session factory.",
+        "fluctara.ws.lazarus": "DB-session factory only.",
+        "fluctara.ws.scpn": "DB-session factory only.",
+        "fluctara.ws.sessions": "Active client subscriptions only.",
+    }
+    declared = {entry.partition(":")[0] for entry in COMPAT_MEMORY_ERASERS}
+    assert not declared & classified.keys(), "Registry entries supersede older classifications."
+
+    paths = [
+        *(_SRC_ROOT / "api" / "v1").rglob("*.py"),
+        *(_SRC_ROOT / "ws").rglob("*.py"),
+        _SRC_ROOT / "advancedai" / "suite.py",
+        _SRC_ROOT / "intelligence" / "arsis.py",
+        _SRC_ROOT / "sacredgeometry" / "accounts.py",
+    ]
+    unclassified: dict[str, list[str]] = {}
+    for source in sorted(paths):
+        module = ".".join(source.relative_to(_REPO_ROOT / "src").with_suffix("").parts)
+        if source.name == "__init__.py" or "compat" in module:
+            continue
+        if module in declared or module in classified:
+            continue
+        stateful = _detect_stateful_globals(source)
+        if stateful:
+            unclassified[module] = stateful
+    assert not unclassified, f"Unclassified non-compat state: {unclassified}"
+
+
+def test_empty_noncompat_erasers_leave_their_stores_cold(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Resolve the real registered hooks without filling any of their empty caches."""
+    empty: dict[str, tuple[str, object]] = {
+        "fluctara.advancedai.suite": ("_instance", None),
+        "fluctara.api.v1.advancedai": ("_inmem", None),
+        "fluctara.api.v1.braincoach": ("_coach", None),
+        "fluctara.api.v1.educational": ("_edu", None),
+        "fluctara.api.v1.entrainment": ("_sessions", {}),
+        "fluctara.api.v1.genus": ("_battery", None),
+        "fluctara.api.v1.immersive": ("_inmem", None),
+        "fluctara.api.v1.intelligence": ("_optimizer", None),
+        "fluctara.sacredgeometry.accounts": ("_visualizers", {}),
+        "fluctara.ws.breath_pacer": ("_engine", None),
+    }
+    for module_name, (attribute, value) in empty.items():
+        entry = f"{module_name}:erase_user_data"
+        assert entry in COMPAT_MEMORY_ERASERS
+        erase = resolve_compat_eraser(entry)
+        module = sys.modules[module_name]
+        monkeypatch.setattr(module, attribute, value)
+        assert erase("cold-erasure-subject") == 0
+        assert getattr(module, attribute) is value
+
+
 def test_dormant_compat_module_is_not_imported_during_erasure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -503,7 +587,7 @@ def test_communitycompat_erasure_recomputes_social_likes_ratings_chat_and_keeps_
         ).json()["challenge"]["challenge_id"]
         assert alice.post(f"/api/v3/community/challenges/{bob_cid}/join").status_code == 200
 
-        assert _erase_alice(alice_id) >= 10
+        assert _erase_alice(alice_id) == 12
         assert communitycompat.erase_user_data(alice_id) == 0
 
         # Public route checks
@@ -718,7 +802,7 @@ def test_cloud_collab_gamification_marketplace_compat_erasure_via_public_routes(
             == 200
         )
 
-        assert _erase_alice(alice_id) >= 15
+        assert _erase_alice(alice_id) == 21
 
         # Verify cloudcompat via public routes only (re-rating Bob confirms Alice's rating is gone)
         assert alice.get("/api/v3/cloud/status").json()["logged_in"] is False
@@ -1421,7 +1505,7 @@ def test_every_remaining_compat_store_erases_alice_and_preserves_bob() -> None:
 
         # Erase Alice via the rights adapter
         erased_count = _erase_alice(alice_id)
-        assert erased_count >= 28
+        assert erased_count == 39
 
         # Every single store reports 0 on second erase for Alice (run BEFORE lazy-creating GETs)
         for fn in cleanups:

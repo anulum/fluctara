@@ -41,6 +41,11 @@ def forget_socket_readings(user_id: str, db: Session) -> int:
     return _engine.forget_readings(user_id)
 
 
+def erase_user_data(user_id: str) -> int:
+    """Remove the account's legacy socket sessions and resonance tests if present."""
+    return _engine.erase_user(user_id) if _engine is not None else 0
+
+
 def _get_engine() -> BreathPacer:
     global _engine
     if _engine is None:

@@ -30,6 +30,7 @@ architectural task and is not wired here.
 from __future__ import annotations
 
 from dataclasses import asdict
+from threading import Lock
 from typing import TYPE_CHECKING, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -48,6 +49,7 @@ _inmem: ImmersiveSuite | None = None
 # session_id -> owning account (request.state.user_id). Held beside the engine
 # so the serialised ImmersiveSession record stays wire-identical.
 _session_owner: dict[str, str] = {}
+_session_lock = Lock()
 
 
 def _get_inmem() -> ImmersiveSuite:
@@ -57,6 +59,16 @@ def _get_inmem() -> ImmersiveSuite:
 
         _inmem = ImmersiveSuite()
     return _inmem
+
+
+def erase_user_data(user_id: str) -> int:
+    """Remove an account's sessions and their owner-index entries."""
+    with _session_lock:
+        owned = {session_id for session_id, owner in _session_owner.items() if owner == user_id}
+        removed = _inmem.erase_sessions(owned) if _inmem is not None else 0
+        for session_id in owned:
+            del _session_owner[session_id]
+    return removed
 
 
 class NoiseRequest(BaseModel):
@@ -108,21 +120,24 @@ def get_journey(journey_id: str) -> Any:
 
 @router.post("/sessions/start")
 def start_session(req: SessionStartRequest, user_id: str = Depends(get_current_user_id)) -> Any:
-    s = _get_inmem().start_session(req.journey_id, req.spatial, req.noise)
-    _session_owner[s.session_id] = user_id
-    return asdict(s)
+    with _session_lock:
+        session = _get_inmem().start_session(req.journey_id, req.spatial, req.noise)
+        _session_owner[session.session_id] = user_id
+        return asdict(session)
 
 
 @router.post("/sessions/{session_id}/stop")
 def stop_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
-    if _session_owner.get(session_id) != user_id:
-        raise HTTPException(404, "Session not found")
-    s = _get_inmem().stop_session(session_id)
-    return asdict(cast("ImmersiveSession", s))
+    with _session_lock:
+        if _session_owner.get(session_id) != user_id:
+            raise HTTPException(404, "Session not found")
+        session = _get_inmem().stop_session(session_id)
+        return asdict(cast("ImmersiveSession", session))
 
 
 @router.get("/sessions")
 def list_sessions(limit: ListLimit = 20, user_id: str = Depends(get_current_user_id)) -> Any:
     """The caller's immersive sessions, newest first, up to ``limit`` (1–200)."""
-    owned = {sid for sid, owner in _session_owner.items() if owner == user_id}
-    return {"sessions": _get_inmem().list_sessions(limit, owner_ids=owned)}
+    with _session_lock:
+        owned = {sid for sid, owner in _session_owner.items() if owner == user_id}
+        return {"sessions": _get_inmem().list_sessions(limit, owner_ids=owned)}

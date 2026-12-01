@@ -295,6 +295,10 @@ class CognitiveBattery:
         )
         return self._record(user_id, TestType.CDR_SB, raw, normalized, interp)
 
+    def erase_user(self, user_id: str) -> int:
+        """Remove the account's scored assessments and return the count."""
+        return len(self._results.pop(user_id, ()))
+
     def get_results(self, user_id: str) -> list[TestResult]:
         return list(self._results.get(user_id, []))
 

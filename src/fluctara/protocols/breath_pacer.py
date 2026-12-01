@@ -448,6 +448,21 @@ class BreathPacer:
             }
         return {"complete": False, "next_frequency": test.frequencies[test.current_idx]}
 
+    def erase_user(self, owner: str) -> int:
+        """Remove the account's sessions, tests, attached buffers and saved resonance."""
+        removed = int(self._user_resonance.pop(owner, None) is not None)
+        for session_id, session_owner in self._session_owner.copy().items():
+            if session_owner == owner:
+                self._session_owner.pop(session_id, None)
+                self._session_rr.pop(session_id, None)
+                removed += int(self._sessions.pop(session_id, None) is not None)
+        for test_id, test_owner in self._test_owner.copy().items():
+            if test_owner == owner:
+                self._test_owner.pop(test_id, None)
+                self._test_rr.pop(test_id, None)
+                removed += int(self._tests.pop(test_id, None) is not None)
+        return removed
+
     def forget_readings(self, owner: str) -> int:
         """Drop ``owner``'s heart-beat windows, coherence and resonance results; returns how many.
 

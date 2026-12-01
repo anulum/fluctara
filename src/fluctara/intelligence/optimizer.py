@@ -273,12 +273,18 @@ class ProtocolOptimizer:
         """
         return self._qtables.pop(user_id, None) is not None
 
+    def erase_user(self, user_id: str) -> int:
+        """Drop the account's local profile, goal bandits and Q-table and return their count."""
+        removed = int(self._profiles.pop(user_id, None) is not None)
+        removed += int(self.forget_biometric(user_id))
+        for key in self._ucb.copy():
+            if key.rsplit(":", 1)[0] == user_id:
+                removed += int(self._ucb.pop(key, None) is not None)
+        return removed
+
     def forget(self, user_id: str) -> None:
         """Drop every in-memory trace of ``user_id`` (profile, bandits, Q-table)."""
-        self._profiles.pop(user_id, None)
-        self._qtables.pop(user_id, None)
-        for key in [k for k in self._ucb if k.split(":", 1)[0] == user_id]:
-            del self._ucb[key]
+        self.erase_user(user_id)
 
     def record_outcome(
         self,

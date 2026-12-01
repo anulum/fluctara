@@ -141,6 +141,10 @@ class LessonLibrary:
         self._progress.setdefault(user_id, {})[lesson_id] = progress
         return progress
 
+    def erase_user(self, user_id: str) -> int:
+        """Remove the account's lesson progress and return the number of records removed."""
+        return len(self._progress.pop(user_id, {}))
+
     def get_progress(self, user_id: str) -> list[LessonProgress]:
         return list(self._progress.get(user_id, {}).values())
 

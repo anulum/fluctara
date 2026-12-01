@@ -78,6 +78,15 @@ class BrainCoach:
         except (ImportError, OSError, RuntimeError):
             self._engine = None
 
+    def erase_user(self, user_id: str) -> int:
+        """Remove the account's cached coaching conversations and return their count."""
+        owned = (
+            session_id
+            for session_id, session in self._sessions.copy().items()
+            if session.user_id == user_id
+        )
+        return sum(self._sessions.pop(session_id, None) is not None for session_id in owned)
+
     def start_session(
         self, user_id: str, style: CoachingStyle = CoachingStyle.SUPPORTIVE
     ) -> CoachSession:

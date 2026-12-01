@@ -405,6 +405,10 @@ class SessionRecommender:
         """Initialise an empty per-user session history."""
         self._history: dict[str, list[dict[str, Any]]] = {}
 
+    def erase_user(self, user_id: str) -> int:
+        """Remove the account's recorded outcomes and return the number removed."""
+        return len(self._history.pop(user_id, ()))
+
     def record_session(self, user_id: str, session_data: dict[str, Any]) -> None:
         """Append one timestamped session outcome for ``user_id``."""
         self._history.setdefault(user_id, []).append(
@@ -575,6 +579,11 @@ class AdvancedAISuite:
         self._protocol_gen = AdaptiveProtocolGenerator()
         self._coach = AICoach()
 
+    def erase_user(self, user_id: str) -> int:
+        """Remove the account's birth date and local learning history."""
+        birth_date = self._birth_dates.pop(user_id, None)
+        return int(birth_date is not None) + self._predictive.erase_user(user_id)
+
     def set_user_birth_date(self, user_id: str, birth_date: date) -> None:
         """Store ``birth_date`` for ``user_id``."""
         self._birth_dates[user_id] = birth_date
@@ -656,6 +665,12 @@ class AdvancedAISuite:
 
 
 _instance: AdvancedAISuite | None = None
+
+
+def erase_user_data(user_id: str) -> int:
+    """Erase the account's records from the process-wide suite if it exists."""
+    suite = _instance
+    return 0 if suite is None else suite.erase_user(user_id)
 
 
 def get_suite() -> AdvancedAISuite:

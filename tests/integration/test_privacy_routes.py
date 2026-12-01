@@ -10,13 +10,23 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
+import fluctara.advancedai.suite as shared_advancedai
+import fluctara.api.v1.advancedai as advancedai_mod
+import fluctara.api.v1.braincoach as braincoach_mod
 import fluctara.api.v1.devices as devices_mod
+import fluctara.api.v1.educational as education_mod
+import fluctara.api.v1.entrainment as entrainment_mod
+import fluctara.api.v1.genus as genus_mod
+import fluctara.api.v1.immersive as immersive_mod
+import fluctara.api.v1.intelligence as intelligence_mod
 import fluctara.api.v1.notifications as notifications_mod
 from fluctara.api.v1.claims import existing_claim_lifecycle_store, reset_claim_lifecycle_store
 from fluctara.api.v1.clinical import existing_outcome_tracker, reset_outcome_tracker
@@ -29,6 +39,7 @@ from fluctara.api.v1.multiprotocolentrainmentcompat import forget_session_biofee
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.db import engine as engine_mod
 from fluctara.db.models import Profile
+from fluctara.entrainment.runner import _HAS_RUST as _HAS_PROTOCOL_RUNNER
 from fluctara.intelligence.arsis import existing_arsis_service, reset_arsis_service
 from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
@@ -36,7 +47,10 @@ from fluctara.platform.orm_store import ORMUserStore
 from fluctara.privacy.adapters import BiometricForgetterRightsAdapter
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.privacy.rights import ComponentStatus, RightsOperation
+from fluctara.sacredgeometry import accounts as visualizers
+from fluctara.sacredgeometry.visualizer import SacredGeometryState
 from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.ws import breath_pacer as ws_breath_pacer
 from fluctara.ws import notifications as ws_notifications
 from tests.evidence_rights_support import seed_evidence
 
@@ -806,3 +820,144 @@ def test_account_erasure_clears_both_in_memory_notification_centres_and_keeps_ot
         assert centre.list_notifications(owner) == []
         kept = sorted((item["metadata"] for item in centre.list_notifications(other)), key=str)
         assert kept == expected
+
+
+def _seed_noncompat_route_memory(client: TestClient, user_id: str) -> dict[str, str]:
+    seeded: tuple[tuple[str, dict[str, object]], ...] = (
+        ("/api/v1/advancedai/biorhythm/set-birthdate", {"birth_date": "1990-01-02"}),
+        (
+            "/api/v1/advancedai/learn/session",
+            {"goal": "focus", "protocol": "calm", "effectiveness": 0.7, "duration": 20},
+        ),
+        ("/api/v1/education/lessons/intro/complete?quiz_score=0.9", {}),
+        ("/api/v1/genus/score/face-name", {"correct": 6, "total": 8}),
+        ("/api/v1/intelligence/optimize", {"goal": "maximize_coherence"}),
+        ("/api/v1/vibrana/configure", {"mode": "focus"}),
+        ("/api/v1/vibrana/session/start", {}),
+    )
+    for endpoint, payload in seeded:
+        response = client.post(endpoint, json=payload)
+        assert response.status_code == 200, response.text
+    coach = client.post("/api/v1/coach/start", json={})
+    assert coach.status_code == 200, coach.text
+    immersive = client.post("/api/v1/immersive/sessions/start", json={})
+    assert immersive.status_code == 200, immersive.text
+    runner = client.post("/api/v1/entrainment/start", json={"session_id": "erasure-test"})
+    assert runner.status_code == (200 if _HAS_PROTOCOL_RUNNER else 503), runner.text
+
+    token = create_token(user_id, _AUTH_SECRET)
+    with client.websocket_connect(f"/ws/breath-pacer/seed?token={token}") as breath:
+        breath.send_json({"action": "start"})
+        session = breath.receive_json()
+        assert session["type"] == "started"
+        breath.send_json({"action": "resonance_start"})
+        resonance = breath.receive_json()
+        assert resonance["type"] == "resonance_started"
+    return {
+        "coach": coach.json()["session_id"],
+        "immersive": immersive.json()["session_id"],
+        "breath": session["session_id"],
+        "resonance": resonance["test_id"],
+    }
+
+
+def test_account_erasure_clears_noncompat_live_state_and_preserves_other_account(
+    privacy_app: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Seed the public account surfaces and verify scoped erasure on the real rights route."""
+    monkeypatch.setattr(shared_advancedai, "_instance", None)
+    monkeypatch.setattr(advancedai_mod, "_inmem", None)
+    monkeypatch.setattr(braincoach_mod, "_coach", None)
+    monkeypatch.setattr(education_mod, "_edu", None)
+    monkeypatch.setattr(entrainment_mod, "_sessions", {})
+    monkeypatch.setattr(immersive_mod, "_inmem", None)
+    monkeypatch.setattr(immersive_mod, "_session_owner", {})
+    monkeypatch.setattr(genus_mod, "_battery", None)
+    monkeypatch.setattr(intelligence_mod, "_optimizer", None)
+    monkeypatch.setattr(intelligence_mod, "_hydrated", set())
+    monkeypatch.setattr(ws_breath_pacer, "_engine", None)
+    monkeypatch.setattr(visualizers, "_visualizers", {})
+    monkeypatch.delenv("FLUCTARA_ARCANE_MODEL", raising=False)
+
+    owner = _seed_user("erasure-owner@x.com")
+    other = _seed_user("erasure-other@x.com")
+    clients = {user_id: _client(privacy_app, user_id) for user_id in (owner, other)}
+    records = {
+        user_id: _seed_noncompat_route_memory(client, user_id)
+        for user_id, client in clients.items()
+    }
+    shared_suite = shared_advancedai.get_suite()
+    for user_id in (owner, other):
+        shared_suite.set_user_birth_date(user_id, date(1994, 6, 15))
+        shared_suite.record_session_outcome(user_id, "focus", "preset", 0.65, 30)
+
+    owner_visualizer = visualizers.visualizer_for(owner)
+    other_visualizer = visualizers.visualizer_for(other)
+    token = create_token(owner, _AUTH_SECRET)
+    with clients[owner].websocket_connect(f"/ws/vibrana?token={token}") as realtime:
+        realtime.send_json({"action": "state"})
+        before = realtime.receive_json()
+        assert before["mode"] == "focus"
+        assert before["is_active"] is True
+        erased = clients[owner].delete(
+            "/api/v1/privacy/data?idempotency_key=erase-noncompat-memory"
+        )
+        assert erased.status_code == 200, erased.text
+        receipt = erased.json()["receipt"]
+        assert receipt["status"] == "completed"
+        compat = next(
+            row for row in receipt["components"] if row["component_id"] == "CMP-COMPAT-MEMORY"
+        )
+        assert compat["component_status"] == "completed"
+        assert compat["record_count"] == 14 + int(_HAS_PROTOCOL_RUNNER)
+        assert owner_visualizer.state == SacredGeometryState()
+        realtime.send_json({"action": "state"})
+        with pytest.raises(WebSocketDisconnect) as disconnected:
+            realtime.receive_json()
+        assert disconnected.value.code == 1008
+
+    advanced = advancedai_mod._inmem
+    coach = braincoach_mod._coach
+    education = education_mod._edu
+    immersive_suite = immersive_mod._inmem
+    assert advanced is not None and coach is not None and education is not None
+    assert immersive_suite is not None
+    assert advanced.get_biorhythm(owner, date(2026, 12, 1)) is None
+    assert advanced.get_user_patterns(owner) == {"sessions": 0, "patterns": []}
+    assert shared_suite.get_biorhythm(owner) is None
+    assert shared_suite.get_user_patterns(owner)["sessions"] == 0
+    assert shared_suite.get_biorhythm(other) is not None
+    assert shared_suite.get_user_patterns(other)["sessions"] == 1
+    assert coach.get_session(records[owner]["coach"], owner) is None
+    assert education.get_progress(owner) == []
+    assert owner not in entrainment_mod._sessions
+    assert immersive_suite.list_sessions(owner_ids={records[owner]["immersive"]}) == []
+    assert records[owner]["immersive"] not in immersive_mod._session_owner
+    assert owner not in visualizers._visualizers
+    assert other_visualizer.state.is_active
+    assert other_visualizer.state.mode.value == "focus"
+    optimizer = intelligence_mod._optimizer
+    pacer = ws_breath_pacer._engine
+    assert optimizer is not None and pacer is not None
+    battery = genus_mod._battery
+    assert battery is not None
+    assert battery.get_results(owner) == []
+    assert owner not in optimizer._profiles
+    assert (owner, "maximize_coherence") not in intelligence_mod._hydrated
+    assert (other, "maximize_coherence") in intelligence_mod._hydrated
+    assert other in optimizer._profiles
+    assert records[owner]["breath"] not in pacer._sessions
+    assert records[owner]["resonance"] not in pacer._tests
+    assert records[other]["breath"] in pacer._sessions
+    assert records[other]["resonance"] in pacer._tests
+
+    other_client = clients[other]
+    assert len(other_client.get("/api/v1/genus/results").json()) == 1
+    assert other_client.get("/api/v1/advancedai/biorhythm").status_code == 200
+    assert other_client.get("/api/v1/advancedai/learn/patterns").json()["sessions"] == 1
+    assert other_client.get(f"/api/v1/coach/{records[other]['coach']}/debrief").status_code == 200
+    assert len(other_client.get("/api/v1/education/progress").json()["progress"]) == 1
+    other_sessions = other_client.get("/api/v1/immersive/sessions").json()["sessions"]
+    assert [session["session_id"] for session in other_sessions] == [records[other]["immersive"]]
+    if _HAS_PROTOCOL_RUNNER:
+        assert other_client.get("/api/v1/entrainment/snapshot/erasure-test").status_code == 200

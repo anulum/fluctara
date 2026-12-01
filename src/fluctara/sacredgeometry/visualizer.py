@@ -188,6 +188,10 @@ class SacredGeometryVisualizer:
     def __init__(self) -> None:
         self._state = SacredGeometryState()
 
+    def reset(self) -> None:
+        """Restore the defaults and discard the active session and all visual state."""
+        self._state = SacredGeometryState()
+
     @property
     def state(self) -> SacredGeometryState:
         return self._state

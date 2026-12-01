@@ -49,6 +49,11 @@ def _get_inmem() -> AdvancedAISuite:
     return _inmem
 
 
+def erase_user_data(user_id: str) -> int:
+    """Remove an account's in-memory birth date and learning records without loading the suite."""
+    return _inmem.erase_user(user_id) if _inmem is not None else 0
+
+
 def _engine(db: Session = Depends(get_db)) -> ORMModelStore:
     from fluctara.advancedai.orm_models import ORMModelStore
 

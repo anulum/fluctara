@@ -45,6 +45,11 @@ def _get_coach() -> BrainCoach:
     return _coach
 
 
+def erase_user_data(user_id: str) -> int:
+    """Remove the account's cached conversations without initialising the coach."""
+    return _coach.erase_user(user_id) if _coach is not None else 0
+
+
 def _persisted_coach(db: Session = Depends(get_db)) -> PersistedCoach:
     """Store-backed coach conversation lifecycle for this request (persistence
     import deferred so importing this route does not pull in the DB layer)."""

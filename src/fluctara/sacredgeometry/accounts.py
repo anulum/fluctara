@@ -37,10 +37,20 @@ def visualizer_for(owner: str) -> SacredGeometryVisualizer:
         return visualizer
 
 
+def erase_user_data(user_id: str) -> int:
+    """Remove an account's visualizer and clear state still referenced by an open socket."""
+    with _lock:
+        visualizer = _visualizers.pop(user_id, None)
+        if visualizer is None:
+            return 0
+        visualizer.reset()
+        return 1
+
+
 def reset_visualizers() -> None:
     """Forget every account's visualizer (used by tests and process shutdown)."""
     with _lock:
         _visualizers.clear()
 
 
-__all__ = ["reset_visualizers", "visualizer_for"]
+__all__ = ["erase_user_data", "reset_visualizers", "visualizer_for"]

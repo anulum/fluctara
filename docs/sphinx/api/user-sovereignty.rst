@@ -161,8 +161,8 @@ the cross-store rights coordinator. Its receipt reports every component as
 ``completed``, ``retained``, ``delayed``, ``failed``, or ``not_applicable``. In
 addition to durable stores and biometric forgetters (``CMP-BIOMETRIC``),
 account erasure clears non-biometric per-account records kept in process memory
-by loaded compatibility routers and services in the serving process
-(``CMP-COMPAT-MEMORY``, declared in
+by registered current and compatibility routers and services in the
+serving process (``CMP-COMPAT-MEMORY``, declared in
 ``fluctara.privacy.compat_memory_erasure.COMPAT_MEMORY_ERASERS``, manifest
 ``2026-11-24.2``). Process-memory erasure applies to the serving process only.
 The session outcomes in ``outcomes.db`` and the ARSIS profile in

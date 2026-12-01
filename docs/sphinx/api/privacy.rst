@@ -28,9 +28,12 @@ Immediately after ``CMP-BIOMETRIC``, the compatibility-memory component
 (``CMP-COMPAT-MEMORY``, component manifest ``2026-11-24.2``) runs on erasure
 only: it invokes every declared eraser in
 ``fluctara.privacy.compat_memory_erasure.COMPAT_MEMORY_ERASERS`` for
-compatibility and ``/api/v1/sync`` modules currently loaded in the serving
-process, clearing non-biometric per-account process-memory records in the
-serving process without importing dormant routers. Rooms, channels, and sessions hosted by the erased
+registered routers and services loaded in the serving process. This clears
+non-biometric per-account records such as notifications, birth dates and
+learning history in the route and process-wide Advanced AI suites, coaching
+and lesson progress, optimiser caches, cognitive scores, breathing,
+entrainment and immersive sessions, and visualiser state. The registry
+skips dormant modules. Rooms, channels, and sessions hosted by the erased
 account in compatibility stores are erased whole (matching ``CMP-GENERIC``),
 while references left on other accounts' items are removed and derived
 aggregates recomputed. Because process memory is local to the serving
