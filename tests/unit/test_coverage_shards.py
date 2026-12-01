@@ -22,10 +22,15 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _shard_roots() -> list[str]:
-    """Return the directories the coverage shards search for test modules."""
+    """Return the directories every shard selection searches for test modules.
+
+    The workflow selects modules in several places (the shard verifier, the plain
+    suite shards and the coverage shards); all of them must search the same roots.
+    """
     workflow = (ROOT / ".github" / "workflows" / "ci-unit-quality.yml").read_text(encoding="utf-8")
     found: list[str] = re.findall(r"find (.+?) -name 'test_\*\.py'", workflow)
-    assert len(found) == 1, found
+    assert found, "no shard module selection found"
+    assert len(set(found)) == 1, found
     return found[0].split()
 
 
