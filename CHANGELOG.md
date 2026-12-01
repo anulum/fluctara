@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-01 — A revoked paid tier loses its larger quota within a minute)
+
+- Once an account reached the free daily budget, the quota middleware resolved its paid tier from billing and kept a paid answer until the account's daily reset. A refunded, cancelled or revoked subscription or grant therefore kept the paid budget for up to 24 hours.
+- A paid answer is now asked again after 60 seconds. A free answer is still rechecked after 300 seconds, so an upgrade is seen within five minutes.
+
 ### Fixed (2026-12-01 — Only operators write the v3 notification templates and escalation policies)
 
 - **The defect.** Templates and escalation policies under `/api/v3/notifications` are tenant-global: every signed-in account reads them. Even so, any signed-in account could create them, the stores had no count bound, and subject, body, variables and steps were unbounded.

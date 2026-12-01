@@ -65,6 +65,12 @@ QUOTA_EXEMPT_PATHS: frozenset[str] = frozenset(
 #: member who upgrades after reaching the cap is served without waiting for the daily reset.
 DEFAULT_TIER_RECHECK_SECONDS = 300.0
 
+#: How long a resolved paid-tier answer is reused before billing is asked again (since
+#: 2026-12-01; it was kept until the daily reset). A refunded, cancelled or revoked
+#: subscription or grant therefore loses its paid budget within a minute. Billing reads
+#: the stored rows on every call, so this bounds the staleness without an invalidation hook.
+PAID_TIER_RECHECK_SECONDS = 60.0
+
 #: Header binding two-second ambient chunks to an active owning listening admission
 #: so multi-hour continuous sessions meter against their admitted duration rather
 #: than exhausting the daily HTTP request budget.
@@ -251,14 +257,19 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
     async def _effective_tier(self, user_id: str, now: float) -> str:
         """Resolve an account's billing tier once it reaches the default tier's budget.
 
-        A paid answer is kept until the account's daily reset; a default-tier answer is
-        asked again after ``DEFAULT_TIER_RECHECK_SECONDS``. When billing cannot answer,
-        the default tier applies to this request and nothing is cached.
+        A paid answer is asked again after ``PAID_TIER_RECHECK_SECONDS`` and a default-tier
+        answer after ``DEFAULT_TIER_RECHECK_SECONDS``. When billing cannot answer, the
+        default tier applies to this request and nothing is cached.
         """
         cached = self._resolved_tiers.get(user_id)
         if cached is not None:
             tier, resolved_at = cached
-            if tier != self._default_tier or now - resolved_at < DEFAULT_TIER_RECHECK_SECONDS:
+            max_age = (
+                DEFAULT_TIER_RECHECK_SECONDS
+                if tier == self._default_tier
+                else PAID_TIER_RECHECK_SECONDS
+            )
+            if now - resolved_at < max_age:
                 return tier
         try:
             tier = await run_in_threadpool(self._tier_resolver, user_id)

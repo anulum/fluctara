@@ -307,9 +307,9 @@ class TestPaidTierQuota:
         ]
 
 
-def test_default_tier_answer_is_rechecked_and_paid_answer_kept() -> None:
-    """A free answer expires after the recheck window; a paid one lasts until reset."""
-    answers = iter(["free", "premium"])
+def test_default_tier_answer_is_rechecked_and_paid_answer_kept_for_a_minute() -> None:
+    """A free answer expires after 300 s; a paid one is reused for 60 s, then asked again."""
+    answers = iter(["free", "premium", "premium"])
     calls: list[str] = []
 
     def resolver(user_id: str) -> str:
@@ -327,8 +327,30 @@ def test_default_tier_answer_is_rechecked_and_paid_answer_kept() -> None:
         asyncio.run(mw._effective_tier("u", start + qm.DEFAULT_TIER_RECHECK_SECONDS + 1))
         == "premium"
     )
-    assert asyncio.run(mw._effective_tier("u", start + 50_000)) == "premium"
+    paid_at = start + qm.DEFAULT_TIER_RECHECK_SECONDS + 1
+    assert asyncio.run(mw._effective_tier("u", paid_at + qm.PAID_TIER_RECHECK_SECONDS - 1)) == (
+        "premium"
+    )
     assert calls == ["u", "u"]
+    assert asyncio.run(mw._effective_tier("u", paid_at + qm.PAID_TIER_RECHECK_SECONDS + 1)) == (
+        "premium"
+    )
+    assert calls == ["u", "u", "u"]
+
+
+def test_a_revoked_paid_tier_loses_its_budget_within_a_minute() -> None:
+    """A subscription refunded after its paid answer is seen as free on the next recheck."""
+    answers = iter(["pro", "free"])
+
+    def resolver(_user_id: str) -> str:
+        return next(answers)
+
+    mw = QuotaManagerMiddleware(FastAPI(), tier_resolver=resolver)
+    assert asyncio.run(mw._effective_tier("u", 1_000.0)) == "pro"
+    assert asyncio.run(mw._effective_tier("u", 1_000.0 + qm.PAID_TIER_RECHECK_SECONDS + 1)) == (
+        "free"
+    )
+    assert qm.PAID_TIER_RECHECK_SECONDS <= 60.0
 
 
 def test_resolved_tiers_are_dropped_with_their_counters() -> None:
