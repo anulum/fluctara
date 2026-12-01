@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 from fastapi import WebSocket
@@ -27,6 +27,9 @@ from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.ws import notifications as ws_notifications
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 
 @pytest.fixture
@@ -309,6 +312,13 @@ def test_ws_notification_mutations_are_owner_scoped(
     assert owner_stats["unread"] == 1
 
 
+def _socket_engine_metadata(user_id: str) -> list[dict[str, Any]]:
+    """Return the metadata of ``user_id``'s notifications held in the socket's memory."""
+    engine = ws_notifications._engine
+    assert engine is not None
+    return [item["metadata"] for item in engine.list_notifications(user_id)]
+
+
 def _grant_biometric_via_http(client: TestClient, user_id: str) -> None:
     """Grant ``PUR-BIOMETRIC`` through the public consent route."""
     token = create_token(user_id, _AUTH_SECRET)
@@ -365,6 +375,16 @@ def test_ws_send_with_biometric_context_needs_choice_and_leaves_with_it(
 
     kept = durable_ws_client.get("/api/v1/notifications", headers=headers).json()["notifications"]
     assert [item["metadata"] for item in kept] == [plain_context]
+    assert _socket_engine_metadata(user_id) == [plain_context]
+
+
+def test_forgetting_socket_notifications_before_any_socket_rendered_one_removes_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With no socket engine created yet there is nothing in memory to forget."""
+    monkeypatch.setattr(ws_notifications, "_engine", None)
+    nobody = cast("Session", None)
+    assert ws_notifications.forget_socket_biometric_notifications("ws_nobody", nobody) == 0
 
 
 @pytest.mark.parametrize("metric", ["hrv_rmssd", "HRV_RMSSD", "Heart_Rate"])
@@ -415,6 +435,7 @@ def test_ws_evaluate_rules_with_biometric_metric_needs_choice_and_leaves_with_it
 
     kept = durable_ws_client.get("/api/v1/notifications", headers=headers).json()["notifications"]
     assert [item["metadata"] for item in kept] == [{"streak_days": 3.0}]
+    assert _socket_engine_metadata(user_id) == [{"streak_days": 3.0}]
 
 
 def test_ws_evaluate_rules_ignores_boolean_and_non_finite_metric_values(

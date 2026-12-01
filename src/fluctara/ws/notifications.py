@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
@@ -27,6 +27,9 @@ from fluctara.privacy.biometric_routes import is_biometric_name
 from fluctara.ws import backplane
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
 
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+
 router = APIRouter()
 
 _engine: NotificationCenter | None = None
@@ -38,6 +41,24 @@ def _lazy_engine() -> NotificationCenter:
     if _engine is None:
         _engine = NotificationCenter()
     return _engine
+
+
+def forget_socket_biometric_notifications(user_id: str, db: Session) -> int:
+    """Drop ``user_id``'s in-memory socket notifications that carry body-reading context.
+
+    The socket keeps every notification it renders, with the ``send`` context or the
+    ``evaluate_rules`` metrics as metadata, in its process-wide :class:`NotificationCenter`.
+    The database copies are deleted by
+    :func:`fluctara.api.v1.notifications.forget_biometric_notifications`. This clears the copy in
+    memory, matching keys at any depth with
+    :func:`fluctara.privacy.biometric_routes.is_biometric_name`. Registered in
+    :data:`fluctara.privacy.biometric_retention.BIOMETRIC_FORGETTERS`, so withdrawing
+    ``PUR-BIOMETRIC`` or erasing an account calls it. Returns how many were dropped.
+    """
+    del db
+    if _engine is None:
+        return 0
+    return _engine.forget_with_metadata_keys(user_id, is_biometric_name)
 
 
 async def _local_broadcast_to_user(user_id: str, payload: dict[str, Any]) -> int:

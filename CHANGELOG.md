@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-01 — Socket notifications forget biometric context on withdrawal)
+
+- The notification socket keeps every notification it renders in process memory, with the `send` context or the `evaluate_rules` metrics as metadata. Withdrawing `PUR-BIOMETRIC` or erasing an account deleted only the database copies, so a notification fired from a body reading (heart rate, HRV, pulse at any depth) stayed in memory. A new biometric forgetter, `forget_socket_biometric_notifications`, now clears those in-memory copies too; non-biometric notifications stay.
+
 ### Security (2026-11-27 — GDPR schema completeness, post-email-change erasure, at-rest PHI sealing, and biometric consent)
 
 - **Post-email-change GDPR export and erasure.** `SQLiteAuthRightsAdapter` now exports and erases `email_change_approvals`, `email_change_reservations`, and `email_change_requests` ahead of `DELETE FROM users`, preventing foreign-key constraint failures when erasing an account after a verified email change.

@@ -102,8 +102,10 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.ws.evs:forget_socket_scorers",
     # Compiled Kuramoto program: may carry measured calibration anchors and connectivity weights.
     "fluctara.api.v1.scpn:forget_compiled_bridge",
-    # Alert notifications fired from metrics named like body readings, in the database and memory.
+    # Alert notifications fired from metrics named like body readings, in the database and memory,
+    # and the socket's in-memory copies of the notifications it rendered.
     "fluctara.api.v1.notifications:forget_biometric_notifications",
+    "fluctara.ws.notifications:forget_socket_biometric_notifications",
     # Session outcomes: metric values named like body readings (the rating stays).
     "fluctara.api.v1.aigencompat:forget_outcome_biometric_metrics",
     # Coherence healing: persisted and in-memory biometric-driven healing sessions.
