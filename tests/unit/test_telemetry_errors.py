@@ -16,10 +16,12 @@ nothing is sent and no DSN is required.
 
 from __future__ import annotations
 
+import inspect
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from sentry_sdk.consts import ClientConstructor
 
 from fluctara.telemetry import errors as errors_module
 from fluctara.telemetry.errors import init_error_tracking
@@ -66,3 +68,23 @@ class TestInitialise:
         kwargs = fake.init.call_args.kwargs
         assert kwargs["environment"] == "staging"
         assert kwargs["traces_sample_rate"] == 0.25
+
+
+class TestInstalledSdk:
+    """The options the initialiser passes exist in the SDK the locks install."""
+
+    def test_the_installed_sdk_accepts_every_option_passed(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Every keyword ``init_error_tracking`` passes is an option of the real client.
+
+        The other tests fake ``sentry_sdk``, so they would still pass against a release
+        that drops an option. Sentry 3 removed ``send_default_pii`` and raises on it,
+        which would stop the app factory as soon as a DSN is configured.
+        """
+        accepted = inspect.signature(ClientConstructor.__init__).parameters
+        fake = _install_fake_sentry(monkeypatch)
+        init_error_tracking("https://k@example.test/1")
+        passed = set(fake.init.call_args.kwargs)
+        assert passed == {"dsn", "environment", "traces_sample_rate", "send_default_pii"}
+        assert passed <= set(accepted)

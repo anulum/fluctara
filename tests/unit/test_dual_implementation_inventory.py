@@ -210,9 +210,12 @@ def _defines_engine_flag(source: str) -> bool:
                 isinstance(target, ast.Name) and target.id == "_HAS_RUST" for target in node.targets
             ):
                 return True
-        elif isinstance(node, ast.AnnAssign):
-            if isinstance(node.target, ast.Name) and node.target.id == "_HAS_RUST":
-                return True
+        elif (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == "_HAS_RUST"
+        ):
+            return True
     return False
 
 

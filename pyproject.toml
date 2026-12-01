@@ -67,7 +67,10 @@ all = [
     "setuptools>=83",  # Avoid vulnerable transitive BrainFlow dependency
     "pylsl>=1.18.2",
     "prometheus-client>=0.25.0",
-    "sentry-sdk>=2.66.0",
+    # Sentry 3 replaces send_default_pii (it raises on the option) with data_collection,
+    # which collects user identity and HTTP bodies by default; that move needs its
+    # own privacy review, so the 2.x line stays pinned until it is made.
+    "sentry-sdk>=2.66.0,<3",
     "opentelemetry-sdk>=1.44.0",
     "opentelemetry-exporter-otlp-proto-http>=1.44.0",
     "redis>=8.0.1",
@@ -85,7 +88,10 @@ devices = [
 ]
 observability = [
     "prometheus-client>=0.25.0",
-    "sentry-sdk>=2.66.0",
+    # Sentry 3 replaces send_default_pii (it raises on the option) with data_collection,
+    # which collects user identity and HTTP bodies by default; that move needs its
+    # own privacy review, so the 2.x line stays pinned until it is made.
+    "sentry-sdk>=2.66.0,<3",
     "opentelemetry-sdk>=1.44.0",
     "opentelemetry-exporter-otlp-proto-http>=1.44.0",
 ]
@@ -95,7 +101,7 @@ dev = [
     "pytest-cov>=6.0",
     "pytest-benchmark>=5.0",
     "pytest-timeout>=2.3",  # per-test --timeout=30 in CI and tools/preflight.py
-    "ruff>=0.16.10",
+    "ruff>=0.17.6",
     "mypy==2.3.1",  # fleet-standard pin; mypy 2.x flips disallow_untyped_decorators on and floods the FastAPI route layer
     "boto3-stubs[s3]>=1.43.0,<2",  # typed private object-delivery boundary
     "bandit==1.9.4",  # fleet-standard pin; security static-analysis (P3 baseline)
@@ -184,6 +190,9 @@ testpaths = ["tests"]
 # raises ModuleNotFoundError in the CI jobs that call `pytest` directly.
 pythonpath = ["."]
 asyncio_mode = "auto"
+# pytest-asyncio 1.5 warns while this is unset. No asynchronous fixture exists,
+# so "function" changes nothing today and matches the plugin's future default.
+asyncio_default_fixture_loop_scope = "function"
 # A test still running after 360 s gets the stack of every thread written to
 # stderr. pytest-timeout's per-test limit (at most 300 s in any CI step or
 # preflight gate) reports a slow test first; this catches the hang it cannot

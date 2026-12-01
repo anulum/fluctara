@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-12-01 — Monthly Python dependency lock refresh)
+
+- Every hash-locked Python lock is regenerated with the newest versions the declared ranges allow: 52 version changes in each CI interpreter lock and 34 in the runtime lock, among them FastAPI 0.165, Starlette 1.10, httpx 0.29, Pydantic 2.14, SQLAlchemy 2.1.9, NumPy 2.5.5, pytest 9.2 and ruff 0.17.6. All eleven locks audit clean, and the runtime SBOM is regenerated.
+- `sentry-sdk` is held below 3. Sentry 3 rejects the `send_default_pii` option the error tracker passes, so the app would stop at start as soon as a DSN is configured, and its replacement option collects more personal data by default. A new test checks the options the tracker passes against the installed SDK.
+- The ruff floor and the pre-commit hook advance to 0.17.6 together with the locks; one nested condition in a test helper is merged to satisfy the new release.
+
 ### Changed (2026-12-01 — CI suite shards balanced by recorded test durations)
 
 - The eight suite shards of each CI lane (Python 3.11, 3.13, the 3.12 coverage run and the Rust path) are now planned from the module durations that the shards' JUnit reports recorded on the last push to main, longest first, instead of an alphabetical split; one coverage shard had taken 44 minutes while the others took 18 to 33.

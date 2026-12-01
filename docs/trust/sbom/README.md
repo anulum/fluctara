@@ -74,9 +74,10 @@ window. The locks are therefore maintained on a fixed cadence:
 - **Owner:** the FLUCTARA project manager seat.
 - **Same day:** when `pip-audit` reports a finding, locally or in CI, re-run the
   affected lock's recorded command with the fixed version allowed, then audit again.
-- **Monthly, first working day:** re-run every lock's recorded command, audit
-  every lock locally, regenerate the runtime SBOM, and land the result as one
-  commit through the normal gates.
+- **Monthly, first working day:** re-run every lock's recorded command with
+  `--upgrade` added (without it uv keeps the pins already in the output file;
+  uv leaves the flag out of the header), audit every lock locally, regenerate
+  the runtime SBOM, and land the result as one commit through the normal gates.
 - **Same commit:** any `pyproject.toml` dependency change regenerates every lock
   generated from it.
 
@@ -102,3 +103,13 @@ git ls-files -z -- '*requirements*.txt' |
     .venv/bin/pip-audit --disable-pip --no-deps --require-hashes -r "$lock"
   done
 ```
+
+platformdirs 4.14.9 and later refuse a cache directory below a directory that
+other users can write. On such a disk, pass `--cache-dir` with a private
+directory to each `pip-audit` call.
+
+A dependency whose new major release changes behaviour the project relies on is
+held below that major in `pyproject.toml`, with the reason beside the bound, and
+the move to the new major becomes its own reviewed change. `sentry-sdk` is held
+below 3 this way: Sentry 3 rejects `send_default_pii` and replaces it with
+`data_collection`, which collects more personal data by default.
