@@ -39,10 +39,15 @@ exact tree of one published commit, pushed from the canonical local checkout.
 First publish the commit: `origin/main` must point to it and its hosted CI run must
 be green. Record the run ID and conclusion in the release record; the scripts check
 the published tip, not CI. Do not release while release scope, backups, migration
-rehearsal or operator authority are unresolved. From the canonical checkout:
+rehearsal or operator authority are unresolved. On the Linux release client, set
+`TMPDIR` to an existing writable scratch directory on the approved work volume
+(Samsung on the workstation or SAS on ML350). The release script resolves this
+directory and rejects a root-backed path or a nonpersistent filesystem before
+contacting the remote. Set `release_scratch` to that absolute path and
+`release_sha` to the full 40-character commit ID. From the canonical checkout:
 
 ```bash
-FLUCTARA_RELEASE_SHA=<full 40-character commit ID> deploy/release.sh
+TMPDIR="$release_scratch" FLUCTARA_RELEASE_SHA="$release_sha" deploy/release.sh
 ```
 
 `deploy/release.sh`:
@@ -109,7 +114,7 @@ Take a host snapshot before a release that touches data
 On a host without FLUCTARA, stage the tree and run the setup from it:
 
 ```bash
-FLUCTARA_STAGE_ONLY=1 FLUCTARA_RELEASE_SHA=<sha> deploy/release.sh
+TMPDIR="$release_scratch" FLUCTARA_STAGE_ONLY=1 FLUCTARA_RELEASE_SHA="$release_sha" deploy/release.sh
 ssh root@<host> "FLUCTARA_RELEASE_SHA=<sha> FLUCTARA_STAGED_TREE=/opt/fluctara/releases/<sha> \
   bash /opt/fluctara/releases/<sha>/deploy/setup.sh"
 ```

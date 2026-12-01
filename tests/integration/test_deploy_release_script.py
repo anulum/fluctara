@@ -198,6 +198,7 @@ class ReleaseHarness:
         env.update(
             {
                 "FLUCTARA_RELEASE_SHA": sha,
+                "TMPDIR": str(self.tmp),
                 "FLUCTARA_DEPLOY_HOST": "root@fixture",
                 "FLUCTARA_SSH_KEY": str(self.tmp / "unused_key"),
                 "FLUCTARA_RELEASE_STAGE_ROOT": str(self.stage_root),
@@ -300,6 +301,28 @@ def test_malformed_sha_refuses(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "FLUCTARA_RELEASE_SHA must be" in result.stderr
     assert harness.calls == ""
+
+
+def test_invalid_scratch_refuses_before_any_host_contact(tmp_path: Path) -> None:
+    """Require an absolute work-volume path even when TMPDIR follows a symlink."""
+    harness = ReleaseHarness(tmp_path)
+    root_link = tmp_path / "root-link"
+    root_link.symlink_to("/", target_is_directory=True)
+    for selected, diagnostic in (
+        ("", "TMPDIR must name an existing absolute release scratch directory"),
+        ("relative", "TMPDIR must name an existing absolute release scratch directory"),
+        (
+            str(tmp_path / "missing"),
+            "TMPDIR must name an existing absolute release scratch directory",
+        ),
+        ("/", "TMPDIR must be on a separate work volume"),
+        (str(root_link), "TMPDIR must be on a separate work volume"),
+        ("/proc", "TMPDIR must be on a persistent local filesystem"),
+    ):
+        result = harness.run(harness.origin_head(), {"TMPDIR": selected})
+        assert result.returncode == 1
+        assert diagnostic in result.stderr
+        assert harness.calls == ""
 
 
 def test_tree_altered_in_transit_is_never_applied(tmp_path: Path) -> None:
