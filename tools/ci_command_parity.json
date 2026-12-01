@@ -24,8 +24,8 @@
   "local_only": {},
   "local_variants": {
     "pytest tests/ -x --tb=short -q --timeout=30 --ignore=tests/e2e/test_panel_smoke.py --ignore=tests/e2e/test_public_site_layout.py --ignore=tests/e2e/test_public_share.py --ignore=tests/e2e/test_purchase_recovery.py --ignore=tests/e2e/test_public_journey_gate.py": {
-      "ci": "pytest tests/ --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=30",
-      "reason": "CI keeps test files on its custody mount; locally the run stops at the first failure and the real-browser files, which need Playwright, run in the browser gate."
+      "ci": "pytest ${FILES[@]} --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=30",
+      "reason": "CI splits the suite into eight module shards per interpreter (and for the Rust path) on its custody mount, each shard running its own module list; locally one run covers every module, stops at the first failure, and the real-browser files, which need Playwright, run in the browser gate."
     },
     "pytest tests/ --tb=short -q --timeout=30 --cov=src/fluctara --cov-report=term-missing --cov-fail-under=99.29 --cov-precision=2 --ignore=tests/e2e/test_panel_smoke.py --ignore=tests/e2e/test_public_site_layout.py --ignore=tests/e2e/test_public_share.py --ignore=tests/e2e/test_purchase_recovery.py --ignore=tests/e2e/test_public_journey_gate.py": {
       "ci": "pytest ${FILES[@]} --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=90 --cov=src/fluctara --cov-report= --cov-fail-under=0",
