@@ -36,7 +36,7 @@ All gates must pass before merge to main.
 | cargo fmt | `rust` | `cargo fmt --all -- --check` |
 | cargo clippy | `rust` | `cargo clippy --all-targets -- -D warnings` |
 | cargo test | `rust` | `cargo test --all` |
-| Rust-path suite | `python-with-rust` | full pytest suite against the maturin-built extension |
+| Rust-path suite | `python-with-rust-suite (0–7)` | full pytest suite against the shared maturin-built extension, eight module shards |
 | cargo-audit | `security-rust` | Rust dependency security scan (ignoring yanked) |
 | gitleaks | `secret-scan` | whole-history secret scan (v8.30.1, `.gitleaks.toml`, reviewed `.gitleaksignore`) and a planted-secret negative control |
 
@@ -57,9 +57,12 @@ qualify forced-kill cleanup, physical devices or emitted visual timing.
 
 ## Rust-Python Bridge
 
-Built with maturin. The `python-with-rust` CI job builds the extension with
-`maturin develop --release` and runs the whole suite (minus e2e) against it —
-the production configuration, not a keyword subset.
+Built with maturin. The `native-runtime` CI job builds the extension wheel with
+`maturin build --release --locked` and the host-core artifacts once. The
+`python-with-rust` job and the eight `python-with-rust-suite` shards install those
+exact files (checked against `SHA256SUMS`). The shards run the whole suite,
+e2e included, against the extension — the production configuration, not a
+keyword subset. Every test module runs in exactly one shard.
 
 ---
 

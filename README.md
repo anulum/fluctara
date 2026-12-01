@@ -325,7 +325,9 @@ Health check: `GET /health`
 | `python (3.11/3.13)` | ruff lint, ruff format, plain full-suite pass (no coverage) |
 | `coverage (0/1/2)` | full suite on 3.12, sharded three ways, each writing a partial coverage file |
 | `coverage-gate` | combines the shard partials and enforces the <!-- metric:coverage_floor -->99.29 %<!-- /metric --> coverage floor on the union |
-| `python-with-rust` | full suite against the maturin-built Rust extension |
+| `native-runtime` | builds the Rust extension wheel and host-core artifacts once and verifies the eight-shard split |
+| `python-with-rust` | compiled-path gates and the Rust-runtime coverage artifact, on the shared extension |
+| `python-with-rust-suite (0–7)` | full suite against the shared Rust extension, eight module shards |
 | `rust` | cargo fmt, cargo clippy (zero-warnings), cargo test |
 | `mypy` | strict type checking |
 | `security-python` | pip-audit dependency scan, bandit medium+ gate |

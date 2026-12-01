@@ -52,7 +52,7 @@
       "taxonomy_category": 6,
       "workflow": ".github/workflows/ci-compiler-ffi.yml",
       "caller_needs": [],
-      "jobs": ["python-with-rust"]
+      "jobs": ["native-runtime", "python-with-rust", "python-with-rust-suite"]
     },
     {
       "id": "experience-bundles",
@@ -105,7 +105,9 @@
     "licence",
     "rust-lint",
     "rust",
+    "native-runtime",
     "python-with-rust",
+    "python-with-rust-suite",
     "security-rust",
     "secret-scan"
   ],
