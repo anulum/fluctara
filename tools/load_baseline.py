@@ -29,6 +29,8 @@ Scenarios:
   is the number of rooms.
 - ``group_session``: whole room lifecycles (create, join by code, start, pings, end),
   timed per cycle, so room-store writes are measured. The level is the number of rooms.
+- ``studio_export``: concurrent accounts submit real saved revisions, wait for completed
+  jobs and retrieve and verify each WAV against its receipt.
 
 Results go to ``load_baseline.json`` and ``load_baseline.md`` with the commit, the
 configuration and the host. Run it on a host other than the WS workstation, for example::
@@ -56,11 +58,17 @@ import threading
 import time
 from collections.abc import Callable, Coroutine, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any, Protocol
 
 import httpx
 import websockets
+
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools import load_baseline_export as studio
 
 #: Weighted authenticated route mix: (method, path, JSON body or None, weight).
 ROUTE_MIX: tuple[tuple[str, str, dict[str, Any] | None, int], ...] = (
@@ -90,7 +98,8 @@ FANOUT_MESSAGES_PER_S = 5.0
 #: A delivery not seen within this many seconds counts as an error.
 DELIVERY_TIMEOUT_S = 5.0
 
-SCENARIOS = ("route_mix", "ws_fanout", "group_session")
+DEFAULT_SCENARIOS = ("route_mix", "ws_fanout", "group_session")
+SCENARIOS = (*DEFAULT_SCENARIOS, studio.SCENARIO)
 
 
 def percentile(values: Sequence[float], q: float) -> float:
@@ -284,14 +293,48 @@ def free_port() -> int:
 
 def read_proc_usage(pid: int) -> tuple[float, float]:
     """CPU seconds used so far and resident memory in MiB of process ``pid`` (Linux ``/proc``)."""
+    return _process_usage(pid, include_reaped_children=False)
+
+
+def _process_usage(pid: int, *, include_reaped_children: bool) -> tuple[float, float]:
+    """Read process CPU and RSS and optionally account for already reaped children."""
     stat = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
     ticks = os.sysconf("SC_CLK_TCK")
-    cpu_s = (int(stat[11]) + int(stat[12])) / ticks
+    cpu_ticks = int(stat[11]) + int(stat[12])
+    if include_reaped_children:
+        cpu_ticks += int(stat[13]) + int(stat[14])
     rss_kib = 0
     for line in Path(f"/proc/{pid}/status").read_text().splitlines():
         if line.startswith("VmRSS:"):
             rss_kib = int(line.split()[1])
-    return cpu_s, rss_kib / 1024.0
+    return cpu_ticks / ticks, rss_kib / 1024.0
+
+
+def _child_pids(pid: int) -> set[int]:
+    """Read children of every thread, including the Studio worker thread."""
+    children: set[int] = set()
+    for thread in Path(f"/proc/{pid}/task").iterdir():
+        try:
+            children.update(int(child) for child in (thread / "children").read_text().split())
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+    return children
+
+
+def read_proc_tree_usage(pid: int) -> tuple[float, float]:
+    """Read CPU and aggregate RSS for the API, living descendants and reaped renderers."""
+    cpu_s, rss = _process_usage(pid, include_reaped_children=True)
+    pending = _child_pids(pid)
+    while pending:
+        child = pending.pop()
+        try:
+            child_cpu, child_rss = _process_usage(child, include_reaped_children=True)
+            pending.update(_child_pids(child))
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        cpu_s += child_cpu
+        rss += child_rss
+    return cpu_s, rss
 
 
 class MeasuredServer(Protocol):
@@ -320,6 +363,7 @@ class ServerProcess:
         self.port = port
         self.base_url = f"http://127.0.0.1:{port}"
         self._env = {**os.environ, **env}
+        self._measure_renderers = env.get("FLUCTARA_STUDIO_EXPORTS_ENABLED") == "true"
         self._cpus = cpus
         self._log_path = log_path
         self._proc: subprocess.Popen[bytes] | None = None
@@ -377,17 +421,23 @@ class ServerProcess:
             raise RuntimeError("server not started")
         return self._proc.pid
 
+    def _usage(self) -> tuple[float, float]:
+        """Include renderer subprocesses for Studio export measurement."""
+        if self._measure_renderers:
+            return read_proc_tree_usage(self.pid)
+        return read_proc_usage(self.pid)
+
     def _sample_rss(self) -> None:
         """Track the peak resident memory every half second until stopped."""
         while not self._stop_sampler.wait(0.5):
             try:
-                self._rss_peak = max(self._rss_peak, read_proc_usage(self.pid)[1])
+                self._rss_peak = max(self._rss_peak, self._usage()[1])
             except OSError:
                 continue
 
     def take_rss_peak(self) -> float:
         """The peak resident memory since the last call, in MiB, and reset it."""
-        peak, self._rss_peak = self._rss_peak, read_proc_usage(self.pid)[1]
+        peak, self._rss_peak = self._rss_peak, self._usage()[1]
         return max(peak, self._rss_peak)
 
     def stop(self, timeout_s: float = 20.0) -> None:
@@ -643,17 +693,31 @@ def run_ramp(
     seed: int,
 ) -> list[LevelResult]:
     """Run ``scenario`` at each level until it fails; return every level run."""
-    runner = _runner(scenario, seed)
+    is_studio = scenario == studio.SCENARIO
+    runner = None if is_studio else _runner(scenario, seed)
+    studio_projects: list[studio.ExportProject] = []
+    read_usage = read_proc_tree_usage if is_studio else read_proc_usage
     results: list[LevelResult] = []
     for level in levels:
+        run_level: Callable[[float], Coroutine[Any, Any, Samples]]
+        if runner is None:
+            new_tokens = [account.token for account in accounts[len(studio_projects) : level]]
+            studio_projects.extend(
+                asyncio.run(studio.prepare_projects(server.base_url, new_tokens))
+            )
+            run_level = partial(_studio_export_level, server.base_url, studio_projects[:level])
+        else:
+            run_level = partial(runner, server.base_url, accounts, level)
         if warmup_s > 0:
-            asyncio.run(runner(server.base_url, accounts, level, warmup_s))
-        cpu0, _ = read_proc_usage(server.pid)
+            warmup = asyncio.run(run_level(warmup_s))
+            if any(reason.startswith(studio.UNSETTLED) for reason in warmup.errors):
+                raise RuntimeError("Studio export warm-up left an unsettled job")
+        cpu0, _ = read_usage(server.pid)
         server.take_rss_peak()
         t0 = time.monotonic()
-        samples = asyncio.run(runner(server.base_url, accounts, level, duration_s))
+        samples = asyncio.run(run_level(duration_s))
         elapsed = time.monotonic() - t0
-        cpu1, _ = read_proc_usage(server.pid)
+        cpu1, _ = read_usage(server.pid)
         result = summarise(
             scenario,
             level,
@@ -664,9 +728,19 @@ def run_ramp(
         )
         results.append(result)
         print(json.dumps(asdict(result)), flush=True)
-        if is_failure(result):
+        unsettled = any(reason.startswith(studio.UNSETTLED) for reason in samples.errors)
+        if is_failure(result) or unsettled:
             break
     return results
+
+
+async def _studio_export_level(
+    base_url: str, projects: Sequence[studio.ExportProject], duration_s: float
+) -> Samples:
+    """Drive the prepared Studio users through the common statistics collector."""
+    samples = Samples()
+    await studio.run_exports(base_url, projects, duration_s, samples)
+    return samples
 
 
 def git_commit(repo: Path) -> str:
@@ -742,7 +816,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     """Parse the command line."""
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
     p.add_argument("--out", type=Path, required=True, help="directory for load_baseline.json/.md")
-    p.add_argument("--scenarios", default=",".join(SCENARIOS))
+    p.add_argument("--scenarios", default=",".join(DEFAULT_SCENARIOS))
     p.add_argument("--levels", default=",".join(str(v) for v in DEFAULT_LEVELS))
     p.add_argument("--duration", type=float, default=20.0, help="seconds measured per level")
     p.add_argument("--warmup", type=float, default=3.0, help="unmeasured seconds before each level")
@@ -766,6 +840,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         p.error("--levels must be increasing positive integers")
     if args.duration <= 0 or args.warmup < 0 or args.accounts < ROOM_SIZE:
         p.error(f"--duration must be > 0, --warmup >= 0 and --accounts >= {ROOM_SIZE}")
+    if studio.SCENARIO in args.scenario_list and max(args.level_list) > args.accounts:
+        p.error("studio_export requires a distinct account for every concurrent user")
     return args
 
 
@@ -777,18 +853,33 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
     repo = Path(__file__).resolve().parents[1]
-    data_dir = Path(tempfile.mkdtemp(prefix="fluctara-load-"))
+    studio_selected = studio.SCENARIO in args.scenario_list
+    data_dir = Path(
+        tempfile.mkdtemp(
+            prefix="fluctara-load-", dir=args.out.resolve() if studio_selected else None
+        )
+    )
     auth_secret, privacy_key = secrets.token_hex(32), secrets.token_hex(32)
     env = production_env(data_dir, auth_secret, privacy_key, secrets.token_hex(32))
-    accounts = provision_accounts(Path(env["FLUCTARA_AUTH_DB_PATH"]), auth_secret, args.accounts)
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     scenarios: dict[str, Any] = {}
     server_commands: dict[str, list[str]] = {}
     smoke_checked = False
     try:
+        accounts = provision_accounts(
+            Path(env["FLUCTARA_AUTH_DB_PATH"]), auth_secret, args.accounts
+        )
         for name in args.scenario_list:
+            scenario_env = env
+            if name == studio.SCENARIO:
+                scenario_env = {
+                    **env,
+                    "FLUCTARA_STUDIO_WRITES_ENABLED": "true",
+                    "FLUCTARA_STUDIO_EXPORTS_ENABLED": "true",
+                    "FLUCTARA_STUDIO_EXPORT_ROOT": str(data_dir / "studio-exports"),
+                }
             server = ServerProcess(
-                env, free_port(), args.server_cpus, args.out / f"server_{name}.log"
+                scenario_env, free_port(), args.server_cpus, args.out / f"server_{name}.log"
             )
             server_commands[name] = server.command()
             try:
@@ -834,6 +925,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "duration_s": args.duration,
             "warmup_s": args.warmup,
             "accounts": args.accounts,
+            "backplane": "redis" if os.environ.get("FLUCTARA_REDIS_URL") else "local",
             "server_cpus": args.server_cpus,
             "seed": args.seed,
             "server_command": server_commands[args.scenario_list[0]],
@@ -842,6 +934,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             "route_mix": [[m, path, w] for m, path, _b, w in ROUTE_MIX],
             "room_size": ROOM_SIZE,
             "fanout_messages_per_s": FANOUT_MESSAGES_PER_S,
+            **(
+                {
+                    "studio_export": {
+                        "content": studio.EXPORT_CONTENT,
+                        "settings": studio.EXPORT_SETTINGS,
+                        "job_deadline_s": studio.JOB_DEADLINE_S,
+                        "poll_interval_s": studio.POLL_INTERVAL_S,
+                        "usage_scope": "api and renderer process tree",
+                    }
+                }
+                if studio_selected
+                else {}
+            ),
         },
         "scenarios": scenarios,
     }

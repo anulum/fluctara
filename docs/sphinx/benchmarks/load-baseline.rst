@@ -50,9 +50,16 @@ Scenarios
      - concurrent rooms of 4 sockets
      - whole room lifecycles: create, join by code, start, a ping from every
        member, end
+   * - ``studio_export``
+     - concurrent accounts with one export in flight each
+     - submit a saved two-second binaural revision, wait for its persisted job,
+       and retrieve the authenticated 44.1 kHz 16-bit WAV and verify its receipt digest
 
-An export-job scenario follows separately, because a submittable export needs
-a paid membership and a saved Studio revision.
+The Studio workload saves one revision per account before measurement. It
+opens new jobs during the configured window and includes the time needed for
+those jobs to finish and download. Project writes and export admission are
+enabled only on that disposable benchmark server. Its encrypted stores and
+exports are removed when the run ends.
 
 What is recorded
 ----------------
@@ -63,6 +70,11 @@ For every level the harness records:
 - p50, p95, p99 and maximum latency;
 - the server process's CPU use and peak resident memory, read from
   ``/proc``.
+
+For Studio, CPU includes renderer descendants, including CPU time of reaped
+children. RSS is the sampled sum of resident memory across the live process
+tree, so shared pages may be counted more than once. An unsettled job ends its
+ramp before a later level can inherit its work.
 
 SQLite has no wait statistics, so database contention shows as lock errors
 and as the latency of the write operations in each scenario.
@@ -85,9 +97,18 @@ Run it on a host with spare cores, not on a workstation in use:
 
    python tools/load_baseline.py --out <directory> --server-cpus 0-3
 
-``--scenarios`` (all three), ``--levels`` (``1,2,4,…,512``), ``--duration``
+``--scenarios`` (default ``route_mix,ws_fanout,group_session``), ``--levels``
+(``1,2,4,…,512``), ``--duration``
 (20 s), ``--warmup`` (3 s), ``--accounts`` (1024) and ``--server-cpus`` (all)
 set the run.
+
+Studio requires at least as many accounts as its largest level. When including
+Studio, put ``--out`` on a durable non-system filesystem for the application's
+private execution directory.
+
+.. code-block:: bash
+
+   python tools/load_baseline.py --out <directory> --scenarios route_mix,ws_fanout,group_session,studio_export
 
 ``tests/unit/test_load_baseline.py`` covers the statistics, the knee, the
 configuration and the failure paths.

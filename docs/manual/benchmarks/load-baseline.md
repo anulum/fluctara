@@ -28,9 +28,11 @@ mix answers 2xx once on the first server, and drives each scenario at increasing
 | `route_mix` | concurrent virtual users, each sending its next request when the previous one answers | each request of a fixed, seeded, weighted mix of authenticated routes (`ROUTE_MIX`), including a preferences write |
 | `ws_fanout` | group rooms of 10 sockets on `/ws/group` | each chat message from the host to every member (5 messages per second per room) |
 | `group_session` | concurrent rooms of 4 sockets | whole room lifecycles: create, join by code, start, a ping from every member, end |
+| `studio_export` | concurrent accounts with one export in flight each | submit a saved two-second binaural revision, wait for its persisted job, and retrieve the authenticated 44.1 kHz 16-bit WAV and verify the receipt digest |
 
-An export-job scenario follows separately, because a submittable export needs a paid membership and a saved Studio
-revision.
+The Studio workload saves one revision per account before measurement. It opens new jobs during the configured window
+and includes the time needed for those jobs to finish and download. Project writes and export admission are enabled
+only on that disposable benchmark server. Its encrypted stores and exports are removed when the run ends.
 
 ## What is recorded
 
@@ -39,6 +41,10 @@ For every level the harness records:
 - operations, errors by reason, throttled answers (HTTP 429), throughput;
 - p50, p95, p99 and maximum latency;
 - the server process's CPU use and peak resident memory, read from `/proc`.
+
+For Studio, CPU includes renderer descendants, including CPU time of reaped children. RSS is the sampled sum of
+resident memory across the live process tree, so shared pages may be counted more than once. An unsettled job ends its
+ramp before a later level can inherit its work.
 
 SQLite has no wait statistics, so database contention shows as lock errors and as the latency of the write operations in
 each scenario.
@@ -60,12 +66,19 @@ python tools/load_baseline.py --out <directory> --server-cpus 0-3
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--scenarios` | all three | comma-separated scenario names |
+| `--scenarios` | `route_mix,ws_fanout,group_session` | comma-separated scenario names |
 | `--levels` | `1,2,4,…,512` | increasing concurrency levels |
 | `--duration` | `20` | seconds measured per level |
 | `--warmup` | `3` | unmeasured seconds before each level |
-| `--accounts` | `1024` | accounts in the pool; users and rooms rotate through it |
+| `--accounts` | `1024` | accounts in the pool; Studio requires at least as many accounts as its largest level |
 | `--server-cpus` | all | `taskset` CPU list for the server, so the load generator does not compete with it |
 
 `tests/unit/test_load_baseline.py` covers the statistics, the knee, the configuration and the failure paths.
 `tests/integration/test_load_baseline_smoke.py` runs two short levels of every scenario against the real API.
+
+Use a directory on a durable non-system filesystem for `--out` when including `studio_export`. The application
+requires that filesystem for the private Studio execution directory.
+
+```bash
+python tools/load_baseline.py --out <directory> --scenarios route_mix,ws_fanout,group_session,studio_export
+```

@@ -202,7 +202,7 @@ class TestConfiguration:
     def test_command_line_defaults_and_refusals(self, tmp_path: Path) -> None:
         """Defaults parse; unknown scenarios and bad levels, durations or accounts are refused."""
         args = lb.parse_args(["--out", str(tmp_path)])
-        assert args.scenario_list == list(lb.SCENARIOS)
+        assert args.scenario_list == list(lb.DEFAULT_SCENARIOS)
         assert args.level_list == list(lb.DEFAULT_LEVELS)
         for bad in (
             ["--scenarios", "nope"],
@@ -213,6 +213,7 @@ class TestConfiguration:
             ["--duration", "0"],
             ["--warmup", "-1"],
             ["--accounts", "3"],
+            ["--scenarios", "studio_export", "--levels", "1,12", "--accounts", "10"],
         ):
             with pytest.raises(SystemExit):
                 lb.parse_args(["--out", str(tmp_path), *bad])
@@ -228,7 +229,7 @@ class TestConfiguration:
         assert "--server-cpus" in capsys.readouterr().out
 
     def test_an_unknown_scenario_has_no_runner(self) -> None:
-        """Only the three scenarios run."""
+        """An unknown scenario cannot run."""
         with pytest.raises(ValueError, match="unknown scenario"):
             lb._runner("nope", 1)
 
@@ -260,6 +261,36 @@ class TestAccountsAndHost:
         cpu_s, rss_mib = lb.read_proc_usage(os.getpid())
         assert cpu_s > 0 and rss_mib > 1
         assert 1024 < lb.free_port() < 65536
+
+    def test_process_tree_usage_includes_the_living_and_reaped_renderer(self) -> None:
+        """Track real memory while a child lives and real CPU after it exits."""
+        pid = os.getpid()
+        cpu_before = lb.read_proc_tree_usage(pid)[0] - lb.read_proc_usage(pid)[0]
+        program = """
+import time
+
+data = bytearray(b"x" * (8 * 1024 * 1024))
+deadline = time.process_time() + 0.12
+while time.process_time() < deadline:
+    pass
+print("ready", flush=True)
+input()
+"""
+        with subprocess.Popen(
+            [sys.executable, "-c", program],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        ) as renderer:
+            assert renderer.stdout is not None
+            assert renderer.stdout.readline().strip() == "ready"
+            try:
+                assert lb.read_proc_tree_usage(pid)[1] > lb.read_proc_usage(pid)[1] + 4.0
+            finally:
+                renderer.communicate("\n", timeout=10)
+        assert renderer.returncode == 0
+        tree_cpu = lb.read_proc_tree_usage(pid)[0] - lb.read_proc_usage(pid)[0]
+        assert tree_cpu >= cpu_before + 0.05
 
     def test_commit_marks_a_dirty_tree(self, tmp_path: Path) -> None:
         """A clean checkout gives its hash; a changed one adds +dirty."""
