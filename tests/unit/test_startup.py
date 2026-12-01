@@ -346,12 +346,13 @@ def test_server_import_does_not_load_route_modules() -> None:
 
 
 def test_server_import_total_module_count() -> None:
-    """Total module count (including third-party) stays under 500."""
+    """A cold server import stays under 500 modules and leaves logging to the factory."""
     script = (
         "import sys; "
         "before = len(sys.modules); "
         "import fluctara.server; "
-        "print(len(sys.modules) - before)"
+        "print(len(sys.modules) - before); "
+        "print(int('structlog' in sys.modules))"
     )
     result = subprocess.run(
         [sys.executable, "-c", script],
@@ -360,8 +361,9 @@ def test_server_import_total_module_count() -> None:
         timeout=20,
     )
     assert result.returncode == 0, result.stderr
-    count = int(result.stdout.strip())
+    count, logging_loaded = map(int, result.stdout.splitlines())
     assert count < 500, f"server import loaded {count} modules (expected <500)"
+    assert not logging_loaded, "server import loaded structlog before create_app()"
 
 
 def test_db_deps_import_defers_sqlalchemy_stack() -> None:

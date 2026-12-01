@@ -31,7 +31,6 @@ from fluctara.middleware.auth import AuthMiddleware
 from fluctara.middleware.capability_policy import CapabilityPolicyMiddleware
 from fluctara.middleware.frontend_compat import FrontendCompatMiddleware
 from fluctara.middleware.input_validator import InputValidatorMiddleware
-from fluctara.middleware.observability import AccessLogMiddleware, RequestIDMiddleware
 from fluctara.middleware.quota_manager import QuotaManagerMiddleware
 from fluctara.middleware.rate_limiter import RateLimiterMiddleware
 from fluctara.middleware.security_headers import SecurityHeadersMiddleware
@@ -220,6 +219,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         fails closed during startup.
     """
     from fluctara.logging import configure_logging
+    from fluctara.middleware.observability import AccessLogMiddleware, RequestIDMiddleware
     from fluctara.platform.token_signing import validate_token_signing_configuration
 
     cfg = load_config()
