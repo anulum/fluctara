@@ -43,14 +43,15 @@ def test_default_state_is_inactive_thirteen_fold_meditation() -> None:
 
 
 def test_configure_mode_updates_mode_frequency_only() -> None:
-    """Configuring mode updates sync frequency while keeping the selected pattern."""
+    """Configuring mode updates sync frequency, folded below 3 Hz, and keeps the pattern."""
     visualizer = _visualizer()
     original_pattern = visualizer.state.pattern
 
     state = visualizer.configure(mode="theurgic")
 
     assert state.mode is SacredGeometryMode.THEURGIC
-    assert state.sync_frequency == 7.83
+    # 7.83 Hz folds by two octaves to 1.9575 Hz, under the BT.1702-3 3 Hz ceiling.
+    assert state.sync_frequency == 7.83 / 4
     assert state.pattern is original_pattern
 
 

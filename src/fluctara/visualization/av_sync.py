@@ -39,7 +39,8 @@ _BAND_COLORS: dict[str, tuple[str, str]] = {
     "theta": ("#2d1b69", "#4a3a9e"),
     "alpha": ("#4a90d9", "#87ceeb"),
     "beta": ("#f5a623", "#ffd700"),
-    "gamma": ("#e74c3c", "#ff6b6b"),
+    # Below the BT.1702-3 saturated-red ratio, at the original luminance (was #e74c3c, #ff6b6b).
+    "gamma": ("#ca645d", "#f27575"),
 }
 
 

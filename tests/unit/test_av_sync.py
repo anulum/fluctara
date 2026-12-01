@@ -94,7 +94,7 @@ class TestSyncConfig:
         """Gamma 40 Hz recommends 120 FPS and gates to 2.5 Hz unless harmonically qualified."""
         cfg = AudioVisualGenerator().sync_config(40.0, "gamma")
         assert cfg["band"] == "gamma"
-        assert cfg["primary_color"] == "#e74c3c"
+        assert cfg["primary_color"] == "#ca645d"
         assert cfg["visual_hz"] == 2.5
         assert cfg["harmonic_divisor"] == 16
         assert cfg["photosensitivity_gated"] is True
@@ -145,7 +145,7 @@ class TestSyncConfig:
         )
         assert all(f.visual_brightness == 0.18 for f in iso_frames)
         assert all(f.is_flash is False for f in iso_frames)
-        assert all(f.visual_color_hex != "#e74c3c" for f in iso_frames)
+        assert all(f.visual_color_hex != "#ca645d" for f in iso_frames)
 
         iso_cfg = gen.sync_config(
             40.0,
@@ -156,7 +156,7 @@ class TestSyncConfig:
         )
         assert iso_cfg["cortical_phase_offset_deg"] == 45.0
         assert iso_cfg["isoluminant"] is True
-        assert iso_cfg["primary_color"] != "#e74c3c"
+        assert iso_cfg["primary_color"] != "#ca645d"
 
         with pytest.raises(ValueError, match="cortical_phase_offset_deg"):
             gen.generate_frames(10.0, 0.1, cortical_phase_offset_deg=240.0)

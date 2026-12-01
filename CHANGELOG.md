@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-01 — No visual palette carries a saturated red; sacred-geometry rates stay under 3 Hz)
+
+- Five palette colours were saturated red in the ITU-R BT.1702-3 sense, a linear red ratio `R / (R + G + B)` of at least 0.80 or close to it: the A/V sync and entrainment gamma colours (`#e74c3c`, `#ff6b6b`) and the sacred-geometry FOCUS and THEURGIC reds (`#FF4500`, `#FF6347`, `#FF6B35`). Three cymatics stops were too (golden, thermal, chakra). Each was moved to the repository's conservative ceiling (`MAX_SAFE_RED_RATIO`, 0.72) at its own luminance with the existing isoluminant projection, so hue and brightness stay close. A new test gates every colour of these palettes and checks that the former values would fail.
+- The sacred-geometry visualiser defaulted to a 6 Hz pulse and a 10 Hz sync rate, and `configure()` set the sync rate to the mode's base frequency (up to 528 Hz) unfolded. Defaults and configured rates are now folded by octaves to the 3 Hz general flash ceiling, as `sync_with_entrainment` already did.
+
 ### Fixed (2026-12-01 — A revoked paid tier loses its larger quota within a minute)
 
 - Once an account reached the free daily budget, the quota middleware resolved its paid tier from billing and kept a paid answer until the account's daily reset. A refunded, cancelled or revoked subscription or grant therefore kept the paid budget for up to 24 hours.

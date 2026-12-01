@@ -24,12 +24,17 @@ PresetBasis = Literal["frequency_example", "cultural_tradition", "nominal_refere
 PALETTES: dict[ColourScheme, tuple[Rgb, ...]] = {
     ColourScheme.CLASSIC: ((0, 0, 0), (255, 255, 255)),
     ColourScheme.WATER: ((3, 15, 40), (10, 98, 180), (95, 235, 255)),
-    ColourScheme.GOLDEN: ((12, 8, 2), (153, 75, 8), (255, 215, 85)),
-    ColourScheme.THERMAL: ((5, 10, 70), (50, 125, 200), (245, 45, 20)),
-    ColourScheme.CHAKRA: ((80, 0, 110), (0, 80, 190), (20, 165, 75), (240, 180, 0), (235, 25, 20)),
+    ColourScheme.GOLDEN: ((12, 8, 2), (143, 80, 47), (255, 215, 85)),
+    ColourScheme.THERMAL: ((5, 10, 70), (50, 125, 200), (199, 97, 93)),
+    ColourScheme.CHAKRA: ((80, 0, 110), (0, 80, 190), (20, 165, 75), (240, 180, 0), (187, 89, 88)),
     ColourScheme.SCPN: ((35, 10, 75), (40, 110, 190), (65, 210, 145)),
 }
-"""Exact RGB stops used both by the catalogue and the actual PNG renderer."""
+"""Exact RGB stops used both by the catalogue and the actual PNG renderer.
+
+Every stop stays below the ITU-R BT.1702-3 saturated-red ratio (linear
+``R / (R + G + B) <= MAX_SAFE_RED_RATIO``). The golden, thermal and chakra reds were
+moved there at their own luminance: (153, 75, 8), (245, 45, 20) and (235, 25, 20).
+"""
 
 
 class ColourDefinition(BaseModel):

@@ -147,10 +147,13 @@ def mode_signal(mode: SacredGeometryMode) -> ModeSignal:
     return signal
 
 
+#: Every colour stays below the ITU-R BT.1702-3 saturated-red ratio (linear
+#: ``R / (R + G + B) <= MAX_SAFE_RED_RATIO``); the former reds were moved there at
+#: their own luminance.
 MODE_COLORS: dict[SacredGeometryMode, dict[str, str]] = {
     SacredGeometryMode.THEURGIC: {
         "primary": "#FFD700",
-        "secondary": "#FF6B35",
+        "secondary": "#E77B61",
         "accent": "#FFFFFF",
     },
     SacredGeometryMode.HEALING: {"primary": "#00FF88", "secondary": "#00BFFF", "accent": "#88FF00"},
@@ -160,13 +163,19 @@ MODE_COLORS: dict[SacredGeometryMode, dict[str, str]] = {
         "accent": "#E6E6FA",
     },
     SacredGeometryMode.COSMIC: {"primary": "#191970", "secondary": "#4B0082", "accent": "#FFD700"},
-    SacredGeometryMode.FOCUS: {"primary": "#FF4500", "secondary": "#FF6347", "accent": "#FFD700"},
+    SacredGeometryMode.FOCUS: {"primary": "#D56B60", "secondary": "#E67567", "accent": "#FFD700"},
     SacredGeometryMode.CREATIVITY: {
         "primary": "#FF69B4",
         "secondary": "#DA70D6",
         "accent": "#FFB6C1",
     },
 }
+
+
+#: Default visual rates, folded by octaves to the 3 Hz ITU-R BT.1702-3 ceiling
+#: (6 Hz pulse → 3 Hz, 10 Hz sync → 2.5 Hz), like every rate set later.
+_DEFAULT_PULSE_RATE_HZ = safe_subharmonic_hz(6.0, MAX_VISUAL_FREQ)[0]
+_DEFAULT_SYNC_FREQUENCY_HZ = safe_subharmonic_hz(10.0, MAX_VISUAL_FREQ)[0]
 
 
 @dataclass
@@ -176,10 +185,10 @@ class SacredGeometryState:
     coherence: float = 0.0
     field_strength: float = 0.5
     rotation_speed: float = 1.0
-    pulse_rate: float = 6.0
+    pulse_rate: float = _DEFAULT_PULSE_RATE_HZ
     particle_density: float = 0.5
     active_petals: list[int] = field(default_factory=lambda: list(range(13)))
-    sync_frequency: float = 10.0
+    sync_frequency: float = _DEFAULT_SYNC_FREQUENCY_HZ
     is_active: bool = False
     session_start: float = 0.0
 
@@ -200,7 +209,9 @@ class SacredGeometryVisualizer:
         if mode is not None:
             self._state.mode = SacredGeometryMode(mode)
             freqs = MODE_FREQUENCIES[self._state.mode]
-            self._state.sync_frequency = freqs["base"]
+            # The mode's base frequency is folded to a visual rate at or below 3 Hz,
+            # as sync_with_entrainment already does.
+            self._state.sync_frequency = safe_subharmonic_hz(freqs["base"], MAX_VISUAL_FREQ)[0]
         if pattern is not None:
             self._state.pattern = GeometryPattern(pattern)
         return self._state
