@@ -25,9 +25,8 @@ RUN pip install --no-cache-dir maturin==1.15.0 \
         --manifest-path fluctara-rs/crates/fluctara-python/Cargo.toml \
         --interpreter python3.12 --out /wheels
 
-# Stage 3: the runtime. Like production it runs the whole release tree as an
-# editable install, with the dependencies pinned and hash-checked by the lock the
-# runtime SBOM describes.
+# Stage 3: the runtime. Install the application in editable mode with the
+# dependencies pinned and hash-checked by the lock the runtime SBOM describes.
 FROM python:3.12.14-slim
 
 # FFmpeg encodes Studio audio and video exports.
@@ -43,8 +42,14 @@ COPY docs/trust/sbom/requirements-runtime-py3.12.txt /tmp/requirements-runtime.t
 RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements-runtime.txt \
     && rm /tmp/requirements-runtime.txt
 
-COPY . .
-RUN pip install --no-cache-dir --no-deps -e .
+COPY alembic.ini LICENSE README.md pyproject.toml ./
+COPY src/ ./src/
+COPY privacy/profile_field_taxonomy_v1.json ./privacy/
+COPY deploy/container-start.sh ./deploy/
+# Checkout permissions can be owner-only. Make the copied tree readable to the
+# service user while keeping writes restricted to its owner (root).
+RUN chmod -R a+rX,go-w /app \
+    && pip install --no-cache-dir --no-deps -e .
 
 COPY --from=wheel-builder /wheels/ /tmp/wheels/
 RUN pip install --no-cache-dir --no-deps /tmp/wheels/*.whl \
@@ -57,7 +62,8 @@ EXPOSE 8000
 
 # Every store lives in the data volume under the names production uses
 # (deploy/setup.sh); mail stays in the local sink until an operator configures it.
-ENV FLUCTARA_DB_PATH=/data/app.db \
+ENV FLUCTARA_PRODUCTION=true \
+    FLUCTARA_DB_PATH=/data/app.db \
     FLUCTARA_DB_URL=sqlite:////data/app.db \
     FLUCTARA_AUTH_DB_PATH=/data/auth.db \
     FLUCTARA_BILLING_DB_PATH=/data/billing.db \

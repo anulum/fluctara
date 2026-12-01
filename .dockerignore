@@ -1,13 +1,23 @@
-# Mirror the production release tree: deploy/update.sh syncs every tracked file
-# except local environments, build output and caches. Docker matches a pattern
-# from the context root, so the caches that can appear at any depth use **/.
-.git
-.venv/
+# Send only inputs consumed by the image build.
+*
+!Dockerfile
+!alembic.ini
+!LICENSE
+!README.md
+!pyproject.toml
+!src/
+!fluctara-rs/
+!deploy/container-start.sh
+!privacy/profile_field_taxonomy_v1.json
+!docs/trust/sbom/requirements-runtime-py3.12.txt
+
 fluctara-rs/target/
+**/.env*
+**/*.db*
+**/*.sqlite*
 **/__pycache__/
 **/*.pyc
 **/*.egg-info/
 **/.mypy_cache/
 **/.pytest_cache/
 **/.ruff_cache/
-fluctara.db

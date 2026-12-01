@@ -202,31 +202,33 @@ Runnable examples live in [`examples/`](examples/):
 
 ## Docker
 
-The container is a self-hosting and development path, not the production one: production runs as a systemd
-service behind Caddy and is released with `deploy/release.sh`. Like production, the image runs the whole release tree
-as an editable install, with the Python dependencies installed from the hash-pinned lock the runtime SBOM describes
-(`docs/trust/sbom/requirements-runtime-py3.12.txt`) and the native engine built for its CPython 3.12 from
-`fluctara-rs/Cargo.lock`; the build fails if the engine does not import. Every store lives in the `/data` volume
-under the names production uses, the container brings the database to the current schema (`alembic upgrade head`)
-before it serves, mail stays in the local sink, and Debian's FFmpeg is included for Studio exports, which also need
-`FLUCTARA_STUDIO_EXPORT_ROOT` on a persistent volume such as `/data`.
+The container supports self-hosting and development. The managed FLUCTARA service runs under systemd
+behind Caddy and is released with `deploy/release.sh`. The image installs the application in editable mode,
+installs dependencies from the hash-pinned runtime lock (`docs/trust/sbom/requirements-runtime-py3.12.txt`),
+and builds the native engine for CPython 3.12 from `fluctara-rs/Cargo.lock`. The build checks that the engine
+imports. The container migrates the database before serving, stores application data under `/data`, keeps mail
+in the local sink by default, and includes FFmpeg for Studio exports.
 
-CI does not build the image. Its Rust, Python and maturin pins are checked against the CI toolchain by
-`tools/check_environment_alignment.py`, and `tests/unit/test_container_image.py` holds the build to the steps the
-last qualification proved: on 2026-11-21 the image built from `92b6a867` with these steps served `/health` with the
-database ok, rendered a binaural WAV of exactly its declared length with the native engine, refused an anonymous
-render over HTTP, and reported healthy. Build it from a clean checkout and repeat that check before a release.
+The default Compose file starts in production mode and publishes port 8000 on loopback. Set the secrets
+and WebAuthn origin in a protected environment file as described in the
+[container deployment instructions](deploy/README.md#container-deployment).
 
 ```bash
-# Build (from a clean checkout)
-docker build -t fluctara:latest .
-
-# Run; without FLUCTARA_AUTH_SECRET every restart invalidates sessions
-docker run -p 8000:8000 -e FLUCTARA_AUTH_SECRET="$(openssl rand -hex 32)" -v fluctara-data:/data fluctara:latest
-
-# Docker Compose (the app with a named data volume; set FLUCTARA_AUTH_SECRET first)
-docker compose up
+docker compose --env-file /path/to/protected.env up --build
 ```
+
+For local development, use the explicit override with a disposable auth secret in the local environment file.
+The override uses a separate data volume.
+
+```bash
+docker compose --env-file /path/to/local-dev.env -f docker-compose.yml -f docker-compose.dev.yml up --build
+```
+
+CI checks the Rust, Python and maturin pins through `tools/check_environment_alignment.py` and the image
+configuration through `tests/unit/test_container_image.py`. The 2026-11-21 qualification built `92b6a867`,
+checked database health, rendered a binaural WAV of the declared length with the native engine, and
+verified that the same endpoint rejected an anonymous request. Repeat the image qualification from
+a clean checkout before a release.
 
 ## Devices
 

@@ -51,14 +51,16 @@ def _ignored(path: str) -> bool:
     ]
     parts = path.split("/")
     prefixes = ["/".join(parts[: index + 1]) for index in range(len(parts))]
-    for pattern in patterns:
+    ignored = False
+    for entry in patterns:
+        pattern = entry.removeprefix("!")
         if pattern.startswith("**/"):
-            tail = pattern[3:]
-            if any(fnmatch.fnmatch(part, tail) for part in parts):
-                return True
-        elif any(fnmatch.fnmatch(prefix, pattern) for prefix in prefixes):
-            return True
-    return False
+            matches = any(fnmatch.fnmatch(part, pattern[3:]) for part in parts)
+        else:
+            matches = any(fnmatch.fnmatch(prefix, pattern) for prefix in prefixes)
+        if matches:
+            ignored = not entry.startswith("!")
+    return ignored
 
 
 def test_the_build_has_three_stages_and_the_wheel_builder_uses_the_runtime_python() -> None:
@@ -101,11 +103,18 @@ def test_the_runtime_installs_the_hash_pinned_set_the_runtime_sbom_describes() -
     assert installs == [
         "RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements-runtime.txt "
         "&& rm /tmp/requirements-runtime.txt",
-        "RUN pip install --no-cache-dir --no-deps -e .",
+        "RUN chmod -R a+rX,go-w /app && pip install --no-cache-dir --no-deps -e .",
         "RUN pip install --no-cache-dir --no-deps /tmp/wheels/*.whl && rm -rf /tmp/wheels "
         '&& python -c "import fluctara_engine"',
     ]
-    assert f"COPY {RUNTIME_LOCK} /tmp/requirements-runtime.txt" in runtime
+    assert [step for step in runtime if step.startswith("COPY ")] == [
+        f"COPY {RUNTIME_LOCK} /tmp/requirements-runtime.txt",
+        "COPY alembic.ini LICENSE README.md pyproject.toml ./",
+        "COPY src/ ./src/",
+        "COPY privacy/profile_field_taxonomy_v1.json ./privacy/",
+        "COPY deploy/container-start.sh ./deploy/",
+        "COPY --from=wheel-builder /wheels/ /tmp/wheels/",
+    ]
     assert (ROOT / RUNTIME_LOCK).is_file()
 
 
@@ -119,12 +128,13 @@ def test_ffmpeg_ships_for_studio_exports_and_the_service_runs_unprivileged() -> 
 def test_the_container_migrates_before_it_serves() -> None:
     """The start script migrates the ORM database and only then replaces itself with the server."""
     script = (ROOT / "deploy" / "container-start.sh").read_text(encoding="utf-8")
-    commands = [line for line in script.splitlines() if line and not line.startswith("#")]
+    commands = _instructions(script)
     assert commands == [
         "set -eu",
         "cd /app",
         "alembic upgrade head",
-        "exec uvicorn fluctara.server:create_app --factory --host 0.0.0.0 --port 8000",
+        "exec uvicorn fluctara.server:create_app --factory --host 0.0.0.0 --port 8000 "
+        '--proxy-headers --forwarded-allow-ips "${FORWARDED_ALLOW_IPS:-127.0.0.1,::1}"',
     ]
 
 
@@ -146,6 +156,7 @@ def test_every_store_lives_in_the_data_volume_under_production_names() -> None:
     image = _image_environment()
     for name, value in production.items():
         assert image[name] == value.replace("$2", "/data"), name
+    assert image["FLUCTARA_PRODUCTION"] == "true"
     assert image["FLUCTARA_MAIL_TRANSPORT"] == "sink"
     assert image["FLUCTARA_MAIL_ALLOW_REAL_SEND"] == "false"
 
@@ -154,6 +165,8 @@ def test_every_store_lives_in_the_data_volume_under_production_names() -> None:
     "path",
     [
         RUNTIME_LOCK,
+        "alembic.ini",
+        "deploy/container-start.sh",
         "privacy/profile_field_taxonomy_v1.json",
         "src/fluctara/__init__.py",
         "fluctara-rs/Cargo.lock",
@@ -174,9 +187,20 @@ def test_the_build_context_keeps_what_the_build_and_runtime_read(path: str) -> N
         ".venv/bin/python",
         "fluctara-rs/target/release/libfluctara_engine.so",
         "src/fluctara/__pycache__/server.cpython-312.pyc",
+        ".env.local",
+        "src/.env",
+        "docs/internal/TODO.md",
+        "docs/trust/sbom/optional-evidence.json",
+        "deploy/fluctara.env",
+        "tests/unit/test_container_image.py",
+        "ccw_export.db-wal",
+        "src/fluctara/session.sqlite3",
+        "archive/backup.tar",
+        "build/lib/fluctara/__init__.py",
+        "dist/fluctara-0.2.0-py3-none-any.whl",
         "fluctara.db",
     ],
 )
-def test_the_build_context_drops_local_environments_and_build_output(path: str) -> None:
+def test_the_build_context_excludes_unlisted_files_and_local_artifacts(path: str) -> None:
     """Local environments, build output, caches and databases stay out of the build context."""
     assert _ignored(path)

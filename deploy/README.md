@@ -162,6 +162,30 @@ systemctl restart fluctara
 curl -fsS http://127.0.0.1:8000/health
 ```
 
+## Container deployment
+
+Keep the Compose environment file outside the checkout with mode `0600`.
+Set `FLUCTARA_AUTH_SECRET`, `FLUCTARA_PRIVACY_HMAC_KEY`, and
+`FLUCTARA_PHI_ENCRYPTION_KEY` to independently generated values. Use at least
+32 bytes for the privacy HMAC key. Set `FLUCTARA_WEBAUTHN_RP_ID` to the
+deployment's bare relying-party domain and `FLUCTARA_WEBAUTHN_ORIGIN` to the
+browser-facing HTTPS origin on that domain or one of its subdomains.
+
+```bash
+docker compose --env-file /path/to/protected.env up --build -d
+curl -fsS http://127.0.0.1:8000/health
+```
+
+Compose binds port 8000 to host loopback. Point the host's TLS reverse proxy
+at that socket. Uvicorn trusts forwarded headers from loopback by default.
+When the container sees the proxy on a bridge address, set
+`FORWARDED_ALLOW_IPS` to the proxy source IP seen by the container. List
+individual trusted proxy IPs if needed and keep wildcard trust disabled.
+
+For local development, use `docker-compose.dev.yml` as an explicit overlay.
+It disables production mode and mounts a separate data volume. See the
+[Docker usage examples](../README.md#docker).
+
 ## Mail Outbox Delivery
 
 The API server never sends mail directly; it appends rows to the durable SQLite
