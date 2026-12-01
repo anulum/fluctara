@@ -291,6 +291,13 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/auth/mfa/recovery-codes/regenerate",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/auth/mfa/status",
       "sources": [
@@ -377,6 +384,13 @@
     {
       "method": "POST",
       "path": "/api/v1/auth/password-reset/request",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences",
       "sources": [
         "src/lib/api.ts"
       ]
@@ -726,6 +740,20 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/cymatics/cards",
+      "sources": [
+        "src/lib/cymatics/resonance-card.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/cymatics/cards/keys",
+      "sources": [
+        "src/lib/cymatics/resonance-card.ts"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/cymatics/catalogue",
       "sources": [
@@ -974,6 +1002,13 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/gamification/friends",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/gamification/leaderboard/global",
       "sources": [
         "src/lib/api.ts"
@@ -1017,6 +1052,27 @@
     {
       "method": "POST",
       "path": "/api/v1/gamification/sessions/{}/award",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gamification/streak/rest-day",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/gamification/streak/settings",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/gamification/streak/settings",
       "sources": [
         "src/lib/api.ts"
       ]
@@ -1632,6 +1688,13 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/scpn/topology",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/self-tracking-studies",
       "sources": [
         "src/lib/experiment-studio-api.ts"
@@ -1747,6 +1810,90 @@
       "path": "/api/v1/sessions",
       "sources": [
         "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sessions/group/history",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sessions/group/rooms/friends",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sessions/group/rooms/invitations",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/sessions/group/rooms/{}",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sessions/group/rooms/{}",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sessions/group/rooms/{}/adapt",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sessions/group/rooms/{}/checkin",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sessions/group/rooms/{}/invite",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sessions/group/rooms/{}/leave",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sessions/group/rooms/{}/responses",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sessions/group/rooms/{}/self-report-share",
+      "sources": [
+        "src/lib/together/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sessions/group/rooms/{}/share",
+      "sources": [
+        "src/lib/together/client.ts"
       ]
     },
     {
@@ -2097,6 +2244,13 @@
       "path": "/ws/devices",
       "sources": [
         "src/lib/sensor-bus.ts"
+      ]
+    },
+    {
+      "method": "WS",
+      "path": "/ws/group",
+      "sources": [
+        "src/lib/together/socket.ts"
       ]
     },
     {

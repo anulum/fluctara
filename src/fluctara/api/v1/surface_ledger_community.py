@@ -175,15 +175,7 @@ COMMUNITY_REGISTRATION_RECORDS: tuple[_R, ...] = (
         "fluctara.ws.group_session",
         "router",
         _A.COMMUNITY,
-        _D.FINISH_THEN_PORT,
-        frozenset(),
-        (
-            "Connect the persisted group-room stream to the app's "
-            "/api/v1/sessions/group workflow. Verify multi-client "
-            "leader/member/reconnect semantics and actual message delivery; "
-            "room timestamps are not synchronised physiological or "
-            "emitted-output timing."
-        ),
+        _D.IN_APP,
     ),
 )
 """Complete community registration classification."""

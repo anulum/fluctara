@@ -374,7 +374,11 @@ def test_registration_flattening_matches_the_openapi_contract(surface: _Surface)
 def test_cymatics_workspace_consumes_all_real_image_and_preference_operations(
     surface: _Surface,
 ) -> None:
-    """Require precise client methods to reach the canonical mounted Cymatics workflow."""
+    """Require precise client methods to reach the canonical mounted Cymatics workflow.
+
+    The resonance-card operations are mounted by the same registration, which includes
+    ``fluctara.api.v1.cymatics_cards``.
+    """
     record = next(
         item
         for item in REGISTRATION_RECORDS
@@ -388,6 +392,8 @@ def test_cymatics_workspace_consumes_all_real_image_and_preference_operations(
             RouteOperation("GET", "/api/v1/cymatics/workspace"),
             RouteOperation("PUT", "/api/v1/cymatics/workspace"),
             RouteOperation("DELETE", "/api/v1/cymatics/workspace"),
+            RouteOperation("GET", "/api/v1/cymatics/cards/keys"),
+            RouteOperation("POST", "/api/v1/cymatics/cards"),
         )
     )
     consumed = frozenset(

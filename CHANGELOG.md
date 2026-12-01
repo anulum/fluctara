@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-12-01 — The ledger's app consumption copy is the app's current one again)
+
+- The API surface ledger's copy of the app consumption snapshot is the app's current one (`3a12f1b6`, 322 requests). The copy had fallen 22 requests behind, so the ledger saw these routes as unused:
+  - the collective listening rooms, which are 12 group-session requests and the `/ws/group` socket;
+  - resonance-card minting and its key set;
+  - friends, streak settings and rest days;
+  - account preferences and MFA recovery-code regeneration;
+  - the SCPN topology view.
+- `/ws/group` is now recorded as used by the app. It has been since 2026-11-23.
+- The Cymatics registry test pins the two card operations that its registration mounts.
+- The recorded source commit follows.
+
 ### Fixed (2026-12-01 — Live EVS scoring rejects non-finite samples and bounds its history)
 
 - A NaN sample in the live EVS stream passed the artifact check, because `has_artifact_above` took the peak-to-peak range with `f64::min`/`f64::max`, which skip NaN. The window was scored from NaN band powers instead of being rejected: in a test, a steady 10 Hz tone scored 12–21 while one NaN sample was in the window, against 90 without it, and those scores entered the rolling consistency term. A NaN or infinite sample is now always an artifact, as it already was for the baseline.
