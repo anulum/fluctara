@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import threading
 
@@ -213,3 +214,118 @@ def test_concurrent_first_use_builds_one_instance() -> None:
         thread.join()
     assert len(built) == 1
     assert all(instance is seen[0] for instance in seen)
+
+
+def _released_state(
+    clock: _Clock, **kwargs: int | float
+) -> tuple[AccountState[list[int]], list[list[int]]]:
+    """Return a state that records every instance handed to ``on_evict``."""
+    released: list[list[int]] = []
+    state: AccountState[list[int]] = AccountState(
+        list,
+        max_accounts=int(kwargs.get("max_accounts", DEFAULT_MAX_ACCOUNTS)),
+        idle_seconds=float(kwargs.get("idle_seconds", DEFAULT_IDLE_SECONDS)),
+        clock=clock,
+        on_evict=released.append,
+    )
+    return state, released
+
+
+def test_idle_expiry_hands_each_expired_instance_to_on_evict() -> None:
+    """Every read path that expires idle accounts releases them, oldest first."""
+    clock = _Clock()
+    state, released = _released_state(clock, idle_seconds=10.0)
+    alice = state.get("alice")
+    bob = state.get("bob")
+    clock.now = 20.5
+    assert len(state) == 0
+    assert released == [alice, bob]
+    alice = state.get("alice")
+    clock.now = 41.0
+    assert state.pop("nobody") is None
+    assert released[-1] is alice
+    carol = state.get("carol")
+    clock.now = 61.5
+    state.set("dave", [1])
+    assert released[-1] is carol
+    assert len(released) == 4
+
+
+def test_the_account_cap_releases_the_least_recently_used_instance() -> None:
+    """``get`` and ``set`` both release the instance they evict at the cap."""
+    clock = _Clock()
+    state, released = _released_state(clock, max_accounts=1)
+    alice = state.get("alice")
+    bob = state.get("bob")
+    assert released == [alice]
+    state.set("carol", [3])
+    assert released == [alice, bob]
+
+
+def test_set_releases_a_replaced_instance_but_not_the_same_one() -> None:
+    """Replacing an account's instance releases the old one; re-setting it releases nothing."""
+    state, released = _released_state(_Clock())
+    first: list[int] = [1]
+    state.set("alice", first)
+    state.set("alice", first)
+    assert released == []
+    state.set("alice", [2])
+    assert released == [first]
+
+
+def test_discard_and_clear_release_what_they_forget() -> None:
+    """``discard`` releases one instance, ``clear`` every held one; unknown accounts none."""
+    state, released = _released_state(_Clock())
+    alice = state.get("alice")
+    bob = state.get("bob")
+    carol = state.get("carol")
+    state.discard("nobody")
+    assert released == []
+    state.discard("alice")
+    assert released == [alice]
+    state.clear()
+    assert released == [alice, bob, carol]
+
+
+def test_pop_hands_the_instance_to_its_caller_instead_of_releasing_it() -> None:
+    """The caller of ``pop`` owns what it gets back, so nothing is released."""
+    state, released = _released_state(_Clock())
+    alice = state.get("alice")
+    assert state.pop("alice") is alice
+    assert released == []
+
+
+def test_a_failing_release_is_logged_and_the_others_still_run(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """One release error is logged by type only; later instances are still released."""
+    released: list[list[int]] = []
+
+    def release(instance: list[int]) -> None:
+        if instance == [1]:
+            raise RuntimeError("alice@example.test")
+        released.append(instance)
+
+    state: AccountState[list[int]] = AccountState(list, on_evict=release)
+    state.set("alice", [1])
+    state.set("bob", [2])
+    with caplog.at_level(logging.ERROR, logger="fluctara.platform.account_state"):
+        state.clear()
+    assert released == [[2]]
+    assert "RuntimeError" in caplog.text
+    assert "alice@example.test" not in caplog.text
+
+
+def test_on_evict_runs_outside_the_lock() -> None:
+    """A release may use the state again without deadlocking."""
+    state: AccountState[list[int]]
+    seen: list[int] = []
+
+    def release(instance: list[int]) -> None:
+        seen.append(len(state))
+
+    state = AccountState(list, on_evict=release)
+    state.get("alice")
+    state.get("bob")
+    state.discard("alice")
+    assert seen == [1]

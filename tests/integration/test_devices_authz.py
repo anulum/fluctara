@@ -19,6 +19,7 @@ and the owner is never affected by another account."""
 from __future__ import annotations
 
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, cast
 
@@ -38,11 +39,21 @@ _MALLORY = create_token("mallory", _AUTH_SECRET)
 
 
 @pytest.fixture
-def app_client() -> TestClient:
-    """Return a client with fresh REST and WebSocket orchestrators."""
+def app_client() -> Iterator[TestClient]:
+    """Return a client with fresh REST and WebSocket orchestrators.
+
+    Afterwards every device either orchestrator still holds is disconnected, so no
+    synthetic generator thread outlives the test, and the previous orchestrators return.
+    """
+    previous = native_mod._manager, ws_mod._manager
     native_mod._manager = DeviceOrchestrator()
     ws_mod._manager = DeviceOrchestrator()
-    return TestClient(create_app())
+    yield TestClient(create_app())
+    for manager in (native_mod._manager, ws_mod._manager):
+        if manager is not None:
+            for device_id in list(manager.status()["connections"]):
+                manager.disconnect(device_id)
+    native_mod._manager, ws_mod._manager = previous
 
 
 def _auth(client: TestClient, token: str) -> dict[str, str]:

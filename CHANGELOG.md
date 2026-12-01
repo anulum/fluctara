@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-01 — Dropped session orchestrators stop their devices)
+
+- A session orchestrator that the per-account registry drops now ends its session first: idle for 30 minutes, beyond the account cap, discarded, or reset. Its synthetic generator or hardware adapter stops instead of streaming into an orchestrator no request can reach, as happened when a tab closed mid-session. Dropped sessions are still not recorded. `AccountState` gains an `on_evict` callback that receives every instance it drops without handing it back to a caller; the callback runs outside its lock.
+- The test suite now fails a module that leaves a thread running project code. Two route test modules left three synthetic device threads running for the rest of the process; they now stop them.
+
 ### Changed (2026-12-01 — Monthly Python dependency lock refresh)
 
 - Every hash-locked Python lock is regenerated with the newest versions the declared ranges allow: 52 version changes in each CI interpreter lock and 34 in the runtime lock, among them FastAPI 0.165, Starlette 1.10, httpx 0.29, Pydantic 2.14, SQLAlchemy 2.1.9, NumPy 2.5.5, pytest 9.2 and ruff 0.17.6. All eleven locks audit clean, and the runtime SBOM is regenerated.

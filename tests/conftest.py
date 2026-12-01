@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import sys
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -17,6 +18,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.types import ASGIApp
+
+from tests.thread_custody_support import describe, left_running
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SRC_PATH = PROJECT_ROOT / "src"
@@ -64,6 +67,23 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
         cls = cls_obj.__name__ if cls_obj is not None else ""
         if cls.endswith(("Performance", "Budgets")):
             item.add_marker(pytest.mark.perf)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _no_project_thread_outlives_its_module() -> Iterator[None]:
+    """Fail a module whose tests leave a thread running project code.
+
+    A device generator or worker left running competes for the GIL with every later test;
+    :mod:`tests.thread_custody_support` explains which threads count.
+    """
+    before = set(threading.enumerate())
+    yield
+    survivors = left_running(before)
+    if survivors:
+        pytest.fail(
+            "threads left running by this module: " + "; ".join(map(describe, survivors)),
+            pytrace=False,
+        )
 
 
 @pytest.fixture(autouse=True)

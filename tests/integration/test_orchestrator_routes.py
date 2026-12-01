@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
 from typing import NoReturn
 
 import pytest
@@ -21,6 +22,13 @@ from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sessions.orchestrator import SessionOrchestrator
+
+
+@pytest.fixture(autouse=True)
+def _drop_every_orchestrator() -> Iterator[None]:
+    """End every session a test leaves in the registry, so no device thread outlives it."""
+    yield
+    registry.reset()
 
 
 @pytest.fixture(autouse=True)

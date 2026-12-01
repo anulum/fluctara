@@ -16,6 +16,12 @@ the whole deployment.
 Each account now has its own orchestrator, created on first use and bounded like the other
 live signal state. Both surfaces resolve the same instance for one account, so a session
 started over the socket is the session the REST status describes.
+
+An orchestrator the registry drops (idle expiry, the account cap, :func:`discard`,
+:func:`reset`) ends its session without recording it first, so its device stops: a session
+left running when its tab closed would otherwise keep a synthetic generator or a hardware
+adapter streaming into an orchestrator nothing can reach. Dropped sessions were never recorded,
+and still are not.
 """
 
 from __future__ import annotations
@@ -129,7 +135,14 @@ def _build(account_id: str) -> SessionOrchestrator:
     return orchestrator
 
 
-_orchestrators: AccountState[SessionOrchestrator] = AccountState(SessionOrchestrator)
+def _end_dropped_session(orchestrator: SessionOrchestrator) -> None:
+    """Stop the device and engines of an orchestrator the registry no longer holds."""
+    orchestrator.end_without_record()
+
+
+_orchestrators: AccountState[SessionOrchestrator] = AccountState(
+    SessionOrchestrator, on_evict=_end_dropped_session
+)
 
 
 def orchestrator_for(account_id: str) -> SessionOrchestrator:
@@ -138,7 +151,7 @@ def orchestrator_for(account_id: str) -> SessionOrchestrator:
 
 
 def discard(account_id: str) -> None:
-    """Forget the account's orchestrator, if it holds one."""
+    """Forget the account's orchestrator, if it holds one, ending its session."""
     _orchestrators.discard(account_id)
 
 
@@ -162,5 +175,5 @@ def forget_orchestrator(user_id: str, db: Session) -> int:
 
 
 def reset() -> None:
-    """Drop every account's orchestrator; used by tests for isolation."""
+    """Drop every account's orchestrator, ending each session; used by tests for isolation."""
     _orchestrators.clear()

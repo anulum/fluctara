@@ -13,10 +13,15 @@ person's samples change another person's scores. :class:`AccountState` gives eac
 own instance, created on first use, and bounds memory by evicting the least recently used
 account beyond a cap and any account idle longer than a limit. The state is process-local and
 lost on restart; it is working state for a live session, not a record.
+
+An instance can own running resources (a session's device thread, for example). The optional
+``on_evict`` callback receives every instance the state drops without handing it back to a
+caller, so its owner can release them; it runs outside the lock.
 """
 
 from __future__ import annotations
 
+import logging
 import math
 import threading
 import time
@@ -25,6 +30,8 @@ from collections.abc import Callable
 from typing import Generic, TypeVar
 
 T = TypeVar("T")
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_ACCOUNTS = 1024
 DEFAULT_IDLE_SECONDS = 1800.0
@@ -40,8 +47,13 @@ class AccountState(Generic[T]):
         max_accounts: int = DEFAULT_MAX_ACCOUNTS,
         idle_seconds: float = DEFAULT_IDLE_SECONDS,
         clock: Callable[[], float] = time.monotonic,
+        on_evict: Callable[[T], None] | None = None,
     ) -> None:
         """Hold no instances until an account asks for one.
+
+        ``on_evict`` is called once for each instance dropped by idle expiry, by the account
+        cap, by :meth:`set` replacing a different instance, by :meth:`discard` or by
+        :meth:`clear`. :meth:`pop` hands the instance to its caller instead.
 
         Raises
         ------
@@ -56,6 +68,7 @@ class AccountState(Generic[T]):
         self._max_accounts = max_accounts
         self._idle_seconds = idle_seconds
         self._clock = clock
+        self._on_evict = on_evict
         self._entries: OrderedDict[str, tuple[T, float]] = OrderedDict()
         self._lock = threading.Lock()
 
@@ -70,32 +83,39 @@ class AccountState(Generic[T]):
         """
         now = self._clock()
         with self._lock:
-            self._expire(now)
+            dropped = self._expire(now)
             entry = self._entries.get(account_id)
             if entry is None:
                 instance = (factory or self._factory)()
                 if len(self._entries) >= self._max_accounts:
-                    self._entries.popitem(last=False)
+                    dropped.append(self._entries.popitem(last=False)[1][0])
             else:
                 instance = entry[0]
             self._entries[account_id] = (instance, now)
             self._entries.move_to_end(account_id)
-            return instance
+        self._release(dropped)
+        return instance
 
     def set(self, account_id: str, instance: T) -> None:
         """Hold ``instance`` for the account, replacing whatever it held before."""
         now = self._clock()
         with self._lock:
-            self._expire(now)
-            if account_id not in self._entries and len(self._entries) >= self._max_accounts:
-                self._entries.popitem(last=False)
+            dropped = self._expire(now)
+            previous = self._entries.get(account_id)
+            if previous is None:
+                if len(self._entries) >= self._max_accounts:
+                    dropped.append(self._entries.popitem(last=False)[1][0])
+            elif previous[0] is not instance:
+                dropped.append(previous[0])
             self._entries[account_id] = (instance, now)
             self._entries.move_to_end(account_id)
+        self._release(dropped)
 
     def discard(self, account_id: str) -> None:
         """Forget the account's instance, if any."""
         with self._lock:
-            self._entries.pop(account_id, None)
+            entry = self._entries.pop(account_id, None)
+        self._release([] if entry is None else [entry[0]])
 
     def pop(self, account_id: str) -> T | None:
         """Forget the account's instance and return it, or ``None`` when it held none.
@@ -104,25 +124,53 @@ class AccountState(Generic[T]):
         idle beyond the limit counts as gone, as it would for :meth:`get`.
         """
         with self._lock:
-            self._expire(self._clock())
+            dropped = self._expire(self._clock())
             entry = self._entries.pop(account_id, None)
+        self._release(dropped)
         return None if entry is None else entry[0]
 
     def clear(self) -> None:
         """Forget every account's instance."""
         with self._lock:
+            dropped = [instance for instance, _ in self._entries.values()]
             self._entries.clear()
+        self._release(dropped)
 
     def __len__(self) -> int:
         """Return the number of accounts currently holding an instance."""
         with self._lock:
-            self._expire(self._clock())
-            return len(self._entries)
+            dropped = self._expire(self._clock())
+            count = len(self._entries)
+        self._release(dropped)
+        return count
 
-    def _expire(self, now: float) -> None:
-        """Drop accounts idle for longer than the limit; the caller holds the lock."""
+    def _expire(self, now: float) -> list[T]:
+        """Drop accounts idle for longer than the limit and return their instances.
+
+        The caller holds the lock and passes the result to :meth:`_release` after leaving it.
+        """
+        dropped: list[T] = []
         while self._entries:
-            account_id, (_, last_used) = next(iter(self._entries.items()))
+            account_id, (instance, last_used) = next(iter(self._entries.items()))
             if now - last_used <= self._idle_seconds:
-                return
+                break
             del self._entries[account_id]
+            dropped.append(instance)
+        return dropped
+
+    def _release(self, dropped: list[T]) -> None:
+        """Hand each dropped instance to ``on_evict``; the caller must not hold the lock.
+
+        One failing release is logged by exception type only and does not stop the others:
+        the request that happened to trigger an eviction belongs to another account and must
+        not fail because of it.
+        """
+        if self._on_evict is None:
+            return
+        for instance in dropped:
+            try:
+                self._on_evict(instance)
+            except Exception as error:
+                logger.error(
+                    "Releasing an evicted per-account instance failed: %s", type(error).__name__
+                )
