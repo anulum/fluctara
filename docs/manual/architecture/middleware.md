@@ -37,3 +37,7 @@ app = create_app(cors_origins=["https://fluctara.com", "http://localhost:5173"])
 ```
 
 Rate limiter, body size, and security header policies are currently hardcoded with sensible defaults. Future configuration will be exposed through `src/fluctura/config.py`.
+
+## Response Caching Middleware
+
+`ResponseCacheMiddleware` (`src/fluctara/middleware/response_cache.py`) is mounted in `create_app()` on `/api/v1/` as a pure-ASGI middleware that adds `ETag` (truncated SHA-256) and default `Cache-Control` headers and handles conditional `304 Not Modified` requests for small known-length `GET` `200` responses up to `max_cache_bytes` (default `1 MiB`). Unknown-length chunked streams of any media type (responses without `Content-Length`), streaming/archive media types (`audio/*`, `video/*`, `text/event-stream`, `application/octet-stream`, `application/zip`), `Content-Disposition: attachment` downloads, responses with `Content-Length > max_cache_bytes`, and responses carrying `Cache-Control: no-store` or an upstream `ETag` bypass buffering immediately and stream directly to the client with strictly bounded memory. Existing upstream `Cache-Control` headers and multi-value response headers (such as multiple `Set-Cookie` entries) are preserved intact.

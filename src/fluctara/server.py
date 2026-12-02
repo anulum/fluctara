@@ -311,9 +311,11 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
 
     # Middleware stack (outermost first — Starlette processes bottom-to-top)
     # Imported here, not at module level: importing the server stays within its module budget.
+    from fluctara.middleware.response_cache import ResponseCacheMiddleware
     from fluctara.middleware.validation_errors import JsonUnicodeBoundaryMiddleware
 
     app.add_middleware(JsonUnicodeBoundaryMiddleware)
+    app.add_middleware(ResponseCacheMiddleware, path_prefix="/api/v1/")
     app.add_middleware(CapabilityPolicyMiddleware)
     app.add_middleware(FrontendCompatMiddleware)  # Rewrite before capability lookup.
     app.add_middleware(SecurityHeadersMiddleware, enable_hsts=True)

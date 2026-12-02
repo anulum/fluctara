@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-02 — Pure-ASGI ResponseCacheMiddleware with immediate streaming passthrough)
+
+- Replaced `BaseHTTPMiddleware` buffering in `fluctara.middleware.response_cache.ResponseCacheMiddleware` with a pure-ASGI wrapper wired into `create_app()` (`/api/v1/`), bypassing immediately on streaming media types, unknown/oversized `Content-Length`, `Cache-Control: no-store`, pre-existing `ETag`, and any multi-chunk response (`more_body=True`, even with an accurate small `Content-Length`), while preserving SHA-256 `ETag` and `If-None-Match` `304 Not Modified` handling for eligible single-body GET responses.
+
 ### Fixed (2026-12-02 — SCPN routes no longer return engine exception text)
 
 - **The defect.** Seven SCPN route sites turned any `ValueError` into a 422 whose detail was the exception's text: init on the native and Python engines, step on the compiled, SCPN and stochastic bridges, and SEC on the compiled and SCPN bridges. Besides the parameter sentences written for callers, that let through text from the native engine, the external UPDE solver or a numeric library, which can name internals.
