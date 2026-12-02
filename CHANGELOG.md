@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-02 — The device catalogue lists the browser Web Bluetooth adapters)
+
+- `fluctara.devices.catalog` marks the browser Web Bluetooth paths as `adapter_implemented_unqualified` for Chromium on desktop and Android: the Muse 2/S (EEG, PPG and motion), the Polar H10 (PMD ECG and acceleration, with R-R intervals timed by the host) and generic Bluetooth heart-rate straps (0x180D). The Polar Verity Sense entry points to the generic heart-rate path until its optical PMD route exists. The server still refuses to connect these devices itself, before discovery.
+
 ### Added (2026-12-02 — Cross-process shared counters, closed-loop state mirror & SQLite WAL concurrency)
 
 - Added optional cross-process SQLite (`BEGIN IMMEDIATE`) and atomic Redis Lua sliding-window counters (`fluctara.middleware.shared_counters`) backing `RateLimiterMiddleware` and `QuotaManagerMiddleware` off the asyncio event loop.

@@ -701,3 +701,8 @@ Source Files
      - ``src/fluctara/api/v1/hardwarev2compat.py``
    * - Hardware v2 ORM engine
      - ``src/fluctara/hardwarev2/orm_devices.py``
+
+Browser Web Bluetooth Drivers
+-----------------------------
+
+The browser sensor bus provides Chromium desktop/Android Web Bluetooth drivers (``adapter_implemented_unqualified`` in ``DEVICE_CATALOG``) for **Polar H10** (Polar PMD with control-point acknowledgement, 130 Hz signed 24-bit ECG, 25/50/100/200 Hz 3-axis accelerometer including uncompressed and delta-compressed frames, and Pan-Tompkins RR extraction with host-receive timing; hardware timing qualification remains open) and **Muse 2 / Muse S** (``0xFE8D`` ``p21``/``p50`` 256 Hz 12-bit EEG, 64 Hz 24-bit PPG, 52 Hz IMU, packet-loss quality annotations, and signal-derived electrode contact quality). **Polar Verity Sense** lacks ECG and remains ``not_integrated`` for model-specific optical PPG/PPI PMD streaming (standard heart rate pairs via Generic BLE Heart Rate ``0x180D``). Safari, iOS WebKit, and Firefox do not expose Web Bluetooth and require a native host.

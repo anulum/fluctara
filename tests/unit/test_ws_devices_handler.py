@@ -183,7 +183,10 @@ def test_connect_physical_without_an_adapter_is_refused_before_discovery() -> No
         set(),
     )
     assert responses[0]["type"] == "error"
-    assert "Polar H10 cannot be connected by this server (not_integrated)" in responses[0]["msg"]
+    assert (
+        "Polar H10 cannot be connected by this server (adapter_implemented_unqualified)"
+        in responses[0]["msg"]
+    )
     assert start_drain is False
 
 

@@ -254,3 +254,9 @@ The stream is managed by an internal listener queue (capacity 100). Disconnectin
 | Wearable provider surface  | `src/fluctara/hardwarev2/wearables.py`   |
 | Hardware v3 compatibility routes | `src/fluctara/api/v1/hardwarev2compat.py` |
 | Hardware v2 ORM engine     | `src/fluctara/hardwarev2/orm_devices.py` |
+
+## Browser Web Bluetooth Drivers (Chromium Desktop & Android)
+
+- **Polar H10 (`web_bluetooth`, `adapter_implemented_unqualified`):** Polar PMD (`FB005C80-02E7-F387-1CAD-8ACD2D8DF0C8`) with control-point acknowledgement (`0xF0` responses), 130 Hz single-lead ECG (signed 24-bit µV), 25/50/100/200 Hz 3-axis accelerometer (uncompressed `0x00`/`0x01`/`0x02` and delta-compressed `0x80`/`0x81`/`0x82` with 16-bit/24-bit reference samples and scale factor), and online Pan-Tompkins RR extraction tagged with host-receive timing (`host_receive`/`host_observed`; hardware timing qualification remains open). Polar Verity Sense does not expose ECG and remains `not_integrated` for optical PPG/PPI PMD streaming (standard heart rate is available via Generic BLE Heart Rate `0x180D`).
+- **Muse 2 & Muse S (`web_bluetooth`, `adapter_implemented_unqualified`):** Interaxon GATT (`0xFE8D`, presets `p21`/`p50`) 256 Hz 12-bit packed EEG (µV), 64 Hz 24-bit packed PPG, 52 Hz 6-axis IMU, packet-loss quality annotations, and signal-derived electrode contact quality.
+- **Browser coverage:** Web Bluetooth is supported in Chromium desktop and Android browsers only; Safari, iOS WebKit, and Firefox display an explicit capability notice pointing to the native host.

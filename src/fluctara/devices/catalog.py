@@ -300,8 +300,9 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
             ),
             DevicePath(
                 DeviceTransport.WEB_BLUETOOTH,
-                IntegrationStatus.NOT_INTEGRATED,
-                "Browser Web Bluetooth adapter is not built yet.",
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, "
+                "and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
             ),
         ),
     ),
@@ -320,8 +321,9 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
             ),
             DevicePath(
                 DeviceTransport.WEB_BLUETOOTH,
-                IntegrationStatus.NOT_INTEGRATED,
-                "Browser Web Bluetooth adapter is not built yet.",
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, "
+                "and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
             ),
         ),
     ),
@@ -395,13 +397,14 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         category=DeviceCategory.WEARABLE,
         board_id=-1,
         eeg_channels=(),
-        sample_rate=0,
+        sample_rate=1,
         display_name="Generic BLE Heart Rate",
         paths=(
             DevicePath(
                 DeviceTransport.WEB_BLUETOOTH,
-                IntegrationStatus.NOT_INTEGRATED,
-                "Browser Web Bluetooth adapter is not built yet.",
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x180D Heart Rate & RR); "
+                "Safari, iOS WebKit, and Firefox require a native host.",
             ),
         ),
     ),
@@ -488,13 +491,16 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         category=DeviceCategory.HR,
         board_id=-1,
         eeg_channels=(),
-        sample_rate=0,
+        sample_rate=130,
         display_name="Polar H10",
         paths=(
             DevicePath(
                 DeviceTransport.WEB_BLUETOOTH,
-                IntegrationStatus.NOT_INTEGRATED,
-                "Browser Web Bluetooth adapter is not built yet.",
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG "
+                "with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, and "
+                "Pan-Tompkins host-timed RR extraction; hardware timing qualification open); "
+                "Safari, iOS WebKit, and Firefox require a native host.",
             ),
             DevicePath(
                 DeviceTransport.CLOUD_OAUTH,
@@ -514,7 +520,9 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
             DevicePath(
                 DeviceTransport.WEB_BLUETOOTH,
                 IntegrationStatus.NOT_INTEGRATED,
-                "Browser Web Bluetooth adapter is not built yet.",
+                "Model-specific Polar Verity Sense PMD optical PPG/PPI and 52 Hz accelerometer "
+                "route is not implemented yet; standard heart rate can pair via Generic BLE "
+                "Heart Rate (0x180D).",
             ),
             DevicePath(
                 DeviceTransport.CLOUD_OAUTH,

@@ -52,7 +52,9 @@ def test_list_catalog_returns_all() -> None:
 def test_catalog_states_each_path_and_its_requirement() -> None:
     """The catalogue projects every transport path with its status and requirement."""
     entries = {entry["device_type"]: entry for entry in DeviceOrchestrator().list_catalog()}
-    assert entries["polar_h10"]["integration"] == "not_integrated"
+    assert entries["polar_h10"]["integration"] == "adapter_implemented_unqualified"
+    assert entries["polar_h10"]["server_connectable"] is False
+    assert entries["oura_ring"]["integration"] == "not_integrated"
     assert entries["polar_h10"]["server_connectable"] is False
     assert [path["transport"] for path in entries["polar_h10"]["paths"]] == [
         "web_bluetooth",
