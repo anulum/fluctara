@@ -44,6 +44,8 @@ impl PyHealingKuramoto {
         dt: f64,
         biometric_coherence: f64,
     ) -> PyResult<Bound<'py, PyDict>> {
+        // A fixed 16-layer model (microseconds per step) keeps the GIL: releasing it would
+        // cost more than the work, and a shared simulator would then race on its borrow.
         let result = self.inner.step(dt, biometric_coherence);
         let dict = PyDict::new(py);
         dict.set_item("phi", result.phi)?;
@@ -120,6 +122,7 @@ fn py_metatron_cube() -> Vec<(f64, f64)> {
 #[pyfunction]
 #[pyo3(signature = (soundscape_type, sample_rate = 44100, duration_s = 10.0, intensity = 0.5, seed = 42))]
 fn py_generate_soundscape(
+    py: Python<'_>,
     soundscape_type: &str,
     sample_rate: u32,
     duration_s: f64,
@@ -127,8 +130,9 @@ fn py_generate_soundscape(
     seed: u64,
 ) -> (Vec<f64>, f64) {
     let st = fluctara_audio::SoundscapeType::parse(soundscape_type);
-    let (samples_f32, peak_f32) =
-        fluctara_audio::generate_soundscape(st, sample_rate, duration_s, intensity, seed);
+    let (samples_f32, peak_f32) = py.detach(|| {
+        fluctara_audio::generate_soundscape(st, sample_rate, duration_s, intensity, seed)
+    });
     (
         samples_f32.into_iter().map(|s| s as f64).collect(),
         peak_f32 as f64,
@@ -245,12 +249,15 @@ fn py_build_procedural_soundscape_asset(
 #[pyfunction]
 #[pyo3(signature = (data, sample_rate, min_freq = 0.001, max_freq = 1.0))]
 fn py_detect_cycles(
+    py: Python<'_>,
     data: Vec<f64>,
     sample_rate: f64,
     min_freq: f64,
     max_freq: f64,
 ) -> Vec<(f64, f64, f64, f64)> {
-    fluctara_analytics::temporal::detect_cycles(&data, sample_rate, min_freq, max_freq)
+    py.detach(|| {
+        fluctara_analytics::temporal::detect_cycles(&data, sample_rate, min_freq, max_freq)
+    })
 }
 
 #[pyfunction]
@@ -260,8 +267,8 @@ fn py_detect_trend(data: Vec<f64>) -> (f64, f64, i32) {
 
 #[pyfunction]
 #[pyo3(signature = (a, b, max_lag = 100))]
-fn py_cross_correlate(a: Vec<f64>, b: Vec<f64>, max_lag: usize) -> (f64, i32) {
-    fluctara_analytics::temporal::cross_correlate(&a, &b, max_lag)
+fn py_cross_correlate(py: Python<'_>, a: Vec<f64>, b: Vec<f64>, max_lag: usize) -> (f64, i32) {
+    py.detach(|| fluctara_analytics::temporal::cross_correlate(&a, &b, max_lag))
 }
 
 // ─── Astrology Ephemeris ───────────────────────────────────────────
@@ -496,11 +503,9 @@ impl PyStochasticSCPN {
         Ok(Self { inner })
     }
 
-    fn step(&mut self) -> PyResult<()> {
-        self.inner
-            .try_step()
-            .map(|_| ())
-            .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
+    fn step(&mut self, py: Python<'_>) -> PyResult<()> {
+        py.detach(|| self.inner.try_step().map(|_| ()).map_err(|e| e.to_string()))
+            .map_err(pyo3::exceptions::PyValueError::new_err)
     }
 
     #[getter]
@@ -577,12 +582,15 @@ impl PyArcaneSapienceEngine {
 
     fn generate_response(
         &self,
+        py: Python<'_>,
         system_prompt: &str,
         user_message: &str,
         biometric_context: &str,
     ) -> String {
-        self.inner
-            .generate_response(system_prompt, user_message, biometric_context)
+        py.detach(|| {
+            self.inner
+                .generate_response(system_prompt, user_message, biometric_context)
+        })
     }
 }
 
@@ -672,8 +680,13 @@ fn py_plan_audio_mastering(
 
 /// Compute the bounded decoded-PCM similarity fingerprint.
 #[pyfunction]
-fn py_audio_fingerprint(samples: Vec<f64>, sample_rate_hz: u32) -> PyResult<String> {
-    audio_fingerprint(&samples, sample_rate_hz).map_err(PyValueError::new_err)
+fn py_audio_fingerprint(
+    py: Python<'_>,
+    samples: Vec<f64>,
+    sample_rate_hz: u32,
+) -> PyResult<String> {
+    py.detach(|| audio_fingerprint(&samples, sample_rate_hz))
+        .map_err(PyValueError::new_err)
 }
 
 /// Compare two version-one decoded-PCM fingerprints.

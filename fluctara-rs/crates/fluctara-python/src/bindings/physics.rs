@@ -55,9 +55,8 @@ impl PyUPDEStepper {
     /// Advance by n_steps. Returns dict with theta, t, r_global, step_count.
     fn run(&mut self, py: Python<'_>, theta: Vec<f64>, n_steps: u64) -> PyResult<Py<PyAny>> {
         let state = UPDEState::new(theta);
-        let result = self
-            .inner
-            .run(&state, n_steps)
+        let result = py
+            .detach(|| self.inner.run(&state, n_steps))
             .map_err(PyValueError::new_err)?;
         let dict = PyDict::new(py);
         dict.set_item("theta", result.theta.clone())?;
@@ -270,7 +269,7 @@ fn compute_topological_summary(
     subsample_max: usize,
     budget_ms: f64,
 ) -> PyResult<Py<PyAny>> {
-    let summary = vietoris_rips_summary_budgeted(&cloud, subsample_max, budget_ms);
+    let summary = py.detach(|| vietoris_rips_summary_budgeted(&cloud, subsample_max, budget_ms));
     topological_summary_to_pydict(py, &summary, "point_cloud")
 }
 
@@ -323,8 +322,8 @@ impl PyTCBOObserver {
     }
 
     /// Push a phase vector and compute p_h1.
-    fn push_and_compute(&mut self, theta: Vec<f64>, force: bool) -> f64 {
-        self.inner.push_and_compute(&theta, force)
+    fn push_and_compute(&mut self, py: Python<'_>, theta: Vec<f64>, force: bool) -> f64 {
+        py.detach(|| self.inner.push_and_compute(&theta, force))
     }
 
     /// Push a phase vector without computing.
@@ -333,8 +332,8 @@ impl PyTCBOObserver {
     }
 
     /// Force computation of p_h1.
-    fn compute(&mut self) -> f64 {
-        self.inner.compute(true)
+    fn compute(&mut self, py: Python<'_>) -> f64 {
+        py.detach(|| self.inner.compute(true))
     }
 
     /// Compute a time-budgeted Vietoris–Rips H0/H1 barcode summary and `phi_e` proxy.
@@ -348,7 +347,7 @@ impl PyTCBOObserver {
         subsample_max: usize,
         budget_ms: f64,
     ) -> PyResult<Py<PyAny>> {
-        let (summary, source) = self.inner.topology_summary(subsample_max, budget_ms);
+        let (summary, source) = py.detach(|| self.inner.topology_summary(subsample_max, budget_ms));
         topological_summary_to_pydict(py, &summary, source)
     }
 
@@ -540,7 +539,7 @@ impl PySSGFEngine {
 
     /// Run n outer-cycle steps. Returns list of step log dicts.
     fn run(&mut self, py: Python<'_>, n_outer: usize) -> PyResult<Py<PyAny>> {
-        let logs = self.inner.run(n_outer);
+        let logs = py.detach(|| self.inner.run(n_outer));
         let list = pyo3::types::PyList::empty(py);
         for log in &logs {
             let dict = PyDict::new(py);
@@ -576,7 +575,7 @@ impl PySSGFEngine {
 
     /// Execute one outer-cycle step. Returns step log dict.
     fn outer_step(&mut self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        let log = self.inner.outer_step();
+        let log = py.detach(|| self.inner.outer_step());
         let dict = PyDict::new(py);
         dict.set_item("step", log.step)?;
         dict.set_item("r_global", log.r_global)?;
@@ -722,7 +721,9 @@ impl PyCompiledKuramoto {
     /// Advance the solver by `n_steps` and return a snapshot dictionary.
     #[pyo3(signature = (n_steps = 1))]
     fn step(&mut self, py: Python<'_>, n_steps: usize) -> PyResult<Py<PyAny>> {
-        let snap = self.inner.step(n_steps).map_err(PyValueError::new_err)?;
+        let snap = py
+            .detach(|| self.inner.step(n_steps))
+            .map_err(PyValueError::new_err)?;
         compiled_snapshot_to_pydict(py, &snap)
     }
 
@@ -840,7 +841,7 @@ impl PyCompiledKuramotoV2 {
     /// Advance the solver by `n_steps` and return a snapshot dictionary.
     #[pyo3(signature = (n_steps = 1))]
     fn step(&mut self, py: Python<'_>, n_steps: usize) -> PyResult<Py<PyAny>> {
-        let snap = self.inner.step_n(n_steps);
+        let snap = py.detach(|| self.inner.step_n(n_steps));
         compiled_v2_snapshot_to_pydict(py, &snap)
     }
 

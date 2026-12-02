@@ -13,6 +13,7 @@ session summary all run in Rust; this class only marshals types.
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 try:
@@ -34,6 +35,7 @@ class EVSScorer:
     A snapshot appears only when the window is full, the update interval has elapsed, a
     target is set and the window is not rejected as an artifact. A target between 13 and
     15 Hz is scored against the 12–15 Hz SMR sub-band, which overlaps alpha and beta.
+    Calls are serialised by an internal lock, so one scorer may be shared across threads.
     """
 
     def __init__(
@@ -51,6 +53,9 @@ class EVSScorer:
             If the compiled Rust extension is not installed.
         """
         _require_rust("EVSScorer")
+        # One account's scorer is shared across request threads, and batch scoring
+        # releases the GIL in Rust, so every engine call is serialised here.
+        self._lock = threading.RLock()
         self._engine = RustEVSScorer(
             sample_rate=sample_rate,
             window_seconds=window_seconds,
@@ -60,21 +65,25 @@ class EVSScorer:
 
     def set_target(self, hz: float) -> None:
         """Set the target frequency and clear snapshots and counters, keeping the baseline."""
-        self._engine.set_target(hz)
+        with self._lock:
+            self._engine.set_target(hz)
 
     @property
     def target_hz(self) -> float | None:
         """Return the target frequency, or ``None`` before one is set."""
-        result: float | None = self._engine.target_hz
+        with self._lock:
+            result: float | None = self._engine.target_hz
         return result
 
     def start_baseline(self) -> None:
         """Begin collecting a resting baseline, discarding any previous buffer."""
-        self._engine.start_baseline()
+        with self._lock:
+            self._engine.start_baseline()
 
     def add_baseline_sample(self, voltage: float) -> None:
         """Add one sample to the baseline buffer; ignored unless collection is running."""
-        self._engine.add_baseline_sample(voltage)
+        with self._lock:
+            self._engine.add_baseline_sample(voltage)
 
     def finalize_baseline(self) -> dict[str, Any] | None:
         """End baseline collection and return its band powers on a session window's scale.
@@ -86,18 +95,21 @@ class EVSScorer:
         evaluated windows are clean; inspect :meth:`last_baseline_report` for window
         counts and the caller-safe refusal reason.
         """
-        result: dict[str, Any] | None = self._engine.finalize_baseline()
+        with self._lock:
+            result: dict[str, Any] | None = self._engine.finalize_baseline()
         return result
 
     def last_baseline_report(self) -> dict[str, Any] | None:
         """Return window acceptance/rejection counts and refusal reason from the last baseline."""
-        result: dict[str, Any] | None = self._engine.last_baseline_report()
+        with self._lock:
+            result: dict[str, Any] | None = self._engine.last_baseline_report()
         return result
 
     @property
     def has_baseline(self) -> bool:
         """Return whether a baseline has been finalised."""
-        result: bool = self._engine.has_baseline
+        with self._lock:
+            result: bool = self._engine.has_baseline
         return result
 
     def add_sample(self, voltage: float) -> dict[str, Any] | None:
@@ -106,34 +118,40 @@ class EVSScorer:
         ``None`` also covers baseline collection, an unelapsed interval, a partial window,
         a missing target and an artifact; only an artifact raises :attr:`artifact_count`.
         """
-        result: dict[str, Any] | None = self._engine.add_sample(voltage)
+        with self._lock:
+            result: dict[str, Any] | None = self._engine.add_sample(voltage)
         return result
 
     def add_samples(self, voltages: list[float]) -> list[dict[str, Any]]:
         """Feed a batch of samples and return every snapshot it produced."""
-        result: list[dict[str, Any]] = self._engine.add_samples(voltages)
+        with self._lock:
+            result: list[dict[str, Any]] = self._engine.add_samples(voltages)
         return result
 
     def latest_snapshot(self) -> dict[str, Any] | None:
         """Return the most recent snapshot, or ``None`` before any was produced."""
-        result: dict[str, Any] | None = self._engine.latest_snapshot()
+        with self._lock:
+            result: dict[str, Any] | None = self._engine.latest_snapshot()
         return result
 
     def history(self, n: int = 50) -> list[dict[str, Any]]:
         """Return the last ``n`` retained snapshots (at least the most recent 7,200 are kept)."""
-        result: list[dict[str, Any]] = self._engine.history(n)
+        with self._lock:
+            result: list[dict[str, Any]] = self._engine.history(n)
         return result
 
     @property
     def snapshot_count(self) -> int:
         """Return how many snapshots the session has produced, retained or not."""
-        result: int = self._engine.snapshot_count
+        with self._lock:
+            result: int = self._engine.snapshot_count
         return result
 
     @property
     def artifact_count(self) -> int:
         """Return how many windows were rejected as artifacts."""
-        result: int = self._engine.artifact_count
+        with self._lock:
+            result: int = self._engine.artifact_count
         return result
 
     def session_summary(self, duration_s: float) -> dict[str, Any]:
@@ -141,9 +159,11 @@ class EVSScorer:
 
         With no snapshots the summary is all zeros and grade ``F``.
         """
-        result: dict[str, Any] = self._engine.session_summary(duration_s)
+        with self._lock:
+            result: dict[str, Any] = self._engine.session_summary(duration_s)
         return result
 
     def reset(self) -> None:
         """Clear everything, including the target and the baseline."""
-        self._engine.reset()
+        with self._lock:
+            self._engine.reset()

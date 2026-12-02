@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-02 — Long native computations no longer stop other Python threads)
+
+- **The defect.** The Python bindings of the Rust engine held the interpreter lock for the whole of their work. While one thread ran a long native call, such as a topological barcode, an SSGF or compiled Kuramoto run, a whole-buffer audio render, a convolution, an EEG spectrum or a loopback analysis, every other Python thread stopped. That includes the server's event loop when the call runs in a worker thread.
+- **The fix.** 70 bindings whose work grows with their input or step count now release the lock while Rust computes. They convert inputs before the release and build Python results after it. Errors cross back as text and are raised as before, and the Python signatures are unchanged.
+- **Kept on the lock.** Per-sample, setter, getter and small fixed-size calls keep the lock, because releasing and reacquiring it would cost more than the work. The 16-layer healing-Kuramoto step and its phi are among them.
+- **Concurrency.** A detached call keeps its engine borrowed, so a shared engine needs a Python lock. The per-account SCPN slots, the SSGF bridge and the closed-loop coordinator already have one, and each WebSocket owns its bridge. `EVSScorer`, which one account's request threads share, now serialises its calls with its own lock.
+- **Test.** `tests/unit/test_native_gil_release.py` runs a barcode, a YIN voice analysis, a periodogram, a UPDE run and an SSGF run in a worker thread. Each input is doubled until the fastest of three calls lasts at least 0.15 s. The main thread's longest pause must stay within a quarter of the call. Two more cases share one healing simulator and one EVS scorer across four threads and require no borrow error.
+
 ### Fixed (2026-12-02 — Voice analysis YIN 55–600 Hz, Boersma HNR, cycle-locked jitter/shimmer, and dispersion parity)
 
 - Upgraded Rust (`fluctara-signal::voice_analysis`) and Python (`fluctara.voiceai.acoustics`) voice acoustic extraction to framed YIN (55–600 Hz on 80 ms frames), Boersma Hann-corrected HNR, and contiguous voiced-stretch cycle-locked jitter/shimmer with cross-target parity.

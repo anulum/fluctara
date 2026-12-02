@@ -36,7 +36,7 @@ impl PyHRVAnalyzer {
     }
 
     fn analyze(&self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
-        match self.inner.analyze() {
+        match py.detach(|| self.inner.analyze()) {
             None => Ok(None),
             Some(m) => {
                 let dict = PyDict::new(py);
@@ -79,7 +79,7 @@ impl PyEEGProcessor {
     }
 
     fn band_powers(&self, py: Python<'_>, signal: Vec<f64>) -> PyResult<Py<PyAny>> {
-        let bp = self.inner.band_powers(&signal);
+        let bp = py.detach(|| self.inner.band_powers(&signal));
         let dict = PyDict::new(py);
         dict.set_item("delta", bp.delta)?;
         dict.set_item("theta", bp.theta)?;
@@ -91,8 +91,8 @@ impl PyEEGProcessor {
         Ok(dict.into())
     }
 
-    fn peak_frequency(&self, signal: Vec<f64>) -> Option<f64> {
-        self.inner.peak_frequency(&signal)
+    fn peak_frequency(&self, py: Python<'_>, signal: Vec<f64>) -> Option<f64> {
+        py.detach(|| self.inner.peak_frequency(&signal))
     }
 
     fn has_artifact(&self, signal: Vec<f64>) -> bool {
@@ -100,13 +100,13 @@ impl PyEEGProcessor {
     }
 
     /// Spectral entropy — consciousness complexity proxy (BIS grade).
-    fn spectral_entropy(&self, signal: Vec<f64>) -> f64 {
-        self.inner.spectral_entropy(&signal)
+    fn spectral_entropy(&self, py: Python<'_>, signal: Vec<f64>) -> f64 {
+        py.detach(|| self.inner.spectral_entropy(&signal))
     }
 
     /// 1/f spectral slope — power-law exponent (healthy ≈ -1).
-    fn spectral_slope(&self, signal: Vec<f64>) -> f64 {
-        self.inner.spectral_slope(&signal)
+    fn spectral_slope(&self, py: Python<'_>, signal: Vec<f64>) -> f64 {
+        py.detach(|| self.inner.spectral_slope(&signal))
     }
 }
 
@@ -139,8 +139,8 @@ impl PyBiquadFilter {
         })
     }
 
-    fn filter(&mut self, input: Vec<f64>) -> Vec<f64> {
-        self.inner.filter(&input)
+    fn filter(&mut self, py: Python<'_>, input: Vec<f64>) -> Vec<f64> {
+        py.detach(|| self.inner.filter(&input))
     }
 
     fn process_sample(&mut self, sample: f64) -> f64 {
@@ -165,13 +165,13 @@ impl PyCoherenceAnalyzerSignal {
     }
 
     #[staticmethod]
-    fn coherence_index(hrv: Vec<f64>, eeg: Vec<f64>) -> f64 {
-        fluctara_signal::CoherenceAnalyzer::coherence_index(&hrv, &eeg)
+    fn coherence_index(py: Python<'_>, hrv: Vec<f64>, eeg: Vec<f64>) -> f64 {
+        py.detach(|| fluctara_signal::CoherenceAnalyzer::coherence_index(&hrv, &eeg))
     }
 
     #[staticmethod]
-    fn phi_approximation(channels: Vec<Vec<f64>>) -> f64 {
-        fluctara_signal::CoherenceAnalyzer::phi_approximation(&channels)
+    fn phi_approximation(py: Python<'_>, channels: Vec<Vec<f64>>) -> f64 {
+        py.detach(|| fluctara_signal::CoherenceAnalyzer::phi_approximation(&channels))
     }
 
     #[staticmethod]
@@ -562,10 +562,9 @@ impl PySspeForecaster {
     }
 
     fn update_batch(&mut self, py: Python<'_>, samples: Vec<f64>) -> PyResult<Py<PyAny>> {
-        let f = self
-            .inner
-            .update_batch(&samples)
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let f = py
+            .detach(|| self.inner.update_batch(&samples).map_err(|e| e.to_string()))
+            .map_err(PyValueError::new_err)?;
         sspe_forecast_to_pydict(py, f)
     }
 
@@ -610,10 +609,9 @@ impl PyBurgArPredictor {
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
-    fn push_batch(&mut self, samples: Vec<f64>) -> PyResult<()> {
-        self.inner
-            .push_batch(&samples)
-            .map_err(|e| PyValueError::new_err(e.to_string()))
+    fn push_batch(&mut self, py: Python<'_>, samples: Vec<f64>) -> PyResult<()> {
+        py.detach(|| self.inner.push_batch(&samples).map_err(|e| e.to_string()))
+            .map_err(PyValueError::new_err)
     }
 
     fn fit(&mut self) -> PyResult<f64> {
@@ -777,9 +775,8 @@ impl PySleepCueGate {
         eeg_uv: Vec<f64>,
         imu_delta_g: Option<Vec<f64>>,
     ) -> PyResult<Py<PyAny>> {
-        let snap = self
-            .inner
-            .update_block(&eeg_uv, imu_delta_g.as_deref())
+        let snap = py
+            .detach(|| self.inner.update_block(&eeg_uv, imu_delta_g.as_deref()))
             .map_err(PyValueError::new_err)?;
         sleep_gate_snapshot_to_dict(py, snap)
     }
@@ -938,11 +935,10 @@ impl PyArtifactPipeline {
         self.inner.config().imu_axes
     }
 
-    fn calibrate_asr(&mut self, baseline_channels: Vec<Vec<f64>>) -> PyResult<()> {
+    fn calibrate_asr(&mut self, py: Python<'_>, baseline_channels: Vec<Vec<f64>>) -> PyResult<()> {
         let refs: Vec<&[f64]> = baseline_channels.iter().map(Vec::as_slice).collect();
-        self.inner
-            .calibrate_asr(&refs)
-            .map_err(|e| PyValueError::new_err(e.to_string()))
+        py.detach(|| self.inner.calibrate_asr(&refs).map_err(|e| e.to_string()))
+            .map_err(PyValueError::new_err)
     }
 
     #[pyo3(signature = (eeg_channels, imu_channels = None))]
@@ -957,10 +953,13 @@ impl PyArtifactPipeline {
         let imu_slices: Option<Vec<&[f64]>> = imu_channels
             .as_ref()
             .map(|axes| axes.iter().map(Vec::as_slice).collect());
-        let report = self
-            .inner
-            .process_block(&mut eeg_slices, imu_slices.as_deref())
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let report = py
+            .detach(|| {
+                self.inner
+                    .process_block(&mut eeg_slices, imu_slices.as_deref())
+                    .map_err(|e| e.to_string())
+            })
+            .map_err(PyValueError::new_err)?;
 
         let d = PyDict::new(py);
         d.set_item(
@@ -990,7 +989,11 @@ impl PyArtifactPipeline {
 
 /// Compute symmetric Jacobi eigendecomposition of an `n x n` row-major real symmetric matrix.
 #[pyfunction]
-fn py_symmetric_jacobi_eigen(matrix: Vec<f64>, n: usize) -> PyResult<(Vec<f64>, Vec<f64>)> {
+fn py_symmetric_jacobi_eigen(
+    py: Python<'_>,
+    matrix: Vec<f64>,
+    n: usize,
+) -> PyResult<(Vec<f64>, Vec<f64>)> {
     if n == 0 || n > fluctara_signal::artifact::ARTIFACT_MAX_CHANNELS {
         return Err(PyValueError::new_err(format!(
             "n ({n}) must be in 1..={}",
@@ -1007,9 +1010,7 @@ fn py_symmetric_jacobi_eigen(matrix: Vec<f64>, n: usize) -> PyResult<(Vec<f64>, 
     if matrix.iter().any(|v| !v.is_finite()) {
         return Err(PyValueError::new_err("matrix contains non-finite values"));
     }
-    Ok(fluctara_signal::artifact::symmetric_jacobi_eigen(
-        &matrix, n,
-    ))
+    Ok(py.detach(|| fluctara_signal::artifact::symmetric_jacobi_eigen(&matrix, n)))
 }
 
 // ─── Signal: Guided Acoustic Round-Trip Loopback Qualification ────────
@@ -1057,8 +1058,9 @@ fn py_build_loopback_probe(
     repeats: usize,
 ) -> PyResult<Py<PyAny>> {
     let cfg = parse_loopback_config(sample_rate_hz, probe_kind, amplitude, repeats)?;
-    let plan = fluctara_signal::build_loopback_probe(cfg)
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let plan = py
+        .detach(|| fluctara_signal::build_loopback_probe(cfg).map_err(|e| e.to_string()))
+        .map_err(PyValueError::new_err)?;
     let d = PyDict::new(py);
     d.set_item("probe_kind", plan.config.probe_kind.as_str())?;
     d.set_item("sample_rate_hz", plan.config.sample_rate_hz)?;
@@ -1091,8 +1093,11 @@ fn py_analyze_loopback_capture(
     repeats: usize,
 ) -> PyResult<Py<PyAny>> {
     let cfg = parse_loopback_config(sample_rate_hz, probe_kind, amplitude, repeats)?;
-    let res = fluctara_signal::analyze_loopback_capture(cfg, &recorded)
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let res = py
+        .detach(|| {
+            fluctara_signal::analyze_loopback_capture(cfg, &recorded).map_err(|e| e.to_string())
+        })
+        .map_err(PyValueError::new_err)?;
     let d = PyDict::new(py);
     d.set_item("probe_kind", res.probe_kind.as_str())?;
     d.set_item("sample_rate_hz", res.sample_rate_hz)?;
@@ -1157,6 +1162,7 @@ impl LoopbackReportOptions {
 #[pyfunction]
 #[pyo3(signature = (recorded, output_device_label, observed_at_utc, expires_at_utc, **options))]
 fn py_build_loopback_timing_report_json(
+    py: Python<'_>,
     recorded: Vec<f64>,
     output_device_label: &str,
     observed_at_utc: &str,
@@ -1170,8 +1176,11 @@ fn py_build_loopback_timing_report_json(
         opts.amplitude,
         opts.repeats,
     )?;
-    let res = fluctara_signal::analyze_loopback_capture(cfg, &recorded)
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let res = py
+        .detach(|| {
+            fluctara_signal::analyze_loopback_capture(cfg, &recorded).map_err(|e| e.to_string())
+        })
+        .map_err(PyValueError::new_err)?;
     fluctara_signal::build_loopback_timing_report_json(
         &res,
         output_device_label,

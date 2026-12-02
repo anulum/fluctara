@@ -300,7 +300,7 @@ impl PyEVSScorer {
     }
 
     fn add_samples(&mut self, voltages: Vec<f64>, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        let snaps = self.inner.add_samples(&voltages);
+        let snaps = py.detach(|| self.inner.add_samples(&voltages));
         let list = pyo3::types::PyList::empty(py);
         for snap in &snaps {
             list.append(evs_snapshot_to_dict(py, snap)?)?;
@@ -448,8 +448,9 @@ impl PyFrequencyTracker {
 
 /// Compute RMSSD, SDNN and the spectral HRV coherence ratio from RR intervals.
 #[pyfunction]
-fn py_compute_hrv_coherence(rr_intervals_ms: Vec<f64>) -> Option<(f64, f64, f64)> {
-    breath::compute_hrv_coherence(&rr_intervals_ms).map(|r| (r.rmssd, r.sdnn, r.coherence))
+fn py_compute_hrv_coherence(py: Python<'_>, rr_intervals_ms: Vec<f64>) -> Option<(f64, f64, f64)> {
+    py.detach(|| breath::compute_hrv_coherence(&rr_intervals_ms))
+        .map(|r| (r.rmssd, r.sdnn, r.coherence))
 }
 
 /// Pearson correlation coefficient between two float lists.

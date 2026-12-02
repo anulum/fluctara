@@ -1,0 +1,220 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Native bindings release the interpreter lock during size-scaled work
+"""Prove that heavy native bindings let other Python threads run while they compute.
+
+A binding that holds the GIL through its Rust work stops every other Python thread for
+the whole call, which freezes the event loop of a server that runs the binding in a
+worker thread. Here the main thread spins and records the longest pause between two of
+its iterations while a worker thread runs one binding call. With the lock released the
+pause stays near the interpreter switch interval; with it held the pause spans the call.
+
+Each case first doubles its input until one call lasts at least ``MIN_CALL_S`` on this
+machine, so the comparison means the same on fast and slow hosts.
+"""
+
+from __future__ import annotations
+
+import math
+import threading
+import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+
+import fluctara_engine
+import pytest
+
+MIN_CALL_S = 0.15
+"""Each measured call must last at least this long for its longest pause to mean anything."""
+
+MAX_PAUSE_SHARE = 0.25
+"""The longest main-thread pause may be at most this share of the measured call."""
+
+CALIBRATION_RUNS = 3
+"""Timings per calibration size; their minimum is used."""
+
+Call = Callable[[], object]
+
+
+def _loop_cloud(points: int) -> list[list[float]]:
+    """Return a deterministic noisy circle in three dimensions, which carries one H1 loop."""
+    cloud = []
+    for index in range(points):
+        angle = 2 * math.pi * index / points
+        cloud.append(
+            [
+                math.cos(angle) + 0.05 * math.sin(7 * index),
+                math.sin(angle) + 0.05 * math.cos(5 * index),
+                0.1 * math.sin(3 * index),
+            ]
+        )
+    return cloud
+
+
+def _voiced(samples: int) -> list[float]:
+    """Return a 180 Hz voiced tone at 44.1 kHz with a slow amplitude wobble."""
+    return [
+        math.sin(2 * math.pi * 180 * index / 44_100) * (1 + 0.01 * math.sin(index / 300))
+        for index in range(samples)
+    ]
+
+
+def _cyclic(samples: int) -> list[float]:
+    """Return a unit-rate series with cycles at 0.05 and 0.31 per sample."""
+    return [
+        math.sin(2 * math.pi * 0.05 * index) + 0.1 * math.sin(2 * math.pi * 0.31 * index)
+        for index in range(samples)
+    ]
+
+
+def _topology(points: int) -> Call:
+    """Build a Vietoris-Rips barcode call over ``points`` points without a time budget cut."""
+    cloud = _loop_cloud(points)
+    return lambda: fluctara_engine.compute_topological_summary(
+        cloud, subsample_max=points, budget_ms=600_000.0
+    )
+
+
+def _yin(samples: int) -> Call:
+    """Build a YIN pitch and voice-quality call over ``samples`` samples."""
+    voice = _voiced(samples)
+    return lambda: fluctara_engine.py_analyze_voice(voice, 44_100.0)
+
+
+def _lomb_scargle(samples: int) -> Call:
+    """Build a periodogram cycle-detection call over ``samples`` samples."""
+    series = _cyclic(samples)
+    return lambda: fluctara_engine.py_detect_cycles(series, 1.0, 0.001, 0.5)
+
+
+def _upde(steps: int) -> Call:
+    """Build a 16-layer UPDE integration call of ``steps`` steps."""
+    stepper = fluctara_engine.RustUPDEStepper(0.01, 0.1, 0.05)
+    theta = [0.1 * layer for layer in range(16)]
+    return lambda: stepper.run(theta, steps)
+
+
+def _ssgf(outer: int) -> Call:
+    """Build an SSGF geometry call of ``outer`` outer cycles."""
+    engine = fluctara_engine.RustSSGFEngine(n=16, n_micro=10, seed=42)
+    return lambda: engine.run(outer)
+
+
+def _fastest(call: Call) -> float:
+    """Return the shortest of ``CALIBRATION_RUNS`` timings, so host load cannot inflate it."""
+    timings = []
+    for _ in range(CALIBRATION_RUNS):
+        began = time.perf_counter()
+        call()
+        timings.append(time.perf_counter() - began)
+    return min(timings)
+
+
+def _calibrated(build: Callable[[int], Call], start: int, limit: int) -> tuple[Call, int]:
+    """Double the input from ``start`` until a call lasts ``MIN_CALL_S``; stop at ``limit``."""
+    size = start
+    while True:
+        call = build(size)
+        elapsed = _fastest(call)
+        if elapsed >= MIN_CALL_S:
+            return call, size
+        if size >= limit:
+            raise AssertionError(
+                f"a call at size {size} lasted {elapsed:.3f} s, under {MIN_CALL_S} s: "
+                "raise the limit"
+            )
+        size *= 2
+
+
+def _longest_pause(call: Call) -> tuple[float, float]:
+    """Run ``call`` in a worker; return the main thread's longest pause and the call's span.
+
+    The clock starts before the worker is submitted. A binding that holds the GIL then
+    stops this loop for its whole call, which shows up as one pause about as long as the span.
+    """
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="native-binding") as pool:
+        began = last = time.perf_counter()
+        future = pool.submit(call)
+        longest = 0.0
+        while not future.done():
+            now = time.perf_counter()
+            longest = max(longest, now - last)
+            last = now
+        span = time.perf_counter() - began
+        future.result()
+    return longest, span
+
+
+@pytest.mark.parametrize(
+    ("build", "start", "limit"),
+    [
+        (_topology, 16, 1024),
+        (_yin, 4_096, 4_194_304),
+        (_lomb_scargle, 1_024, 2_097_152),
+        (_upde, 1_000, 256_000_000),
+        (_ssgf, 1, 65_536),
+    ],
+    ids=["vietoris-rips", "yin-voice", "lomb-scargle-cycles", "upde-run", "ssgf-run"],
+)
+def test_size_scaled_binding_lets_other_python_threads_run(
+    build: Callable[[int], Call], start: int, limit: int
+) -> None:
+    """The main thread keeps running while a worker thread spends a long call inside Rust."""
+    call, size = _calibrated(build, start, limit)
+    longest, span = _longest_pause(call)
+    assert span >= MIN_CALL_S / 2, f"the measured call at size {size} lasted only {span:.3f} s"
+    assert longest <= MAX_PAUSE_SHARE * span, (
+        f"the main thread paused {longest:.3f} s during a {span:.3f} s call at size {size}: "
+        "the binding holds the GIL while it computes"
+    )
+
+
+SHARED_THREADS = 4
+"""Threads that share one engine in the concurrency regressions below."""
+
+
+def _hammer(work: Callable[[], object], rounds: int) -> list[BaseException]:
+    """Run ``work`` ``rounds`` times on each of ``SHARED_THREADS`` threads; return any errors."""
+    errors: list[BaseException] = []
+    guard = threading.Lock()
+
+    def loop() -> None:
+        """Repeat the shared call, keeping the first failure of this thread."""
+        try:
+            for _ in range(rounds):
+                work()
+        except Exception as error:
+            with guard:
+                errors.append(error)
+
+    threads = [threading.Thread(target=loop) for _ in range(SHARED_THREADS)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    return errors
+
+
+def test_a_shared_healing_simulator_takes_concurrent_updates() -> None:
+    """The Lazarus routes share one simulator; concurrent updates must not race on its engine."""
+    from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
+
+    simulator = CoherenceHealingSimulator()
+    simulator.create_session("stress_reduction", owner="shared-owner")
+    errors = _hammer(lambda: simulator.update(0.01, 0.5, owner="shared-owner"), 2_000)
+    assert errors == []
+
+
+def test_a_shared_evs_scorer_serialises_concurrent_batches() -> None:
+    """One account's EVS scorer serves several request threads; batches must not race."""
+    from fluctara.evs.scorer import EVSScorer
+
+    scorer = EVSScorer()
+    scorer.set_target(10.0)
+    batch = [30.0 * math.sin(2 * math.pi * 10.0 * index / 256.0) for index in range(1_280)]
+    errors = _hammer(lambda: scorer.add_samples(batch), 40)
+    assert errors == []

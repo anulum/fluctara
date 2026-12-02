@@ -55,19 +55,22 @@ fn py_causal_deterministic_draw(
 /// Estimate a constant WCLS effect with Newey-West uncertainty.
 #[pyfunction]
 fn py_causal_wcls_constant_effect(
+    py: Python<'_>,
     actions: Vec<bool>,
     propensities: Vec<f64>,
     outcomes: Vec<f64>,
     centring_probability: f64,
     hac_lag: usize,
 ) -> PyResult<(f64, f64, f64, f64, f64)> {
-    causal::wcls_constant_effect(
-        &actions,
-        &propensities,
-        &outcomes,
-        centring_probability,
-        hac_lag,
-    )
+    py.detach(|| {
+        causal::wcls_constant_effect(
+            &actions,
+            &propensities,
+            &outcomes,
+            centring_probability,
+            hac_lag,
+        )
+    })
     .map(|estimate| {
         (
             estimate.effect,

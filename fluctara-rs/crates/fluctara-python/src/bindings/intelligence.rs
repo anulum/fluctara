@@ -239,8 +239,13 @@ fn py_voice_match(text: &str, patterns: Vec<String>) -> Option<(usize, Vec<Strin
 /// Lagged cross-correlation. Returns list of (lag, r) tuples.
 #[pyfunction]
 #[pyo3(signature = (x, y, max_lag=7))]
-fn py_lagged_correlation(x: Vec<f64>, y: Vec<f64>, max_lag: i32) -> Vec<(i32, f64)> {
-    rust_corr::lagged_correlation(&x, &y, max_lag)
+fn py_lagged_correlation(
+    py: Python<'_>,
+    x: Vec<f64>,
+    y: Vec<f64>,
+    max_lag: i32,
+) -> Vec<(i32, f64)> {
+    py.detach(|| rust_corr::lagged_correlation(&x, &y, max_lag))
 }
 
 /// Fuse weighted sensor readings. Input: list of (value, weight) tuples.
@@ -263,12 +268,13 @@ fn py_fuse_weighted(weighted: Vec<(f64, f64)>, outlier_z: f64) -> (f64, f64, usi
 #[pyfunction]
 #[pyo3(signature = (eeg_data, sample_rate=256.0, theta_band=(4.0, 8.0), gamma_band=(30.0, 100.0)))]
 fn py_measure_pac(
+    py: Python<'_>,
     eeg_data: Vec<f64>,
     sample_rate: f64,
     theta_band: (f64, f64),
     gamma_band: (f64, f64),
 ) -> (f64, f64, f64, f64, f64, f64) {
-    let result = pac::measure_pac(&eeg_data, sample_rate, theta_band, gamma_band);
+    let result = py.detach(|| pac::measure_pac(&eeg_data, sample_rate, theta_band, gamma_band));
     (
         result.modulation_index,
         result.preferred_phase,
@@ -282,8 +288,8 @@ fn py_measure_pac(
 /// Detect Individual Alpha Frequency from EEG signal.
 /// Returns (peak_hz, confidence, detected) or None if signal too short.
 #[pyfunction]
-fn py_detect_iaf(eeg_data: Vec<f64>, sample_rate: f64) -> (f64, f64, bool) {
-    let result = iaf::detect_iaf(&eeg_data, sample_rate);
+fn py_detect_iaf(py: Python<'_>, eeg_data: Vec<f64>, sample_rate: f64) -> (f64, f64, bool) {
+    let result = py.detach(|| iaf::detect_iaf(&eeg_data, sample_rate));
     (result.peak_hz, result.confidence, result.detected)
 }
 
@@ -291,8 +297,12 @@ fn py_detect_iaf(eeg_data: Vec<f64>, sample_rate: f64) -> (f64, f64, bool) {
 /// Returns (pitch_hz_or_none, jitter, shimmer, hnr_db).
 #[pyfunction]
 #[pyo3(signature = (samples, sample_rate=44100.0))]
-fn py_analyze_voice(samples: Vec<f64>, sample_rate: f64) -> (Option<f64>, f64, f64, f64) {
-    let bio = rust_voice::analyze_voice(&samples, sample_rate);
+fn py_analyze_voice(
+    py: Python<'_>,
+    samples: Vec<f64>,
+    sample_rate: f64,
+) -> (Option<f64>, f64, f64, f64) {
+    let bio = py.detach(|| rust_voice::analyze_voice(&samples, sample_rate));
     (
         bio.pitch_hz,
         bio.jitter_relative,
@@ -326,8 +336,8 @@ fn py_analyze_voice_with_dispersion(
 /// Permutation entropy (Bandt & Pompe 2002) — ordinal pattern complexity.
 #[pyfunction]
 #[pyo3(signature = (signal, order = 3, delay = 1))]
-fn py_permutation_entropy(signal: Vec<f64>, order: usize, delay: usize) -> f64 {
-    fluctara_signal::permutation_entropy(&signal, order, delay)
+fn py_permutation_entropy(py: Python<'_>, signal: Vec<f64>, order: usize, delay: usize) -> f64 {
+    py.detach(|| fluctara_signal::permutation_entropy(&signal, order, delay))
 }
 
 /// Phase-locking value — stimulus-brain synchronisation (0–1).
@@ -338,30 +348,33 @@ fn py_phase_locking_value(eeg_phase: Vec<f64>, stimulus_phase: Vec<f64>) -> f64 
 
 /// Heart-brain coherence — HRV×EEG alpha coupling (Park et al. 2014).
 #[pyfunction]
-fn py_heart_brain_coherence(rr_intervals: Vec<f64>, eeg_alpha_power: Vec<f64>) -> f64 {
-    fluctara_signal::heart_brain_coherence(&rr_intervals, &eeg_alpha_power)
+fn py_heart_brain_coherence(
+    py: Python<'_>,
+    rr_intervals: Vec<f64>,
+    eeg_alpha_power: Vec<f64>,
+) -> f64 {
+    py.detach(|| fluctara_signal::heart_brain_coherence(&rr_intervals, &eeg_alpha_power))
 }
 
 /// Classify EEG artifact type: Clean, Blink, Muscle, or Movement.
 #[pyfunction]
 #[pyo3(signature = (signal, sample_rate = 256.0))]
-fn py_classify_artifact(signal: Vec<f64>, sample_rate: f64) -> String {
-    format!(
-        "{:?}",
-        fluctara_signal::classify_artifact(&signal, sample_rate)
-    )
+fn py_classify_artifact(py: Python<'_>, signal: Vec<f64>, sample_rate: f64) -> String {
+    let class = py.detach(|| fluctara_signal::classify_artifact(&signal, sample_rate));
+    format!("{class:?}")
 }
 
 /// Welch's averaged periodogram — returns (frequencies, power_density).
 #[pyfunction]
 #[pyo3(signature = (signal, sample_rate, segment_len = 256, overlap = 0.5))]
 fn py_welch_psd(
+    py: Python<'_>,
     signal: Vec<f64>,
     sample_rate: f64,
     segment_len: usize,
     overlap: f64,
 ) -> (Vec<f64>, Vec<f64>) {
-    fluctara_signal::welch_psd(&signal, sample_rate, segment_len, overlap)
+    py.detach(|| fluctara_signal::welch_psd(&signal, sample_rate, segment_len, overlap))
 }
 
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {

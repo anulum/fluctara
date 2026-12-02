@@ -54,6 +54,7 @@ impl PySomaticEngine {
     #[pyo3(signature = (pattern, frequency_hz, base_intensity, duration_s))]
     fn generate_pattern(
         &self,
+        py: Python<'_>,
         pattern: &str,
         frequency_hz: f64,
         base_intensity: f32,
@@ -71,9 +72,10 @@ impl PySomaticEngine {
                 )));
             }
         };
-        Ok(self
-            .inner
-            .generate_pattern(p, frequency_hz, base_intensity, duration_s))
+        Ok(py.detach(|| {
+            self.inner
+                .generate_pattern(p, frequency_hz, base_intensity, duration_s)
+        }))
     }
 
     fn map_to_nodes(&self, py: Python<'_>, frequencies: Vec<f64>) -> Vec<Py<PyAny>> {
@@ -111,9 +113,8 @@ impl PyGenerativeEngine {
         }
     }
 
-    fn generate(&mut self, latent: Vec<f32>) -> PyResult<Vec<f32>> {
-        self.inner
-            .generate(latent)
+    fn generate(&mut self, py: Python<'_>, latent: Vec<f32>) -> PyResult<Vec<f32>> {
+        py.detach(|| self.inner.generate(latent))
             .map_err(pyo3::exceptions::PyRuntimeError::new_err)
     }
 
@@ -161,13 +162,13 @@ impl PyChaosEngine {
         (p.x, p.y, p.z)
     }
 
-    fn generate_modulation(&mut self, n: usize) -> Vec<f32> {
-        self.inner.generate_modulation(n)
+    fn generate_modulation(&mut self, py: Python<'_>, n: usize) -> Vec<f32> {
+        py.detach(|| self.inner.generate_modulation(n))
     }
 
     /// Advance `n` steps and return the raw projections, continuing the same trajectory.
-    fn raw_modulation(&mut self, n: usize) -> Vec<f64> {
-        self.inner.raw_modulation(n)
+    fn raw_modulation(&mut self, py: Python<'_>, n: usize) -> Vec<f64> {
+        py.detach(|| self.inner.raw_modulation(n))
     }
 }
 #[pyclass(name = "RustBinauralGenerator")]
@@ -189,20 +190,24 @@ impl PyBinauralGenerator {
     #[pyo3(signature = (carrier_hz, beat_hz, amplitude, phase_offset, num_samples))]
     fn generate(
         &self,
+        py: Python<'_>,
         carrier_hz: f64,
         beat_hz: f64,
         amplitude: f32,
         phase_offset: f64,
         num_samples: usize,
     ) -> (Vec<f32>, Vec<f32>) {
-        self.inner
-            .generate(carrier_hz, beat_hz, amplitude, phase_offset, num_samples)
+        py.detach(|| {
+            self.inner
+                .generate(carrier_hz, beat_hz, amplitude, phase_offset, num_samples)
+        })
     }
 
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (carrier_hz, beat_hz, amplitude, phase_offset, chaos_engine, chaos_intensity, num_samples))]
     fn generate_chaos_modulated(
         &self,
+        py: Python<'_>,
         carrier_hz: f64,
         beat_hz: f64,
         amplitude: f32,
@@ -211,15 +216,18 @@ impl PyBinauralGenerator {
         chaos_intensity: f32,
         num_samples: usize,
     ) -> (Vec<f32>, Vec<f32>) {
-        self.inner.generate_chaos_modulated(
-            carrier_hz,
-            beat_hz,
-            amplitude,
-            phase_offset,
-            &mut chaos_engine.inner,
-            chaos_intensity,
-            num_samples,
-        )
+        let chaos = &mut chaos_engine.inner;
+        py.detach(|| {
+            self.inner.generate_chaos_modulated(
+                carrier_hz,
+                beat_hz,
+                amplitude,
+                phase_offset,
+                chaos,
+                chaos_intensity,
+                num_samples,
+            )
+        })
     }
 
     /// Samples `start..start + num_samples` of a chaos-modulated beat, continuing the engine.
@@ -230,6 +238,7 @@ impl PyBinauralGenerator {
     #[pyo3(signature = (carrier_hz, beat_hz, amplitude, phase_offset, chaos_engine, chaos_intensity, start, num_samples))]
     fn generate_chaos_modulated_from(
         &self,
+        py: Python<'_>,
         carrier_hz: f64,
         beat_hz: f64,
         amplitude: f32,
@@ -239,16 +248,19 @@ impl PyBinauralGenerator {
         start: usize,
         num_samples: usize,
     ) -> (Vec<f32>, Vec<f32>) {
-        self.inner.generate_chaos_modulated_from(
-            carrier_hz,
-            beat_hz,
-            amplitude,
-            phase_offset,
-            &mut chaos_engine.inner,
-            chaos_intensity,
-            start,
-            num_samples,
-        )
+        let chaos = &mut chaos_engine.inner;
+        py.detach(|| {
+            self.inner.generate_chaos_modulated_from(
+                carrier_hz,
+                beat_hz,
+                amplitude,
+                phase_offset,
+                chaos,
+                chaos_intensity,
+                start,
+                num_samples,
+            )
+        })
     }
 
     #[getter]
@@ -277,7 +289,7 @@ impl PyIsochronicGenerator {
     /// Generate mono isochronic tone. Returns list of f32.
     #[pyo3(signature = (carrier_hz, pulse_hz, amplitude, duty_cycle, edge_samples, num_samples))]
     fn generate(
-        &self,
+        slf: PyRef<'_, Self>,
         carrier_hz: f64,
         pulse_hz: f64,
         amplitude: f32,
@@ -285,20 +297,25 @@ impl PyIsochronicGenerator {
         edge_samples: usize,
         num_samples: usize,
     ) -> Vec<f32> {
-        self.inner.generate(
-            carrier_hz,
-            pulse_hz,
-            amplitude,
-            duty_cycle,
-            edge_samples,
-            num_samples,
-        )
+        // A `PyRef` receiver supplies the interpreter token without an eighth parameter.
+        let inner = &slf.inner;
+        slf.py().detach(|| {
+            inner.generate(
+                carrier_hz,
+                pulse_hz,
+                amplitude,
+                duty_cycle,
+                edge_samples,
+                num_samples,
+            )
+        })
     }
 
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (carrier_hz, pulse_hz, amplitude, duty_cycle, edge_samples, chaos_engine, chaos_intensity, num_samples))]
     fn generate_chaos_modulated(
         &self,
+        py: Python<'_>,
         carrier_hz: f64,
         pulse_hz: f64,
         amplitude: f32,
@@ -308,16 +325,19 @@ impl PyIsochronicGenerator {
         chaos_intensity: f32,
         num_samples: usize,
     ) -> Vec<f32> {
-        self.inner.generate_chaos_modulated(
-            carrier_hz,
-            pulse_hz,
-            amplitude,
-            duty_cycle,
-            edge_samples,
-            &mut chaos_engine.inner,
-            chaos_intensity,
-            num_samples,
-        )
+        let chaos = &mut chaos_engine.inner;
+        py.detach(|| {
+            self.inner.generate_chaos_modulated(
+                carrier_hz,
+                pulse_hz,
+                amplitude,
+                duty_cycle,
+                edge_samples,
+                chaos,
+                chaos_intensity,
+                num_samples,
+            )
+        })
     }
 
     /// Samples `start..start + num_samples` of a chaos-modulated tone, continuing the engine.
@@ -328,6 +348,7 @@ impl PyIsochronicGenerator {
     #[pyo3(signature = (carrier_hz, pulse_hz, amplitude, duty_cycle, edge_samples, chaos_engine, chaos_intensity, start, num_samples))]
     fn generate_chaos_modulated_from(
         &self,
+        py: Python<'_>,
         carrier_hz: f64,
         pulse_hz: f64,
         amplitude: f32,
@@ -338,17 +359,20 @@ impl PyIsochronicGenerator {
         start: usize,
         num_samples: usize,
     ) -> Vec<f32> {
-        self.inner.generate_chaos_modulated_from(
-            carrier_hz,
-            pulse_hz,
-            amplitude,
-            duty_cycle,
-            edge_samples,
-            &mut chaos_engine.inner,
-            chaos_intensity,
-            start,
-            num_samples,
-        )
+        let chaos = &mut chaos_engine.inner;
+        py.detach(|| {
+            self.inner.generate_chaos_modulated_from(
+                carrier_hz,
+                pulse_hz,
+                amplitude,
+                duty_cycle,
+                edge_samples,
+                chaos,
+                chaos_intensity,
+                start,
+                num_samples,
+            )
+        })
     }
 
     #[getter]
@@ -441,6 +465,7 @@ impl PySpatialProcessor {
     #[pyo3(signature = (mono, azimuth, elevation, distance, frequency_hz))]
     fn spatialize(
         &self,
+        py: Python<'_>,
         mono: Vec<f32>,
         azimuth: f64,
         elevation: f64,
@@ -452,7 +477,7 @@ impl PySpatialProcessor {
             elevation,
             distance,
         };
-        self.inner.spatialize(&mono, &pos, frequency_hz)
+        py.detach(|| self.inner.spatialize(&mono, &pos, frequency_hz))
     }
 
     fn itd(&self, azimuth_deg: f64) -> f64 {
@@ -547,18 +572,20 @@ impl PyMultiCarrierMixer {
     /// Generate multi-channel buffers. Returns dict {id: [samples]}.
     fn generate_multichannel(
         &self,
+        py: Python<'_>,
         num_samples: usize,
     ) -> std::collections::HashMap<String, Vec<f32>> {
-        self.inner.generate_multichannel(num_samples)
+        py.detach(|| self.inner.generate_multichannel(num_samples))
     }
-    fn generate(&self, num_samples: usize) -> (Vec<f32>, Vec<f32>) {
-        self.inner.generate(num_samples)
+    fn generate(&self, py: Python<'_>, num_samples: usize) -> (Vec<f32>, Vec<f32>) {
+        py.detach(|| self.inner.generate(num_samples))
     }
 
     /// Samples `start..start + num_samples` of the mix of `frames` samples, equal to those
     /// samples of `generate(frames)`.
     fn generate_range(
         &self,
+        py: Python<'_>,
         frames: usize,
         start: usize,
         num_samples: usize,
@@ -569,7 +596,7 @@ impl PyMultiCarrierMixer {
         {
             return Err(PyValueError::new_err("sample range must lie within frames"));
         }
-        Ok(self.inner.generate_range(frames, start, num_samples))
+        Ok(py.detach(|| self.inner.generate_range(frames, start, num_samples)))
     }
 }
 
@@ -608,8 +635,8 @@ impl PyMonauralBeatGenerator {
     }
 
     /// Render `num_frames` of stereo monaural-beat PCM as `(left, right)`.
-    fn generate_stereo(&mut self, num_frames: usize) -> (Vec<f32>, Vec<f32>) {
-        self.inner.generate_stereo(num_frames)
+    fn generate_stereo(&mut self, py: Python<'_>, num_frames: usize) -> (Vec<f32>, Vec<f32>) {
+        py.detach(|| self.inner.generate_stereo(num_frames))
     }
 }
 
@@ -661,11 +688,11 @@ impl PySpatialAmProcessor {
     /// Apply phase-locked `Spatial-AM` modulation to stereo `(left, right)` buffers.
     fn process_stereo(
         &mut self,
+        py: Python<'_>,
         mut left: Vec<f32>,
         mut right: Vec<f32>,
     ) -> PyResult<(Vec<f32>, Vec<f32>)> {
-        self.inner
-            .process_stereo_in_place(&mut left, &mut right)
+        py.detach(|| self.inner.process_stereo_in_place(&mut left, &mut right))
             .map_err(PyValueError::new_err)?;
         Ok((left, right))
     }
@@ -673,6 +700,7 @@ impl PySpatialAmProcessor {
     /// Spatialise a mono signal at `(azimuth, elevation, distance)` and apply `Spatial-AM`.
     fn spatialize_and_modulate(
         &mut self,
+        py: Python<'_>,
         mono: Vec<f32>,
         azimuth: f64,
         elevation: f64,
@@ -684,9 +712,11 @@ impl PySpatialAmProcessor {
             elevation,
             distance,
         };
-        self.inner
-            .spatialize_and_modulate(&mono, &pos, dominant_freq_hz)
-            .map_err(PyValueError::new_err)
+        py.detach(|| {
+            self.inner
+                .spatialize_and_modulate(&mono, &pos, dominant_freq_hz)
+        })
+        .map_err(PyValueError::new_err)
     }
 }
 
@@ -747,11 +777,11 @@ impl PyVirtualBassProcessor {
     /// Process stereo `(left, right)` buffers through the virtual-bass processor.
     fn process_stereo(
         &mut self,
+        py: Python<'_>,
         mut left: Vec<f32>,
         mut right: Vec<f32>,
     ) -> PyResult<(Vec<f32>, Vec<f32>)> {
-        self.inner
-            .process_stereo_in_place(&mut left, &mut right)
+        py.detach(|| self.inner.process_stereo_in_place(&mut left, &mut right))
             .map_err(PyValueError::new_err)?;
         Ok((left, right))
     }
@@ -810,11 +840,11 @@ impl PyLookaheadTruePeakLimiter {
     /// Limit stereo `(left, right)` buffers causally with `latency_frames` delay.
     fn process_stereo(
         &mut self,
+        py: Python<'_>,
         mut left: Vec<f32>,
         mut right: Vec<f32>,
     ) -> PyResult<(Vec<f32>, Vec<f32>)> {
-        self.inner
-            .process_stereo_in_place(&mut left, &mut right)
+        py.detach(|| self.inner.process_stereo_in_place(&mut left, &mut right))
             .map_err(PyValueError::new_err)?;
         Ok((left, right))
     }
@@ -850,11 +880,11 @@ impl PySymmetricDcBlocker {
     /// Apply the phase-matched stereo DC blocker to `(left, right)` buffers.
     fn process_stereo(
         &mut self,
+        py: Python<'_>,
         mut left: Vec<f32>,
         mut right: Vec<f32>,
     ) -> PyResult<(Vec<f32>, Vec<f32>)> {
-        self.inner
-            .process_stereo_in_place(&mut left, &mut right)
+        py.detach(|| self.inner.process_stereo_in_place(&mut left, &mut right))
             .map_err(PyValueError::new_err)?;
         Ok((left, right))
     }
@@ -871,6 +901,7 @@ impl PySymmetricDcBlocker {
     release_ms=DEFAULT_LIMITER_RELEASE_MS
 ))]
 fn py_limit_stereo_true_peak(
+    py: Python<'_>,
     left: Vec<f32>,
     right: Vec<f32>,
     sample_rate_hz: u32,
@@ -878,14 +909,16 @@ fn py_limit_stereo_true_peak(
     lookahead_ms: f64,
     release_ms: f64,
 ) -> PyResult<(Vec<f32>, Vec<f32>)> {
-    limit_stereo_true_peak(
-        &left,
-        &right,
-        sample_rate_hz,
-        ceiling_dbtp,
-        lookahead_ms,
-        release_ms,
-    )
+    py.detach(|| {
+        limit_stereo_true_peak(
+            &left,
+            &right,
+            sample_rate_hz,
+            ceiling_dbtp,
+            lookahead_ms,
+            release_ms,
+        )
+    })
     .map_err(PyValueError::new_err)
 }
 
@@ -994,7 +1027,7 @@ impl PyTonnetzHarmonyEngine {
         tonnetz_snapshot_to_dict(py, &snap)
     }
 
-    fn render_stereo(&mut self, frames: usize) -> PyResult<(Vec<f32>, Vec<f32>)> {
+    fn render_stereo(&mut self, py: Python<'_>, frames: usize) -> PyResult<(Vec<f32>, Vec<f32>)> {
         if frames == 0 || frames > fluctara_audio::MAX_FUNCTIONAL_SAMPLES {
             return Err(PyValueError::new_err(format!(
                 "frames must be in [1, {}]",
@@ -1003,8 +1036,7 @@ impl PyTonnetzHarmonyEngine {
         }
         let mut left = vec![0.0_f32; frames];
         let mut right = vec![0.0_f32; frames];
-        self.inner
-            .process_block(&mut left, &mut right)
+        py.detach(|| self.inner.process_block(&mut left, &mut right))
             .map_err(PyValueError::new_err)?;
         Ok((left, right))
     }
@@ -1017,9 +1049,11 @@ impl PyTonnetzHarmonyEngine {
         target_lufs: Option<f64>,
         ceiling_dbtp: Option<f64>,
     ) -> PyResult<Bound<'py, PyDict>> {
-        let res = self
-            .inner
-            .render_mastered_stereo(frames, target_lufs, ceiling_dbtp)
+        let res = py
+            .detach(|| {
+                self.inner
+                    .render_mastered_stereo(frames, target_lufs, ceiling_dbtp)
+            })
             .map_err(PyValueError::new_err)?;
         let d = PyDict::new(py);
         d.set_item("left", res.left)?;
@@ -1084,8 +1118,8 @@ impl PyPartitionedConvolver {
     }
 
     /// Convolve an input slice through the partitioned overlap-save engine.
-    fn process(&mut self, input: Vec<f32>) -> Vec<f32> {
-        self.inner.process_slice(&input)
+    fn process(&mut self, py: Python<'_>, input: Vec<f32>) -> Vec<f32> {
+        py.detach(|| self.inner.process_slice(&input))
     }
 }
 
@@ -1131,11 +1165,11 @@ impl PyStereoPartitionedConvolver {
     /// Convolve a single exact `128`-frame stereo block.
     fn process_block_128(
         &mut self,
+        py: Python<'_>,
         mut left: Vec<f32>,
         mut right: Vec<f32>,
     ) -> PyResult<(Vec<f32>, Vec<f32>)> {
-        self.inner
-            .process_stereo_block_128(&mut left, &mut right)
+        py.detach(|| self.inner.process_stereo_block_128(&mut left, &mut right))
             .map_err(PyValueError::new_err)?;
         Ok((left, right))
     }
@@ -1145,12 +1179,14 @@ impl PyStereoPartitionedConvolver {
 #[pyfunction]
 #[pyo3(signature = (preset, sample_rate_hz=48000, duration_s=1.0))]
 fn py_generate_synthetic_room_ir(
+    py: Python<'_>,
     preset: &str,
     sample_rate_hz: u32,
     duration_s: f64,
 ) -> PyResult<(Vec<f32>, Vec<f32>)> {
     let kind = SyntheticRoomPreset::parse(preset).map_err(PyValueError::new_err)?;
-    generate_synthetic_room_ir(kind, sample_rate_hz, duration_s).map_err(PyValueError::new_err)
+    py.detach(|| generate_synthetic_room_ir(kind, sample_rate_hz, duration_s))
+        .map_err(PyValueError::new_err)
 }
 
 /// Convolve stereo PCM with EBU R128 loudness compensation (`±0.5 LUFS`, `<= -1 dBTP`).
@@ -1165,15 +1201,18 @@ fn py_convolve_stereo_loudness_compensated<'py>(
     sample_rate_hz: u32,
     wet_mix: f64,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let res = convolve_stereo_loudness_compensated(
-        &left,
-        &right,
-        &ir_left,
-        &ir_right,
-        sample_rate_hz,
-        wet_mix,
-    )
-    .map_err(PyValueError::new_err)?;
+    let res = py
+        .detach(|| {
+            convolve_stereo_loudness_compensated(
+                &left,
+                &right,
+                &ir_left,
+                &ir_right,
+                sample_rate_hz,
+                wet_mix,
+            )
+        })
+        .map_err(PyValueError::new_err)?;
     let out = PyDict::new(py);
     out.set_item("left", res.left)?;
     out.set_item("right", res.right)?;
