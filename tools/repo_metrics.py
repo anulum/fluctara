@@ -7,9 +7,10 @@
 # Fluctara — Repository Metrics
 """Single source of truth for the codebase counts the documentation cites.
 
-The README, ``ARCHITECTURE.md``, ``PIPELINE.md`` and ``CHANGELOG.md`` quote crate,
-module, endpoint and test totals. Hand-maintained, those numbers drift out of
-date the moment code changes and contradict one another across files. This module
+The README, ``ARCHITECTURE.md``, ``ECOSYSTEM.md``, ``PIPELINE.md`` and
+``CHANGELOG.md`` quote crate, module, endpoint and test totals. Hand-maintained,
+those numbers drift out of date the moment code changes and contradict one
+another across files. This module
 derives every figure directly from the working tree and the live FastAPI router
 registry, so the documentation can be regenerated and verified rather than
 guessed.
@@ -37,7 +38,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Iterable, Iterator, Mapping, Sequence
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -62,6 +63,7 @@ TEST_LAYERS: tuple[str, ...] = ("unit", "integration", "e2e")
 DOCUMENTS: tuple[str, ...] = (
     "README.md",
     "ARCHITECTURE.md",
+    "ECOSYSTEM.md",
     "PIPELINE.md",
     "VALIDATION.md",
     "docs/manual/architecture/overview.md",
@@ -139,25 +141,38 @@ class RepoMetrics:
         return self.python_tests + self.rust_tests
 
 
+def _rust_workspace_files(root: Path, pattern: str) -> Iterator[Path]:
+    """Yield workspace files matching ``pattern``, skipping Cargo's ``target`` output.
+
+    A build writes generated ``.rs`` files (and copies of manifests) under
+    ``target/``; counting them would make a figure depend on whether the
+    checkout has been built.
+    """
+    workspace = root / "fluctara-rs"
+    for path in workspace.rglob(pattern):
+        if "target" not in path.relative_to(workspace).parts:
+            yield path
+
+
 def count_rust_crates(root: Path) -> int:
     """Count Rust workspace members that declare their own ``[package]``."""
     return sum(
         1
-        for cargo in (root / "fluctara-rs").rglob("Cargo.toml")
+        for cargo in _rust_workspace_files(root, "Cargo.toml")
         if _CARGO_PACKAGE.search(cargo.read_text(encoding="utf-8"))
     )
 
 
 def count_rust_modules(root: Path) -> int:
-    """Count ``.rs`` source files across the Rust workspace."""
-    return sum(1 for _ in (root / "fluctara-rs").rglob("*.rs"))
+    """Count ``.rs`` source files across the Rust workspace, build output excluded."""
+    return sum(1 for _ in _rust_workspace_files(root, "*.rs"))
 
 
 def count_rust_tests(root: Path) -> int:
-    """Count ``#[test]`` and ``#[tokio::test]`` attributes in the workspace."""
+    """Count ``#[test]`` and ``#[tokio::test]`` attributes in the workspace sources."""
     return sum(
         len(_RUST_TEST.findall(source.read_text(encoding="utf-8")))
-        for source in (root / "fluctara-rs").rglob("*.rs")
+        for source in _rust_workspace_files(root, "*.rs")
     )
 
 

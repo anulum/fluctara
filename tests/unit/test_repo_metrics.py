@@ -114,6 +114,20 @@ def test_rust_counters(synthetic_repo: Path) -> None:
     assert repo_metrics.count_rust_tests(synthetic_repo) == 3
 
 
+def test_rust_counters_ignore_cargo_build_output(synthetic_repo: Path) -> None:
+    """Files a build writes under ``target/`` change none of the Rust figures."""
+    out = synthetic_repo / "fluctara-rs" / "target" / "debug" / "build" / "core-1" / "out"
+    out.mkdir(parents=True)
+    (out / "generated.rs").write_text("#[test]\nfn generated() {}\n", encoding="utf-8")
+    package = synthetic_repo / "fluctara-rs" / "target" / "package" / "core-0.1.0"
+    package.mkdir(parents=True)
+    (package / "Cargo.toml").write_text("[package]\nname = 'core'\n", encoding="utf-8")
+
+    assert repo_metrics.count_rust_crates(synthetic_repo) == 2
+    assert repo_metrics.count_rust_modules(synthetic_repo) == 2
+    assert repo_metrics.count_rust_tests(synthetic_repo) == 3
+
+
 def test_python_counters(synthetic_repo: Path) -> None:
     # __init__ ×2 + server.py + store.py + persistent.py
     assert repo_metrics.count_python_modules(synthetic_repo) == 5

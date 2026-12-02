@@ -93,6 +93,21 @@ for the Rust gates. `tools/audit_ci_command_parity.py` fails when a CI gate comm
 recorded in `tools/ci_command_parity.json` with the reason it runs only in CI (network audits, service containers,
 the pull request's base commit, CI's own mounts).
 
+## Keeping ECOSYSTEM.md current
+
+[ECOSYSTEM.md](ECOSYSTEM.md) maps the whole system. Its tables of backend domains, Rust crates,
+WebSocket routers and CI workflows are generated from the code, and so are its counts:
+
+```bash
+python tools/ecosystem_inventory.py --write
+PYTHONPATH=src:. python tools/repo_metrics.py --write
+```
+
+Both tools have a `--check` mode, and the unit suite runs it. A new top-level backend package fails
+the check until it is placed in a domain in `DOMAINS` in `tools/ecosystem_inventory.py` and described
+in the document. When a change alters what a diagram shows (a runtime, store, binding, real-time
+channel, CI job or deployment step), update the diagram and its prose in the same commit.
+
 ## Commit Style
 
 Imperative mood, under 72 characters. Prefix with type:

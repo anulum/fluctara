@@ -71,6 +71,10 @@ Fluctara is a **research-grade engine and API**, not a cleared medical device â€
 
 ## Architecture
 
+The whole system is mapped in [ECOSYSTEM.md](ECOSYSTEM.md): repositories and runtimes, request and
+session paths, every backend domain, the native engine and its bindings, the web app, devices, quality
+gates and release. The diagram below shows the Rust workspace.
+
 ```mermaid
 graph TD
     subgraph "Rust Workspace (fluctara-rs/) â€” All Computation"

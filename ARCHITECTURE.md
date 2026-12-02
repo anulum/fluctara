@@ -1,5 +1,8 @@
 # Fluctara Architecture
 
+This document covers the backend's internal design. For how the whole system fits together, see
+[ECOSYSTEM.md](ECOSYSTEM.md).
+
 ## Overview
 
 Rust-first SCPN audio engine with biometric feedback and Python orchestration.
