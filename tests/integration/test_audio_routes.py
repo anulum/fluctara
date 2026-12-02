@@ -696,3 +696,121 @@ def test_generator_streams_declare_their_exact_size(client: TestClient) -> None:
     client.headers["Idempotency-Key"] = "regression-wav-size"
     wav = client.post("/api/v1/audio/binaural", json={"duration_s": 0.1, "sample_rate": 8000})
     assert int(wav.headers["content-length"]) == len(wav.content) == 44 + 800 * 4
+
+
+_TONE_MODELS = (
+    "BinauralRequest",
+    "MonauralRequest",
+    "BinauralChaosRequest",
+    "GenerativeRequest",
+)
+
+
+@pytest.mark.parametrize("model", _TONE_MODELS)
+@pytest.mark.parametrize(
+    ("carrier_hz", "beat_hz", "sample_rate", "message"),
+    [
+        (20_000.0, 100.0, 192_000, "reaches 20100 Hz, above the 20000 Hz upper edge of hearing"),
+        (19_800.0, 100.0, 44_100, "reaches 19900 Hz, not below 19845 Hz, which is 0.45 times"),
+        (19_745.0, 100.0, 44_100, "reaches 19845 Hz, not below 19845 Hz, which is 0.45 times"),
+        (3_590.0, 10.0, 8_000, "reaches 3600 Hz, not below 3600 Hz, which is 0.45 times"),
+    ],
+)
+def test_a_two_tone_render_refuses_its_upper_tone_above_hearing_or_045_fs(
+    model: str, carrier_hz: float, beat_hz: float, sample_rate: int, message: str
+) -> None:
+    """The right-ear (upper) tone is ``carrier_hz + beat_hz``: at most 20 kHz and 0.45 fs."""
+    from pydantic import ValidationError
+
+    import fluctara.api.v1.audio as audio
+
+    cls = getattr(audio, model)
+    body = {"carrier_hz": carrier_hz, "beat_hz": beat_hz, "sample_rate": sample_rate}
+    with pytest.raises(ValidationError, match=message):
+        cls.model_validate(body)
+
+
+@pytest.mark.parametrize("model", _TONE_MODELS)
+def test_a_two_tone_render_takes_20_khz_and_just_below_045_fs(model: str) -> None:
+    """20 kHz is inclusive at 48 kHz; just below 0.45 fs is accepted at 44.1 kHz."""
+    import fluctara.api.v1.audio as audio
+
+    cls = getattr(audio, model)
+    cls.model_validate({"carrier_hz": 19_900.0, "beat_hz": 100.0, "sample_rate": 48_000})
+    cls.model_validate({"carrier_hz": 19_744.9, "beat_hz": 100.0, "sample_rate": 44_100})
+
+
+@pytest.mark.parametrize("model", ["IsochronicRequest", "IsochronicChaosRequest"])
+def test_an_isochronic_carrier_stays_strictly_below_045_fs(model: str) -> None:
+    """3,599 Hz is accepted at 8 kHz; 3,600 Hz, exactly 0.45 fs, is refused."""
+    from pydantic import ValidationError
+
+    import fluctara.api.v1.audio as audio
+
+    cls = getattr(audio, model)
+    cls.model_validate({"carrier_hz": 3_599.0, "sample_rate": 8_000})
+    with pytest.raises(ValidationError, match="the carrier reaches 3600 Hz, not below 3600 Hz"):
+        cls.model_validate({"carrier_hz": 3_600.0, "sample_rate": 8_000})
+
+
+def test_a_mix_carrier_is_held_to_hearing_as_well_as_to_045_fs() -> None:
+    """A mix refused only tones at or above Nyquist; 20.1 kHz at 192 kHz is refused now."""
+    from pydantic import ValidationError
+
+    from fluctara.api.v1.audio import MixRequest
+
+    carriers = [{**_BINAURAL, "carrier_hz": 20_000.0, "beat_hz": 100.0}]
+    with pytest.raises(ValidationError, match="carrier 0 reaches 20100 Hz, above the 20000 Hz"):
+        MixRequest.model_validate({"carriers": carriers, "sample_rate": 192_000})
+
+
+@pytest.mark.parametrize(("carrier_hz", "status"), [(3_590.0, 422), (3_589.0, 200)])
+def test_the_045_fs_boundary_is_held_at_mounted_admission(
+    client: TestClient, carrier_hz: float, status: int
+) -> None:
+    """At 8 kHz a 10 Hz beat puts the upper tone at 3,600 Hz (refused) or 3,599 Hz (rendered)."""
+    response = client.post(
+        "/api/v1/audio/binaural",
+        json={"carrier_hz": carrier_hz, "beat_hz": 10.0, "duration_s": 0.1, "sample_rate": 8_000},
+    )
+    if status == 200:
+        _assert_wav(response)
+    else:
+        assert response.status_code == 422, response.text
+        assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
+
+
+def test_an_ultrasonic_binaural_request_is_422_and_consumes_no_unit(client: TestClient) -> None:
+    """The route refuses a 20.1 kHz right-ear tone before admission."""
+    response = client.post(
+        "/api/v1/audio/binaural",
+        json={"carrier_hz": 20_000.0, "beat_hz": 100.0, "duration_s": 0.1, "sample_rate": 192_000},
+    )
+    assert response.status_code == 422, response.text
+    assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
+
+
+@pytest.mark.parametrize(
+    ("initial_state", "message"),
+    [
+        ((100.5, 0.0, 0.0), "less than or equal to 100"),
+        ((0.0, -101.0, 0.0), "greater than or equal to -100"),
+        ((0.0, 0.0, float("nan")), "finite number"),
+        ((float("inf"), 0.0, 0.0), "finite number"),
+    ],
+)
+def test_a_chaos_start_is_finite_and_within_100(
+    initial_state: tuple[float, float, float], message: str
+) -> None:
+    """Each start coordinate is a finite number of magnitude at most 100."""
+    from pydantic import ValidationError
+
+    from fluctara.api.v1.audio import ChaosRequest
+
+    with pytest.raises(ValidationError, match=message):
+        ChaosRequest.model_validate({"initial_state": initial_state})
+    assert ChaosRequest.model_validate({"initial_state": (100.0, -100.0, 0.0)}).initial_state == (
+        100.0,
+        -100.0,
+        0.0,
+    )

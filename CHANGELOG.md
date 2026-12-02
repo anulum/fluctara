@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-01 — Audio renders stay audible and below Nyquist)
+
+- **The defect.** `/api/v1/audio` took `carrier_hz` up to 20,000 Hz and `beat_hz` up to 100 Hz, so a binaural or monaural right-ear tone could reach 20,100 Hz, which is ultrasonic. `sample_rate` could be as low as 8,000 Hz, so a 20 kHz carrier aliased.
+- **The ceilings.** A request's highest oscillator tone must now be at most 20,000 Hz and strictly below 0.45 × `sample_rate`; otherwise the request is a 422 before admission.
+  - The highest oscillator tone is `carrier_hz + beat_hz` for binaural, monaural, binaural-chaos and generative requests, and `carrier_hz` for isochronic ones.
+  - These bound the requested oscillators, not every rendered component. Isochronic pulse sidebands and generative model output are outside them.
+  - Mix carriers had a Nyquist check only and now get both ceilings.
+- **Chaos starts.** A chaos `initial_state` is three finite numbers between −100 and 100.
+
 ### Fixed (2026-12-01 — No visual palette carries a saturated red; sacred-geometry rates stay under 3 Hz)
 
 - Five palette colours were saturated red in the ITU-R BT.1702-3 sense, a linear red ratio `R / (R + G + B)` of at least 0.80 or close to it: the A/V sync and entrainment gamma colours (`#e74c3c`, `#ff6b6b`) and the sacred-geometry FOCUS and THEURGIC reds (`#FF4500`, `#FF6347`, `#FF6B35`). Three cymatics stops were too (golden, thermal, chakra). Each was moved to the repository's conservative ceiling (`MAX_SAFE_RED_RATIO`, 0.72) at its own luminance with the existing isoluminant projection, so hue and brightness stay close. A new test gates every colour of these palettes and checks that the former values would fail.

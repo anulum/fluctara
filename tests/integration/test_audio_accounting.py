@@ -332,14 +332,19 @@ def test_confirmed_generator_failure_requires_new_intent(
 def test_nonfinite_attractor_state_is_refused_before_admission(
     client: TestClient, tmp_path: Path, number: str
 ) -> None:
-    """Nonfinite nested state cannot reach native generation or establish a quota window."""
+    """Nonfinite nested state cannot reach native generation or establish a quota window.
+
+    Since 2026-12-01 the request model refuses it (``allow_inf_nan=False``), before the
+    admission digest that refused it until then.
+    """
     response = client.post(
         "/api/v1/audio/chaos",
         content='{"duration_s":0.1,"initial_state":[' + number + ",0.1,0.1]}",
         headers={"Content-Type": "application/json"},
     )
     assert response.status_code == 422, response.text
-    assert response.json() == {"detail": "Audio parameters must be finite JSON values"}
+    (error,) = response.json()["detail"]
+    assert (error["type"], error["loc"]) == ("finite_number", ["body", "initial_state", 0])
     with sqlite3.connect(tmp_path / "billing.db") as db:
         assert (
             db.execute("SELECT name FROM sqlite_master WHERE name='resource_operations'").fetchone()

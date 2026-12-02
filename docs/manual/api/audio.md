@@ -219,6 +219,16 @@ The result schema is `fluctara.ambient-window-observation.v1` with authority `ag
 
 ::: fluctara.audio.ambient_admission
 
+**Oscillator tone ceilings (since 2026-12-01).** A request's highest oscillator tone must be at most 20,000 Hz, the upper edge of hearing, and strictly below 0.45 × `sample_rate`, which keeps it below Nyquist with room for the reconstruction filter. Otherwise the request is a 422 before admission.
+
+- The highest oscillator tone is `carrier_hz + beat_hz` for binaural, monaural, binaural-chaos and generative requests, because the right-ear or upper tone sits `beat_hz` above the carrier.
+- It is `carrier_hz` for isochronic and isochronic-chaos requests.
+- A 20 kHz carrier with a 100 Hz beat used to reach 20.1 kHz, and at 8 kHz a 20 kHz carrier aliased.
+- **What this does not bound.** These are checks on the requested oscillators, not on every component of the rendered output.
+  - An isochronic pulse adds sidebands at `carrier_hz` plus or minus multiples of the pulse rate. A 19,950 Hz carrier pulsed at 100 Hz still has a line at 20,050 Hz.
+  - A generative render's model output is not shaped by `carrier_hz` or `beat_hz`.
+- A chaos `initial_state` takes three finite numbers, each between −100 and 100.
+
 **BinauralRequest:**
 
 ``` json
@@ -274,7 +284,7 @@ Supported `color` values: `white`, `pink`, `brown`, `blue`, `violet`.
 }
 ```
 
-A request combines at most 32 carriers. Every carrier needs `type` (`binaural` or `isochronic`), `carrier_hz` (20–20000 Hz), `beat_hz` and `amplitude` (0–1). For a binaural carrier `beat_hz` is 0–100 Hz and `phase_offset` (±2π) is accepted but not used; an isochronic carrier's `beat_hz` is its pulse rate (0.1–100 Hz) and it may add `duty_cycle` (0–1, default 0.5) and `edge_samples` (0–4410, default 220). Other fields, non-finite numbers and a carrier whose highest tone (`carrier_hz + beat_hz` for binaural, `carrier_hz` for isochronic) reaches half the sample rate are refused with 422 before admission. `/mix` scales carrier `i` of `n` by `amplitude × master_amplitude / √n` and by its ISO 226 equal-loudness gain relative to the carrier that needs the most boost, starts it at the golden-angle phase `i × 2π(1 − 1/φ)` (so `phase_offset` is not used), and fades both ends over `ramp_seconds`. An isochronic carrier in `/mix` is gated with raised-cosine edges of `edge_samples`. `/multichannel` renders each carrier at `amplitude × master_amplitude` from phase zero, without loudness balance or fade. A mix without carriers is silence. Deployments without the compiled engine render the same samples: the NumPy implementation is an exact port of the engine's wavetable generators and mixer.
+A request combines at most 32 carriers. Every carrier needs `type` (`binaural` or `isochronic`), `carrier_hz` (20–20000 Hz), `beat_hz` and `amplitude` (0–1). For a binaural carrier `beat_hz` is 0–100 Hz and `phase_offset` (±2π) is accepted but not used; an isochronic carrier's `beat_hz` is its pulse rate (0.1–100 Hz) and it may add `duty_cycle` (0–1, default 0.5) and `edge_samples` (0–4410, default 220). Other fields, non-finite numbers and a carrier whose highest tone (`carrier_hz + beat_hz` for binaural, `carrier_hz` for isochronic) is above 20,000 Hz or not strictly below 0.45 × the sample rate are refused with 422 before admission (since 2026-12-01; before, the limit was half the sample rate and there was no audible ceiling). `/mix` scales carrier `i` of `n` by `amplitude × master_amplitude / √n` and by its ISO 226 equal-loudness gain relative to the carrier that needs the most boost, starts it at the golden-angle phase `i × 2π(1 − 1/φ)` (so `phase_offset` is not used), and fades both ends over `ramp_seconds`. An isochronic carrier in `/mix` is gated with raised-cosine edges of `edge_samples`. `/multichannel` renders each carrier at `amplitude × master_amplitude` from phase zero, without loudness balance or fade. A mix without carriers is silence. Deployments without the compiled engine render the same samples: the NumPy implementation is an exact port of the engine's wavetable generators and mixer.
 
 ## Soundscape Source Library
 

@@ -51,6 +51,41 @@ AttractorName = Literal[
 MAX_NOISE_SEED = 18446744073709551615
 
 
+#: The highest oscillator tone a request may ask for: the upper edge of human hearing, inclusive
+#: (since 2026-12-01).
+MAX_AUDIBLE_HZ = 20000.0
+#: The oscillator tone must stay strictly below this fraction of the sample rate: below Nyquist,
+#: with room left for the reconstruction filter (since 2026-12-01; it was Nyquist for a mix only).
+MAX_TONE_FRACTION_OF_RATE = 0.45
+#: The largest magnitude of a chaos start coordinate. Every attractor offered here stays well
+#: inside it; a larger start only spends the render escaping toward the attractor or diverging.
+MAX_CHAOS_START = 100.0
+
+
+def _refuse_inaudible_or_aliased(highest_hz: float, sample_rate: int, what: str) -> None:
+    """Refuse an oscillator tone above 20 kHz, or at or above 0.45 times the sample rate.
+
+    A binaural or monaural render's right-ear tone is ``carrier_hz + beat_hz``, so a 20 kHz
+    carrier with a 100 Hz beat reached 20.1 kHz; and at 8 kHz a 20 kHz carrier aliased.
+
+    This bounds the oscillator tones a request asks for, not every component of the rendered
+    output: an isochronic pulse adds sidebands around its carrier (at ``carrier_hz`` plus or
+    minus multiples of the pulse rate), and a generative render's model output is not shaped
+    by ``carrier_hz`` or ``beat_hz``.
+    """
+    if highest_hz > MAX_AUDIBLE_HZ:
+        raise ValueError(
+            f"{what} reaches {highest_hz:g} Hz, above the {MAX_AUDIBLE_HZ:g} Hz upper edge "
+            "of hearing"
+        )
+    limit = MAX_TONE_FRACTION_OF_RATE * sample_rate
+    if highest_hz >= limit:
+        raise ValueError(
+            f"{what} reaches {highest_hz:g} Hz, not below {limit:g} Hz, which is 0.45 times "
+            f"the {sample_rate} Hz sample rate"
+        )
+
+
 def _refuse_oversized_wav(duration_s: float, sample_rate: int, bit_depth: int) -> None:
     """Refuse a stereo render whose data the 4 GiB RIFF size field cannot describe."""
     if not fits_wav(frame_count(duration_s, sample_rate), 2, bit_depth):
@@ -74,7 +109,10 @@ class BinauralRequest(BaseModel):
 
     @model_validator(mode="after")
     def wav_fits(self) -> BinauralRequest:
-        """Refuse a render longer than a WAV file can hold."""
+        """Refuse an inaudible or aliasing tone, and a render longer than a WAV file can hold."""
+        _refuse_inaudible_or_aliased(
+            self.carrier_hz + self.beat_hz, self.sample_rate, "the right-ear tone"
+        )
         _refuse_oversized_wav(self.duration_s, self.sample_rate, self.bit_depth)
         return self
 
@@ -93,7 +131,10 @@ class MonauralRequest(BaseModel):
 
     @model_validator(mode="after")
     def wav_fits(self) -> MonauralRequest:
-        """Refuse a render longer than a WAV file can hold."""
+        """Refuse an inaudible or aliasing tone, and a render longer than a WAV file can hold."""
+        _refuse_inaudible_or_aliased(
+            self.carrier_hz + self.beat_hz, self.sample_rate, "the upper tone"
+        )
         _refuse_oversized_wav(self.duration_s, self.sample_rate, self.bit_depth)
         return self
 
@@ -112,7 +153,8 @@ class IsochronicRequest(BaseModel):
 
     @model_validator(mode="after")
     def wav_fits(self) -> IsochronicRequest:
-        """Refuse a render longer than a WAV file can hold."""
+        """Refuse an inaudible or aliasing tone, and a render longer than a WAV file can hold."""
+        _refuse_inaudible_or_aliased(self.carrier_hz, self.sample_rate, "the carrier")
         _refuse_oversized_wav(self.duration_s, self.sample_rate, self.bit_depth)
         return self
 
@@ -135,11 +177,23 @@ class NoiseRequest(BaseModel):
 
 
 class ChaosRequest(BaseModel):
-    """Attractor, integration step, optional start state and output format of a chaos modulation."""
+    """Attractor, integration step, optional start state and output format of a chaos modulation.
 
+    Since 2026-12-01 a non-finite value is refused, and each start coordinate is at most
+    :data:`MAX_CHAOS_START` in magnitude.
+    """
+
+    model_config = ConfigDict(allow_inf_nan=False)
     attractor_type: AttractorName = "lorenz"
     dt: float = Field(0.01, ge=0.0001, le=1.0)
-    initial_state: tuple[float, float, float] | None = None
+    initial_state: (
+        tuple[
+            Annotated[float, Field(ge=-MAX_CHAOS_START, le=MAX_CHAOS_START)],
+            Annotated[float, Field(ge=-MAX_CHAOS_START, le=MAX_CHAOS_START)],
+            Annotated[float, Field(ge=-MAX_CHAOS_START, le=MAX_CHAOS_START)],
+        ]
+        | None
+    ) = None
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
@@ -167,7 +221,10 @@ class BinauralChaosRequest(BaseModel):
 
     @model_validator(mode="after")
     def wav_fits(self) -> BinauralChaosRequest:
-        """Refuse a render longer than a WAV file can hold."""
+        """Refuse an inaudible or aliasing tone, and a render longer than a WAV file can hold."""
+        _refuse_inaudible_or_aliased(
+            self.carrier_hz + self.beat_hz, self.sample_rate, "the right-ear tone"
+        )
         _refuse_oversized_wav(self.duration_s, self.sample_rate, self.bit_depth)
         return self
 
@@ -188,7 +245,10 @@ class GenerativeRequest(BaseModel):
 
     @model_validator(mode="after")
     def wav_fits(self) -> GenerativeRequest:
-        """Refuse a render longer than a WAV file can hold."""
+        """Refuse an inaudible or aliasing tone, and a render longer than a WAV file can hold."""
+        _refuse_inaudible_or_aliased(
+            self.carrier_hz + self.beat_hz, self.sample_rate, "the upper tone"
+        )
         _refuse_oversized_wav(self.duration_s, self.sample_rate, self.bit_depth)
         return self
 
@@ -209,7 +269,8 @@ class IsochronicChaosRequest(BaseModel):
 
     @model_validator(mode="after")
     def wav_fits(self) -> IsochronicChaosRequest:
-        """Refuse a render longer than a WAV file can hold."""
+        """Refuse an inaudible or aliasing tone, and a render longer than a WAV file can hold."""
+        _refuse_inaudible_or_aliased(self.carrier_hz, self.sample_rate, "the carrier")
         _refuse_oversized_wav(self.duration_s, self.sample_rate, self.bit_depth)
         return self
 
@@ -265,17 +326,12 @@ class MixRequest(BaseModel):
 
     @model_validator(mode="after")
     def carriers_below_nyquist(self) -> MixRequest:
-        """Refuse an aliasing carrier, and a render longer than one WAV stem can hold."""
-        nyquist = self.sample_rate / 2
+        """Refuse an inaudible or aliasing carrier, and a render longer than a WAV stem can hold."""
         for index, carrier in enumerate(self.carriers):
             highest = carrier.carrier_hz + (
                 carrier.beat_hz if isinstance(carrier, BinauralMixCarrier) else 0.0
             )
-            if highest >= nyquist:
-                raise ValueError(
-                    f"carrier {index} reaches {highest:g} Hz, at or above the Nyquist "
-                    f"frequency {nyquist:g} Hz of the sample rate"
-                )
+            _refuse_inaudible_or_aliased(highest, self.sample_rate, f"carrier {index}")
         _refuse_oversized_wav(self.duration_s, self.sample_rate, self.bit_depth)
         return self
 
