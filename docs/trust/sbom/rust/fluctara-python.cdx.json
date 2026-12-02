@@ -46,7 +46,7 @@
       "bom-ref": "path+file://fluctara-rs/crates/fluctara-analytics#0.1.0",
       "name": "fluctara-analytics",
       "version": "0.1.0",
-      "description": "Analytics computation — correlation, sensor fusion, UCB optimization",
+      "description": "Analytics computation — correlation, sensor fusion, UCB optimisation",
       "scope": "required",
       "licenses": [
         {

@@ -541,7 +541,7 @@ engine. Real-time kernels allocate nothing and are `no_std`.
 | `fluctara-closedloop` | Closed-loop controller — biometric→audio feedback, PID, prediction |
 | `fluctara-evs` | Entrainment Verification Score — real-time composite EEG-audio correlation |
 | `fluctara-protocols` | Protocol computation — PLL, breath analysis, IAF detection, phase-amplitude coupling |
-| `fluctara-analytics` | Analytics computation — correlation, sensor fusion, UCB optimization |
+| `fluctara-analytics` | Analytics computation — correlation, sensor fusion, UCB optimisation |
 | `fluctara-python` | PyO3 bindings — exposes all Fluctara Rust crates to Python |
 | `fluctara-wasm` | WebAssembly bindings for Fluctara DSP engine |
 | `fluctara-host-core` | Versioned C-ABI and UniFFI native host core exposing Fluctara DSP, closed-loop, and signal engines for desktop and mobile hosts |

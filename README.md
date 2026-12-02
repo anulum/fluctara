@@ -126,7 +126,7 @@ graph TD
 | Crate | Purpose | Key Algorithms |
 |-------|---------|----------------|
 | `fluctara-types` | Shared types, error definitions | — |
-| `fluctara-core` | Data structures, Bayesian optimizer, session predictor | UCB optimization, linear gradient models |
+| `fluctara-core` | Data structures, Bayesian optimiser, session predictor | UCB optimisation, linear gradient models |
 | `fluctara-physics` | UPDE solver, CGP orbital mechanics | Euler-Maruyama stochastic integration, planetary frequency octave reduction |
 | `fluctara-signal` | DSP pipeline | FFT, cross-correlation, EDF+ binary writer, voice analysis (pitch, jitter, shimmer, HNR) |
 | `fluctara-audio` | Waveform synthesis | Binaural beats, isochronic tones, Chladni/Faraday cymatics, noise generators, spatial audio |
