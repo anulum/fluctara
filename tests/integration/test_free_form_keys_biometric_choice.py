@@ -27,17 +27,24 @@ import fluctara.api.v1.notifications as notifications
 import fluctara.db.engine as engine_mod
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.platform.auth import create_token
+from fluctara.platform.roles import OPERATOR_ENV
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
 
 _WITHDRAW = "/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC"
 _V3 = "/api/v3/notifications"
+_OPERATOR = "v3-template-operator"
 
 
 @pytest.fixture
 def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
-    """The application on a private database and rights store."""
+    """The application on a private database and rights store, with a named operator.
+
+    v3 templates are tenant-global configuration that only operators write, so the
+    operator creates the template that the account under test then sends.
+    """
     saved_engine, saved_factory = engine_mod._engine, engine_mod._SessionLocal
+    monkeypatch.setenv(OPERATOR_ENV, _OPERATOR)
     app_db = tmp_path / "app.db"
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(app_db))
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
@@ -101,7 +108,8 @@ def test_v3_metadata_and_template_variables_with_a_reading_leave_with_the_choice
     bob = _as(app, "v3-reading")
     send = {"title": "Session", "body": "Done", "metadata": {"session": {"SpO2": 97}}}
     assert bob.post(f"{_V3}/send", json=send).status_code == 403
-    template = bob.post(
+    operator = _as(app, _OPERATOR)
+    template = operator.post(
         f"{_V3}/templates",
         json={"name": "Pulse", "subject": "Pulse", "body": "HR {{heart_rate}}"},
     ).json()
