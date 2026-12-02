@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-02 — SCPN routes no longer return engine exception text)
+
+- **The defect.** Seven SCPN route sites turned any `ValueError` into a 422 whose detail was the exception's text: init on the native and Python engines, step on the compiled, SCPN and stochastic bridges, and SEC on the compiled and SCPN bridges. Besides the parameter sentences written for callers, that let through text from the native engine, the external UPDE solver or a numeric library, which can name internals.
+- **The fix.** The authored parameter checks in `fluctara.scpn.bridge` and `fluctara.scpn.solver_adapter` now raise `SCPNParameterRefusal`, a `ValueError` subclass in the new `fluctara.scpn.refusals`. The routes keep that sentence. Any other `ValueError` is logged and answers the fixed "The SCPN engine refused this request." with the same 422.
+- **Test.** `tests/integration/test_scpn_route_engine_text.py` drives all seven sites through the real app, with an engine error and with an authored refusal.
+
 ### Fixed (2026-12-02 — Long native computations no longer stop other Python threads)
 
 - **The defect.** The Python bindings of the Rust engine held the interpreter lock for the whole of their work. While one thread ran a long native call, such as a topological barcode, an SSGF or compiled Kuramoto run, a whole-buffer audio render, a convolution, an EEG spectrum or a loopback analysis, every other Python thread stopped. That includes the server's event loop when the call runs in a worker thread.

@@ -18,6 +18,8 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from fluctara.scpn.refusals import SCPNParameterRefusal
+
 N_LAYERS = 16
 
 
@@ -74,7 +76,7 @@ class SCPNSolverAdapter:
         )
         if initial_phases is not None:
             if len(initial_phases) != N_LAYERS:
-                raise ValueError("initial_phases must have exactly 16 values")
+                raise SCPNParameterRefusal("initial_phases must have exactly 16 values")
             self.states = np.array(initial_phases, dtype=np.float64)
         else:
             self.states = np.random.default_rng().uniform(0, 2 * np.pi, size=N_LAYERS)
@@ -84,9 +86,9 @@ class SCPNSolverAdapter:
         """Run the requested integration method and return updated state."""
 
         if n_steps < 1:
-            raise ValueError("n_steps must be >= 1")
+            raise SCPNParameterRefusal("n_steps must be >= 1")
         if method not in {"euler", "rk4"}:
-            raise ValueError("method must be 'euler' or 'rk4'")
+            raise SCPNParameterRefusal("method must be 'euler' or 'rk4'")
 
         step_fn = self.solver.step_rk4 if method == "rk4" else self.solver.step_euler
         for _ in range(n_steps):
@@ -189,11 +191,11 @@ def _validate_initialise_parameters(
     noise_amplitude: float,
 ) -> None:
     if not 0.0 < dt <= 0.1:
-        raise ValueError("dt must be > 0.0 and <= 0.1")
+        raise SCPNParameterRefusal("dt must be > 0.0 and <= 0.1")
     if not 0.0 <= field_pressure <= 10.0:
-        raise ValueError("field_pressure must be >= 0.0 and <= 10.0")
+        raise SCPNParameterRefusal("field_pressure must be >= 0.0 and <= 10.0")
     if not 0.0 <= noise_amplitude <= 1.0:
-        raise ValueError("noise_amplitude must be >= 0.0 and <= 1.0")
+        raise SCPNParameterRefusal("noise_amplitude must be >= 0.0 and <= 1.0")
 
 
 def _json_safe_audio(audio: dict[str, Any]) -> dict[str, Any]:

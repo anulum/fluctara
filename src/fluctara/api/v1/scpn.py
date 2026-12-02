@@ -47,6 +47,7 @@ from fluctara.scpn.kuramoto_compiler import (
     resolve_account_calibration,
     resolve_seed_value,
 )
+from fluctara.scpn.refusals import SCPNParameterRefusal
 from fluctara.scpn.solver_adapter import (
     SCPN_ENGINE_UNAVAILABLE,
     SCPNSolverAdapter,
@@ -55,6 +56,21 @@ from fluctara.scpn.solver_adapter import (
 
 router = APIRouter(prefix="/api/v1/scpn", tags=["scpn"])
 logger = logging.getLogger(__name__)
+
+SCPN_ENGINE_REFUSED: Final = "The SCPN engine refused this request."
+"""Caller text for a ``ValueError`` that is not an authored :class:`SCPNParameterRefusal`."""
+
+
+def _engine_refusal(exc: ValueError) -> HTTPException:
+    """Log an engine ``ValueError`` nobody authored for callers; return the fixed 422.
+
+    The native engine, the external UPDE solver and numeric libraries raise ``ValueError``
+    with their own text, which can name internals. Only authored parameter refusals
+    keep their sentence; this keeps the status and replaces the text.
+    """
+    logger.warning("SCPN engine refused a request: %s", exc)
+    return HTTPException(status_code=422, detail=SCPN_ENGINE_REFUSED)
+
 
 _AnyBridge = SCPNBridge | StochasticSCPNBridge | CompiledKuramotoBridge | SCPNSolverAdapter
 
@@ -326,8 +342,10 @@ def scpn_init(
                 field_pressure=field_pressure,
                 noise_amplitude=noise_amplitude,
             )
-        except ValueError as exc:
+        except SCPNParameterRefusal as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise _engine_refusal(exc) from exc
         _registry.set(user_id, rust_bridge, "rust")
         return {"status": "initialized", "has_rust": True, "backend": "rust"}
 
@@ -344,8 +362,10 @@ def scpn_init(
                 noise_amplitude=noise_amplitude,
                 initial_phases=None,
             )
-        except ValueError as exc:
+        except SCPNParameterRefusal as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise _engine_refusal(exc) from exc
     return {
         "status": "initialized",
         "has_rust": False,
@@ -467,8 +487,10 @@ def scpn_step(
         if _is_python_live_engine(b):
             try:
                 state = b.evolve(n_steps=n_steps, method="rk4")
-            except ValueError as exc:
+            except SCPNParameterRefusal as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
+            except ValueError as exc:
+                raise _engine_refusal(exc) from exc
             return {
                 "snapshot": _python_snapshot(state, b.step_count),
                 "audio_mapping": state["audio_params"],
@@ -476,8 +498,10 @@ def scpn_step(
         if isinstance(b, CompiledKuramotoBridge):
             try:
                 snap_dict = b.step(n_steps)
-            except ValueError as exc:
+            except SCPNParameterRefusal as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
+            except ValueError as exc:
+                raise _engine_refusal(exc) from exc
             return {
                 "snapshot": snap_dict,
                 "audio_mapping": b.audio_mapping(),
@@ -485,8 +509,10 @@ def scpn_step(
         if isinstance(b, SCPNBridge | StochasticSCPNBridge):
             try:
                 snap = b.step(n_steps)
-            except ValueError as exc:
+            except SCPNParameterRefusal as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
+            except ValueError as exc:
+                raise _engine_refusal(exc) from exc
             result: dict[str, Any] = {"snapshot": asdict(snap)}
             if isinstance(b, SCPNBridge):
                 result["audio_mapping"] = b.audio_mapping()
@@ -548,8 +574,10 @@ def scpn_sec(
         if isinstance(b, CompiledKuramotoBridge):
             try:
                 sec = b.evaluate_sec(dt)
-            except ValueError as exc:
+            except SCPNParameterRefusal as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
+            except ValueError as exc:
+                raise _engine_refusal(exc) from exc
             except RuntimeError as exc:
                 raise HTTPException(
                     status_code=501,
@@ -560,8 +588,10 @@ def scpn_sec(
             return {"error": "SEC not available for stochastic bridge"}
         try:
             sec = b.evaluate_sec(dt)
-        except ValueError as exc:
+        except SCPNParameterRefusal as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise _engine_refusal(exc) from exc
         return asdict(sec)
 
 

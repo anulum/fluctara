@@ -26,6 +26,7 @@ from fluctara.scpn.kuramoto_compiler import (
     verify_program_sha256,
 )
 from fluctara.scpn.kuramoto_reference import ReferenceCompiledKuramotoV1
+from fluctara.scpn.refusals import SCPNParameterRefusal
 
 if importlib.util.find_spec("fluctara_engine") is not None:
     _engine_mod = importlib.import_module("fluctara_engine")
@@ -97,12 +98,12 @@ def _validate_topology_bounds(subsample_max: int, budget_ms: float) -> tuple[int
         or subsample_max < 2
         or subsample_max > MAX_TOPOLOGY_SUBSAMPLE_MAX
     ):
-        raise ValueError(
+        raise SCPNParameterRefusal(
             f"subsample_max must be an integer between 2 and {MAX_TOPOLOGY_SUBSAMPLE_MAX}"
         )
     budget = _number(budget_ms, "budget_ms")
     if not math.isfinite(budget) or budget < 0.1 or budget > MAX_TOPOLOGY_BUDGET_MS:
-        raise ValueError(
+        raise SCPNParameterRefusal(
             f"budget_ms must be a finite number between 0.1 and {MAX_TOPOLOGY_BUDGET_MS}"
         )
     return subsample_max, budget
@@ -148,7 +149,7 @@ def evaluate_point_cloud_topology(
         for coord in row:
             val = _number(coord, "coordinate")
             if not math.isfinite(val):
-                raise ValueError("cloud coordinates must be finite numbers")
+                raise SCPNParameterRefusal("cloud coordinates must be finite numbers")
             coords.append(val)
         points.append(coords)
     result: TopologicalSummaryPayload = _compute_topological_summary(points, cap, budget)
@@ -238,7 +239,7 @@ def classify_brainwave_band(frequency_hz: float) -> str:
         If the frequency is negative or non-finite.
     """
     if not math.isfinite(frequency_hz) or frequency_hz < 0.0:
-        raise ValueError("frequency_hz must be finite and non-negative")
+        raise SCPNParameterRefusal("frequency_hz must be finite and non-negative")
     if frequency_hz < 4.0:
         return "delta"
     if frequency_hz < 8.0:
@@ -259,7 +260,7 @@ def _number(value: object, name: str) -> float:
     that follows refuses it with the field's sentence.
     """
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{name} must be a number")
+        raise SCPNParameterRefusal(f"{name} must be a number")
     try:
         return float(value)
     except OverflowError:
@@ -269,14 +270,14 @@ def _number(value: object, name: str) -> float:
 def _require_positive_finite(value: object, name: str) -> float:
     number = _number(value, name)
     if not math.isfinite(number) or number <= 0.0:
-        raise ValueError(f"{name} must be finite and greater than zero")
+        raise SCPNParameterRefusal(f"{name} must be finite and greater than zero")
     return number
 
 
 def _require_non_negative_finite(value: object, name: str) -> float:
     number = _number(value, name)
     if not math.isfinite(number) or number < 0.0:
-        raise ValueError(f"{name} must be finite and non-negative")
+        raise SCPNParameterRefusal(f"{name} must be finite and non-negative")
     return number
 
 
@@ -300,7 +301,7 @@ def _finite_phases(values: object) -> list[float] | None:
 
 def _require_positive_integer(value: int, name: str) -> None:
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise ValueError(f"{name} must be a positive integer")
+        raise SCPNParameterRefusal(f"{name} must be a positive integer")
 
 
 class SCPNBridge:
@@ -330,11 +331,11 @@ class SCPNBridge:
         step_dt = _require_positive_finite(dt, "dt")
         pressure = _number(field_pressure, "field_pressure")
         if not math.isfinite(pressure):
-            raise ValueError("field_pressure must be finite")
+            raise SCPNParameterRefusal("field_pressure must be finite")
         noise = _require_non_negative_finite(noise_amplitude, "noise_amplitude")
         phases = None if initial_theta is None else _finite_phases(initial_theta)
         if initial_theta is not None and phases is None:
-            raise ValueError("initial_theta must contain 16 finite phase values")
+            raise SCPNParameterRefusal("initial_theta must contain 16 finite phase values")
         self._stepper = RustUPDEStepper(step_dt, pressure, noise)
         self._sec = RustSECFunctional()
         self._tcbo: Any = RustTCBOObserver(
@@ -546,7 +547,7 @@ class StochasticSCPNBridge:
         _require_positive_finite(dt, "dt")
         if seed is not None:
             if isinstance(seed, bool) or not isinstance(seed, int) or seed <= 0 or seed >= 2**64:
-                raise ValueError("seed must be a non-zero unsigned 64-bit integer")
+                raise SCPNParameterRefusal("seed must be a non-zero unsigned 64-bit integer")
             self._engine = RustStochasticSCPN(num_oscillators, bit_len, dt, seed)
         else:
             self._engine = RustStochasticSCPN(num_oscillators, bit_len, dt)
@@ -722,7 +723,7 @@ class CompiledKuramotoBridge:
         """Advance the compiled Kuramoto-Sakaguchi-PRC solver by ``n_steps``."""
         _require_positive_integer(n_steps, "n_steps")
         if n_steps > 100_000:
-            raise ValueError("n_steps must be between 1 and 100000")
+            raise SCPNParameterRefusal("n_steps must be between 1 and 100000")
         self._prev_theta = self.theta
         if self._rust_solver is not None:
             raw: dict[str, Any] = self._rust_solver.step(n_steps)
