@@ -122,15 +122,8 @@ Server Assembly
 application:
 
 1. Instantiates ``FastAPI`` with project metadata
-2. Adds the middleware stack (outermost first):
-
-   - ``SecurityHeadersMiddleware`` — HSTS, X-Frame-Options, CSP
-   - ``InputValidatorMiddleware`` — 1 MB body limit
-   - ``RateLimiterMiddleware`` — 30 req/60s on ``/api/v1/audio/``
-   - ``CORSMiddleware`` — configurable origins
-   - ``AccessLogMiddleware``
-   - ``RequestIDMiddleware`` — X-Request-ID injection
-
+2. Assembles the HTTP middleware stack (see :doc:`middleware`), with
+   authentication before account quota enforcement.
 3. Loads all routers from the lazy registry (see :doc:`lazy-registry`)
 4. Adds ``GET /health`` endpoint
 5. Mounts static files at ``/static`` if available

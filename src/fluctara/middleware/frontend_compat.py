@@ -191,9 +191,15 @@ class FrontendCompatMiddleware:
     """
 
     def __init__(self, app: ASGIApp) -> None:
+        """Bind the downstream ASGI application for rewritten requests."""
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Forward the HTTP request with its first matching path rewrite.
+
+        Update raw_path when it is present in the copied scope. Forward
+        unmatched HTTP requests and other ASGI scope types directly.
+        """
         if scope["type"] == "http":
             path: str = scope["path"]
             for pattern, replacement in _RULES:

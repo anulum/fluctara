@@ -28,7 +28,6 @@ _BEARER_PATH_PREFIXES = (
 
 def _safe_path(path: str) -> str:
     """Redact bearer credentials carried in purpose-built URL path segments."""
-
     for prefix in _BEARER_PATH_PREFIXES:
         if path.startswith(prefix):
             return f"{prefix}[REDACTED]"
@@ -36,9 +35,13 @@ def _safe_path(path: str) -> str:
 
 
 class RequestIDMiddleware(BaseHTTPMiddleware):
-    """Attach a unique request ID to every request/response cycle."""
+    """Propagate a request ID through the request and response."""
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        """Use the supplied request ID or generate one, then echo it in the response.
+
+        Store the ID on request state before calling the downstream handler.
+        """
         rid = request.headers.get(REQUEST_ID_HEADER) or uuid.uuid4().hex[:16]
         request.state.request_id = rid
         response: Response = await call_next(request)
@@ -47,9 +50,14 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
 
 
 class AccessLogMiddleware(BaseHTTPMiddleware):
-    """Log method, path, status, and duration for every request."""
+    """Log method, safe path, status and duration for completed requests."""
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        """Log the completed HTTP response and its elapsed time.
+
+        Include the request ID and redact bearer credentials carried in
+        designated URL path segments before writing the log.
+        """
         start = time.monotonic()
         response: Response = await call_next(request)
         elapsed_ms = (time.monotonic() - start) * 1000

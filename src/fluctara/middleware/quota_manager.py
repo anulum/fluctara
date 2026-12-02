@@ -216,6 +216,11 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
         default_tier: str = "free",
         tier_resolver: Callable[[str], str] | None = None,
     ) -> None:
+        """Initialise process-local quota counters and billing tier resolution.
+
+        Use the supplied resolver when provided. The default resolver
+        reads billing when an authenticated account reaches its default budget.
+        """
         super().__init__(app)
         self._default_tier = default_tier
         self._tier_resolver = tier_resolver or resolve_billing_tier
@@ -226,8 +231,7 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
         self._last_sweep = 0.0
 
     def _sweep(self, now: float) -> None:
-        """Evict counters for users not seen within two reset windows, so memory
-        tracks active users rather than every user_id ever seen."""
+        """Evict counters and cached tiers older than two reset windows."""
         stale_after = self._day_seconds * 2
         stale = [uid for uid, t in self._reset_times.items() if now - t > stale_after]
         for uid in stale:
@@ -237,6 +241,12 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
         self._last_sweep = now
 
     async def dispatch(self, request: Request, call_next: Callable[[Request], Any]) -> Response:
+        """Apply daily request and resource budgets to the resolved identity.
+
+        Use the authenticated account or anonymous client network as the
+        counter key. Return 429 when the applicable budget is exhausted.
+        Account for requests governed by a listening admission separately.
+        """
         from fluctara.contracts.ambient_playback import AMBIENT_CHUNK_PATH
         from fluctara.sleep.tmr import SLEEP_AUDIO_RENDER_PATH
 

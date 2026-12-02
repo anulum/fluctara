@@ -78,6 +78,11 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         methods: frozenset[str] | None = None,
         trusted_proxies: frozenset[str] | None = None,
     ) -> None:
+        """Set the sliding window, request scope and optional shared budget.
+
+        The window is measured in seconds. This middleware instance
+        keeps independent process-local observations for its clients.
+        """
         super().__init__(app)
         self._max = requests_per_window
         self._global_max = global_requests_per_window
@@ -92,9 +97,7 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         self._last_sweep = 0.0
 
     def _sweep(self, now: float) -> None:
-        """Drop buckets for IPs with no hits left inside the window, so the map
-        stays bounded by the number of *active* clients instead of growing with
-        every distinct IP ever seen (a memory-exhaustion vector)."""
+        """Drop client buckets whose observations have all expired."""
         cutoff = now - self._window
         stale = [ip for ip, hits in self._buckets.items() if not any(t > cutoff for t in hits)]
         for ip in stale:
@@ -130,6 +133,11 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         )
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        """Admit a matched request within its client and shared allowances.
+
+        Successful admissions receive limit and remaining-count headers.
+        Exhausted allowances return 429 with a Retry-After header.
+        """
         if request.url.path in self._excluded_paths:
             return await call_next(request)
         prefix_matches = self._prefix is not None and request.url.path.startswith(self._prefix)

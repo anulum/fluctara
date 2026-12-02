@@ -80,13 +80,7 @@ Each domain package typically contains:
 `create_app()` in `src/fluctara/server.py` builds the FastAPI application:
 
 1.  Instantiates `FastAPI` with project metadata
-2.  Adds the middleware stack (outermost first):
-    - `SecurityHeadersMiddleware` — HSTS, X-Frame-Options, CSP
-    - `InputValidatorMiddleware` — 1 MB body limit
-    - `RateLimiterMiddleware` — 30 req/60s on `/api/v1/audio/`
-    - `CORSMiddleware` — configurable origins
-    - `AccessLogMiddleware`
-    - `RequestIDMiddleware` — X-Request-ID injection
+2.  Assembles the [HTTP middleware stack](middleware.md), with authentication before account quota enforcement.
 3.  Loads all routers from the lazy registry (see [Lazy Router Registry](lazy-registry.md))
 4.  Registers `GET /live` for process liveness, `GET /ready` for dependency readiness, and the legacy `GET /health` report
 5.  Mounts static files at `/static` if available

@@ -84,11 +84,21 @@ EXEMPT_EXACT = (
 
 
 class AuthMiddleware(BaseHTTPMiddleware):
+    """Authenticate protected HTTP requests and attach the verified account context."""
+
     def __init__(self, app: Any, secret: str) -> None:
+        """Bind the downstream application and the access token signing secret."""
         super().__init__(app)
         self._secret = secret
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        """Resolve the request's authentication and forward authorised requests.
+
+        For protected requests, a Bearer header takes precedence over
+        the access cookie. Cookie-authenticated mutations also require
+        the matching CSRF token. Successful verification supplies the
+        account, authentication method, starting tier and operator status.
+        """
         path = request.url.path
         public_get = request.method == "GET" and any(
             path == prefix or path.startswith(f"{prefix}/") for prefix in _PUBLIC_GET_PREFIXES

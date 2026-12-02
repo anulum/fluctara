@@ -53,11 +53,17 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     """Inject security headers into every response."""
 
     def __init__(self, app: Any, *, enable_hsts: bool = True, csp: str | None = None) -> None:
+        """Configure response policies, optional HSTS and the default CSP."""
         super().__init__(app)
         self._enable_hsts = enable_hsts
         self._csp = csp or CSP_DEFAULT
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        """Apply security headers to the response returned by the downstream handler.
+
+        Preserve a route's explicit referrer policy and use the
+        documentation CSP on the interactive API documentation routes.
+        """
         response: Response = await call_next(request)
         for name, value in SECURITY_HEADERS.items():
             if name == "Referrer-Policy" and name in response.headers:
