@@ -1336,6 +1336,7 @@ def test_programmes_index_renders_inline_previews_even_without_instant_calm() ->
 
 
 def test_built_landing_rejects_changed_featured_plan_link(tmp_path: Path) -> None:
+    """Reject a built landing page whose featured plan link differs from the catalogue."""
     publication, projection = approved_publication()
     inputs = validate_inputs(publication, projection, AT)
     site = tmp_path / "site"
