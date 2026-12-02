@@ -20,12 +20,22 @@ import pytest
 
 from fluctara.telemetry import metrics as metrics_module
 from fluctara.telemetry.metrics import (
+    DB_POOL_CHECKED_OUT,
+    DB_POOL_OVERFLOW,
+    DB_POOL_WAIT_SECONDS,
+    EXPORT_QUEUE_DEPTH,
+    EXPORT_WORKERS_ACTIVE,
+    EXPORT_WORKERS_CAPACITY,
     HAS_PROMETHEUS,
+    METHOD_OTHER_LABEL,
     OPERATIONAL_ALERTS_OPENED_TOTAL,
     OPERATIONAL_SIGNALS_TOTAL,
     REQUEST_DURATION,
     REQUESTS_IN_FLIGHT,
     REQUESTS_TOTAL,
+    ROUTE_OVERFLOW_LABEL,
+    WS_CONNECTIONS_ACTIVE,
+    WS_DROPPED_MESSAGES_TOTAL,
     MetricsRegistry,
 )
 
@@ -51,6 +61,26 @@ class TestDisabled:
         assert "text/plain" in content_type
         # Nothing is recording, so there are no totals to report — not totals of zero.
         assert registry.snapshot() is None
+
+    def test_service_health_recorders_are_no_ops_without_sdk(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """WebSocket, export and pool recorders accept calls and record nothing without the SDK."""
+        monkeypatch.setattr(metrics_module, "HAS_PROMETHEUS", False)
+        registry = MetricsRegistry(max_routes=1)
+        assert registry.inc_ws_connections("/ws/group") == "/ws/group"
+        assert registry.inc_ws_connections("/ws/other") == "/ws/other"
+        registry.dec_ws_connections("/ws/group")
+        registry.inc_ws_dropped_messages("/ws/group", 3)
+        registry.set_export_utilisation(queue_depth=2, workers_active=1, workers_capacity=4)
+        registry.set_db_pool_state(checked_out=1, overflow=0)
+        registry.observe_db_pool_wait(0.25)
+        assert registry.exposition()[0] == b""
+
+    def test_route_ceiling_must_admit_at_least_one_route(self) -> None:
+        """A route ceiling below one is refused before any registry is built."""
+        with pytest.raises(ValueError, match="max_routes must be >= 1"):
+            MetricsRegistry(max_routes=0)
 
 
 @pytest.mark.skipif(not HAS_PROMETHEUS, reason="prometheus-client not installed")
@@ -123,3 +153,52 @@ class TestEnabled:
         payload, content_type = registry.exposition()
         assert isinstance(payload, bytes)
         assert "text/plain" in content_type
+
+    def test_route_and_method_labels_stay_bounded(self) -> None:
+        """Routes past the ceiling fold into overflow and unknown methods into ``OTHER``."""
+        registry = MetricsRegistry(max_routes=2)
+        for route in ("/a", "/b", "/c", "/a"):
+            registry.observe(method="GET", route=route, status=200, duration_s=0.01)
+        registry.observe(method="BREW", route="/a", status=405, duration_s=0.01)
+        registry.observe(method="get", route="/a", status=405, duration_s=0.01)
+        text = registry.exposition()[0].decode()
+        assert f'{REQUESTS_TOTAL}{{method="GET",route="/a",status="200"}} 2.0' in text
+        assert f'{REQUESTS_TOTAL}{{method="GET",route="/b",status="200"}} 1.0' in text
+        overflow = f'route="{ROUTE_OVERFLOW_LABEL}",status="200"'
+        assert f'{REQUESTS_TOTAL}{{method="GET",{overflow}}} 1.0' in text
+        assert 'route="/c"' not in text
+        other = f'{REQUESTS_TOTAL}{{method="{METHOD_OTHER_LABEL}",route="/a",status="405"}} 2.0'
+        assert other in text
+        assert "BREW" not in text and 'method="get"' not in text
+
+    def test_websocket_gauge_and_drop_counter_use_bounded_endpoints(self) -> None:
+        """Active connections rise and fall per endpoint, drops add up, extra endpoints fold."""
+        registry = MetricsRegistry(max_routes=1)
+        assert registry.inc_ws_connections("/ws/group") == "/ws/group"
+        assert registry.inc_ws_connections("/ws/group") == "/ws/group"
+        assert registry.inc_ws_connections("/ws/other") == ROUTE_OVERFLOW_LABEL
+        registry.dec_ws_connections("/ws/group")
+        registry.inc_ws_dropped_messages("/ws/group", 3)
+        registry.inc_ws_dropped_messages("/ws/group", 0)
+        registry.inc_ws_dropped_messages("/ws/other")
+        text = registry.exposition()[0].decode()
+        assert f'{WS_CONNECTIONS_ACTIVE}{{endpoint="/ws/group"}} 1.0' in text
+        assert f'{WS_CONNECTIONS_ACTIVE}{{endpoint="{ROUTE_OVERFLOW_LABEL}"}} 1.0' in text
+        assert f'{WS_DROPPED_MESSAGES_TOTAL}{{endpoint="/ws/group"}} 3.0' in text
+        assert f'{WS_DROPPED_MESSAGES_TOTAL}{{endpoint="{ROUTE_OVERFLOW_LABEL}"}} 1.0' in text
+
+    def test_export_and_pool_gauges_clamp_negative_readings(self) -> None:
+        """Export and pool gauges publish the readings and never go below zero."""
+        registry = MetricsRegistry()
+        registry.set_export_utilisation(queue_depth=4, workers_active=-1, workers_capacity=3)
+        registry.set_db_pool_state(checked_out=2, overflow=-5)
+        registry.observe_db_pool_wait(-0.5)
+        registry.observe_db_pool_wait(0.02)
+        text = registry.exposition()[0].decode()
+        assert f"{EXPORT_QUEUE_DEPTH} 4.0" in text
+        assert f"{EXPORT_WORKERS_ACTIVE} 0.0" in text
+        assert f"{EXPORT_WORKERS_CAPACITY} 3.0" in text
+        assert f"{DB_POOL_CHECKED_OUT} 2.0" in text
+        assert f"{DB_POOL_OVERFLOW} 0.0" in text
+        assert f"{DB_POOL_WAIT_SECONDS}_count 2.0" in text
+        assert f"{DB_POOL_WAIT_SECONDS}_sum 0.02" in text

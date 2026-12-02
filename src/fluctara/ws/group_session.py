@@ -121,6 +121,9 @@ from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
 
 router = APIRouter()
 
+#: Route path of the group-session WebSocket; also its endpoint label in the metrics registry.
+GROUP_SESSION_PATH = "/ws/group"
+
 #: Maximum queued outbound frames per connected group WebSocket before drop-oldest applies.
 DEFAULT_SEND_QUEUE_MAXSIZE: int = 64
 
@@ -175,6 +178,7 @@ class _ClientMailbox:
         "_direct",
         "_maxsize",
         "_on_dead",
+        "_on_drop",
         "_send_timeout_s",
         "_task",
         "_waiter",
@@ -187,12 +191,18 @@ class _ClientMailbox:
         maxsize: int = DEFAULT_SEND_QUEUE_MAXSIZE,
         send_timeout_s: float = DEFAULT_SEND_TIMEOUT_S,
         on_dead: Callable[[], None],
+        on_drop: Callable[[], None] | None = None,
     ) -> None:
-        """Initialise the bounded outbound buffer without starting the writer task."""
+        """Initialise the bounded outbound buffer without starting the writer task.
+
+        ``on_drop`` runs once for every queued frame discarded by drop-oldest, so the
+        caller can record the backpressure event (for example in the metrics registry).
+        """
         self.ws = ws
         self._maxsize = maxsize
         self._send_timeout_s = send_timeout_s
         self._on_dead = on_dead
+        self._on_drop = on_drop
         self._direct: deque[str] = deque()
         self._buf: deque[str] = deque()
         self._waiter: asyncio.Future[None] | None = None
@@ -219,6 +229,8 @@ class _ClientMailbox:
         if len(self._buf) >= self._maxsize:
             self._buf.popleft()
             _dropped_messages_total += 1
+            if self._on_drop is not None:
+                self._on_drop()
         self._buf.append(encoded)
         self._wake_writer()
         return True
@@ -764,7 +776,23 @@ async def announce_leave(room: GroupRoom, user_id: str, ended_now: bool) -> None
         await announce_left(room.room_id, user_id)
 
 
-@router.websocket("/ws/group")
+def _metrics_drop_observer(ws: WebSocket) -> Callable[[], None] | None:
+    """Return a callback counting one dropped frame in the app's metrics registry.
+
+    The registry exists on ``app.state.metrics`` only when ``/metrics`` is enabled;
+    without it the mailbox keeps only the process-local total.
+    """
+    registry = getattr(ws.app.state, "metrics", None)
+    if registry is None:
+        return None
+
+    def _record_drop() -> None:
+        registry.inc_ws_dropped_messages(GROUP_SESSION_PATH)
+
+    return _record_drop
+
+
+@router.websocket(GROUP_SESSION_PATH)
 async def group_session_stream(ws: WebSocket) -> None:
     """Stream real-time group-session events for the authenticated subject.
 
@@ -790,7 +818,7 @@ async def group_session_stream(ws: WebSocket) -> None:
         ):
             _room_clients[room_id].pop(user_id, None)
 
-    mailbox = _ClientMailbox(ws, on_dead=_evict_dead)
+    mailbox = _ClientMailbox(ws, on_dead=_evict_dead, on_drop=_metrics_drop_observer(ws))
     mailbox.start()
 
     try:

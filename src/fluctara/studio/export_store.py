@@ -140,6 +140,17 @@ class StudioExportStore:
                 is not None
             )
 
+    def queue_counts(self) -> tuple[int, int]:
+        """Return ``(queued, active)`` counts of durable Studio export jobs."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT o.status, COUNT(*) FROM studio_export_jobs j "
+                "JOIN resource_operations o USING(operation_id) "
+                "WHERE o.status IN ('reserved','started') GROUP BY o.status"
+            ).fetchall()
+        counts = {str(status): int(total) for status, total in rows}
+        return counts.get("reserved", 0), counts.get("started", 0)
+
     def dispatch_custody(self) -> TransactionCustody:
         """Fence erasure/cancellation in the ledger's exact successful dispatch transaction."""
 

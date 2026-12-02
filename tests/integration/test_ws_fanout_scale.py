@@ -29,9 +29,11 @@ from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sessions.group import GroupRoomManager
+from fluctara.telemetry.metrics import WS_DROPPED_MESSAGES_TOTAL
 from fluctara.ws.auth import authenticate_ws as orig_authenticate_ws
 from fluctara.ws.group_session import (
     DEFAULT_SEND_QUEUE_MAXSIZE,
+    GROUP_SESSION_PATH,
     dropped_messages_total,
     reset_dropped_messages_total,
 )
@@ -168,7 +170,11 @@ class _AsgiWsClient:
 def test_slow_client_never_stalls_fast_peers_and_drops_oldest(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A stalled TCP peer on real ``/ws/group`` never stalls fast peers and drops oldest frames."""
+    """A stalled TCP peer on real ``/ws/group`` never stalls fast peers and drops oldest frames.
+
+    Metrics are enabled, so the same drops must reach the scraped registry counter.
+    """
+    monkeypatch.setenv("FLUCTARA_METRICS_ENABLED", "1")
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -238,6 +244,13 @@ def test_slow_client_never_stalls_fast_peers_and_drops_oldest(
     assert fast_texts == [f"m{i}" for i in range(total_frames)]
     expected_dropped = total_frames - 1 - DEFAULT_SEND_QUEUE_MAXSIZE
     assert dropped_now == expected_dropped
+    scraped, _content_type = app.state.metrics.exposition()
+    drop_line = f'{WS_DROPPED_MESSAGES_TOTAL}{{endpoint="{GROUP_SESSION_PATH}"}} '
+    assert [
+        float(line.rsplit(" ", 1)[1])
+        for line in scraped.decode().splitlines()
+        if line.startswith(drop_line)
+    ] == [float(expected_dropped)]
     # Item m0 was already in-flight on the stalled send; the queue kept the newest 64 frames.
     assert slow_texts[0] == "m0"
     assert slow_texts[1:] == [

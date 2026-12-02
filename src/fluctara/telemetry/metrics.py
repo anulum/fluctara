@@ -5,20 +5,24 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Prometheus Metrics
-"""Prometheus metrics registry for the HTTP surface.
+"""Prometheus metrics registry for HTTP, WebSocket, export and database health.
 
-Owns a private Prometheus ``CollectorRegistry`` and the HTTP request metrics
-(total count, latency histogram, in-flight gauge). When ``prometheus-client`` is
-not installed the registry degrades to a no-op so the app runs unchanged; the
-:class:`~fluctara.telemetry.http_middleware.MetricsMiddleware` and the
-``/metrics`` endpoint are only wired in when metrics are both available and
-enabled (``FLUCTARA_METRICS_ENABLED=1``). A private registry per instance keeps
-repeated app construction — as in the test suite — free of duplicate-series
-collisions with the global default registry.
+Owns a private Prometheus ``CollectorRegistry`` and the service-health metrics
+(HTTP RED rate/errors/duration, in-flight requests, active WebSocket connections
+and backpressure drops, export queue depth and worker utilisation, database pool
+utilisation and checkout wait histogram, and low-cardinality operational signals).
+When ``prometheus-client`` is not installed the registry degrades to a no-op so
+the app runs unchanged; :class:`~fluctara.telemetry.http_middleware.MetricsMiddleware`
+and the ``/metrics`` endpoint are only wired in when metrics are both available
+and enabled (``FLUCTARA_METRICS_ENABLED=1``). A private registry per instance
+keeps repeated app construction free of duplicate-series collisions. A hard
+route-cardinality ceiling and a finite method vocabulary prevent dynamic or
+hostile paths and method tokens from expanding ``/metrics`` without bound.
 """
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 try:
@@ -41,22 +45,51 @@ REQUEST_DURATION = "fluctara_http_request_duration_seconds"
 REQUESTS_IN_FLIGHT = "fluctara_http_requests_in_flight"
 OPERATIONAL_SIGNALS_TOTAL = "fluctara_operational_signals_total"
 OPERATIONAL_ALERTS_OPENED_TOTAL = "fluctara_operational_alerts_opened_total"
+WS_CONNECTIONS_ACTIVE = "fluctara_ws_connections_active"
+WS_DROPPED_MESSAGES_TOTAL = "fluctara_ws_dropped_messages_total"
+EXPORT_QUEUE_DEPTH = "fluctara_export_queue_depth"
+EXPORT_WORKERS_ACTIVE = "fluctara_export_workers_active"
+EXPORT_WORKERS_CAPACITY = "fluctara_export_workers_capacity"
+DB_POOL_CHECKED_OUT = "fluctara_db_pool_checked_out"
+DB_POOL_OVERFLOW = "fluctara_db_pool_overflow"
+DB_POOL_WAIT_SECONDS = "fluctara_db_pool_wait_seconds"
 
+#: Maximum distinct route/endpoint templates retained before folding into overflow.
+MAX_TRACKED_ROUTES = 512
+#: Label used when tracked route cardinality reaches ``max_routes``.
+ROUTE_OVERFLOW_LABEL = "<overflow>"
+#: HTTP methods recorded under their own label (the RFC 9110 methods and ``PATCH``).
+HTTP_METHODS: frozenset[str] = frozenset(
+    {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "CONNECT"}
+)
+#: Label recorded for any request method outside :data:`HTTP_METHODS`.
+METHOD_OTHER_LABEL = "OTHER"
+
+_DB_WAIT_BUCKETS = (0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0)
 _PLAIN_TEXT = "text/plain; charset=utf-8"
 
 
 class MetricsRegistry:
-    """Own the HTTP metrics on a private registry, or no-op without the SDK.
+    """Own the service-health metrics on a private registry, or no-op without the SDK.
 
     Parameters
     ----------
     registry:
         A Prometheus ``CollectorRegistry`` to register into. Defaults to a fresh
         private registry. Ignored when ``prometheus-client`` is absent.
+    max_routes:
+        Maximum distinct route/endpoint templates tracked individually before
+        folding extra labels into :data:`ROUTE_OVERFLOW_LABEL`.
     """
 
-    def __init__(self, registry: Any = None) -> None:
+    def __init__(self, registry: Any = None, *, max_routes: int = MAX_TRACKED_ROUTES) -> None:
+        if max_routes < 1:
+            raise ValueError("max_routes must be >= 1")
         self.enabled = HAS_PROMETHEUS
+        self._max_routes = max_routes
+        self._label_lock = threading.Lock()
+        self._seen_routes: set[str] = set()
+        self._seen_ws_endpoints: set[str] = set()
         self._registry: Any = None
         if not self.enabled:
             return
@@ -90,6 +123,59 @@ class MetricsRegistry:
             ("domain", "severity"),
             registry=self._registry,
         )
+        self._ws_connections = Gauge(
+            WS_CONNECTIONS_ACTIVE,
+            "Active WebSocket connections by bounded endpoint template.",
+            ("endpoint",),
+            registry=self._registry,
+        )
+        self._ws_dropped = Counter(
+            WS_DROPPED_MESSAGES_TOTAL,
+            "Outbound WebSocket frames dropped under per-connection queue backpressure.",
+            ("endpoint",),
+            registry=self._registry,
+        )
+        self._export_queue_depth = Gauge(
+            EXPORT_QUEUE_DEPTH,
+            "Queued Studio export jobs waiting for dispatch.",
+            registry=self._registry,
+        )
+        self._export_workers_active = Gauge(
+            EXPORT_WORKERS_ACTIVE,
+            "Studio export jobs currently executing.",
+            registry=self._registry,
+        )
+        self._export_workers_capacity = Gauge(
+            EXPORT_WORKERS_CAPACITY,
+            "Configured concurrent Studio export worker capacity.",
+            registry=self._registry,
+        )
+        self._db_pool_checked_out = Gauge(
+            DB_POOL_CHECKED_OUT,
+            "ORM database pool connections currently checked out.",
+            registry=self._registry,
+        )
+        self._db_pool_overflow = Gauge(
+            DB_POOL_OVERFLOW,
+            "ORM database pool overflow connections currently open.",
+            registry=self._registry,
+        )
+        self._db_pool_wait = Histogram(
+            DB_POOL_WAIT_SECONDS,
+            "Time spent waiting to acquire an ORM database pool connection in seconds.",
+            buckets=_DB_WAIT_BUCKETS,
+            registry=self._registry,
+        )
+
+    def _bound_label(self, label: str, seen: set[str]) -> str:
+        """Return ``label`` within ``_max_routes``, folding excess distinct labels."""
+        with self._label_lock:
+            if label in seen:
+                return label
+            if len(seen) < self._max_routes:
+                seen.add(label)
+                return label
+            return ROUTE_OVERFLOW_LABEL
 
     def inc_in_flight(self) -> None:
         """Increment the in-flight request gauge."""
@@ -102,12 +188,14 @@ class MetricsRegistry:
             self._in_flight.dec()
 
     def observe(self, *, method: str, route: str, status: int, duration_s: float) -> None:
-        """Record one completed request.
+        """Record one completed HTTP request with bounded method and route cardinality.
 
         Parameters
         ----------
         method:
-            HTTP method.
+            Request method as received. A method outside :data:`HTTP_METHODS`, including
+            a lower-case spelling, is recorded as :data:`METHOD_OTHER_LABEL`, so arbitrary
+            client method tokens cannot add series.
         route:
             Matched route template (not the raw path) to bound cardinality.
         status:
@@ -117,8 +205,57 @@ class MetricsRegistry:
         """
         if not self.enabled:
             return
-        self._requests.labels(method=method, route=route, status=str(status)).inc()
-        self._latency.labels(method=method, route=route).observe(duration_s)
+        bounded_method = method if method in HTTP_METHODS else METHOD_OTHER_LABEL
+        bounded_route = self._bound_label(route, self._seen_routes)
+        self._requests.labels(method=bounded_method, route=bounded_route, status=str(status)).inc()
+        self._latency.labels(method=bounded_method, route=bounded_route).observe(duration_s)
+
+    def inc_ws_connections(self, endpoint: str) -> str:
+        """Increment active WebSocket connections for ``endpoint`` and return its bounded label."""
+        if not self.enabled:
+            return endpoint
+        bounded = self._bound_label(endpoint, self._seen_ws_endpoints)
+        self._ws_connections.labels(endpoint=bounded).inc()
+        return bounded
+
+    def dec_ws_connections(self, endpoint: str) -> None:
+        """Decrement active WebSocket connections for a previously tracked ``endpoint``."""
+        if self.enabled:
+            self._ws_connections.labels(endpoint=endpoint).dec()
+
+    def inc_ws_dropped_messages(self, endpoint: str, count: int = 1) -> None:
+        """Record ``count`` dropped outbound WebSocket frames on ``endpoint``."""
+        if not self.enabled or count <= 0:
+            return
+        bounded = self._bound_label(endpoint, self._seen_ws_endpoints)
+        self._ws_dropped.labels(endpoint=bounded).inc(count)
+
+    def set_export_utilisation(
+        self,
+        *,
+        queue_depth: int,
+        workers_active: int,
+        workers_capacity: int,
+    ) -> None:
+        """Publish point-in-time Studio export queue depth and worker utilisation."""
+        if not self.enabled:
+            return
+        self._export_queue_depth.set(max(0, queue_depth))
+        self._export_workers_active.set(max(0, workers_active))
+        self._export_workers_capacity.set(max(0, workers_capacity))
+
+    def set_db_pool_state(self, *, checked_out: int, overflow: int) -> None:
+        """Publish current ORM pool checked-out and overflow connection counts."""
+        if not self.enabled:
+            return
+        self._db_pool_checked_out.set(max(0, checked_out))
+        self._db_pool_overflow.set(max(0, overflow))
+
+    def observe_db_pool_wait(self, duration_s: float) -> None:
+        """Record one ORM pool connection acquisition wait time in seconds."""
+        if not self.enabled:
+            return
+        self._db_pool_wait.observe(max(0.0, duration_s))
 
     def snapshot(self) -> dict[str, float] | None:
         """Return the recorded request totals, or ``None`` when nothing is recording.
@@ -161,7 +298,6 @@ class MetricsRegistry:
         alert_opened: bool,
     ) -> None:
         """Project one controlled durable signal into low-cardinality metrics."""
-
         if not self.enabled:
             return
         self._operational_signals.labels(

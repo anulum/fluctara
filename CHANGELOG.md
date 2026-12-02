@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-02 — Service health metrics and objectives)
+
+- **Service health metrics and objectives on `/metrics`** (loopback only, when `FLUCTARA_METRICS_ENABLED=1`):
+  - HTTP requests are counted and timed by route template and method. Methods outside `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `TRACE` and `CONNECT` share the `OTHER` label, so client method tokens cannot add series.
+  - Open WebSocket connections are counted from the accepted handshake under the matched endpoint template; a refused handshake or an unmatched path adds no series.
+  - Frames that `/ws/group` drops under send-queue backpressure are counted as they happen.
+  - Studio export queue depth, running jobs and the bound worker's slot count (`FLUCTARA_STUDIO_EXPORT_WORKERS`, `0` while no worker is bound) are reported, with ORM pool checked-out, overflow and acquisition-wait figures.
+  - The operations manual documents the measured service-level objectives these metrics serve.
+
+### Fixed (2026-12-02 — Server start no longer loads the passkey attestation libraries)
+
 ### Security (2026-12-02 — Passkey ceremonies fail closed when tenant attestation policy cannot be read)
 
 - Passkey registration and passkey recovery read each account's tenant profiles from the ORM tenant store to decide whether FIDO2 MDS3 attestation is required. When that lookup failed, the error was swallowed and the ceremony continued on the account and default profiles alone, so a tenant that requires MDS3 through its ORM configuration could register a passkey without attestation. While `FLUCTARA_WEBAUTHN_MDS3_REQUIRED_TENANTS` names tenants, a failed lookup now refuses the ceremony with `503 Passkey tenant attestation policy is unavailable` and stores nothing. With no named tenant, or with `*`, the lookup cannot change whether MDS3 applies, and ceremonies proceed as before.

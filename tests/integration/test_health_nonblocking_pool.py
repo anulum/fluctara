@@ -25,6 +25,7 @@ import textwrap
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -315,6 +316,8 @@ async def test_group_session_create_does_not_block_health_when_pool_is_held(
         query_params: dict[str, str] = {}
         headers: dict[str, str] = {}
         cookies: dict[str, str] = {}
+        # A Starlette socket exposes its application; this one has no metrics registry.
+        app = SimpleNamespace(state=SimpleNamespace())
 
         async def accept(self) -> None:
             return None

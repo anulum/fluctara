@@ -462,7 +462,11 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     # pays no import cost. Registered outermost to time the full stack.
     metrics = None
     if cfg.metrics_enabled:
-        from fluctara.telemetry import MetricsMiddleware, MetricsRegistry
+        from fluctara.telemetry import (
+            MetricsMiddleware,
+            MetricsRegistry,
+            refresh_runtime_metrics,
+        )
 
         candidate = MetricsRegistry()
         if candidate.enabled:
@@ -489,6 +493,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
             headers = {"Cache-Control": "no-store"}
             if request.client is None or request.client.host not in {"127.0.0.1", "::1"}:
                 return Response(status_code=404, headers=headers)
+            refresh_runtime_metrics(app, metrics)
             payload, content_type = metrics.exposition()
             return Response(content=payload, media_type=content_type, headers=headers)
 

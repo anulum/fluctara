@@ -184,6 +184,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    operations/public-storefront
    operations/evidence-store-migration
    operations/observability-reconciliation
+   operations/service-level-objectives
    operations/public-reliability-ledger
    operations/disaster-recovery
    operations/audio-render-capacity
