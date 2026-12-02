@@ -281,7 +281,8 @@
 
 #preview-audio {
   width: calc(100% - 48px);
-  margin: 16px 24px 0;
+  display: block;
+  margin: 0 24px 12px;
 }
 
 .preview-note {

@@ -679,6 +679,19 @@ def render_landing_cta(inputs: CatalogueInputs) -> str:
     return f"{LANDING_CTA_START}\n{primary}\n{secondary}\n{LANDING_CTA_END}"
 
 
+def link_sample_plan(html: str, inputs: CatalogueInputs) -> str:
+    """Point the hero to the featured edition only while that page is generated."""
+    if any(offer["slug"] == "instant-calm" for offer in inputs.offers):
+        href, label = "/programmes/instant-calm/", "Explore the session plan"
+    else:
+        href, label = "/sessions/", "How sessions work"
+    return re.sub(
+        r'data-sample-plan href="[^"]*">[^<]*',
+        f'data-sample-plan href="{href}">{label} ',
+        html,
+    )
+
+
 def replace_landing_catalogue(html: str, fragment: str) -> str:
     """Replace exactly one generated landing shelf without touching editorial copy."""
     if html.count(LANDING_START) != 1 or html.count(LANDING_END) != 1:
@@ -728,6 +741,8 @@ def render_build_offers(
             )
         )
         href = f"/programmes/{escape(slug, quote=True)}/"
+        copy = OFFER_COPY.get(slug)
+        context = f"<p>{escape(copy.lede)}</p>" if copy else ""
         variants = skus.get(slug) if offer_state == "on_sale" and skus else None
         price_line = ""
         more_label = "Read the full plan"
@@ -751,6 +766,7 @@ def render_build_offers(
             f'<h3><a href="{href}">{escape(str(offer["name"]))}</a></h3>'
             f'<span class="offer-band">{escape(str(offer["band"]).title())}</span>'
             "</div>"
+            f"{context}"
             f'<p class="offer-meta">{meta}</p>'
             f'<p class="offer-freq">{beat} Hz beat &middot; {carrier} Hz carrier</p>'
             f"{price_line}"
@@ -773,7 +789,7 @@ def render_build_offers(
 <header class="section-intro">
 <p class="eyebrow"><span>02</span> Starting points</p>
 <h2 id="offer-title">Fifteen ways in.</h2>
-<p>Explore the programme plans and hear their 30-second previews here. A preview is not an offer for sale: each programme page shows whether an exact prepared edition is available to buy. The band and beat describe the audio construction; the duration and phase plan distinguish the programmes. Custom duration and beat choices belong to the application, not to these fixed downloads. Nothing here claims an outcome, and none of it is a medical device.</p>
+<p>Programme names draw on listening occasions, contemplative imagery and modern tuning traditions. Each card explains what you will hear. Explore the phase plans and try their 30-second previews here. A preview is not an offer for sale: each programme page shows whether an exact prepared edition is available to buy. The band and beat describe the audio construction; the duration and phase plan distinguish the programmes. Custom duration and beat choices belong to the application, not to these fixed downloads. Nothing here claims an outcome, and none of it is a medical device.</p>
 </header>
 <div class="intro-grid offer-grid">{"".join(cards)}</div>
 <p>The carrier is the pitch you hear. The binaural difference lives between the ears and is set by the beat, so the carrier is a tonal choice rather than a functional one. Several of these carriers come from tuning traditions rather than from measurement &mdash; {escape(cultural_text)} &mdash; and they are recorded here as cultural context because that is what they are.</p>
@@ -1159,11 +1175,7 @@ def render_offer_page(
     phases = offer["phases"]
 
     title = f"{name} — Audio Programme — Fluctara"
-    description = (
-        f"{name}: a {offer['minutes']}-minute {band} session in {phases} phases, "
-        f"{beat} Hz beat on a {carrier} Hz carrier. What it is, its full phase plan, "
-        "and what it does not claim."
-    )
+    description = copy.lede
     canonical = f"https://fluctara.com/programmes/{slug}/"
 
     if preview is not None:
@@ -1292,6 +1304,7 @@ def build(inputs: CatalogueInputs, site: Path) -> None:
     landing = site / "index.html"
     if landing.is_file():
         html = landing.read_text(encoding="utf-8")
+        html = link_sample_plan(html, inputs)
         html = replace_landing_catalogue(html, render_landing_catalogue(inputs))
         html = replace_landing_ctas(html, render_landing_cta(inputs))
         landing.write_text(
@@ -1314,6 +1327,8 @@ def validate_output(inputs: CatalogueInputs, site: Path) -> None:
     landing = site / "index.html"
     if landing.is_file():
         html = landing.read_text(encoding="utf-8")
+        if link_sample_plan(html, inputs) != html:
+            raise PublicationError("featured sample plan link differs from catalogue")
         if replace_landing_catalogue(html, render_landing_catalogue(inputs)) != html:
             raise PublicationError("generated landing catalogue differs from manifest")
         if replace_landing_ctas(html, render_landing_cta(inputs)) != html:

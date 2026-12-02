@@ -293,7 +293,7 @@ class SiteParser(HTMLParser):
         if tag == "a":
             self.links.append((values.get("href", ""), values))
             classes = set(values.get("class", "").split())
-            if "btn-primary" in classes:
+            if "btn-primary" in classes or "app-primary-action" in classes:
                 conversion = values.get("data-conversion", "")
                 self.primary_actions.append((values.get("href", ""), conversion))
         if tag == "form" and "purchase-form" in values.get("class", "").split():

@@ -237,11 +237,7 @@ CARRIER_NOTES: dict[str, CarrierNote] = {
 
 OFFER_COPY: dict[str, OfferCopy] = {
     "deep-sleep-induction": OfferCopy(
-        lede=(
-            "The only session here that reaches the delta band, and the only one that never brings "
-            "you back up. It opens in alpha like everything else in the catalogue and then keeps "
-            "descending."
-        ),
+        lede=("A listening sequence for an evening wind-down. The beat slows in three steps."),
         signal=(
             "Two and a half hertz is the slowest beat we publish. At this rate you stop "
             "hearing a pulse and start feeling a swell — the two channels drift in and out "
@@ -270,8 +266,8 @@ OFFER_COPY: dict[str, OfferCopy] = {
     ),
     "instant-calm": OfferCopy(
         lede=(
-            "The shortest session here, and the one to start with if you have not tried "
-            "structured audio before. Ten minutes, ten hertz, nothing complicated."
+            "A ten-minute introduction to structured sound. Hear a short sample from the middle of "
+            "the session."
         ),
         signal=(
             "Ten hertz sits in the middle of the alpha band — the most-studied rate in the "
@@ -296,8 +292,8 @@ OFFER_COPY: dict[str, OfferCopy] = {
     ),
     "deep-focus-and-flow-state": OfferCopy(
         lede=(
-            "The longest session in the catalogue and the one with the most phases. Built to "
-            "run underneath an hour of work rather than to be listened to."
+            "An hour-long accompaniment for a work block, with two long passages and a short "
+            "interlude."
         ),
         signal=(
             "Fourteen hertz is just inside the beta band, at the slow end. Fast enough to "
@@ -326,8 +322,7 @@ OFFER_COPY: dict[str, OfferCopy] = {
     ),
     "zen-meditation": OfferCopy(
         lede=(
-            "The one programme in the catalogue built on a carrier that comes from "
-            "astronomy rather than from a musical tradition."
+            "A four-part listening piece for meditation, built around a sustained 136.1 Hz carrier."
         ),
         signal=(
             "Seven hertz sits in the upper theta band, near the alpha boundary. It is slow "
@@ -354,8 +349,8 @@ OFFER_COPY: dict[str, OfferCopy] = {
     ),
     "deep-relaxation-and-recovery": OfferCopy(
         lede=(
-            "A half-hour theta session with no ambition to be anything else. The plainest "
-            "programme in the catalogue, deliberately."
+            "A thirty-minute piece for a quiet break, with a long central passage and a seven- "
+            "minute return."
         ),
         signal=(
             "Six hertz is the middle of the theta band, and theta is where the published "
@@ -381,8 +376,8 @@ OFFER_COPY: dict[str, OfferCopy] = {
     ),
     "twenty-minute-power-nap": OfferCopy(
         lede=(
-            "Twenty minutes, and the length is the design. Short enough that you are not "
-            "meant to reach the part of sleep that makes waking unpleasant."
+            "A twenty-minute piece for a rest break, with a slower middle and a brighter closing "
+            "passage."
         ),
         signal=(
             "Five and a half hertz sits in the lower theta band, below the relaxation "
@@ -407,8 +402,7 @@ OFFER_COPY: dict[str, OfferCopy] = {
     ),
     "morning-activation": OfferCopy(
         lede=(
-            "Fifteen minutes at the slow end of beta, built to be the first thing rather "
-            "than a break in the middle of something."
+            "A fifteen-minute morning piece with a rising beat and a change of pitch near the end."
         ),
         signal=(
             "Fourteen hertz is the same beat as the hour-long focus session, in a quarter of "
@@ -432,8 +426,7 @@ OFFER_COPY: dict[str, OfferCopy] = {
     ),
     "study-and-learning-enhancement": OfferCopy(
         lede=(
-            "Forty-five minutes at the top of the alpha band, sized to a long study block "
-            "rather than to a task."
+            "A listening programme for a study period. The title describes its intended setting."
         ),
         signal=(
             "Twelve hertz sits at the fast edge of alpha, just below the beta boundary. It "
@@ -460,10 +453,7 @@ OFFER_COPY: dict[str, OfferCopy] = {
         ),
     ),
     "creative-flow-state": OfferCopy(
-        lede=(
-            "Forty minutes at the slow edge of alpha, right against the theta boundary — the "
-            "most ambiguous rate in the catalogue, chosen on purpose."
-        ),
+        lede=("A four-part accompaniment for time spent drawing, writing or making music."),
         signal=(
             "Eight hertz is the floor of the alpha band. One step slower and it would be "
             "theta and this would be a meditation programme. Sitting exactly on the boundary "
@@ -489,10 +479,7 @@ OFFER_COPY: dict[str, OfferCopy] = {
         ),
     ),
     "afternoon-energy-recharge": OfferCopy(
-        lede=(
-            "Twelve minutes and the fastest beat in the catalogue. The shortest of the three "
-            "beta programmes, and the sharpest."
-        ),
+        lede=("A short afternoon listening break with a six-minute central passage."),
         signal=(
             "Eighteen hertz is the quickest beat we publish. It is unmistakably a flutter "
             "rather than a swell — pronounced, and meant to be. The morning session at "
@@ -516,8 +503,8 @@ OFFER_COPY: dict[str, OfferCopy] = {
     ),
     "528-hz-cellular-healing": OfferCopy(
         lede=(
-            "Thirty-five minutes of theta on the most marketed carrier in the entire "
-            "category — and the one that needs the most said about it."
+            "A listening study in the modern Solfeggio tradition. “Healing” is part of the title. "
+            "A cellular effect from this audio has not been established."
         ),
         signal=(
             "Seven hertz in the upper theta band, the same rate as the meditation session. "
@@ -545,8 +532,8 @@ OFFER_COPY: dict[str, OfferCopy] = {
     ),
     "theta-gateway-deep-meditation": OfferCopy(
         lede=(
-            "Forty-five minutes, five phases, and the slowest theta rate in the catalogue. "
-            "Marked advanced because the length and the depth both ask something of you."
+            "A five-stage listening piece for a longer meditation. “Gateway” names the transition "
+            "into its central passage."
         ),
         signal=(
             "Four and a half hertz is near the floor of theta, one step above the delta "
@@ -570,10 +557,7 @@ OFFER_COPY: dict[str, OfferCopy] = {
         ),
     ),
     "pre-performance-peak-state": OfferCopy(
-        lede=(
-            "Twenty minutes at the alpha floor, built for the hour before something rather "
-            "than for the thing itself."
-        ),
+        lede=("A twenty-minute listening piece for the period before a rehearsal or performance."),
         signal=(
             "Eight and a half hertz sits just inside alpha, a half step above its boundary. "
             "It is the settling end of the band rather than the alert end — which is the "
@@ -594,8 +578,8 @@ OFFER_COPY: dict[str, OfferCopy] = {
     ),
     "natural-pain-relief": OfferCopy(
         lede=(
-            "Twenty-five minutes of low theta on the lowest carrier in the catalogue. The "
-            "programme whose name we take the most seriously."
+            "A three-phase listening piece on the theme of comfort. Pain relief from this "
+            "recording has not been established."
         ),
         signal=(
             "Four hertz is exactly on the theta floor — one step slower and it would be "
@@ -625,8 +609,8 @@ OFFER_COPY: dict[str, OfferCopy] = {
     ),
     "sacred-connection": OfferCopy(
         lede=(
-            "Forty-five minutes, five phases, and the highest carrier in the catalogue. The "
-            "most openly traditional programme of the fifteen."
+            "A five-part contemplative composition. Its spiritual imagery gives each stage a place "
+            "in the story."
         ),
         signal=(
             "Four hertz at the theta floor, the same rate as the pain-management session but "

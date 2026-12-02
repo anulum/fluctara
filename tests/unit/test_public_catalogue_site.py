@@ -1333,3 +1333,22 @@ def test_programmes_index_renders_inline_previews_even_without_instant_calm() ->
     assert 'class="offer-price"' not in html
     assert "Read the full plan" in html
     assert "View programme and buy" not in html
+
+
+def test_built_landing_rejects_changed_featured_plan_link(tmp_path: Path) -> None:
+    publication, projection = approved_publication()
+    inputs = validate_inputs(publication, projection, AT)
+    site = tmp_path / "site"
+    shutil.copytree(SITE, site)
+    build(inputs, site)
+    validate_output(inputs, site)
+    landing = site / "index.html"
+    html = landing.read_text(encoding="utf-8")
+    expected = 'data-sample-plan href="/sessions/"'
+    assert html.count(expected) == 1
+    landing.write_text(
+        html.replace(expected, 'data-sample-plan href="/pricing/"'), encoding="utf-8"
+    )
+
+    with pytest.raises(PublicationError, match="featured sample plan link differs from catalogue"):
+        validate_output(inputs, site)

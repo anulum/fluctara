@@ -109,14 +109,15 @@
   <div class="container gate-inner">
     <p class="gate-eyebrow">Anulum Institute &middot; Engineered in Switzerland</p>
     <h1 class="gate-wordmark">Fluctara</h1>
-    <p class="gate-statement">Deterministic audio, a twelve-view signal and cymatics player, and a sensor-ready biofeedback pipeline &mdash; binaural, monaural, and isochronic sessions generated from named parameters you can inspect, reproduce, and measure.</p>
+    <p class="gate-statement">Hear a pulse made from two tones. Try a short sample, then explore the ten-minute session it comes from.</p>
     <div class="gate-actions">
-      <a href="https://app.fluctara.com/session" class="btn btn-primary app-primary-action" data-conversion="open-app">Start Free in App <span aria-hidden="true">&#8599;</span></a>
-      <button type="button" class="btn btn-outline preview-trigger" data-preview-src="https://app.fluctara.com/media/preview/instant-calm-main-30s.mp3" data-preview-title="Instant Calm &middot; 30-second excerpt" data-preview-meta="Rendered at the Stabilization phase parameters (3 min in). 432 Hz carrier, 10 Hz beat." data-preview-m="3" data-preview-n="5" data-preview-plate-hz="80" data-preview-beat-hz="10"><span aria-hidden="true">&#9654;</span> Live audio &amp; visual preview</button>
-      <a href="#what-it-is" class="btn btn-enter">Enter <span aria-hidden="true">&#8595;</span></a>
+      <button type="button" class="btn btn-primary preview-trigger" data-preview-src="https://app.fluctara.com/media/preview/instant-calm-main-30s.mp3" data-preview-title="Instant Calm &middot; 30-second excerpt" data-preview-meta="Rendered at the Stabilization phase parameters (3 min in). 432 Hz carrier, 10 Hz beat." data-preview-m="3" data-preview-n="5" data-preview-plate-hz="80" data-preview-beat-hz="10"><span aria-hidden="true">&#9654;</span> Hear a 30-second preview</button>
+      <a href="https://app.fluctara.com/session" class="btn btn-outline app-primary-action" data-conversion="open-app">Open app &middot; sign in <span aria-hidden="true">&#8599;</span></a>
+      <a class="btn btn-enter" data-sample-plan href="/programmes/instant-calm/">Explore the session plan <span aria-hidden="true">&#8594;</span></a>
     </div>
+    <noscript><p><a class="text-link" href="https://app.fluctara.com/media/preview/instant-calm-main-30s.mp3">Listen to the 30-second audio preview</a></p></noscript>
     <ul class="gate-signals" aria-label="Platform highlights">
-      <li>Free tier &middot; Not a trial that expires</li>
+      <li>No account needed for the preview &middot; Start at low volume</li>
       <li>Rust + WebAudio &middot; Deterministic seeds</li>
       <li>Zero tracking &middot; CSP connect-src &lsquo;none&rsquo;</li>
     </ul>
@@ -163,31 +164,35 @@
       <p><strong>And then it is measured.</strong> Rendered audio is analysed rather than assumed. Five source rates are supported, each with its own true-peak oversampling factor, and the 48&nbsp;kHz path is checked against the EBU Loudness Test Set v5.0 minimum-requirement vectors. The quality report carries a receipt digest, so a report edited after the fact stops verifying.</p>
       <a href="/technology/" class="text-link">Read how the signal is built <span aria-hidden="true">&rarr;</span></a>
     </div>
-    <div class="audience-overview fade-in" aria-label="Ways people use Fluctara">
+    <div class="audience-overview fade-in" aria-labelledby="session-difference">
       <div class="audience-head">
-        <h3>Four ways people use Fluctara</h3>
-        <p>Start with a Free browser session, pick a ready-made download with no account, or inspect the underlying signal and research workspaces.</p>
+        <h3 id="session-difference">What makes a Fluctara session different?</h3>
+        <p>Start with a sound you can hear. Then follow it back to its settings, its picture and the measurements behind it.</p>
       </div>
       <div class="audience-grid">
         <article class="audience-card">
-          <span>01 &middot; Listening</span>
-          <h4>Everyday sessions &amp; downloads</h4>
-          <p>Run deterministic binaural, monaural, or isochronic sessions in the Free or paid app, or buy ready-made 4&ndash;18&nbsp;EUR (plus VAT where applicable, calculated at checkout) WAV, FLAC, and MP3 (+ optional 1080p MP4) files with guest checkout.</p>
+          <span>Listening</span>
+          <h4>Follow the session</h4>
+          <p>Listen to the middle phase of Instant Calm, then see where its two tones change across the ten-minute session. Ready-made downloads cost 4&ndash;18&nbsp;EUR (plus VAT where applicable, calculated at checkout).</p>
+          <a class="text-link" href="/programmes/">Browse programmes and editions <span aria-hidden="true">&rarr;</span></a>
         </article>
         <article class="audience-card">
-          <span>02 &middot; Breath &amp; Lab</span>
-          <h4>Paced breathing &amp; Lab sensors</h4>
-          <p>Follow visual paced breathing on every tier (including Free) using your calibration-passport resonance pattern, or explore experimental Lab BLE heart-rate (0x2A37) and closed-loop HRV adaptation on Premium.</p>
+          <span>Breath &amp; Lab</span>
+          <h4>Explore paced breathing and sensors</h4>
+          <p>The app includes paced breathing. Its experimental Premium Lab route also accepts compatible Bluetooth heart-rate devices. Device and browser support matter.</p>
+          <a class="text-link" href="/sessions/">Read how sessions work <span aria-hidden="true">&rarr;</span></a>
         </article>
         <article class="audience-card">
-          <span>03 &middot; Exploration</span>
-          <h4>Visual studies &amp; cultural traditions</h4>
-          <p>Explore three audio-derived views alongside eight labelled computed plate and pattern figures, and browse historical frequency traditions (432&nbsp;Hz, 528&nbsp;Hz, 136.1&nbsp;Hz) kept explicitly distinct from medical claims.</p>
+          <span>Visual exploration</span>
+          <h4>Read the picture</h4>
+          <p>The oscilloscope traces the playing audio. A Chladni figure draws a pattern from an equation. Sacred Connection gives its five passages spiritual names and publishes the timing and sound of each.</p>
+          <a class="text-link" href="/visual/">Explore the visual guide <span aria-hidden="true">&rarr;</span></a>
         </article>
         <article class="audience-card">
-          <span>04 &middot; Engineering</span>
-          <h4>Reproducible audio &amp; research</h4>
-          <p>Verify named parameters, seeded noise, EBU Loudness Test Set v5.0 checks, SHA-256 build digests, and reviewed Evidence Lens records, or explore Lab SCPN and SSGF workspaces and research export on Pro.</p>
+          <span>Engineering</span>
+          <h4>Inspect the render</h4>
+          <p>When a noise layer is used, its seed lets the renderer repeat that layer. The rendered audio is checked for loudness and true peak.</p>
+          <a class="text-link" href="/technology/">Read how the audio is checked <span aria-hidden="true">&rarr;</span></a>
         </article>
       </div>
     </div>
@@ -324,6 +329,7 @@
     </div>
     <button type="button" id="preview-close" class="preview-close" aria-label="Close preview">&times;</button>
   </div>
+  <audio id="preview-audio" controls preload="none" crossorigin="anonymous"></audio>
   <div id="preview-stage" class="preview-stage">
     <canvas id="preview-canvas" role="img" aria-label="Live view of the two audio channels"></canvas>
     <button type="button" id="preview-fullscreen" class="preview-full" aria-pressed="false" aria-label="Full screen"><span aria-hidden="true">&#9974;</span></button>
@@ -370,7 +376,6 @@
     <button type="button" data-preview-scheme="spectrum" aria-pressed="false">Spectrum</button>
   </div>
   <p id="preview-kind" class="preview-kind">Drawn from the playing audio.</p>
-  <audio id="preview-audio" controls preload="none" crossorigin="anonymous"></audio>
   <p class="preview-note">Explore the sound with audio-driven figures and simulated plate patterns. These visualisations are not measurements of your hearing. This player loads only a short preview, never the full paid programme. Start at a low volume.</p>
 </dialog>
 <button id="back-to-top" class="back-to-top" type="button" aria-label="Back to top">&uarr;</button>

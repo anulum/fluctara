@@ -128,8 +128,9 @@ def test_landing_surfaces_visual_player_sensor_lab_and_plans_overview() -> None:
     html, _ = parse_landing()
 
     assert 'class="gate-signals"' in html
-    assert "Not a trial that expires" in html
-    assert "Live audio &amp; visual preview" in html
+    assert "No account needed for the preview" in html
+    assert html.index("Hear a 30-second preview") < html.index("Open app &middot; sign in")
+    assert html.index('id="preview-audio"') < html.index('id="preview-stage"')
     assert "Twelve-view signal and cymatics player" in html
     assert "Sensor-ready biofeedback (Lab)" in html
     assert 'class="plans-overview' in html
@@ -173,11 +174,14 @@ def test_landing_and_topic_pages_surface_audience_lanes_visual_bridge_and_cli() 
     html, _ = parse_landing()
 
     assert 'class="audience-overview' in html
-    assert "Four ways people use Fluctara" in html
-    assert "Everyday sessions &amp; downloads" in html
-    assert "Paced breathing &amp; Lab sensors" in html
-    assert "Visual studies &amp; cultural traditions" in html
-    assert "Reproducible audio &amp; research" in html
+    assert "What makes a Fluctara session different?" in html
+    cards = re.findall(r'<article class="audience-card">(.*?)</article>', html, flags=re.S)
+    assert [re.findall(r'<a class="text-link" href="([^"]+)"', card) for card in cards] == [
+        ["/programmes/"],
+        ["/sessions/"],
+        ["/visual/"],
+        ["/technology/"],
+    ]
     assert 'class="coherence-bridge' in html
     assert "deep-focus-and-flow-state-main-30s.mp3" in html
     assert "Open 14 Hz audio &amp; visual player" in html
@@ -273,8 +277,8 @@ def test_complete_public_site_requires_dedicated_landing_stylesheet(tmp_path: Pa
     [
         (
             lambda html: html.replace(
-                "btn btn-primary app-primary-action",
-                "btn app-primary-action",
+                "btn btn-outline app-primary-action",
+                "btn btn-outline",
                 1,
             ),
             "first primary CTA must open the Fluctara app",

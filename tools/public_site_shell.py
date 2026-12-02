@@ -186,6 +186,7 @@ PREVIEW_DIALOG = """<dialog id="preview-dialog" class="preview-dialog" aria-labe
     </div>
     <button type="button" id="preview-close" class="preview-close" aria-label="Close preview">&times;</button>
   </div>
+  <audio id="preview-audio" controls preload="none" crossorigin="anonymous"></audio>
   <div id="preview-stage" class="preview-stage">
     <canvas id="preview-canvas" role="img" aria-label="Live view of the two audio channels"></canvas>
     <button type="button" id="preview-fullscreen" class="preview-full" aria-pressed="false" aria-label="Full screen"><span aria-hidden="true">&#9974;</span></button>
@@ -232,7 +233,6 @@ PREVIEW_DIALOG = """<dialog id="preview-dialog" class="preview-dialog" aria-labe
     <button type="button" data-preview-scheme="spectrum" aria-pressed="false">Spectrum</button>
   </div>
   <p id="preview-kind" class="preview-kind">Drawn from the playing audio.</p>
-  <audio id="preview-audio" controls preload="none" crossorigin="anonymous"></audio>
   <p class="preview-note">Explore the sound with audio-driven figures and simulated plate patterns. These visualisations are not measurements of your hearing. This player loads only a short preview, never the full paid programme. Start at a low volume.</p>
 </dialog>"""
 

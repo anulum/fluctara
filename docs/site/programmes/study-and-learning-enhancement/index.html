@@ -8,12 +8,12 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self' https://api.fluctara.com https://polar.sh; upgrade-insecure-requests">
   <script src="../../js/boot.js"></script>
   <title>Study &amp; Learning Enhancement — Audio Programme — Fluctara</title>
-  <meta name="description" content="Study &amp; Learning Enhancement: a 45-minute alpha session in 4 phases, 12 Hz beat on a 440 Hz carrier. What it is, its full phase plan, and what it does not claim.">
+  <meta name="description" content="A listening programme for a study period. The title describes its intended setting.">
   <meta name="robots" content="index,follow,max-image-preview:large">
   <meta name="tdm-reservation" content="1">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Study &amp; Learning Enhancement — Audio Programme — Fluctara">
-  <meta property="og:description" content="Study &amp; Learning Enhancement: a 45-minute alpha session in 4 phases, 12 Hz beat on a 440 Hz carrier. What it is, its full phase plan, and what it does not claim.">
+  <meta property="og:description" content="A listening programme for a study period. The title describes its intended setting.">
   <meta property="og:url" content="https://fluctara.com/programmes/study-and-learning-enhancement/">
   <meta property="og:image" content="https://fluctara.com/assets/screenshot.png">
   <meta property="og:image:width" content="1200">
@@ -23,7 +23,7 @@
   <meta property="og:site_name" content="Fluctara">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Study &amp; Learning Enhancement — Audio Programme — Fluctara">
-  <meta name="twitter:description" content="Study &amp; Learning Enhancement: a 45-minute alpha session in 4 phases, 12 Hz beat on a 440 Hz carrier. What it is, its full phase plan, and what it does not claim.">
+  <meta name="twitter:description" content="A listening programme for a study period. The title describes its intended setting.">
   <meta name="twitter:image" content="https://fluctara.com/assets/screenshot.png">
   <meta name="twitter:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
   <link rel="canonical" href="https://fluctara.com/programmes/study-and-learning-enhancement/">
@@ -45,7 +45,7 @@
         "@id": "https://fluctara.com/programmes/study-and-learning-enhancement/#webpage",
         "url": "https://fluctara.com/programmes/study-and-learning-enhancement/",
         "name": "Study \u0026 Learning Enhancement — Audio Programme — Fluctara",
-        "description": "Study \u0026 Learning Enhancement: a 45-minute alpha session in 4 phases, 12 Hz beat on a 440 Hz carrier. What it is, its full phase plan, and what it does not claim.",
+        "description": "A listening programme for a study period. The title describes its intended setting.",
         "inLanguage": "en-GB",
         "isPartOf": {
           "@id": "https://fluctara.com/#website"
@@ -79,7 +79,7 @@
 <p class="eyebrow"><span>focus</span> Alpha band</p>
 <h1>Study &amp; Learning Enhancement</h1>
 <p class="offer-freq">12 Hz beat &middot; 440 Hz carrier &middot; 4 phases &middot; 45 min &middot; beginner</p>
-<p>Forty-five minutes at the top of the alpha band, sized to a long study block rather than to a task.</p>
+<p>A listening programme for a study period. The title describes its intended setting.</p>
 <p class="offer-headline-note">The beat and carrier in the heading are the main phase — the part of the session it was built around. They are not what plays for the whole length. Every programme here opens in the alpha band, wherever it is going afterwards, and most come back up before they finish. The full phase plan is on this page, and it is the honest picture of what you would actually hear.</p>
 </div></section>
 <section class="container offer-preview"><h2>Hear it</h2><p>Thirty seconds rendered at the parameters of the phase named above — not an excerpt cut from the paid file, so the full deliverable never loads on a public page. The figures the player draws are computed from the audio or from plate mathematics; none of them is a measurement of your hearing.</p><button type="button" class="btn btn-outline preview-trigger" data-preview-src="https://app.fluctara.com/media/preview/study-and-learning-enhancement-main-30s.mp3" data-preview-title="Study &amp; Learning Enhancement &middot; 30-second excerpt" data-preview-meta="Rendered at the parameters of the Active Learning phase, which begins 5 minutes into the session." data-preview-beat-hz="12">Hear the main phase</button></section>
@@ -141,6 +141,7 @@
     </div>
     <button type="button" id="preview-close" class="preview-close" aria-label="Close preview">&times;</button>
   </div>
+  <audio id="preview-audio" controls preload="none" crossorigin="anonymous"></audio>
   <div id="preview-stage" class="preview-stage">
     <canvas id="preview-canvas" role="img" aria-label="Live view of the two audio channels"></canvas>
     <button type="button" id="preview-fullscreen" class="preview-full" aria-pressed="false" aria-label="Full screen"><span aria-hidden="true">&#9974;</span></button>
@@ -187,7 +188,6 @@
     <button type="button" data-preview-scheme="spectrum" aria-pressed="false">Spectrum</button>
   </div>
   <p id="preview-kind" class="preview-kind">Drawn from the playing audio.</p>
-  <audio id="preview-audio" controls preload="none" crossorigin="anonymous"></audio>
   <p class="preview-note">Explore the sound with audio-driven figures and simulated plate patterns. These visualisations are not measurements of your hearing. This player loads only a short preview, never the full paid programme. Start at a low volume.</p>
 </dialog>
 </main>

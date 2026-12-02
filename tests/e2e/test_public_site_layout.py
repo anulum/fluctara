@@ -154,17 +154,26 @@ def test_shared_navigation_remains_available_without_javascript(
         context.close()
 
 
-@pytest.mark.parametrize("width", [390, 1280])
-def test_catalogue_demo_plays_visualises_and_closes(public_origin_page: Page, width: int) -> None:
-    """Exercise the public preview media and canvas through the catalogue trigger."""
+@pytest.mark.parametrize(
+    ("path", "trigger_name", "width", "height"),
+    [
+        ("/programmes/", "Play the interactive demo", 390, 844),
+        ("/programmes/", "Play the interactive demo", 1280, 900),
+        ("/", "Hear a 30-second preview", 320, 740),
+    ],
+)
+def test_public_preview_plays_visualises_and_closes(
+    public_origin_page: Page, path: str, trigger_name: str, width: int, height: int
+) -> None:
+    """Play the sample from each public entry point with the audio controls in reach."""
     public_page = public_origin_page
-    public_page.set_viewport_size({"width": width, "height": 900})
-    public_page.goto("https://fluctara.com/programmes/")
+    public_page.set_viewport_size({"width": width, "height": height})
+    public_page.goto("https://fluctara.com" + path)
     audio = public_page.locator("#preview-audio")
     assert audio.get_attribute("src") is None
     assert audio.evaluate("e => e.paused")
-    trigger = public_page.get_by_role("button", name="Play the interactive demo", exact=True)
-    assert public_page.locator(".route-hero .catalogue-demo").is_visible()
+    trigger = public_page.get_by_role("button", name=trigger_name, exact=True)
+    assert trigger.is_visible()
     trigger.click()
     public_page.wait_for_function(
         """() => {
@@ -174,6 +183,9 @@ def test_catalogue_demo_plays_visualises_and_closes(public_origin_page: Page, wi
         timeout=30000,
     )
     assert audio.evaluate("e => e.error") is None
+    bounds = audio.bounding_box()
+    assert bounds is not None
+    assert 0 <= bounds["y"] < bounds["y"] + bounds["height"] <= public_page.evaluate("innerHeight")
     canvas = public_page.locator("#preview-canvas")
     assert canvas.is_visible()
     assert canvas.evaluate("e => e.width > 0 && e.height > 0")

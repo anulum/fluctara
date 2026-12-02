@@ -870,8 +870,10 @@ ABOUT = TopicPage(
     ),
     heading="About this project",
     lede=(
-        "Fluctara is developed within the Anulum Institute. It is a small project, and the "
-        "person responsible for what it publishes is named."
+        "Miroslav Šotek develops Fluctara at the Anulum Institute in Switzerland. Listen to "
+        "a session, see how its tones were generated, and follow the changes from one phase "
+        "to the next. Some programme names draw on contemplative imagery or modern tuning "
+        "traditions. Each programme explains the sound behind its name."
     ),
     sections=(
         Section(
