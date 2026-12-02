@@ -196,7 +196,16 @@ def _valid_signup_email(raw: str) -> str:
 
 
 def _authoritative_tenant_profiles(user: User) -> frozenset[str]:
-    """Resolve authoritative server-side tenant profiles (never user-editable preferences)."""
+    """Resolve authoritative server-side tenant profiles (never user-editable preferences).
+
+    Profiles come from the configured default, the account's ``tenant_profile`` and
+    every ORM tenant visible to the user, with that tenant's configuration. When the
+    ORM lookup fails while named tenants require MDS3 attestation, the ceremony is
+    refused with ``503``: a tenant could require MDS3 through its ORM configuration,
+    and registering without it would skip that policy. With no named tenant (MDS3
+    required nowhere, or everywhere through ``*``) the lookup cannot change whether
+    MDS3 applies, so the account and default profiles are used.
+    """
     profiles: set[str] = set()
     default_profile = webauthn_default_tenant_profile()
     if default_profile:
@@ -230,8 +239,15 @@ def _authoritative_tenant_profiles(user: User) -> frozenset[str]:
                                     profiles.add(cval.strip().lower())
         finally:
             db.close()
-    except Exception:
-        # Auth-only deployments without ORM tenant tables rely on users.tenant_profile.
+    except Exception as exc:
+        required = webauthn_mds3_required_tenants()
+        if required and "*" not in required:
+            logger.warning(
+                "Passkey ceremony refused: ORM tenant lookup failed while MDS3 tenants "
+                "are required (%s)",
+                type(exc).__name__,
+            )
+            raise HTTPException(503, "Passkey tenant attestation policy is unavailable") from None
         logger.debug("ORM tenant store unavailable for tenant profile lookup", exc_info=True)
     return frozenset(profiles)
 

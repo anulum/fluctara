@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security (2026-12-02 — Passkey ceremonies fail closed when tenant attestation policy cannot be read)
+
+- Passkey registration and passkey recovery read each account's tenant profiles from the ORM tenant store to decide whether FIDO2 MDS3 attestation is required. When that lookup failed, the error was swallowed and the ceremony continued on the account and default profiles alone, so a tenant that requires MDS3 through its ORM configuration could register a passkey without attestation. While `FLUCTARA_WEBAUTHN_MDS3_REQUIRED_TENANTS` names tenants, a failed lookup now refuses the ceremony with `503 Passkey tenant attestation policy is unavailable` and stores nothing. With no named tenant, or with `*`, the lookup cannot change whether MDS3 applies, and ceremonies proceed as before.
+
 ### Fixed (2026-12-02 — A failed refresh-token write no longer leaves the auth database locked)
 
 - When a refresh-token write failed in SQLite (issuing, revoking one session, revoking every session of an account, or purging expired rows), the store left its connection inside the transaction the driver had opened. That transaction kept the auth database's write lock, so other writers got `database is locked` until the same thread wrote again. Each of these writes now rolls back on failure, and the store keeps working without being reopened. A passkey recovery handoff whose refresh revocation fails is retried by the next drain pass as intended.

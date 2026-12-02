@@ -34,6 +34,7 @@ from fluctara.platform.account_recovery_service import PASSKEY_RECOVERY_PURPOSE
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.platform.passkey_mds3 import reset_mds3_high_water_cache
 from fluctara.server import create_app
+from tests.orm_tenant_support import OrmTenantStorage
 
 _RP_ID = "fluctara.test"
 _ORIGIN = "https://app.fluctara.test"
@@ -2036,3 +2037,65 @@ def test_passkey_recovery_commits_on_mail_outage_and_lifespan_restart_drains_ale
                 "SELECT COUNT(*) FROM mail_outbox WHERE template_key = 'security.passkey_recovered'"
             ).fetchone()[0]
         assert count2 == 1
+
+
+def test_recovery_fails_closed_while_tenant_lookup_is_broken_and_keeps_the_token(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, orm_tenant_storage: OrmTenantStorage
+) -> None:
+    """A broken tenant lookup refuses both recovery steps with 503 and consumes nothing.
+
+    Passkey-only signup, the recovery mail from the real outbox, both recovery
+    ceremony steps and the replacement credential all run through the real app.
+    After the ORM tables are back, the same mailed token completes recovery.
+    """
+    client = TestClient(create_app(), base_url=_ORIGIN)
+    mail_db = tmp_path / "mail.db"
+    _signup_passkey_only(client, mail_db)
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_MDS3_REQUIRED_TENANTS", "clinical")
+    requested = client.post(
+        "/api/v1/auth/passkeys/recovery/request", json={"email": "nova@fluctara.test"}
+    )
+    assert requested.status_code == 202
+    token = _latest_token_from_mail(mail_db, "account.passkey_recovery")
+    recovery = {"email": "nova@fluctara.test", "token": token}
+
+    orm_tenant_storage.break_tenant_lookup()
+    refused_start = client.post("/api/v1/auth/passkeys/recovery/options", json=recovery)
+    assert refused_start.status_code == 503
+    assert refused_start.json()["detail"] == "Passkey tenant attestation policy is unavailable"
+
+    orm_tenant_storage.restore()
+    started = client.post("/api/v1/auth/passkeys/recovery/options", json=recovery)
+    assert started.status_code == 200, started.text
+    orm_tenant_storage.break_tenant_lookup()
+    refused_verify = client.post(
+        "/api/v1/auth/passkeys/recovery/verify",
+        json={
+            **recovery,
+            "ceremony_token": started.json()["ceremony_token"],
+            "credential": _registration_credential(
+                started.json()["options"], ec.generate_private_key(ec.SECP256R1()), b"pk-refused"
+            ),
+            "label": "Refused phone",
+        },
+    )
+    assert refused_verify.status_code == 503
+
+    orm_tenant_storage.restore()
+    restarted = client.post("/api/v1/auth/passkeys/recovery/options", json=recovery)
+    assert restarted.status_code == 200, restarted.text
+    recovered = client.post(
+        "/api/v1/auth/passkeys/recovery/verify",
+        json={
+            **recovery,
+            "ceremony_token": restarted.json()["ceremony_token"],
+            "credential": _registration_credential(
+                restarted.json()["options"],
+                ec.generate_private_key(ec.SECP256R1()),
+                b"pk-recovered-after-restore",
+            ),
+            "label": "Recovered phone",
+        },
+    )
+    assert recovered.status_code == 200, recovered.text
+    assert recovered.json()["recovered"] is True

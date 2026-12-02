@@ -192,7 +192,10 @@ Environment Variables
      - unset
      - Optional comma-separated server-authoritative tenant profiles (for
        example ``clinical,research`` or ``*``) requiring direct per-AAGUID
-       X.509 certified MDS3 attestation on passkey enrolment.
+       X.509 certified MDS3 attestation on passkey enrolment. While named
+       profiles are set, a failed ORM tenant lookup refuses passkey
+       registration and recovery with ``503`` instead of skipping a tenant's
+       policy.
    * - ``FLUCTARA_WEBAUTHN_ALLOWED_AAGUIDS``
      - unset
      - Optional comma-separated canonical UUID allow-list of permitted

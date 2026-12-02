@@ -140,7 +140,9 @@ Endpoints
      - ``/passkeys/registration/options``
      - ``PasskeyRegistrationOptionsRequest``
      - Begin registration after access-token authentication and fresh
-       password or passkey reauthentication proof.
+       password or passkey reauthentication proof. Refuses with ``503`` while
+       ``FLUCTARA_WEBAUTHN_MDS3_REQUIRED_TENANTS`` names tenants and the ORM
+       tenant lookup fails, as do registration verify and both recovery steps.
    * - POST
      - ``/passkeys/registration/verify``
      - ``PasskeyRegistrationVerifyRequest``

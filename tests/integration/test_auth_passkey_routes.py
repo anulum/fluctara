@@ -968,3 +968,98 @@ def test_authentication_refuses_an_email_changed_between_account_reads(
     )
     assert refused.status_code == 401
     assert refused.json()["detail"] == "Account identity changed during authentication"
+
+
+def _registration_challenges(tmp_path: Path) -> int:
+    """Count stored registration ceremonies in the auth database."""
+    with closing(sqlite3.connect(tmp_path / "auth.db")) as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM passkey_challenges WHERE purpose = 'registration'"
+        ).fetchone()
+    return int(row[0])
+
+
+def test_registration_fails_closed_when_tenant_lookup_breaks_and_tenants_require_mds3(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, orm_tenant_storage: OrmTenantStorage
+) -> None:
+    """With MDS3 tenants named, a broken tenant lookup refuses both ceremony steps with 503.
+
+    The chain runs through the real app: password login, fresh password proof,
+    tenant policy, ceremony storage and attestation verification. Once the ORM
+    tables are back, the same account registers normally.
+    """
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_MDS3_REQUIRED_TENANTS", "clinical")
+    _verified_user()
+    client = TestClient(create_app(), base_url="https://localhost")
+    token = _login(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    started = client.post(
+        "/api/v1/auth/passkeys/registration/options",
+        headers=headers,
+        json={"password": "secret123"},
+    )
+    assert started.status_code == 200
+    assert _registration_challenges(tmp_path) == 1
+
+    orm_tenant_storage.break_tenant_lookup()
+    refused_start = client.post(
+        "/api/v1/auth/passkeys/registration/options",
+        headers=headers,
+        json={"password": "secret123"},
+    )
+    assert refused_start.status_code == 503
+    assert refused_start.json()["detail"] == "Passkey tenant attestation policy is unavailable"
+    assert _registration_challenges(tmp_path) == 1
+
+    body = started.json()
+    credential = _registration_credential(
+        body["options"], ec.generate_private_key(ec.SECP256R1()), b"tenant-policy-credential"
+    )
+    refused_verify = client.post(
+        "/api/v1/auth/passkeys/registration/verify",
+        headers=headers,
+        json={"ceremony_token": body["ceremony_token"], "credential": credential},
+    )
+    assert refused_verify.status_code == 503
+    listed = client.get("/api/v1/auth/passkeys", headers=headers)
+    assert listed.json() == {"passkeys": []}
+
+    orm_tenant_storage.restore()
+    _register_passkey(client, token, credential_id=b"after-orm-restored")
+    listed = client.get("/api/v1/auth/passkeys", headers=headers)
+    assert [item["credential_id"] for item in listed.json()["passkeys"]] == [
+        _b64(b"after-orm-restored")
+    ]
+
+
+@pytest.mark.parametrize("required_tenants", ["", "*"])
+def test_broken_tenant_lookup_cannot_change_policy_without_named_mds3_tenants(
+    monkeypatch: pytest.MonkeyPatch, orm_tenant_storage: OrmTenantStorage, required_tenants: str
+) -> None:
+    """Without named MDS3 tenants a broken lookup leaves the policy as configured.
+
+    With no tenant requiring MDS3 the whole registration chain still succeeds on
+    the account and default profiles; with ``*`` every ceremony asks for direct
+    attestation whether or not the lookup works.
+    """
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_MDS3_REQUIRED_TENANTS", required_tenants)
+    _verified_user()
+    client = TestClient(create_app(), base_url="https://localhost")
+    token = _login(client)
+    orm_tenant_storage.break_tenant_lookup()
+
+    if required_tenants == "":
+        _, credential_id = _register_passkey(client, token)
+        listed = client.get("/api/v1/auth/passkeys", headers={"Authorization": f"Bearer {token}"})
+        assert [item["credential_id"] for item in listed.json()["passkeys"]] == [
+            _b64(credential_id)
+        ]
+        return
+    started = client.post(
+        "/api/v1/auth/passkeys/registration/options",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"password": "secret123"},
+    )
+    assert started.status_code == 200
+    assert started.json()["options"]["attestation"] == "direct"
