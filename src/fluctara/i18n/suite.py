@@ -113,12 +113,15 @@ def _sanitise_profile_settings(settings: dict[str, Any]) -> dict[str, Any]:
             except ValueError as exc:
                 raise I18nValidationError("Invalid color_blind_mode") from exc
         elif key == "language":
-            if not isinstance(value, str):
+            if value is None:
+                sanitised[key] = None
+            elif not isinstance(value, str):
                 raise I18nValidationError("Invalid language")
-            normalised_lang = value.strip().lower()
-            if normalised_lang not in SUPPORTED_LANGUAGES and normalised_lang != "qps-rtl":
-                raise I18nValidationError("Unsupported language")
-            sanitised[key] = normalised_lang
+            else:
+                normalised_lang = value.strip().lower()
+                if normalised_lang not in SUPPORTED_LANGUAGES and normalised_lang != "qps-rtl":
+                    raise I18nValidationError("Unsupported language")
+                sanitised[key] = normalised_lang
         elif key == "contrast_mode":
             try:
                 sanitised[key] = ContrastMode(value).value
@@ -190,7 +193,7 @@ class AccessibilityProfile:
 
     profile_id: str
     user_id: str
-    language: str = "en"
+    language: str | None = None
     screen_reader: bool = False
     keyboard_nav: bool = False
     high_contrast: bool = False
@@ -369,6 +372,7 @@ class I18nAccessibilitySuite(PersistentEngineMixin):
         if not state:
             return None
         result = dict(state)
+        result.setdefault("language", None)
         result.setdefault("presentation_lens", PresentationLens.CONTEMPLATIVE.value)
         return result
 

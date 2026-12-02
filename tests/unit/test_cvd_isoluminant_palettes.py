@@ -158,18 +158,44 @@ def test_cvd_validation_guards_refuse_malformed_inputs() -> None:
 
 
 def test_i18n_profile_persists_validated_language() -> None:
-    """AccessibilityProfile persists validated language tags and refuses unsupported ones."""
+    """AccessibilityProfile leaves unset language as None and persists explicit tags."""
     import pytest
 
-    from fluctara.i18n.suite import I18nAccessibilitySuite, I18nValidationError
+    from fluctara.i18n.suite import (
+        AccessibilityProfile,
+        I18nAccessibilitySuite,
+        I18nValidationError,
+    )
+
+    assert AccessibilityProfile(profile_id="p0", user_id="u0").language is None
 
     suite = I18nAccessibilitySuite()
+    # Saving non-language accessibility preferences must not fabricate a default "en" tag.
+    unset = suite.set_profile("u-lang-unset", {"reduced_motion": True})
+    assert unset.language is None
+    loaded_unset = suite.get_profile("u-lang-unset")
+    assert loaded_unset is not None
+    assert loaded_unset["language"] is None
+    assert loaded_unset["reduced_motion"] is True
+
+    # Explicit language saves persist across subsequent partial updates.
     saved = suite.set_profile("u-lang-1", {"language": "sk", "high_contrast": True})
     assert saved.language == "sk"
+    partial = suite.set_profile("u-lang-1", {"reduced_motion": True})
+    assert partial.language == "sk"
     loaded = suite.get_profile("u-lang-1")
     assert loaded is not None
     assert loaded["language"] == "sk"
     assert loaded["high_contrast"] is True
+    assert loaded["reduced_motion"] is True
+
+    # Explicit English and clearing back to None both persist cleanly.
+    explicit_en = suite.set_profile("u-lang-1", {"language": "en"})
+    assert explicit_en.language == "en"
+    cleared = suite.set_profile("u-lang-1", {"language": None})
+    assert cleared.language is None
 
     with pytest.raises(I18nValidationError):
         suite.set_profile("u-lang-1", {"language": "xx-invalid"})
+    with pytest.raises(I18nValidationError):
+        suite.set_profile("u-lang-1", {"language": 42})

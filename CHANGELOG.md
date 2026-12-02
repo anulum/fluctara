@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **Explicit server language preference semantics**: `AccessibilityProfile.language`
+  now defaults to `None` when unset instead of synthesising `"en"`, preserving a
+  user's local browser language choice on sign-in until a language is explicitly saved
+  on the server.
+
 ### Added (2026-12-01 — Phase-continuous sleep audio synthesis and 24-hour Targeted Memory Reactivation)
 
 - Added phase-continuous bounded sleep WAV streaming (`POST /api/v1/sleep/audio/render`) supporting sessions up to 8 hours (`sleep_induction`, `rem_enhancement`, `wbtb`, `power_nap`, `core_sleep`, `reality_check` with `interval_minutes >= 0.5` and O(slice) cue scheduling, plus safety-capped `tmr_cue`) with exact post-render listening-admission metering (`X-Fluctara-Sleep-Slice-Seconds`) and non-clamping session-global scaling across all slice geometries.
