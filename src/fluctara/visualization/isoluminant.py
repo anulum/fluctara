@@ -30,6 +30,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Any
 
 import numpy as np
@@ -450,5 +451,409 @@ def screen_rgb_frames_itu_bt1702(
         max_frame_mean_swing=mean_swing,
         max_red_ratio=peak_red_ratio,
         max_red_transition=peak_red_transition,
+        concerns=tuple(concerns),
+    )
+
+
+#: Minimum CIELAB ΔE76 separation required between CVD-simulated isoluminant endpoints.
+CVD_MIN_ENDPOINT_DELTA_E = 25.0
+
+#: IEC 61966-2-1 linear sRGB -> CIE 1931 XYZ (D65) matrix.
+_SRGB_TO_XYZ = np.asarray(
+    (
+        (0.4124564, 0.3575761, 0.1804375),
+        (0.2126729, 0.7151522, 0.0721750),
+        (0.0193339, 0.1191920, 0.9503041),
+    ),
+    dtype=np.float64,
+)
+
+#: D65 reference white point in CIE 1931 XYZ (row sums of ``_SRGB_TO_XYZ``).
+_D65_XYZ = np.sum(_SRGB_TO_XYZ, axis=1)
+
+#: Hunt-Pointer-Estevez XYZ -> LMS cone-fundamentals matrix.
+_XYZ_TO_HPE_LMS = np.asarray(
+    (
+        (0.4002, 0.7076, -0.0808),
+        (-0.2263, 1.1653, 0.0457),
+        (0.0000, 0.0000, 0.9182),
+    ),
+    dtype=np.float64,
+)
+
+#: Linear sRGB -> D65-normalised LMS matrix (maps white (1, 1, 1) to exact (1, 1, 1)).
+_RAW_SRGB_TO_LMS = _XYZ_TO_HPE_LMS @ _SRGB_TO_XYZ
+_LMS_WHITE = np.sum(_RAW_SRGB_TO_LMS, axis=1, keepdims=True)
+_SRGB_TO_LMS: NDArray[np.float64] = _RAW_SRGB_TO_LMS / _LMS_WHITE
+_LMS_TO_SRGB: NDArray[np.float64] = np.linalg.inv(_SRGB_TO_LMS)
+
+# Exact Viénot, Brettel & Mollon (1999) / Brettel, Viénot & Mollon (1997) dichromat plane anchors:
+# - Protanopia / Deuteranopia: reduction plane through 0, D65 white E=(1,1,1), and blue B=M*[0,0,1].
+# - Tritanopia: two half-planes meeting on the achromatic line L=M, anchored at red (660 nm, L>M)
+#   and cyan (485 nm, L<=M), ensuring exact C0 continuity across L==M and exact neutral invariance.
+_BLUE_LMS = _SRGB_TO_LMS @ np.asarray((0.0, 0.0, 1.0), dtype=np.float64)
+_RED_LMS = _SRGB_TO_LMS @ np.asarray((1.0, 0.0, 0.0), dtype=np.float64)
+_CYAN_LMS = _SRGB_TO_LMS @ np.asarray((0.0, 1.0, 1.0), dtype=np.float64)
+
+_PROTAN_A = float((_BLUE_LMS[0] - _BLUE_LMS[2]) / (_BLUE_LMS[1] - _BLUE_LMS[2]))
+_PROTAN_B = 1.0 - _PROTAN_A
+_DEUTAN_A = float((_BLUE_LMS[1] - _BLUE_LMS[2]) / (_BLUE_LMS[0] - _BLUE_LMS[2]))
+_DEUTAN_B = 1.0 - _DEUTAN_A
+_TRITAN_RED_A = float((_RED_LMS[2] - _RED_LMS[1]) / (_RED_LMS[0] - _RED_LMS[1]))
+_TRITAN_RED_B = 1.0 - _TRITAN_RED_A
+_TRITAN_CYAN_A = float((_CYAN_LMS[2] - _CYAN_LMS[1]) / (_CYAN_LMS[0] - _CYAN_LMS[1]))
+_TRITAN_CYAN_B = 1.0 - _TRITAN_CYAN_A
+
+
+class CvdDeficiency(StrEnum):
+    """Supported dichromatic colour-vision deficiency profiles."""
+
+    PROTANOPIA = "protanopia"
+    DEUTERANOPIA = "deuteranopia"
+    TRITANOPIA = "tritanopia"
+
+
+#: Raw sRGB opponent stops selected orthogonal to each deficiency's confusion axis
+#: before exact projection onto ``Y == ISOLUMINANT_TARGET_Y`` and ``rho_red <= 0.72``.
+CVD_RAW_PALETTE_STOPS: dict[CvdDeficiency, tuple[tuple[int, int, int], ...]] = {
+    CvdDeficiency.PROTANOPIA: ((18, 62, 195), (118, 124, 132), (205, 165, 24)),
+    CvdDeficiency.DEUTERANOPIA: ((24, 58, 200), (116, 122, 134), (212, 152, 28)),
+    CvdDeficiency.TRITANOPIA: ((12, 148, 156), (122, 122, 124), (190, 88, 116)),
+}
+
+
+@dataclass(frozen=True)
+class CvdPaletteScreening:
+    """Combined Brettel/Viénot CVD perceptual-contrast and ITU-R BT.1702-3 verdict.
+
+    Attributes
+    ----------
+    deficiency
+        Target colour-vision deficiency profile screened against.
+    endpoint_delta_e
+        CIELAB ΔE76 separation between the simulated first and last LUT stops.
+    midpoint_min_delta_e
+        Smallest CIELAB ΔE76 distance from the simulated midpoint to either endpoint.
+    max_luminance_swing
+        Maximum Rec.709 relative luminance excursion across all 8-bit LUT entries.
+    max_red_ratio
+        Largest linear saturated-red ratio ``R / (R + G + B)`` across all LUT entries.
+    concerns
+        Reasons the palette failed CVD legibility or ITU-R BT.1702-3 isoluminance bounds.
+    """
+
+    deficiency: CvdDeficiency
+    endpoint_delta_e: float
+    midpoint_min_delta_e: float
+    max_luminance_swing: float
+    max_red_ratio: float
+    concerns: tuple[str, ...] = field(default_factory=tuple)
+
+    @property
+    def passes(self) -> bool:
+        """Return whether both CVD perceptual contrast and ITU-R BT.1702-3 invariants held."""
+        return not self.concerns
+
+
+def simulate_cvd_linear_rgb(
+    linear_rgb: NDArray[np.floating[Any]] | Sequence[float],
+    deficiency: CvdDeficiency | str,
+) -> NDArray[np.float64]:
+    """Simulate dichromatic colour perception in linear sRGB via Viénot (1999) / Brettel (1997).
+
+    Parameters
+    ----------
+    linear_rgb
+        Linear-light RGB vector or array whose final dimension has length 3.
+    deficiency
+        Target dichromacy (``"protanopia"``, ``"deuteranopia"``, or ``"tritanopia"``).
+
+    Returns
+    -------
+    NDArray[np.float64]
+        Simulated linear-light sRGB array clipped to ``[0, 1]`` with the same shape.
+    """
+    arr = np.asarray(linear_rgb, dtype=np.float64)
+    if arr.shape[-1:] != (3,):
+        raise ValueError("linear_rgb must have trailing channel dimension 3")
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("linear_rgb must contain only finite channels")
+    kind = CvdDeficiency(deficiency)
+    clipped = np.clip(arr, 0.0, 1.0)
+    lms = np.tensordot(clipped, _SRGB_TO_LMS.T, axes=([-1], [0]))
+    l_ch = lms[..., 0]
+    m_ch = lms[..., 1]
+    s_ch = lms[..., 2]
+
+    if kind is CvdDeficiency.PROTANOPIA:
+        sim_lms = np.stack((_PROTAN_A * m_ch + _PROTAN_B * s_ch, m_ch, s_ch), axis=-1)
+    elif kind is CvdDeficiency.DEUTERANOPIA:
+        sim_lms = np.stack((l_ch, _DEUTAN_A * l_ch + _DEUTAN_B * s_ch, s_ch), axis=-1)
+    else:
+        s_red = _TRITAN_RED_A * l_ch + _TRITAN_RED_B * m_ch
+        s_cyan = _TRITAN_CYAN_A * l_ch + _TRITAN_CYAN_B * m_ch
+        sim_s = np.where(l_ch > m_ch, s_red, s_cyan)
+        sim_lms = np.stack((l_ch, m_ch, sim_s), axis=-1)
+
+    sim_rgb: NDArray[np.float64] = np.clip(
+        np.tensordot(sim_lms, _LMS_TO_SRGB.T, axes=([-1], [0])), 0.0, 1.0
+    ).astype(np.float64)
+    return sim_rgb
+
+
+def linear_rgb_to_cielab(
+    linear_rgb: NDArray[np.floating[Any]] | Sequence[float],
+) -> NDArray[np.float64]:
+    """Convert linear-light sRGB in ``[0, 1]`` to CIE 1976 ``(L*, a*, b*)`` under D65.
+
+    Parameters
+    ----------
+    linear_rgb
+        Linear-light RGB vector or array whose trailing dimension has length 3.
+
+    Returns
+    -------
+    NDArray[np.float64]
+        CIELAB coordinates with the same shape as ``linear_rgb``.
+    """
+    arr = np.asarray(linear_rgb, dtype=np.float64)
+    if arr.shape[-1:] != (3,):
+        raise ValueError("linear_rgb must have trailing channel dimension 3")
+    xyz = np.tensordot(np.clip(arr, 0.0, 1.0), _SRGB_TO_XYZ.T, axes=([-1], [0]))
+    rel = xyz / _D65_XYZ
+    delta = 6.0 / 29.0
+    delta_cubed = delta**3
+    f = np.where(rel > delta_cubed, np.cbrt(rel), rel / (3.0 * delta * delta) + 4.0 / 29.0)
+    l_star = 116.0 * f[..., 1] - 16.0
+    a_star = 500.0 * (f[..., 0] - f[..., 1])
+    b_star = 200.0 * (f[..., 1] - f[..., 2])
+    lab: NDArray[np.float64] = np.stack((l_star, a_star, b_star), axis=-1).astype(np.float64)
+    return lab
+
+
+def cielab_delta_e76(
+    linear_rgb_a: Sequence[float] | NDArray[np.floating[Any]],
+    linear_rgb_b: Sequence[float] | NDArray[np.floating[Any]],
+) -> float:
+    """Compute Euclidean CIELAB ΔE76 colour distance between two linear sRGB colours.
+
+    Parameters
+    ----------
+    linear_rgb_a
+        First linear-light RGB triple in ``[0, 1]^3``.
+    linear_rgb_b
+        Second linear-light RGB triple in ``[0, 1]^3``.
+
+    Returns
+    -------
+    float
+        Non-negative CIELAB ΔE76 perceptual distance.
+    """
+    lab_a = linear_rgb_to_cielab(linear_rgb_a)
+    lab_b = linear_rgb_to_cielab(linear_rgb_b)
+    return float(np.linalg.norm(lab_a - lab_b))
+
+
+def cvd_isoluminant_palette_linear(
+    deficiency: CvdDeficiency | str,
+    *,
+    target_y: float = ISOLUMINANT_TARGET_Y,
+    max_red_ratio: float = MAX_SAFE_RED_RATIO,
+) -> tuple[tuple[float, float, float], ...]:
+    """Return linear-light isoluminant stops designed for ``deficiency``.
+
+    Every stop is projected analytically onto ``Y == target_y`` and
+    ``R / (R + G + B) <= max_red_ratio`` matching ``cvdIsoluminantPaletteLinear``
+    in ``fluctara-app/src/lib/cymatics/palettes.ts``.
+
+    Parameters
+    ----------
+    deficiency
+        Target colour-vision deficiency (``protanopia``, ``deuteranopia``, ``tritanopia``).
+    target_y
+        Target Rec.709 relative luminance in ``(0, 1)``.
+    max_red_ratio
+        Upper bound on linear ``R / (R + G + B)`` in ``(1/3, 0.80]``.
+
+    Returns
+    -------
+    tuple[tuple[float, float, float], ...]
+        Three linear-light stops at exact luminance ``target_y``.
+    """
+    kind = CvdDeficiency(deficiency)
+    return tuple(
+        project_isoluminant_linear(
+            (r / 255.0, g / 255.0, b / 255.0),
+            target_y=target_y,
+            max_red_ratio=max_red_ratio,
+        )
+        for r, g, b in CVD_RAW_PALETTE_STOPS[kind]
+    )
+
+
+def cvd_isoluminant_lut_u8(
+    deficiency: CvdDeficiency | str,
+    *,
+    size: int = 256,
+    target_y: float = ISOLUMINANT_TARGET_Y,
+    max_red_ratio: float = MAX_SAFE_RED_RATIO,
+) -> NDArray[np.uint8]:
+    """Generate an 8-bit sRGB lookup table of ``size`` isoluminant entries for ``deficiency``.
+
+    Parameters
+    ----------
+    deficiency
+        Target colour-vision deficiency profile.
+    size
+        Number of LUT entries (minimum 2, default 256).
+    target_y
+        Target Rec.709 relative luminance in ``(0, 1)``.
+    max_red_ratio
+        Upper bound on linear ``R / (R + G + B)`` in ``(1/3, 0.80]``.
+
+    Returns
+    -------
+    NDArray[np.uint8]
+        ``(size, 3)`` 8-bit sRGB lookup table.
+    """
+    if size < 2 or size > 4096:
+        raise ValueError("size must be in 2..=4096")
+    stops = np.asarray(
+        cvd_isoluminant_palette_linear(deficiency, target_y=target_y, max_red_ratio=max_red_ratio),
+        dtype=np.float64,
+    )
+    grid = np.linspace(0.0, 1.0, size)
+    positions = np.linspace(0.0, 1.0, len(stops))
+    linear_lut = np.stack(
+        [np.interp(grid, positions, stops[:, ch]) for ch in range(3)],
+        axis=-1,
+    )
+    lut_u8: NDArray[np.uint8] = np.rint(linear_to_srgb(linear_lut) * 255.0).astype(np.uint8)
+    return lut_u8
+
+
+def render_cvd_isoluminant_field_srgb(
+    field_unit: NDArray[np.floating[Any]],
+    deficiency: CvdDeficiency | str,
+    *,
+    target_y: float = ISOLUMINANT_TARGET_Y,
+    max_red_ratio: float = MAX_SAFE_RED_RATIO,
+) -> NDArray[np.uint8]:
+    """Map a normalised 2-D ``[0, 1]`` scalar field through a CVD-safe isoluminant palette.
+
+    Parameters
+    ----------
+    field_unit
+        2-D scalar array in ``[0, 1]``.
+    deficiency
+        Target colour-vision deficiency profile.
+    target_y
+        Target Rec.709 relative luminance in ``(0, 1)``.
+    max_red_ratio
+        Upper bound on linear ``R / (R + G + B)`` in ``(1/3, 0.80]``.
+
+    Returns
+    -------
+    NDArray[np.uint8]
+        ``(H, W, 3)`` 8-bit sRGB image.
+    """
+    scalar = np.clip(np.asarray(field_unit, dtype=np.float64), 0.0, 1.0)
+    if scalar.ndim != 2:
+        raise ValueError("field_unit must be a 2-D scalar field")
+    stops = np.asarray(
+        cvd_isoluminant_palette_linear(deficiency, target_y=target_y, max_red_ratio=max_red_ratio),
+        dtype=np.float64,
+    )
+    positions = np.linspace(0.0, 1.0, len(stops))
+    linear_rgb = np.stack(
+        [np.interp(scalar, positions, stops[:, ch]) for ch in range(3)],
+        axis=-1,
+    )
+    srgb_u8: NDArray[np.uint8] = np.rint(linear_to_srgb(linear_rgb) * 255.0).astype(np.uint8)
+    return srgb_u8
+
+
+def screen_cvd_palette_isoluminant(
+    stops_linear: Sequence[Sequence[float]],
+    deficiency: CvdDeficiency | str,
+    *,
+    min_endpoint_delta_e: float = CVD_MIN_ENDPOINT_DELTA_E,
+    max_luminance_swing: float = MAX_ISOLUMINANT_DELTA_Y,
+    max_red_ratio: float = MAX_SAFE_RED_RATIO,
+) -> CvdPaletteScreening:
+    """Screen a linear-light palette for CVD perceptual contrast and ITU-R BT.1702-3 bounds.
+
+    Parameters
+    ----------
+    stops_linear
+        Two or more linear-light RGB stops in ``[0, 1]^3``.
+    deficiency
+        Target colour-vision deficiency profile.
+    min_endpoint_delta_e
+        Minimum required CIELAB ΔE76 contrast between simulated endpoints.
+    max_luminance_swing
+        Maximum allowed Rec.709 luminance swing across 256 quantised LUT entries.
+    max_red_ratio
+        Maximum allowed linear saturated-red ratio ``R / (R + G + B)``.
+
+    Returns
+    -------
+    CvdPaletteScreening
+        Measured perceptual contrast, luminance swing, red ratio, and any concerns.
+    """
+    if len(stops_linear) < 2:
+        raise ValueError("stops_linear must contain at least two linear-light stops")
+    kind = CvdDeficiency(deficiency)
+    arr = np.asarray(stops_linear, dtype=np.float64)
+    if arr.ndim != 2 or arr.shape[1] != 3 or not np.all(np.isfinite(arr)):
+        raise ValueError("stops_linear must have finite shape (N >= 2, 3)")
+
+    grid = np.linspace(0.0, 1.0, 256)
+    positions = np.linspace(0.0, 1.0, len(arr))
+    linear_lut = np.stack(
+        [np.interp(grid, positions, arr[:, ch]) for ch in range(3)],
+        axis=-1,
+    )
+    quantised_linear = srgb_to_linear(np.rint(linear_to_srgb(linear_lut) * 255.0) / 255.0)
+    lum = relative_luminance_bt709(quantised_linear)
+    red_ratio = saturated_red_ratio(quantised_linear)
+    swing_y = float(np.max(lum) - np.min(lum))
+    peak_red = float(np.max(red_ratio))
+
+    sim_start = simulate_cvd_linear_rgb(quantised_linear[0], kind)
+    sim_mid = simulate_cvd_linear_rgb(quantised_linear[128], kind)
+    sim_end = simulate_cvd_linear_rgb(quantised_linear[-1], kind)
+    endpoint_de = cielab_delta_e76(sim_start, sim_end)
+    midpoint_min_de = min(
+        cielab_delta_e76(sim_start, sim_mid),
+        cielab_delta_e76(sim_mid, sim_end),
+    )
+
+    concerns: list[str] = []
+    if swing_y > max_luminance_swing:
+        concerns.append(
+            f"palette luminance swings by {swing_y:.4f}, exceeding {max_luminance_swing:.4f}"
+        )
+    if peak_red > max_red_ratio + 1e-6:
+        concerns.append(
+            f"palette linear red ratio reaches {peak_red:.3f}, exceeding {max_red_ratio:.2f}"
+        )
+    if endpoint_de < min_endpoint_delta_e:
+        concerns.append(
+            f"simulated {kind.value} endpoint contrast ΔE={endpoint_de:.1f} is below "
+            f"{min_endpoint_delta_e:.1f}"
+        )
+    if midpoint_min_de < min_endpoint_delta_e * 0.35:
+        concerns.append(
+            f"simulated {kind.value} midpoint contrast ΔE={midpoint_min_de:.1f} collapses "
+            "towards an endpoint"
+        )
+
+    return CvdPaletteScreening(
+        deficiency=kind,
+        endpoint_delta_e=endpoint_de,
+        midpoint_min_delta_e=midpoint_min_de,
+        max_luminance_swing=swing_y,
+        max_red_ratio=peak_red,
         concerns=tuple(concerns),
     )

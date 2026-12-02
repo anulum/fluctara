@@ -216,3 +216,18 @@ numbers, and HRV/EEG/biometric fields with HTTP 422.
    :members:
 
 - **Encoded byte contract & visible footer:** ``programme_title`` is bounded to 64 characters / 80 JSON-encoded UTF-8 bytes and ``summary`` to 80 characters / 100 JSON-encoded UTF-8 bytes using compact UTF-8 canonical JSON so every accepted localised card fits QR Version 1–20 ECC-M; each downloadable PNG paints the programme title, formatted duration, evidence tier, study kind, card/key ID, and complete case-exact verification code beside the footer QR tile.
+
+Colour-vision deficiency isoluminant palettes
+---------------------------------------------
+
+``fluctara.visualization.isoluminant`` defines colour-vision-deficiency (CVD)
+isoluminant palettes and 256-entry sRGB look-up tables for default,
+Protanopia, Deuteranopia, and Tritanopia modes, paired with Viénot (1999) /
+Brettel (1997) dichromat contrast screening. Static palette checks verify
+constant relative luminance (``Y = 0.18`` within tolerance) and saturated red
+share ``<= 0.72`` aligned with ITU-R BT.1702-3 static chromaticity guidance;
+temporal flash-rate and spatial-pattern constraints are evaluated separately
+by ``fluctara.visualization.photosensitivity``.
+
+.. automodule:: fluctara.visualization.isoluminant
+   :members:

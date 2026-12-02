@@ -94,7 +94,7 @@ _BOOL_PROFILE_FIELDS = frozenset(
     }
 )
 _MUTABLE_PROFILE_FIELDS = _BOOL_PROFILE_FIELDS | frozenset(
-    {"color_blind_mode", "contrast_mode", "font_scale", "presentation_lens"}
+    {"language", "color_blind_mode", "contrast_mode", "font_scale", "presentation_lens"}
 )
 
 
@@ -112,6 +112,13 @@ def _sanitise_profile_settings(settings: dict[str, Any]) -> dict[str, Any]:
                 sanitised[key] = ColorBlindMode(value).value
             except ValueError as exc:
                 raise I18nValidationError("Invalid color_blind_mode") from exc
+        elif key == "language":
+            if not isinstance(value, str):
+                raise I18nValidationError("Invalid language")
+            normalised_lang = value.strip().lower()
+            if normalised_lang not in SUPPORTED_LANGUAGES and normalised_lang != "qps-rtl":
+                raise I18nValidationError("Unsupported language")
+            sanitised[key] = normalised_lang
         elif key == "contrast_mode":
             try:
                 sanitised[key] = ContrastMode(value).value
@@ -183,6 +190,7 @@ class AccessibilityProfile:
 
     profile_id: str
     user_id: str
+    language: str = "en"
     screen_reader: bool = False
     keyboard_nav: bool = False
     high_contrast: bool = False

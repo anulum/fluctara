@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-27 — Colour-vision isoluminant palettes & interface language persistence)
+
+- Added Protanopia, Deuteranopia, and Tritanopia isoluminant palettes, 256-entry sRGB LUTs, and Viénot (1999) / Brettel (1997) perceptual contrast screening in `fluctara.visualization.isoluminant` verifying static palette relative-luminance (`Y = 0.18`) and red-share (`<= 0.72`) bounds aligned with ITU-R BT.1702-3 static chromaticity guidance (temporal flash-rate and spatial-pattern checks remain separate).
+- Persisted validated interface `language` on `AccessibilityProfile` in `fluctara.i18n.suite`.
+
 ### Fixed (2026-12-02 — Non-blocking DB health probe, ORM pool sizing, and event-loop-safe DB routes)
 
 - Updated `fluctara.ops.service_health.database_state` to probe `QueuePool`-backed engines via a dedicated single-use `NullPool` connection with a 1.0 s timeout (`HEALTH_DB_PROBE_TIMEOUT_S`) so an exhausted application pool cannot stall `/health` or `/ready` checks.
