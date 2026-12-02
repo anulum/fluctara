@@ -53,11 +53,13 @@ class ORMSDKStore(PersistentEngineMixin):
     _engine_name = "sdk"
 
     def __init__(self, db: Session | None = None):
+        """Use the supplied ORM session, with an in-memory store when it is absent."""
         self._init_persistent(db)
 
     def create_api_key(
         self, user_id: str, label: str = "", scopes: list[str] | None = None
     ) -> dict[str, Any]:
+        """Store key metadata for the account and return the issued secret once."""
         kid = uuid.uuid4().hex[:16]
         secret = uuid.uuid4().hex
         data = {
@@ -73,9 +75,11 @@ class ORMSDKStore(PersistentEngineMixin):
         return {**data, "secret": secret}
 
     def get_api_key(self, key_id: str) -> dict[str, Any] | None:
+        """Look up stored metadata by key identifier, returning ``None`` if absent."""
         return self._load("api_key", key_id)
 
     def revoke_api_key(self, key_id: str) -> dict[str, Any] | None:
+        """Mark an existing key inactive and return its metadata, or return ``None``."""
         k = self._load("api_key", key_id)
         if not k:
             return None
@@ -85,9 +89,11 @@ class ORMSDKStore(PersistentEngineMixin):
         return k
 
     def list_api_keys(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        """Return up to ``limit`` key records belonging to the specified account."""
         return self._list_entities("api_key", user_id=user_id, limit=limit)
 
     def log_usage(self, key_id: str, endpoint: str, status_code: int = 200) -> dict[str, Any]:
+        """Store and return a timestamped request outcome for the given key."""
         lid = uuid.uuid4().hex[:16]
         data = {
             "log_id": lid,
@@ -100,6 +106,7 @@ class ORMSDKStore(PersistentEngineMixin):
         return data
 
     def list_usage_logs(self, limit: int = 100) -> list[dict[str, Any]]:
+        """Return up to ``limit`` usage entries from this store."""
         return self._list_entities("usage_log", limit=limit)
 
 
@@ -296,7 +303,7 @@ class ORMSDKSuiteStore(PersistentEngineMixin):
         self._mutate("org_seats", org_id, _release)
 
     def _cap(self, org: dict[str, Any], feature: str) -> int | None:
-        """The current licence's limit for ``feature``, or ``None`` without a licence."""
+        """Read the current licence's cap for ``feature``, or return ``None``."""
         lic = self._load("license", org["license_id"])
         return None if lic is None else int(lic["features"][feature])
 

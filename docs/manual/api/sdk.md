@@ -54,7 +54,7 @@ Keys are generated with a recognizable prefix (`fl_sand_` for sandbox, `fl_prod_
 |-------------------------------------------------------------|-----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `create_key(org_id, name, environment, scopes, rate_limit)` | `(APIKey, str)` | Creates a new API key. Returns the key metadata and the raw key string. `environment` is `sandbox` or `production`. `scopes` defaults to `["read"]`. `rate_limit` defaults to 1000 requests/hour. |
 | `list_keys(org_id)`                                         | `list[dict]`    | Lists all non-revoked keys for an organization.                                                                                                                                                   |
-| `revoke_key(key_id)`                                        | `bool`          | Permanently revokes a key. Revoked keys cannot authenticate.                                                                                                                                      |
+| `revoke_key(key_id)`                                        | `bool`          | Marks an existing key revoked in this portal instance. Returns false for an unknown key.                                                                                                          |
 | `validate_key(raw_key)`                                     | `APIKey | None` | Validates a raw API key against stored hashes. Updates `last_used_at` on success. Returns `None` for invalid or revoked keys.                                                                     |
 
 ### APIKey Fields
@@ -69,17 +69,20 @@ Keys are generated with a recognizable prefix (`fl_sand_` for sandbox, `fl_prod_
 | `environment` | str         | `sandbox` or `production`                                |
 | `status`      | str         | `active`, `revoked`, or `expired`                        |
 | `scopes`      | list\[str\] | Granted permission scopes (e.g., `["read", "write"]`)    |
-| `rate_limit`  | int         | Maximum requests per hour                                |
+| `rate_limit`  | int         | Stored requests-per-hour setting for the key              |
+
+The portal stores `scopes` and `rate_limit` as metadata. The sandbox check uses key status and environment.
 
 ### Usage Tracking
 
-Every API call can be recorded via `record_usage()` and aggregated into summaries via `get_usage_summary()`.
+Use `record_usage()` to append a request outcome. The summary aggregates the organisation's
+entire in-memory history. Its `period` argument supplies a label.
 
 The `UsageSummary` includes:
 
-- **total_requests** — Total API calls in the period
+- **total_requests** — Total recorded requests for the organisation
 - **success_count** — 2xx/3xx responses
-- **error_count** — 4xx/5xx responses
+- **error_count** — Recorded responses outside 2xx/3xx
 - **avg_latency_ms** — Mean response time
 - **top_endpoints** — Top 10 most-called endpoints with counts
 - **by_key** — Request counts broken down by API key

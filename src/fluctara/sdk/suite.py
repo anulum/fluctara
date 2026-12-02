@@ -28,6 +28,8 @@ from urllib.parse import quote, urlencode
 
 
 class LicenseTier(StrEnum):
+    """Names of the feature and seat-cap bundles in the SDK tier catalogue."""
+
     TRIAL = "trial"
     BASIC = "basic"
     PROFESSIONAL = "professional"
@@ -36,6 +38,8 @@ class LicenseTier(StrEnum):
 
 
 class WidgetType(StrEnum):
+    """Widget identifiers used by the SDK catalogue and embed builders."""
+
     SESSION_PLAYER = "session_player"
     QUICK_START = "quick_start"
     PROTOCOL_SELECTOR = "protocol_selector"
@@ -48,6 +52,8 @@ class WidgetType(StrEnum):
 
 @dataclass
 class LicenseFeatures:
+    """Seat caps and optional capabilities attached to an issued licence."""
+
     max_clinicians: int
     max_patients: int
     custom_branding: bool
@@ -68,6 +74,8 @@ TIER_FEATURES: dict[str, LicenseFeatures] = {
 
 @dataclass
 class BrandingConfig:
+    """Default colours, logo URL, app name and font for SDK branding."""
+
     primary_color: str = "#6366f1"
     secondary_color: str = "#8b5cf6"
     logo_url: str = ""
@@ -77,6 +85,8 @@ class BrandingConfig:
 
 @dataclass
 class SDKLicense:
+    """Issued organisation licence with feature values, credential and lifecycle dates."""
+
     license_id: str
     org_id: str
     tier: str
@@ -89,6 +99,8 @@ class SDKLicense:
 
 @dataclass
 class Organization:
+    """Registered organisation, current licence reference and branding values."""
+
     org_id: str
     name: str
     contact_email: str
@@ -99,6 +111,8 @@ class Organization:
 
 @dataclass
 class Clinician:
+    """Organisation clinician whose active flag determines seat use."""
+
     clinician_id: str
     org_id: str
     name: str
@@ -110,6 +124,8 @@ class Clinician:
 
 @dataclass
 class Patient:
+    """Patient registration with its organisation, clinician and assigned protocols."""
+
     patient_id: str
     org_id: str
     clinician_id: str
@@ -121,6 +137,8 @@ class Patient:
 
 @dataclass
 class UsageEvent:
+    """Timestamped organisation event with a type and caller-supplied metadata."""
+
     event_id: str
     org_id: str
     event_type: str
@@ -130,6 +148,8 @@ class UsageEvent:
 
 @dataclass
 class WidgetConfig:
+    """Organisation widget with its type, title and caller-supplied settings."""
+
     widget_id: str
     org_id: str
     widget_type: str
@@ -254,6 +274,7 @@ class SDKSuite:
     """
 
     def __init__(self) -> None:
+        """Start an empty suite with process-local records and event history."""
         self._organizations: dict[str, Organization] = {}
         self._licenses: dict[str, SDKLicense] = {}
         self._clinicians: dict[str, Clinician] = {}
@@ -270,6 +291,10 @@ class SDKSuite:
         tier: str = "trial",
         branding: dict[str, Any] | None = None,
     ) -> Organization:
+        """Register the organisation and issue its first licence.
+
+        An empty or absent branding mapping selects the built-in defaults.
+        """
         oid = uuid.uuid4().hex[:12]
         lic = self._create_license(oid, tier)
         org = Organization(
@@ -284,13 +309,16 @@ class SDKSuite:
         return org
 
     def get_organization(self, org_id: str) -> dict[str, Any] | None:
+        """Return a copy of the registered organisation, or ``None`` if unknown."""
         o = self._organizations.get(org_id)
         return asdict(o) if o else None
 
     def list_organizations(self) -> list[dict[str, Any]]:
+        """Return copies of all registered organisations in this suite."""
         return [asdict(o) for o in self._organizations.values()]
 
     def update_branding(self, org_id: str, branding: dict[str, Any]) -> dict[str, Any] | None:
+        """Merge the supplied settings into existing branding, or return ``None``."""
         o = self._organizations.get(org_id)
         if not o:
             return None
@@ -305,6 +333,7 @@ class SDKSuite:
         return lic
 
     def get_license(self, org_id: str) -> dict[str, Any] | None:
+        """Return a copy of the organisation's current licence, or ``None`` if absent."""
         o = self._organizations.get(org_id)
         if not o:
             return None
@@ -312,6 +341,7 @@ class SDKSuite:
         return asdict(lic) if lic else None
 
     def upgrade_license(self, org_id: str, new_tier: str) -> SDKLicense | None:
+        """Replace the organisation's licence and deactivate its previous key."""
         o = self._organizations.get(org_id)
         if not o:
             return None
@@ -341,6 +371,11 @@ class SDKSuite:
     def add_clinician(
         self, org_id: str, name: str, email: str, specialty: str = ""
     ) -> Clinician | None:
+        """Register an active clinician within the organisation's licence cap.
+
+        Return ``None`` when the organisation is unknown or its active seats
+        have reached the cap.
+        """
         if org_id not in self._organizations:
             return None
         lic = self.get_license(org_id)
@@ -361,9 +396,11 @@ class SDKSuite:
         return c
 
     def list_clinicians(self, org_id: str) -> list[dict[str, Any]]:
+        """Return copies of active and inactive clinicians in the organisation."""
         return [asdict(c) for c in self._clinicians.values() if c.org_id == org_id]
 
     def deactivate_clinician(self, clinician_id: str) -> Clinician | None:
+        """Release the clinician's active seat while retaining the registration."""
         c = self._clinicians.get(clinician_id)
         if c:
             c.active = False
@@ -411,12 +448,14 @@ class SDKSuite:
         return p
 
     def list_patients(self, org_id: str, clinician_id: str | None = None) -> list[dict[str, Any]]:
+        """Return copies of the organisation's patients, with an optional clinician filter."""
         items = [p for p in self._patients.values() if p.org_id == org_id]
         if clinician_id:
             items = [p for p in items if p.clinician_id == clinician_id]
         return [asdict(p) for p in items]
 
     def assign_protocol(self, patient_id: str, protocol_id: str) -> Patient | None:
+        """Append a protocol once to the patient's list, or return ``None`` if absent."""
         p = self._patients.get(patient_id)
         if not p:
             return None
@@ -438,6 +477,7 @@ class SDKSuite:
     def record_usage(
         self, org_id: str, event_type: str, metadata: dict[str, Any] | None = None
     ) -> UsageEvent:
+        """Append a UTC-stamped event and return the recorded value."""
         evt = UsageEvent(
             event_id=uuid.uuid4().hex[:12],
             org_id=org_id,
@@ -449,6 +489,7 @@ class SDKSuite:
         return evt
 
     def get_usage_summary(self, org_id: str) -> dict[str, Any]:
+        """Count events by type, active clinicians and patients in the organisation."""
         events = [e for e in self._usage_events if e.org_id == org_id]
         by_type: dict[str, int] = {}
         for e in events:
@@ -468,6 +509,7 @@ class SDKSuite:
     def create_widget(
         self, org_id: str, widget_type: str, title: str = "", config: dict[str, Any] | None = None
     ) -> WidgetConfig | None:
+        """Register a widget for a known organisation, deriving its title if empty."""
         if org_id not in self._organizations:
             return None
         wid = uuid.uuid4().hex[:12]
@@ -483,6 +525,7 @@ class SDKSuite:
         return w
 
     def list_widgets(self, org_id: str) -> list[dict[str, Any]]:
+        """Return copies of the organisation's registered widget settings."""
         return [asdict(w) for w in self._widgets.values() if w.org_id == org_id]
 
     def get_widget_org(self, widget_id: str) -> str | None:
@@ -496,6 +539,7 @@ class SDKSuite:
         return w.org_id if w else None
 
     def get_widget_types(self) -> list[dict[str, Any]]:
+        """Return the shared widget catalogue with its display names."""
         return widget_types()
 
     def generate_embed_code(self, widget_id: str) -> dict[str, Any] | None:

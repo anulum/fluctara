@@ -5,3 +5,4 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — SDK
+"""White-label SDK records, persistent stores and in-memory developer tooling."""

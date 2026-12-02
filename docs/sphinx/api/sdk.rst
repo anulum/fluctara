@@ -133,7 +133,8 @@ creation time and cannot be recovered.
      - Lists all non-revoked keys for an organization.
    * - ``revoke_key(key_id)``
      - ``bool``
-     - Permanently revokes a key. Revoked keys cannot authenticate.
+     - Marks an existing key revoked in this portal instance. Returns false for
+       an unknown key.
    * - ``validate_key(raw_key)``
      - ``APIKey | None``
      - Validates a raw API key against stored hashes. Updates
@@ -176,19 +177,22 @@ APIKey Fields
      - Granted permission scopes (e.g., ``["read", "write"]``)
    * - ``rate_limit``
      - int
-     - Maximum requests per hour
+     - Stored requests-per-hour setting for the key
+
+The portal stores ``scopes`` and ``rate_limit`` as metadata. The sandbox check
+uses key status and environment.
 
 Usage Tracking
 ~~~~~~~~~~~~~~
 
-Every API call can be recorded via ``record_usage()`` and aggregated into
-summaries via ``get_usage_summary()``.
+Use ``record_usage()`` to append a request outcome. The summary aggregates the
+organisation's entire in-memory history. Its ``period`` argument supplies a label.
 
 The ``UsageSummary`` includes:
 
-- **total_requests** — Total API calls in the period
+- **total_requests** — Total recorded requests for the organisation
 - **success_count** — 2xx/3xx responses
-- **error_count** — 4xx/5xx responses
+- **error_count** — Recorded responses outside 2xx/3xx
 - **avg_latency_ms** — Mean response time
 - **top_endpoints** — Top 10 most-called endpoints with counts
 - **by_key** — Request counts broken down by API key

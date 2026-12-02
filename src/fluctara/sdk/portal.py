@@ -20,18 +20,24 @@ from typing import Any
 
 
 class KeyStatus(StrEnum):
+    """Lifecycle labels stored in developer key metadata."""
+
     ACTIVE = "active"
     REVOKED = "revoked"
     EXPIRED = "expired"
 
 
 class Environment(StrEnum):
+    """Developer key environments used by the sandbox check."""
+
     SANDBOX = "sandbox"
     PRODUCTION = "production"
 
 
 @dataclass
 class APIKey:
+    """Developer key metadata with a display prefix and a SHA-256 digest."""
+
     key_id: str
     org_id: str
     name: str
@@ -48,6 +54,8 @@ class APIKey:
 
 @dataclass
 class UsageRecord:
+    """One request outcome with its organisation, key and recorded latency."""
+
     org_id: str
     key_id: str
     endpoint: str
@@ -59,6 +67,8 @@ class UsageRecord:
 
 @dataclass
 class UsageSummary:
+    """An organisation's recorded request totals with a caller-supplied period label."""
+
     org_id: str
     period: str
     total_requests: int
@@ -71,6 +81,8 @@ class UsageSummary:
 
 @dataclass
 class DocSection:
+    """Title, slug and URL for one ordered portal index entry."""
+
     section_id: str
     title: str
     slug: str
@@ -102,6 +114,7 @@ class DeveloperPortal:
     """Manages API keys, usage tracking, and documentation index for SDK consumers."""
 
     def __init__(self) -> None:
+        """Start with empty process-local keys and usage and the built-in index."""
         self._keys: dict[str, APIKey] = {}
         self._usage: list[UsageRecord] = []
         self._docs: list[DocSection] = list(_DEFAULT_DOCS)
@@ -136,11 +149,13 @@ class DeveloperPortal:
         return key, raw
 
     def list_keys(self, org_id: str) -> list[dict[str, Any]]:
+        """Return metadata for the organisation's keys whose status is not revoked."""
         return [
             asdict(k) for k in self._keys.values() if k.org_id == org_id and k.status != "revoked"
         ]
 
     def revoke_key(self, key_id: str) -> bool:
+        """Mark the key revoked and return whether its identifier exists."""
         k = self._keys.get(key_id)
         if not k:
             return False
@@ -167,6 +182,7 @@ class DeveloperPortal:
         status_code: int = 200,
         latency_ms: float = 0.0,
     ) -> UsageRecord:
+        """Append a request outcome with a UTC timestamp and return the record."""
         rec = UsageRecord(
             org_id=org_id,
             key_id=key_id,
@@ -180,6 +196,11 @@ class DeveloperPortal:
         return rec
 
     def get_usage_summary(self, org_id: str, period: str = "day") -> UsageSummary:
+        """Aggregate every recorded request for the organisation.
+
+        The supplied ``period`` labels the result. Status codes 200–399 count
+        as successes, and endpoint rankings show at most ten entries.
+        """
         org_usage = [u for u in self._usage if u.org_id == org_id]
         total = len(org_usage)
         success = sum(1 for u in org_usage if 200 <= u.status_code < 400)
@@ -212,9 +233,11 @@ class DeveloperPortal:
     # --- Documentation ---
 
     def list_docs(self) -> list[dict[str, Any]]:
+        """Return copies of the documentation entries in their display order."""
         return [asdict(d) for d in sorted(self._docs, key=lambda d: d.order)]
 
     def get_doc(self, slug: str) -> dict[str, Any] | None:
+        """Return a copy of the entry with the given slug, or ``None`` if absent."""
         for d in self._docs:
             if d.slug == slug:
                 return asdict(d)
