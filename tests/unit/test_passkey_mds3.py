@@ -36,16 +36,18 @@ from fluctara.config import (
     webauthn_mds3_public_key_pem,
     webauthn_mds3_required_tenants,
 )
-from fluctara.platform.passkey_mds3 import (
+from fluctara.platform.passkey_aaguid import (
     ZERO_AAGUID,
+    PasskeyAttestationPolicyError,
+    normalise_aaguid,
+)
+from fluctara.platform.passkey_mds3 import (
     MDS3AuthenticatorEntry,
     PasskeyAttestationChainError,
-    PasskeyAttestationPolicyError,
     evaluate_mds3_attestation,
     load_mds3_entries,
     mds3_required_for_profile,
     mds3_root_certs_by_fmt,
-    normalise_aaguid,
     reset_mds3_high_water_cache,
 )
 

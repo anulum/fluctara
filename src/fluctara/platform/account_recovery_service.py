@@ -33,7 +33,7 @@ from fluctara.platform.email_verification_store import (
     _hash_raw_token,
 )
 from fluctara.platform.models import User
-from fluctara.platform.passkey_mds3 import ZERO_AAGUID, normalise_aaguid
+from fluctara.platform.passkey_aaguid import ZERO_AAGUID, normalise_aaguid
 from fluctara.platform.passkey_records import (
     ensure_passkey_schema,
     rotate_passkey_security_epoch,

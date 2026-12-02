@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-02 — Server start no longer loads the passkey attestation libraries)
+
+- A cold `import fluctara.server` loaded the FIDO2 MDS3 policy and the WebAuthn, X.509 and CBOR libraries through the passkey stores, 535 modules against the 500-module start-up budget. The authenticator AAGUID identity (`ZERO_AAGUID`, `normalise_aaguid`, `PasskeyAttestationPolicyError`) now lives in the dependency-free `fluctara.platform.passkey_aaguid`, which the stores and the MDS3 policy both import, so those libraries load only when attestation is evaluated.
+
 ### Added (2026-11-27 — Passkey-first sign-in, conditional mediation, recovery, native RP origins & offline FIDO2 MDS3 attestation)
 
 - Added passwordless passkey-only account signup (`POST /api/v1/auth/passkeys/signup/options` and `/verify`), storing a non-usable password sentinel (`PASSKEY_ONLY_PASSWORD_SENTINEL`) so password login fails closed while exposing `has_password` on account profiles and preserving password-only accounts unchanged.

@@ -14,7 +14,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from typing import Any
 
-from fluctara.platform.passkey_mds3 import ZERO_AAGUID
+from fluctara.platform.passkey_aaguid import ZERO_AAGUID
 
 _CREATE_CREDENTIALS = f"""
 CREATE TABLE IF NOT EXISTS passkey_credentials (

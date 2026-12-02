@@ -384,6 +384,32 @@ def test_server_import_total_module_count() -> None:
     assert not logging_loaded, "server import loaded structlog before create_app()"
 
 
+def test_server_import_defers_passkey_attestation_libraries() -> None:
+    """A cold server import leaves the MDS3 policy and the WebAuthn library unloaded.
+
+    The passkey stores load at start-up and need only the AAGUID identity, so the
+    attestation stack stays out of the import until a passkey route evaluates it.
+    """
+    script = (
+        "import sys, json; "
+        "import fluctara.server; "
+        "print(json.dumps({name: name in sys.modules for name in "
+        "['fluctara.platform.passkey_aaguid', 'fluctara.platform.passkey_mds3', 'webauthn']}))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {
+        "fluctara.platform.passkey_aaguid": True,
+        "fluctara.platform.passkey_mds3": False,
+        "webauthn": False,
+    }
+
+
 def test_db_deps_import_defers_sqlalchemy_stack() -> None:
     """Importing the db deps module defers the sqlalchemy stack until first use."""
     script = (

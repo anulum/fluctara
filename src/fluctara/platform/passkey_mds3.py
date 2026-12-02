@@ -29,7 +29,6 @@ import hmac
 import json
 import textwrap
 import threading
-import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -42,7 +41,11 @@ from webauthn.helpers import parse_attestation_object, validate_certificate_chai
 from webauthn.helpers.exceptions import InvalidCertificateChain
 from webauthn.helpers.structs import AttestationFormat
 
-ZERO_AAGUID = "00000000-0000-0000-0000-000000000000"
+from fluctara.platform.passkey_aaguid import (
+    ZERO_AAGUID,
+    PasskeyAttestationPolicyError,
+    normalise_aaguid,
+)
 
 APPROVED_ATTESTATION_FORMATS: frozenset[str] = frozenset(
     {
@@ -90,10 +93,6 @@ _HIGH_WATER_LOCK = threading.Lock()
 _MDS3_HIGH_WATER_NO: dict[str, int] = {}
 
 
-class PasskeyAttestationPolicyError(ValueError):
-    """Raised when an authenticator fails configured FIDO2 MDS3 attestation policy."""
-
-
 class PasskeyAttestationChainError(PasskeyAttestationPolicyError):
     """Raised when an authenticator's X.509 chain does not anchor to its AAGUID roots."""
 
@@ -134,16 +133,6 @@ def reset_mds3_high_water_cache() -> None:
     """Clear the process-local MDS3 sequence anti-rollback cache (for tests)."""
     with _HIGH_WATER_LOCK:
         _MDS3_HIGH_WATER_NO.clear()
-
-
-def normalise_aaguid(raw: str | None) -> str:
-    """Return a canonical lowercase UUID string for an authenticator AAGUID."""
-    if raw is None or not raw.strip():
-        return ZERO_AAGUID
-    try:
-        return str(uuid.UUID(raw.strip()))
-    except ValueError as exc:
-        raise PasskeyAttestationPolicyError("Invalid authenticator AAGUID") from exc
 
 
 def _der_base64_to_pem(encoded: str) -> bytes:

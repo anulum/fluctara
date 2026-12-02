@@ -79,11 +79,11 @@ from fluctara.config import (
 from fluctara.platform.auth_tx import enqueue_security_notice_in_tx
 from fluctara.platform.email_identity import normalise_email
 from fluctara.platform.models import User
+from fluctara.platform.passkey_aaguid import PasskeyAttestationPolicyError
 from fluctara.platform.passkey_mds3 import (
     MDS3AuthenticatorEntry,
     MDS3PolicyEvaluation,
     PasskeyAttestationChainError,
-    PasskeyAttestationPolicyError,
     evaluate_mds3_attestation,
     extract_attestation_x5c,
     load_mds3_entries,

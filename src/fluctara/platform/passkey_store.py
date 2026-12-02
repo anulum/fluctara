@@ -24,7 +24,7 @@ from fluctara.platform.auth_tx import (
     ensure_security_notice_outbox,
     rotate_security_epoch_and_revoke_in_tx,
 )
-from fluctara.platform.passkey_mds3 import ZERO_AAGUID, normalise_aaguid
+from fluctara.platform.passkey_aaguid import ZERO_AAGUID, normalise_aaguid
 from fluctara.platform.passkey_records import (
     PasskeyChallenge,
     PasskeyCredential,
