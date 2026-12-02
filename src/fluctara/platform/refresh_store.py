@@ -167,8 +167,20 @@ class RefreshTokenStore:
         return result[0] if result is not None else None
 
     def rotate_with_epoch(self, old_raw: str, new_raw: str) -> tuple[str, int] | None:
-        """Rotate atomically and return the proof's original account epoch."""
+        """Rotate atomically and return the proof's original account epoch.
+
+        The account's current epoch is resolved before the write transaction opens. The resolver
+        reads the users table, which usually lives in this same database file, through another
+        connection; that connection could never take its write lock while this one holds it.
+        """
         conn = self._conn()
+        owners = conn.execute(
+            "SELECT user_id FROM refresh_tokens WHERE token_hash = ?",
+            (hash_refresh(old_raw),),
+        ).fetchall()
+        if not owners:
+            return None
+        current_epoch = self._epoch_resolver(owners[0]["user_id"])
         conn.execute("BEGIN IMMEDIATE")
         try:
             row = conn.execute(
@@ -191,7 +203,7 @@ class RefreshTokenStore:
                 conn.rollback()
                 return None
             epoch: int = row["security_epoch"]
-            if epoch != self._epoch_resolver(user_id):
+            if epoch != current_epoch:
                 conn.execute("UPDATE refresh_tokens SET revoked = 1 WHERE user_id = ?", (user_id,))
                 conn.commit()
                 return None

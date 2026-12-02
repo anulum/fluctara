@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
 
@@ -18,6 +19,7 @@ import pytest
 
 from fluctara.platform.auth import hash_refresh, new_refresh_token
 from fluctara.platform.refresh_store import RefreshTokenStore
+from fluctara.platform.store import UserStore
 
 
 def _store() -> RefreshTokenStore:
@@ -227,3 +229,36 @@ def test_a_failed_write_releases_the_database_and_the_store_keeps_working(
     store.revoke_user("u1")
     assert not store.is_active(token)
     store.close()
+
+
+def test_rotation_beside_the_user_store_never_waits_for_its_own_write_lock(tmp_path: Path) -> None:
+    """Rotate on threads whose user-store connection first opens inside the epoch lookup.
+
+    In the service the refresh tokens and the users share one database file. A new
+    user-store connection runs its schema check under a write lock, so the account
+    epoch has to be read before the rotation takes its own write lock. Otherwise the
+    lookup waits for a lock that its own thread holds until SQLite gives up with
+    "database is locked".
+    """
+    db_path = tmp_path / "auth.db"
+    users = UserStore(db_path)
+    user = users.create_user("rotate@example.test", "Rotate", "correct horse battery staple")
+    tokens = RefreshTokenStore(db_path, epoch_resolver=users.session_epoch)
+    first, second, third = new_refresh_token(), new_refresh_token(), new_refresh_token()
+    tokens.issue(user.id, first)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        rotated = pool.submit(tokens.rotate_with_epoch, first, second).result(timeout=60)
+    assert rotated == (user.id, 0)
+    assert tokens.is_active(second)
+    assert not tokens.is_active(first)
+
+    # The epoch read before the lock still decides: after an epoch change the rotation is
+    # refused and every session of the account ends.
+    assert users.rotate_security_epoch(user.id) is not None
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        refused = pool.submit(tokens.rotate_with_epoch, second, third).result(timeout=60)
+    assert refused is None
+    assert not tokens.is_active(second)
+    assert not tokens.is_active(third)
+    tokens.close()
