@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-02 — Cross-process shared counters, closed-loop state mirror & SQLite WAL concurrency)
+
+- Added optional cross-process SQLite (`BEGIN IMMEDIATE`) and atomic Redis Lua sliding-window counters (`fluctara.middleware.shared_counters`) backing `RateLimiterMiddleware` and `QuotaManagerMiddleware` off the asyncio event loop.
+- Added AES-GCM-sealed cross-worker closed-loop state mirroring (`fluctara.closedloop.state_mirror`), two-phase `command_generation` / `command_id` acknowledgement correlation on `/ws/closedloop`, and optimistic-concurrency `version` locking on generic persistent stores.
+
 ### Added (2026-12-02 — ECOSYSTEM.md, a maintained map of the whole system)
 
 - `ECOSYSTEM.md` describes the whole system: repositories and runtimes, the path of a request, a real-time stream and a listening session, every backend domain, persistence, identity, privacy and telemetry, the native engine and its Python, WebAssembly and C-ABI bindings, the web app, devices and biosignals, the quality gates, and release and deployment. Ten diagrams show the structure.

@@ -13,7 +13,7 @@ import logging
 import time
 from collections import defaultdict
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -21,6 +21,9 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from fluctara.middleware.rate_limiter import client_network
+
+if TYPE_CHECKING:
+    from fluctara.middleware.shared_counters import SharedCounterStore
 
 logger = logging.getLogger(__name__)
 
@@ -215,6 +218,8 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
         app: Any,
         default_tier: str = "free",
         tier_resolver: Callable[[str], str] | None = None,
+        *,
+        counter_store: SharedCounterStore | None = None,
     ) -> None:
         """Initialise process-local quota counters and billing tier resolution.
 
@@ -224,6 +229,7 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
         super().__init__(app)
         self._default_tier = default_tier
         self._tier_resolver = tier_resolver or resolve_billing_tier
+        self._counter_store = counter_store
         self._resolved_tiers: dict[str, tuple[str, float]] = {}
         self._counters: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
         self._reset_times: dict[str, float] = {}
@@ -259,11 +265,12 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
         tier = getattr(request.state, "tier", None) or self._default_tier
 
         now = time.monotonic()
-        if now - self._last_sweep > self._day_seconds:
-            self._sweep(now)
-        self._maybe_reset(user_id)
-        if len(self._reset_times) > MAX_TRACKED_KEYS:
-            self._evict_oldest()
+        if self._counter_store is None:
+            if now - self._last_sweep > self._day_seconds:
+                self._sweep(now)
+            self._maybe_reset(user_id)
+            if len(self._reset_times) > MAX_TRACKED_KEYS:
+                self._evict_oldest()
 
         authenticated = bool(getattr(request.state, "user_id", None))
         if authenticated and request.url.path == AMBIENT_CHUNK_PATH:
@@ -301,8 +308,7 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
                     return sleep_response
 
         # Global request quota
-        self._counters[user_id]["_total"] += 1
-        total = self._counters[user_id]["_total"]
+        total = await self._increment_bucket(user_id, "_total")
         max_requests = TIER_QUOTAS.get(tier, TIER_QUOTAS["free"])
         if total > max_requests and authenticated and tier == self._default_tier:
             tier = await self._effective_tier(user_id, now)
@@ -317,8 +323,7 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         for prefix, resource_name in RESOURCE_PATHS.items():
             if path != AMBIENT_CHUNK_PATH and path.startswith(prefix):
-                self._counters[user_id][resource_name] += 1
-                used = self._counters[user_id][resource_name]
+                used = await self._increment_bucket(user_id, resource_name)
                 limit = _resource_limit(tier, resource_name)
                 if used > limit and authenticated and tier == self._default_tier:
                     tier = await self._effective_tier(user_id, now)
@@ -337,6 +342,18 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
 
         response: Response = await call_next(request)
         return response
+
+    async def _increment_bucket(self, subject_key: str, bucket: str) -> int:
+        """Increment one quota counter in the shared backend or local memory."""
+        if self._counter_store is not None:
+            return await run_in_threadpool(
+                self._counter_store.increment_quota,
+                subject_key=subject_key,
+                bucket=bucket,
+                window_seconds=self._day_seconds,
+            )
+        self._counters[subject_key][bucket] += 1
+        return self._counters[subject_key][bucket]
 
     async def _effective_tier(self, user_id: str, now: float) -> str:
         """Resolve an account's billing tier once it reaches the default tier's budget.

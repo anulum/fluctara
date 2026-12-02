@@ -203,7 +203,7 @@ EXPECTED_TABLE_ORDER = (
     "integration_service_keys",
 )
 
-EXPECTED_METADATA_SHA256 = "002ed4eb12ae304d86be8b6ca85d4a2794589a5aef009a1fa1b59db911673b8c"
+EXPECTED_METADATA_SHA256 = "3692d5a8a22a38fce6f76415737a3ef167baac1bdaf21d38cc4caf7fde6c748f"
 
 
 def _default_fingerprint(value: Any) -> str | None:

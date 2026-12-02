@@ -185,6 +185,10 @@ def _compose_lifespan(redis_url: str | None) -> Any:
             if listening_store is not None:
                 listening_store.close()
                 del app_.state.listening_store
+            shared_counters = getattr(app_.state, "shared_counters", None)
+            if shared_counters is not None:
+                shared_counters.close()
+                del app_.state.shared_counters
 
     return _lifespan
 
@@ -349,7 +353,20 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     # earlier registration is the more inner layer. If it were registered outside
     # auth, every request would be metered under a single "anonymous" bucket at the
     # "free" tier — collapsing all users into one shared quota and ignoring tier.
-    app.add_middleware(QuotaManagerMiddleware, default_tier="free")
+    shared_counters = None
+    if cfg.shared_counters_db_path or cfg.redis_url:
+        from fluctara.middleware.shared_counters import create_shared_counter_store
+
+        shared_counters = create_shared_counter_store(
+            db_path=cfg.shared_counters_db_path,
+            redis_url=cfg.redis_url,
+        )
+    app.state.shared_counters = shared_counters
+    app.add_middleware(
+        QuotaManagerMiddleware,
+        default_tier="free",
+        counter_store=shared_counters,
+    )
     app.add_middleware(AuthMiddleware, secret=auth_secret)
     app.add_middleware(
         RateLimiterMiddleware,
@@ -363,6 +380,8 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         ),
         path_prefix=_AUTH_RATE_LIMIT_PATHS,
         trusted_proxies=cfg.trusted_proxies,
+        counter_store=shared_counters,
+        namespace="auth",
     )
     app.add_middleware(
         RateLimiterMiddleware,
@@ -377,6 +396,8 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         exact_paths=_PURCHASE_INITIATION_PATHS,
         methods=frozenset({"POST"}),
         trusted_proxies=cfg.trusted_proxies,
+        counter_store=shared_counters,
+        namespace="purchase_initiation",
     )
     app.add_middleware(
         RateLimiterMiddleware,
@@ -392,6 +413,8 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         path_prefix=_PURCHASE_DELIVERY_PATHS,
         methods=frozenset({"GET", "POST"}),
         trusted_proxies=cfg.trusted_proxies,
+        counter_store=shared_counters,
+        namespace="purchase_delivery",
     )
     app.add_middleware(
         RateLimiterMiddleware,
@@ -400,6 +423,8 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         path_prefix="/api/v1/audio",
         excluded_paths=frozenset({"/api/v1/audio/ambient/chunks"}),
         trusted_proxies=cfg.trusted_proxies,
+        counter_store=shared_counters,
+        namespace="audio",
     )
     # Helpful-vote endpoints are the review vote-stuffing surface. The native
     # route additionally dedups per user in the domain (one vote per user per
@@ -413,6 +438,8 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         window_seconds=_int_env("FLUCTARA_VOTE_RATE_LIMIT_WINDOW_SECONDS", 60),
         path_prefix=("/api/v1/marketplace/reviews", "/api/v3/marketplace/reviews"),
         trusted_proxies=cfg.trusted_proxies,
+        counter_store=shared_counters,
+        namespace="marketplace_votes",
     )
     app.add_middleware(
         CORSMiddleware,

@@ -733,6 +733,40 @@ def otel_endpoint() -> str | None:
     return os.environ.get("FLUCTARA_OTEL_EXPORTER_OTLP_ENDPOINT")
 
 
+def shared_counters_db_path() -> str | None:
+    """Return the optional SQLite path for cross-worker rate-limit and quota counters.
+
+    When ``FLUCTARA_SHARED_COUNTERS_DB_PATH`` is set, API workers coordinate
+    sliding-window rate limits and daily quotas through that WAL SQLite file.
+    When unset, ``FLUCTARA_REDIS_URL`` enables Redis counters; if neither is set,
+    counters stay in-process for single-worker deployments and tests.
+
+    Returns
+    -------
+    str or None
+        Configured SQLite path, or ``None`` when unset.
+    """
+    raw = os.environ.get("FLUCTARA_SHARED_COUNTERS_DB_PATH", "").strip()
+    return raw or None
+
+
+def closedloop_state_db_path() -> str | None:
+    """Return the optional SQLite path for cross-worker closed-loop state mirroring.
+
+    When ``FLUCTARA_CLOSEDLOOP_STATE_DB_PATH`` is set, per-account closed-loop
+    status, bounded adaptation history, stop signals, and biometric erasures are
+    mirrored (sealed at rest under ``FLUCTARA_PHI_ENCRYPTION_KEY``) across API
+    worker processes.
+
+    Returns
+    -------
+    str or None
+        Configured SQLite path, or ``None`` when unset.
+    """
+    raw = os.environ.get("FLUCTARA_CLOSEDLOOP_STATE_DB_PATH", "").strip()
+    return raw or None
+
+
 def redis_url() -> str | None:
     """Return the Redis URL for the WebSocket backplane (``FLUCTARA_REDIS_URL``).
 
@@ -1067,6 +1101,8 @@ class FluctaraConfig:
     sentry_dsn: str | None = None
     otel_endpoint: str | None = None
     redis_url: str | None = None
+    shared_counters_db_path: str | None = None
+    closedloop_state_db_path: str | None = None
     hibp_enabled: bool = False
     hibp_range_url: str = HIBP_RANGE_URL
     hibp_timeout_seconds: float = 3.0
@@ -1143,6 +1179,8 @@ def load_config() -> FluctaraConfig:
         sentry_dsn=sentry_dsn(),
         otel_endpoint=otel_endpoint(),
         redis_url=redis_url(),
+        shared_counters_db_path=shared_counters_db_path(),
+        closedloop_state_db_path=closedloop_state_db_path(),
         hibp_enabled=hibp_enabled(),
         hibp_range_url=hibp_range_url(),
         hibp_timeout_seconds=hibp_timeout_seconds(),

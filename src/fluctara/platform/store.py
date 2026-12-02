@@ -26,7 +26,7 @@ from fluctara.platform.passkey_records import (
     ensure_passkey_schema,
     rotate_passkey_security_epoch,
 )
-from fluctara.platform.sqlite_paths import ensure_sqlite_parent
+from fluctara.platform.sqlite_paths import ensure_sqlite_parent, init_sqlite_wal
 
 if TYPE_CHECKING:
     from fluctara.platform.email_change_records import ConfirmedEmailChange, IssuedEmailChange
@@ -99,32 +99,49 @@ _EMAIL_NORMALISATION_USER_VERSION = 1
 
 
 def _ensure_users_schema(conn: sqlite3.Connection) -> None:
-    """Create or migrate the users table without locking out legacy users."""
+    """Create or migrate the users table atomically across concurrent worker processes."""
     from fluctara.platform.email_change_records import ensure_email_change_schema
 
-    conn.execute(_CREATE_USERS)
-    columns = {
-        str(row["name"] if isinstance(row, sqlite3.Row) else row[1])
-        for row in conn.execute("PRAGMA table_info(users)").fetchall()
-    }
-    if "email_verified_at" not in columns:
-        conn.execute("ALTER TABLE users ADD COLUMN email_verified_at TEXT")
-        conn.execute(
-            """
-            UPDATE users
-            SET email_verified_at = created_at
-            WHERE email_verified_at IS NULL
-            """
-        )
-    if "tenant_profile" not in columns:
-        conn.execute("ALTER TABLE users ADD COLUMN tenant_profile TEXT")
-    _migrate_email_normalisation(conn)
-    ensure_email_change_schema(conn)
     # Imported where used: the server's import budget keeps this module out of startup.
     from fluctara.platform.erasure_tombstones import ensure_tombstone_schema
 
-    ensure_tombstone_schema(conn)
-    conn.commit()
+    started_tx = not conn.in_transaction
+    if started_tx:
+        conn.execute("BEGIN IMMEDIATE")
+    try:
+        conn.execute(_CREATE_USERS)
+        columns = {
+            str(row["name"] if isinstance(row, sqlite3.Row) else row[1])
+            for row in conn.execute("PRAGMA table_info(users)").fetchall()
+        }
+        if "email_verified_at" not in columns:
+            try:
+                conn.execute("ALTER TABLE users ADD COLUMN email_verified_at TEXT")
+            except sqlite3.OperationalError as exc:
+                if "duplicate column name" not in str(exc).lower():
+                    raise
+            conn.execute(
+                """
+                UPDATE users
+                SET email_verified_at = created_at
+                WHERE email_verified_at IS NULL
+                """
+            )
+        if "tenant_profile" not in columns:
+            try:
+                conn.execute("ALTER TABLE users ADD COLUMN tenant_profile TEXT")
+            except sqlite3.OperationalError as exc:
+                if "duplicate column name" not in str(exc).lower():
+                    raise
+        _migrate_email_normalisation(conn)
+        ensure_email_change_schema(conn)
+        ensure_tombstone_schema(conn)
+        if started_tx:
+            conn.commit()
+    except Exception:
+        if started_tx and conn.in_transaction:
+            conn.rollback()
+        raise
 
 
 def _migrate_email_normalisation(conn: sqlite3.Connection) -> None:
@@ -194,10 +211,11 @@ class UserStore:
             conn = (
                 sqlite3.connect(self._memory_uri, uri=True)
                 if self._in_memory
-                else sqlite3.connect(self._db_path)
+                else sqlite3.connect(self._db_path, timeout=15.0)
             )
             conn.row_factory = sqlite3.Row
             if not self._in_memory:
+                init_sqlite_wal(conn, enable_foreign_keys=True)
                 _ensure_users_schema(conn)
             self._local.conn = conn
         return conn

@@ -148,6 +148,9 @@ provides engine-agnostic key-value storage with JSON payloads:
    * - ``data_json``
      - Text
      - JSON-serialised entity payload
+   * - ``version``
+     - Integer
+     - Optimistic compare-and-set revision (starts at ``1``)
    * - ``created_at``
      - DateTime (UTC)
      - Creation timestamp
@@ -165,6 +168,19 @@ This design trades query flexibility for schema simplicity: any engine
 can persist arbitrary JSON documents without requiring table migrations.
 The ``PersistentEngineMixin`` (``src/fluctara/db/persistent.py``)
 provides the CRUD interface that all ORM engines inherit.
+
+**Multi-process concurrency control.** Alembic revision ``e2f3a4b5c6d7`` adds
+the non-null ``version`` column to ``generic_store`` (backfilling existing rows
+to ``1``). Database-backed ``PersistentEngineMixin._mutate`` and
+``_store_if_absent`` coordinate across independent worker processes with
+optimistic compare-and-set updates (``WHERE id = :id AND version = :expected``,
+incrementing ``version`` on every write) and atomic
+``INSERT ... ON CONFLICT DO NOTHING`` on first creation, pairing SQLite writes
+with ``BEGIN IMMEDIATE`` so deferred read-to-write upgrades cannot deadlock.
+Contended mutations reload fresh committed state and retry within a bounded
+``max_retries`` limit before raising ``ConcurrentMutationError``. File-backed
+``UserStore`` connections (``src/fluctara/platform/store.py``) enable SQLite
+WAL mode, ``PRAGMA busy_timeout = 5000``, and ``PRAGMA foreign_keys = ON``.
 
 **Sealing at rest.** A store that holds protected health information sets
 ``_seal_at_rest``, and its ``data_json`` is then sealed with AES-GCM under

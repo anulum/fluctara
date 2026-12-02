@@ -129,11 +129,22 @@ class ORMSleepStore(PersistentEngineMixin):
                 changed = deepcopy(original)
                 mutate(changed)
                 if changed != original:
+                    row_id = row.id
+                    expected_version = row.version
+                    expected_payload = row.data_json
+                    encoded = self._encode_payload(changed)
+                    self._begin_immediate_if_sqlite()
                     result = self._db.execute(
                         update(GenericStore)
-                        .where(GenericStore.id == row.id, GenericStore.data_json == row.data_json)
+                        .where(
+                            GenericStore.id == row_id,
+                            GenericStore.version == expected_version,
+                            GenericStore.data_json == expected_payload,
+                        )
                         .values(
-                            data_json=self._encode_payload(changed), updated_at=datetime.now(UTC)
+                            data_json=encoded,
+                            version=expected_version + 1,
+                            updated_at=datetime.now(UTC),
                         )
                         .execution_options(synchronize_session=False)
                     )

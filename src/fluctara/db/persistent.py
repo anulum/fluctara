@@ -11,18 +11,27 @@ Engines inherit this mixin and call _store / _load / _delete / _list_entities
 instead of reading/writing self._dict[key]. Data goes to the GenericStore table.
 When no DB session is provided, falls back to in-memory storage so tests and
 CLI usage work without a database.
+
+Database-backed atomic mutations (``_mutate`` and ``_store_if_absent``) coordinate
+across processes through an optimistic ``version`` compare-and-set column and
+``INSERT ... ON CONFLICT DO NOTHING`` on both SQLite and PostgreSQL, pairing
+writes on SQLite with ``BEGIN IMMEDIATE`` to avoid deferred-upgrade lock
+deadlocks. Process-local stripe locks remain as leaf-lock guards for in-process
+threads and the ``db=None`` fallback.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import threading
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from types import TracebackType
 from typing import Any
 
-from sqlalchemy import func
+from sqlalchemy import func, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
@@ -31,12 +40,28 @@ from fluctara.db import field_seal
 from fluctara.db.models import GenericStore
 
 # Dialect-specific INSERT constructors that share the ``on_conflict_do_update``
-# API (both expose ``stmt.excluded``). Statement construction needs no driver,
-# so the postgresql import is safe without psycopg installed.
+# and ``on_conflict_do_nothing`` APIs (both expose ``stmt.excluded``). Statement
+# construction needs no driver, so the postgresql import is safe without psycopg
+# installed.
 _UPSERT_INSERT_BY_DIALECT: dict[str, Callable[..., Any]] = {
     "sqlite": sqlite_insert,
     "postgresql": postgresql_insert,
 }
+
+#: Default maximum compare-and-set attempts for database-backed ``_mutate`` and
+#: ``_store_if_absent`` before raising :class:`ConcurrentMutationError`.
+DEFAULT_MUTATION_MAX_RETRIES: int = 32
+
+
+class ConcurrentMutationError(RuntimeError):
+    """Database-backed mutation conflicted across every bounded retry attempt.
+
+    Raised by :meth:`PersistentEngineMixin._mutate` or
+    :meth:`PersistentEngineMixin._store_if_absent` when concurrent writers keep
+    changing or recreating the same entity past ``max_retries``. The error
+    message intentionally omits entity identifiers and payloads so it stays safe
+    near caller boundaries.
+    """
 
 
 class NestedStripeLockError(RuntimeError):
@@ -107,6 +132,24 @@ class StripeLock:
         self._lock.release()
 
 
+def _conflict_backoff_seconds(attempt: int) -> float:
+    """Return a tiny bounded PID-decorrelated delay after a version conflict.
+
+    Parameters
+    ----------
+    attempt:
+        Zero-based retry index.
+
+    Returns
+    -------
+    float
+        Sleep duration in seconds, capped below five milliseconds.
+    """
+    base = 0.0004 * min(attempt + 1, 8)
+    jitter = ((time.perf_counter_ns() ^ os.getpid()) % 1000) / 1_000_000.0
+    return base + jitter
+
+
 class PersistentEngineMixin:
     """Mixin that gives any engine persistent storage via GenericStore.
 
@@ -135,14 +178,11 @@ class PersistentEngineMixin:
     # the ``db=None`` in-memory fallback keeps plain dicts for tests/CLI.
     _seal_at_rest: bool = False
 
-    # Bounded lock striping for atomic read-modify-write. The array is a class
-    # attribute so every engine instance (one is built per request) shares the
-    # same locks within the process; the key includes ``_engine_name`` so the
-    # gamification and community stores do not collide on identifiers. Distinct
-    # keys may share a stripe (harmless extra serialisation), but a given key
-    # always maps to one lock, which is what serialises its mutations. Because
-    # keys share stripes, a thread must never hold two: StripeLock refuses a
-    # nested acquisition with NestedStripeLockError.
+    # Bounded lock striping for atomic read-modify-write within a single process
+    # and in the ``db=None`` fallback. Cross-process serialisation is enforced by
+    # database-level optimistic version compare-and-set plus ``BEGIN IMMEDIATE``
+    # writes on SQLite. Because keys share stripes, a thread must never hold two:
+    # StripeLock refuses a nested acquisition with NestedStripeLockError.
     _MUTATION_STRIPES: int = 64
     _mutation_locks: tuple[StripeLock, ...] = tuple(
         StripeLock(index) for index in range(_MUTATION_STRIPES)
@@ -164,6 +204,45 @@ class PersistentEngineMixin:
         except Exception:
             self._db.rollback()
             raise
+
+    def _has_uncommitted_writes(self) -> bool:
+        """Return whether the session holds pending ORM writes or an open SQLite write txn."""
+        assert self._db is not None
+        if self._db.new or self._db.dirty or self._db.deleted:
+            return True
+        if self._db.in_transaction() and self._db.get_bind().dialect.name == "sqlite":
+            dbapi_conn = self._db.connection().connection.dbapi_connection
+            return bool(dbapi_conn is not None and getattr(dbapi_conn, "in_transaction", False))
+        return False
+
+    def _release_clean_read_transaction(self) -> None:
+        """Close an idle read transaction when the session holds no uncommitted writes."""
+        assert self._db is not None
+        if self._db.in_transaction() and not self._has_uncommitted_writes():
+            self._db.rollback()
+
+    def _begin_immediate_if_sqlite(self) -> bool:
+        """Acquire SQLite's reserved write lock before DML when no write txn is open.
+
+        PostgreSQL relies on row-level MVCC locking plus conditional optimistic
+        updates, so this is a no-op outside SQLite.
+
+        Returns
+        -------
+        bool
+            ``True`` when ``BEGIN IMMEDIATE`` was issued on the connection,
+            otherwise ``False``.
+        """
+        assert self._db is not None
+        if self._db.get_bind().dialect.name != "sqlite":
+            return False
+        self._release_clean_read_transaction()
+        conn = self._db.connection()
+        dbapi_conn = conn.connection.dbapi_connection
+        if dbapi_conn is not None and not getattr(dbapi_conn, "in_transaction", False):
+            conn.exec_driver_sql("BEGIN IMMEDIATE")
+            return True
+        return False
 
     def _encode_payload(self, data: dict[str, Any]) -> str:
         """Serialise ``data`` for ``data_json``, sealing PHI stores at rest.
@@ -204,7 +283,9 @@ class PersistentEngineMixin:
         A single ``INSERT ... ON CONFLICT (engine, entity_type, entity_id) DO
         UPDATE`` collapses concurrent writers to one row, replacing the prior
         query-then-add that let two requests both miss the lookup and insert
-        duplicate rows. An omitted ``user_id`` keeps the stored owner.
+        duplicate rows. Updates increment ``GenericStore.version`` so concurrent
+        optimistic :meth:`_mutate` callers always observe the change. An omitted
+        ``user_id`` keeps the stored owner.
 
         Parameters
         ----------
@@ -219,18 +300,21 @@ class PersistentEngineMixin:
         """
         if self._db is not None:
             payload = self._encode_payload(data)
+            self._begin_immediate_if_sqlite()
             stmt = self._upsert_insert()(GenericStore).values(
                 engine=self._engine_name,
                 entity_type=entity_type,
                 entity_id=entity_id,
                 user_id=user_id,
                 data_json=payload,
+                version=1,
             )
             stmt = stmt.on_conflict_do_update(
                 index_elements=["engine", "entity_type", "entity_id"],
                 set_={
                     "data_json": payload,
                     "user_id": func.coalesce(stmt.excluded.user_id, GenericStore.user_id),
+                    "version": GenericStore.version + 1,
                     "updated_at": datetime.now(UTC),
                 },
             )
@@ -286,6 +370,21 @@ class PersistentEngineMixin:
         name = f"{self._engine_name}:{entity_type}:{entity_id}"
         return self._mutation_locks[hash(name) % self._MUTATION_STRIPES]
 
+    def _authoritative_row(self, entity_type: str, entity_id: str) -> GenericStore | None:
+        """Read the committed ``GenericStore`` row bypassing session caches."""
+        assert self._db is not None
+        self._db.expire_all()
+        return (
+            self._db.query(GenericStore)
+            .populate_existing()
+            .filter(
+                GenericStore.engine == self._engine_name,
+                GenericStore.entity_type == entity_type,
+                GenericStore.entity_id == entity_id,
+            )
+            .first()
+        )
+
     def _authoritative_load(self, entity_type: str, entity_id: str) -> dict[str, Any] | None:
         """Load an entity bypassing the session's identity-map cache.
 
@@ -296,8 +395,45 @@ class PersistentEngineMixin:
         lose a concurrent writer's increment.
         """
         if self._db is not None:
-            self._db.expire_all()
+            row = self._authoritative_row(entity_type, entity_id)
+            return self._decode_payload(row.data_json) if row is not None else None
         return self._load(entity_type, entity_id)
+
+    def _insert_if_absent_db(
+        self,
+        entity_type: str,
+        entity_id: str,
+        data: dict[str, Any],
+        user_id: str | None = None,
+    ) -> bool:
+        """Atomically insert a new entity row with ``version = 1`` if absent.
+
+        Returns
+        -------
+        bool
+            ``True`` when this call inserted the row, ``False`` when a row with
+            the same logical key already existed.
+        """
+        assert self._db is not None
+        payload = self._encode_payload(data)
+        self._begin_immediate_if_sqlite()
+        stmt = (
+            self._upsert_insert()(GenericStore)
+            .values(
+                engine=self._engine_name,
+                entity_type=entity_type,
+                entity_id=entity_id,
+                user_id=user_id,
+                data_json=payload,
+                version=1,
+            )
+            .on_conflict_do_nothing(
+                index_elements=["engine", "entity_type", "entity_id"],
+            )
+        )
+        result = self._db.execute(stmt)
+        self._commit()
+        return int(getattr(result, "rowcount", 0)) == 1
 
     def _store_if_absent(
         self,
@@ -305,12 +441,16 @@ class PersistentEngineMixin:
         entity_id: str,
         data: dict[str, Any],
         user_id: str | None = None,
+        *,
+        max_retries: int = DEFAULT_MUTATION_MAX_RETRIES,
     ) -> dict[str, Any]:
         """Return the stored entity, inserting ``data`` only when none exists.
 
-        Get-or-create that never clobbers a concurrently created row: the
-        check-and-insert runs under the per-key lock, so a reader racing an
-        ``add_xp`` cannot overwrite the incremented record with a default.
+        Get-or-create that never clobbers a concurrently created row across
+        threads or worker processes: database-backed inserts use atomic
+        ``INSERT ... ON CONFLICT DO NOTHING`` paired with ``BEGIN IMMEDIATE`` on
+        SQLite, retrying within ``max_retries`` if a concurrent delete races the
+        readback.
 
         Parameters
         ----------
@@ -319,7 +459,10 @@ class PersistentEngineMixin:
         data:
             Initial state used only when the entity is absent.
         user_id:
-            Owner forwarded to :meth:`_store` on insert.
+            Owner forwarded on insert.
+        max_retries:
+            Bounded retry limit if a concurrent writer deletes the winning row
+            between conflict detection and readback.
 
         Returns
         -------
@@ -328,15 +471,33 @@ class PersistentEngineMixin:
 
         Raises
         ------
+        ValueError
+            If ``max_retries`` is less than 1.
         NestedStripeLockError
             If the calling thread already holds a stripe lock.
+        ConcurrentMutationError
+            If concurrent create/delete races persist past ``max_retries``.
         """
+        if max_retries < 1:
+            raise ValueError("max_retries must be at least 1")
         with self._key_lock(entity_type, entity_id):
-            existing = self._authoritative_load(entity_type, entity_id)
-            if existing is not None:
-                return existing
-            self._store(entity_type, entity_id, data, user_id=user_id)
-            return data
+            if self._db is None:
+                existing = self._authoritative_load(entity_type, entity_id)
+                if existing is not None:
+                    return existing
+                self._store(entity_type, entity_id, data, user_id=user_id)
+                return data
+            for attempt in range(max_retries):
+                existing = self._authoritative_load(entity_type, entity_id)
+                if existing is not None:
+                    self._release_clean_read_transaction()
+                    return existing
+                if self._insert_if_absent_db(entity_type, entity_id, data, user_id=user_id):
+                    return data
+                time.sleep(_conflict_backoff_seconds(attempt))
+            raise ConcurrentMutationError(
+                f"concurrent entity creation conflict after {max_retries} attempts"
+            )
 
     def _mutate(
         self,
@@ -346,38 +507,43 @@ class PersistentEngineMixin:
         *,
         user_id: str | None = None,
         create_default: Callable[[], dict[str, Any]] | None = None,
+        max_retries: int = DEFAULT_MUTATION_MAX_RETRIES,
     ) -> dict[str, Any] | None:
-        """Atomically read-modify-write one entity, serialised per key.
+        """Atomically read-modify-write one entity across threads and processes.
 
         A separate :meth:`_load` then :meth:`_store` is lost-update prone: two
-        callers can both read the same state, mutate independently, and the
-        second write silently discards the first. ``_mutate`` closes that
-        window by loading, applying ``mutate`` and persisting the result while
-        holding the per-key lock, so concurrent callers on the same
-        ``(engine, entity_type, entity_id)`` are serialised and every increment
-        survives.
+        callers in the same or different worker processes can both read the same
+        state, mutate independently, and the second write silently discards the
+        first. Database-backed ``_mutate`` closes that window with an optimistic
+        compare-and-set on ``GenericStore.version`` (plus ``ON CONFLICT DO
+        NOTHING`` on first creation and ``BEGIN IMMEDIATE`` writes on SQLite).
+        Version conflicts reload fresh committed state and retry up to
+        ``max_retries`` times before raising :class:`ConcurrentMutationError`.
 
-        The ``mutate`` callback runs while the stripe lock is held, so it must
-        not take another stripe: a nested ``_mutate``, ``_store_if_absent`` or
-        ``_key_lock`` raises :class:`NestedStripeLockError` and nothing is
-        written.
+        The ``mutate`` callback runs while the process-local stripe lock is held,
+        so it must not take another stripe: a nested ``_mutate``,
+        ``_store_if_absent`` or ``_key_lock`` raises
+        :class:`NestedStripeLockError` and nothing is written.
 
         Parameters
         ----------
         entity_type, entity_id:
             Identify the entity within this engine.
         mutate:
-            Callback receiving the current entity (in-place mutation is fine).
-            It returns the mapping to persist, or ``None`` to abort without
-            writing — used to reject an operation based on live state, e.g. a
-            full group session or a wrong host.
+            Callback receiving the current entity (in-place mutation is fine; it
+            may run more than once on a cross-process version conflict, so it
+            should be side-effect free). It returns the mapping to persist, or
+            ``None`` to abort without writing — used to reject an operation
+            based on live state, e.g. a full group session or a wrong host.
         user_id:
-            Owner forwarded to :meth:`_store`; ``None`` preserves the stored
-            owner via the upsert coalesce.
+            Owner forwarded on persistence; ``None`` preserves the stored owner.
         create_default:
             Builds the initial entity when none exists. When omitted and the
             entity is absent, ``_mutate`` returns ``None`` without calling
             ``mutate`` (the not-found contract of the mutating lookups).
+        max_retries:
+            Maximum optimistic compare-and-set attempts for database-backed
+            mutations before raising :class:`ConcurrentMutationError`.
 
         Returns
         -------
@@ -387,21 +553,80 @@ class PersistentEngineMixin:
 
         Raises
         ------
+        ValueError
+            If ``max_retries`` is less than 1.
         NestedStripeLockError
             If the calling thread already holds a stripe lock, or ``mutate``
             takes one.
+        ConcurrentMutationError
+            If concurrent writers conflict on every attempt up to
+            ``max_retries``.
         """
+        if max_retries < 1:
+            raise ValueError("max_retries must be at least 1")
         with self._key_lock(entity_type, entity_id):
-            current = self._authoritative_load(entity_type, entity_id)
-            if current is None:
-                if create_default is None:
+            if self._db is None:
+                current = self._load(entity_type, entity_id)
+                if current is None:
+                    if create_default is None:
+                        return None
+                    current = create_default()
+                updated = mutate(current)
+                if updated is None:
                     return None
-                current = create_default()
-            updated = mutate(current)
-            if updated is None:
-                return None
-            self._store(entity_type, entity_id, updated, user_id=user_id)
-            return updated
+                self._store(entity_type, entity_id, updated, user_id=user_id)
+                return updated
+
+            for attempt in range(max_retries):
+                row = self._authoritative_row(entity_type, entity_id)
+                if row is None:
+                    self._release_clean_read_transaction()
+                    if create_default is None:
+                        return None
+                    updated = mutate(create_default())
+                    if updated is None:
+                        return None
+                    if self._insert_if_absent_db(entity_type, entity_id, updated, user_id=user_id):
+                        return updated
+                    time.sleep(_conflict_backoff_seconds(attempt))
+                    continue
+
+                row_id = row.id
+                expected_version = row.version
+                current = self._decode_payload(row.data_json)
+                self._release_clean_read_transaction()
+
+                updated = mutate(current)
+                if updated is None:
+                    return None
+
+                payload = self._encode_payload(updated)
+                self._begin_immediate_if_sqlite()
+                values: dict[str, Any] = {
+                    "data_json": payload,
+                    "version": expected_version + 1,
+                    "updated_at": datetime.now(UTC),
+                }
+                if user_id is not None:
+                    values["user_id"] = user_id
+                result = self._db.execute(
+                    update(GenericStore)
+                    .where(
+                        GenericStore.id == row_id,
+                        GenericStore.version == expected_version,
+                    )
+                    .values(**values)
+                    .execution_options(synchronize_session=False)
+                )
+                if int(getattr(result, "rowcount", 0)) == 1:
+                    self._commit()
+                    return updated
+                self._db.rollback()
+                time.sleep(_conflict_backoff_seconds(attempt))
+
+            raise ConcurrentMutationError(
+                f"concurrent mutation conflict after {max_retries} attempts"
+            )
 
     def _load(self, entity_type: str, entity_id: str) -> dict[str, Any] | None:
         """Load an entity by type and ID."""

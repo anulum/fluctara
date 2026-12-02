@@ -491,3 +491,59 @@ def test_measure_qualification_migration_is_exact_and_reversible() -> None:
         os.unlink(db_path)
     assert "measure_qualification_revisions" not in tables
     assert "outcome_registry_revisions" in tables
+
+
+def test_generic_store_version_migration_is_exact_and_reversible() -> None:
+    """The GenericStore version revision backfills existing rows to 1 and reverses cleanly."""
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as file:
+        db_path = file.name
+    db_url = f"sqlite:///{db_path}"
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", db_url)
+    command.upgrade(config, "d1e2f3a4b5c6")
+    engine = create_engine(db_url)
+    assert "version" not in {
+        column["name"] for column in inspect(engine).get_columns("generic_store")
+    }
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO generic_store (engine, entity_type, entity_id, data_json) "
+                "VALUES ('eng', 'item', 'k1', '{\"n\": 7}')"
+            )
+        )
+    engine.dispose()
+
+    command.upgrade(config, "head")
+    engine = create_engine(db_url)
+    columns = {column["name"]: column for column in inspect(engine).get_columns("generic_store")}
+    assert "version" in columns
+    assert columns["version"]["nullable"] is False
+    with engine.begin() as conn:
+        row = conn.execute(
+            text("SELECT version, data_json FROM generic_store WHERE entity_id = 'k1'")
+        ).fetchone()
+    engine.dispose()
+    assert row is not None
+    assert int(row[0]) == 1
+    assert '"n": 7' in str(row[1])
+
+    command.downgrade(config, "d1e2f3a4b5c6")
+    engine = create_engine(db_url)
+    assert "version" not in {
+        column["name"] for column in inspect(engine).get_columns("generic_store")
+    }
+    with engine.begin() as conn:
+        preserved = conn.execute(
+            text("SELECT data_json FROM generic_store WHERE entity_id = 'k1'")
+        ).fetchone()
+    engine.dispose()
+    assert preserved is not None
+    assert '"n": 7' in str(preserved[0])
+
+    command.upgrade(config, "head")
+    engine = create_engine(db_url)
+    assert "version" in {column["name"] for column in inspect(engine).get_columns("generic_store")}
+    engine.dispose()
+    with contextlib.suppress(OSError):
+        os.unlink(db_path)

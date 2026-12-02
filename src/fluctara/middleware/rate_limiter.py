@@ -11,11 +11,15 @@ from __future__ import annotations
 
 import ipaddress
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+
+if TYPE_CHECKING:
+    from fluctara.middleware.shared_counters import SharedCounterStore
 
 
 def client_network(host: str | None) -> str:
@@ -60,9 +64,10 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
     ``excluded_paths`` bypasses only exact paths with their own admission policy.
 
     ``global_requests_per_window`` adds one budget shared by every client IP
-    reaching this middleware instance. Both budgets are in-memory and therefore
-    process-local; deployments with multiple API workers multiply the aggregate
-    capacity by their worker count.
+    reaching this middleware instance. When ``counter_store`` is omitted both
+    budgets stay in-memory and process-local; passing a shared
+    :class:`~fluctara.middleware.shared_counters.SharedCounterStore` enforces one
+    budget across all worker processes under ``namespace``.
     """
 
     def __init__(
@@ -77,6 +82,8 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         excluded_paths: frozenset[str] = frozenset(),
         methods: frozenset[str] | None = None,
         trusted_proxies: frozenset[str] | None = None,
+        counter_store: SharedCounterStore | None = None,
+        namespace: str = "default",
     ) -> None:
         """Set the sliding window, request scope and optional shared budget.
 
@@ -92,6 +99,8 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         self._excluded_paths = excluded_paths
         self._methods = frozenset(method.upper() for method in (methods or frozenset()))
         self._trusted_proxies = trusted_proxies or frozenset()
+        self._counter_store = counter_store
+        self._namespace = namespace
         self._buckets: dict[str, list[float]] = {}
         self._global_hits: list[float] = []
         self._last_sweep = 0.0
@@ -123,6 +132,9 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
 
     def _limited_response(self, hits: list[float], now: float, scope: str) -> JSONResponse:
         retry_after = int(self._window - (now - hits[0])) + 1
+        return self._refusal_response(retry_after, scope)
+
+    def _refusal_response(self, retry_after: int, scope: str) -> JSONResponse:
         return JSONResponse(
             {"detail": "Rate limit exceeded"},
             status_code=429,
@@ -148,6 +160,28 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         ip = self._client_ip(request)
+        if self._counter_store is not None:
+            decision = await run_in_threadpool(
+                self._counter_store.check_rate_limit,
+                namespace=self._namespace,
+                client_key=ip,
+                limit=self._max,
+                global_limit=self._global_max,
+                window_seconds=self._window,
+            )
+            if not decision.allowed:
+                return self._refusal_response(
+                    decision.retry_after,
+                    decision.limited_scope or "client",
+                )
+            response: Response = await call_next(request)
+            response.headers["X-RateLimit-Limit"] = str(self._max)
+            response.headers["X-RateLimit-Remaining"] = str(decision.remaining)
+            if self._global_max is not None and decision.global_remaining is not None:
+                response.headers["X-RateLimit-Global-Limit"] = str(self._global_max)
+                response.headers["X-RateLimit-Global-Remaining"] = str(decision.global_remaining)
+            return response
+
         now = time.monotonic()
         # Periodically evict idle clients so memory tracks active IPs, not all-time.
         if now - self._last_sweep >= self._window:
@@ -165,7 +199,7 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         hits.append(now)
         if self._global_max is not None:
             self._global_hits.append(now)
-        response: Response = await call_next(request)
+        response = await call_next(request)
         remaining = max(0, self._max - len(hits))
         response.headers["X-RateLimit-Limit"] = str(self._max)
         response.headers["X-RateLimit-Remaining"] = str(remaining)

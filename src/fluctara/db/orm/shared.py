@@ -47,6 +47,7 @@ class GenericStore(Base):
     entity_id: Mapped[str] = mapped_column(String(128), nullable=False)
     user_id: Mapped[str | None] = mapped_column(String(16))
     data_json: Mapped[str] = mapped_column(Text, default="{}")
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow

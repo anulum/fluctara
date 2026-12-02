@@ -14,8 +14,10 @@ makes; a demonstration loop takes no readings.
 
 from __future__ import annotations
 
+import asyncio
 import math
-from typing import Any
+from collections.abc import Callable
+from typing import Any, ParamSpec, TypeVar
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
@@ -27,6 +29,31 @@ from fluctara.closedloop.provider import get_coordinator, get_demo_coordinator
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
 
 router = APIRouter()
+
+
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
+
+
+async def _offload(fn: Callable[_P, _R], /, *args: _P.args, **kwargs: _P.kwargs) -> _R:
+    """Run blocking coordinator or mirror work off the asyncio event loop."""
+    return await asyncio.to_thread(fn, *args, **kwargs)
+
+
+def _configure_and_start_coord(coord: ClosedLoopCoordinator) -> int:
+    """Configure native engines and start the coordinator in a worker thread."""
+    from fluctara.biometrics.processing import BiometricsAnalyzer, ClosedLoopController
+
+    coord.configure(loop_engine=ClosedLoopController(), bio=BiometricsAnalyzer())
+    coord.start()
+    return coord.command_generation
+
+
+def _stop_coord(coord: ClosedLoopCoordinator) -> int:
+    """Stop the coordinator and return its updated command generation."""
+    coord.stop()
+    return coord.command_generation
+
 
 DEMO_MAX_STEP = 10_000_000
 """Largest step number a ``demo_ingest`` message may name."""
@@ -146,19 +173,103 @@ def _attach_kuramoto_from_msg(
     }
 
 
-async def _send_frequency_update(ws: WebSocket, event: dict[str, Any]) -> None:
-    """Tell the client the new target when an adaptation event moved it."""
+async def _send_frequency_update(
+    ws: WebSocket,
+    event: dict[str, Any],
+    coord: ClosedLoopCoordinator | None = None,
+    *,
+    include_generation: bool = False,
+) -> bool:
+    """Tell the client the new target when an adaptation event moved it.
+
+    When backed by a coordinator with a command generation (mirrored multi-process
+    state or explicit generation protocol), enforces a pre-dispatch cancellation
+    fence and a post-send revocation check so a remote stop committed in the
+    post-local-apply/pre-dispatch window suppresses ``frequency_update`` and a
+    concurrent stop during socket send immediately emits a revoking ``stopped``
+    frame.
+    """
+    has_event_gen = isinstance(event.get("command_generation"), int) and not isinstance(
+        event.get("command_generation"), bool
+    )
+    fenced = coord is not None and (has_event_gen or include_generation)
+    expected_gen = (
+        int(event["command_generation"])
+        if has_event_gen
+        else (coord.command_generation if coord is not None else 0)
+    )
+    if fenced and coord is not None:
+        allowed, cur_gen = await _offload(coord.verify_command_delivery, expected_gen)
+        if not allowed:
+            await ws.send_json(
+                {
+                    "type": "stopped",
+                    "command_generation": cur_gen,
+                    "suppressed_generation": expected_gen,
+                    "reason": "remote_stop",
+                }
+            )
+            return False
     new_hz = _adjusted_frequency(str(event["action"]))
     if new_hz is None:
-        return
-    await ws.send_json(
-        {
-            "type": "frequency_update",
-            "target_hz": new_hz,
-            "timestamp": event.get("timestamp"),
-            "evs_score": event.get("evs_score"),
-        }
+        return False
+    payload: dict[str, Any] = {
+        "type": "frequency_update",
+        "target_hz": new_hz,
+        "timestamp": event.get("timestamp"),
+        "evs_score": event.get("evs_score"),
+    }
+    if fenced:
+        payload["command_generation"] = expected_gen
+    await ws.send_json(payload)
+    if fenced and coord is not None:
+        still_allowed, post_gen = await _offload(coord.verify_command_delivery, expected_gen)
+        if not still_allowed:
+            await ws.send_json(
+                {
+                    "type": "stopped",
+                    "command_generation": post_gen,
+                    "revoked_generation": expected_gen,
+                    "reason": "stopped_during_dispatch",
+                }
+            )
+            return False
+    return True
+
+
+async def _dispatch_adaptation(
+    ws: WebSocket,
+    coord: ClosedLoopCoordinator,
+    event: dict[str, Any],
+    *,
+    include_generation: bool = False,
+    extra: dict[str, Any] | None = None,
+) -> None:
+    """Fence and send an adaptation event followed by any frequency update."""
+    has_event_gen = isinstance(event.get("command_generation"), int) and not isinstance(
+        event.get("command_generation"), bool
     )
+    fenced = has_event_gen or include_generation
+    expected_gen = int(event["command_generation"]) if has_event_gen else coord.command_generation
+    if fenced:
+        allowed, cur_gen = await _offload(coord.verify_command_delivery, expected_gen)
+        if not allowed:
+            await ws.send_json(
+                {
+                    "type": "stopped",
+                    "command_generation": cur_gen,
+                    "suppressed_generation": expected_gen,
+                    "reason": "remote_stop",
+                }
+            )
+            return
+    adaptation_msg: dict[str, Any] = {"type": "adaptation", "event": event}
+    if extra:
+        adaptation_msg.update(extra)
+    if fenced:
+        adaptation_msg["command_generation"] = expected_gen
+    await ws.send_json(adaptation_msg)
+    await _send_frequency_update(ws, event, coord, include_generation=include_generation)
 
 
 def _demo_step_refusal(msg: dict[str, Any]) -> str | None:
@@ -205,6 +316,7 @@ async def closedloop_stream(ws: WebSocket) -> None:
         return
 
     demo = False
+    generation_protocol = False
     try:
         while True:
             msg = await ws.receive_json()
@@ -217,31 +329,88 @@ async def closedloop_stream(ws: WebSocket) -> None:
                 if not isinstance(requested, bool):
                     await ws.send_json({"type": "error", "msg": "start.demo must be true or false"})
                     continue
+                req_gen = msg.get("command_generation", False)
+                if not isinstance(req_gen, bool):
+                    await ws.send_json(
+                        {
+                            "type": "error",
+                            "msg": "start.command_generation must be true or false",
+                        }
+                    )
+                    continue
                 demo = requested
-            coord = get_demo_coordinator(user_id) if demo else get_coordinator(user_id)
+                generation_protocol = req_gen
+            coord = await _offload(get_demo_coordinator if demo else get_coordinator, user_id)
 
             if action == "start":
                 try:
-                    from fluctara.biometrics.processing import (
-                        BiometricsAnalyzer,
-                        ClosedLoopController,
-                    )
-
                     # Configure both the adaptation engine and the biometrics
                     # engine so ingested HRV (and EEG) actually drive the rules.
-                    coord.configure(loop_engine=ClosedLoopController(), bio=BiometricsAnalyzer())
+                    start_gen = await _offload(_configure_and_start_coord, coord)
                 except RuntimeError:
                     await ws.send_json({"type": "error", "msg": "Rust engine not available"})
                     continue
-                coord.start()
-                await ws.send_json({"type": "started"})
+                if generation_protocol:
+                    await ws.send_json({"type": "started", "command_generation": start_gen})
+                else:
+                    await ws.send_json({"type": "started"})
 
             elif action == "stop":
-                coord.stop()
-                await ws.send_json({"type": "stopped"})
+                stop_gen = await _offload(_stop_coord, coord)
+                if generation_protocol:
+                    await ws.send_json({"type": "stopped", "command_generation": stop_gen})
+                else:
+                    await ws.send_json({"type": "stopped"})
+
+            elif action == "command_ack":
+                ack_gen = msg.get("command_generation")
+                ack_hz = msg.get("target_hz")
+                ack_cmd_id = msg.get("command_id")
+                if isinstance(ack_gen, bool) or not isinstance(ack_gen, int) or ack_gen < 0:
+                    await ws.send_json(
+                        {
+                            "type": "error",
+                            "msg": "command_ack.command_generation must be a non-negative integer",
+                        }
+                    )
+                    continue
+                if ack_cmd_id is not None and (
+                    isinstance(ack_cmd_id, bool)
+                    or not isinstance(ack_cmd_id, int)
+                    or ack_cmd_id < 1
+                ):
+                    await ws.send_json(
+                        {
+                            "type": "error",
+                            "msg": "command_ack.command_id must be a positive integer",
+                        }
+                    )
+                    continue
+                if (
+                    isinstance(ack_hz, bool)
+                    or not isinstance(ack_hz, int | float)
+                    or not math.isfinite(float(ack_hz))
+                    or float(ack_hz) <= 0.0
+                ):
+                    await ws.send_json(
+                        {"type": "error", "msg": "command_ack.target_hz must be a positive number"}
+                    )
+                    continue
+                accepted, cur_gen = await _offload(coord.record_command_ack, ack_gen, float(ack_hz))
+                reply: dict[str, Any] = {
+                    "type": "command_ack",
+                    "accepted": accepted,
+                    "command_generation": cur_gen,
+                }
+                if ack_cmd_id is not None:
+                    reply["command_id"] = ack_cmd_id
+                if accepted:
+                    reply["target_hz"] = float(ack_hz)
+                await ws.send_json(reply)
 
             elif action == "status":
-                await ws.send_json({"type": "status", **coord.status()})
+                status_payload = await _offload(coord.status)
+                await ws.send_json({"type": "status", **status_payload})
 
             elif action == "history":
                 n = msg.get("n", 20)
@@ -251,14 +420,15 @@ async def closedloop_stream(ws: WebSocket) -> None:
                         {"type": "error", "msg": f"history.n must be an integer from 1 to {limit}"}
                     )
                     continue
-                await ws.send_json({"type": "history", "events": coord.history(n)})
+                events = await _offload(coord.history, n)
+                await ws.send_json({"type": "history", "events": events})
 
             elif action == "attach_kuramoto":
                 from fluctara.devices.sensor_projector import SensorProjectorRefusalError
                 from fluctara.scpn.kuramoto_compiler import CompiledKuramotoRefusalError
 
                 try:
-                    attached = _attach_kuramoto_from_msg(coord, msg)
+                    attached = await _offload(_attach_kuramoto_from_msg, coord, msg)
                 except (CompiledKuramotoRefusalError, SensorProjectorRefusalError) as exc:
                     await ws.send_json({"type": "error", "msg": str(exc)})
                     continue
@@ -275,7 +445,7 @@ async def closedloop_stream(ws: WebSocket) -> None:
                     )
                     continue
                 try:
-                    detached = coord.unplug_sensor_stream(stream_id)
+                    detached = await _offload(coord.unplug_sensor_stream, stream_id)
                 except RuntimeError:
                     await ws.send_json({"type": "error", "msg": "Rust engine not available"})
                     continue
@@ -289,7 +459,7 @@ async def closedloop_stream(ws: WebSocket) -> None:
 
             elif action == "sensor_summary":
                 try:
-                    summary = coord.sensor_bus_summary()
+                    summary = await _offload(coord.sensor_bus_summary)
                 except RuntimeError:
                     await ws.send_json({"type": "error", "msg": "Rust engine not available"})
                     continue
@@ -310,18 +480,22 @@ async def closedloop_stream(ws: WebSocket) -> None:
                     continue
                 step = int(msg["step"])
                 rr_ms = simulated_rr_interval(float(msg["coherence"]), step)
-                event = coord.on_data(
-                    {"hr_rr_ms": rr_ms, "eeg_channels": [synthetic_eeg_frame(step)]}
+                event = await _offload(
+                    coord.on_data,
+                    {"hr_rr_ms": rr_ms, "eeg_channels": [synthetic_eeg_frame(step)]},
                 )
                 if event is None:
                     await ws.send_json(
                         {"type": "ingested", "event": None, "source": "synthetic", "rr_ms": rr_ms}
                     )
                     continue
-                await ws.send_json(
-                    {"type": "adaptation", "event": event, "source": "synthetic", "rr_ms": rr_ms}
+                await _dispatch_adaptation(
+                    ws,
+                    coord,
+                    event,
+                    include_generation=generation_protocol,
+                    extra={"source": "synthetic", "rr_ms": rr_ms},
                 )
-                await _send_frequency_update(ws, event)
 
             elif action == "ingest" and demo:
                 await ws.send_json(
@@ -332,7 +506,9 @@ async def closedloop_stream(ws: WebSocket) -> None:
                 )
 
             elif (
-                action == "ingest" and _carries_reading(msg) and not biometric_choice_given(user_id)
+                action == "ingest"
+                and _carries_reading(msg)
+                and not await _offload(biometric_choice_given, user_id)
             ):
                 await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
 
@@ -353,7 +529,7 @@ async def closedloop_stream(ws: WebSocket) -> None:
                         await ws.send_json({"type": "error", "msg": "invalid signal frame"})
                         continue
                     try:
-                        outcome = coord.ingest_sensor_frame(parsed_frame)
+                        outcome = await _offload(coord.ingest_sensor_frame, parsed_frame)
                     except SensorProjectorRefusalError as exc:
                         await ws.send_json({"type": "error", "msg": str(exc)})
                         continue
@@ -373,12 +549,12 @@ async def closedloop_stream(ws: WebSocket) -> None:
                             }
                         )
                         continue
-                    await ws.send_json(
-                        {
-                            "type": "adaptation",
-                            "event": event,
-                            "projection": outcome["projection"],
-                        }
+                    await _dispatch_adaptation(
+                        ws,
+                        coord,
+                        event,
+                        include_generation=generation_protocol,
+                        extra={"projection": outcome["projection"]},
                     )
                 else:
                     data = msg.get("data", {}) or {}
@@ -387,13 +563,16 @@ async def closedloop_stream(ws: WebSocket) -> None:
                             {"type": "error", "msg": "ingest.data must be an object"}
                         )
                         continue
-                    event = coord.on_data(data)
+                    event = await _offload(coord.on_data, data)
                     if event is None:
                         await ws.send_json({"type": "ingested", "event": None})
                         continue
-                    await ws.send_json({"type": "adaptation", "event": event})
-
-                await _send_frequency_update(ws, event)
+                    await _dispatch_adaptation(
+                        ws,
+                        coord,
+                        event,
+                        include_generation=generation_protocol,
+                    )
 
             else:
                 await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})

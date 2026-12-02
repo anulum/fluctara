@@ -128,3 +128,27 @@ responses carrying ``Cache-Control: no-store`` or an upstream ``ETag`` bypass
 buffering immediately and stream directly to the client with strictly bounded
 memory. Existing upstream ``Cache-Control`` headers and multi-value response
 headers (such as multiple ``Set-Cookie`` entries) are preserved intact.
+
+Multi-Worker Shared Runtime State
+---------------------------------
+
+Single-worker deployments keep rate-limit sliding windows, daily usage quotas,
+and per-account closed-loop coordinators in process memory by default. When
+running multiple API worker processes, configure shared cross-process state so
+budgets and live adaptation state never split across workers:
+
+- **Shared rate-limit and quota counters** (``src/fluctara/middleware/shared_counters.py``):
+  set ``FLUCTARA_SHARED_COUNTERS_DB_PATH`` for a WAL SQLite counter store
+  (``BEGIN IMMEDIATE`` transactions with wall-clock sliding windows) or
+  ``FLUCTARA_REDIS_URL`` for atomic Redis Lua counters. Both
+  ``RateLimiterMiddleware`` (per-surface namespaces: ``auth``,
+  ``purchase_initiation``, ``purchase_delivery``, ``audio``,
+  ``marketplace_votes``) and ``QuotaManagerMiddleware`` offload counter updates
+  via ``run_in_threadpool``.
+- **Closed-loop cross-worker state mirror** (``src/fluctara/closedloop/state_mirror.py``):
+  set ``FLUCTARA_CLOSEDLOOP_STATE_DB_PATH`` so real per-account coordinators
+  mirror status, bounded adaptation history, cross-worker
+  ``POST /api/v1/closedloop/stop`` signals, and ``PUR-BIOMETRIC`` erasures
+  across workers. Payloads seal at rest with AES-GCM under
+  ``FLUCTARA_PHI_ENCRYPTION_KEY`` (failing closed in production when unset).
+  Demonstration loops stay process-local and never write to the mirror.
