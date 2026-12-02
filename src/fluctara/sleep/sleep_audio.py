@@ -47,6 +47,7 @@ Noise seeds are digests of the request, so a request always renders the same fil
 from __future__ import annotations
 
 import hashlib
+import math
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from enum import StrEnum
@@ -67,6 +68,13 @@ from fluctara.audio.block_render import (
 from fluctara.audio.pcm_stream import PcmWavStream
 from fluctara.audio.rhythm_delivery import deliver, delivery_channels
 from fluctara.audio.stateful_dsp import BrownNoiseStream, PinkNoiseStream
+from fluctara.sleep.tmr import (
+    MAX_SLEEP_SESSION_SECONDS,
+    MAX_SLEEP_SLICE_SECONDS,
+    TMR_CUE_CATALOGUE,
+    TmrCueId,
+    TmrSafetyBounds,
+)
 
 SAMPLE_RATE = 44_100
 #: Longest session: a longer 44.1 kHz stereo 16-bit render exceeds the 4 GiB RIFF limit.
@@ -74,6 +82,7 @@ MAX_SESSION_MINUTES = 405
 HIGHEST_PARTIAL_HZ = 410.0
 WAKE_BACK_TO_BED_CARRIER_HZ = 200.0
 CUE_SECONDS = 3
+MIN_REALITY_INTERVAL_MINUTES = 0.5
 _TAU = 2.0 * np.pi
 _WAV_HEADER_BYTES = 44
 _BYTES_PER_FRAME = 4
@@ -395,17 +404,70 @@ def render_core_sleep(*, duration_hours: float, sample_rate: int = SAMPLE_RATE) 
     return _stereo(blocks, frames=frames, channels=2, peak=0.28, sample_rate=sample_rate)
 
 
-def _reality_cues(frames: int, interval_minutes: float, sample_rate: int) -> ScheduledWaveforms:
-    """Place the stereo sweep cue at every interval."""
+def _reality_cue_waveform(sample_rate: int) -> Signal:
+    """Build the single 3-second stereo reality-check sweep waveform."""
     length = max(1, int(CUE_SECONDS * sample_rate))
-    interval = max(1, int(interval_minutes * 60 * sample_rate))
     t = np.arange(length, dtype=np.float64) / sample_rate
     top = max(float(t[-1]), 1e-6)
     sweep = _TAU * (200.0 * t + 100.0 * t**2 / top)
     envelope = np.sin(np.pi * t / top) ** 2 * 0.1
-    cue = np.stack((np.sin(sweep), np.sin(sweep + _TAU * 10.0 * t))) * envelope
+    return np.stack((np.sin(sweep), np.sin(sweep + _TAU * 10.0 * t))) * envelope
+
+
+def _reality_cues(frames: int, interval_minutes: float, sample_rate: int) -> ScheduledWaveforms:
+    """Place the stereo sweep cue at every interval."""
+    cue = _reality_cue_waveform(sample_rate)
+    length = int(cue.shape[1])
+    interval = max(1, int(interval_minutes * 60 * sample_rate))
     starts = np.arange(0, max(1, frames - length), interval, dtype=np.int64)
     return ScheduledWaveforms(cue[np.newaxis, :, :], starts, np.zeros(starts.size, dtype=np.int64))
+
+
+def _reality_cues_for_slice(
+    total_frames: int,
+    start_frame: int,
+    slice_frames: int,
+    interval_minutes: float,
+    sample_rate: int,
+) -> tuple[ScheduledWaveforms, Signal, int, int]:
+    """Schedule reality-check cues overlapping ``[start_frame, start_frame + slice_frames)``."""
+    cue = _reality_cue_waveform(sample_rate)
+    length = int(cue.shape[1])
+    interval = max(1, int(interval_minutes * 60 * sample_rate))
+    last_k = (max(1, total_frames - length) - 1) // interval
+    first_k = max(0, (start_frame - length + interval) // interval)
+    stop_k = min(last_k, (start_frame + slice_frames - 1) // interval)
+    if first_k <= stop_k:
+        starts = np.arange(first_k, stop_k + 1, dtype=np.int64) * interval
+    else:
+        starts = np.empty(0, dtype=np.int64)
+    scheduled = ScheduledWaveforms(
+        cue[np.newaxis, :, :], starts, np.zeros(starts.size, dtype=np.int64)
+    )
+    return scheduled, cue, interval, last_k
+
+
+def _reality_cue_peak(
+    cue: Signal,
+    *,
+    total_frames: int,
+    interval: int,
+    last_k: int,
+    session_ramp: int,
+) -> float:
+    """Compute the full-session maximum faded reality-check cue amplitude in O(1) work."""
+    cue_len = int(cue.shape[1])
+    k_plateau = (session_ramp + interval - 1) // interval
+    if k_plateau <= last_k and k_plateau * interval + cue_len <= total_frames - session_ramp:
+        return 0.10
+    candidates = {0, last_k, min(last_k, k_plateau), max(0, min(last_k, k_plateau - 1))}
+    peak = 0.0
+    for k in candidates:
+        c_start = k * interval
+        c_stop = min(total_frames, c_start + cue_len)
+        faded = cue[:, : c_stop - c_start] * fade_gain(c_start, c_stop, total_frames, session_ramp)
+        peak = max(peak, float(np.max(np.abs(faded))))
+    return peak
 
 
 def render_reality_check(
@@ -436,10 +498,437 @@ def render_reality_check(
     return _stereo(blocks, frames=frames, channels=2, peak=0.25, sample_rate=sample_rate)
 
 
+def _cosine_cue_envelope(index: SampleIndex, frames: int, ramp: int) -> Signal:
+    """Return a symmetric half-cosine onset/offset envelope for sample indices ``index``."""
+    rem = (frames - 1) - index
+    onset = np.where(index < ramp, 0.5 * (1.0 - np.cos(np.pi * index / ramp)), 1.0)
+    offset = np.where(rem < ramp, 0.5 * (1.0 - np.cos(np.pi * rem / ramp)), 1.0)
+    return np.minimum(onset, offset)
+
+
+def render_tmr_cue(
+    *,
+    cue_id: TmrCueId,
+    bounds: TmrSafetyBounds,
+    sample_rate: int = SAMPLE_RATE,
+) -> PcmWavStream:
+    """Render one bounded TMR acoustic cue with gentle cosine onset and offset ramps.
+
+    Parameters
+    ----------
+    cue_id : TmrCueId
+        Deterministic acoustic cue preset from :data:`TMR_CUE_CATALOGUE`.
+    bounds : TmrSafetyBounds
+        Fail-closed relative (``<= -12 dB``), absolute (``<= -24 dBFS``), and
+        cosine ramp (``>= 500 ms``) safety bounds.
+    sample_rate : int, default 44100
+        Output sample rate in hertz.
+
+    Returns
+    -------
+    PcmWavStream
+        Stereo 16-bit WAV stream whose peak equals ``bounds.effective_peak_linear``.
+    """
+    _check_rate(sample_rate)
+    checked = bounds.validate()
+    spec = TMR_CUE_CATALOGUE[cue_id]
+    if sample_rate <= 2.0 * spec.overtone_hz:
+        raise ValueError(f"sample_rate must exceed {2.0 * spec.overtone_hz:g} Hz")
+    frames = max(1, int(round((checked.duration_ms / 1000.0) * sample_rate)))
+    ramp = max(1, int(round((checked.ramp_ms / 1000.0) * sample_rate)))
+
+    def blocks() -> Iterator[Signal]:
+        """Yield both stereo channels of the cosine-ramped TMR cue."""
+        for start, stop in block_ranges(frames):
+            index = sample_indices(start, stop)
+            t = index / sample_rate
+            env = _cosine_cue_envelope(index, frames, ramp)
+            tone = (
+                np.sin(_TAU * spec.fundamental_hz * t) + 0.35 * np.sin(_TAU * spec.overtone_hz * t)
+            ) * env
+            yield np.stack((tone, tone))
+
+    return _stereo(
+        blocks,
+        frames=frames,
+        channels=2,
+        peak=checked.effective_peak_linear,
+        sample_rate=sample_rate,
+    )
+
+
+_NOISE_TILE_SECONDS = 10
+
+
+class _TiledNoiseCursor:
+    """Deterministic fixed-epoch noise cursor that yields identical samples for any slice.
+
+    Each 10-second absolute timeline tile is seeded solely from the session parameters
+    and tile index, so overlapping or arbitrarily offset slices share the exact same
+    noise waveform in O(slice) work without depending on slice ``start_frame``.
+    """
+
+    def __init__(
+        self,
+        noise_cls: type[PinkNoiseStream] | type[BrownNoiseStream],
+        session_seed: int,
+        sample_rate: int,
+    ) -> None:
+        self._noise_cls = noise_cls
+        self._session_seed = session_seed
+        self._tile_frames = max(1, _NOISE_TILE_SECONDS * sample_rate)
+        self._tile_idx = -1
+        self._stream: PinkNoiseStream | BrownNoiseStream | None = None
+        self._pos = 0
+
+    def take_range(self, abs_start: int, abs_stop: int) -> Signal:
+        """Return float64 noise samples for absolute frame range ``[abs_start, abs_stop)``."""
+        parts: list[Signal] = []
+        cursor = abs_start
+        while cursor < abs_stop:
+            tile_idx, offset = divmod(cursor, self._tile_frames)
+            tile_end = min(abs_stop, (tile_idx + 1) * self._tile_frames)
+            if self._stream is None or tile_idx != self._tile_idx:
+                self._stream = self._noise_cls(sleep_seed(self._session_seed, tile_idx))
+                self._tile_idx = tile_idx
+                self._pos = 0
+            if offset > self._pos:
+                self._stream.take(offset - self._pos)
+                self._pos = offset
+            count = tile_end - cursor
+            parts.append(self._stream.take(count).astype(np.float64))
+            self._pos += count
+            cursor = tile_end
+        merged = parts[0] if len(parts) == 1 else np.concatenate(parts)
+        return np.clip(merged, -1.0, 1.0)
+
+
+def _session_scaled_stereo(
+    blocks: Callable[[], Iterator[Signal]],
+    *,
+    frames: int,
+    channels: int,
+    session_scale: float,
+    target_peak: float,
+    sample_rate: int,
+) -> PcmWavStream:
+    """Measure a slice using one fixed session-wide scale, hard-capped at ``target_peak``.
+
+    Preserves the full session's designed level envelope across every slice instead of
+    normalising quiet slices to full peak, applies the exact ``session_scale`` multiplier
+    to every unclamped slice so overlapping slices remain sample-identical, and records
+    the slice's true rendered peak on :attr:`PcmWavStream.peak` for response headers.
+    """
+    raw_max = 0.0
+
+    def measuring() -> Iterator[Signal]:
+        """Pass blocks through ``PcmWavStream.measure`` while tracking the slice peak."""
+        nonlocal raw_max
+        for block in blocks():
+            raw_max = max(raw_max, float(np.max(np.abs(block))))
+            yield block
+
+    stream = PcmWavStream.measure(
+        sample_rate=sample_rate,
+        frame_count=frames,
+        channels=channels,
+        peak=None,
+        blocks=measuring,
+        linked=True,
+    )
+    scale = min(session_scale, target_peak / max(raw_max, 1e-12))
+    actual_peak = min(target_peak, max(raw_max * scale, 1e-6))
+    return PcmWavStream(
+        sample_rate=stream.sample_rate,
+        frame_count=stream.frame_count,
+        channels=stream.channels,
+        peak=actual_peak,
+        scales=(scale,) * channels,
+        blocks=blocks,
+        bit_depth=stream.bit_depth,
+        info_chunk=stream.info_chunk,
+        output_channels=stream.output_channels,
+    )
+
+
+def render_sleep_audio_slice(
+    *,
+    session_type: str,
+    duration_seconds: float,
+    offset_seconds: float = 0.0,
+    chunk_seconds: float | None = None,
+    start_stage: SleepStage = SleepStage.WAKE,
+    end_stage: SleepStage = SleepStage.N3,
+    delivery: str = "binaural",
+    interval_minutes: float = 15.0,
+    sample_rate: int = SAMPLE_RATE,
+) -> PcmWavStream:
+    """Render a bounded phase-continuous stereo WAV slice from an up-to-8-hour sleep session.
+
+    Every slice uses one session-wide gain scale derived from the mode's full-session
+    envelope and applies only the full-session onset/offset fade so interior slice
+    boundaries remain both phase-continuous and amplitude-continuous without per-slice
+    fade dips or quiet-bed gain blow-up.
+
+    Parameters
+    ----------
+    session_type : str
+        One of ``sleep_induction``, ``rem_enhancement``, ``wbtb``, ``power_nap``,
+        ``core_sleep``, or ``reality_check``.
+    duration_seconds : float
+        Total logical session length in seconds (``1..28800`` for 8-hour leases).
+    offset_seconds : float, default 0.0
+        Starting offset inside the logical session in seconds.
+    chunk_seconds : float | None, optional
+        Duration of the rendered slice in seconds (``<= 60 s``). Defaults to
+        ``min(duration_seconds - offset_seconds, 60.0)``.
+    start_stage : SleepStage, default SleepStage.WAKE
+        Initial stage for ``sleep_induction``.
+    end_stage : SleepStage, default SleepStage.N3
+        Target stage for ``sleep_induction``.
+    delivery : str, default "binaural"
+        Carrier rhythm delivery mode for ``wbtb``.
+    interval_minutes : float, default 15.0
+        Cue repeat interval for ``reality_check``.
+    sample_rate : int, default 44100
+        Output sample rate in hertz.
+
+    Returns
+    -------
+    PcmWavStream
+        Measured stereo WAV stream for the requested slice whose ``peak`` attribute
+        holds the slice's actual rendered linear peak amplitude.
+    """
+    _check_rate(sample_rate)
+    if not (
+        math.isfinite(duration_seconds) and 1.0 <= duration_seconds <= MAX_SLEEP_SESSION_SECONDS
+    ):
+        raise ValueError(f"duration_seconds must be within [1, {int(MAX_SLEEP_SESSION_SECONDS)}]")
+    if not (math.isfinite(offset_seconds) and 0.0 <= offset_seconds < duration_seconds):
+        raise ValueError("offset_seconds must lie within [0, duration_seconds)")
+    remaining = duration_seconds - offset_seconds
+    slice_s = remaining if chunk_seconds is None else float(chunk_seconds)
+    if not (math.isfinite(slice_s) and 0.25 <= slice_s <= MAX_SLEEP_SLICE_SECONDS):
+        raise ValueError(f"chunk_seconds must lie within [0.25, {MAX_SLEEP_SLICE_SECONDS:g}]")
+    slice_s = min(slice_s, remaining)
+
+    total_frames = frame_count(duration_seconds, sample_rate)
+    start_frame = min(int(round(offset_seconds * sample_rate)), total_frames - 1)
+    slice_frames = max(1, min(frame_count(slice_s, sample_rate), total_frames - start_frame))
+
+    if session_type == "sleep_induction":
+        first, last = STAGE_SOUNDS[start_stage], STAGE_SOUNDS[end_stage]
+        span = max(total_frames - 1, 1)
+        session_ramp = _ramp(sample_rate, min(5.0, max(0.25, duration_seconds / 6.0)))
+        session_scale = 0.32 / max(first.volume + 0.05, last.volume + 0.15)
+        seed = sleep_seed("sleep_induction_slice", total_frames, start_stage.value, end_stage.value)
+
+        def ind_blocks() -> Iterator[Signal]:
+            """Yield phase-continuous induction audio across the requested slice."""
+            noise = _TiledNoiseCursor(last.noise, seed, sample_rate)
+            for rel_start, rel_stop in block_ranges(slice_frames):
+                abs_start = start_frame + rel_start
+                abs_stop = start_frame + rel_stop
+                index = sample_indices(abs_start, abs_stop)
+                left_phase = _TAU * linear_running_sum(
+                    index, first.carrier, last.carrier, total_frames
+                )
+                beat_phase = _TAU * linear_running_sum(index, first.beat, last.beat, total_frames)
+                left_phase /= sample_rate
+                right_phase = left_phase + beat_phase / sample_rate
+                progress = index / span
+                volume = first.volume + (last.volume - first.volume) * progress
+                bed = noise.take_range(abs_start, abs_stop) * (0.05 + 0.10 * progress)
+                gain = fade_gain(abs_start, abs_stop, total_frames, session_ramp)
+                yield np.stack(
+                    (
+                        (np.sin(left_phase) * volume + bed) * gain,
+                        (np.sin(right_phase) * volume + bed) * gain,
+                    )
+                )
+
+        return _session_scaled_stereo(
+            ind_blocks,
+            frames=slice_frames,
+            channels=2,
+            session_scale=session_scale,
+            target_peak=0.32,
+            sample_rate=sample_rate,
+        )
+
+    if session_type == "rem_enhancement":
+        session_ramp = _ramp(sample_rate, min(3.0, duration_seconds / 8.0))
+        session_scale = 0.30 / 1.30
+
+        def rem_blocks() -> Iterator[Signal]:
+            """Yield phase-continuous REM enhancement audio across the requested slice."""
+            for rel_start, rel_stop in block_ranges(slice_frames):
+                abs_start = start_frame + rel_start
+                abs_stop = start_frame + rel_stop
+                t = sample_times(abs_start, abs_stop, sample_rate)
+                bursts = np.sin(_TAU * 40.0 * t) * ((np.sin(_TAU * 6.0 * t) + 1.0) / 2.0) * 0.3
+                gain = fade_gain(abs_start, abs_stop, total_frames, session_ramp)
+                yield np.stack(
+                    (
+                        (np.sin(_TAU * 200.0 * t) + bursts) * gain,
+                        (np.sin(_TAU * 206.0 * t) + bursts) * gain,
+                    )
+                )
+
+        return _session_scaled_stereo(
+            rem_blocks,
+            frames=slice_frames,
+            channels=2,
+            session_scale=session_scale,
+            target_peak=0.30,
+            sample_rate=sample_rate,
+        )
+
+    if session_type == "wbtb":
+        channels = delivery_channels(
+            carrier_hz=WAKE_BACK_TO_BED_CARRIER_HZ,
+            delivery=delivery,
+            highest_rhythm_hz=10.0,
+            sample_rate=sample_rate,
+        )
+        session_ramp = _ramp(sample_rate, 2.0)
+        trans = min(max(1, total_frames // 2), int(30 * sample_rate))
+        first_overlap = max(0, (total_frames - trans) // 2)
+        steps = max(trans - 1, 1)
+        session_scale = 0.30 / 0.25
+
+        def wbtb_blocks() -> Iterator[Signal]:
+            """Yield phase-continuous wake-back-to-bed audio across the requested slice."""
+            for rel_start, rel_stop in block_ranges(slice_frames):
+                abs_start = start_frame + rel_start
+                abs_stop = start_frame + rel_stop
+                index = sample_indices(abs_start, abs_stop)
+                t = index / sample_rate
+                progress = np.clip((index - first_overlap) / steps, 0.0, 1.0)
+                rhythm = _gliding_phase(
+                    t, first_overlap / sample_rate, steps / sample_rate, 10.0, 6.0
+                )
+                ripple = 1.0 - 0.1 * progress * (1.0 - np.sin(_TAU * 40.0 * t))
+                level = (0.2 + 0.05 * progress) * ripple
+                tone = deliver(
+                    t,
+                    carrier_hz=WAKE_BACK_TO_BED_CARRIER_HZ,
+                    rhythm_phase=rhythm,
+                    delivery=delivery,
+                )
+                yield tone * (level * fade_gain(abs_start, abs_stop, total_frames, session_ramp))
+
+        return _session_scaled_stereo(
+            wbtb_blocks,
+            frames=slice_frames,
+            channels=channels,
+            session_scale=session_scale,
+            target_peak=0.30,
+            sample_rate=sample_rate,
+        )
+
+    if session_type == "power_nap":
+        descent = max(1, int(total_frames * 0.25))
+        plateau = max(1, int(total_frames * 0.50))
+        arousal = max(1, total_frames - descent - plateau)
+        timeline = PowerNapTimeline(descent, total_frames - descent - arousal, arousal)
+        session_ramp = _ramp(sample_rate, min(2.0, duration_seconds / 10.0))
+        arousal_peak = 0.3 + 0.2 * max(0.0, (arousal - session_ramp) / max(arousal - 1, 1))
+        session_scale = 0.30 / arousal_peak
+
+        def nap_blocks() -> Iterator[Signal]:
+            """Yield phase-continuous power-nap audio across the requested slice."""
+            for rel_start, rel_stop in block_ranges(slice_frames):
+                abs_start = start_frame + rel_start
+                abs_stop = start_frame + rel_stop
+                index = sample_indices(abs_start, abs_stop)
+                carrier = _TAU * 200.0 * index / sample_rate
+                beat = _TAU * timeline.beat_sum(index) / sample_rate
+                volume = timeline.volume(index) * fade_gain(
+                    abs_start, abs_stop, total_frames, session_ramp
+                )
+                yield np.stack((np.sin(carrier) * volume, np.sin(carrier + beat) * volume))
+
+        return _session_scaled_stereo(
+            nap_blocks,
+            frames=slice_frames,
+            channels=2,
+            session_scale=session_scale,
+            target_peak=0.30,
+            sample_rate=sample_rate,
+        )
+
+    if session_type == "core_sleep":
+        session_ramp = _ramp(sample_rate, min(5.0, duration_seconds / 20.0))
+        session_scale = 0.28 / 0.25
+
+        def core_blocks() -> Iterator[Signal]:
+            """Yield phase-continuous 90-minute core-sleep audio across the requested slice."""
+            for rel_start, rel_stop in block_ranges(slice_frames):
+                abs_start = start_frame + rel_start
+                abs_stop = start_frame + rel_stop
+                index = sample_indices(abs_start, abs_stop)
+                carrier = _TAU * 150.0 * index / sample_rate
+                beat = _TAU * _core_sleep_beat_sum(index, sample_rate) / sample_rate
+                level = 0.25 * fade_gain(abs_start, abs_stop, total_frames, session_ramp)
+                yield np.stack((np.sin(carrier) * level, np.sin(carrier + beat) * level))
+
+        return _session_scaled_stereo(
+            core_blocks,
+            frames=slice_frames,
+            channels=2,
+            session_scale=session_scale,
+            target_peak=0.28,
+            sample_rate=sample_rate,
+        )
+
+    if session_type == "reality_check":
+        if not (
+            math.isfinite(interval_minutes) and interval_minutes >= MIN_REALITY_INTERVAL_MINUTES
+        ):
+            raise ValueError(f"interval_minutes must be at least {MIN_REALITY_INTERVAL_MINUTES:g}")
+        cues, cue_wave, interval, last_k = _reality_cues_for_slice(
+            total_frames, start_frame, slice_frames, interval_minutes, sample_rate
+        )
+        session_ramp = _ramp(sample_rate, min(5.0, duration_seconds / 30.0))
+        cue_peak = _reality_cue_peak(
+            cue_wave,
+            total_frames=total_frames,
+            interval=interval,
+            last_k=last_k,
+            session_ramp=session_ramp,
+        )
+        session_scale = 0.25 / (cue_peak + 0.02)
+        seed = sleep_seed("reality_check_slice", total_frames, interval_minutes)
+
+        def reality_blocks() -> Iterator[Signal]:
+            """Yield pink noise and scheduled reality-check cues across the requested slice."""
+            noise = _TiledNoiseCursor(PinkNoiseStream, seed, sample_rate)
+            for rel_start, rel_stop in block_ranges(slice_frames):
+                abs_start = start_frame + rel_start
+                abs_stop = start_frame + rel_stop
+                bed = noise.take_range(abs_start, abs_stop) * 0.02
+                block = np.stack((bed, bed)).astype(np.float64)
+                cues.add_to(block, abs_start, abs_stop)
+                yield block * fade_gain(abs_start, abs_stop, total_frames, session_ramp)
+
+        return _session_scaled_stereo(
+            reality_blocks,
+            frames=slice_frames,
+            channels=2,
+            session_scale=session_scale,
+            target_peak=0.25,
+            sample_rate=sample_rate,
+        )
+
+    raise ValueError(f"Unsupported sleep audio session_type: {session_type}")
+
+
 __all__ = [
     "CUE_SECONDS",
     "HIGHEST_PARTIAL_HZ",
     "MAX_SESSION_MINUTES",
+    "MIN_REALITY_INTERVAL_MINUTES",
     "SAMPLE_RATE",
     "STAGE_SOUNDS",
     "WAKE_BACK_TO_BED_CARRIER_HZ",
@@ -453,7 +942,9 @@ __all__ = [
     "render_power_nap",
     "render_reality_check",
     "render_rem_enhancement",
+    "render_sleep_audio_slice",
     "render_sleep_induction",
+    "render_tmr_cue",
     "render_wake_back_to_bed",
     "sleep_seed",
     "wav_bytes",

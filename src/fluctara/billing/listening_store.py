@@ -274,13 +274,68 @@ class ListeningStore:
             ``started``, and remains within ``duration_s + 64.0`` seconds; ``False``
             otherwise so callers fall back to standard request-quota metering.
         """
+        if not math.isfinite(chunk_seconds) or not 0.0 < chunk_seconds <= 8.0:
+            return False
+        return self.meter_listening_chunk(admission_id, user_id, chunk_seconds=chunk_seconds)
+
+    def has_active_listening_admission(
+        self,
+        admission_id: str,
+        user_id: str,
+    ) -> bool:
+        """Check whether ``admission_id`` is an active owning admission with remaining headroom.
+
+        Does not mutate metered playback seconds so middleware can meter the exact validated
+        rendered audio duration only after a successful 2xx audio render response.
+        """
+        if (
+            not isinstance(admission_id, str)
+            or not 0 < len(admission_id) <= 128
+            or not isinstance(user_id, str)
+            or not 0 < len(user_id) <= 512
+        ):
+            return False
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT 1 FROM listening_admissions "
+                "WHERE admission_id=? AND user_id=? "
+                "AND status IN ('reserved','started') "
+                "AND ambient_seconds_used < duration_s + ?",
+                (admission_id, user_id, AMBIENT_ADMISSION_PREFETCH_SLACK_S),
+            ).fetchone()
+            return row is not None
+
+    def meter_listening_chunk(
+        self,
+        admission_id: str,
+        user_id: str,
+        chunk_seconds: float = 2.0,
+    ) -> bool:
+        """Account one sleep or ambient audio chunk against an active owning listening admission.
+
+        Parameters
+        ----------
+        admission_id : str
+            Admission identifier supplied by the authenticated listener.
+        user_id : str
+            Authenticated caller identifier verified by ``AuthMiddleware``.
+        chunk_seconds : float, default 2.0
+            Positive chunk duration in seconds (bounded to ``<= 60.0``).
+
+        Returns
+        -------
+        bool
+            ``True`` when the admission belongs to ``user_id``, is ``reserved`` or
+            ``started``, and remains within ``duration_s + 64.0`` seconds; ``False``
+            otherwise.
+        """
         if (
             not isinstance(admission_id, str)
             or not 0 < len(admission_id) <= 128
             or not isinstance(user_id, str)
             or not 0 < len(user_id) <= 512
             or not math.isfinite(chunk_seconds)
-            or not 0.0 < chunk_seconds <= 8.0
+            or not 0.0 < chunk_seconds <= 60.0
         ):
             return False
         with self._lock, self._connection:

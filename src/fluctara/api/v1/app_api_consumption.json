@@ -1911,6 +1911,13 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/sleep/audio/render",
+      "sources": [
+        "src/lib/sleep/client.ts"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/sleep/circadian",
       "sources": [
@@ -1997,6 +2004,41 @@
     {
       "method": "GET",
       "path": "/api/v1/sleep/stages",
+      "sources": [
+        "src/lib/sleep/client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sleep/tmr/plans",
+      "sources": [
+        "src/lib/sleep/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sleep/tmr/plans",
+      "sources": [
+        "src/lib/sleep/client.ts"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/sleep/tmr/plans/{}",
+      "sources": [
+        "src/lib/sleep/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sleep/tmr/plans/{}/evaluate-gate",
+      "sources": [
+        "src/lib/sleep/client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sleep/tmr/plans/{}/recall",
       "sources": [
         "src/lib/sleep/client.ts"
       ]

@@ -256,6 +256,12 @@ def test_sleep_journal_consumes_every_recording_operation(surface: _Surface) -> 
             RouteOperation("POST", "/api/v1/sleep/dreams/{session_id}/stop"),
             RouteOperation("GET", "/api/v1/sleep/dreams"),
             RouteOperation("GET", "/api/v1/sleep/stages"),
+            RouteOperation("POST", "/api/v1/sleep/audio/render"),
+            RouteOperation("GET", "/api/v1/sleep/tmr/plans"),
+            RouteOperation("POST", "/api/v1/sleep/tmr/plans"),
+            RouteOperation("POST", "/api/v1/sleep/tmr/plans/{plan_id}/evaluate-gate"),
+            RouteOperation("POST", "/api/v1/sleep/tmr/plans/{plan_id}/recall"),
+            RouteOperation("DELETE", "/api/v1/sleep/tmr/plans/{plan_id}"),
         )
     )
     record = _records()[("fluctara.api.v1.sleep", "router")]

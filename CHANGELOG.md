@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-01 — Phase-continuous sleep audio synthesis and 24-hour Targeted Memory Reactivation)
+
+- Added phase-continuous bounded sleep WAV streaming (`POST /api/v1/sleep/audio/render`) supporting sessions up to 8 hours (`sleep_induction`, `rem_enhancement`, `wbtb`, `power_nap`, `core_sleep`, `reality_check` with `interval_minutes >= 0.5` and O(slice) cue scheduling, plus safety-capped `tmr_cue`) with exact post-render listening-admission metering (`X-Fluctara-Sleep-Slice-Seconds`) and non-clamping session-global scaling across all slice geometries.
+- Added sealed-at-rest 24-hour TMR plan CRUD, stateful causal N2/N3 sleep-gate evaluation (`PUR-BIOMETRIC` gated, `BIOMETRIC_FORGETTERS` registered), and morning recall logging (`/api/v1/sleep/tmr/plans*`) enforcing `-12 dB` relative, `-24 dBFS` absolute, and `>= 500 ms` onset/offset cosine-ramp limits.
+
 ### Fixed (2026-12-02 — Pure-ASGI ResponseCacheMiddleware with immediate streaming passthrough)
 
 - Replaced `BaseHTTPMiddleware` buffering in `fluctara.middleware.response_cache.ResponseCacheMiddleware` with a pure-ASGI wrapper wired into `create_app()` (`/api/v1/`), bypassing immediately on streaming media types, unknown/oversized `Content-Length`, `Cache-Control: no-store`, pre-existing `ETag`, and any multi-chunk response (`more_body=True`, even with an accurate small `Content-Length`), while preserving SHA-256 `ETag` and `If-None-Match` `304 Not Modified` handling for eligible single-body GET responses.

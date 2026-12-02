@@ -4,7 +4,7 @@ Reported sleep, clock preferences and dream records
 **Module:** ``src/fluctara/api/v1/sleep.py`` **Prefix:**
 ``/api/v1/sleep``
 
-These 13 authenticated recording operations use the caller's account and
+These 19 authenticated operations use the caller's account and
 sealed ``ORMSleepStore`` persistence. They record declarations; they do
 not detect sleep, measure hormones, compute a validated quality score or
 emit audio/haptic cues. The authenticated app page at ``/sleep`` and retained dashboard display these
@@ -101,6 +101,30 @@ body field.
      - ``/stages``
      - None
      - Exact declared catalogue with ``physiological_measurement: false``.
+   * - POST
+     - ``/audio/render``
+     - Session type, slice offset/chunk or bounded TMR cue
+     - Stereo 16-bit WAV stream metered via ``X-Fluctara-Listening-Admission`` (up to 8 h).
+   * - GET
+     - ``/tmr/plans``
+     - ``limit``, default 20, range 1–100
+     - Caller's sealed 24-hour TMR plans, cue catalogue, safety bounds, and citations.
+   * - POST
+     - ``/tmr/plans``
+     - Cue preset, learning label, mode, safety bounds
+     - Create a sealed TMR plan (``gated_eeg`` default; ``open_loop`` requires explicit opt-in & warning acknowledgement).
+   * - POST
+     - ``/tmr/plans/{plan_id}/evaluate-gate``
+     - Causal ``eeg_uv`` and optional ``imu_delta_g`` (``PUR-BIOMETRIC`` required)
+     - Shared causal N2/N3 sleep authenticity & micro-arousal veto decision.
+   * - POST
+     - ``/tmr/plans/{plan_id}/recall``
+     - ``recall_notes`` (``<= 8000``), ``confidence_rating`` (``1–5``), ``sleep_disrupted``
+     - Append one sealed-at-rest morning recall log entry.
+   * - DELETE
+     - ``/tmr/plans/{plan_id}``
+     - Plan ID
+     - Erase the caller's TMR plan and all associated morning recall logs.
 
 Missing and foreign session IDs return 404. Authentication failures
 return 401. Malformed labels, clocks, out-of-range values and extra body
@@ -196,3 +220,31 @@ verification helpers (``fluctara_onnx``):
 - All outputs carry an explicit non-clinical scope boundary: they are
   deterministic cue-safety gating signals, not clinical polysomnography
   or medical sleep staging.
+
+
+Sleep audio synthesis and 24-hour Targeted Memory Reactivation (TMR)
+--------------------------------------------------------------------
+
+``POST /api/v1/sleep/audio/render`` streams bounded phase-continuous 16-bit stereo WAV
+slices (``sleep_induction``, ``rem_enhancement``, ``wbtb``, ``power_nap``,
+``core_sleep``, ``reality_check`` (``interval_minutes >= 0.5``)) across sessions up to 8 hours (``28,800 s``), as
+well as safety-capped ``tmr_cue`` renders. Active ``X-Fluctara-Listening-Admission``
+leases verify active ownership pre-render and meter the exact validated rendered
+slice duration (``X-Fluctara-Sleep-Slice-Seconds``) only after a 2xx WAV response,
+so failed renders meter zero seconds and final clipped slices meter their exact
+duration. Slices use a fixed session-wide scale with only the full-session onset/offset
+fade (no per-slice boundary dips) and report the actual rendered peak in
+``X-Fluctara-Sleep-Peak-dBFS``.
+
+Overnight TMR cueing enforces fail-closed acoustic caps (``<= -12 dB`` relative to
+the sleep bed, ``<= -24 dBFS`` absolute peak, ``>= 500 ms`` half-cosine onset/offset
+ramps), gates EEG-staged replay through :class:`fluctara.sleep.sleep_gate.UnifiedSleepCueGate`
+under ``PUR-BIOMETRIC`` consent via a stateful per-``(owner, plan_id)`` gate
+registry (binding overnight ``gated_sleep`` and ``open_loop_sleep`` renders to a
+saved ``plan_id``, enforcing server-policy hysteresis and non-bypassable arousal
+cooldowns, registering ``forget_tmr_gate_sessions`` in ``BIOMETRIC_FORGETTERS``, and
+returning HTTP 409 on any active veto, cooldown reset attempt, or missing/stale gate
+decision), keeps open-loop cueing OFF by default unless
+explicitly opted in with sleep-disturbance warning acknowledgement (badged
+``contested_research``), and seals TMR plans and morning recall logs at rest in
+:class:`fluctara.sleep.orm_store.ORMSleepStore`.

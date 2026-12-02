@@ -195,6 +195,7 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/evs/sample"),
         ("POST", "/api/v1/evs/samples"),
         ("POST", "/api/v1/evs/baseline/sample"),
+        ("POST", "/api/v1/sleep/tmr/plans/{plan_id}/evaluate-gate"),
     }
 )
 """Operations whose endpoint checks ``PUR-BIOMETRIC`` before using the readings."""

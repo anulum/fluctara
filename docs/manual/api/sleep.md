@@ -2,7 +2,7 @@
 
 **Module:** `src/fluctara/api/v1/sleep.py` **Prefix:** `/api/v1/sleep`
 
-These 13 authenticated recording operations use the caller's account and sealed
+These 19 authenticated operations use the caller's account and sealed
 `ORMSleepStore` persistence. They record declarations; they do not detect sleep,
 measure hormones, compute a validated quality score or emit audio/haptic cues.
 The authenticated app page at `/sleep` and retained dashboard display these same distinctions.
@@ -47,6 +47,12 @@ Paths below follow `/api/v1/sleep`. No request accepts a `user_id` body field.
 | POST | `/dreams/{session_id}/stop` | Optional `dream_report` in body | Freeze caller narrative and completion timestamp. |
 | GET | `/dreams` | `limit`, default 20, range 1–100 | `{"sessions": [...]}`, newest first. |
 | GET | `/stages` | None | Exact declared catalogue with `physiological_measurement: false`. |
+| POST | `/audio/render` | Session type, slice offset/chunk or bounded TMR cue | Stereo 16-bit WAV stream metered via `X-Fluctara-Listening-Admission` (up to 8 h). |
+| GET | `/tmr/plans` | `limit`, default 20, range 1–100 | Caller's sealed 24-hour TMR plans, cue catalogue, safety bounds, and citations. |
+| POST | `/tmr/plans` | Cue preset, learning label, mode, safety bounds | Create a sealed TMR plan (`gated_eeg` default; `open_loop` requires explicit opt-in & warning acknowledgement). |
+| POST | `/tmr/plans/{plan_id}/evaluate-gate` | Causal `eeg_uv` and optional `imu_delta_g` (`PUR-BIOMETRIC` required) | Shared causal N2/N3 sleep authenticity & micro-arousal veto decision. |
+| POST | `/tmr/plans/{plan_id}/recall` | `recall_notes` (`<= 8000`), `confidence_rating` (`1–5`), `sleep_disrupted` | Append one sealed-at-rest morning recall log entry. |
+| DELETE | `/tmr/plans/{plan_id}` | Plan ID | Erase the caller's TMR plan and all associated morning recall logs. |
 
 Missing and foreign session IDs return 404. Authentication failures return 401.
 Malformed labels, clocks, out-of-range values and extra body fields return 422.
@@ -113,3 +119,33 @@ Source: `fluctara.sleep.observations.STAGE_FREQUENCIES`, re-exported by `suite`.
 Shared projections and input contracts live in `sleep/observations.py`; explicit
 clock-only rules in `sleep/clock_rules.py`. The direct memory facade and SQL API
 share the same recording semantics. This repair requires no stored-data migration.
+
+
+## Sleep audio synthesis and 24-hour Targeted Memory Reactivation (TMR)
+
+`POST /api/v1/sleep/audio/render` streams bounded phase-continuous 16-bit stereo WAV
+slices (`sleep_induction`, `rem_enhancement`, `wbtb`, `power_nap`, `core_sleep`,
+`reality_check` with `interval_minutes >= 0.5`) across sessions up to 8 hours (`28,800 s`), as well as safety-capped
+`tmr_cue` renders. When an authenticated caller supplies an active owning
+`X-Fluctara-Listening-Admission` lease header, quota middleware verifies active
+ownership pre-render and meters the exact validated rendered slice duration
+(`X-Fluctara-Sleep-Slice-Seconds`) only after a 2xx WAV response (so failed renders
+meter zero seconds and final clipped slices meter their actual duration).
+
+Overnight TMR cueing enforces three fail-closed acoustic caps: peak level at most
+`-12 dB` relative to the sleep bed, absolute peak at most `-24 dBFS`, and symmetric
+half-cosine onset/offset ramps of at least `500 ms`. Closed-loop replay (`gated_eeg`,
+the default) delegates arousal protection to `fluctara.sleep.sleep_gate.UnifiedSleepCueGate`
+under `PUR-BIOMETRIC` consent via a stateful per-`(owner, plan_id)` gate registry,
+halting immediately on alpha, high-beta, or IMU motion arousal. Overnight
+`gated_sleep` renders require a saved `plan_id` and a live admitted gate state
+(enforcing server-policy N2/N3 hysteresis and arousal cooldown thresholds, refusing
+gate resets while an arousal cooldown is active with HTTP 409, registering
+`forget_tmr_gate_sessions` in `BIOMETRIC_FORGETTERS`, and returning HTTP 409 on any
+arousal/stage veto or missing/stale evaluation).
+Open-loop overnight cueing (`open_loop`) is disabled by default, requires a saved
+consent-bound `plan_id`, requires both
+explicit opt-in and acknowledgement of the sleep-disturbance warning, and carries the
+`contested_research` evidence badge. TMR plans and morning recall logs are stored sealed
+at rest in `ORMSleepStore` (`GenericStore`) and follow owner-scoped privacy export and
+erasure.

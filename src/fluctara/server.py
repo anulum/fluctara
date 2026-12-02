@@ -427,6 +427,9 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
             "X-Fluctara-Carrier-Hz",
             "X-Fluctara-Carrier-Level-dBFS",
             "X-Fluctara-Auth-Error",
+            "X-Fluctara-Sleep-Evidence-Class",
+            "X-Fluctara-Sleep-Peak-dBFS",
+            "X-Fluctara-Sleep-Slice-Seconds",
         ],
     )
     app.add_middleware(AccessLogMiddleware)

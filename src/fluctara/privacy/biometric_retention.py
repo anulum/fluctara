@@ -110,6 +110,8 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.api.v1.aigencompat:forget_outcome_biometric_metrics",
     # Coherence healing: persisted and in-memory biometric-driven healing sessions.
     "fluctara.coherencehealing.persistence:forget_coherence_healing_biometrics",
+    # Sleep TMR gate: stateful per-plan causal EEG/IMU filter and arousal-veto controllers.
+    "fluctara.api.v1.sleep:forget_tmr_gate_sessions",
 )
 """Every biometric store's forgetter, as ``"module:function"``."""
 

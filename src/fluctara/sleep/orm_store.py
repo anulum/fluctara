@@ -41,6 +41,13 @@ from fluctara.sleep.observations import (
     validate_report,
     validate_stage,
 )
+from fluctara.sleep.tmr import (
+    MAX_TMR_RECALL_LOGS,
+    TmrSafetyBounds,
+    project_tmr_plan,
+    validate_tmr_plan_input,
+    validate_tmr_recall_input,
+)
 
 
 class ORMSleepStore(PersistentEngineMixin):
@@ -326,3 +333,168 @@ class ORMSleepStore(PersistentEngineMixin):
     ) -> list[dict[str, Any]]:
         """List independent reported narratives with actual output/provenance fields."""
         return self._list_record_views("dream_session", limit, owner)
+
+    def create_tmr_plan(
+        self,
+        *,
+        cue_id: str,
+        learning_label: str,
+        mode: str = "gated_eeg",
+        open_loop_opt_in: bool = False,
+        open_loop_warning_acknowledged: bool = False,
+        bounds: TmrSafetyBounds | None = None,
+        owner: str | None = None,
+    ) -> dict[str, Any]:
+        """Create a sealed-at-rest 24-hour Targeted Memory Reactivation plan.
+
+        Parameters
+        ----------
+        cue_id : str
+            Deterministic audible cue identifier from :class:`TmrCueId`.
+        learning_label : str
+            Daytime study or skill topic paired with ``cue_id``.
+        mode : str, default "gated_eeg"
+            ``"gated_eeg"`` (default) or ``"open_loop"``.
+        open_loop_opt_in : bool, default False
+            Explicit opt-in required for open-loop cueing.
+        open_loop_warning_acknowledged : bool, default False
+            Explicit acknowledgement of the sleep-disturbance warning.
+        bounds : TmrSafetyBounds | None, optional
+            Acoustic cap specification validated fail-closed.
+        owner : str | None, optional
+            Authenticated account identifier owning this plan.
+
+        Returns
+        -------
+        dict[str, Any]
+            Projected TMR plan document with citations and evidence metadata.
+        """
+        selected_cue, selected_mode, cleaned_label, checked_bounds = validate_tmr_plan_input(
+            cue_id=cue_id,
+            learning_label=learning_label,
+            mode=mode,
+            open_loop_opt_in=open_loop_opt_in,
+            open_loop_warning_acknowledged=open_loop_warning_acknowledged,
+            bounds=bounds or TmrSafetyBounds(),
+        )
+        plan_id = uuid.uuid4().hex
+        now_iso = datetime.now(UTC).isoformat()
+        data: dict[str, Any] = {
+            "plan_id": plan_id,
+            "created_at": now_iso,
+            "cue_id": selected_cue.value,
+            "learning_label": cleaned_label,
+            "mode": selected_mode.value,
+            "open_loop_opt_in": bool(open_loop_opt_in and selected_mode.value == "open_loop"),
+            "open_loop_warning_acknowledged": bool(
+                open_loop_warning_acknowledged and selected_mode.value == "open_loop"
+            ),
+            "safety_bounds": checked_bounds.to_dict(),
+            "recall_logs": [],
+            "measurement_source": "user_report",
+        }
+        self._store("tmr_plan", plan_id, data, user_id=owner)
+        return project_tmr_plan(data)
+
+    def get_tmr_plan(self, plan_id: str, owner: str | None = None) -> dict[str, Any] | None:
+        """Read one owner-scoped TMR plan and its morning recall logs, or ``None``."""
+        record = self._load_session("tmr_plan", plan_id, owner)
+        return project_tmr_plan(record) if record is not None else None
+
+    def list_tmr_plans(self, limit: int = 20, owner: str | None = None) -> list[dict[str, Any]]:
+        """List up to 100 newest sealed TMR plans for ``owner``."""
+        validate_limit(limit)
+        if self._db is None:
+            records = list(reversed(self._list_entities("tmr_plan", user_id=owner, limit=None)))[
+                :limit
+            ]
+        else:
+            rows = (
+                self._record_query(self._db, "tmr_plan", owner)
+                .order_by(GenericStore.created_at.desc())
+                .limit(limit)
+                .all()
+            )
+            records = [self._decode_payload(row.data_json) for row in rows]
+        return [project_tmr_plan(record) for record in records]
+
+    def log_tmr_recall(
+        self,
+        plan_id: str,
+        *,
+        recall_notes: str,
+        confidence_rating: int,
+        sleep_disrupted: bool = False,
+        owner: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Append one sealed-at-rest morning recall log to an existing TMR plan."""
+        notes, rating, disrupted = validate_tmr_recall_input(
+            recall_notes=recall_notes,
+            confidence_rating=confidence_rating,
+            sleep_disrupted=sleep_disrupted,
+        )
+
+        def apply(record: dict[str, Any]) -> None:
+            """Append one validated recall entry bounded to ``MAX_TMR_RECALL_LOGS``."""
+            logs = record.setdefault("recall_logs", [])
+            if len(logs) >= MAX_TMR_RECALL_LOGS:
+                raise SleepRecordConflict("Morning recall log document is full")
+            logs.append(
+                {
+                    "log_id": uuid.uuid4().hex,
+                    "logged_at": datetime.now(UTC).isoformat(),
+                    "recall_notes": notes,
+                    "confidence_rating": rating,
+                    "sleep_disrupted": disrupted,
+                    "measurement_source": "user_report",
+                }
+            )
+
+        with self._key_lock("tmr_plan", plan_id):
+            if self._db is None:
+                original = self._load_session("tmr_plan", plan_id, owner)
+                if original is None:
+                    return None
+                changed = deepcopy(original)
+                apply(changed)
+                self._store("tmr_plan", plan_id, changed, user_id=owner)
+            else:
+                query = self._record_query(self._db, "tmr_plan", owner).filter(
+                    GenericStore.entity_id == plan_id
+                )
+                row = query.first()
+                if row is None:
+                    return None
+                original = self._decode_payload(row.data_json)
+                changed = deepcopy(original)
+                apply(changed)
+                result = self._db.execute(
+                    update(GenericStore)
+                    .where(GenericStore.id == row.id, GenericStore.data_json == row.data_json)
+                    .values(
+                        data_json=self._encode_payload(changed),
+                        updated_at=datetime.now(UTC),
+                    )
+                    .execution_options(synchronize_session=False)
+                )
+                if int(getattr(result, "rowcount", 0)) != 1:
+                    self._db.rollback()
+                    raise SleepRecordConflict("Record changed concurrently; reload before retry")
+                self._commit()
+            return project_tmr_plan(changed)
+
+    def delete_tmr_plan(self, plan_id: str, owner: str | None = None) -> bool:
+        """Delete an owner-scoped TMR plan and all of its sealed morning recall logs."""
+        with self._key_lock("tmr_plan", plan_id):
+            if self._db is None:
+                existing = self._load_session("tmr_plan", plan_id, owner)
+                if existing is None:
+                    return False
+                self._delete("tmr_plan", plan_id)
+                return True
+            query = self._record_query(self._db, "tmr_plan", owner).filter(
+                GenericStore.entity_id == plan_id
+            )
+            deleted = int(query.delete(synchronize_session=False))
+            self._commit()
+            return deleted > 0

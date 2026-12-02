@@ -92,6 +92,55 @@ def _meter_admitted_ambient_chunk(
         return False
 
 
+def _has_active_sleep_admission(
+    request: Request,
+    user_id: str,
+    admission_id: str,
+) -> bool:
+    """Check whether the caller owns an active listening admission before rendering a slice."""
+    try:
+        from fluctara.api.v1.listening import get_listening_store
+
+        return get_listening_store(request).has_active_listening_admission(admission_id, user_id)
+    except Exception:
+        logger.warning("sleep listening-admission check failed", exc_info=True)
+        return False
+
+
+def _meter_admitted_sleep_chunk(
+    request: Request,
+    user_id: str,
+    admission_id: str,
+    chunk_seconds: float,
+) -> bool:
+    """Meter the validated rendered sleep-audio slice duration against the active admission."""
+    try:
+        from fluctara.api.v1.listening import get_listening_store
+
+        return get_listening_store(request).meter_listening_chunk(
+            admission_id, user_id, chunk_seconds=chunk_seconds
+        )
+    except Exception:
+        logger.warning("sleep listening-admission metering failed", exc_info=True)
+        return False
+
+
+def _validated_sleep_slice_seconds(request: Request, response: Response) -> float | None:
+    """Extract the validated rendered sleep-audio slice duration from a 2xx render response."""
+    raw = getattr(request.state, "sleep_rendered_seconds", None)
+    if raw is None:
+        raw = response.headers.get("x-fluctara-sleep-slice-seconds")
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        return None
+    if not (val > 0.0 and val <= 60.0) or val != val:
+        return None
+    return val
+
+
 def _resource_limit(tier: str, resource: str) -> int:
     """Return a tier's daily limit for one resource (unknown tiers count as free)."""
     return RESOURCE_QUOTAS.get(tier, RESOURCE_QUOTAS["free"]).get(resource, 999999)
@@ -189,6 +238,7 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next: Callable[[Request], Any]) -> Response:
         from fluctara.contracts.ambient_playback import AMBIENT_CHUNK_PATH
+        from fluctara.sleep.tmr import SLEEP_AUDIO_RENDER_PATH
 
         if request.url.path in QUOTA_EXEMPT_PATHS:
             exempt: Response = await call_next(request)
@@ -215,6 +265,30 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
                 if metered:
                     admitted_response: Response = await call_next(request)
                     return admitted_response
+        elif authenticated and request.url.path == SLEEP_AUDIO_RENDER_PATH:
+            admission_id = request.headers.get(LISTENING_ADMISSION_HEADER, "").strip()
+            if admission_id:
+                active = await run_in_threadpool(
+                    _has_active_sleep_admission, request, str(user_id), admission_id
+                )
+                if active:
+                    sleep_response: Response = await call_next(request)
+                    if 200 <= sleep_response.status_code < 300:
+                        slice_seconds = _validated_sleep_slice_seconds(request, sleep_response)
+                        if slice_seconds is not None:
+                            metered = await run_in_threadpool(
+                                _meter_admitted_sleep_chunk,
+                                request,
+                                str(user_id),
+                                admission_id,
+                                slice_seconds,
+                            )
+                            if not metered:
+                                return JSONResponse(
+                                    {"detail": "Listening admission duration exhausted"},
+                                    status_code=429,
+                                )
+                    return sleep_response
 
         # Global request quota
         self._counters[user_id]["_total"] += 1
