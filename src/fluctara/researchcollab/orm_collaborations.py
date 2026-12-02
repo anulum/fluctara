@@ -19,12 +19,24 @@ from fluctara.db.persistent import PersistentEngineMixin
 
 
 class ORMCollaborationStore(PersistentEngineMixin):
-    """Persistent collaboration store: collaborations and shared data."""
+    """Store collaboration and research records using the supplied session.
+
+    Each instance can also hold records in memory for callers without a
+    database session. The caller enforces access to collaboration records.
+    """
 
     _engine_name = "researchcollab"
     _seal_at_rest = True
 
     def __init__(self, db: Session | None = None):
+        """Bind a database session or initialise instance-local storage.
+
+        Parameters
+        ----------
+        db : sqlalchemy.orm.Session or None, optional
+            Session used for persisted records. With None, records live in the
+            current store instance.
+        """
         self._init_persistent(db)
 
     def create_collaboration(self, title: str, owner_id: str, study_id: str = "") -> dict[str, Any]:
