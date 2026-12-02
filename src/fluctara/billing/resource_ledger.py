@@ -498,3 +498,68 @@ class ResourceLedger:
                 (owner, operation_id),
             )
             return self.get(owner, operation_id)
+
+    def requeue_abandoned(
+        self,
+        owner: str,
+        operation_id: str,
+        *,
+        worker: str,
+        within: TransactionCustody | None = None,
+    ) -> ResourceOperation:
+        """Return a kernel-fenced, unpublished started operation to ``reserved`` once.
+
+        Parameters
+        ----------
+        owner, operation_id : str
+            Exact started operation owned by ``owner``.
+        worker : str
+            Verified worker settlement token proved abandoned via kernel fencing.
+        within : callable or None
+            Optional dependent custody callback (for example updating lease counts
+            and clearing the prior launch attempt) executed atomically before commit.
+
+        Returns
+        -------
+        ResourceOperation
+            Updated receipt back in ``reserved`` status, keeping its original quota unit.
+
+        Raises
+        ------
+        ResourceConflict
+            Operation is not ``started``, worker token mismatches, a published result
+            already exists, or dependent custody refuses re-leasing.
+        """
+        with self._write():
+            current = self.get(owner, operation_id)
+            if current.status != "started":
+                raise ResourceConflict("Only started resource operations can be re-leased")
+            has_results = self._db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='resource_results'"
+            ).fetchone()
+            if (
+                has_results
+                and self._db.execute(
+                    "SELECT 1 FROM resource_results WHERE identity=?",
+                    (result_identity(owner, operation_id),),
+                ).fetchone()
+            ):
+                raise ResourceConflict("Published resource results cannot be re-leased")
+            row = self._db.execute(
+                "SELECT worker FROM resource_operations WHERE owner=? AND operation_id=?",
+                (owner, operation_id),
+            ).fetchone()
+            if not worker or row["worker"] != worker:
+                raise ResourceConflict("Running work needs worker-confirmed failure")
+            if within is not None:
+                within(self._db, current)
+            self._db.execute(
+                "DELETE FROM resource_worker_guards WHERE operation_id=?",
+                (operation_id,),
+            )
+            self._db.execute(
+                "UPDATE resource_operations SET status='reserved',worker=NULL "
+                "WHERE owner=? AND operation_id=? AND status='started' AND worker=?",
+                (owner, operation_id, worker),
+            )
+            return self.get(owner, operation_id)

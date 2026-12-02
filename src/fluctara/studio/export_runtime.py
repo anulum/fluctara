@@ -29,6 +29,16 @@ DURABLE_FILESYSTEMS: Final = frozenset({"ext2", "ext3", "ext4", "xfs", "btrfs", 
 #: instead of being judged from a truncated read.
 MOUNTINFO_LIMIT: Final = 262144
 
+#: Upper bound on parallel Studio export worker slots per host.
+MAX_CONCURRENT_EXPORTS: Final = 8
+
+#: Lower and upper bounds on optional per-job virtual memory limits (``RLIMIT_AS``).
+MIN_MEMORY_BYTES: Final = 32 * 2**20
+MAX_MEMORY_BYTES: Final = 64 * 2**30
+
+#: Upper bound on automatic crash re-leases per Studio export job.
+MAX_CRASH_RE_LEASES: Final = 3
+
 
 def read_mountinfo() -> str:
     """Read the mount table up to one character past :data:`MOUNTINFO_LIMIT`.
@@ -107,6 +117,14 @@ def on_durable_storage(
     return device != root_device and f"{os.major(device)}:{os.minor(device)}" in durable_devices
 
 
+def _optional_int_env(name: str) -> int | None:
+    """Parse an optional integer environment variable, returning ``None`` when unset or empty."""
+    raw = os.environ.get(name)
+    if raw is None or raw == "":
+        return None
+    return int(raw)
+
+
 class StudioExportRuntimeUnavailable(RuntimeError):
     """The selected maintained renderer or codec cannot execute on this host."""
 
@@ -129,6 +147,10 @@ class StudioExportRuntime(BaseModel):
     max_master_bytes: int = Field(default=128 * 2**20, ge=44, le=2**32 - 1)
     max_audiovisual_bytes: int = Field(default=256 * 2**20, ge=2**20, le=256 * 2**20)
     job_seconds: int = Field(default=120, ge=1, le=21600)
+    max_concurrent_exports: int = Field(default=1, ge=1, le=MAX_CONCURRENT_EXPORTS)
+    max_cpu_seconds: int | None = Field(default=None, ge=1, le=21600)
+    max_memory_bytes: int | None = Field(default=None, ge=MIN_MEMORY_BYTES, le=MAX_MEMORY_BYTES)
+    max_crash_re_leases: int = Field(default=1, ge=0, le=MAX_CRASH_RE_LEASES)
     ffmpeg: str = "ffmpeg"
     ffprobe: str = "ffprobe"
     timeout_command: str = "timeout"
@@ -174,6 +196,10 @@ class StudioExportRuntime(BaseModel):
                 os.environ.get("FLUCTARA_STUDIO_AUDIOVISUAL_PACKAGE_BYTES", str(256 * 2**20))
             ),
             job_seconds=int(os.environ.get("FLUCTARA_STUDIO_EXPORT_JOB_SECONDS", "120")),
+            max_concurrent_exports=int(os.environ.get("FLUCTARA_STUDIO_EXPORT_WORKERS", "1")),
+            max_cpu_seconds=_optional_int_env("FLUCTARA_STUDIO_EXPORT_CPU_SECONDS"),
+            max_memory_bytes=_optional_int_env("FLUCTARA_STUDIO_EXPORT_MEMORY_BYTES"),
+            max_crash_re_leases=int(os.environ.get("FLUCTARA_STUDIO_EXPORT_MAX_RELEASES", "1")),
             ffmpeg=os.environ.get("FLUCTARA_STUDIO_EXPORT_FFMPEG", "ffmpeg"),
             ffprobe=os.environ.get("FLUCTARA_STUDIO_EXPORT_FFPROBE", "ffprobe"),
             timeout_command=os.environ.get("FLUCTARA_STUDIO_EXPORT_TIMEOUT", "timeout"),

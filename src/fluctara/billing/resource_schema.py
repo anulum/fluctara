@@ -20,6 +20,7 @@ ResourceComponent = Literal[
     "studio-exports",
     "studio-export-fences",
     "studio-export-attempts",
+    "studio-export-leases",
 ]
 
 
@@ -28,6 +29,17 @@ class ResourceSchemaError(sqlite3.OperationalError):
 
 
 _SCHEMAS: dict[str, tuple[str, ...]] = {
+    "studio-export-leases": (
+        """
+        CREATE TABLE IF NOT EXISTS studio_export_leases (
+            operation_id TEXT PRIMARY KEY,
+            slot_index INTEGER NOT NULL CHECK(slot_index >= 0),
+            slot_lock_identity TEXT NOT NULL,
+            lease_count INTEGER NOT NULL CHECK(lease_count >= 1),
+            clean_exit INTEGER NOT NULL DEFAULT 0 CHECK(clean_exit IN (0,1))
+        )
+        """,
+    ),
     "studio-export-attempts": (
         """
         CREATE TABLE IF NOT EXISTS studio_export_attempts (
@@ -115,7 +127,7 @@ _SCHEMAS: dict[str, tuple[str, ...]] = {
 }
 
 
-@lru_cache(maxsize=7)
+@lru_cache(maxsize=8)
 def _expected_schema(component: ResourceComponent) -> tuple[tuple[str, str], ...]:
     """Let SQLite canonicalize this version's declared table and index definitions."""
     reference = sqlite3.connect(":memory:")

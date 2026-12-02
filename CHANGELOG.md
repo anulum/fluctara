@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-02 — Parallel Studio export workers, kernel bounds, and live-downsize accounting)
+
+- Added configurable parallel Studio export worker slots (`FLUCTARA_STUDIO_EXPORT_WORKERS`, 1–8, default 1) against the file-backed SQLite ledger (`BEGIN IMMEDIATE`) with per-slot exclusive kernel guard files, optional kernel `RLIMIT_CPU` and `RLIMIT_AS` bounds in the child bootstrap, and bounded crash re-leasing (`FLUCTARA_STUDIO_EXPORT_MAX_RELEASES`, 0–3, default 1) into fresh per-attempt workspaces.
+- Downsizing the worker slot count recovers abandoned higher-slot leases under their original guards and counts still-live inherited higher-slot children against the reduced slot limit so active render processes never exceed `FLUCTARA_STUDIO_EXPORT_WORKERS`.
+
 ### Fixed (2026-12-01 — Audio renders stay audible and below Nyquist)
 
 - **The defect.** `/api/v1/audio` took `carrier_hz` up to 20,000 Hz and `beat_hz` up to 100 Hz, so a binaural or monaural right-ear tone could reach 20,100 Hz, which is ultrasonic. `sample_rate` could be as low as 8,000 Hz, so a 20 kHz carrier aliased.

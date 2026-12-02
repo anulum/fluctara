@@ -13,7 +13,6 @@ import argparse
 import signal
 import time
 from collections.abc import Iterator
-from pathlib import Path
 
 from fluctara.billing.resource_ledger import ResourceLedger
 from fluctara.billing.resource_results import ResourceResults
@@ -23,6 +22,12 @@ from fluctara.billing.resource_workers import (
 )
 from fluctara.contracts.studio_audiovisual import StudioAudiovisualSettings
 from fluctara.studio.export_identity import studio_renderer_identity
+from fluctara.studio.export_leases import (
+    mark_studio_export_clean_exit,
+    read_studio_export_lease,
+    studio_export_slot_path,
+    studio_export_workspace,
+)
 from fluctara.studio.export_render import StudioExportRenderError, render_studio_export
 from fluctara.studio.export_runtime import StudioExportRuntime
 from fluctara.studio.export_store import StudioExportStore
@@ -33,7 +38,11 @@ class StudioExportCancelled(RuntimeError):
 
 
 def execute_studio_export(
-    runtime: StudioExportRuntime, operation_id: str, export_guard_descriptor: int
+    runtime: StudioExportRuntime,
+    operation_id: str,
+    export_guard_descriptor: int,
+    *,
+    slot_index: int = 0,
 ) -> None:
     """Render one durable input, prepare provenance, publish bytes, then settle once.
 
@@ -44,7 +53,9 @@ def execute_studio_export(
     operation_id : str
         Original ledger-selected input. Account and worker secrets are never argv.
     export_guard_descriptor : int
-        Actual inherited exclusive export lease; never reopen a supposed live lease.
+        Actual inherited exclusive export slot lease; never reopen a supposed live lease.
+    slot_index : int, optional
+        Zero-based worker slot owning ``export_guard_descriptor`` (default ``0``).
 
     Raises
     ------
@@ -59,7 +70,9 @@ def execute_studio_export(
     therefore cannot permit redispatch while an encoder remains alive.
     """
     verify_inherited_resource_guard(
-        runtime.billing_path + ".studio-export", export_guard_descriptor, exclusive=True
+        studio_export_slot_path(runtime.billing_path, slot_index),
+        export_guard_descriptor,
+        exclusive=True,
     )
     signal.signal(signal.SIGALRM, signal.SIG_DFL)
     remaining, _ = signal.getitimer(signal.ITIMER_REAL)
@@ -102,10 +115,16 @@ def execute_studio_export(
                 if time.monotonic() >= deadline:
                     raise StudioExportRenderError("Studio export execution budget elapsed")
 
+            lease = read_studio_export_lease(runtime.billing_path, operation_id)
+            workspace = studio_export_workspace(
+                runtime.export_root,
+                operation_id,
+                lease.lease_count if lease is not None else 1,
+            )
             rendered = render_studio_export(
                 operation_id,
                 manifest,
-                Path(runtime.export_root) / operation_id,
+                workspace,
                 checkpoint=checkpoint,
                 max_master_bytes=runtime.max_master_bytes,
                 max_audiovisual_bytes=runtime.max_audiovisual_bytes,
@@ -142,6 +161,9 @@ def execute_studio_export(
                 )
             # Publication wins cancellation. No post-publication cancellation check.
             ledger.finish(owner, operation_id, worker, artifact=operation_id, sha256=receipt.sha256)
+    except Exception:
+        mark_studio_export_clean_exit(runtime.billing_path, operation_id)
+        raise
     finally:
         if jobs is not None:
             jobs.close()
@@ -157,10 +179,16 @@ def main() -> int:
     parser.add_argument("--runtime", required=True)
     parser.add_argument("--operation", required=True)
     parser.add_argument("--guard", type=int, required=True)
+    parser.add_argument("--slot", type=int, default=0)
     arguments = parser.parse_args()
     try:
         runtime = StudioExportRuntime.model_validate_json(arguments.runtime)
-        execute_studio_export(runtime, arguments.operation, arguments.guard)
+        execute_studio_export(
+            runtime,
+            arguments.operation,
+            arguments.guard,
+            slot_index=arguments.slot,
+        )
     except Exception:
         return 1
     return 0

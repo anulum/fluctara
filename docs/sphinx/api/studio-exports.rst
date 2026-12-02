@@ -61,7 +61,7 @@ renderer imports and is not renewed after imports. A durable launch attempt
 precedes child creation; restart recovers it under the original exclusive export
 guard instead of redispatching an uncertain reservation. Pre-dispatch failure
 releases capacity only after actual guard quiescence. A changed guard inode refuses
-recovery and preserves the reservation.
+recovery and preserves the reservation. Parallel rendering runs against the file-backed SQLite ledger (``BEGIN IMMEDIATE``) bounded by ``FLUCTARA_STUDIO_EXPORT_WORKERS`` (1–8, default 1) with independent per-slot exclusive guard files (``.studio-export`` for slot 0 and ``.studio-export.slot-<k>`` for slots 1–7); restarting with fewer slots recovers abandoned higher-slot leases under their original guards and counts still-live inherited higher-slot children toward the reduced slot limit so concurrent renders never exceed ``FLUCTARA_STUDIO_EXPORT_WORKERS``. Optional kernel ``RLIMIT_CPU`` (``FLUCTARA_STUDIO_EXPORT_CPU_SECONDS``) and ``RLIMIT_AS`` (``FLUCTARA_STUDIO_EXPORT_MEMORY_BYTES``, 32 MiB–64 GiB) enforcement is armed by the bootstrap prior to renderer imports, with bounded crash re-leasing via ``FLUCTARA_STUDIO_EXPORT_MAX_RELEASES`` (0–3, default 1) into a new ``<operation_id>.attempt-<n>`` workspace that preserves earlier partials.
 
 Native endpoint and contract reference
 --------------------------------------
@@ -94,6 +94,9 @@ not another quota or worker token.
 
 .. automodule:: fluctara.studio.export_attempts
    :members: record_studio_export_attempt, studio_export_attempt_identity, unstarted_studio_export_attempts
+
+.. automodule:: fluctara.studio.export_leases
+   :members: StudioExportLease, POSTGRESQL_SKIP_LOCKED_CLAIM_SQL, studio_export_slot_path, studio_export_workspace, read_studio_export_lease, mark_studio_export_clean_exit, unstarted_attempts_for_slot, started_operations_for_slot, orphaned_lease_slots, re_lease_custody
 
 .. automodule:: fluctara.studio.export_recovery
    :members: recover_studio_export

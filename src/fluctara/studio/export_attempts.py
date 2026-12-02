@@ -7,15 +7,29 @@
 # Fluctara — Durable Studio child launch custody
 """Prevent redispatch after controller or child death before ledger dispatch."""
 
+from __future__ import annotations
+
 import sqlite3
 from contextlib import closing
 
 from fluctara.billing.resource_ledger import ResourceConflict
 from fluctara.billing.resource_workers import verify_inherited_resource_guard
+from fluctara.studio.export_leases import (
+    record_studio_export_lease_in_txn,
+    studio_export_slot_path,
+)
 
 
-def record_studio_export_attempt(path: str, owner: str, operation_id: str, descriptor: int) -> bool:
-    """Record one launch under the actual exclusive export lease before spawning.
+def record_studio_export_attempt(
+    path: str,
+    owner: str,
+    operation_id: str,
+    descriptor: int,
+    *,
+    slot_index: int = 0,
+    allow_claimed_skip: bool = False,
+) -> bool:
+    """Record one launch under the actual exclusive export slot lease before spawning.
 
     Parameters
     ----------
@@ -24,21 +38,28 @@ def record_studio_export_attempt(path: str, owner: str, operation_id: str, descr
     owner, operation_id : str
         Exact original reservation. No owner or input data enters this table.
     descriptor : int
-        Held exclusive export guard inherited by the subsequent child.
+        Held exclusive export slot guard inherited by the subsequent child.
+    slot_index : int, optional
+        Zero-based export worker slot acquiring this launch (default ``0``).
+    allow_claimed_skip : bool, optional
+        When ``True``, return ``False`` if another parallel slot already claimed
+        ``operation_id`` instead of raising :class:`ResourceConflict`.
 
     Returns
     -------
     bool
-        False if cancellation or settlement already made dispatch unavailable.
+        False if cancellation, settlement, or another slot's claim made dispatch
+        unavailable.
 
     Raises
     ------
     ResourceConflict
-        Another durable attempt already exists. It must be recovered, never retried.
+        Another durable attempt already exists and ``allow_claimed_skip`` is False.
     ResourceWorkersBusy, OSError
         The descriptor cannot prove exclusive custody of the current named guard.
     """
-    identity = verify_inherited_resource_guard(path + ".studio-export", descriptor, exclusive=True)
+    slot_path = studio_export_slot_path(path, slot_index)
+    identity = verify_inherited_resource_guard(slot_path, descriptor, exclusive=True)
     with closing(sqlite3.connect(path, timeout=15)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute(
@@ -52,8 +73,11 @@ def record_studio_export_attempt(path: str, owner: str, operation_id: str, descr
         if db.execute(
             "SELECT 1 FROM studio_export_attempts WHERE operation_id=?", (operation_id,)
         ).fetchone():
+            if allow_claimed_skip:
+                return False
             raise ResourceConflict("Studio export launch already owns durable custody")
         db.execute("INSERT INTO studio_export_attempts VALUES (?,?)", (operation_id, identity))
+        record_studio_export_lease_in_txn(db, operation_id, slot_index, identity)
     return True
 
 
