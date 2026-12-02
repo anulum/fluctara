@@ -27,6 +27,8 @@ from fluctara.marketplace.developer_terms import (
 
 
 class PluginCategory(StrEnum):
+    """Name the standard categories used to label catalogue plugins."""
+
     AUDIO = "audio"
     BIOFEEDBACK = "biofeedback"
     CLINICAL = "clinical"
@@ -38,6 +40,8 @@ class PluginCategory(StrEnum):
 
 
 class PluginStatus(StrEnum):
+    """Identify the stored plugin lifecycle states used by catalogue filters."""
+
     DRAFT = "draft"
     IN_REVIEW = "in_review"
     PUBLISHED = "published"
@@ -46,6 +50,8 @@ class PluginStatus(StrEnum):
 
 
 class PricingModel(StrEnum):
+    """Name the standard pricing labels carried by catalogue records."""
+
     FREE = "free"
     ONE_TIME = "one_time"
     SUBSCRIPTION = "subscription"
@@ -53,6 +59,8 @@ class PricingModel(StrEnum):
 
 
 class DeveloperTier(StrEnum):
+    """Name the tiers available through marketplace operator grants."""
+
     FREE = "free"
     VERIFIED = "verified"
     PREMIUM = "premium"
@@ -60,6 +68,12 @@ class DeveloperTier(StrEnum):
 
 @dataclass
 class DeveloperAccount:
+    """Store a developer's identity, grant history and publication counters.
+
+    The requested tier records the registration preference. The current
+    tier, verification mark and revenue share reflect granted terms.
+    """
+
     developer_id: str
     user_id: str
     display_name: str
@@ -75,6 +89,11 @@ class DeveloperAccount:
 
 @dataclass
 class PluginVersion:
+    """Store one version's label, release notes and compatibility metadata.
+
+    The marketplace records the publication time as an ISO 8601 UTC string.
+    """
+
     version: str
     changelog: str = ""
     min_fluctara_version: str = ""
@@ -83,6 +102,12 @@ class PluginVersion:
 
 @dataclass
 class Plugin:
+    """Store a marketplace listing and its version and rating history.
+
+    The price is stored in cents. The install count tracks active records,
+    while the rating fields summarise the reviews submitted for this listing.
+    """
+
     plugin_id: str
     developer_id: str
     name: str
@@ -105,6 +130,11 @@ class Plugin:
 
 @dataclass
 class PluginInstall:
+    """Store the version selected when a user installed a plugin.
+
+    An absent uninstall timestamp identifies an active install.
+    """
+
     install_id: str
     plugin_id: str
     user_id: str
@@ -115,6 +145,11 @@ class PluginInstall:
 
 @dataclass
 class PluginReview:
+    """Store a submitted rating, optional text and public helpful-vote count.
+
+    The marketplace stores voter IDs separately from this record.
+    """
+
     review_id: str
     plugin_id: str
     user_id: str
@@ -127,6 +162,8 @@ class PluginReview:
 
 @dataclass
 class Collection:
+    """Store a named, ordered list of plugin IDs and the curator's account ID."""
+
     collection_id: str
     name: str
     description: str = ""
@@ -143,6 +180,7 @@ class PluginMarketplace:
     """In-memory plugin marketplace: developers, plugins, installs, reviews, collections."""
 
     def __init__(self) -> None:
+        """Start with an empty catalogue and independent account records."""
         self._developers: dict[str, DeveloperAccount] = {}
         self._plugins: dict[str, Plugin] = {}
         self._slug_index: dict[str, str] = {}
@@ -204,10 +242,12 @@ class PluginMarketplace:
         ]
 
     def get_developer(self, developer_id: str) -> dict[str, Any] | None:
+        """Return a serialised developer by ID or None if absent."""
         d = self._developers.get(developer_id)
         return asdict(d) if d else None
 
     def list_developers(self) -> list[dict[str, Any]]:
+        """Return serialised developers in registration order."""
         return [asdict(d) for d in self._developers.values()]
 
     # --- Plugins ---
@@ -223,6 +263,11 @@ class PluginMarketplace:
         version: str = "1.0.0",
         tags: list[str] | None = None,
     ) -> Plugin | None:
+        """Publish a listing and its initial version under an existing developer.
+
+        An unknown developer ID returns None. A generated numeric suffix
+        distinguishes slugs that would otherwise be identical.
+        """
         dev = self._developers.get(developer_id)
         if not dev:
             return None
@@ -260,6 +305,11 @@ class PluginMarketplace:
     def add_version(
         self, plugin_id: str, version: str, changelog: str = ""
     ) -> PluginVersion | None:
+        """Append a version and select it as the plugin's current version.
+
+        The operation records the release and update times in UTC. An
+        unknown plugin ID returns None.
+        """
         p = self._plugins.get(plugin_id)
         if not p:
             return None
@@ -272,10 +322,12 @@ class PluginMarketplace:
         return ver
 
     def get_plugin(self, plugin_id: str) -> dict[str, Any] | None:
+        """Return the serialised plugin or None for an unknown ID."""
         p = self._plugins.get(plugin_id)
         return asdict(p) if p else None
 
     def get_plugin_by_slug(self, slug: str) -> dict[str, Any] | None:
+        """Return the serialised plugin for a known exact slug."""
         pid = self._slug_index.get(slug)
         return self.get_plugin(pid) if pid else None
 
@@ -287,6 +339,13 @@ class PluginMarketplace:
         sort: str = "installs",
         limit: int = 20,
     ) -> list[dict[str, Any]]:
+        """Search published listings and return serialised results.
+
+        A nonempty query matches substrings of the lowercased name,
+        description or slug. Category and pricing filters match exactly.
+        Sort descending by installs, rating, newest or updated, falling
+        back to installs for other keys. Apply the limit as a slice stop.
+        """
         results = [p for p in self._plugins.values() if p.status == "published"]
         if query:
             q = query.lower()
@@ -310,15 +369,25 @@ class PluginMarketplace:
         return [asdict(p) for p in results[:limit]]
 
     def featured_plugins(self, limit: int = 10) -> list[dict[str, Any]]:
+        """Return featured listings in insertion order, sliced at the limit."""
         return [asdict(p) for p in self._plugins.values() if p.featured][:limit]
 
     def trending_plugins(self, limit: int = 10) -> list[dict[str, Any]]:
+        """Return published listings by decreasing active install count.
+
+        Apply the limit as a slice stop after filtering and sorting.
+        """
         ranked = sorted(self._plugins.values(), key=lambda p: p.install_count, reverse=True)
         return [asdict(p) for p in ranked if p.status == "published"][:limit]
 
     # --- Installs ---
 
     def install_plugin(self, plugin_id: str, user_id: str) -> PluginInstall | None:
+        """Record the current version as an active install for the user.
+
+        An absent plugin or an existing active install returns None.
+        A new record increments the plugin and developer install counters.
+        """
         p = self._plugins.get(plugin_id)
         if not p:
             return None
@@ -337,6 +406,11 @@ class PluginMarketplace:
         return inst
 
     def uninstall_plugin(self, plugin_id: str, user_id: str) -> bool:
+        """Close the user's active install and update the plugin's counter.
+
+        Return whether an active install was found. The developer's
+        lifetime counter retains the earlier installation.
+        """
         for inst in self._installs.get(plugin_id, []):
             if inst.user_id == user_id and inst.uninstalled_at is None:
                 inst.uninstalled_at = datetime.now(UTC).isoformat()
@@ -347,6 +421,7 @@ class PluginMarketplace:
         return False
 
     def list_user_installs(self, user_id: str) -> list[dict[str, Any]]:
+        """Return serialised active installs for a single user."""
         out = []
         for installs in self._installs.values():
             for i in installs:
@@ -359,6 +434,12 @@ class PluginMarketplace:
     def add_review(
         self, plugin_id: str, user_id: str, rating: int, title: str = "", body: str = ""
     ) -> PluginReview | None:
+        """Append a review and recompute the plugin's rating average and count.
+
+        Clamp the supplied rating from one through five. Each submission
+        creates a row in this in-memory catalogue. An unknown plugin
+        returns None.
+        """
         if plugin_id not in self._plugins:
             return None
         rating = max(1, min(5, rating))
@@ -371,6 +452,10 @@ class PluginMarketplace:
         return review
 
     def list_reviews(self, plugin_id: str, limit: int = 20) -> list[dict[str, Any]]:
+        """Return serialised reviews for the plugin, newest first.
+
+        Apply the limit as a slice stop. Unknown plugin IDs yield an empty list.
+        """
         revs = self._reviews.get(plugin_id, [])
         return [asdict(r) for r in sorted(revs, key=lambda r: r.created_at, reverse=True)[:limit]]
 
@@ -409,6 +494,11 @@ class PluginMarketplace:
         plugin_ids: list[str] | None = None,
         curator_id: str = "",
     ) -> Collection:
+        """Register an ordered list of plugin IDs with a name and curator.
+
+        An omitted list creates an empty collection. The marketplace stores
+        the IDs as supplied and returns the record with a generated ID.
+        """
         cid = uuid.uuid4().hex[:12]
         coll = Collection(
             cid, name, description, plugin_ids or [], curator_id, datetime.now(UTC).isoformat()
@@ -417,15 +507,23 @@ class PluginMarketplace:
         return coll
 
     def list_collections(self) -> list[dict[str, Any]]:
+        """Return serialised collections in registration order."""
         return [asdict(c) for c in self._collections.values()]
 
     def get_collection(self, collection_id: str) -> dict[str, Any] | None:
+        """Return a serialised collection by ID or None if absent."""
         c = self._collections.get(collection_id)
         return asdict(c) if c else None
 
     # --- Revenue stats ---
 
     def developer_revenue_stats(self, developer_id: str) -> dict[str, Any]:
+        """Summarise granted terms and active installs for the developer.
+
+        Include the number of existing listings and active installs, with a
+        separate count for listings carrying any pricing label other than
+        free. An unknown developer ID yields an empty dictionary.
+        """
         dev = self._developers.get(developer_id)
         if not dev:
             return {}

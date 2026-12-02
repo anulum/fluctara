@@ -9,6 +9,10 @@ discovery, user installs, reviews, and curated collections. All endpoints
 are ORM-backed via ``ORMPluginStore`` and require an authenticated bearer
 token.
 
+The ``PluginMarketplace`` Python class stores records in memory. The HTTP
+routes use the database-backed store for persistence and keep one review
+per account and plugin.
+
 Developers
 ----------
 
@@ -255,17 +259,19 @@ Request Models
      "developer_id": "dev_abc123",
      "name": "Gamma Boost Protocol",
      "description": "Enhanced gamma entrainment with adaptive feedback",
-     "category": "protocols",
+     "category": "audio",
      "pricing": "free",
      "price_cents": 0,
      "version": "1.0.0",
      "tags": ["gamma", "entrainment", "cognitive"]
    }
 
-Supported ``category`` values: ``protocols``, ``devices``, ``audio``,
-``visualization``, ``analytics``, ``other``.
+Standard category labels are ``audio``, ``biofeedback``, ``clinical``,
+``visualization``, ``analytics``, ``integration``, ``theme``, and ``other``.
 
-Supported ``pricing`` values: ``free``, ``paid``, ``freemium``.
+Standard pricing labels are ``free``, ``one_time``, ``subscription``, and
+``freemium``. The HTTP API stores category and pricing as strings. Search
+filters match the stored labels exactly.
 
 **VersionRequest:**
 
@@ -321,7 +327,7 @@ Search Query Parameters
    * - ``pricing``
      - str
      - ``null``
-     - Filter by pricing model (``free``, ``paid``, ``freemium``).
+     - Filter by the exact stored pricing label.
    * - ``sort``
      - str
      - ``installs``
