@@ -15,6 +15,7 @@ from typing import Any
 from fluctara.mail.bootstrap import (
     ensure_security_login_alert_mail_contract,
     ensure_security_mfa_mail_contracts,
+    ensure_security_passkey_recovered_mail_contract,
     ensure_security_passkey_removed_mail_contract,
     ensure_security_password_changed_mail_contract,
 )
@@ -268,6 +269,46 @@ class SecurityNotificationFlow:
                     "flow": "account_security",
                     "event": "mfa_transition",
                     "transition": transition,
+                    "event_id": event_id,
+                    "contains_marketing": False,
+                },
+            )
+        )
+
+    def queue_passkey_recovered(
+        self,
+        *,
+        user: User,
+        event_id: str,
+    ) -> dict[str, Any]:
+        """Queue a mandatory security alert after verified-email passkey recovery.
+
+        Parameters
+        ----------
+        user : User
+            Account whose passkey recovery succeeded.
+        event_id : str
+            Stable recovery event identifier used for outbox idempotency.
+
+        Returns
+        -------
+        dict[str, Any]
+            Persisted outbox row.
+        """
+        ensure_security_passkey_recovered_mail_contract(self._mail_store)
+        return self._mail_service.queue_template(
+            MailQueueRequest(
+                template_key="security.passkey_recovered",
+                message_class="security",
+                sender_role="security",
+                to_email=user.email,
+                user_id=user.id,
+                locale="en",
+                variables={"support_email": _support_email()},
+                idempotency_key=f"security.passkey_recovered:{event_id}",
+                metadata={
+                    "flow": "account_security",
+                    "reason": "passkey_recovery",
                     "event_id": event_id,
                     "contains_marketing": False,
                 },

@@ -73,6 +73,44 @@ class EmailVerificationFlow:
         queued = self._issue_and_queue(user)
         return RegistrationVerificationResult(user=user, queued_mail=queued)
 
+    def register_passkey_user(
+        self,
+        *,
+        user_id: str,
+        email: str,
+        display_name: str,
+        preferences: dict[str, Any] | None = None,
+        tenant_profile: str | None = None,
+    ) -> RegistrationVerificationResult:
+        """Create an unverified passkey-only user and queue registration mail.
+
+        Parameters
+        ----------
+        user_id : str
+            Pre-allocated user handle bound to the passkey attestation.
+        email : str
+            Account email address.
+        display_name : str
+            Account display name.
+        preferences : dict[str, Any] | None, optional
+            Initial account preferences dictionary.
+
+        Returns
+        -------
+        RegistrationVerificationResult
+            Created passwordless user and queued verification mail row.
+        """
+        user = self._user_store.create_passkey_user(
+            email,
+            display_name,
+            user_id=user_id,
+            email_verified=False,
+            preferences=preferences,
+            tenant_profile=tenant_profile,
+        )
+        queued = self._issue_and_queue(user)
+        return RegistrationVerificationResult(user=user, queued_mail=queued)
+
     def verify(self, *, email: str, raw_token: str) -> bool:
         """Consume a registration token and mark the account email verified."""
         user = self._user_store.get_by_email(email)

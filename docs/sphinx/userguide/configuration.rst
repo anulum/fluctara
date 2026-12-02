@@ -158,6 +158,46 @@ Environment Variables
      - ``Fluctara``
      - Human-readable relying-party name shown by browsers and authenticators
        during passkey registration.
+   * - ``FLUCTARA_WEBAUTHN_ALLOWED_ORIGINS``
+     - primary ``FLUCTARA_WEBAUTHN_ORIGIN`` only
+     - Optional comma-separated allow-list of additional HTTPS subdomain origins
+       and native Android ``android:apk-key-hash:<base64url-sha256>`` origins
+       permitted for WebAuthn ceremonies.
+   * - ``FLUCTARA_WEBAUTHN_MDS3_POLICY_PATH``
+     - unset
+     - Optional path to a reviewed offline FIDO2 MDS3 metadata JSON file
+       (enforcing sequence ``no``, ``nextUpdate`` expiry, and full
+       ``statusReports`` evaluation) without outbound runtime network fetches.
+   * - ``FLUCTARA_WEBAUTHN_MDS3_POLICY_SHA256``
+     - unset
+     - Optional 64-character SHA-256 hex digest pinning the offline MDS3 file
+       (mandatory in production unless a signed envelope key is configured).
+   * - ``FLUCTARA_WEBAUTHN_MDS3_HMAC_KEY``
+     - unset
+     - Optional HMAC-SHA256 secret authenticating signed offline MDS3 JSON
+       envelopes.
+   * - ``FLUCTARA_WEBAUTHN_MDS3_PUBLIC_KEY_PEM`` / ``_PATH``
+     - unset
+     - Optional PEM public key (inline or file path) authenticating Ed25519,
+       ES256, or RS256 signed offline MDS3 envelopes.
+   * - ``FLUCTARA_WEBAUTHN_MDS3_MIN_NO``
+     - unset
+     - Optional minimum MDS3 BLOB sequence number (``no >= 1``) enforcing
+       anti-rollback across restarts.
+   * - ``FLUCTARA_WEBAUTHN_DEFAULT_TENANT_PROFILE``
+     - unset
+     - Optional server-authoritative default tenant profile assigned to new
+       accounts independently of user-editable preferences.
+   * - ``FLUCTARA_WEBAUTHN_MDS3_REQUIRED_TENANTS``
+     - unset
+     - Optional comma-separated server-authoritative tenant profiles (for
+       example ``clinical,research`` or ``*``) requiring direct per-AAGUID
+       X.509 certified MDS3 attestation on passkey enrolment.
+   * - ``FLUCTARA_WEBAUTHN_ALLOWED_AAGUIDS``
+     - unset
+     - Optional comma-separated canonical UUID allow-list of permitted
+       authenticator AAGUIDs evaluated alongside authenticated MDS3 metadata
+       and per-AAGUID X.509 roots; fails closed on malformed or zero AAGUIDs.
 
 Database Configuration
 -----------------------

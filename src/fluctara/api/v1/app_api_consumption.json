@@ -348,6 +348,41 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/auth/passkeys/reauthentication/options",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/passkeys/recovery/options",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/passkeys/recovery/request",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/passkeys/recovery/verify",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "ANY",
+      "path": "/api/v1/auth/passkeys/recovery/verify{}",
+      "sources": [
+        "src/lib/session-transition.ts"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/auth/passkeys/registration/options",
       "sources": [
         "src/lib/api.ts"
@@ -358,6 +393,27 @@
       "path": "/api/v1/auth/passkeys/registration/verify",
       "sources": [
         "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/passkeys/signup/options",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/passkeys/signup/verify",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "ANY",
+      "path": "/api/v1/auth/passkeys/signup/verify{}",
+      "sources": [
+        "src/lib/session-transition.ts"
       ]
     },
     {

@@ -23,6 +23,8 @@ class User:
     created_at: str
     email_verified_at: str | None = None
     preferences: dict[str, Any] = field(default_factory=dict)
+    has_password: bool = True
+    tenant_profile: str | None = None
 
 
 @dataclass(frozen=True)

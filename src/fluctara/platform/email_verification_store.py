@@ -206,6 +206,69 @@ class EmailVerificationStore:
             created_at=created_at,
         )
 
+    def is_valid(
+        self,
+        *,
+        raw_token: str,
+        user_id: str,
+        email: str,
+        purpose: str,
+        now: datetime | None = None,
+    ) -> bool:
+        """Check whether a token is unexpired, unconsumed, and context-matched.
+
+        Does not consume the token; intended for multi-step ceremonies such as
+        passkey recovery where consumption occurs atomically on verification.
+
+        Parameters
+        ----------
+        raw_token : str
+            Token presented by the caller.
+        user_id : str
+            Expected owning account identifier.
+        email : str
+            Expected account email address.
+        purpose : str
+            Expected token purpose label.
+        now : datetime | None, optional
+            Evaluation timestamp (defaults to current UTC time).
+
+        Returns
+        -------
+        bool
+            ``True`` when the token is currently eligible for consumption.
+        """
+        normalised_email = _normalise_email(email)
+        checked_at = _normalise_datetime(now or datetime.now(UTC))
+        lookup_hash = _hash_raw_token(raw_token)
+        token_hash = _hash_context_token(
+            raw_token,
+            user_id=user_id,
+            email=normalised_email,
+            purpose=purpose,
+        )
+        with self._lock:
+            row = (
+                self._conn()
+                .execute(
+                    "SELECT user_id, email, purpose, token_hash, consumed_at, expires_at "
+                    "FROM email_verification_tokens WHERE lookup_hash = ?",
+                    (lookup_hash,),
+                )
+                .fetchone()
+            )
+        if row is None:
+            return False
+        if row["token_hash"] != token_hash or (
+            row["user_id"],
+            row["email"],
+            row["purpose"],
+        ) != (user_id, normalised_email, purpose):
+            return False
+        if row["consumed_at"]:
+            return False
+        return datetime.fromisoformat(row["expires_at"]) >= checked_at
+
     def consume(
         self,
         *,

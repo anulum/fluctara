@@ -39,9 +39,19 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL,
     created_at TEXT NOT NULL,
     email_verified_at TEXT,
-    preferences_json TEXT DEFAULT '{}'
+    preferences_json TEXT DEFAULT '{}',
+    tenant_profile TEXT
 )
 """
+
+
+#: Stored sentinel for accounts created with a passkey alone (never matches ``_verify_hash``).
+PASSKEY_ONLY_PASSWORD_SENTINEL = "!passkey-only"
+
+
+def _password_hash_is_usable(stored: str) -> bool:
+    """Return whether a persisted password-hash column contains a usable PBKDF2 hash."""
+    return stored != PASSKEY_ONLY_PASSWORD_SENTINEL and ":" in stored
 
 
 def _row_to_user(row: sqlite3.Row) -> User:
@@ -52,6 +62,14 @@ def _row_to_user(row: sqlite3.Row) -> User:
         created_at=row["created_at"],
         email_verified_at=row["email_verified_at"],
         preferences=json.loads(row["preferences_json"]) if row["preferences_json"] else {},
+        has_password=_password_hash_is_usable(str(row["password_hash"])),
+        tenant_profile=(
+            str(row["tenant_profile"]).strip().lower()
+            if "tenant_profile" in set(row.keys())
+            and isinstance(row["tenant_profile"], str)
+            and row["tenant_profile"].strip()
+            else None
+        ),
     )
 
 
@@ -98,6 +116,8 @@ def _ensure_users_schema(conn: sqlite3.Connection) -> None:
             WHERE email_verified_at IS NULL
             """
         )
+    if "tenant_profile" not in columns:
+        conn.execute("ALTER TABLE users ADD COLUMN tenant_profile TEXT")
     _migrate_email_normalisation(conn)
     ensure_email_change_schema(conn)
     # Imported where used: the server's import budget keeps this module out of startup.
@@ -219,6 +239,127 @@ class UserStore:
         row = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
         return _row_to_user(cast(sqlite3.Row, row))
 
+    def create_passkey_user(
+        self,
+        email: str,
+        display_name: str,
+        *,
+        user_id: str | None = None,
+        email_verified: bool = False,
+        preferences: dict[str, Any] | None = None,
+        tenant_profile: str | None = None,
+    ) -> User:
+        """Create a passwordless account bound to passkeys alone.
+
+        The stored password column carries :data:`PASSKEY_ONLY_PASSWORD_SENTINEL`,
+        which lacks a PBKDF2 separator and therefore fails closed on every
+        password login attempt.
+
+        Parameters
+        ----------
+        email : str
+            Account email address (normalised before insertion).
+        display_name : str
+            Human-readable display name.
+        user_id : str | None, optional
+            Pre-allocated opaque user handle from a passkey signup ceremony.
+        email_verified : bool, optional
+            Whether the address starts verified (defaults to ``False``).
+        preferences : dict[str, Any] | None, optional
+            Initial JSON preferences payload, if any.
+
+        Returns
+        -------
+        User
+            Newly persisted account record with ``has_password=False``.
+        """
+        from fluctara.platform.email_change_records import email_is_reserved
+
+        email = normalise_email(email)
+        now = datetime.now(UTC).isoformat()
+        uid = user_id if user_id is not None else uuid.uuid4().hex[:16]
+        if not uid or len(uid) > 128:
+            raise ValueError("Invalid user identifier")
+        email_verified_at = now if email_verified else None
+        prefs_json = json.dumps(preferences or {})
+        norm_tenant = (
+            tenant_profile.strip().lower()
+            if isinstance(tenant_profile, str) and tenant_profile.strip()
+            else None
+        )
+        conn = self._get_conn()
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            if email_is_reserved(conn, email):
+                raise ValueError("Email is unavailable")
+            conn.execute(
+                "INSERT INTO users ("
+                "id, email, display_name, password_hash, created_at, "
+                "email_verified_at, preferences_json, tenant_profile"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    uid,
+                    email,
+                    display_name,
+                    PASSKEY_ONLY_PASSWORD_SENTINEL,
+                    now,
+                    email_verified_at,
+                    prefs_json,
+                    norm_tenant,
+                ),
+            )
+            conn.commit()
+        except sqlite3.IntegrityError as exc:
+            conn.rollback()
+            raise ValueError(f"Email already exists: {email}") from exc
+        except Exception:
+            conn.rollback()
+            raise
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+        return _row_to_user(cast(sqlite3.Row, row))
+
+    def has_password(self, user_id: str) -> bool:
+        """Return whether ``user_id`` has a usable password configured.
+
+        Parameters
+        ----------
+        user_id : str
+            Account identifier.
+
+        Returns
+        -------
+        bool
+            ``True`` when the account has a salted PBKDF2 password hash,
+            ``False`` for passkey-only or unknown accounts.
+        """
+        row = (
+            self._get_conn()
+            .execute("SELECT password_hash FROM users WHERE id = ?", (user_id,))
+            .fetchone()
+        )
+        return bool(row and _password_hash_is_usable(str(row["password_hash"])))
+
+    def is_email_available(self, email: str) -> bool:
+        """Return whether ``email`` is neither registered nor reserved.
+
+        Parameters
+        ----------
+        email : str
+            Candidate account email address.
+
+        Returns
+        -------
+        bool
+            ``True`` when the normalised email can begin signup.
+        """
+        from fluctara.platform.email_change_records import email_is_reserved
+
+        canonical = normalise_email(email)
+        conn = self._get_conn()
+        if conn.execute("SELECT 1 FROM users WHERE email = ? LIMIT 1", (canonical,)).fetchone():
+            return False
+        return not email_is_reserved(conn, canonical)
+
     def get_user(self, user_id: str) -> User | None:
         """Return the user with ``user_id``, or ``None``."""
         conn = self._get_conn()
@@ -232,6 +373,23 @@ class UserStore:
             "SELECT * FROM users WHERE email = ?", (normalise_email(email),)
         ).fetchone()
         return _row_to_user(row) if row else None
+
+    def set_tenant_profile(self, user_id: str, tenant_profile: str | None) -> User | None:
+        """Set the server-authoritative tenant attestation profile outside user preferences."""
+        cleaned = (
+            tenant_profile.strip().lower()
+            if isinstance(tenant_profile, str) and tenant_profile.strip()
+            else None
+        )
+        conn = self._get_conn()
+        cur = conn.execute(
+            "UPDATE users SET tenant_profile = ? WHERE id = ?",
+            (cleaned, user_id),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            return None
+        return self.get_user(user_id)
 
     def update_preferences(
         self,
@@ -299,6 +457,41 @@ class UserStore:
                 "UPDATE users SET password_hash = ?, security_epoch = security_epoch + 1 "
                 "WHERE id = ?",
                 (password_hash, user_id),
+            )
+            if cur.rowcount == 0:
+                conn.rollback()
+                return None
+            rotate_passkey_security_epoch(conn, user_id)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        return self.get_user(user_id)
+
+    def rotate_security_epoch(self, user_id: str) -> User | None:
+        """Atomically advance session and passkey epochs without setting a password.
+
+        Used by verified-email passkey recovery so active sessions, MFA
+        challenges, and pending passkey ceremonies terminate in one SQLite
+        transaction while preserving a passwordless account state.
+
+        Parameters
+        ----------
+        user_id : str
+            Account identifier.
+
+        Returns
+        -------
+        User | None
+            Updated account record, or ``None`` if ``user_id`` does not exist.
+        """
+        conn = self._get_conn()
+        ensure_passkey_schema(conn)
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            cur = conn.execute(
+                "UPDATE users SET security_epoch = security_epoch + 1 WHERE id = ?",
+                (user_id,),
             )
             if cur.rowcount == 0:
                 conn.rollback()

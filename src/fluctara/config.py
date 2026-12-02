@@ -13,6 +13,7 @@ import json
 import math
 import os
 import re
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -812,18 +813,33 @@ def webauthn_rp_id() -> str:
     return value
 
 
-def webauthn_origin() -> str:
-    """Return and validate the exact browser origin accepted by WebAuthn."""
-    value = os.environ.get("FLUCTARA_WEBAUTHN_ORIGIN", "").strip().rstrip("/")
-    if not value:
-        if _production_mode():
-            raise RuntimeError("FLUCTARA_WEBAUTHN_ORIGIN must be explicit in production")
-        return "http://localhost"
-    parsed = urlsplit(value)
+_ANDROID_APK_KEY_HASH_PREFIX = "android:apk-key-hash:"
+# Unpadded canonical base64url of a 32-byte SHA-256 digest (42 chars + 0-padded 43rd char).
+_ANDROID_APK_KEY_HASH_RE = re.compile(r"^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$")
+_ZERO_AAGUID = "00000000-0000-0000-0000-000000000000"
+
+
+def _validate_webauthn_origin(
+    value: str,
+    *,
+    rp_id: str,
+    env_name: str,
+    allow_native_apk: bool,
+) -> str:
+    """Validate one WebAuthn browser or native-host origin against ``rp_id``."""
+    candidate = value.strip()
+    if allow_native_apk and candidate.startswith(_ANDROID_APK_KEY_HASH_PREFIX):
+        digest_b64 = candidate[len(_ANDROID_APK_KEY_HASH_PREFIX) :]
+        if _ANDROID_APK_KEY_HASH_RE.fullmatch(digest_b64) is None:
+            raise RuntimeError(f"{env_name} contains an invalid android:apk-key-hash origin")
+        return candidate
+
+    normalised = candidate.rstrip("/")
+    parsed = urlsplit(normalised)
     try:
         _port = parsed.port
     except ValueError:
-        raise RuntimeError("FLUCTARA_WEBAUTHN_ORIGIN contains an invalid port") from None
+        raise RuntimeError(f"{env_name} contains an invalid port") from None
     if (
         parsed.scheme not in {"http", "https"}
         or not parsed.hostname
@@ -833,14 +849,173 @@ def webauthn_origin() -> str:
         or parsed.query
         or parsed.fragment
     ):
-        raise RuntimeError("FLUCTARA_WEBAUTHN_ORIGIN must be an absolute origin without a path")
-    rp_id = webauthn_rp_id()
+        raise RuntimeError(f"{env_name} must be an absolute origin without a path")
     hostname = parsed.hostname.lower()
     if hostname != rp_id and not hostname.endswith(f".{rp_id}"):
-        raise RuntimeError("FLUCTARA_WEBAUTHN_ORIGIN host must equal or be below the RP ID")
+        raise RuntimeError(f"{env_name} host must equal or be below the RP ID")
     if parsed.scheme != "https" and hostname != "localhost":
-        raise RuntimeError("FLUCTARA_WEBAUTHN_ORIGIN must use HTTPS outside localhost")
+        raise RuntimeError(f"{env_name} must use HTTPS outside localhost")
+    return normalised
+
+
+def webauthn_origin() -> str:
+    """Return and validate the primary browser origin accepted by WebAuthn."""
+    value = os.environ.get("FLUCTARA_WEBAUTHN_ORIGIN", "").strip().rstrip("/")
+    if not value:
+        if _production_mode():
+            raise RuntimeError("FLUCTARA_WEBAUTHN_ORIGIN must be explicit in production")
+        return "http://localhost"
+    return _validate_webauthn_origin(
+        value,
+        rp_id=webauthn_rp_id(),
+        env_name="FLUCTARA_WEBAUTHN_ORIGIN",
+        allow_native_apk=False,
+    )
+
+
+def webauthn_allowed_origins() -> list[str]:
+    """Return the complete RP-bound origin allow-list for web and native hosts.
+
+    Includes the primary browser origin from :func:`webauthn_origin` plus any
+    comma-separated origins listed in ``FLUCTARA_WEBAUTHN_ALLOWED_ORIGINS``.
+    Native Android hosts may be authorised using W3C WebAuthn
+    ``android:apk-key-hash:<base64url-sha256>`` origins, while web and desktop
+    or Apple associated-domain hosts must be HTTPS origins at or beneath
+    :func:`webauthn_rp_id`.
+
+    Returns
+    -------
+    list[str]
+        Deduplicated list of permitted WebAuthn client origins.
+    """
+    rp_id = webauthn_rp_id()
+    origins: list[str] = [webauthn_origin()]
+    raw = os.environ.get("FLUCTARA_WEBAUTHN_ALLOWED_ORIGINS", "")
+    for item in raw.split(","):
+        if not item.strip():
+            continue
+        validated = _validate_webauthn_origin(
+            item,
+            rp_id=rp_id,
+            env_name="FLUCTARA_WEBAUTHN_ALLOWED_ORIGINS",
+            allow_native_apk=True,
+        )
+        if validated not in origins:
+            origins.append(validated)
+    return origins
+
+
+def webauthn_mds3_policy_path() -> str | None:
+    """Return the optional offline FIDO2 MDS3 metadata JSON file path.
+
+    Returns
+    -------
+    str | None
+        Configured filesystem path, or ``None`` when unset.
+    """
+    value = os.environ.get("FLUCTARA_WEBAUTHN_MDS3_POLICY_PATH", "").strip()
+    return value or None
+
+
+def webauthn_mds3_policy_sha256() -> str | None:
+    """Return the optional pinned SHA-256 hex digest authenticating the offline MDS3 file."""
+    value = os.environ.get("FLUCTARA_WEBAUTHN_MDS3_POLICY_SHA256", "").strip().lower()
+    if not value:
+        return None
+    if len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value):
+        raise RuntimeError("FLUCTARA_WEBAUTHN_MDS3_POLICY_SHA256 must be a 64-character hex digest")
     return value
+
+
+def webauthn_mds3_hmac_key() -> bytes | None:
+    """Return the optional HMAC-SHA256 secret authenticating signed offline MDS3 envelopes."""
+    value = os.environ.get("FLUCTARA_WEBAUTHN_MDS3_HMAC_KEY", "").strip()
+    return value.encode("utf-8") if value else None
+
+
+def webauthn_mds3_public_key_pem() -> bytes | None:
+    """Return the optional PEM public key authenticating signed offline MDS3 envelopes."""
+    raw_pem = os.environ.get("FLUCTARA_WEBAUTHN_MDS3_PUBLIC_KEY_PEM", "").strip()
+    if raw_pem:
+        return raw_pem.replace("\\n", "\n").encode("utf-8")
+    key_path = os.environ.get("FLUCTARA_WEBAUTHN_MDS3_PUBLIC_KEY_PATH", "").strip()
+    if key_path:
+        return Path(key_path).read_bytes()
+    return None
+
+
+def webauthn_mds3_min_no() -> int | None:
+    """Return the optional minimum MDS3 BLOB sequence number (anti-rollback floor)."""
+    raw = os.environ.get("FLUCTARA_WEBAUTHN_MDS3_MIN_NO", "").strip()
+    if not raw:
+        return None
+    try:
+        parsed = int(raw)
+    except ValueError as exc:
+        raise RuntimeError("FLUCTARA_WEBAUTHN_MDS3_MIN_NO must be a positive integer") from exc
+    if parsed < 1:
+        raise RuntimeError("FLUCTARA_WEBAUTHN_MDS3_MIN_NO must be >= 1")
+    return parsed
+
+
+def webauthn_default_tenant_profile() -> str | None:
+    """Return the optional server-authoritative default tenant profile for new accounts."""
+    raw = os.environ.get("FLUCTARA_WEBAUTHN_DEFAULT_TENANT_PROFILE", "").strip().lower()
+    if not raw:
+        return None
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", raw):
+        raise RuntimeError(
+            "FLUCTARA_WEBAUTHN_DEFAULT_TENANT_PROFILE must match [a-z0-9][a-z0-9_-]{0,63}"
+        )
+    return raw
+
+
+def webauthn_mds3_required_tenants() -> frozenset[str]:
+    """Return normalised tenant profiles requiring FIDO2 MDS3 attestation.
+
+    Reads comma-separated profile identifiers from
+    ``FLUCTARA_WEBAUTHN_MDS3_REQUIRED_TENANTS`` (for example
+    ``"clinical,research"`` or ``"*"`` for every account).
+
+    Returns
+    -------
+    frozenset[str]
+        Lowercase tenant identifiers requiring direct certified attestation.
+    """
+    raw = os.environ.get("FLUCTARA_WEBAUTHN_MDS3_REQUIRED_TENANTS", "")
+    return frozenset(item.strip().lower() for item in raw.split(",") if item.strip())
+
+
+def webauthn_allowed_aaguids() -> frozenset[str]:
+    """Return the optional allow-list of permitted authenticator AAGUIDs.
+
+    Reads comma-separated RFC 4122 UUIDs from
+    ``FLUCTARA_WEBAUTHN_ALLOWED_AAGUIDS`` and fails closed on malformed values
+    or the all-zero AAGUID.
+
+    Returns
+    -------
+    frozenset[str]
+        Canonical lowercase UUID strings.
+    """
+    raw = os.environ.get("FLUCTARA_WEBAUTHN_ALLOWED_AAGUIDS", "")
+    allowed: set[str] = set()
+    for item in raw.split(","):
+        stripped = item.strip()
+        if not stripped:
+            continue
+        try:
+            normalised = str(uuid.UUID(stripped))
+        except ValueError as exc:
+            raise RuntimeError(
+                "FLUCTARA_WEBAUTHN_ALLOWED_AAGUIDS must contain valid UUID values"
+            ) from exc
+        if normalised == _ZERO_AAGUID:
+            raise RuntimeError(
+                "FLUCTARA_WEBAUTHN_ALLOWED_AAGUIDS cannot include the all-zero AAGUID"
+            )
+        allowed.add(normalised)
+    return frozenset(allowed)
 
 
 def webauthn_rp_name() -> str:
@@ -897,7 +1072,11 @@ class FluctaraConfig:
     hibp_timeout_seconds: float = 3.0
     webauthn_rp_id: str = "localhost"
     webauthn_origin: str = "http://localhost"
+    webauthn_allowed_origins: tuple[str, ...] = ("http://localhost",)
     webauthn_rp_name: str = "Fluctara"
+    webauthn_mds3_policy_path: str | None = None
+    webauthn_mds3_required_tenants: frozenset[str] = field(default_factory=frozenset)
+    webauthn_allowed_aaguids: frozenset[str] = field(default_factory=frozenset)
 
 
 def _default_origins() -> list[str]:
@@ -969,7 +1148,11 @@ def load_config() -> FluctaraConfig:
         hibp_timeout_seconds=hibp_timeout_seconds(),
         webauthn_rp_id=webauthn_rp_id(),
         webauthn_origin=webauthn_origin(),
+        webauthn_allowed_origins=tuple(webauthn_allowed_origins()),
         webauthn_rp_name=webauthn_rp_name(),
+        webauthn_mds3_policy_path=webauthn_mds3_policy_path(),
+        webauthn_mds3_required_tenants=webauthn_mds3_required_tenants(),
+        webauthn_allowed_aaguids=webauthn_allowed_aaguids(),
     )
 
     # Keep established configuration errors ahead of the new startup guard.

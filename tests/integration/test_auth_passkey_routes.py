@@ -202,6 +202,8 @@ def test_real_registration_list_and_owner_scoped_delete() -> None:
             "transports": ["internal"],
             "created_at": listed.json()["passkeys"][0]["created_at"],
             "last_used_at": None,
+            "aaguid": "00000000-0000-0000-0000-000000000000",
+            "attestation_verified": False,
         }
     ]
     missing = client.request(

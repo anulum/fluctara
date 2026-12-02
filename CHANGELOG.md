@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-11-27 — Passkey-first sign-in, conditional mediation, recovery, native RP origins & offline FIDO2 MDS3 attestation)
+
+- Added passwordless passkey-only account signup (`POST /api/v1/auth/passkeys/signup/options` and `/verify`), storing a non-usable password sentinel (`PASSKEY_ONLY_PASSWORD_SENTINEL`) so password login fails closed while exposing `has_password` on account profiles and preserving password-only accounts unchanged.
+- Enabled discoverable-credential and browser conditional-mediation passkey sign-in (`POST /api/v1/auth/passkeys/authentication/options` with an empty body), mandatory `userHandle` ownership verification for discoverable assertions (preserving optional handles for pre-identified accounts), and per-account `LoginGuard` lockouts plus auth IP/global rate limits across signup, sign-in, re-authentication, and recovery routes.
+- Added two recovery paths: backup passkey enrolment via fresh passkey re-authentication (`POST /api/v1/auth/passkeys/reauthentication/options`) with an atomic last-passkey deletion guard (`409` on passwordless accounts), and single-transaction verified-email passkey recovery (`POST /api/v1/auth/passkeys/recovery/request`, `/options`, `/verify`) that atomically consumes the recovery token, stores the replacement credential, rotates session and passkey epochs, and persists a durable handoff for idempotent refresh revocation and mandatory security alerts.
+- Extended relying-party origin verification with `FLUCTARA_WEBAUTHN_ALLOWED_ORIGINS` (supporting HTTPS subdomains and native Android `android:apk-key-hash:<base64url-sha256>` hosts) and added authenticated offline FIDO2 MDS3 authenticator metadata (`fluctara.platform.passkey_mds3`) with SHA-256/HMAC/asymmetric envelope verification, sequence anti-rollback (`no`), expiry (`nextUpdate`), chronological `statusReports` evaluation, server-authoritative tenant profile resolution (`users.tenant_profile` and `ORMTenantStore`, decoupled from user preferences), and per-AAGUID X.509 root chain validation rejecting `packed` self-attestation.
+- Hardened `PasskeyStore.add_credential` with explicit transaction rollback on SQLite `IntegrityError` so failed inserts never hold write locks across sibling auth stores.
+
 ### Added (2026-12-02 — OpenBCI Cyton/Daisy/Ganglion browser transport catalogue descriptors)
 
 - Added `DeviceTransport.WEB_USB` and default 10-20 `channel_map` descriptors in `fluctara.devices.catalog` (exposed on `GET /api/v1/devices/catalog`), and marked Chromium browser OpenBCI Cyton/Daisy (`web_serial`, `web_usb`) and OpenBCI Ganglion (`web_bluetooth`) transport paths as `adapter_implemented_unqualified` pending live hardware qualification.

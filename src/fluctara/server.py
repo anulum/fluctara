@@ -9,9 +9,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Any, cast
 
@@ -76,6 +77,9 @@ _AUTH_RATE_LIMIT_PATHS = (
     "/api/v1/auth/email/change",
     "/api/v1/auth/passkeys/authentication",
     "/api/v1/auth/passkeys/registration",
+    "/api/v1/auth/passkeys/signup",
+    "/api/v1/auth/passkeys/reauthentication",
+    "/api/v1/auth/passkeys/recovery",
 )
 _PURCHASE_INITIATION_PATHS = frozenset(
     {
@@ -139,6 +143,7 @@ def _compose_lifespan(redis_url: str | None) -> Any:
     @asynccontextmanager
     async def _lifespan(app_: FastAPI) -> AsyncIterator[dict[str, object]]:
         from fluctara.api.v1.audio_render_queue import resume_render_queue, stop_render_queue
+        from fluctara.api.v1.auth_passkeys import drain_pending_passkey_recovery_handoffs
         from fluctara.platform.security_notice_drain import security_notice_worker
         from fluctara.studio.export_lifecycle import resume_studio_exports, stop_studio_exports
 
@@ -146,7 +151,18 @@ def _compose_lifespan(redis_url: str | None) -> Any:
         # Queued renders admitted before a restart continue once workers start.
         resume_render_queue(app_)
         resume_studio_exports(app_)
+        # Drain any committed passkey recovery handoffs deferred before restart.
+        await anyio.to_thread.run_sync(drain_pending_passkey_recovery_handoffs)
+        drain_interval = max(
+            1.0, _float_env("FLUCTARA_PASSKEY_RECOVERY_DRAIN_INTERVAL_SECONDS", 15.0)
+        )
 
+        async def _passkey_recovery_drain_loop() -> None:
+            while True:
+                await asyncio.sleep(drain_interval)
+                await anyio.to_thread.run_sync(drain_pending_passkey_recovery_handoffs)
+
+        recovery_drain_task = asyncio.create_task(_passkey_recovery_drain_loop())
         poll_interval = _float_env("FLUCTARA_SECURITY_NOTICE_POLL_SECONDS", 2.0)
         try:
             async with security_notice_worker(poll_interval) as worker_ready:
@@ -160,6 +176,9 @@ def _compose_lifespan(redis_url: str | None) -> Any:
                 else:
                     yield state
         finally:
+            recovery_drain_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await recovery_drain_task
             await anyio.to_thread.run_sync(stop_studio_exports, app_)
             await anyio.to_thread.run_sync(stop_render_queue, app_)
             listening_store = getattr(app_.state, "listening_store", None)

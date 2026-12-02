@@ -118,37 +118,69 @@ Endpoints
      - ``/passkeys``
      - —
      - List the authenticated account's credential IDs, labels, authenticator
-       properties, transports, and timestamps. Public keys are not returned.
+       properties, transports, AAGUID, attestation verification state, and
+       timestamps. Public keys are not returned.
+   * - POST
+     - ``/passkeys/signup/options``
+     - ``PasskeySignupOptionsRequest``
+     - Begin passwordless account creation with a resident, user-verified
+       passkey (no mandatory password).
+   * - POST
+     - ``/passkeys/signup/verify``
+     - ``PasskeySignupVerifyRequest``
+     - Verify the signup attestation against the RP origin allow-list and
+       optional offline FIDO2 MDS3 policy, create the passwordless account,
+       persist the credential, and queue email verification.
+   * - POST
+     - ``/passkeys/reauthentication/options``
+     - —
+     - Begin fresh passkey possession proof so passwordless and passkey
+       accounts can enrol backup passkeys without a password.
    * - POST
      - ``/passkeys/registration/options``
      - ``PasskeyRegistrationOptionsRequest``
-     - Begin registration after access-token authentication and fresh password
-       reauthentication. The server requires a resident credential and
-       authenticator user verification.
+     - Begin registration after access-token authentication and fresh
+       password or passkey reauthentication proof.
    * - POST
      - ``/passkeys/registration/verify``
      - ``PasskeyRegistrationVerifyRequest``
      - Consume the one-use ceremony and verify the browser attestation against
-       the configured RP ID, exact origin, challenge, presence, and user
-       verification before storing the public credential.
+       the configured RP ID, origin allow-list, challenge, presence, user
+       verification, and optional MDS3 policy before storing the credential.
    * - POST
      - ``/passkeys/authentication/options``
      - ``PasskeyAuthenticationOptionsRequest``
-     - Begin passwordless authentication using an optional email hint, or
-       continue the password-step challenge cookie. Options are intentionally
-       non-enumerating and use discoverable resident credentials.
+     - Begin discoverable/conditional-mediation sign-in (no email required),
+       email-hinted passwordless sign-in, or password-step continuation.
    * - POST
      - ``/passkeys/authentication/verify``
      - ``PasskeyAuthenticationVerifyRequest``
-     - Verify the authenticator signature, RP ID, exact origin, challenge,
-       user verification, credential ownership, and signature counter before
-       issuing the normal session.
+     - Verify the authenticator signature, RP ID, origin allow-list, challenge,
+       user verification, ownership, lockout state, and signature counter
+       before issuing the normal session.
+   * - POST
+     - ``/passkeys/recovery/request``
+     - ``PasskeyRecoveryRequest``
+     - Queue a single-use verified-email passkey recovery link without
+       disclosing account existence.
+   * - POST
+     - ``/passkeys/recovery/options``
+     - ``PasskeyRecoveryOptionsRequest``
+     - Validate a verified-email recovery link and issue an epoch-bound
+       replacement passkey registration ceremony.
+   * - POST
+     - ``/passkeys/recovery/verify``
+     - ``PasskeyRecoveryVerifyRequest``
+     - Consume the recovery link once, rotate session and passkey epochs,
+       revoke refresh sessions, queue a mandatory security alert, and store
+       the replacement passkey.
    * - DELETE
      - ``/passkeys/{credential_id}``
      - ``PasskeyDeleteRequest``
      - Delete one credential owned by the authenticated account after fresh
-       password reauthentication, rotating the security epoch and queuing a
-       passkey-removed security notice.
+       password or passkey reauthentication, rotating the security epoch and
+       queuing a passkey-removed security notice; refuses with ``409`` when
+       removing the sole remaining passkey of a passwordless account.
    * - GET
      - ``/audit/events``
      - Query parameters

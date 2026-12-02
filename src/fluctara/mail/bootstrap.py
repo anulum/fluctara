@@ -579,3 +579,58 @@ def ensure_purchase_access_mail_contract(store: SQLiteMailStore) -> None:
             "version": 1,
         }
     )
+
+
+def ensure_passkey_recovery_mail_contract(store: SQLiteMailStore) -> None:
+    """Seed the verified-email passkey recovery sender and template idempotently.
+
+    Passkey recovery is transactional account mail carrying only a single-use
+    recovery link to enrol a replacement passkey.
+    """
+    _ensure_no_reply_identity(store)
+    store.upsert_template(
+        {
+            "id": "template-account-passkey-recovery",
+            "key": "account.passkey_recovery",
+            "message_class": "account",
+            "locale": "en",
+            "subject_template": "Recover your Fluctara passkey",
+            "text_template": (
+                "Enrol a replacement Fluctara passkey at {recovery_url}. "
+                "If you did not request this, ignore this message."
+            ),
+            "html_template": None,
+            "required_variables": ["recovery_url"],
+            "legal_basis": "contract",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )
+
+
+def ensure_security_passkey_recovered_mail_contract(store: SQLiteMailStore) -> None:
+    """Seed the mandatory security alert sent after passkey recovery completes."""
+    _ensure_security_identity(store)
+    store.upsert_template(
+        {
+            "id": "template-security-passkey-recovered",
+            "key": "security.passkey_recovered",
+            "message_class": "security",
+            "locale": "en",
+            "subject_template": "A replacement Fluctara passkey was added",
+            "text_template": (
+                "A replacement passkey was registered for your Fluctara account "
+                "and earlier sessions were signed out. "
+                "If this was not you, contact {support_email} immediately."
+            ),
+            "html_template": None,
+            "required_variables": ["support_email"],
+            "legal_basis": "account_security",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )

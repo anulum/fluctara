@@ -21,9 +21,11 @@ from fluctara.mail.bootstrap import (
     ensure_billing_subscription_cancelled_mail_contract,
     ensure_billing_subscription_ended_mail_contract,
     ensure_billing_subscription_resumed_mail_contract,
+    ensure_passkey_recovery_mail_contract,
     ensure_purchase_access_mail_contract,
     ensure_security_login_alert_mail_contract,
     ensure_security_mfa_mail_contracts,
+    ensure_security_passkey_recovered_mail_contract,
     ensure_security_password_changed_mail_contract,
 )
 from fluctara.mail.sqlite_store import SQLiteMailStore
@@ -35,6 +37,8 @@ def test_default_mail_contracts_seed_approved_templates(tmp_path: Path) -> None:
 
     ensure_account_verification_mail_contract(store)
     ensure_account_recovery_mail_contract(store)
+    ensure_passkey_recovery_mail_contract(store)
+    ensure_security_passkey_recovered_mail_contract(store)
     ensure_security_password_changed_mail_contract(store)
     ensure_security_mfa_mail_contracts(store)
     ensure_security_login_alert_mail_contract(store)
@@ -58,6 +62,8 @@ def test_default_mail_contracts_seed_approved_templates(tmp_path: Path) -> None:
     expected_templates = {
         "account.email_verification": "account",
         "account.password_reset": "account",
+        "account.passkey_recovery": "account",
+        "security.passkey_recovered": "security",
         "security.password_changed": "security",
         "security.mfa_enabled": "security",
         "security.mfa_disabled": "security",

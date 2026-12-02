@@ -18,11 +18,13 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from fluctara.platform.auth_tx import (
     ensure_security_notice_outbox,
     rotate_security_epoch_and_revoke_in_tx,
 )
+from fluctara.platform.passkey_mds3 import ZERO_AAGUID, normalise_aaguid
 from fluctara.platform.passkey_records import (
     PasskeyChallenge,
     PasskeyCredential,
@@ -34,8 +36,22 @@ from fluctara.platform.passkey_records import (
 from fluctara.platform.sqlite_paths import ensure_sqlite_parent
 
 PASSKEY_CHALLENGE_TTL_S = 300
-_PURPOSES = frozenset({"authentication", "registration"})
+_PURPOSES = frozenset({"authentication", "registration", "signup", "recovery", "reauthentication"})
+_EPOCH_BOUND_PURPOSES = frozenset({"registration", "recovery", "reauthentication"})
 _TRANSPORTS = frozenset({"ble", "cable", "hybrid", "internal", "nfc", "smart-card", "usb"})
+
+
+def _decode_challenge_metadata(raw: object) -> dict[str, Any] | None:
+    """Decode stored JSON metadata for one ceremony challenge, failing closed on corruption."""
+    if not isinstance(raw, str):
+        return None
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    return parsed
 
 
 class PasskeyStore:
@@ -73,31 +89,34 @@ class PasskeyStore:
         *,
         now: int | None = None,
         expected_security_epoch: int | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> tuple[str, bytes]:
         """Persist and return an opaque one-use ceremony token plus challenge.
 
-        Registration callers may provide the epoch observed before fresh
-        password verification. The transaction rejects an intervening password
-        reset rather than binding the ceremony to the newly rotated epoch.
+        Epoch-bound ceremonies (``registration``, ``recovery``,
+        ``reauthentication``) bind the account's current passkey security epoch
+        so intervening password resets or account recoveries invalidate them
+        atomically.
         """
         if purpose not in _PURPOSES:
             raise ValueError("unknown passkey challenge purpose")
         if user_id is not None and (not user_id or len(user_id) > 128):
             raise ValueError("invalid passkey challenge user")
-        if purpose == "registration" and user_id is None:
-            raise ValueError("registration challenge requires a user")
+        if (purpose in _EPOCH_BOUND_PURPOSES or purpose == "signup") and user_id is None:
+            raise ValueError(f"{purpose} challenge requires a user")
         if expected_security_epoch is not None and expected_security_epoch < 0:
             raise ValueError("invalid expected passkey security epoch")
         issued_at = int(time.time()) if now is None else now
         token = secrets.token_urlsafe(32)
         challenge = os.urandom(32)
+        metadata_json = json.dumps(metadata or {}, separators=(",", ":"))
         with self._lock:
             conn = self._conn()
             conn.execute("BEGIN IMMEDIATE")
             try:
                 security_epoch = (
                     passkey_security_epoch(conn, user_id)
-                    if purpose == "registration" and user_id is not None
+                    if purpose in _EPOCH_BOUND_PURPOSES and user_id is not None
                     else None
                 )
                 if (
@@ -108,8 +127,9 @@ class PasskeyStore:
                 conn.execute("DELETE FROM passkey_challenges WHERE expires_at < ?", (issued_at,))
                 conn.execute(
                     "INSERT INTO passkey_challenges "
-                    "(token_hash, purpose, user_id, challenge, expires_at, security_epoch) "
-                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    "(token_hash, purpose, user_id, challenge, expires_at, "
+                    "security_epoch, metadata_json) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (
                         hashlib.sha256(token.encode("ascii")).digest(),
                         purpose,
@@ -117,6 +137,7 @@ class PasskeyStore:
                         challenge,
                         issued_at + PASSKEY_CHALLENGE_TTL_S,
                         security_epoch,
+                        metadata_json,
                     ),
                 )
                 conn.commit()
@@ -142,7 +163,8 @@ class PasskeyStore:
             conn.execute("BEGIN IMMEDIATE")
             try:
                 row = conn.execute(
-                    "SELECT purpose, user_id, challenge, expires_at, security_epoch "
+                    "SELECT purpose, user_id, challenge, expires_at, "
+                    "security_epoch, metadata_json "
                     "FROM passkey_challenges "
                     "WHERE token_hash = ?",
                     (token_hash,),
@@ -152,7 +174,7 @@ class PasskeyStore:
                     (token_hash,),
                 )
                 valid_epoch = True
-                if row is not None and row["purpose"] == "registration":
+                if row is not None and row["purpose"] in _EPOCH_BOUND_PURPOSES:
                     stored_user = row["user_id"]
                     stored_epoch = row["security_epoch"]
                     valid_epoch = (
@@ -172,6 +194,9 @@ class PasskeyStore:
             or not valid_epoch
         ):
             return None
+        metadata = _decode_challenge_metadata(row["metadata_json"])
+        if metadata is None:
+            return None
         return PasskeyChallenge(
             purpose=str(row["purpose"]),
             user_id=str(row["user_id"]) if row["user_id"] is not None else None,
@@ -179,17 +204,18 @@ class PasskeyStore:
             security_epoch=(
                 int(row["security_epoch"]) if row["security_epoch"] is not None else None
             ),
+            metadata=metadata,
         )
 
     def security_epoch(self, user_id: str) -> int:
-        """Return the epoch that binds new registration ceremonies."""
+        """Return the epoch that binds new registration and recovery ceremonies."""
         if not user_id or len(user_id) > 128:
             raise ValueError("invalid passkey security-epoch user")
         with self._lock:
             return passkey_security_epoch(self._conn(), user_id)
 
     def rotate_security_epoch(self, user_id: str) -> int:
-        """Atomically rotate an epoch and invalidate registration ceremonies."""
+        """Atomically rotate an epoch and invalidate epoch-bound ceremonies."""
         if not user_id or len(user_id) > 128:
             raise ValueError("invalid passkey security-epoch user")
         with self._lock:
@@ -214,6 +240,9 @@ class PasskeyStore:
         backed_up: bool,
         transports: list[str],
         label: str,
+        aaguid: str = ZERO_AAGUID,
+        attestation_fmt: str = "none",
+        attestation_verified: bool = False,
         now: int | None = None,
     ) -> None:
         """Persist one verified credential, rejecting invalid or duplicate state."""
@@ -231,26 +260,38 @@ class PasskeyStore:
         clean_label = label.strip()
         if not clean_label or len(clean_label) > 64:
             raise ValueError("passkey label must contain 1 to 64 characters")
+        clean_aaguid = normalise_aaguid(aaguid)
+        clean_fmt = attestation_fmt.strip().lower()
+        if not clean_fmt or len(clean_fmt) > 64:
+            raise ValueError("invalid attestation format")
         created_at = int(time.time()) if now is None else now
         with self._lock:
             conn = self._conn()
-            conn.execute(
-                "INSERT INTO passkey_credentials "
-                "(credential_id, user_id, public_key, sign_count, device_type, backed_up, "
-                "transports_json, label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    credential_id,
-                    user_id,
-                    public_key,
-                    sign_count,
-                    device_type,
-                    int(backed_up),
-                    json.dumps(clean_transports, separators=(",", ":")),
-                    clean_label,
-                    created_at,
-                ),
-            )
-            conn.commit()
+            try:
+                conn.execute(
+                    "INSERT INTO passkey_credentials "
+                    "(credential_id, user_id, public_key, sign_count, device_type, backed_up, "
+                    "transports_json, label, created_at, aaguid, attestation_fmt, "
+                    "attestation_verified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        credential_id,
+                        user_id,
+                        public_key,
+                        sign_count,
+                        device_type,
+                        int(backed_up),
+                        json.dumps(clean_transports, separators=(",", ":")),
+                        clean_label,
+                        created_at,
+                        clean_aaguid,
+                        clean_fmt,
+                        int(attestation_verified),
+                    ),
+                )
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
 
     def get_credential(self, credential_id: bytes) -> PasskeyCredential | None:
         """Return one passkey credential by credential identifier."""
@@ -306,15 +347,61 @@ class PasskeyStore:
             conn.commit()
         return cur.rowcount == 1
 
-    def delete_credential(self, user_id: str, credential_id: bytes) -> bool:
-        """Delete one passkey credential owned by a user."""
+    def delete_credential(
+        self,
+        user_id: str,
+        credential_id: bytes,
+        *,
+        keep_minimum: int = 0,
+    ) -> bool:
+        """Delete one passkey credential owned by a user.
+
+        Parameters
+        ----------
+        user_id : str
+            Account identifier owning the credential.
+        credential_id : bytes
+            Raw credential identifier to delete.
+        keep_minimum : int, optional
+            Minimum number of credentials that must remain on the account
+            (for example ``1`` for passwordless accounts). When deleting the
+            target credential would drop the count below ``keep_minimum``, a
+            :class:`ValueError` is raised inside the immediate transaction.
+
+        Returns
+        -------
+        bool
+            ``True`` when the owned credential was deleted, ``False`` if it was
+            not found for ``user_id``.
+        """
         with self._lock:
             conn = self._conn()
-            cur = conn.execute(
-                "DELETE FROM passkey_credentials WHERE user_id = ? AND credential_id = ?",
-                (user_id, credential_id),
-            )
-            conn.commit()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                if keep_minimum > 0:
+                    owned = conn.execute(
+                        "SELECT 1 FROM passkey_credentials WHERE user_id = ? AND credential_id = ?",
+                        (user_id, credential_id),
+                    ).fetchone()
+                    if owned is None:
+                        conn.rollback()
+                        return False
+                    total = int(
+                        conn.execute(
+                            "SELECT COUNT(*) FROM passkey_credentials WHERE user_id = ?",
+                            (user_id,),
+                        ).fetchone()[0]
+                    )
+                    if total <= keep_minimum:
+                        raise ValueError("cannot remove the last remaining passkey")
+                cur = conn.execute(
+                    "DELETE FROM passkey_credentials WHERE user_id = ? AND credential_id = ?",
+                    (user_id, credential_id),
+                )
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
         return cur.rowcount == 1
 
     def delete_credential_and_revoke(
@@ -322,6 +409,7 @@ class PasskeyStore:
         user_id: str,
         credential_id: bytes,
         *,
+        keep_minimum: int = 0,
         in_tx_hook: Callable[[sqlite3.Connection, int | None], None] | None = None,
     ) -> tuple[bool, int | None]:
         """Delete one passkey, rotate epochs, revoke refresh tokens, and commit hooks atomically."""
@@ -330,6 +418,23 @@ class PasskeyStore:
             ensure_security_notice_outbox(conn)
             conn.execute("BEGIN IMMEDIATE")
             try:
+                if keep_minimum > 0:
+                    owned = conn.execute(
+                        "SELECT 1 FROM passkey_credentials WHERE user_id = ? AND credential_id = ?",
+                        (user_id, credential_id),
+                    ).fetchone()
+                    if owned is None:
+                        conn.rollback()
+                        return False, None
+                    total = int(
+                        conn.execute(
+                            "SELECT COUNT(*) FROM passkey_credentials WHERE user_id = ?",
+                            (user_id,),
+                        ).fetchone()[0]
+                    )
+                    if total <= keep_minimum:
+                        conn.rollback()
+                        raise ValueError("Cannot delete the last remaining passkey")
                 cur = conn.execute(
                     "DELETE FROM passkey_credentials WHERE user_id = ? AND credential_id = ?",
                     (user_id, credential_id),

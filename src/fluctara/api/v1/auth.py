@@ -289,6 +289,7 @@ def _user_dict(user: Any) -> dict[str, Any]:
         "created_at": user.created_at,
         "email_verified_at": user.email_verified_at,
         "preferences": user.preferences,
+        "has_password": getattr(user, "has_password", True),
     }
 
 

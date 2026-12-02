@@ -11,9 +11,12 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
-_CREATE_CREDENTIALS = """
+from fluctara.platform.passkey_mds3 import ZERO_AAGUID
+
+_CREATE_CREDENTIALS = f"""
 CREATE TABLE IF NOT EXISTS passkey_credentials (
     credential_id BLOB PRIMARY KEY,
     user_id TEXT NOT NULL,
@@ -24,7 +27,10 @@ CREATE TABLE IF NOT EXISTS passkey_credentials (
     transports_json TEXT NOT NULL,
     label TEXT NOT NULL,
     created_at INTEGER NOT NULL,
-    last_used_at INTEGER
+    last_used_at INTEGER,
+    aaguid TEXT NOT NULL DEFAULT '{ZERO_AAGUID}',
+    attestation_fmt TEXT NOT NULL DEFAULT 'none',
+    attestation_verified INTEGER NOT NULL DEFAULT 0
 )
 """
 
@@ -35,7 +41,8 @@ CREATE TABLE IF NOT EXISTS passkey_challenges (
     user_id TEXT,
     challenge BLOB NOT NULL,
     expires_at INTEGER NOT NULL,
-    security_epoch INTEGER
+    security_epoch INTEGER,
+    metadata_json TEXT NOT NULL DEFAULT '{}'
 )
 """
 
@@ -63,6 +70,9 @@ class PasskeyCredential:
     label: str
     created_at: int
     last_used_at: int | None
+    aaguid: str = ZERO_AAGUID
+    attestation_fmt: str = "none"
+    attestation_verified: bool = False
 
 
 @dataclass(frozen=True)
@@ -73,20 +83,46 @@ class PasskeyChallenge:
     user_id: str | None
     challenge: bytes
     security_epoch: int | None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+def _column_names(conn: sqlite3.Connection, table: str) -> set[str]:
+    """Return column names present on ``table``."""
+    return {
+        str(row["name"] if isinstance(row, sqlite3.Row) else row[1])
+        for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
+    }
 
 
 def ensure_passkey_schema(conn: sqlite3.Connection) -> None:
-    """Create passkey tables and lookup indexes on an auth database connection."""
+    """Create passkey tables, additive columns, and lookup indexes."""
     conn.execute(_CREATE_CREDENTIALS)
     conn.execute(_CREATE_CHALLENGES)
-    challenge_columns = {
-        str(row["name"] if isinstance(row, sqlite3.Row) else row[1])
-        for row in conn.execute("PRAGMA table_info(passkey_challenges)").fetchall()
-    }
+    credential_columns = _column_names(conn, "passkey_credentials")
+    if "aaguid" not in credential_columns:
+        conn.execute(
+            "ALTER TABLE passkey_credentials "
+            f"ADD COLUMN aaguid TEXT NOT NULL DEFAULT '{ZERO_AAGUID}'"
+        )
+    if "attestation_fmt" not in credential_columns:
+        conn.execute(
+            "ALTER TABLE passkey_credentials "
+            "ADD COLUMN attestation_fmt TEXT NOT NULL DEFAULT 'none'"
+        )
+    if "attestation_verified" not in credential_columns:
+        conn.execute(
+            "ALTER TABLE passkey_credentials "
+            "ADD COLUMN attestation_verified INTEGER NOT NULL DEFAULT 0"
+        )
+    challenge_columns = _column_names(conn, "passkey_challenges")
     if "security_epoch" not in challenge_columns:
         # Existing unbound ceremonies deliberately remain NULL and therefore
         # fail closed when consumed after this migration.
         conn.execute("ALTER TABLE passkey_challenges ADD COLUMN security_epoch INTEGER")
+    if "metadata_json" not in challenge_columns:
+        conn.execute(
+            "ALTER TABLE passkey_challenges ADD COLUMN metadata_json TEXT NOT NULL DEFAULT '{}'"
+        )
     conn.execute(_CREATE_SECURITY_EPOCHS)
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_passkey_credentials_user ON passkey_credentials(user_id)"
@@ -121,11 +157,11 @@ def passkey_security_epoch(conn: sqlite3.Connection, user_id: str) -> int:
 
 
 def rotate_passkey_security_epoch(conn: sqlite3.Connection, user_id: str) -> int:
-    """Advance an epoch and invalidate its registration ceremonies.
+    """Advance an epoch and invalidate epoch-bound ceremonies for ``user_id``.
 
-    The caller owns the surrounding SQLite transaction, allowing password
-    mutation, epoch rotation, and challenge invalidation to commit or roll back
-    as one recovery boundary.
+    The caller owns the surrounding SQLite transaction, allowing credential
+    recovery, epoch rotation, and challenge invalidation to commit or roll back
+    as one boundary.
     """
     current = passkey_security_epoch(conn, user_id)
     if current >= _MAX_SQLITE_INTEGER:
@@ -137,7 +173,8 @@ def rotate_passkey_security_epoch(conn: sqlite3.Connection, user_id: str) -> int
         (user_id, rotated),
     )
     conn.execute(
-        "DELETE FROM passkey_challenges WHERE user_id = ? AND purpose = 'registration'",
+        "DELETE FROM passkey_challenges "
+        "WHERE user_id = ? AND purpose IN ('registration', 'recovery', 'reauthentication')",
         (user_id,),
     )
     return rotated
@@ -148,6 +185,7 @@ def credential_from_row(row: sqlite3.Row) -> PasskeyCredential:
     transports = json.loads(row["transports_json"])
     if not isinstance(transports, list) or not all(isinstance(item, str) for item in transports):
         raise RuntimeError("stored passkey transports are invalid")
+    keys = set(row.keys())
     return PasskeyCredential(
         credential_id=bytes(row["credential_id"]),
         user_id=str(row["user_id"]),
@@ -159,4 +197,13 @@ def credential_from_row(row: sqlite3.Row) -> PasskeyCredential:
         label=str(row["label"]),
         created_at=int(row["created_at"]),
         last_used_at=int(row["last_used_at"]) if row["last_used_at"] is not None else None,
+        aaguid=str(row["aaguid"]) if "aaguid" in keys and row["aaguid"] else ZERO_AAGUID,
+        attestation_fmt=(
+            str(row["attestation_fmt"])
+            if "attestation_fmt" in keys and row["attestation_fmt"]
+            else "none"
+        ),
+        attestation_verified=(
+            bool(row["attestation_verified"]) if "attestation_verified" in keys else False
+        ),
     )
