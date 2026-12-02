@@ -51,6 +51,16 @@ that is still running after 360 s also has the stack of every thread written to
 stderr (`faulthandler_timeout` in `pyproject.toml`), so a hang that the per-test
 limit cannot interrupt still shows where it is stuck.
 
+By default, each pytest process configures a temporary SQLite database for the
+application ORM before collection. Concurrent runs in one checkout use distinct
+files, and pytest removes its database when the session ends. An explicit
+`FLUCTARA_DB_URL` or `FLUCTARA_ORM_DB_PATH` remains in effect. Give each
+concurrent run its own database when supplying an override.
+Because that session database outranks `sqlalchemy.url` in
+`migrations/env.py`, a migration test builds its configuration with
+`tests/alembic_support.alembic_config(url)`, which names the database
+through the explicit-URL attribute.
+
 ## Disposable browser APIs
 
 The Findings, Progress, neuron-model, Learn and visual browser launchers in

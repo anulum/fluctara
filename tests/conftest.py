@@ -15,10 +15,12 @@ import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy.engine import URL, make_url
 from starlette.types import ASGIApp
 
 from tests.thread_custody_support import (
@@ -38,6 +40,35 @@ if str(SRC_PATH) not in sys.path:
 import fluctara.audio.synthesizer as _audio_engine  # noqa: E402
 from fluctara.platform.auth import create_token, get_auth_secret  # noqa: E402
 from fluctara.server import create_app  # noqa: E402
+
+
+def _sqlite_database_url(database: Path) -> str:
+    """Render a URL that preserves the full temporary database path."""
+    url = URL.create("sqlite", database=database.as_posix())
+    rendered = url.render_as_string()
+    if make_url(rendered).database == url.database:
+        return rendered
+
+    # SQLAlchemy 2.0 can leave a path delimiter unescaped. SQLite decodes the file URI.
+    return url.set(database=database.as_uri(), query={"uri": "true"}).render_as_string()
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Isolate the implicit application database before test collection.
+
+    Parameters
+    ----------
+    config : pytest.Config
+        Pytest configuration that owns the directory and environment cleanup.
+    """
+    if os.environ.get("FLUCTARA_DB_URL") or os.environ.get("FLUCTARA_ORM_DB_PATH"):
+        return
+    directory = TemporaryDirectory(prefix="fluctara-pytest-db-")
+    config.add_cleanup(directory.cleanup)
+    environment = pytest.MonkeyPatch()
+    config.add_cleanup(environment.undo)
+    database = Path(directory.name) / "fluctara.db"
+    environment.setenv("FLUCTARA_DB_URL", _sqlite_database_url(database))
 
 
 def _test_token() -> str:

@@ -18,6 +18,7 @@ default engine.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -26,6 +27,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from fluctara.db import engine as engine_mod
+from tests.conftest import _sqlite_database_url
 
 
 @pytest.fixture
@@ -65,6 +67,42 @@ def test_memory_engine_sets_busy_timeout_and_skips_wal(restore_engine: None) -> 
         assert str(_pragma(session, "journal_mode")).lower() == "memory"
     finally:
         session.close()
+
+
+def test_pytest_database_url_keeps_literal_delimiters(
+    tmp_path: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Open the test database at its literal path through the real SQLite engine.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Disposable parent directory.
+    restore_engine : None
+        Fixture that restores the original engine and session factory.
+    monkeypatch : pytest.MonkeyPatch
+        Fixture that restores the database URL after the test.
+    """
+    directory_name = "database space %3F#"
+    if os.name != "nt":
+        directory_name += "?"
+    directory = tmp_path / directory_name
+    directory.mkdir()
+    database = directory / "fluctara.db"
+    monkeypatch.setenv("FLUCTARA_DB_URL", _sqlite_database_url(database))
+
+    engine_mod.init_db()
+    engine = engine_mod.get_engine()
+    try:
+        with engine.connect() as connection:
+            attached_file: object = connection.exec_driver_sql(
+                "SELECT file FROM pragma_database_list WHERE name = 'main'"
+            ).scalar_one()
+            assert isinstance(attached_file, str)
+            assert Path(attached_file).samefile(database)
+        assert database.is_file()
+    finally:
+        engine.dispose()
 
 
 def test_init_db_resolves_full_url_from_environment(

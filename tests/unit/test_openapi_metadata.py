@@ -80,6 +80,7 @@ def _production_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         "FLUCTARA_CLAIM_LIFECYCLE_DB_PATH",
         str(tmp_path / "claim-lifecycle.db"),
     )
+    monkeypatch.delenv("FLUCTARA_DB_URL", raising=False)
     monkeypatch.setenv("FLUCTARA_ORM_DB_PATH", str(tmp_path / "orm.db"))
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "app.db"))
     monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "unit-test-auth-secret")

@@ -13,9 +13,9 @@ import os
 import tempfile
 
 from alembic import command
-from alembic.config import Config
 from sqlalchemy import create_engine, inspect, text
 
+from tests.alembic_support import alembic_config
 from tests.migration_support import REVERSIBLE_HEAD
 
 
@@ -24,8 +24,7 @@ def test_upgrade_creates_tables() -> None:
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
     db_url = f"sqlite:///{db_path}"
-    cfg = Config("alembic.ini")
-    cfg.set_main_option("sqlalchemy.url", db_url)
+    cfg = alembic_config(db_url)
     command.upgrade(cfg, "head")
     engine = create_engine(db_url)
     inspector = inspect(engine)
@@ -61,8 +60,7 @@ def test_downgrade_and_upgrade() -> None:
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
     db_url = f"sqlite:///{db_path}"
-    cfg = Config("alembic.ini")
-    cfg.set_main_option("sqlalchemy.url", db_url)
+    cfg = alembic_config(db_url)
     command.upgrade(cfg, REVERSIBLE_HEAD)
     command.downgrade(cfg, "base")
     engine = create_engine(db_url)
@@ -86,8 +84,7 @@ def test_self_tracking_study_migration_is_reversible() -> None:
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
     db_url = f"sqlite:///{db_path}"
-    cfg = Config("alembic.ini")
-    cfg.set_main_option("sqlalchemy.url", db_url)
+    cfg = alembic_config(db_url)
     command.upgrade(cfg, "d6e7f8a9b0c1")
     engine = create_engine(db_url)
     assert "self_tracking_studies" not in inspect(engine).get_table_names()
@@ -124,8 +121,7 @@ def test_generic_store_dedup_migration_keeps_newest_and_adds_unique_index() -> N
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
     db_url = f"sqlite:///{db_path}"
-    cfg = Config("alembic.ini")
-    cfg.set_main_option("sqlalchemy.url", db_url)
+    cfg = alembic_config(db_url)
     # Stop one revision before the unique index so duplicates can be seeded.
     command.upgrade(cfg, "e5f6a7b8c9d0")
     engine = create_engine(db_url)
@@ -167,8 +163,7 @@ def test_questionnaire_session_fk_dropped_but_user_fk_kept() -> None:
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
     db_url = f"sqlite:///{db_path}"
-    cfg = Config("alembic.ini")
-    cfg.set_main_option("sqlalchemy.url", db_url)
+    cfg = alembic_config(db_url)
 
     # One revision before the FK drop: both FKs are present.
     command.upgrade(cfg, "f6a7b8c9d0e1")
@@ -210,8 +205,7 @@ def test_qualification_registry_migration_is_reversible() -> None:
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
     db_url = f"sqlite:///{db_path}"
-    cfg = Config("alembic.ini")
-    cfg.set_main_option("sqlalchemy.url", db_url)
+    cfg = alembic_config(db_url)
     command.upgrade(cfg, "a7b8c9d0e1f2")
     engine = create_engine(db_url)
     assert "qualification_claims" not in inspect(engine).get_table_names()
@@ -244,8 +238,7 @@ def test_programme_catalogue_migration_is_reversible() -> None:
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
     db_url = f"sqlite:///{db_path}"
-    cfg = Config("alembic.ini")
-    cfg.set_main_option("sqlalchemy.url", db_url)
+    cfg = alembic_config(db_url)
     command.upgrade(cfg, "b8c9d0e1f2a3")
     engine = create_engine(db_url)
     assert "programmes" not in inspect(engine).get_table_names()
@@ -288,8 +281,7 @@ def test_passwordless_purchase_access_migration_is_exact_and_reversible() -> Non
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as file:
         db_path = file.name
     db_url = f"sqlite:///{db_path}"
-    config = Config("alembic.ini")
-    config.set_main_option("sqlalchemy.url", db_url)
+    config = alembic_config(db_url)
     command.upgrade(config, "b1c2d3e4f5a6")
     engine = create_engine(db_url)
     assert "commerce_purchase_access" not in inspect(engine).get_table_names()
@@ -365,8 +357,7 @@ def test_signed_payer_digest_migration_is_exact_and_reversible() -> None:
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as file:
         db_path = file.name
     db_url = f"sqlite:///{db_path}"
-    config = Config("alembic.ini")
-    config.set_main_option("sqlalchemy.url", db_url)
+    config = alembic_config(db_url)
     command.upgrade(config, "a9b0c1d2e3f4")
     engine = create_engine(db_url)
     assert "payer_email_digest" not in {
@@ -404,8 +395,7 @@ def test_outcome_registry_migration_is_exact_and_reversible() -> None:
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as file:
         db_path = file.name
     db_url = f"sqlite:///{db_path}"
-    config = Config("alembic.ini")
-    config.set_main_option("sqlalchemy.url", db_url)
+    config = alembic_config(db_url)
     command.upgrade(config, "c2d3e4f5a6b7")
     engine = create_engine(db_url)
     assert "outcome_registry_revisions" not in inspect(engine).get_table_names()
@@ -446,8 +436,7 @@ def test_measure_qualification_migration_is_exact_and_reversible() -> None:
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as file:
         db_path = file.name
     db_url = f"sqlite:///{db_path}"
-    config = Config("alembic.ini")
-    config.set_main_option("sqlalchemy.url", db_url)
+    config = alembic_config(db_url)
     command.upgrade(config, "c5d6e7f8a9b0")
     engine = create_engine(db_url)
     assert "measure_qualification_revisions" not in inspect(engine).get_table_names()
@@ -498,8 +487,7 @@ def test_generic_store_version_migration_is_exact_and_reversible() -> None:
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as file:
         db_path = file.name
     db_url = f"sqlite:///{db_path}"
-    config = Config("alembic.ini")
-    config.set_main_option("sqlalchemy.url", db_url)
+    config = alembic_config(db_url)
     command.upgrade(config, "d1e2f3a4b5c6")
     engine = create_engine(db_url)
     assert "version" not in {

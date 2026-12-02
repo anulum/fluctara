@@ -16,7 +16,6 @@ from pathlib import Path
 
 import pytest
 from alembic import command
-from alembic.config import Config
 from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -37,6 +36,7 @@ from fluctara.ops.evidence_store_migration import (
     upgrade_database,
 )
 from fluctara.ops.sqlite_backup import verify_backup_manifest
+from tests.alembic_support import alembic_config
 from tests.migration_support import REVERSIBLE_HEAD
 
 
@@ -566,10 +566,7 @@ def test_alembic_evidence_revision_upgrade_downgrade_reupgrade(tmp_path: Path) -
 
     database = tmp_path / "round-trip.db"
     url = _url(database)
-    repo_root = Path(__file__).resolve().parents[2]
-    config = Config(str(repo_root / "alembic.ini"))
-    config.set_main_option("script_location", str(repo_root / "src/fluctara/db/migrations"))
-    config.set_main_option("sqlalchemy.url", url)
+    config = alembic_config(url)
     command.upgrade(config, REVERSIBLE_HEAD)
     engine = create_engine(url)
     assert "evidence_frames" in inspect(engine).get_table_names()

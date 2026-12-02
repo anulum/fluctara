@@ -12,21 +12,18 @@ from __future__ import annotations
 from pathlib import Path
 
 from alembic import command
-from alembic.config import Config
 from sqlalchemy import create_engine, inspect
 
+from tests.alembic_support import alembic_config
 from tests.migration_support import REVERSIBLE_HEAD
 
 
 def test_body_profile_revision_upgrade_downgrade_reupgrade(tmp_path: Path) -> None:
     """The profile revision adds and cleanly removes only its owned tables."""
 
-    repository = Path(__file__).resolve().parents[2]
     database = tmp_path / "profile-migration.db"
     url = f"sqlite:///{database}"
-    config = Config(str(repository / "alembic.ini"))
-    config.set_main_option("script_location", str(repository / "src/fluctara/db/migrations"))
-    config.set_main_option("sqlalchemy.url", url)
+    config = alembic_config(url)
 
     command.upgrade(config, "b4c5d6e7f8a9")
     engine = create_engine(url)
