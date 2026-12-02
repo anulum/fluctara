@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -182,4 +184,46 @@ def test_closing_a_file_store_twice_is_harmless_and_the_next_call_reopens_it(
     store.close()
 
     assert store.is_active(tok)
+    store.close()
+
+
+def _rename_table(db_path: Path, old: str, new: str) -> None:
+    """Rename one table through a separate connection, as another writer would."""
+    with closing(sqlite3.connect(db_path, timeout=1.0)) as conn, conn:
+        conn.execute(f"ALTER TABLE {old} RENAME TO {new}")
+
+
+@pytest.mark.parametrize(
+    "write",
+    [
+        lambda store: store.issue("u1", new_refresh_token()),
+        lambda store: store.revoke(new_refresh_token()),
+        lambda store: store.revoke_user("u1"),
+        lambda store: store.purge_expired(),
+    ],
+    ids=["issue", "revoke", "revoke_user", "purge_expired"],
+)
+def test_a_failed_write_releases_the_database_and_the_store_keeps_working(
+    tmp_path: Path, write: Callable[[RefreshTokenStore], object]
+) -> None:
+    """A write that fails in SQLite rolls back, so other writers and the same store carry on.
+
+    The failure is real: the ``refresh_tokens`` table is renamed away by another
+    connection, and the store's own statement raises. Another writer must then be
+    able to rename it back at once, and the very same store, without reopening,
+    must revoke the account's sessions.
+    """
+    db_path = tmp_path / "auth.db"
+    store = RefreshTokenStore(db_path)
+    token = new_refresh_token()
+    store.issue("u1", token)
+    _rename_table(db_path, "refresh_tokens", "refresh_tokens_parked")
+
+    with pytest.raises(sqlite3.OperationalError, match="no such table: refresh_tokens"):
+        write(store)
+
+    _rename_table(db_path, "refresh_tokens_parked", "refresh_tokens")
+    assert store.is_active(token)
+    store.revoke_user("u1")
+    assert not store.is_active(token)
     store.close()

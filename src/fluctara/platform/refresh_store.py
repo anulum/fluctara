@@ -107,6 +107,28 @@ class RefreshTokenStore:
             conn.close()
             self._local.conn = None
 
+    def _commit_write(self, sql: str, params: tuple[object, ...]) -> int:
+        """Run one write statement and commit it, rolling back when it fails.
+
+        A failed statement must not leave this thread's connection inside the
+        transaction the driver opened for it: that transaction would keep the auth
+        database's write lock and refuse every other writer until the connection
+        is used again.
+
+        Returns
+        -------
+        int
+            The number of rows the statement changed.
+        """
+        conn = self._conn()
+        try:
+            cur = conn.execute(sql, params)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        return int(cur.rowcount)
+
     def issue(
         self,
         user_id: str,
@@ -116,11 +138,10 @@ class RefreshTokenStore:
     ) -> str:
         """Persist a new refresh token (by hash); returns its family id."""
         fam = family_id or uuid.uuid4().hex
-        conn = self._conn()
         epoch = self._epoch_resolver(user_id) if security_epoch is None else security_epoch
         if epoch < 0:
             raise ValueError("security_epoch must not be negative")
-        conn.execute(
+        self._commit_write(
             "INSERT OR REPLACE INTO refresh_tokens "
             "(token_hash, user_id, family_id, expires_at, revoked, security_epoch, created_at) "
             "VALUES (?, ?, ?, ?, 0, ?, ?)",
@@ -133,7 +154,6 @@ class RefreshTokenStore:
                 datetime.now(UTC).isoformat(),
             ),
         )
-        conn.commit()
         return fam
 
     def rotate(self, old_raw: str, new_raw: str) -> str | None:
@@ -200,18 +220,14 @@ class RefreshTokenStore:
 
     def revoke(self, raw: str) -> None:
         """Revoke a single refresh token (logout of one session)."""
-        conn = self._conn()
-        conn.execute(
+        self._commit_write(
             "UPDATE refresh_tokens SET revoked = 1 WHERE token_hash = ?",
             (hash_refresh(raw),),
         )
-        conn.commit()
 
     def revoke_user(self, user_id: str) -> None:
         """Revoke every refresh token for a user (log out all devices)."""
-        conn = self._conn()
-        conn.execute("UPDATE refresh_tokens SET revoked = 1 WHERE user_id = ?", (user_id,))
-        conn.commit()
+        self._commit_write("UPDATE refresh_tokens SET revoked = 1 WHERE user_id = ?", (user_id,))
 
     def is_active(self, raw: str) -> bool:
         """Whether a refresh token is known, unrevoked and unexpired."""
@@ -224,7 +240,4 @@ class RefreshTokenStore:
 
     def purge_expired(self) -> int:
         """Delete expired rows; returns the count removed (housekeeping)."""
-        conn = self._conn()
-        cur = conn.execute("DELETE FROM refresh_tokens WHERE expires_at < ?", (_now(),))
-        conn.commit()
-        return cur.rowcount
+        return self._commit_write("DELETE FROM refresh_tokens WHERE expires_at < ?", (_now(),))
