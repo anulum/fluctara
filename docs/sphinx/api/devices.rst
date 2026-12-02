@@ -29,7 +29,7 @@ Integration status
 
 Every catalogue entry lists ``paths``: each way its data could reach FLUCTARA
 (``synthetic``, ``brainflow_local``, ``lsl_local``, ``web_bluetooth``,
-``web_serial``, ``emotiv_cortex_local``, ``cloud_oauth``, ``vendor_sdk``,
+``web_serial``, ``web_usb``, ``emotiv_cortex_local``, ``cloud_oauth``, ``vendor_sdk``,
 ``companion_app`` or ``none``) with a ``status`` and a plain ``requirement``.
 The entry's ``integration`` is its strongest path status:
 
@@ -58,8 +58,12 @@ descriptor or consent check, and no physical type ever falls back to
 BrainFlow's synthetic board. A successful physical connection reports
 ``qualification: adapter_implemented_unqualified``.
 
-Replay, BrainFlow and LSL adapters emit canonical ``fluctara.frame.v1`` signal
-frames. ``BrainFlowAdapter`` queries BrainFlow board descriptors dynamically
+Replay, BrainFlow, LSL, and Chromium browser ``web_bluetooth`` / ``web_serial`` /
+``web_usb`` adapters (including OpenBCI Cyton/Daisy 33-byte ADS1299 binary,
+OpenBCI Ganglion ``0xFE84`` 18/19-bit delta decompression, and FTDI/CP2102
+WebUSB bridges, each reported as ``adapter_implemented_unqualified`` with
+default 10-20 ``channel_map`` labels) emit canonical ``fluctara.frame.v1``
+signal frames. ``BrainFlowAdapter`` queries BrainFlow board descriptors dynamically
 across default, auxiliary and ancillary presets (``eeg``, ``ppg``, ``eda``,
 ``temperature``, ``accel``, ``gyro`` and ``marker`` channels), adapts its
 polling cadence (6 ms default within 4–8 ms at ``>= 250 Hz``; configurable in

@@ -137,6 +137,7 @@ class DeviceOrchestrator:
                 "category": info.category.value,
                 "board_id": info.board_id,
                 "eeg_channels": list(info.eeg_channels),
+                "channel_map": list(info.channel_map),
                 "sample_rate": info.sample_rate,
                 "display_name": info.display_name,
                 "authority": "catalogue_only",

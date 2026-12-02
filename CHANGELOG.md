@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-02 — OpenBCI Cyton/Daisy/Ganglion browser transport catalogue descriptors)
+
+- Added `DeviceTransport.WEB_USB` and default 10-20 `channel_map` descriptors in `fluctara.devices.catalog` (exposed on `GET /api/v1/devices/catalog`), and marked Chromium browser OpenBCI Cyton/Daisy (`web_serial`, `web_usb`) and OpenBCI Ganglion (`web_bluetooth`) transport paths as `adapter_implemented_unqualified` pending live hardware qualification.
+
 ### Changed (2026-12-02 — Sharded room backplane, bounded WebSocket send queues & fail-closed group DB offload)
 
 - Sharded Redis WebSocket backplane room broadcasts (`fluctara.ws.backplane`) onto per-room channels (`fluctara:ws:room:<room_id>`) subscribed/unsubscribed as local sockets join and leave rooms, and added bounded exponential-backoff reconnect (`DEFAULT_RECONNECT_INITIAL_S = 0.25`, `DEFAULT_RECONNECT_MAX_S = 10.0`) re-subscribing all active channels after a Redis restart.

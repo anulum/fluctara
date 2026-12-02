@@ -69,6 +69,7 @@ class DeviceTransport(Enum):
     LSL_LOCAL = "lsl_local"
     WEB_BLUETOOTH = "web_bluetooth"
     WEB_SERIAL = "web_serial"
+    WEB_USB = "web_usb"
     EMOTIV_CORTEX_LOCAL = "emotiv_cortex_local"
     CLOUD_OAUTH = "cloud_oauth"
     VENDOR_SDK = "vendor_sdk"
@@ -139,6 +140,7 @@ class DeviceInfo:
     sample_rate: int
     display_name: str
     paths: tuple[DevicePath, ...] = ()
+    channel_map: tuple[str, ...] = ()
 
     @property
     def integration(self) -> IntegrationStatus:
@@ -194,6 +196,7 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(1, 2, 3, 4, 5, 6, 7, 8),
         sample_rate=250,
         display_name="OpenBCI Cyton",
+        channel_map=("Fp1", "Fp2", "C3", "C4", "P7", "P8", "O1", "O2"),
         paths=(
             DevicePath(
                 DeviceTransport.BRAINFLOW_LOCAL,
@@ -202,8 +205,15 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
             ),
             DevicePath(
                 DeviceTransport.WEB_SERIAL,
-                IntegrationStatus.NOT_INTEGRATED,
-                "Browser Web Serial adapter is not built yet.",
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Browser Chromium Web Serial 33-byte ADS1299 binary driver implemented; "
+                "requires live hardware qualification.",
+            ),
+            DevicePath(
+                DeviceTransport.WEB_USB,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; "
+                "requires live hardware qualification.",
             ),
         ),
     ),
@@ -214,6 +224,24 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16),
         sample_rate=125,
         display_name="OpenBCI Cyton+Daisy",
+        channel_map=(
+            "Fp1",
+            "Fp2",
+            "C3",
+            "C4",
+            "P7",
+            "P8",
+            "O1",
+            "O2",
+            "F7",
+            "F8",
+            "F3",
+            "F4",
+            "T7",
+            "T8",
+            "P3",
+            "P4",
+        ),
         paths=(
             DevicePath(
                 DeviceTransport.BRAINFLOW_LOCAL,
@@ -222,8 +250,15 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
             ),
             DevicePath(
                 DeviceTransport.WEB_SERIAL,
-                IntegrationStatus.NOT_INTEGRATED,
-                "Browser Web Serial adapter is not built yet.",
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Browser Chromium Web Serial 16-channel Daisy binary driver implemented; "
+                "requires live hardware qualification.",
+            ),
+            DevicePath(
+                DeviceTransport.WEB_USB,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; "
+                "requires live hardware qualification.",
             ),
         ),
     ),
@@ -234,6 +269,7 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(1, 2, 3, 4),
         sample_rate=200,
         display_name="OpenBCI Ganglion",
+        channel_map=("Fp1", "Fp2", "O1", "O2"),
         paths=(
             DevicePath(
                 DeviceTransport.BRAINFLOW_LOCAL,
@@ -243,8 +279,9 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
             ),
             DevicePath(
                 DeviceTransport.WEB_BLUETOOTH,
-                IntegrationStatus.NOT_INTEGRATED,
-                "Browser Web Bluetooth adapter is not built yet.",
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Browser Chromium Web Bluetooth 0xFE84 18/19-bit delta driver implemented; "
+                "requires live hardware qualification.",
             ),
         ),
     ),
