@@ -217,27 +217,32 @@ arithmetic within signed 32-bit range and bound allocation/work at the caller.
 
 ## Voice features
 
-`detect_pitch` uses single-frame YIN with fixed difference-window size,
-cumulative mean normalisation, first local dip below 0.15, a best-candidate
-fallback at≤0.5 and parabolic refinement. There is no pYIN/HMM smoothing.
-Rate and search bounds are Hz. It returns None for inadequate frames,
-nonpositive/reversed bounds or no accepted periodic candidate; callers supply
-finite samples and positive finite rates. Refined pitch is not clamped to bounds.
+`detect_pitch` uses single-frame YIN (de Cheveigné & Kawahara 2002) with fixed
+difference-window size, cumulative mean normalisation, first local dip below
+0.15, a best-candidate fallback at≤0.5 and parabolic refinement. There is no
+pYIN/HMM smoothing. Rate and search bounds are Hz. It returns None for
+inadequate frames, non-finite inputs, nonpositive/reversed bounds or no
+accepted periodic candidate. Refined pitch is not clamped to bounds.
 
 `jitter` divides mean adjacent absolute period differences by mean period;
-`shimmer` applies the same ratio to peaks. Consistent positive units cancel.
-Below two values or mean<1e-15 returns zero. Ratios are not clamped to 0–1.
+`shimmer` applies the same ratio to positive cycle amplitudes. Consistent
+positive units cancel. Below two values or mean<1e-15 returns zero. Ratios are
+not clamped to 0–1.
 
-`hnr` searches pitch in 75–500 Hz, truncates the estimated period, divides
-lagged product mean by zero-lag energy, clamps that ratio to ±0.999 and
-returns 10*log10(abs(r/(1−r))) dB. Absent pitch/unusable lag/low energy
-returns zero. Negative dB and −infinity are possible; this is an uncalibrated
-HNR-like feature, without mean subtraction.
+`hnr` runs YIN once over 55–600 Hz and evaluates Boersma (1993) Hann
+window-corrected normalised autocorrelation (`r_x(τ) = r_a(τ) / r_w(τ)`) over
+80 ms frames (`20 ms` hop, mean-subtracted) around the estimated period with
+parabolic peak refinement, reporting `10*log10(r/(1−r))` dB from the median
+voiced peak (clamped to `[1e-6, 1 − 1e-6]`). Absent pitch, silence, or
+non-positive correlation returns zero.
 
-`analyze_voice` combines pitch/HNR with positive-going-zero-crossing periods
-in seconds and absolute peaks between crossings, omitting incomplete edge
-cycles. `VoiceBiomarkers` carries optional pitch, unclamped jitter/shimmer
-and HNR. There is no disease, identity or vocal-health inference.
+`analyze_voice` runs YIN once across 55–600 Hz (`VOICE_F0_MIN_HZ`..`VOICE_F0_MAX_HZ`)
+and reuses the detected fundamental for both Boersma HNR and
+fundamental-period-locked parabolic pulse tracking (local jitter and
+DC-free dominant-excursion cycle peak shimmer after zero-phase 12 Hz sub-audio
+baseline removal, pooled across all contiguous voiced stretches). `VoiceBiomarkers` carries optional pitch,
+unclamped jitter/shimmer and HNR. There is no disease, identity or vocal-health
+inference.
 
 ## EDF byte export
 

@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-02 — Voice analysis YIN 55–600 Hz, Boersma HNR, cycle-locked jitter/shimmer, and dispersion parity)
+
+- Upgraded Rust (`fluctara-signal::voice_analysis`) and Python (`fluctara.voiceai.acoustics`) voice acoustic extraction to framed YIN (55–600 Hz on 80 ms frames), Boersma Hann-corrected HNR, and contiguous voiced-stretch cycle-locked jitter/shimmer with cross-target parity.
+- Exposed `py_analyze_voice_with_dispersion` for single-pass compiled extraction in `VoiceAI.analyze_voice`, falling back cleanly to the matching single-pass Python `acoustics.analyze` floor when an older compiled wheel lacks `py_analyze_voice_with_dispersion` so voiced pitch dispersion remains genuinely measured.
+
 ### Added (2026-11-27 — Colour-vision isoluminant palettes & interface language persistence)
 
 - Added Protanopia, Deuteranopia, and Tritanopia isoluminant palettes, 256-entry sRGB LUTs, and Viénot (1999) / Brettel (1997) perceptual contrast screening in `fluctara.visualization.isoluminant` verifying static palette relative-luminance (`Y = 0.18`) and red-share (`<= 0.72`) bounds aligned with ITU-R BT.1702-3 static chromaticity guidance (temporal flash-rate and spatial-pattern checks remain separate).

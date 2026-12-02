@@ -83,6 +83,7 @@ EXPECTED_EXPORTS = (
     "py_analyze_audio_quality",
     "py_analyze_loopback_capture",
     "py_analyze_voice",
+    "py_analyze_voice_with_dispersion",
     "py_ascendant",
     "py_audio_fingerprint",
     "py_biometric_goal_bonus",

@@ -301,6 +301,26 @@ fn py_analyze_voice(samples: Vec<f64>, sample_rate: f64) -> (Option<f64>, f64, f
     )
 }
 
+/// Single-pass voice analysis returning (pitch_hz_or_none, pitch_std_hz, jitter, shimmer, hnr_db).
+#[pyfunction]
+#[pyo3(signature = (samples, sample_rate=44100.0))]
+fn py_analyze_voice_with_dispersion(
+    py: Python<'_>,
+    samples: Vec<f64>,
+    sample_rate: f64,
+) -> (Option<f64>, f64, f64, f64, f64) {
+    py.detach(|| {
+        let bio = rust_voice::analyze_voice(&samples, sample_rate);
+        (
+            bio.pitch_hz,
+            bio.pitch_std_hz,
+            bio.jitter_relative,
+            bio.shimmer_relative,
+            bio.hnr_db,
+        )
+    })
+}
+
 // ─── Wave 2+3 signal functions ─────────────────────────────────────
 
 /// Permutation entropy (Bandt & Pompe 2002) — ordinal pattern complexity.
@@ -359,6 +379,7 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_lagged_correlation, m)?)?;
     m.add_function(wrap_pyfunction!(py_fuse_weighted, m)?)?;
     m.add_function(wrap_pyfunction!(py_analyze_voice, m)?)?;
+    m.add_function(wrap_pyfunction!(py_analyze_voice_with_dispersion, m)?)?;
     m.add_function(wrap_pyfunction!(py_detect_iaf, m)?)?;
     m.add_function(wrap_pyfunction!(py_measure_pac, m)?)?;
     m.add_function(wrap_pyfunction!(py_permutation_entropy, m)?)?;

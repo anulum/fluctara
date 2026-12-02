@@ -22,6 +22,7 @@ generation and the soundscape-type catalogue are stateless.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -33,16 +34,28 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 from fluctara.voiceai import acoustics
 
+_RustVoiceDispersionFn = Callable[
+    [list[float], float], tuple[float | None, float, float, float, float]
+]
+_rust_analyze_voice_with_dispersion: _RustVoiceDispersionFn | None = None
+
 try:
-    from fluctara_engine import (
-        py_analyze_voice as _rust_analyze_voice,
-    )
     from fluctara_engine import (
         py_generate_soundscape as _rust_generate_soundscape,
     )
 
+    try:
+        from fluctara_engine import (
+            py_analyze_voice_with_dispersion as _imported_rust_voice_dispersion,
+        )
+
+        _rust_analyze_voice_with_dispersion = _imported_rust_voice_dispersion
+    except ImportError:
+        _rust_analyze_voice_with_dispersion = None
+
     _HAS_RUST = True
 except ImportError:
+    _rust_analyze_voice_with_dispersion = None
     _HAS_RUST = False
 
 
@@ -135,12 +148,18 @@ class VoiceAI(PersistentEngineMixin):
     ) -> VoiceBiomarkerResult:
         """Analyze real voice biomarkers from a raw audio buffer.
 
-        Pitch/jitter/shimmer/HNR are measured by the compiled Rust extension
-        (autocorrelation) when available, else by the NumPy/SciPy floor in
-        ``acoustics`` — both are genuine measurements, neither fabricates.
-        Pitch variability, pause ratio and speaking rate are always measured
-        from the envelope via ``acoustics``. Input too short to contain a pitch
-        period yields zeros (an honest "no measurement"), never invented values.
+        Pitch, voiced pitch dispersion (``pitch_std_hz`` across voiced YIN
+        frames), jitter, shimmer, and HNR are measured in a single pass by the
+        compiled Rust extension (``py_analyze_voice_with_dispersion``: YIN
+        55–600 Hz, Boersma HNR, cycle-locked jitter/shimmer) when available.
+        When the extension is absent or an older compiled wheel lacks
+        ``py_analyze_voice_with_dispersion``, all five metrics fall back in a
+        single pass to the matching NumPy/SciPy floor in ``acoustics`` so
+        voiced pitch dispersion and algorithm parity stay genuinely measured
+        rather than zeroed. Pause ratio and speaking rate are measured from
+        the amplitude envelope via ``acoustics``. Input too short to contain a
+        pitch period yields zeros (an honest "no measurement"), never invented
+        values.
         """
         aid = uuid.uuid4().hex[:12]
         if not audio_samples or len(audio_samples) <= 100:
@@ -155,22 +174,27 @@ class VoiceAI(PersistentEngineMixin):
         rms = float(np.sqrt(np.mean(arr**2)))
         zcr = float(np.mean(np.abs(np.diff(np.sign(arr)))) / 2)
 
-        # Envelope-derived measures (no Rust equivalent) — always measured.
-        ac = acoustics.analyze(arr, float(self._sr))
+        # Envelope-derived measures (pause ratio and speaking rate).
         pause = acoustics.pause_ratio(arr, float(self._sr))
         rate = acoustics.speaking_rate_sps(arr, float(self._sr))
 
-        if _HAS_RUST:
-            # Fast path: Rust autocorrelation for pitch/jitter/shimmer/HNR.
-            pitch_hz, jitter_rel, shimmer_rel, hnr_val = _rust_analyze_voice(
-                audio_samples, float(self._sr)
+        if _HAS_RUST and _rust_analyze_voice_with_dispersion is not None:
+            # Single-pass compiled path: zero duplicate Python YIN / HNR / cycle work.
+            pitch_hz, pitch_std_val, jitter_rel, shimmer_rel, hnr_val = (
+                _rust_analyze_voice_with_dispersion(audio_samples, float(self._sr))
             )
-            pitch_mean = float(pitch_hz) if pitch_hz is not None else ac.pitch_hz
+            pitch_mean = float(pitch_hz) if pitch_hz is not None else 0.0
+            pitch_std = float(pitch_std_val) if pitch_hz is not None else 0.0
             jitter_pct = round(jitter_rel * 100, 2)
             shimmer_pct = round(shimmer_rel * 100, 2)
             hnr_db = round(hnr_val, 1)
         else:
+            # Single-pass NumPy/SciPy floor: used when Rust is absent or when an
+            # older compiled wheel lacks py_analyze_voice_with_dispersion so
+            # pitch_std_hz and YIN/Boersma parity stay genuinely measured.
+            ac = acoustics.analyze(arr, float(self._sr))
             pitch_mean = ac.pitch_hz
+            pitch_std = ac.pitch_std_hz
             jitter_pct = round(ac.jitter_rel * 100, 2)
             shimmer_pct = round(ac.shimmer_rel * 100, 2)
             hnr_db = round(ac.hnr_db, 1)
@@ -179,12 +203,12 @@ class VoiceAI(PersistentEngineMixin):
         # pitch is found (silence / noise / non-speech), report zero voice
         # biomarkers rather than a meaningless large jitter/shimmer.
         if pitch_mean <= 0.0:
-            pitch_mean = jitter_pct = shimmer_pct = hnr_db = 0.0
+            pitch_mean = pitch_std = jitter_pct = shimmer_pct = hnr_db = 0.0
 
         result = VoiceBiomarkerResult(
             analysis_id=aid,
             pitch_mean_hz=round(pitch_mean, 1),
-            pitch_std_hz=round(ac.pitch_std_hz, 1),
+            pitch_std_hz=round(pitch_std, 1),
             jitter_pct=jitter_pct,
             shimmer_pct=shimmer_pct,
             hnr_db=hnr_db,

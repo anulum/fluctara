@@ -33,11 +33,11 @@ def _silence(seconds: float, sr: float = _SR) -> np.ndarray:
 
 
 class TestPitch:
-    @pytest.mark.parametrize("freq", [110.0, 150.0, 220.0, 330.0])
+    @pytest.mark.parametrize("freq", [60.0, 75.0, 110.0, 150.0, 220.0, 330.0, 550.0])
     def test_tone_pitch_measured_within_band(self, freq: float) -> None:
         ac = acoustics.analyze(_tone(freq, 0.7), _SR)
-        # Autocorrelation pitch lands within ~5% of the synthesised frequency.
-        assert abs(ac.pitch_hz - freq) / freq < 0.05
+        # Single-pass YIN pitch lands tightly on the synthesised frequency across 55-600 Hz.
+        assert abs(ac.pitch_hz - freq) / freq < 0.02
         assert ac.voiced_fraction > 0.8
 
     def test_pure_tone_has_low_pitch_std(self) -> None:
