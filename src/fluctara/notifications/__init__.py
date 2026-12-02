@@ -5,3 +5,4 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Notifications
+"""Notification records, alert rules and in-memory and persistent stores."""

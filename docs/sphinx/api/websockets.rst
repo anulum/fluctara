@@ -622,14 +622,15 @@ represent the simulation, not measured biological effects.
 /ws/notifications
 -----------------
 
-Real-time notification delivery. Clients subscribe to a user's
-notification stream and receive push notifications as they are sent.
-The endpoint also provides read/dismiss/stats operations.
+Authenticated clients can read and update their durable inbox. Subscribe
+to receive live notifications on the connection. The server sends live
+events to the account's subscriptions on its own worker and relays them
+to other workers when Redis is configured.
 
-The ``NotificationCenter`` manages templates, alert rules, escalation
-policies, and user preferences (quiet hours, digest frequency, muted
-categories). Notifications sent via this endpoint are broadcast to all
-active WebSocket connections for the target user.
+The in-memory ``NotificationCenter`` renders message templates. The
+socket uses database-backed notifications, alert rules and preferences.
+Enabled channels and muted categories filter each record's channel
+metadata. Quiet hours and digest frequency are stored as configuration.
 
 Actions
 ~~~~~~~
@@ -644,8 +645,8 @@ Actions
    * - ``subscribe``
      - ``{"action": "subscribe", "user_id": "u1"}``
      - ``{"type": "subscribed", "user_id": "u1", "unread_count": 3}``.
-       Registers this connection to receive push notifications for the
-       given user. Required before any other action.
+       Registers this connection for live notifications to the authenticated
+       account. A different ``user_id`` returns an error frame.
    * - ``list``
      - ``{"action": "list", "limit": 50, "status": "delivered"}``
      - ``{"type": "notifications", "items": [...]}``.
@@ -659,13 +660,15 @@ Actions
           {
             "action": "send",
             "template_id": "system_alert",
-            "target_user_id": "u2",
+            "target_user_id": "u1",
             "context": {"alert_title": "Test", "alert_body": "Hello"}
           }
-     - Broadcasts ``{"type": "notification", "data": {...}}`` to all
-       connections for the target user, then returns
-       ``{"type": "sent", "notification_id": "abc123"}`` to the sender.
-       If ``target_user_id`` is omitted, sends to the subscribed user.
+     - Persists the notification, broadcasts
+       ``{"type": "notification", "data": {...}}`` to the account's
+       subscribed connections and returns
+       ``{"type": "sent", "notification_id": "abc123"}``.
+       Omit ``target_user_id`` to use the authenticated account.
+       A different target returns an error frame.
        Because ``context`` is stored as the notification's metadata, any
        key named like a body reading at any depth (``heart_rate``,
        ``HRV``, a ``pulse`` inside a list …) needs the explicit
