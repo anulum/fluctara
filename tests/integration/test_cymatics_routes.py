@@ -217,7 +217,7 @@ def test_rest_bounded_inputs_refuse_with_422(
     ],
 )
 def test_faraday_query_validation_refuses_before_generation(
-    client: TestClient, params: dict[str, object]
+    client: TestClient, params: dict[str, str | int | float | bool | None]
 ) -> None:
     """The query-style endpoint receives the same finite/range contract."""
     response = client.post(f"{_BASE}/faraday", params=params)

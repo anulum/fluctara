@@ -173,6 +173,8 @@ def test_typing_in_a_channel_is_seen_behind_many_other_typing_marks(
         ("/search", {"query": "x", "limit": 101}),
     ],
 )
-def test_a_limit_outside_its_bounds_is_refused(path: str, params: dict[str, object]) -> None:
+def test_a_limit_outside_its_bounds_is_refused(
+    path: str, params: dict[str, str | int | float | bool | None]
+) -> None:
     """A limit outside its bounds is refused."""
     assert _as("owner").get(f"{_BASE}{path}", params=params).status_code == 422

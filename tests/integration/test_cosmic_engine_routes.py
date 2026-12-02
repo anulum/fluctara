@@ -52,14 +52,15 @@ def test_engine_alignments(client: TestClient) -> None:
     payload = body.json()
     assert "alignments" in payload
     assert any(a["body"] == "sirius" for a in payload["alignments"])
-    for bad_params in (
+    bad_cases: tuple[dict[str, str | int | float | bool | None], ...] = (
         {"ecliptic_lon": "nan", "orb": 3.0},
         {"ecliptic_lon": "inf", "orb": 3.0},
         {"ecliptic_lon": 104.0, "orb": "nan"},
         {"ecliptic_lon": 104.0, "orb": "inf"},
         {"ecliptic_lon": 104.0, "orb": -1.0},
         {"ecliptic_lon": 104.0, "orb": 181.0},
-    ):
+    )
+    for bad_params in bad_cases:
         resp = client.get("/api/v1/cosmic/alignments", params=bad_params)
         assert resp.status_code == 422, f"params={bad_params} returned {resp.status_code}"
 

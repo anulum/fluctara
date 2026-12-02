@@ -1173,9 +1173,9 @@ class TestInvitationsAndFriendsRooms:
         for host in ("mh_first", "mh_second"):
             _befriend(host, "mh_guest")
         rooms = {}
-        for name, host in (("mh_first", first), ("mh_second", second)):
-            rid = host.post(f"{_BASE}/rooms", json={}).json()["room_id"]
-            host.post(f"{_BASE}/rooms/{rid}/invite", json={"friend_id": "mh_guest"})
+        for name, host_client in (("mh_first", first), ("mh_second", second)):
+            rid = host_client.post(f"{_BASE}/rooms", json={}).json()["room_id"]
+            host_client.post(f"{_BASE}/rooms/{rid}/invite", json={"friend_id": "mh_guest"})
             rooms[name] = rid
         first.delete(f"{_FRIENDS}/mh_guest")
         listed = _as("mh_guest").get(f"{_BASE}/rooms/invitations").json()["invitations"]

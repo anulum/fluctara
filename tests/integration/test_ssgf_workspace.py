@@ -28,6 +28,12 @@ from fluctara.server import _AUTH_SECRET, create_app
 ROUTE = "/api/v1/ssgf/workspace"
 
 
+def _query_value(value: object) -> str | int | float | bool | None:
+    """Return a saved control as a query value, refusing anything a query cannot carry."""
+    assert value is None or isinstance(value, str | int | float | bool), value
+    return value
+
+
 def preferences() -> dict[str, object]:
     """Provide the complete controls with the largest exact native seed."""
     return {
@@ -191,12 +197,16 @@ def test_saved_controls_replay_the_actual_native_geometry(
     pytest.importorskip("fluctara_engine", reason="requires the actual compiled Rust installation")
     client, db = runtime
     controls = preferences()
-    params = {
-        k: v for k, v in controls.items() if k not in {"schema_version", "seed_decimal", "n_outer"}
+    params: dict[str, str | int | float | bool | None] = {
+        k: _query_value(v)
+        for k, v in controls.items()
+        if k not in {"schema_version", "seed_decimal", "n_outer"}
     }
     params["seed"] = int(str(controls["seed_decimal"]))
     assert client.post("/api/v1/ssgf/init", params=params).is_success
-    first = client.post("/api/v1/ssgf/step", params={"n_outer": controls["n_outer"]}).json()
+    first = client.post(
+        "/api/v1/ssgf/step", params={"n_outer": _query_value(controls["n_outer"])}
+    ).json()
     assert len(first["logs"]) == 2
     assert client.put(ROUTE, json=controls).is_success
     saved = client.get(ROUTE).json()["preferences"]

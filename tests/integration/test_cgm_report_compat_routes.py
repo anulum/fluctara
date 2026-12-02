@@ -73,7 +73,9 @@ class TestGenerateForAccount:
         "params",
         [{}, {"format": "json", "days": 1}, {"format": "pdf"}, {"include_recommendations": False}],
     )
-    def test_generate_is_refused(self, client: TestClient, params: dict[str, object]) -> None:
+    def test_generate_is_refused(
+        self, client: TestClient, params: dict[str, str | int | float | bool | None]
+    ) -> None:
         """Every format answers 501 and points to generate-from-data."""
         r = client.get("/api/v2/cgm-report/generate", params=params)
         assert r.status_code == 501

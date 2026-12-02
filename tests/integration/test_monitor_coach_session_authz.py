@@ -125,9 +125,7 @@ class TestMonitorOwnerScoping:
         assert alice_sid != bob_sid
 
         def state(sid: str, headers: dict[str, str]) -> int:
-            return cast(
-                "int", api.get(f"/api/v2/monitor/session/{sid}/state", headers=headers).status_code
-            )
+            return api.get(f"/api/v2/monitor/session/{sid}/state", headers=headers).status_code
 
         # each reads own, neither the other's
         assert state(alice_sid, _ALICE) == 200

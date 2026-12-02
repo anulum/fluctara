@@ -106,7 +106,7 @@ def test_registered_accounts_own_all_five_geometry_operations(runtime: SSGFRunti
     [{"n": 8}, {"lr_z": "nan"}, {"noise_amp": "inf"}, {"n_micro": 0}, {"seed": -1}],
 )
 def test_refused_init_preserves_the_callers_geometry(
-    runtime: SSGFRuntime, parameters: dict[str, object]
+    runtime: SSGFRuntime, parameters: dict[str, str | int | float | bool | None]
 ) -> None:
     """Ordinary parameter mistakes are deliberate422 and leave the valid engine intact."""
     client, headers = runtime.client, runtime.headers()
