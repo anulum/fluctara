@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-02 — Non-blocking DB health probe, ORM pool sizing, and event-loop-safe DB routes)
+
+- Updated `fluctara.ops.service_health.database_state` to probe `QueuePool`-backed engines via a dedicated single-use `NullPool` connection with a 1.0 s timeout (`HEALTH_DB_PROBE_TIMEOUT_S`) so an exhausted application pool cannot stall `/health` or `/ready` checks.
+- Sized pooled engines in `src/fluctara/db/engine.py` to `pool_size=20`, `max_overflow=25` (45 total `>= 40` anyio worker threads), and `pool_timeout=10.0` s with validated `FLUCTARA_DB_POOL_SIZE`, `FLUCTARA_DB_MAX_OVERFLOW`, and `FLUCTARA_DB_POOL_TIMEOUT_S` overrides, while classifying SQLite URI memory URLs strictly when `uri=true` is enabled (preserving `QueuePool` and `WAL` for file-backed `file:...` paths when `uri` is absent or false).
+- Converted pure-synchronous `Depends(get_db)` routes (`braincoach`, `federated`, `personalization`, `privacy`, `sessions`, `webxr`, and non-announcing `groupsessions` routes) to `def`, offloaded synchronous ORM calls via `run_in_threadpool` in the remaining `async def` routes (`groupsessions` WebSocket announcers, `order_checkout.polar_webhook`, `purchase_access.create_public_purchase_redirect`), and moved `/ws/group` `ping` handling ahead of session factory allocation.
+
 ### Added (2026-12-02 — Parallel Studio export workers, kernel bounds, and live-downsize accounting)
 
 - Added configurable parallel Studio export worker slots (`FLUCTARA_STUDIO_EXPORT_WORKERS`, 1–8, default 1) against the file-backed SQLite ledger (`BEGIN IMMEDIATE`) with per-slot exclusive kernel guard files, optional kernel `RLIMIT_CPU` and `RLIMIT_AS` bounds in the child bootstrap, and bounded crash re-leasing (`FLUCTARA_STUDIO_EXPORT_MAX_RELEASES`, 0–3, default 1) into fresh per-attempt workspaces.

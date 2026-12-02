@@ -83,10 +83,11 @@ Rooms hold 2 to 10 participants.
 
 from __future__ import annotations
 
+import asyncio
 import math
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, ParamSpec, TypeVar
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
@@ -116,6 +117,74 @@ from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
 router = APIRouter()
 
 _room_clients: dict[str, dict[str, WebSocket]] = {}  # room_id -> {user_id: ws}
+
+
+_P = ParamSpec("_P")
+_T = TypeVar("_T")
+
+
+async def _run_group_db(
+    fn: Callable[..., _T],
+    *args: Any,
+) -> _T:
+    """Execute a synchronous ``GroupRoomManager`` unit of work in a worker thread."""
+
+    def _worker() -> _T:
+        db = _session_factory()
+        try:
+            return fn(GroupRoomManager(db=db), *args)
+        finally:
+            db.close()
+
+    return await asyncio.to_thread(_worker)
+
+
+def _db_is_still_member(mgr: GroupRoomManager, room_id: str, user_id: str) -> bool:
+    current = mgr.get_room(room_id)
+    return current is None or current.has_member(user_id)
+
+
+def _db_create_and_join(
+    mgr: GroupRoomManager,
+    host_uid: str,
+    protocol_id: Any,
+    max_p: int,
+    visibility: str,
+    display_name: str,
+) -> GroupRoom:
+    created = mgr.create_room(host_uid, protocol_id, max_p, visibility)
+    mgr.join_room(created.room_id, host_uid, display_name)
+    return created
+
+
+def _db_start_room(
+    mgr: GroupRoomManager,
+    room_id: str,
+    user_id: str,
+    lead: int,
+) -> GroupRoom | None:
+    return mgr.get_room(room_id) if mgr.start_room(room_id, user_id, lead) else None
+
+
+def _db_pause_or_resume(
+    mgr: GroupRoomManager,
+    action: str,
+    room_id: str,
+    user_id: str,
+) -> GroupRoom | None:
+    return (
+        mgr.pause_room(room_id, user_id) if action == "pause" else mgr.resume_room(room_id, user_id)
+    )
+
+
+def _db_end_room(mgr: GroupRoomManager, room_id: str, user_id: str) -> str:
+    current = mgr.get_room(room_id)
+    if current is None:
+        return "not_found"
+    if current.host_user_id != user_id:
+        return "not_host"
+    mgr.end_room(room_id)
+    return "ended"
 
 
 def _default_session_factory() -> Session:
@@ -255,11 +324,7 @@ async def _project_room(room_id: str, signal: dict[str, Any]) -> None:
     clients = _room_clients.get(room_id, {})
     if not clients:
         return
-    db = _session_factory()
-    try:
-        room = GroupRoomManager(db=db).refresh_room(room_id)
-    finally:
-        db.close()
+    room = await _run_group_db(GroupRoomManager.refresh_room, room_id)
     if room is None:
         return
     dead: list[str] = []
@@ -388,362 +453,367 @@ async def group_session_stream(ws: WebSocket) -> None:
         while True:
             msg = await ws.receive_json()
             action = msg.get("action")
-            db = _session_factory()
-            try:
-                mgr = GroupRoomManager(db=db)
-                if action == "ping":
-                    t0 = msg.get("t0")
+            if action == "ping":
+                t0 = msg.get("t0")
+                await ws.send_json(
+                    {
+                        "type": "pong",
+                        "t0": t0
+                        if isinstance(t0, (int, float))
+                        and not isinstance(t0, bool)
+                        and math.isfinite(t0)
+                        else None,
+                        "server_ms": epoch_ms(datetime.now(UTC)),
+                    }
+                )
+                continue
+            if (
+                room_id
+                and user_id
+                and action not in ("create", "join")
+                and not await _run_group_db(_db_is_still_member, room_id, user_id)
+            ):
+                # Left over REST (or on another worker): this socket is no longer in it.
+                _room_clients.get(room_id, {}).pop(user_id, None)
+                room_id = None
+
+            if action == "create":
+                requested = msg.get("user_id")
+                if requested is not None and requested != auth_user_id:
+                    await ws.send_json({"type": "error", "msg": "forbidden user_id"})
+                    continue
+                user_id = auth_user_id
+                protocol_id = msg.get("protocol_id")
+                max_p = msg.get("max_participants", MAX_PARTICIPANTS)
+                if (
+                    not isinstance(max_p, int)
+                    or isinstance(max_p, bool)
+                    or not MIN_PARTICIPANTS <= max_p <= MAX_PARTICIPANTS
+                ):
+                    bounds = f"{MIN_PARTICIPANTS} to {MAX_PARTICIPANTS}"
+                    await ws.send_json(
+                        {"type": "error", "msg": f"max_participants must be {bounds}"}
+                    )
+                    continue
+                visibility = msg.get("visibility", RoomVisibility.INVITE.value)
+                if visibility not in ROOM_VISIBILITIES:
+                    allowed = ", ".join(sorted(ROOM_VISIBILITIES))
+                    await ws.send_json(
+                        {"type": "error", "msg": f"visibility must be one of: {allowed}"}
+                    )
+                    continue
+                room = await _run_group_db(
+                    _db_create_and_join,
+                    user_id,
+                    protocol_id,
+                    max_p,
+                    visibility,
+                    msg.get("display_name", "Host"),
+                )
+                room_id = room.room_id
+                _room_clients.setdefault(room_id, {})[user_id] = ws
+                await ws.send_json(
+                    {
+                        "type": "room_created",
+                        "room_id": room_id,
+                        "protocol_id": protocol_id,
+                        "max_participants": max_p,
+                        "join_code": room.join_code,
+                    }
+                )
+
+            elif action == "join":
+                requested = msg.get("user_id")
+                display_name = msg.get("display_name", "")
+                rid = msg.get("room_id")
+                if requested is not None and requested != auth_user_id:
+                    await ws.send_json({"type": "error", "msg": "forbidden user_id"})
+                    continue
+                code = msg.get("code")
+                snapshot: GroupRoom | None = None
+                if rid:
+                    snapshot = await _run_group_db(
+                        GroupRoomManager.join_by_id, rid, auth_user_id, display_name
+                    )
+                    ok = snapshot is not None
+                elif isinstance(code, str) and code:
+                    try:
+                        by_code = await _run_group_db(
+                            GroupRoomManager.join_by_code, code, auth_user_id, display_name
+                        )
+                    except JoinAttemptsExceededError:
+                        await ws.send_json({"type": "error", "msg": "too many attempts; try later"})
+                        continue
+                    ok = by_code is not None
+                    rid = by_code.room_id if by_code is not None else None
+                    snapshot = by_code
+                else:
+                    await ws.send_json({"type": "error", "msg": "room_id or code required"})
+                    continue
+                if not ok or snapshot is None:
+                    await ws.send_json({"type": "error", "msg": "cannot join room"})
+                    continue
+                user_id = auth_user_id
+                room_id = snapshot.room_id
+                _room_clients.setdefault(room_id, {})[user_id] = ws
+                await ws.send_json(
+                    {
+                        "type": "joined",
+                        "room_id": room_id,
+                        "status": snapshot.status.value,
+                        "protocol_id": snapshot.protocol_id,
+                        "intensity": snapshot.intensity,
+                        **snapshot.timing(datetime.now(UTC)),
+                    }
+                )
+                await _broadcast_room(
+                    room_id,
+                    {
+                        "type": "participant_joined",
+                        "user_id": user_id,
+                        "display_name": display_name,
+                    },
+                    exclude=user_id,
+                )
+
+            elif action == "start":
+                if not room_id or not user_id:
+                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    continue
+                lead = msg.get("lead_seconds", DEFAULT_LEAD_SECONDS)
+                if (
+                    not isinstance(lead, int)
+                    or isinstance(lead, bool)
+                    or not MIN_LEAD_SECONDS <= lead <= MAX_LEAD_SECONDS
+                ):
+                    bounds = f"{MIN_LEAD_SECONDS} to {MAX_LEAD_SECONDS}"
+                    await ws.send_json({"type": "error", "msg": f"lead_seconds must be {bounds}"})
+                    continue
+                started = await _run_group_db(_db_start_room, room_id, user_id, lead)
+                if started is None:
+                    await ws.send_json(
+                        {"type": "error", "msg": "cannot start (not host or not waiting)"},
+                    )
+                    continue
+                await announce_started(started)
+
+            elif action == "evs_update":
+                if not room_id or not user_id:
+                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    continue
+                if not await asyncio.to_thread(biometric_choice_given, user_id):
+                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                    continue
+                raw_score = msg.get("evs_score")
+                if raw_score is None:
+                    await ws.send_json({"type": "error", "msg": "evs_score required"})
+                    continue
+                score = valid_evs_score(raw_score)
+                if score is None:
+                    await ws.send_json(
+                        {"type": "error", "msg": "evs_score must be a number from 0 to 100"}
+                    )
+                    continue
+                posted = await _run_group_db(GroupRoomManager.post_evs, room_id, user_id, score)
+                if posted is not None:
+                    await _signal_room(
+                        room_id,
+                        {"event": "evs", "sender_id": user_id, "band_changed": posted.average},
+                    )
+                    if posted.synchrony:
+                        await _signal_room(
+                            room_id,
+                            {"event": "sync", "sender_id": user_id, "band_changed": True},
+                        )
+
+            elif action == "share":
+                if not room_id or not user_id:
+                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    continue
+                scope = msg.get("share")
+                if scope not in SHARE_SCOPES:
+                    allowed = ", ".join(sorted(SHARE_SCOPES))
+                    await ws.send_json({"type": "error", "msg": f"share must be one of: {allowed}"})
+                    continue
+                if scope != ShareScope.NONE.value and not await asyncio.to_thread(
+                    biometric_choice_given, user_id
+                ):
+                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                    continue
+                if not await _run_group_db(GroupRoomManager.set_share, room_id, user_id, scope):
+                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    continue
+                await ws.send_json({"type": "share_set", "share": scope})
+
+            elif action == "self_report_share":
+                if not room_id or not user_id:
+                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    continue
+                scope = msg.get("share")
+                if scope not in SHARE_SCOPES:
+                    allowed = ", ".join(sorted(SHARE_SCOPES))
+                    await ws.send_json({"type": "error", "msg": f"share must be one of: {allowed}"})
+                    continue
+                if not await _run_group_db(
+                    GroupRoomManager.set_self_report_share, room_id, user_id, scope
+                ):
+                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    continue
+                await ws.send_json({"type": "self_report_share_set", "share": scope})
+
+            elif action == "feeling":
+                if not room_id or not user_id:
+                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    continue
+                try:
+                    feeling_changed = await _run_group_db(
+                        GroupRoomManager.store_feeling,
+                        room_id,
+                        user_id,
+                        msg.get("calm"),
+                        msg.get("alert"),
+                    )
+                except ValueError as exc:
+                    await ws.send_json({"type": "error", "msg": str(exc)})
+                    continue
+                if feeling_changed is None:
+                    await ws.send_json({"type": "error", "msg": "the room has ended"})
+                    continue
+                await announce_feeling(room_id, user_id, feeling_changed)
+
+            elif action == "chat":
+                if not room_id or not user_id:
+                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    continue
+                text = msg.get("text", "")
+                if not text:
+                    await ws.send_json({"type": "error", "msg": "text required"})
+                    continue
+                await _broadcast_room(
+                    room_id,
+                    {
+                        "type": "chat",
+                        "user_id": user_id,
+                        "text": text,
+                    },
+                )
+
+            elif action == "status":
+                if not room_id:
+                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    continue
+                status_room = await _run_group_db(GroupRoomManager.refresh_room, room_id)
+                if not status_room:
+                    await ws.send_json({"type": "error", "msg": "room not found"})
+                    continue
+                await ws.send_json(
+                    {
+                        "type": "room_status",
+                        "room_id": room_id,
+                        "status": status_room.status.value,
+                        "protocol_id": status_room.protocol_id,
+                        "intensity": status_room.intensity,
+                        "participants": status_room.roster_for(user_id or ""),
+                        "group_avg": status_room.shared_average_for(user_id or ""),
+                        "group_sync": status_room.shared_sync_for(user_id or ""),
+                        **{
+                            f"group_{name}": band
+                            for name, band in status_room.shared_feeling_for(user_id or "").items()
+                        },
+                        **status_room.timing(datetime.now(UTC)),
+                    }
+                )
+
+            elif action == "delete":
+                if not room_id or not user_id:
+                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    continue
+                if not await _run_group_db(GroupRoomManager.delete_room, room_id, user_id):
                     await ws.send_json(
                         {
-                            "type": "pong",
-                            "t0": t0
-                            if isinstance(t0, (int, float))
-                            and not isinstance(t0, bool)
-                            and math.isfinite(t0)
-                            else None,
-                            "server_ms": epoch_ms(datetime.now(UTC)),
+                            "type": "error",
+                            "msg": "only the host can delete a waiting or ended room",
                         }
                     )
                     continue
-                if room_id and user_id and action not in ("create", "join"):
-                    # Left over REST (or on another worker): this socket is no longer in it.
-                    current = mgr.get_room(room_id)
-                    if current is not None and not current.has_member(user_id):
-                        _room_clients.get(room_id, {}).pop(user_id, None)
-                        room_id = None
+                await announce_deleted(room_id)
+                room_id = None
 
-                if action == "create":
-                    requested = msg.get("user_id")
-                    if requested is not None and requested != auth_user_id:
-                        await ws.send_json({"type": "error", "msg": "forbidden user_id"})
-                        continue
-                    user_id = auth_user_id
-                    protocol_id = msg.get("protocol_id")
-                    max_p = msg.get("max_participants", MAX_PARTICIPANTS)
-                    if (
-                        not isinstance(max_p, int)
-                        or isinstance(max_p, bool)
-                        or not MIN_PARTICIPANTS <= max_p <= MAX_PARTICIPANTS
-                    ):
-                        bounds = f"{MIN_PARTICIPANTS} to {MAX_PARTICIPANTS}"
-                        await ws.send_json(
-                            {"type": "error", "msg": f"max_participants must be {bounds}"}
-                        )
-                        continue
-                    visibility = msg.get("visibility", RoomVisibility.INVITE.value)
-                    if visibility not in ROOM_VISIBILITIES:
-                        allowed = ", ".join(sorted(ROOM_VISIBILITIES))
-                        await ws.send_json(
-                            {"type": "error", "msg": f"visibility must be one of: {allowed}"}
-                        )
-                        continue
-                    room = mgr.create_room(user_id, protocol_id, max_p, visibility)
-                    room_id = room.room_id
-                    mgr.join_room(room_id, user_id, msg.get("display_name", "Host"))
-                    _room_clients.setdefault(room_id, {})[user_id] = ws
+            elif action == "adapt":
+                if not room_id or not user_id:
+                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    continue
+                lead = msg.get("lead_seconds", DEFAULT_LEAD_SECONDS)
+                if isinstance(lead, bool) or not isinstance(lead, int):
                     await ws.send_json(
-                        {
-                            "type": "room_created",
-                            "room_id": room_id,
-                            "protocol_id": protocol_id,
-                            "max_participants": max_p,
-                            "join_code": room.join_code,
-                        }
+                        {"type": "error", "msg": "lead_seconds must be a whole number"}
                     )
-
-                elif action == "join":
-                    requested = msg.get("user_id")
-                    display_name = msg.get("display_name", "")
-                    rid = msg.get("room_id")
-                    if requested is not None and requested != auth_user_id:
-                        await ws.send_json({"type": "error", "msg": "forbidden user_id"})
-                        continue
-                    code = msg.get("code")
-                    snapshot: GroupRoom | None = None
-                    if rid:
-                        snapshot = mgr.join_by_id(rid, auth_user_id, display_name)
-                        ok = snapshot is not None
-                    elif isinstance(code, str) and code:
-                        try:
-                            by_code = mgr.join_by_code(code, auth_user_id, display_name)
-                        except JoinAttemptsExceededError:
-                            await ws.send_json(
-                                {"type": "error", "msg": "too many attempts; try later"}
-                            )
-                            continue
-                        ok = by_code is not None
-                        rid = by_code.room_id if by_code is not None else None
-                        snapshot = by_code
-                    else:
-                        await ws.send_json({"type": "error", "msg": "room_id or code required"})
-                        continue
-                    if not ok or snapshot is None:
-                        await ws.send_json({"type": "error", "msg": "cannot join room"})
-                        continue
-                    user_id = auth_user_id
-                    room_id = snapshot.room_id
-                    _room_clients.setdefault(room_id, {})[user_id] = ws
-                    await ws.send_json(
-                        {
-                            "type": "joined",
-                            "room_id": room_id,
-                            "status": snapshot.status.value,
-                            "protocol_id": snapshot.protocol_id,
-                            "intensity": snapshot.intensity,
-                            **snapshot.timing(datetime.now(UTC)),
-                        }
-                    )
-                    await _broadcast_room(
+                    continue
+                try:
+                    adapted = await _run_group_db(
+                        GroupRoomManager.adapt_room,
                         room_id,
-                        {
-                            "type": "participant_joined",
-                            "user_id": user_id,
-                            "display_name": display_name,
-                        },
-                        exclude=user_id,
+                        user_id,
+                        msg.get("protocol_id"),
+                        msg.get("intensity"),
+                        lead,
                     )
-
-                elif action == "start":
-                    if not room_id or not user_id:
-                        await ws.send_json({"type": "error", "msg": "not in a room"})
-                        continue
-                    lead = msg.get("lead_seconds", DEFAULT_LEAD_SECONDS)
-                    if (
-                        not isinstance(lead, int)
-                        or isinstance(lead, bool)
-                        or not MIN_LEAD_SECONDS <= lead <= MAX_LEAD_SECONDS
-                    ):
-                        bounds = f"{MIN_LEAD_SECONDS} to {MAX_LEAD_SECONDS}"
-                        await ws.send_json(
-                            {"type": "error", "msg": f"lead_seconds must be {bounds}"}
-                        )
-                        continue
-                    ok = mgr.start_room(room_id, user_id, lead)
-                    started = mgr.get_room(room_id) if ok else None
-                    if started is None:
-                        await ws.send_json(
-                            {"type": "error", "msg": "cannot start (not host or not waiting)"},
-                        )
-                        continue
-                    await announce_started(started)
-
-                elif action == "evs_update":
-                    if not room_id or not user_id:
-                        await ws.send_json({"type": "error", "msg": "not in a room"})
-                        continue
-                    if not biometric_choice_given(user_id):
-                        await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
-                        continue
-                    raw_score = msg.get("evs_score")
-                    if raw_score is None:
-                        await ws.send_json({"type": "error", "msg": "evs_score required"})
-                        continue
-                    score = valid_evs_score(raw_score)
-                    if score is None:
-                        await ws.send_json(
-                            {"type": "error", "msg": "evs_score must be a number from 0 to 100"}
-                        )
-                        continue
-                    posted = mgr.post_evs(room_id, user_id, score)
-                    if posted is not None:
-                        await _signal_room(
-                            room_id,
-                            {"event": "evs", "sender_id": user_id, "band_changed": posted.average},
-                        )
-                        if posted.synchrony:
-                            await _signal_room(
-                                room_id,
-                                {"event": "sync", "sender_id": user_id, "band_changed": True},
-                            )
-
-                elif action == "share":
-                    if not room_id or not user_id:
-                        await ws.send_json({"type": "error", "msg": "not in a room"})
-                        continue
-                    scope = msg.get("share")
-                    if scope not in SHARE_SCOPES:
-                        allowed = ", ".join(sorted(SHARE_SCOPES))
-                        await ws.send_json(
-                            {"type": "error", "msg": f"share must be one of: {allowed}"}
-                        )
-                        continue
-                    if scope != ShareScope.NONE.value and not biometric_choice_given(user_id):
-                        await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
-                        continue
-                    if not mgr.set_share(room_id, user_id, scope):
-                        await ws.send_json({"type": "error", "msg": "not in a room"})
-                        continue
-                    await ws.send_json({"type": "share_set", "share": scope})
-
-                elif action == "self_report_share":
-                    if not room_id or not user_id:
-                        await ws.send_json({"type": "error", "msg": "not in a room"})
-                        continue
-                    scope = msg.get("share")
-                    if scope not in SHARE_SCOPES:
-                        allowed = ", ".join(sorted(SHARE_SCOPES))
-                        await ws.send_json(
-                            {"type": "error", "msg": f"share must be one of: {allowed}"}
-                        )
-                        continue
-                    if not mgr.set_self_report_share(room_id, user_id, scope):
-                        await ws.send_json({"type": "error", "msg": "not in a room"})
-                        continue
-                    await ws.send_json({"type": "self_report_share_set", "share": scope})
-
-                elif action == "feeling":
-                    if not room_id or not user_id:
-                        await ws.send_json({"type": "error", "msg": "not in a room"})
-                        continue
-                    try:
-                        feeling_changed = mgr.store_feeling(
-                            room_id, user_id, msg.get("calm"), msg.get("alert")
-                        )
-                    except ValueError as exc:
-                        await ws.send_json({"type": "error", "msg": str(exc)})
-                        continue
-                    if feeling_changed is None:
-                        await ws.send_json({"type": "error", "msg": "the room has ended"})
-                        continue
-                    await announce_feeling(room_id, user_id, feeling_changed)
-
-                elif action == "chat":
-                    if not room_id or not user_id:
-                        await ws.send_json({"type": "error", "msg": "not in a room"})
-                        continue
-                    text = msg.get("text", "")
-                    if not text:
-                        await ws.send_json({"type": "error", "msg": "text required"})
-                        continue
-                    await _broadcast_room(
-                        room_id,
-                        {
-                            "type": "chat",
-                            "user_id": user_id,
-                            "text": text,
-                        },
+                except ValueError as exc:
+                    await ws.send_json({"type": "error", "msg": str(exc)})
+                    continue
+                if adapted is None:
+                    await ws.send_json(
+                        {"type": "error", "msg": "only the host can adapt a running room"}
                     )
+                    continue
+                await announce_adapted(adapted)
 
-                elif action == "status":
-                    if not room_id:
-                        await ws.send_json({"type": "error", "msg": "not in a room"})
-                        continue
-                    status_room = mgr.refresh_room(room_id)
-                    if not status_room:
-                        await ws.send_json({"type": "error", "msg": "room not found"})
-                        continue
+            elif action in ("pause", "resume"):
+                if not room_id or not user_id:
+                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    continue
+                changed = await _run_group_db(_db_pause_or_resume, action, room_id, user_id)
+                if changed is None:
+                    state = "running" if action == "pause" else "paused"
+                    await ws.send_json(
+                        {"type": "error", "msg": f"only the host can {action} a {state} room"}
+                    )
+                    continue
+                await announce_pause(changed)
+
+            elif action == "end":
+                if not room_id or not user_id:
+                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    continue
+                end_status = await _run_group_db(_db_end_room, room_id, user_id)
+                if end_status == "not_found":
+                    await ws.send_json({"type": "error", "msg": "room not found"})
+                    continue
+                if end_status == "not_host":
                     await ws.send_json(
                         {
-                            "type": "room_status",
-                            "room_id": room_id,
-                            "status": status_room.status.value,
-                            "protocol_id": status_room.protocol_id,
-                            "intensity": status_room.intensity,
-                            "participants": status_room.roster_for(user_id or ""),
-                            "group_avg": status_room.shared_average_for(user_id or ""),
-                            "group_sync": status_room.shared_sync_for(user_id or ""),
-                            **{
-                                f"group_{name}": band
-                                for name, band in status_room.shared_feeling_for(
-                                    user_id or ""
-                                ).items()
-                            },
-                            **status_room.timing(datetime.now(UTC)),
+                            "type": "error",
+                            "msg": "only the host can end the room; leave instead",
                         }
                     )
+                    continue
+                await announce_ended(room_id)
 
-                elif action == "delete":
-                    if not room_id or not user_id:
-                        await ws.send_json({"type": "error", "msg": "not in a room"})
-                        continue
-                    if not mgr.delete_room(room_id, user_id):
-                        await ws.send_json(
-                            {
-                                "type": "error",
-                                "msg": "only the host can delete a waiting or ended room",
-                            }
-                        )
-                        continue
-                    await announce_deleted(room_id)
-                    room_id = None
+            elif action == "leave":
+                if not room_id or not user_id:
+                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    continue
+                outcome = await _run_group_db(GroupRoomManager.leave_room, room_id, user_id)
+                left_id, room_id = room_id, None
+                if outcome is None:
+                    _room_clients.get(left_id, {}).pop(user_id, None)
+                    await ws.send_json({"type": "error", "msg": "room not found"})
+                    continue
+                await ws.send_json({"type": "left", "room_id": left_id})
+                await announce_leave(outcome[0], user_id, outcome[1])
 
-                elif action == "adapt":
-                    if not room_id or not user_id:
-                        await ws.send_json({"type": "error", "msg": "not in a room"})
-                        continue
-                    lead = msg.get("lead_seconds", DEFAULT_LEAD_SECONDS)
-                    if isinstance(lead, bool) or not isinstance(lead, int):
-                        await ws.send_json(
-                            {"type": "error", "msg": "lead_seconds must be a whole number"}
-                        )
-                        continue
-                    try:
-                        adapted = mgr.adapt_room(
-                            room_id, user_id, msg.get("protocol_id"), msg.get("intensity"), lead
-                        )
-                    except ValueError as exc:
-                        await ws.send_json({"type": "error", "msg": str(exc)})
-                        continue
-                    if adapted is None:
-                        await ws.send_json(
-                            {"type": "error", "msg": "only the host can adapt a running room"}
-                        )
-                        continue
-                    await announce_adapted(adapted)
-
-                elif action in ("pause", "resume"):
-                    if not room_id or not user_id:
-                        await ws.send_json({"type": "error", "msg": "not in a room"})
-                        continue
-                    changed = (
-                        mgr.pause_room(room_id, user_id)
-                        if action == "pause"
-                        else mgr.resume_room(room_id, user_id)
-                    )
-                    if changed is None:
-                        state = "running" if action == "pause" else "paused"
-                        await ws.send_json(
-                            {"type": "error", "msg": f"only the host can {action} a {state} room"}
-                        )
-                        continue
-                    await announce_pause(changed)
-
-                elif action == "end":
-                    if not room_id or not user_id:
-                        await ws.send_json({"type": "error", "msg": "not in a room"})
-                        continue
-                    current = mgr.get_room(room_id)
-                    if current is None:
-                        await ws.send_json({"type": "error", "msg": "room not found"})
-                        continue
-                    if current.host_user_id != user_id:
-                        await ws.send_json(
-                            {
-                                "type": "error",
-                                "msg": "only the host can end the room; leave instead",
-                            }
-                        )
-                        continue
-                    mgr.end_room(room_id)
-                    await announce_ended(room_id)
-
-                elif action == "leave":
-                    if not room_id or not user_id:
-                        await ws.send_json({"type": "error", "msg": "not in a room"})
-                        continue
-                    outcome = mgr.leave_room(room_id, user_id)
-                    left_id, room_id = room_id, None
-                    if outcome is None:
-                        _room_clients.get(left_id, {}).pop(user_id, None)
-                        await ws.send_json({"type": "error", "msg": "room not found"})
-                        continue
-                    await ws.send_json({"type": "left", "room_id": left_id})
-                    await announce_leave(outcome[0], user_id, outcome[1])
-
-                else:
-                    await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
-            finally:
-                db.close()
+            else:
+                await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
 
     except WebSocketDisconnect:
         pass
@@ -755,8 +825,6 @@ async def group_session_stream(ws: WebSocket) -> None:
             if not _room_clients[room_id]:
                 del _room_clients[room_id]
             elif still_here:
-                import asyncio
-
                 asyncio.ensure_future(
                     _broadcast_room(
                         room_id,

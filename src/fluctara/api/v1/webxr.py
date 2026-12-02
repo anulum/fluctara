@@ -189,7 +189,7 @@ async def list_visualizations() -> Any:
 
 
 @router.post("/sessions")
-async def create_session(
+def create_session(
     req: SessionCreate | None = None,
     user_id: str = Depends(get_current_user_id),
     store: ORMXRSessionStore = Depends(_store),
@@ -199,7 +199,7 @@ async def create_session(
 
 
 @router.get("/sessions")
-async def list_sessions(
+def list_sessions(
     user_id: str = Depends(get_current_user_id),
     store: ORMXRSessionStore = Depends(_store),
 ) -> Any:
@@ -208,7 +208,7 @@ async def list_sessions(
 
 
 @router.get("/sessions/{session_id}")
-async def get_session(
+def get_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
     store: ORMXRSessionStore = Depends(_store),
@@ -218,7 +218,7 @@ async def get_session(
 
 
 @router.get("/sessions/{session_id}/audio-sources")
-async def get_audio_sources(
+def get_audio_sources(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
     store: ORMXRSessionStore = Depends(_store),
@@ -229,7 +229,7 @@ async def get_audio_sources(
 
 
 @router.post("/sessions/{session_id}/end")
-async def end_session(
+def end_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
     store: ORMXRSessionStore = Depends(_store),
@@ -244,19 +244,19 @@ async def end_session(
 
 
 @router.post("/rooms")
-async def create_room(req: RoomCreate, store: ORMXRSessionStore = Depends(_store)) -> Any:
+def create_room(req: RoomCreate, store: ORMXRSessionStore = Depends(_store)) -> Any:
     """Create a persistent shared WebXR room."""
     return store.create_room(req.room_name)
 
 
 @router.get("/rooms")
-async def list_rooms(store: ORMXRSessionStore = Depends(_store)) -> Any:
+def list_rooms(store: ORMXRSessionStore = Depends(_store)) -> Any:
     """List persistent shared WebXR rooms."""
     return {"rooms": store.list_rooms()}
 
 
 @router.get("/rooms/{room_id}/state")
-async def get_room_state(room_id: str, store: ORMXRSessionStore = Depends(_store)) -> Any:
+def get_room_state(room_id: str, store: ORMXRSessionStore = Depends(_store)) -> Any:
     """Return current membership state for a shared WebXR room or raise 404."""
     room = store.get_room(room_id)
     if room is None:
@@ -265,7 +265,7 @@ async def get_room_state(room_id: str, store: ORMXRSessionStore = Depends(_store
 
 
 @router.post("/rooms/{room_id}/join")
-async def join_room(
+def join_room(
     room_id: str,
     req: RoomAction,
     user_id: str = Depends(get_current_user_id),
@@ -283,7 +283,7 @@ async def join_room(
 
 
 @router.post("/rooms/{room_id}/leave")
-async def leave_room(
+def leave_room(
     room_id: str,
     req: RoomAction,
     user_id: str = Depends(get_current_user_id),

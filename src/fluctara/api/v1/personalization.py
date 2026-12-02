@@ -123,7 +123,7 @@ def _questionnaire_response_payload(response: Any) -> dict[str, Any]:
 
 
 @router.get("/profile")
-async def get_profile(
+def get_profile(
     user_id: str = Depends(get_current_user_id),
     store: UserPersonalizationStore = Depends(_suite),
 ) -> Any:
@@ -132,7 +132,7 @@ async def get_profile(
 
 
 @router.patch("/profile")
-async def update_profile(
+def update_profile(
     req: ProfileUpdate,
     user_id: str = Depends(get_current_user_id),
     store: UserPersonalizationStore = Depends(_suite),
@@ -170,7 +170,7 @@ def _stored_user_profile(user_id: str, stored: dict[str, Any]) -> UserProfile:
 
 
 @router.get("/recommend")
-async def recommend(
+def recommend(
     user_id: str = Depends(get_current_user_id),
     store: UserPersonalizationStore = Depends(_suite),
 ) -> Any:
@@ -256,7 +256,7 @@ async def recommend(
 
 
 @router.get("/preferences")
-async def get_preferences(
+def get_preferences(
     user_id: str = Depends(get_current_user_id),
     store: UserPersonalizationStore = Depends(_suite),
 ) -> Any:
@@ -265,7 +265,7 @@ async def get_preferences(
 
 
 @router.post("/preferences")
-async def set_preferences(
+def set_preferences(
     data: dict[str, Any],
     user_id: str = Depends(get_current_user_id),
     store: UserPersonalizationStore = Depends(_suite),
@@ -287,7 +287,7 @@ async def get_contraindications() -> Any:
 
 
 @router.get("/validate")
-async def validate_user(
+def validate_user(
     user_id: str = Depends(get_current_user_id),
     store: UserPersonalizationStore = Depends(_suite),
 ) -> Any:
@@ -350,9 +350,10 @@ async def check_contras(req: ContraindicationRequest) -> Any:
 
 
 @router.get("/questionnaires")
-async def list_questionnaire_templates(
+def list_questionnaire_templates(
     mgr: ORMQuestionnaireManager = Depends(_questionnaire),
 ) -> Any:
+    """List available questionnaire templates, optionally filtered by timing."""
     return [
         {"id": t.id, "name": t.name, "timing": t.timing.value, "question_count": len(t.questions)}
         for t in mgr.list_templates()
@@ -360,13 +361,14 @@ async def list_questionnaire_templates(
 
 
 @router.get("/questionnaires/responses")
-async def list_questionnaire_responses(
+def list_questionnaire_responses(
     session_id: str | None = None,
     template_id: str | None = None,
     limit: int = Query(default=100, ge=1, le=500),
     user_id: str = Depends(get_current_user_id),
     mgr: ORMQuestionnaireManager = Depends(_questionnaire),
 ) -> Any:
+    """List saved questionnaire responses belonging to the authenticated caller."""
     responses = mgr.list_responses(
         session_id=session_id,
         user_id=user_id,
@@ -380,12 +382,13 @@ async def list_questionnaire_responses(
 
 
 @router.post("/questionnaires/responses")
-async def submit_questionnaire_response(
+def submit_questionnaire_response(
     req: SubmitQuestionnaireRequest,
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
     mgr: ORMQuestionnaireManager = Depends(_questionnaire),
 ) -> Any:
+    """Record a completed questionnaire response for the authenticated caller."""
     ensure_orm_user(db, user_id)
     response = mgr.submit(
         template_id=req.template_id,
@@ -398,18 +401,20 @@ async def submit_questionnaire_response(
 
 
 @router.get("/questionnaires/recommended-battery")
-async def recommended_questionnaire_battery(
+def recommended_questionnaire_battery(
     session_id: str | None = None,
     user_id: str = Depends(get_current_user_id),
     mgr: ORMQuestionnaireManager = Depends(_questionnaire),
 ) -> Any:
+    """Return the recommended questionnaire battery for the requested timing."""
     return mgr.recommend_battery(user_id, session_id)
 
 
 @router.get("/questionnaires/{template_id}")
-async def get_questionnaire(
+def get_questionnaire(
     template_id: str, mgr: ORMQuestionnaireManager = Depends(_questionnaire)
 ) -> Any:
+    """Return a single questionnaire template definition by template identifier."""
     t = mgr.get_template(template_id)
     if t is None:
         raise HTTPException(status_code=404, detail="Not found")
@@ -423,12 +428,13 @@ async def get_questionnaire(
 
 
 @router.post("/questionnaires/submit")
-async def submit_questionnaire(
+def submit_questionnaire(
     req: SubmitQuestionnaireRequest,
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
     mgr: ORMQuestionnaireManager = Depends(_questionnaire),
 ) -> Any:
+    """Submit questionnaire answers and return the scored response record."""
     ensure_orm_user(db, user_id)
     qr = mgr.submit(
         template_id=req.template_id,
@@ -441,12 +447,13 @@ async def submit_questionnaire(
 
 
 @router.get("/questionnaires/responses/{session_id}")
-async def get_session_responses(
+def get_session_responses(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
     mgr: ORMQuestionnaireManager = Depends(_questionnaire),
 ) -> Any:
     # Scope to the caller's own responses — a foreign session_id filters down to an
     # empty list (no 404 existence oracle), mirroring list_questionnaire_responses.
+    """Return the caller's questionnaire responses associated with a session."""
     responses = mgr.list_responses(session_id=session_id, user_id=user_id)
     return [_questionnaire_response_payload(r) for r in responses]

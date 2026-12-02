@@ -127,3 +127,31 @@ def test_the_health_route_reports_the_release(client: Any) -> None:
     assert release == "unrecorded" or (
         len(release) == 40 and set(release) <= set("0123456789abcdef")
     )
+
+
+def test_probe_connect_args_sets_short_timeouts_per_backend() -> None:
+    """Health probe connect arguments bound connect wait for SQLite, PostgreSQL, and others."""
+    from sqlalchemy.engine import make_url
+
+    sqlite_args = health_module._probe_connect_args(make_url("sqlite:///tmp/a.db"), 1.0)
+    assert sqlite_args == {"check_same_thread": False, "timeout": 1.0}
+
+    pg_args = health_module._probe_connect_args(
+        make_url("postgresql://user:pass@127.0.0.1:5432/fluctara"), 0.4
+    )
+    assert pg_args == {"connect_timeout": 1}
+
+    other_args = health_module._probe_connect_args(make_url("mysql://localhost/db"), 1.0)
+    assert other_args == {}
+
+
+def test_database_state_supports_in_memory_static_pool(monkeypatch: pytest.MonkeyPatch) -> None:
+    """In-memory SQLite engines (StaticPool) probe cleanly through engine.connect()."""
+    import sqlalchemy
+
+    mem = sqlalchemy.create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+    monkeypatch.setattr(engine_module, "get_engine", lambda: mem)
+    try:
+        assert health_module.database_state() == "ok"
+    finally:
+        mem.dispose()

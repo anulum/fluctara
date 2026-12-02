@@ -27,6 +27,18 @@ Environment Variables
      - ``fluctara.db``
      - Primary application SQLite database path. In production this should point
        outside the code tree, normally ``/var/lib/fluctara/app.db``.
+   * - ``FLUCTARA_DB_POOL_SIZE``
+     - ``20``
+     - Persistent SQLAlchemy connection pool size for file-backed SQLite and
+       PostgreSQL engines (integer ``>= 1``).
+   * - ``FLUCTARA_DB_MAX_OVERFLOW``
+     - ``25``
+     - Maximum overflow connections above ``FLUCTARA_DB_POOL_SIZE`` (integer
+       ``>= 0``; default ``20 + 25 = 45 >= 40`` anyio worker threads).
+   * - ``FLUCTARA_DB_POOL_TIMEOUT_S``
+     - ``10.0``
+     - Seconds a pooled SQLAlchemy checkout waits before failing fast
+       (positive finite number).
    * - ``FLUCTARA_AUTH_DB_PATH``
      - ``auth.db`` beside ``FLUCTARA_DB_PATH``
      - Auth and account-security SQLite database path. Users, password hashes,

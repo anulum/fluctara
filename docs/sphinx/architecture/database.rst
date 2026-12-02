@@ -586,3 +586,26 @@ observations, resolved alert/page pairs and old reconciliation receipts while
 preserving open incidents, pending pages and current projections. See
 :doc:`../operations/observability-reconciliation` for the privacy contract, SLO
 thresholds, producer rules and triage sequence.
+
+Connection Pooling and Non-Blocking Health Probes
+-------------------------------------------------
+
+Pooled ORM engines (file-backed SQLite and PostgreSQL) default to ``pool_size=20``,
+``max_overflow=25`` (45 connections total, exceeding FastAPI's default 40-thread anyio
+worker pool), and ``pool_timeout=10.0`` seconds. Operators can tune these limits via
+``FLUCTARA_DB_POOL_SIZE``, ``FLUCTARA_DB_MAX_OVERFLOW``, and
+``FLUCTARA_DB_POOL_TIMEOUT_S``; invalid or non-positive values fail closed at engine
+initialisation. Plain in-memory SQLite (``sqlite:///:memory:``) and named shared-memory SQLite URIs
+(``sqlite:///file:...?mode=memory&cache=shared&uri=true``) use ``SingletonThreadPool``
+without ``QueuePool`` sizing parameters or WAL, whereas file-backed SQLite URLs
+(including ordinary filenames containing substrings such as ``mode=memory``) and
+PostgreSQL URLs keep ``QueuePool`` with the configured pool limits.
+
+The ``/health`` route runs on the worker threadpool (``def health``) rather than the
+asyncio event loop, and ``fluctara.ops.service_health.database_state`` probes
+``QueuePool``-backed engines over a dedicated single-use ``NullPool`` connection
+bounded by ``HEALTH_DB_PROBE_TIMEOUT_S`` (1.0 s). Exhausting the shared application
+pool therefore cannot block the event loop or stall health checks. Synchronous
+SQLAlchemy route handlers run either as standard ``def`` endpoints or offload their ORM
+calls through ``starlette.concurrency.run_in_threadpool`` before awaiting asynchronous
+I/O, and ``/ws/group`` answers ``ping`` heartbeats before allocating a database session.

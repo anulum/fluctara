@@ -84,11 +84,12 @@ class DebriefRequest(BaseModel):
 
 
 @coach_router.post("/start")
-async def coach_start(
+def coach_start(
     req: CoachStartRequest,
     user_id: str = Depends(get_current_user_id),
     coach: PersistedCoach = Depends(_persisted_coach),
 ) -> Any:
+    """Start a persisted coaching session for the authenticated caller."""
     from fluctara.intelligence.coach import CoachingStyle
 
     try:
@@ -107,7 +108,7 @@ async def coach_start(
 
 
 @coach_router.post("/{session_id}/message")
-async def coach_message(
+def coach_message(
     session_id: str,
     req: CoachMessageRequest,
     user_id: str = Depends(get_current_user_id),
@@ -140,7 +141,7 @@ async def coach_debrief(session_id: str, req: DebriefRequest) -> Any:
 
 
 @coach_router.get("/{session_id}/debrief")
-async def coach_debrief_for_frontend(
+def coach_debrief_for_frontend(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
     coach: PersistedCoach = Depends(_persisted_coach),
@@ -156,7 +157,7 @@ async def coach_debrief_for_frontend(
 
 
 @coach_router.get("/dose-response/guidance")
-async def coach_dose_response_guidance(
+def coach_dose_response_guidance(
     user_id: str = Depends(get_current_user_id),
     store: DoseStore = Depends(_dose_store),
 ) -> Any:

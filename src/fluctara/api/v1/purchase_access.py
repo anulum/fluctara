@@ -16,6 +16,7 @@ from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import RedirectResponse, StreamingResponse
+from starlette.concurrency import run_in_threadpool
 
 from fluctara.api.v1.commerce_unavailable import (
     CHECKOUT_UNAVAILABLE,
@@ -363,7 +364,9 @@ async def create_public_purchase_redirect(
     """Create a guest checkout from the no-JavaScript public purchase form."""
 
     form = await _public_purchase_form(request)
-    checkout = create_public_purchase(form, merchant_id, store, access, fulfilment)
+    checkout = await run_in_threadpool(
+        create_public_purchase, form, merchant_id, store, access, fulfilment
+    )
     return RedirectResponse(checkout.redirect_url, status_code=status.HTTP_303_SEE_OTHER)
 
 

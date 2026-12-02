@@ -321,7 +321,7 @@ async def get_consents(
 
 
 @router.post("/consent/withdraw/{purpose}")
-async def withdraw_consent(
+def withdraw_consent(
     purpose: str,
     user_id: str = Depends(get_current_user_id),
     store: RightsJobStore = Depends(get_rights_store),
@@ -404,7 +404,7 @@ async def check_processing(
 
 
 @router.post("/rights/jobs")
-async def create_rights_job(
+def create_rights_job(
     req: RightsJobRequest,
     user_id: str = Depends(get_current_user_id),
     coordinator: RightsCoordinator = Depends(get_rights_coordinator),
@@ -438,7 +438,7 @@ async def get_rights_job(
 
 
 @router.post("/rights/jobs/{job_id}/run")
-async def run_rights_job(
+def run_rights_job(
     job_id: str,
     user_id: str = Depends(get_current_user_id),
     coordinator: RightsCoordinator = Depends(get_rights_coordinator),
@@ -461,7 +461,7 @@ async def get_rights_receipt(
 
 
 @router.get("/export")
-async def export_data(
+def export_data(
     idempotency_key: str | None = Query(
         None,
         min_length=1,
@@ -481,7 +481,7 @@ async def export_data(
 
 
 @router.delete("/data")
-async def delete_data(
+def delete_data(
     idempotency_key: str = Query(
         ...,
         min_length=1,
@@ -497,7 +497,7 @@ async def delete_data(
 
 
 @router.patch("/rectification/profile")
-async def rectify_profile(
+def rectify_profile(
     req: ProfileRectificationRequest,
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
@@ -549,7 +549,7 @@ async def rectify_profile(
 
 
 @router.post("/anonymize")
-async def anonymize(
+def anonymize(
     req: AnonymizeRequest,
     eng: ORMPrivacyStore = Depends(_legacy_engine),
 ) -> Any:
@@ -559,7 +559,7 @@ async def anonymize(
 
 
 @router.get("/audit")
-async def audit_log(
+def audit_log(
     limit: int = Query(100, ge=1, le=1000),
     user_id: str = Depends(get_current_user_id),
     eng: ORMPrivacyStore = Depends(_legacy_engine),

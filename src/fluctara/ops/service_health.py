@@ -23,6 +23,7 @@ well-formed record, such as a wheel, a container or an undeployed checkout, repo
 
 from __future__ import annotations
 
+import math
 import os
 import re
 from datetime import UTC, datetime
@@ -71,15 +72,51 @@ def uptime_seconds() -> float:
     return round((datetime.now(UTC) - _STARTED_AT).total_seconds(), 2)
 
 
+#: Connect timeout (seconds) for the dedicated non-pooled database health probe.
+HEALTH_DB_PROBE_TIMEOUT_S: float = 1.0
+
+
+def _probe_connect_args(url: Any, timeout_s: float) -> dict[str, Any]:
+    """Build backend-specific short-timeout connect arguments for a health probe."""
+    backend = url.get_backend_name()
+    if backend == "sqlite":
+        return {"check_same_thread": False, "timeout": timeout_s}
+    if backend == "postgresql":
+        return {"connect_timeout": max(1, int(math.ceil(timeout_s)))}
+    return {}
+
+
 def database_state() -> str:
-    """Return ``ok`` when a trivial query reaches the database, ``unavailable`` otherwise."""
+    """Return ``ok`` when a trivial query reaches the database, ``unavailable`` otherwise.
+
+    When the configured SQLAlchemy engine uses a bounded ``QueuePool``, the probe opens a
+    dedicated single-use ``NullPool`` connection with a short connect timeout
+    (:data:`HEALTH_DB_PROBE_TIMEOUT_S`) instead of competing for a slot in the shared
+    application pool. Exhausted request pools therefore cannot stall health checks or
+    deadlock the service.
+    """
     try:
         import sqlalchemy
+        from sqlalchemy.pool import NullPool, QueuePool
 
         from fluctara.db.engine import get_engine
 
-        with get_engine().connect() as conn:
-            conn.execute(sqlalchemy.text("SELECT 1"))
+        engine = get_engine()
+        if isinstance(engine, sqlalchemy.Engine) and isinstance(engine.pool, QueuePool):
+            probe = sqlalchemy.create_engine(
+                engine.url,
+                poolclass=NullPool,
+                connect_args=_probe_connect_args(engine.url, HEALTH_DB_PROBE_TIMEOUT_S),
+                echo=False,
+            )
+            try:
+                with probe.connect() as conn:
+                    conn.execute(sqlalchemy.text("SELECT 1"))
+            finally:
+                probe.dispose()
+        else:
+            with engine.connect() as conn:
+                conn.execute(sqlalchemy.text("SELECT 1"))
     except Exception:
         return "unavailable"
     return "ok"

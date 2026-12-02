@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Annotated, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from starlette.concurrency import run_in_threadpool
 
 from fluctara.api.v1.commerce_unavailable import (
     CHECKOUT_UNAVAILABLE,
@@ -128,7 +129,9 @@ async def polar_webhook(
 
     payload = await request.body()
     try:
-        return fulfilment.receive_webhook(merchant_id, payload, request.headers)
+        return await run_in_threadpool(
+            fulfilment.receive_webhook, merchant_id, payload, request.headers
+        )
     except CommerceProviderError as exc:
         raise HTTPException(status_code=400, detail="Invalid provider webhook") from exc
     except (CommerceNotFoundError, CommerceConflictError, CommerceTransitionError) as exc:

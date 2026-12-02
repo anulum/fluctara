@@ -111,3 +111,191 @@ def test_init_db_falls_back_to_relative_dev_default(
     engine_mod.init_db()
     assert engine_mod._engine is not None
     assert engine_mod._engine.url.database == "fluctara.db"
+
+
+def test_file_engine_default_pool_exceeds_anyio_worker_limit(
+    tmp_path: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """File-backed engines default to 45 total pooled connections (>= 40 anyio threads)."""
+    from sqlalchemy.pool import QueuePool
+
+    monkeypatch.delenv("FLUCTARA_DB_POOL_SIZE", raising=False)
+    monkeypatch.delenv("FLUCTARA_DB_MAX_OVERFLOW", raising=False)
+    monkeypatch.delenv("FLUCTARA_DB_POOL_TIMEOUT_S", raising=False)
+    engine_mod.init_db(f"sqlite:///{tmp_path / 'pooled.db'}")
+    engine = engine_mod.get_engine()
+    try:
+        assert isinstance(engine.pool, QueuePool)
+        assert engine.pool.size() == engine_mod.DEFAULT_DB_POOL_SIZE == 20
+        assert engine.pool._max_overflow == engine_mod.DEFAULT_DB_MAX_OVERFLOW == 25
+        assert engine.pool.size() + engine.pool._max_overflow >= 40
+        assert engine.pool._timeout == engine_mod.DEFAULT_DB_POOL_TIMEOUT_S == 10.0
+    finally:
+        engine.dispose()
+
+
+def test_file_engine_honours_pool_environment_overrides(
+    tmp_path: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Operators can tune pool size, overflow, and timeout through environment variables."""
+    from sqlalchemy.pool import QueuePool
+
+    monkeypatch.setenv("FLUCTARA_DB_POOL_SIZE", "8")
+    monkeypatch.setenv("FLUCTARA_DB_MAX_OVERFLOW", "4")
+    monkeypatch.setenv("FLUCTARA_DB_POOL_TIMEOUT_S", "3.5")
+    engine_mod.init_db(f"sqlite:///{tmp_path / 'custom_pool.db'}")
+    engine = engine_mod.get_engine()
+    try:
+        assert isinstance(engine.pool, QueuePool)
+        assert engine.pool.size() == 8
+        assert engine.pool._max_overflow == 4
+        assert engine.pool._timeout == 3.5
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize(
+    ("env_var", "bad_value"),
+    [
+        ("FLUCTARA_DB_POOL_SIZE", "0"),
+        ("FLUCTARA_DB_POOL_SIZE", "not-an-int"),
+        ("FLUCTARA_DB_MAX_OVERFLOW", "-1"),
+        ("FLUCTARA_DB_MAX_OVERFLOW", "bad"),
+        ("FLUCTARA_DB_POOL_TIMEOUT_S", "0"),
+        ("FLUCTARA_DB_POOL_TIMEOUT_S", "-2.5"),
+        ("FLUCTARA_DB_POOL_TIMEOUT_S", "nan"),
+        ("FLUCTARA_DB_POOL_TIMEOUT_S", "inf"),
+        ("FLUCTARA_DB_POOL_TIMEOUT_S", "nope"),
+    ],
+)
+def test_file_engine_rejects_invalid_pool_environment_values(
+    tmp_path: Path,
+    restore_engine: None,
+    monkeypatch: pytest.MonkeyPatch,
+    env_var: str,
+    bad_value: str,
+) -> None:
+    """Invalid pool sizing environment variables fail closed with ValueError."""
+    monkeypatch.setenv(env_var, bad_value)
+    with pytest.raises(ValueError, match=env_var):
+        engine_mod.init_db(f"sqlite:///{tmp_path / 'bad_pool.db'}")
+
+
+def test_default_database_url_and_lazy_init_helpers(
+    tmp_path: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``default_database_url``, ``get_session``, and ``get_engine`` lazily initialise cleanly."""
+    target = tmp_path / "lazy.db"
+    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{target}")
+    assert engine_mod.default_database_url() == f"sqlite:///{target}"
+
+    engine_mod._engine = None
+    engine_mod._SessionLocal = None
+    session = engine_mod.get_session()
+    try:
+        assert session.execute(text("SELECT 1")).scalar() == 1
+    finally:
+        session.close()
+        if engine_mod._engine is not None:
+            engine_mod._engine.dispose()
+
+    engine_mod._engine = None
+    engine_mod._SessionLocal = None
+    eng = engine_mod.get_engine()
+    try:
+        assert eng.url.database == str(target)
+    finally:
+        eng.dispose()
+
+
+def test_init_db_supports_sqlite_uri_mode_memory_without_queuepool_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """file:...?mode=memory URIs use SingletonThreadPool without QueuePool kwargs."""
+    from sqlalchemy import text
+
+    from fluctara.db import engine as engine_mod
+
+    monkeypatch.setenv("FLUCTARA_DB_POOL_SIZE", "4")
+    monkeypatch.setenv("FLUCTARA_DB_MAX_OVERFLOW", "2")
+    monkeypatch.setenv("FLUCTARA_DB_POOL_TIMEOUT_S", "3.0")
+
+    engine_mod.init_db("sqlite:///file:pm_health_uri_mem?mode=memory&cache=shared&uri=true")
+    with engine_mod.get_engine().connect() as conn:
+        assert conn.execute(text("SELECT 1")).scalar_one() == 1
+
+
+def test_plain_memory_sqlite_uses_singleton_thread_pool(restore_engine: None) -> None:
+    """Plain ``sqlite:///:memory:`` uses ``SingletonThreadPool`` without WAL."""
+    from sqlalchemy.pool import SingletonThreadPool
+
+    engine_mod.init_db("sqlite:///:memory:")
+    engine = engine_mod.get_engine()
+    assert isinstance(engine.pool, SingletonThreadPool)
+    session = engine_mod.get_session()
+    try:
+        assert session.execute(text("SELECT 1")).scalar() == 1
+        assert str(_pragma(session, "journal_mode")).lower() == "memory"
+    finally:
+        session.close()
+
+
+def test_file_named_with_mode_memory_substring_keeps_queue_pool_and_wal(
+    tmp_path: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An ordinary SQLite filename containing ``mode=memory`` keeps QueuePool and WAL."""
+    from sqlalchemy.pool import QueuePool
+
+    monkeypatch.setenv("FLUCTARA_DB_POOL_SIZE", "7")
+    monkeypatch.setenv("FLUCTARA_DB_MAX_OVERFLOW", "3")
+    monkeypatch.setenv("FLUCTARA_DB_POOL_TIMEOUT_S", "4.5")
+    tricky = tmp_path / "file-mode=memory-test.db"
+    engine_mod.init_db(f"sqlite:///{tricky}")
+    engine = engine_mod.get_engine()
+    assert isinstance(engine.pool, QueuePool)
+    assert engine.pool.size() == 7
+    assert engine.pool._max_overflow == 3
+    assert engine.pool._timeout == pytest.approx(4.5)
+    session = engine_mod.get_session()
+    try:
+        assert str(_pragma(session, "journal_mode")).lower() == "wal"
+    finally:
+        session.close()
+
+
+def test_file_prefixed_mode_memory_without_uri_enabled_keeps_file_pool_and_wal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Codex PM-health v3 P2 regression: real driver opens literal files unless uri=true."""
+    from sqlalchemy import text
+    from sqlalchemy.pool import QueuePool, SingletonThreadPool
+
+    from fluctara.db import engine as db_engine
+
+    monkeypatch.chdir(tmp_path)
+    for url, expected_file in (
+        ("sqlite:///file:literal.db?mode=memory", "file:literal.db"),
+        ("sqlite:///file:literal-false.db?mode=memory&uri=false", "file:literal-false.db"),
+    ):
+        db_engine.init_db(url)
+        eng = db_engine.get_engine()
+        try:
+            assert isinstance(eng.pool, QueuePool)
+            with eng.connect() as conn:
+                mode: object = conn.execute(text("PRAGMA journal_mode")).scalar_one()
+                assert str(mode).lower() == "wal"
+            assert (tmp_path / expected_file).exists()
+        finally:
+            eng.dispose()
+
+    # Positive control: uri=true opens a genuine shared in-memory DB without creating a file.
+    db_engine.init_db("sqlite:///file:real_memory?mode=memory&cache=shared&uri=true")
+    mem_eng = db_engine.get_engine()
+    try:
+        assert isinstance(mem_eng.pool, SingletonThreadPool)
+        with mem_eng.connect() as conn:
+            mem_mode: object = conn.execute(text("PRAGMA journal_mode")).scalar_one()
+            assert str(mem_mode).lower() == "memory"
+        assert not (tmp_path / "file:real_memory").exists()
+    finally:
+        mem_eng.dispose()

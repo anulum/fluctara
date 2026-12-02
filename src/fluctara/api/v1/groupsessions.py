@@ -65,6 +65,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, StrictFloat, StrictInt
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import get_db
@@ -146,17 +147,18 @@ class CheckInRequest(BaseModel):
 
 
 @group_router.post("/rooms")
-async def create_room(
+def create_room(
     req: CreateRoomRequest,
     host_user_id: str = Depends(get_current_user_id),
     mgr: GroupRoomManager = Depends(_suite),
 ) -> Any:
+    """Create a group session room hosted by the authenticated caller."""
     room = mgr.create_room(host_user_id, req.protocol_id, req.max_participants, req.visibility)
     return room.view_for(host_user_id)
 
 
 @group_router.post("/rooms/join")
-async def join_by_code(
+def join_by_code(
     req: JoinByCodeRequest,
     user_id: str = Depends(get_current_user_id),
     mgr: GroupRoomManager = Depends(_suite),
@@ -177,7 +179,7 @@ async def join_by_code(
 
 
 @group_router.post("/rooms/{room_id}/join")
-async def join_room(
+def join_room(
     room_id: str,
     req: JoinRoomRequest,
     user_id: str = Depends(get_current_user_id),
@@ -205,7 +207,11 @@ async def start_room(
     ``{"started": false}``.
     """
     lead = req.lead_seconds if req is not None else 5
-    room = mgr.get_room(room_id) if mgr.start_room(room_id, host_user_id, lead) else None
+
+    def _start() -> Any:
+        return mgr.get_room(room_id) if mgr.start_room(room_id, host_user_id, lead) else None
+
+    room = await run_in_threadpool(_start)
     if room is None:
         return {"started": False}
     from datetime import UTC, datetime
@@ -217,7 +223,7 @@ async def start_room(
 
 
 @group_router.get("/history")
-async def room_history(
+def room_history(
     user_id: str = Depends(get_current_user_id),
     mgr: GroupRoomManager = Depends(_suite),
 ) -> Any:
@@ -241,7 +247,7 @@ async def delete_room(
     ``{"deleted": false}`` for anyone else, an unknown room, or a room that runs or is
     paused (end it first). Connected members are told (``room_deleted``).
     """
-    if not mgr.delete_room(room_id, user_id):
+    if not await run_in_threadpool(mgr.delete_room, room_id, user_id):
         return {"deleted": False}
     from fluctara.ws.group_session import announce_deleted
 
@@ -265,8 +271,13 @@ async def adapt_room(
     is given.
     """
     try:
-        room = mgr.adapt_room(
-            room_id, host_user_id, req.protocol_id, req.intensity, req.lead_seconds
+        room = await run_in_threadpool(
+            mgr.adapt_room,
+            room_id,
+            host_user_id,
+            req.protocol_id,
+            req.intensity,
+            req.lead_seconds,
         )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
@@ -295,16 +306,23 @@ async def end_room(
 
     A non-member gets the room's not-found body. The connected sockets are told.
     """
-    room = mgr.get_room(room_id)
-    if room is None or not room.has_member(user_id):
-        return {"error": "Room not found"}
-    if room.host_user_id != user_id:
-        return {"error": "Only the host can end the room; leave instead"}
-    # The manager returns the post-mutation snapshot; the pre-check snapshot
-    # only gates membership and is never echoed back.
-    ended = mgr.end_room(room_id)
-    if ended is None:
-        return {"error": "Room not found"}
+
+    def _end() -> tuple[str | None, Any]:
+        room = mgr.get_room(room_id)
+        if room is None or not room.has_member(user_id):
+            return ("Room not found", None)
+        if room.host_user_id != user_id:
+            return ("Only the host can end the room; leave instead", None)
+        # The manager returns the post-mutation snapshot; the pre-check snapshot
+        # only gates membership and is never echoed back.
+        ended_room = mgr.end_room(room_id)
+        if ended_room is None:
+            return ("Room not found", None)
+        return (None, ended_room)
+
+    error, ended = await run_in_threadpool(_end)
+    if error is not None or ended is None:
+        return {"error": error or "Room not found"}
     from fluctara.ws.group_session import announce_ended
 
     await announce_ended(room_id)
@@ -318,7 +336,7 @@ async def pause_room(
     mgr: GroupRoomManager = Depends(_suite),
 ) -> Any:
     """Pause a running room (host only) and tell the sockets; else the not-found body."""
-    room = mgr.pause_room(room_id, user_id)
+    room = await run_in_threadpool(mgr.pause_room, room_id, user_id)
     if room is None:
         return {"error": "Room not found"}
     from fluctara.ws.group_session import announce_pause
@@ -334,7 +352,7 @@ async def resume_room(
     mgr: GroupRoomManager = Depends(_suite),
 ) -> Any:
     """Resume a paused room (host only) and tell the sockets; else the not-found body."""
-    room = mgr.resume_room(room_id, user_id)
+    room = await run_in_threadpool(mgr.resume_room, room_id, user_id)
     if room is None:
         return {"error": "Room not found"}
     from fluctara.ws.group_session import announce_pause
@@ -353,7 +371,7 @@ async def leave_room(
 
     A non-member gets the room's not-found body. The connected sockets are told.
     """
-    outcome = mgr.leave_room(room_id, user_id)
+    outcome = await run_in_threadpool(mgr.leave_room, room_id, user_id)
     if outcome is None:
         return {"error": "Room not found"}
     room, ended_now = outcome
@@ -364,7 +382,7 @@ async def leave_room(
 
 
 @group_router.get("/rooms/invitations")
-async def list_invitations(
+def list_invitations(
     user_id: str = Depends(get_current_user_id),
     mgr: GroupRoomManager = Depends(_suite),
 ) -> Any:
@@ -373,7 +391,7 @@ async def list_invitations(
 
 
 @group_router.get("/rooms/friends")
-async def list_friends_rooms(
+def list_friends_rooms(
     user_id: str = Depends(get_current_user_id),
     mgr: GroupRoomManager = Depends(_suite),
 ) -> Any:
@@ -382,7 +400,7 @@ async def list_friends_rooms(
 
 
 @group_router.post("/rooms/{room_id}/invite")
-async def invite_friend(
+def invite_friend(
     room_id: str,
     req: InviteRequest,
     user_id: str = Depends(get_current_user_id),
@@ -399,11 +417,12 @@ async def invite_friend(
 
 
 @group_router.get("/rooms/{room_id}")
-async def get_room(
+def get_room(
     room_id: str,
     user_id: str = Depends(get_current_user_id),
     mgr: GroupRoomManager = Depends(_suite),
 ) -> Any:
+    """Return the caller-scoped view of a group room, or the not-found body."""
     room = mgr.get_room(room_id)
     if room is None or not room.has_member(user_id):
         return {"error": "Room not found"}
@@ -411,7 +430,7 @@ async def get_room(
 
 
 @group_router.get("/rooms/{room_id}/responses")
-async def room_responses(
+def room_responses(
     room_id: str,
     user_id: str = Depends(get_current_user_id),
     mgr: GroupRoomManager = Depends(_suite),
@@ -442,7 +461,7 @@ async def room_responses(
 
 
 @group_router.get("/rooms/{room_id}/evs")
-async def group_evs(
+def group_evs(
     room_id: str,
     user_id: str = Depends(get_current_user_id),
     mgr: GroupRoomManager = Depends(_suite),
@@ -461,7 +480,7 @@ async def group_evs(
 
 
 @group_router.post("/rooms/{room_id}/share")
-async def set_share(
+def set_share(
     room_id: str,
     req: ShareRequest,
     user_id: str = Depends(get_current_user_id),
@@ -483,7 +502,7 @@ async def set_share(
 
 
 @group_router.post("/rooms/{room_id}/self-report-share")
-async def set_self_report_share(
+def set_self_report_share(
     room_id: str,
     req: ShareRequest,
     user_id: str = Depends(get_current_user_id),
@@ -514,13 +533,19 @@ async def check_in(
     The connected sockets are told only when calm or alert came with it (never the note,
     and a note alone tells nobody that it was written).
     """
-    room = mgr.get_room(room_id)
-    if room is None or all(p.user_id != user_id for p in room.participants):
-        return {"error": "Room not found"}
+
+    def _check_in() -> tuple[bool, Any]:
+        room = mgr.get_room(room_id)
+        if room is None or all(p.user_id != user_id for p in room.participants):
+            return (False, None)
+        return (True, mgr.check_in(room_id, user_id, req.calm, req.alert, req.note))
+
     try:
-        outcome = mgr.check_in(room_id, user_id, req.calm, req.alert, req.note)
+        found, outcome = await run_in_threadpool(_check_in)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
+    if not found:
+        return {"error": "Room not found"}
     if outcome is None:
         return {"checked_in": False}
     if req.calm is not None or req.alert is not None:

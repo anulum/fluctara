@@ -153,7 +153,7 @@ async def get_session(
 
 
 @router.patch("/{session_id}", summary="Update a session")
-async def update_session(
+def update_session(
     session_id: str,
     body: UpdateSessionRequest,
     user_id: str = Depends(get_current_user_id),

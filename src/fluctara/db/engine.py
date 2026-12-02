@@ -5,18 +5,67 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Engine
-"""SQLAlchemy engine and session factory."""
+"""SQLAlchemy engine and session factory.
+
+Pooled file and network databases default to ``DEFAULT_DB_POOL_SIZE`` (20) plus
+``DEFAULT_DB_MAX_OVERFLOW`` (25) connections — 45 in total, matching or exceeding
+FastAPI's default 40-thread anyio worker limiter so concurrent synchronous
+handlers do not starve one another for pool slots. Operators can override those
+bounds with ``FLUCTARA_DB_POOL_SIZE``, ``FLUCTARA_DB_MAX_OVERFLOW`` and
+``FLUCTARA_DB_POOL_TIMEOUT_S``.
+"""
 
 from __future__ import annotations
 
+import math
 import os
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from sqlalchemy import Engine, create_engine, event
+from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import QueuePool, SingletonThreadPool
 
-_engine = None
+#: Persistent connection pool size for pooled engines (file SQLite / PostgreSQL).
+DEFAULT_DB_POOL_SIZE: int = 20
+
+#: Maximum burst connections above :data:`DEFAULT_DB_POOL_SIZE` (20 + 25 = 45 >= 40 anyio threads).
+DEFAULT_DB_MAX_OVERFLOW: int = 25
+
+#: Seconds a pool checkout waits before failing fast instead of stalling a request.
+DEFAULT_DB_POOL_TIMEOUT_S: float = 10.0
+
+_engine: Engine | None = None
 _SessionLocal: sessionmaker[Session] | None = None
+
+
+def _pool_int_env(name: str, default: int, *, minimum: int) -> int:
+    """Parse a bounded integer pool setting from the environment."""
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = int(raw.strip())
+    except ValueError as exc:
+        raise ValueError(f"{name} must be an integer >= {minimum}, got {raw!r}") from exc
+    if value < minimum:
+        raise ValueError(f"{name} must be an integer >= {minimum}, got {raw!r}")
+    return value
+
+
+def _pool_float_env(name: str, default: float) -> float:
+    """Parse a positive finite float timeout setting from the environment."""
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = float(raw.strip())
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a positive finite number, got {raw!r}") from exc
+    if not math.isfinite(value) or value <= 0.0:
+        raise ValueError(f"{name} must be a positive finite number, got {raw!r}")
+    return value
 
 
 def _default_db_url() -> str:
@@ -39,7 +88,7 @@ def _default_db_url() -> str:
 
 
 def default_database_url() -> str:
-    """The ORM database URL the service uses when none is given.
+    """Return the ORM database URL the service uses when none is given.
 
     Operator commands that work on the service's database resolve it the same way,
     from ``FLUCTARA_DB_URL`` or ``FLUCTARA_ORM_DB_PATH``.
@@ -52,21 +101,87 @@ def default_database_url() -> str:
     return _default_db_url()
 
 
+def _classify_sqlite_memory_url(parsed: URL) -> tuple[bool, bool]:
+    """Return ``(is_memory_sqlite, is_named_uri_memory)`` for a SQLAlchemy URL.
+
+    Plain ``sqlite:///:memory:`` (or empty database) returns ``(True, False)``.
+    Named SQLite URI memory URLs return ``(True, True)`` only when URI parsing is
+    actually enabled for SQLAlchemy's SQLite driver (``uri=true`` / ``1`` / ``yes`` / ``on``).
+    When ``uri`` is omitted or false — even if the path starts with ``file:`` and carries
+    ``?mode=memory`` — SQLAlchemy opens a literal file on disk, so this returns
+    ``(False, False)`` to preserve ``QueuePool`` sizing and ``WAL`` journal mode.
+    """
+    if parsed.get_backend_name() != "sqlite":
+        return (False, False)
+    if parsed.database in (None, "", ":memory:"):
+        return (True, False)
+    raw_uri = parsed.query.get("uri")
+    uri_first = raw_uri[0] if isinstance(raw_uri, (list, tuple)) else raw_uri
+    uri_enabled = (
+        str(uri_first).lower() in ("true", "1", "yes", "on") if uri_first is not None else False
+    )
+    if not uri_enabled:
+        return (False, False)
+    raw_mode = parsed.query.get("mode")
+    mode_values = (
+        list(raw_mode)
+        if isinstance(raw_mode, (list, tuple))
+        else ([raw_mode] if raw_mode is not None else [])
+    )
+    if any(str(v).lower() == "memory" for v in mode_values):
+        return (True, True)
+    if isinstance(parsed.database, str) and parsed.database.startswith("file:"):
+        db_query = parse_qs(urlsplit(parsed.database).query)
+        if any(v.lower() == "memory" for v in db_query.get("mode", [])):
+            return (True, True)
+    return (False, False)
+
+
 def init_db(db_url: str | None = None) -> None:
+    """Initialise the process-wide SQLAlchemy engine and session factory.
+
+    Parameters
+    ----------
+    db_url : str | None, optional
+        Explicit SQLAlchemy URL. When omitted, resolves from
+        ``FLUCTARA_DB_URL``, ``FLUCTARA_ORM_DB_PATH``, or the relative
+        development default ``sqlite:///fluctara.db``.
+    """
     global _engine, _SessionLocal
     if db_url is None:
         db_url = _default_db_url()
-    connect_args = {}
-    if db_url.startswith("sqlite"):
+    parsed = make_url(db_url)
+    is_sqlite = parsed.get_backend_name() == "sqlite"
+    is_memory_sqlite, uri_memory = _classify_sqlite_memory_url(parsed)
+
+    connect_args: dict[str, Any] = {}
+    if is_sqlite:
         connect_args["check_same_thread"] = False
-    _engine = create_engine(db_url, connect_args=connect_args, echo=False)
-    if db_url.startswith("sqlite"):
+
+    engine_kwargs: dict[str, Any] = {"connect_args": connect_args, "echo": False}
+    if uri_memory:
+        engine_kwargs["poolclass"] = SingletonThreadPool
+    if not is_memory_sqlite:
+        if is_sqlite:
+            engine_kwargs["poolclass"] = QueuePool
+        engine_kwargs["pool_size"] = _pool_int_env(
+            "FLUCTARA_DB_POOL_SIZE", DEFAULT_DB_POOL_SIZE, minimum=1
+        )
+        engine_kwargs["max_overflow"] = _pool_int_env(
+            "FLUCTARA_DB_MAX_OVERFLOW", DEFAULT_DB_MAX_OVERFLOW, minimum=0
+        )
+        engine_kwargs["pool_timeout"] = _pool_float_env(
+            "FLUCTARA_DB_POOL_TIMEOUT_S", DEFAULT_DB_POOL_TIMEOUT_S
+        )
+
+    _engine = create_engine(db_url, **engine_kwargs)
+    if is_sqlite:
         # WAL keeps readers from blocking the single writer; busy_timeout makes a
         # writer wait rather than fail with SQLITE_BUSY when another connection
         # holds the write lock — concurrent mutations on different entities run on
         # separate connections, so without it they would error under load. WAL is
         # a no-op for an in-memory database, so it is only requested for files.
-        use_wal = ":memory:" not in db_url
+        use_wal = not is_memory_sqlite
 
         @event.listens_for(_engine, "connect")
         def _sqlite_pragmas(dbapi_conn: Any, _connection_record: Any) -> None:
@@ -85,6 +200,7 @@ def init_db(db_url: str | None = None) -> None:
 
 
 def get_session() -> Session:
+    """Return a new SQLAlchemy ORM session, initialising the engine on first use."""
     if _SessionLocal is None:
         init_db()
     assert _SessionLocal is not None
@@ -92,6 +208,7 @@ def get_session() -> Session:
 
 
 def get_engine() -> Engine:
+    """Return the process-wide SQLAlchemy engine, initialising it on first use."""
     global _engine
     if _engine is None:
         init_db()

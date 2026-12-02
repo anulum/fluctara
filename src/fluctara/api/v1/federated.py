@@ -131,7 +131,7 @@ async def aggregate_updates(req: GlobalSyncRequest) -> Any:
 
 
 @router.get("/status", dependencies=[Depends(require_operator)])
-async def get_federated_status(store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+def get_federated_status(store: ORMFederatedRegistry = Depends(_registry)) -> Any:
     """Report the active federation roster count to an authorised operator."""
     return {
         "algorithm": "FedAvg",
@@ -144,7 +144,7 @@ async def get_federated_status(store: ORMFederatedRegistry = Depends(_registry))
 
 
 @router.post("/participants", dependencies=[Depends(require_operator)])
-async def create_participant(
+def create_participant(
     req: ParticipantCreate,
     user_id: str = Depends(get_current_user_id),
     store: ORMFederatedRegistry = Depends(_registry),
@@ -154,13 +154,13 @@ async def create_participant(
 
 
 @router.get("/participants", dependencies=[Depends(require_operator)])
-async def list_participants(store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+def list_participants(store: ORMFederatedRegistry = Depends(_registry)) -> Any:
     """Return the deployment federation roster to an authorised operator."""
     return {"participants": store.list_participants()}
 
 
 @router.get("/participants/{pid}", dependencies=[Depends(require_operator)])
-async def get_participant(pid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+def get_participant(pid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
     """Read one federation participant after operator authorisation."""
     participant = store.get_participant(pid)
     if participant is None:
@@ -169,7 +169,7 @@ async def get_participant(pid: str, store: ORMFederatedRegistry = Depends(_regis
 
 
 @router.post("/participants/{pid}/revoke", dependencies=[Depends(require_operator)])
-async def revoke_participant(pid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+def revoke_participant(pid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
     """Revoke a participant after deployment operator authorisation."""
     if store.revoke_participant(pid) is None:
         raise HTTPException(404, "Participant not found")
@@ -180,7 +180,7 @@ async def revoke_participant(pid: str, store: ORMFederatedRegistry = Depends(_re
 
 
 @router.post("/experiments", dependencies=[Depends(require_operator)])
-async def create_experiment(
+def create_experiment(
     req: ExperimentCreate, store: ORMFederatedRegistry = Depends(_registry)
 ) -> Any:
     """Create a shared federation experiment as an authorised operator."""
@@ -188,13 +188,13 @@ async def create_experiment(
 
 
 @router.get("/experiments", dependencies=[Depends(require_operator)])
-async def list_experiments(store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+def list_experiments(store: ORMFederatedRegistry = Depends(_registry)) -> Any:
     """List the shared experiment registry after operator authorisation."""
     return {"experiments": store.list_experiments()}
 
 
 @router.get("/experiments/{eid}", dependencies=[Depends(require_operator)])
-async def get_experiment(eid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+def get_experiment(eid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
     """Read one shared experiment after operator authorisation."""
     experiment = store.get_experiment(eid)
     if experiment is None:
@@ -203,7 +203,7 @@ async def get_experiment(eid: str, store: ORMFederatedRegistry = Depends(_regist
 
 
 @router.post("/experiments/{eid}/join", dependencies=[Depends(require_operator)])
-async def join_experiment(
+def join_experiment(
     eid: str,
     participant_id: str = Query(...),
     store: ORMFederatedRegistry = Depends(_registry),
@@ -223,7 +223,7 @@ async def join_experiment(
 
 
 @router.post("/experiments/{eid}/rounds/start", dependencies=[Depends(require_operator)])
-async def start_round(eid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+def start_round(eid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
     """Start an experiment round after deployment operator authorisation."""
     try:
         rnd = store.start_round(eid)
@@ -235,7 +235,7 @@ async def start_round(eid: str, store: ORMFederatedRegistry = Depends(_registry)
 
 
 @router.post("/rounds/{rid}/submit", dependencies=[Depends(require_operator)])
-async def submit_update(
+def submit_update(
     rid: str, req: RoundSubmit, store: ORMFederatedRegistry = Depends(_registry)
 ) -> Any:
     """Record a participant update after deployment operator authorisation."""
@@ -255,7 +255,7 @@ async def submit_update(
 
 
 @router.post("/rounds/{rid}/aggregate", dependencies=[Depends(require_operator)])
-async def aggregate_round(rid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+def aggregate_round(rid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
     """Aggregate the shared round after deployment operator authorisation."""
     if store.get_round(rid) is None:
         raise HTTPException(404, "Round not found")
@@ -269,7 +269,7 @@ async def aggregate_round(rid: str, store: ORMFederatedRegistry = Depends(_regis
 
 
 @router.get("/rounds/{rid}", dependencies=[Depends(require_operator)])
-async def get_round(rid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+def get_round(rid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
     """Read the shared round after deployment operator authorisation."""
     rnd = store.get_round(rid)
     if rnd is None:
@@ -278,7 +278,7 @@ async def get_round(rid: str, store: ORMFederatedRegistry = Depends(_registry)) 
 
 
 @router.get("/experiments/{eid}/history", dependencies=[Depends(require_operator)])
-async def get_experiment_history(eid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+def get_experiment_history(eid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
     """Read the shared experiment history after operator authorisation."""
     experiment = store.get_experiment(eid)
     if experiment is None:
@@ -287,7 +287,7 @@ async def get_experiment_history(eid: str, store: ORMFederatedRegistry = Depends
 
 
 @router.get("/experiments/{eid}/privacy", dependencies=[Depends(require_operator)])
-async def get_privacy_report(eid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+def get_privacy_report(eid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
     """Honest privacy accounting for this surface.
 
     Rounds on this surface aggregate WITHOUT differential privacy (plain
