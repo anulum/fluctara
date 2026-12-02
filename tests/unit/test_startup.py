@@ -385,16 +385,28 @@ def test_server_import_total_module_count() -> None:
 
 
 def test_server_import_defers_passkey_attestation_libraries() -> None:
-    """A cold server import leaves the MDS3 policy and the WebAuthn library unloaded.
+    """A cold server import loads the AAGUID identity but no attestation library.
 
-    The passkey stores load at start-up and need only the AAGUID identity, so the
-    attestation stack stays out of the import until a passkey route evaluates it.
+    The passkey stores load with the server module and need only the AAGUID
+    identity. The MDS3 policy, the WebAuthn library and the X.509, OpenSSL, CBOR
+    and ASN.1 libraries beneath it load when the passkey routes module is
+    imported, so none of them may appear after ``import fluctara.server``.
     """
+    deferred = [
+        "fluctara.platform.passkey_mds3",
+        "webauthn",
+        "cryptography",
+        "OpenSSL",
+        "cbor2",
+        "pyasn1",
+        "pyasn1_modules",
+    ]
     script = (
         "import sys, json; "
         "import fluctara.server; "
-        "print(json.dumps({name: name in sys.modules for name in "
-        "['fluctara.platform.passkey_aaguid', 'fluctara.platform.passkey_mds3', 'webauthn']}))"
+        f"names = {['fluctara.platform.passkey_aaguid', *deferred]!r}; "
+        "print(json.dumps({name: any(m == name or m.startswith(name + '.') "
+        "for m in sys.modules) for name in names}))"
     )
     result = subprocess.run(
         [sys.executable, "-c", script],
@@ -405,8 +417,7 @@ def test_server_import_defers_passkey_attestation_libraries() -> None:
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {
         "fluctara.platform.passkey_aaguid": True,
-        "fluctara.platform.passkey_mds3": False,
-        "webauthn": False,
+        **dict.fromkeys(deferred, False),
     }
 
 

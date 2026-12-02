@@ -18,9 +18,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - When a refresh-token write failed in SQLite (issuing, revoking one session, revoking every session of an account, or purging expired rows), the store left its connection inside the transaction the driver had opened. That transaction kept the auth database's write lock, so other writers got `database is locked` until the same thread wrote again. Each of these writes now rolls back on failure, and the store keeps working without being reopened. A passkey recovery handoff whose refresh revocation fails is retried by the next drain pass as intended.
 
-### Fixed (2026-12-02 — Server start no longer loads the passkey attestation libraries)
+### Fixed (2026-12-02 — A cold server import no longer loads the passkey attestation libraries)
 
-- A cold `import fluctara.server` loaded the FIDO2 MDS3 policy and the WebAuthn, X.509 and CBOR libraries through the passkey stores, 535 modules against the 500-module start-up budget. The authenticator AAGUID identity (`ZERO_AAGUID`, `normalise_aaguid`, `PasskeyAttestationPolicyError`) now lives in the dependency-free `fluctara.platform.passkey_aaguid`, which the stores and the MDS3 policy both import, so those libraries load only when attestation is evaluated.
+- A cold `import fluctara.server` loaded the FIDO2 MDS3 policy and the WebAuthn, X.509 and CBOR libraries through the passkey stores, 535 modules against the 500-module start-up budget. The authenticator AAGUID identity (`ZERO_AAGUID`, `normalise_aaguid`, `PasskeyAttestationPolicyError`) now lives in the dependency-free `fluctara.platform.passkey_aaguid`, which the stores and the MDS3 policy both import. `import fluctara.server` now loads 397 modules and none of those libraries; they load when the passkey routes module `fluctara.api.v1.auth_passkeys` is imported, which `create_app()` does when it registers the API routes. A start-up test refuses the MDS3 policy and the WebAuthn, X.509, OpenSSL, CBOR and ASN.1 libraries after a cold server import.
 
 ### Added (2026-11-27 — Passkey-first sign-in, conditional mediation, recovery, native RP origins & offline FIDO2 MDS3 attestation)
 

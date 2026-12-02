@@ -12,8 +12,10 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -24,11 +26,13 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
 
 import fluctara.platform.user_store_provider as provider
+from fluctara.api.v1.auth_passkeys import drain_pending_passkey_recovery_handoffs
 from fluctara.config import load_config, webauthn_origin, webauthn_rp_id, webauthn_rp_name
 from fluctara.mail.provider import reset_mail_provider
 from fluctara.platform.account_recovery_service import PASSWORD_RESET_PURPOSE
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.server import create_app
+from tests.orm_tenant_support import OrmTenantStorage
 
 _RP_ID = "localhost"
 _ORIGIN = "http://localhost"
@@ -766,3 +770,201 @@ def test_production_requires_explicit_webauthn_boundary(
     monkeypatch.setenv("FLUCTARA_WEBAUTHN_RP_ID", "localhost")
     with pytest.raises(RuntimeError, match="cannot be localhost"):
         webauthn_rp_id()
+
+
+def test_sign_in_refuses_unusable_user_handles_through_the_real_route() -> None:
+    """The sign-in route refuses a non-text userHandle, and a handle decoding to nothing is absent.
+
+    An absent handle fails a discoverable ceremony, where the handle names the
+    account, and is accepted for an email-hinted ceremony, which already names it.
+    """
+    _verified_user()
+    client = TestClient(create_app(), base_url="https://localhost")
+    token = _login(client)
+    private_key, credential_id = _register_passkey(client, token)
+    client.cookies.clear()
+
+    def _sign_in(options_body: dict[str, Any], user_handle: object, sign_count: int) -> int:
+        """Run one real assertion ceremony with ``user_handle`` and return the status."""
+        started = client.post("/api/v1/auth/passkeys/authentication/options", json=options_body)
+        assert started.status_code == 200
+        credential = _authentication_credential(
+            started.json()["options"], private_key, credential_id, sign_count=sign_count
+        )
+        credential["response"]["userHandle"] = user_handle
+        verified = client.post(
+            "/api/v1/auth/passkeys/authentication/verify",
+            json={"ceremony_token": started.json()["ceremony_token"], "credential": credential},
+        )
+        return int(verified.status_code)
+
+    hinted = {"email": "alice@example.test"}
+    assert _sign_in(hinted, 42, sign_count=1) == 401
+    assert _sign_in({}, "=", sign_count=1) == 401
+    assert _sign_in(hinted, "=", sign_count=1) == 200
+
+
+def test_default_profile_and_orm_tenants_drive_the_registration_ceremony(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, orm_tenant_storage: OrmTenantStorage
+) -> None:
+    """The real registration route asks for direct attestation from the default profile.
+
+    The stored ceremony records every authoritative profile: the configured default,
+    and a visible ORM tenant's name and id even when that tenant has no configuration.
+    """
+    from fluctara.db.engine import get_session
+    from fluctara.multitenant.orm_tenants import ORMTenantStore
+
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_MDS3_REQUIRED_TENANTS", "clinical")
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_DEFAULT_TENANT_PROFILE", "Clinical")
+    user_id = _verified_user()
+    db = get_session()
+    try:
+        tenant = ORMTenantStore(db=db).create_tenant("Bare Lab", owner_id=user_id)
+    finally:
+        db.close()
+    client = TestClient(create_app(), base_url="https://localhost")
+    token = _login(client)
+
+    started = client.post(
+        "/api/v1/auth/passkeys/registration/options",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"password": "secret123"},
+    )
+
+    assert started.status_code == 200
+    assert started.json()["options"]["attestation"] == "direct"
+    with closing(sqlite3.connect(tmp_path / "auth.db")) as conn:
+        row = conn.execute(
+            "SELECT metadata_json FROM passkey_challenges WHERE purpose = 'registration'"
+        ).fetchone()
+    metadata = json.loads(row[0])
+    assert metadata["mds3_enforced"] is True
+    assert {"clinical", "bare lab", str(tenant["tenant_id"]).lower()} <= set(
+        metadata["tenant_profiles"]
+    )
+
+
+def test_recovery_drain_defers_when_the_auth_database_cannot_open(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A drain pass over an unopenable auth database is logged, deferred and reports zero."""
+    unopenable = tmp_path / "auth-db-is-a-directory"
+    unopenable.mkdir()
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(unopenable))
+    provider.reset_user_store()
+    with caplog.at_level(logging.WARNING, logger="fluctara.api.v1.auth_passkeys"):
+        assert drain_pending_passkey_recovery_handoffs() == 0
+    assert "Passkey recovery handoff drain pass deferred" in caplog.text
+
+
+def test_passkey_delete_refuses_a_missing_account_and_a_delete_that_changes_no_row(
+    tmp_path: Path,
+) -> None:
+    """Deletion 404s once the account row is gone, and when the guarded DELETE removes nothing."""
+    _verified_user()
+    client = TestClient(create_app(), base_url="https://localhost")
+    token = _login(client)
+    _, credential_id = _register_passkey(client, token)
+    with sqlite3.connect(tmp_path / "auth.db") as conn:
+        conn.execute(
+            "CREATE TRIGGER keep_passkeys BEFORE DELETE ON passkey_credentials "
+            "BEGIN SELECT RAISE(IGNORE); END"
+        )
+    kept = client.request(
+        "DELETE",
+        f"/api/v1/auth/passkeys/{_b64(credential_id)}",
+        json={"password": "secret123"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert kept.status_code == 404
+    assert kept.json()["detail"] == "Passkey not found"
+    listed = client.get("/api/v1/auth/passkeys", headers={"Authorization": f"Bearer {token}"})
+    assert [item["credential_id"] for item in listed.json()["passkeys"]] == [_b64(credential_id)]
+
+    user_id = provider.get_user_store().get_by_email("alice@example.test")
+    assert user_id is not None
+    _remove_account_row_only(user_id.id)
+    gone = client.request(
+        "DELETE",
+        f"/api/v1/auth/passkeys/{_b64(credential_id)}",
+        json={"password": "secret123"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert gone.status_code == 404
+    assert gone.json()["detail"] == "User not found"
+
+
+def _commit_before(
+    original: Callable[..., Any], sql: str, params: tuple[object, ...]
+) -> Callable[..., Any]:
+    """Wrap ``original`` so a concurrent writer commits ``sql`` just before it runs."""
+
+    def _wrapped(*args: Any, **kwargs: Any) -> Any:
+        """Land the concurrent write in the window, then run the production call."""
+        conn = provider.get_user_store()._get_conn()
+        conn.execute(sql, params)
+        conn.commit()
+        return original(*args, **kwargs)
+
+    return _wrapped
+
+
+def test_registration_options_refuse_an_epoch_rotated_during_reauthentication(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A security-epoch rotation landing after the password proof ends the ceremony with 409."""
+    user_id = _verified_user()
+    client = TestClient(create_app(), base_url="https://localhost")
+    token = _login(client)
+    store = provider.get_user_store()
+    original = store.verify_password
+
+    def _verify_then_rotate(email: str, password: str) -> Any:
+        """Verify the password, then let a concurrent recovery rotate the account epochs."""
+        verified = original(email, password)
+        assert store.rotate_security_epoch(user_id) is not None
+        return verified
+
+    monkeypatch.setattr(store, "verify_password", _verify_then_rotate)
+    refused = client.post(
+        "/api/v1/auth/passkeys/registration/options",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"password": "secret123"},
+    )
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "Account security state changed; reauthenticate"
+
+
+def test_authentication_refuses_an_email_changed_between_account_reads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An email change committed between the account read and the snapshot refuses sign-in."""
+    _verified_user()
+    client = TestClient(create_app(), base_url="https://localhost")
+    token = _login(client)
+    private_key, credential_id = _register_passkey(client, token)
+    client.cookies.clear()
+    started = client.post(
+        "/api/v1/auth/passkeys/authentication/options",
+        json={"email": "alice@example.test"},
+    ).json()
+    credential = _authentication_credential(
+        started["options"], private_key, credential_id, sign_count=1
+    )
+    store = provider.get_user_store()
+    monkeypatch.setattr(
+        store,
+        "session_identity_snapshot",
+        _commit_before(
+            store.session_identity_snapshot,
+            "UPDATE users SET email = ? WHERE email = ?",
+            ("moved@example.test", "alice@example.test"),
+        ),
+    )
+    refused = client.post(
+        "/api/v1/auth/passkeys/authentication/verify",
+        json={"ceremony_token": started["ceremony_token"], "credential": credential},
+    )
+    assert refused.status_code == 401
+    assert refused.json()["detail"] == "Account identity changed during authentication"

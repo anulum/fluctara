@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Studio database fixtures
-"""Provide isolated databases for Studio custody integration tests."""
+# Fluctara — Integration database fixtures
+"""Provide isolated databases for Studio custody and ORM tenant-policy integration tests."""
 
 import os
 import uuid
@@ -15,6 +15,8 @@ from pathlib import Path
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
+
+from tests.orm_tenant_support import OrmTenantStorage
 
 
 @pytest.fixture(params=["sqlite", "postgresql"])
@@ -39,3 +41,19 @@ def studio_database_url(request: pytest.FixtureRequest, tmp_path: Path) -> Itera
         with admin.begin() as connection:
             connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
         admin.dispose()
+
+
+@pytest.fixture
+def orm_tenant_storage(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> Iterator[OrmTenantStorage]:
+    """Bind a fresh file-backed ORM database for one test, then restore the process engine."""
+    import fluctara.db.engine as db_engine
+
+    monkeypatch.setattr(db_engine, "_engine", db_engine._engine)
+    monkeypatch.setattr(db_engine, "_SessionLocal", db_engine._SessionLocal)
+    path = tmp_path / "orm.db"
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(path))
+    db_engine.init_db(f"sqlite:///{path}")
+    yield OrmTenantStorage(path)
+    db_engine.get_engine().dispose()

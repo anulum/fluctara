@@ -353,3 +353,58 @@ def test_close_handles_memory_and_file_connections(tmp_path: Path) -> None:
     file_store = PasskeyStore(tmp_path / "auth.db")
     file_store.close()
     file_store.close()
+
+
+def test_delete_with_keep_minimum_refuses_the_last_owned_passkey() -> None:
+    """``keep_minimum`` refuses a deletion below the floor and ignores foreign credentials."""
+    store = PasskeyStore()
+    _add(store, b"only")
+    _add(store, b"foreign", user_id="user-2")
+
+    assert store.delete_credential("user-1", b"foreign", keep_minimum=1) is False
+    with pytest.raises(ValueError, match="last remaining passkey"):
+        store.delete_credential("user-1", b"only", keep_minimum=1)
+    assert store.get_credential(b"only") is not None
+
+    _add(store, b"second", now=200)
+    assert store.delete_credential("user-1", b"only", keep_minimum=1) is True
+    assert [item.credential_id for item in store.list_credentials("user-1")] == [b"second"]
+    assert store.get_credential(b"foreign") is not None
+
+
+def test_delete_and_revoke_reports_misses_and_rolls_back_a_failing_hook() -> None:
+    """A missed delete changes nothing, and a failing in-transaction hook keeps the passkey."""
+    store = PasskeyStore()
+    _add(store, b"first")
+    _add(store, b"second", now=200)
+    _add(store, b"foreign", user_id="user-2")
+    seen_epochs: list[int | None] = []
+
+    def _failing_hook(conn: sqlite3.Connection, epoch: int | None) -> None:
+        """Fail after the delete, as a security-notice enqueue error would."""
+        raise RuntimeError("notice enqueue failed")
+
+    def _recording_hook(conn: sqlite3.Connection, epoch: int | None) -> None:
+        """Record the epoch the store hands to its in-transaction hook."""
+        assert conn.in_transaction
+        seen_epochs.append(epoch)
+
+    assert store.delete_credential_and_revoke("user-1", b"foreign", keep_minimum=1) == (
+        False,
+        None,
+    )
+    assert store.delete_credential_and_revoke("user-1", b"missing") == (False, None)
+    with pytest.raises(RuntimeError, match="notice enqueue failed"):
+        store.delete_credential_and_revoke("user-1", b"first", in_tx_hook=_failing_hook)
+    assert store.get_credential(b"first") is not None
+
+    # No users table in a bare passkey store, so the security epoch is reported as None.
+    assert store.delete_credential_and_revoke(
+        "user-1", b"first", keep_minimum=1, in_tx_hook=_recording_hook
+    ) == (True, None)
+    assert seen_epochs == [None]
+    with pytest.raises(ValueError, match="last remaining passkey"):
+        store.delete_credential_and_revoke("user-1", b"second", keep_minimum=1)
+    assert store.delete_credential_and_revoke("user-1", b"second") == (True, None)
+    assert store.list_credentials("user-1") == []
+    assert store.get_credential(b"foreign") is not None

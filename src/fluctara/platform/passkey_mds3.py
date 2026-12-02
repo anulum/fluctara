@@ -144,8 +144,6 @@ def _der_base64_to_pem(encoded: str) -> bytes:
         der = base64.b64decode(compact, validate=True)
     except (binascii.Error, ValueError) as exc:
         raise PasskeyAttestationPolicyError("Malformed base64 MDS3 root certificate") from exc
-    if not der:
-        raise PasskeyAttestationPolicyError("Empty MDS3 attestation root certificate")
     body = "\n".join(textwrap.wrap(base64.b64encode(der).decode("ascii"), 64))
     return f"-----BEGIN CERTIFICATE-----\n{body}\n-----END CERTIFICATE-----\n".encode("ascii")
 
@@ -521,8 +519,6 @@ def evaluate_mds3_attestation(
             and entry is not None
             and not entry.is_revoked
             and entry.is_certified
-            and x5c_list
-            and entry.root_certs_pem
         ):
             try:
                 verified = _validate_entry_chain(entry)

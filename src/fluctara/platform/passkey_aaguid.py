@@ -7,11 +7,13 @@
 # Fluctara — Authenticator AAGUID identity
 """Authenticator AAGUID identity shared by the passkey stores and the MDS3 policy.
 
-The passkey stores load when the server starts, while the offline FIDO2 MDS3
+The passkey stores load with the server module, while the offline FIDO2 MDS3
 policy in :mod:`fluctara.platform.passkey_mds3` needs the X.509 and WebAuthn
 attestation libraries. Keeping the AAGUID identity here, with only the standard
-library, lets the stores record and normalise AAGUIDs without importing those
-libraries until attestation is actually evaluated.
+library, lets the stores record and normalise AAGUIDs without those libraries.
+They stay out of ``import fluctara.server`` and load when the passkey routes
+module :mod:`fluctara.api.v1.auth_passkeys` is imported, which
+:func:`fluctara.server.create_app` does when it registers the API routes.
 """
 
 from __future__ import annotations
