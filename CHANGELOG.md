@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-12-02 — Sharded room backplane, bounded WebSocket send queues & fail-closed group DB offload)
+
+- Sharded Redis WebSocket backplane room broadcasts (`fluctara.ws.backplane`) onto per-room channels (`fluctara:ws:room:<room_id>`) subscribed/unsubscribed as local sockets join and leave rooms, and added bounded exponential-backoff reconnect (`DEFAULT_RECONNECT_INITIAL_S = 0.25`, `DEFAULT_RECONNECT_MAX_S = 10.0`) re-subscribing all active channels after a Redis restart.
+- Added bounded per-connection `deque` send queues (`_ClientMailbox`, `DEFAULT_SEND_QUEUE_MAXSIZE = 64`) with drop-oldest backpressure, `asyncio.timeout` write deadlines, pre-encoded room broadcasts, O(1) leave eviction, and a dropped-frame counter (`dropped_messages_total()`) to `/ws/group` so a slow or stalled client never stalls fan-out to other room members.
+- Moved all synchronous SQLAlchemy `GroupRoomManager` work and `biometric_choice_given` lookups in `fluctara.ws.group_session` off the asyncio event loop onto a dedicated dialect-sized `ThreadPoolExecutor` (1 worker on SQLite to avoid multi-thread write-lock contention and connection-pool file-descriptor growth, 4 workers on client-server databases), folded redundant create/join/start/refresh/end database round-trips in `fluctara.sessions.group`, kept `ping` heartbeats session-free, and enforced authoritative fail-closed off-loop DB room-membership checks on both protected sends and local/remote deliveries even across Redis pub/sub interruptions.
+
 ### Fixed
 - **Explicit server language preference semantics**: `AccessibilityProfile.language`
   now defaults to `None` when unset instead of synthesising `"en"`, preserving a

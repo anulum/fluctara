@@ -29,7 +29,7 @@ from sqlalchemy.pool import StaticPool
 from fluctara.db.models import Base
 from fluctara.sessions.group import GroupRoomManager
 from fluctara.ws import backplane, group_session, notifications, sessions
-from fluctara.ws.backplane import CHANNEL, WsBackplane, make_lifespan
+from fluctara.ws.backplane import CHANNEL, WsBackplane, make_lifespan, room_channel
 from tests.group_clock_support import install_group_clock
 from tests.unit._optional import must
 
@@ -47,6 +47,9 @@ class _FakePubSub:
         if self.fail_subscribe:
             raise ConnectionError("no redis")
         self.subscribed.append(channel)
+
+    async def unsubscribe(self, channel: str) -> None:
+        self.subscribed = [ch for ch in self.subscribed if ch != channel]
 
     async def aclose(self) -> None:
         self.closed = True
@@ -180,7 +183,7 @@ class TestPublish:
         await bp.publish("room", "room-1", {"type": "chat"}, exclude="u2")
         await bp.stop()
         (channel, data), *_ = fake_redis.published
-        assert channel == CHANNEL
+        assert channel == room_channel("room-1")
         envelope = json.loads(data)
         assert envelope == {
             "origin": bp.origin,
@@ -664,3 +667,317 @@ def test_real_redis_import_guard() -> None:
     """With the real SDK installed the guard reports it (CI runs this arm)."""
     pytest.importorskip("redis")
     assert backplane.HAS_REDIS is True
+
+
+class TestShardedChannelsAndReconnect:
+    """Verify per-room sharded pub/sub channels and bounded exponential-backoff reconnect."""
+
+    async def test_sharded_room_channel_subscribe_unsubscribe_and_routing(
+        self, fake_redis: _FakeRedis
+    ) -> None:
+        """Room events publish to ``fluctara:ws:room:<id>``; global/user stay on base channel."""
+        bp = WsBackplane("redis://localhost:6379/0")
+        assert await bp.start() is True
+        await bp.subscribe_room("alpha")
+        await bp.subscribe_room("alpha")  # idempotent
+        assert room_channel("alpha") in fake_redis.pubsub_obj.subscribed
+        assert room_channel("alpha") in bp.subscribed_room_channels
+
+        await bp.publish("room", "alpha", {"type": "chat"})
+        await bp.publish("room_view", "alpha", {"event": "evs"})
+        await bp.publish("sessions", None, {"type": "session_started"})
+        await bp.publish("user", "u1", {"type": "notification"})
+
+        channels = [ch for ch, _ in fake_redis.published]
+        assert channels == [
+            room_channel("alpha"),
+            room_channel("alpha"),
+            CHANNEL,
+            CHANNEL,
+        ]
+
+        await bp.unsubscribe_room("alpha")
+        assert room_channel("alpha") not in fake_redis.pubsub_obj.subscribed
+        assert room_channel("alpha") not in bp.subscribed_room_channels
+        await bp.stop()
+
+    async def test_redis_drop_reconnects_with_backoff_and_resubscribes_rooms(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A dropped Redis stream reconnects cleanly and re-subscribes all active room channels."""
+        delivered: list[dict[str, Any]] = []
+        created_clients: list[Any] = []
+        attempt = 0
+
+        class _DropPubSub:
+            def __init__(self, *, drop_after_first: bool, fail_subscribe: bool = False) -> None:
+                self.subscribed: list[str] = []
+                self.drop_after_first = drop_after_first
+                self.fail_subscribe = fail_subscribe
+                self.queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+                self.closed = False
+
+            async def subscribe(self, channel: str) -> None:
+                if self.fail_subscribe:
+                    raise ConnectionError("redis restarting")
+                self.subscribed.append(channel)
+
+            async def aclose(self) -> None:
+                self.closed = True
+
+            async def listen(self) -> Any:
+                if self.drop_after_first:
+                    raise ConnectionError("redis connection reset")
+                while True:
+                    yield await self.queue.get()
+
+        class _SeqRedis:
+            def __init__(self, ps: _DropPubSub) -> None:
+                self._ps = ps
+                self.closed = False
+
+            def pubsub(self) -> _DropPubSub:
+                return self._ps
+
+            async def publish(self, _channel: str, _data: str) -> None:
+                return None
+
+            async def aclose(self) -> None:
+                self.closed = True
+
+        class _SeqAioredis:
+            def from_url(self, _url: str) -> _SeqRedis:
+                nonlocal attempt
+                attempt += 1
+                if attempt == 1:
+                    ps = _DropPubSub(drop_after_first=True)
+                elif attempt == 2:
+                    ps = _DropPubSub(drop_after_first=False, fail_subscribe=True)
+                else:
+                    ps = _DropPubSub(drop_after_first=False)
+                cli = _SeqRedis(ps)
+                created_clients.append(cli)
+                return cli
+
+        monkeypatch.setattr(backplane, "aioredis", _SeqAioredis(), raising=False)
+        monkeypatch.setattr(backplane, "HAS_REDIS", True)
+
+        async def _capture(env: dict[str, Any]) -> None:
+            delivered.append(env)
+
+        monkeypatch.setattr(backplane, "_deliver_local", _capture)
+
+        bp = WsBackplane(
+            "redis://localhost:6379/0",
+            reconnect_initial_s=0.01,
+            reconnect_max_s=0.04,
+        )
+        await bp.subscribe_room("room-42")
+        assert await bp.start() is True
+
+        # Wait for drop -> failed retry -> successful reconnect.
+        deadline = asyncio.get_running_loop().time() + 2.0
+        while bp.reconnect_count < 1 and asyncio.get_running_loop().time() < deadline:
+            await asyncio.sleep(0.01)
+
+        assert bp.reconnect_count >= 1
+        live_ps = created_clients[-1]._ps
+        assert CHANNEL in live_ps.subscribed
+        assert room_channel("room-42") in live_ps.subscribed
+
+        envelope = {
+            "origin": "remote-worker",
+            "kind": "room",
+            "target": "room-42",
+            "payload": {"type": "chat", "text": "after-restart"},
+        }
+        await live_ps.queue.put({"type": "message", "data": json.dumps(envelope).encode()})
+        deadline = asyncio.get_running_loop().time() + 1.0
+        while not delivered and asyncio.get_running_loop().time() < deadline:
+            await asyncio.sleep(0.01)
+
+        await bp.stop()
+        assert delivered == [envelope]
+
+    def test_invalid_backoff_configuration_fails_closed(self) -> None:
+        """Non-positive or inverted reconnect backoff bounds raise ValueError."""
+        with pytest.raises(ValueError, match="reconnect_initial_s"):
+            WsBackplane("redis://localhost:6379/0", reconnect_initial_s=0.0)
+        with pytest.raises(ValueError, match="reconnect_max_s"):
+            WsBackplane(
+                "redis://localhost:6379/0",
+                reconnect_initial_s=2.0,
+                reconnect_max_s=1.0,
+            )
+
+    async def test_subscribe_unsubscribe_empty_and_errors_and_module_wrappers(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Empty room ids no-op, Redis errors are swallowed, and module wrappers delegate."""
+
+        class _FlakyPubSub:
+            """Pub/sub double that can fail room subscribe and unsubscribe."""
+
+            def __init__(self) -> None:
+                self.fail_room = True
+                self.subscribed: list[str] = []
+                self.unsubscribed: list[str] = []
+
+            async def subscribe(self, *channels: str) -> None:
+                if self.fail_room and any(":room:" in ch for ch in channels):
+                    raise RuntimeError("subscribe error")
+                self.subscribed.extend(channels)
+
+            async def unsubscribe(self, *channels: str) -> None:
+                if self.fail_room and any(":room:" in ch for ch in channels):
+                    raise RuntimeError("unsubscribe error")
+                self.unsubscribed.extend(channels)
+
+            async def aclose(self) -> None:
+                return None
+
+            async def listen(self) -> Any:
+                await asyncio.sleep(60)
+                yield {}
+
+        class _FlakyRedis:
+            """Redis client double returning a single ``_FlakyPubSub``."""
+
+            def __init__(self) -> None:
+                self.ps = _FlakyPubSub()
+
+            def pubsub(self) -> _FlakyPubSub:
+                return self.ps
+
+            async def publish(self, _channel: str, _data: str) -> None:
+                return None
+
+            async def aclose(self) -> None:
+                return None
+
+        client = _FlakyRedis()
+
+        class _FakeAioredis:
+            """Factory returning the fixed flaky Redis client."""
+
+            def from_url(self, _url: str) -> _FlakyRedis:
+                return client
+
+        monkeypatch.setattr(backplane, "aioredis", _FakeAioredis(), raising=False)
+        monkeypatch.setattr(backplane, "HAS_REDIS", True)
+
+        plane = WsBackplane("redis://localhost:6379/0")
+        assert await plane.start() is True
+        monkeypatch.setattr(backplane, "_active", plane)
+        try:
+            await backplane.subscribe_room("")
+            await backplane.unsubscribe_room("")
+            await backplane.subscribe_room("r-err")
+            await backplane.unsubscribe_room("r-err")
+            client.ps.fail_room = False
+            await backplane.subscribe_room("r-ok")
+            await backplane.subscribe_room("r-ok")
+            await backplane.unsubscribe_room("r-ok")
+            await backplane.unsubscribe_room("r-ok")
+            assert room_channel("r-ok") in client.ps.subscribed
+            assert room_channel("r-ok") in client.ps.unsubscribed
+        finally:
+            monkeypatch.setattr(backplane, "_active", None)
+            await plane.stop()
+
+    async def test_reconnect_exits_on_stop_during_backoff_and_skips_non_messages(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Non-message frames are ignored, stream end triggers reconnect, and stop exits."""
+        ended = asyncio.Event()
+
+        class _EndingPubSub:
+            """Yields a subscribe ack, then terminates listen() cleanly."""
+
+            async def subscribe(self, *channels: str) -> None:
+                return None
+
+            async def aclose(self) -> None:
+                return None
+
+            async def listen(self) -> Any:
+                yield {"type": "subscribe", "data": 1}
+                ended.set()
+
+        class _EndingRedis:
+            """Redis double returning ``_EndingPubSub``."""
+
+            def pubsub(self) -> _EndingPubSub:
+                return _EndingPubSub()
+
+            async def aclose(self) -> None:
+                return None
+
+        class _FakeAioredis:
+            """Factory yielding ending Redis doubles."""
+
+            def from_url(self, _url: str) -> _EndingRedis:
+                return _EndingRedis()
+
+        monkeypatch.setattr(backplane, "aioredis", _FakeAioredis(), raising=False)
+        monkeypatch.setattr(backplane, "HAS_REDIS", True)
+
+        plane = WsBackplane(
+            "redis://localhost:6379/0",
+            reconnect_initial_s=0.05,
+            reconnect_max_s=0.1,
+        )
+        assert await plane.start() is True
+        await asyncio.wait_for(ended.wait(), timeout=2.0)
+        await asyncio.sleep(0.01)
+        plane._stopping = True
+        await asyncio.sleep(0.08)
+        await plane.stop()
+
+    async def test_read_loop_returns_without_reconnecting_when_stopping_at_stream_end(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Stopping at stream end exits ``_read_loop`` without reconnecting."""
+        plane_holder: list[WsBackplane] = []
+        done = asyncio.Event()
+
+        class _StoppingPubSub:
+            """Marks the backplane stopping as its listen stream finishes."""
+
+            async def subscribe(self, *channels: str) -> None:
+                return None
+
+            async def aclose(self) -> None:
+                return None
+
+            async def listen(self) -> Any:
+                if False:
+                    yield {}
+                plane_holder[0]._stopping = True
+                done.set()
+
+        class _StoppingRedis:
+            """Returns ``_StoppingPubSub``."""
+
+            def pubsub(self) -> _StoppingPubSub:
+                return _StoppingPubSub()
+
+            async def aclose(self) -> None:
+                return None
+
+        class _FakeAioredis:
+            """Factory returning ``_StoppingRedis``."""
+
+            def from_url(self, _url: str) -> _StoppingRedis:
+                return _StoppingRedis()
+
+        monkeypatch.setattr(backplane, "aioredis", _FakeAioredis(), raising=False)
+        monkeypatch.setattr(backplane, "HAS_REDIS", True)
+
+        plane = WsBackplane("redis://localhost:6379/0", reconnect_initial_s=0.05)
+        plane_holder.append(plane)
+        assert await plane.start() is True
+        await asyncio.wait_for(done.wait(), timeout=2.0)
+        await asyncio.sleep(0.02)
+        assert plane.reconnect_count == 0
+        await plane.stop()

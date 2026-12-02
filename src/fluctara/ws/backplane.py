@@ -5,17 +5,20 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — WebSocket Redis Backplane
-"""Cross-worker fan-out for WebSocket broadcasts via Redis pub/sub.
+"""Cross-worker fan-out for WebSocket broadcasts via sharded Redis pub/sub.
 
 A single uvicorn worker keeps its live sockets in process memory, so a
 broadcast normally reaches only the clients connected to *that* worker. When
-``FLUCTARA_REDIS_URL`` is configured, this backplane relays every broadcast
-through one Redis pub/sub channel: the originating worker publishes an
-envelope after its local fan-out, every other worker's subscriber task
-receives it and re-delivers to its own local sockets, and the originating
-worker recognises its own ``origin`` id and skips re-delivery. Without the
-URL (the default, and every test) nothing here runs and broadcasts stay
-in-process exactly as before.
+``FLUCTARA_REDIS_URL`` is configured, this backplane relays broadcasts across
+workers:
+
+- Global session events and per-user notifications travel on :data:`CHANNEL`.
+- Room events (``room`` and ``room_view``) travel on per-room sharded channels
+  ``f"{CHANNEL}:room:{room_id}"`` so workers only receive traffic for rooms that
+  actually hold local sockets.
+- When the Redis connection drops, the reader task reconnects with bounded
+  exponential backoff and re-subscribes to the base channel plus every active
+  room channel without losing subscriptions.
 
 The redis dependency is optional: the module imports with or without the SDK
 and :data:`HAS_REDIS` gates every runtime path, mirroring the telemetry and
@@ -28,6 +31,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import math
 import uuid
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any
@@ -46,8 +50,14 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-#: Single pub/sub channel carrying every WebSocket broadcast envelope.
+#: Base pub/sub channel carrying global session and user broadcast envelopes.
 CHANNEL = "fluctara:ws"
+
+#: Initial reconnect delay (seconds) after a dropped Redis pub/sub connection.
+DEFAULT_RECONNECT_INITIAL_S: float = 0.25
+
+#: Maximum reconnect delay ceiling (seconds) for bounded exponential backoff.
+DEFAULT_RECONNECT_MAX_S: float = 10.0
 
 #: Envelope kinds mapped to the local fan-out they re-deliver through.
 _KIND_SESSIONS = "sessions"
@@ -61,25 +71,52 @@ _KIND_ROOM_VIEW = "room_view"
 _active: WsBackplane | None = None
 
 
+def room_channel(room_id: str, *, base_channel: str = CHANNEL) -> str:
+    """Return the sharded Redis pub/sub channel name for ``room_id``."""
+    return f"{base_channel}:room:{room_id}"
+
+
 class WsBackplane:
-    """Relay WebSocket broadcast envelopes between workers over Redis.
+    """Relay WebSocket broadcast envelopes between workers over sharded Redis channels.
 
     Parameters
     ----------
     url:
         Redis connection URL (``redis://host:port/db``).
     channel:
-        Pub/sub channel name shared by every worker of the deployment.
+        Base pub/sub channel name shared by every worker of the deployment.
+    reconnect_initial_s:
+        Initial delay in seconds before reconnecting after a dropped pub/sub stream.
+    reconnect_max_s:
+        Maximum backoff delay in seconds during sustained Redis outages.
     """
 
-    def __init__(self, url: str, *, channel: str = CHANNEL) -> None:
+    def __init__(
+        self,
+        url: str,
+        *,
+        channel: str = CHANNEL,
+        reconnect_initial_s: float = DEFAULT_RECONNECT_INITIAL_S,
+        reconnect_max_s: float = DEFAULT_RECONNECT_MAX_S,
+    ) -> None:
+        """Validate backoff bounds and initialise disconnected backplane state."""
+        if not math.isfinite(reconnect_initial_s) or reconnect_initial_s <= 0.0:
+            raise ValueError("reconnect_initial_s must be a positive finite number")
+        if not math.isfinite(reconnect_max_s) or reconnect_max_s < reconnect_initial_s:
+            raise ValueError("reconnect_max_s must be finite and >= reconnect_initial_s")
         self._url = url
         self._channel = channel
+        self._reconnect_initial_s = reconnect_initial_s
+        self._reconnect_max_s = reconnect_max_s
         #: Distinguishes this worker's own envelopes from remote ones.
         self.origin = uuid.uuid4().hex
+        #: Number of successful pub/sub reconnect recoveries since :meth:`start`.
+        self.reconnect_count: int = 0
         self._client: Any | None = None
         self._pubsub: Any | None = None
         self._reader: asyncio.Task[None] | None = None
+        self._room_channels: set[str] = set()
+        self._stopping: bool = False
 
     @property
     def running(self) -> bool:
@@ -97,40 +134,19 @@ class WsBackplane:
         except Exception:
             return False
 
-    async def start(self) -> bool:
-        """Connect, subscribe, and spawn the reader task.
+    @property
+    def subscribed_room_channels(self) -> frozenset[str]:
+        """Return the set of per-room sharded channels currently tracked by this worker."""
+        return frozenset(self._room_channels)
 
-        Returns
-        -------
-        bool
-            ``True`` when the subscriber is running; ``False`` when the redis
-            SDK is absent or the connection failed (the app then serves with
-            in-process broadcasts only — degraded, never broken).
-        """
-        if not HAS_REDIS:
-            logger.warning("FLUCTARA_REDIS_URL set but the redis package is not installed")
-            return False
-        try:
-            self._client = aioredis.from_url(self._url)
-            self._pubsub = self._client.pubsub()
-            await self._pubsub.subscribe(self._channel)
-        except Exception:
-            logger.exception("ws backplane: could not connect to redis")
-            await self.stop()
-            return False
-        self._reader = asyncio.ensure_future(self._read_loop())
-        logger.info("ws backplane subscribed to %s (origin %s)", self._channel, self.origin)
-        return True
+    def channel_for(self, kind: str, target: str | None) -> str:
+        """Resolve the pub/sub channel for ``(kind, target)``."""
+        if kind in (_KIND_ROOM, _KIND_ROOM_VIEW) and isinstance(target, str) and target:
+            return room_channel(target, base_channel=self._channel)
+        return self._channel
 
-    async def stop(self) -> None:
-        """Cancel the reader and close the Redis resources."""
-        if self._reader is not None:
-            self._reader.cancel()
-            # Teardown must not raise: cancellation is the expected path and a
-            # reader that died on a broken connection was already logged.
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await self._reader
-            self._reader = None
+    async def _close_transport(self) -> None:
+        """Close the active pub/sub and Redis client handles without raising."""
         if self._pubsub is not None:
             try:
                 await self._pubsub.aclose()
@@ -144,6 +160,78 @@ class WsBackplane:
                 logger.debug("ws backplane: client close failed", exc_info=True)
             self._client = None
 
+    async def _connect_and_subscribe(self) -> None:
+        """Open a fresh Redis client + pubsub and subscribe to base and active room channels."""
+        client = aioredis.from_url(self._url)
+        pubsub = client.pubsub()
+        self._client = client
+        self._pubsub = pubsub
+        await pubsub.subscribe(self._channel)
+        for ch in sorted(self._room_channels):
+            await pubsub.subscribe(ch)
+
+    async def start(self) -> bool:
+        """Connect, subscribe, and spawn the resilient reader task.
+
+        Returns
+        -------
+        bool
+            ``True`` when the subscriber is running; ``False`` when the redis
+            SDK is absent or the connection failed (the app then serves with
+            in-process broadcasts only — degraded, never broken).
+        """
+        if not HAS_REDIS:
+            logger.warning("FLUCTARA_REDIS_URL set but the redis package is not installed")
+            return False
+        self._stopping = False
+        try:
+            await self._connect_and_subscribe()
+        except Exception:
+            logger.exception("ws backplane: could not connect to redis")
+            await self.stop()
+            return False
+        self._reader = asyncio.ensure_future(self._read_loop())
+        logger.info("ws backplane subscribed to %s (origin %s)", self._channel, self.origin)
+        return True
+
+    async def stop(self) -> None:
+        """Stop reconnects, cancel the reader, and close the Redis resources."""
+        self._stopping = True
+        if self._reader is not None:
+            self._reader.cancel()
+            # Teardown must not raise: cancellation is the expected path and a
+            # reader that died on a broken connection was already logged.
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._reader
+            self._reader = None
+        await self._close_transport()
+
+    async def subscribe_room(self, room_id: str) -> None:
+        """Track ``room_id`` and subscribe its sharded channel on the active pub/sub."""
+        if not room_id:
+            return
+        ch = room_channel(room_id, base_channel=self._channel)
+        is_new = ch not in self._room_channels
+        self._room_channels.add(ch)
+        if is_new and self._pubsub is not None:
+            try:
+                await self._pubsub.subscribe(ch)
+            except Exception:
+                logger.warning("ws backplane: failed to subscribe %s", ch, exc_info=True)
+
+    async def unsubscribe_room(self, room_id: str) -> None:
+        """Stop tracking ``room_id`` and unsubscribe its sharded channel when present."""
+        if not room_id:
+            return
+        ch = room_channel(room_id, base_channel=self._channel)
+        was_present = ch in self._room_channels
+        self._room_channels.discard(ch)
+        if was_present and self._pubsub is not None:
+            try:
+                await self._pubsub.unsubscribe(ch)
+            except Exception:
+                logger.warning("ws backplane: failed to unsubscribe %s", ch, exc_info=True)
+
     async def publish(
         self,
         kind: str,
@@ -152,22 +240,9 @@ class WsBackplane:
         *,
         exclude: str | None = None,
     ) -> None:
-        """Publish one broadcast envelope for the other workers.
-
-        Parameters
-        ----------
-        kind:
-            Fan-out family — ``"sessions"``, ``"user"``, or ``"room"``.
-        target:
-            The user id or room id the payload addresses; ``None`` for the
-            global sessions stream.
-        payload:
-            The JSON-serialisable message the remote workers re-deliver.
-        exclude:
-            Room-broadcast user id to skip on re-delivery (mirrors the local
-            fan-out's ``exclude``).
-        """
-        if self._client is None:
+        """Publish one broadcast envelope to the appropriate sharded or base channel."""
+        client = self._client
+        if client is None:
             return
         envelope = {
             "origin": self.origin,
@@ -176,18 +251,57 @@ class WsBackplane:
             "exclude": exclude,
             "payload": payload,
         }
+        channel = self.channel_for(kind, target)
         try:
-            await self._client.publish(self._channel, json.dumps(envelope))
+            await client.publish(channel, json.dumps(envelope))
         except Exception:
             logger.exception("ws backplane: publish failed")
 
-    async def _read_loop(self) -> None:
-        """Deliver remote envelopes to the local fan-outs until cancelled."""
-        assert self._pubsub is not None
-        async for message in self._pubsub.listen():
-            if message.get("type") != "message":
+    async def _reconnect(self) -> None:
+        """Reconnect with bounded exponential backoff until stopped or connected."""
+        delay = self._reconnect_initial_s
+        while True:
+            await self._close_transport()
+            await asyncio.sleep(delay)
+            if self._stopping:
+                return
+            try:
+                await self._connect_and_subscribe()
+            except Exception:
+                logger.warning(
+                    "ws backplane: reconnect failed; retrying in %.2fs",
+                    min(delay * 2.0, self._reconnect_max_s),
+                    exc_info=True,
+                )
+                delay = min(delay * 2.0, self._reconnect_max_s)
                 continue
-            await self._handle_raw(message.get("data"))
+            self.reconnect_count += 1
+            logger.info(
+                "ws backplane reconnected (attempt #%d, channels=%d)",
+                self.reconnect_count,
+                1 + len(self._room_channels),
+            )
+            return
+
+    async def _read_loop(self) -> None:
+        """Deliver remote envelopes to local fan-outs, reconnecting on transport drops."""
+        while not self._stopping:
+            pubsub = self._pubsub
+            assert pubsub is not None
+            try:
+                async for message in pubsub.listen():
+                    if message.get("type") != "message":
+                        continue
+                    await self._handle_raw(message.get("data"))
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.warning(
+                    "ws backplane: pubsub stream interrupted; reconnecting", exc_info=True
+                )
+            if self._stopping:
+                return
+            await self._reconnect()
 
     async def _handle_raw(self, raw: object) -> None:
         """Decode one pub/sub payload and dispatch it; never raise."""
@@ -247,6 +361,20 @@ def active() -> WsBackplane | None:
     return _active
 
 
+async def subscribe_room(room_id: str) -> None:
+    """Subscribe to ``room_id``'s sharded channel on the active backplane if configured."""
+    backplane = _active
+    if backplane is not None:
+        await backplane.subscribe_room(room_id)
+
+
+async def unsubscribe_room(room_id: str) -> None:
+    """Unsubscribe from ``room_id``'s sharded channel on the active backplane if configured."""
+    backplane = _active
+    if backplane is not None:
+        await backplane.unsubscribe_room(room_id)
+
+
 async def publish(
     kind: str,
     target: str | None,
@@ -273,7 +401,7 @@ def make_lifespan(url: str) -> Any:
     Any
         An async context manager suitable for ``FastAPI(lifespan=...)`` that
         starts the backplane on startup and stops it on shutdown. A failed
-        start leaves broadcasts in-process (degraded, logged, never fatal).
+        start leaves broadcasts in-process (degraded, never fatal).
     """
 
     @asynccontextmanager

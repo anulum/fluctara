@@ -13,7 +13,7 @@ at two significant digits); pytest collects more at runtime through parametrisat
 | Python e2e | <!-- metric:python_tests_e2e -->170+<!-- /metric --> | `pytest tests/e2e/` — full-stack API flows plus a Playwright browser smoke (the browser part self-skips where Playwright is not installed) |
 | Python, other | <!-- metric:python_tests_other -->0<!-- /metric --> | top-level test modules and support modules under `tests/` |
 | Rust | <!-- metric:rust_tests -->1,000+<!-- /metric --> | `cargo test --all` in `fluctara-rs/` |
-| **Total** | **<!-- metric:total_tests -->16,000+<!-- /metric -->** | |
+| **Total** | **<!-- metric:total_tests -->17,000+<!-- /metric -->** | |
 
 CI runs the whole Python suite (unit + integration + e2e) as a plain
 full-suite pass on Python 3.11 and 3.13, and on 3.12 as an eight-way sharded

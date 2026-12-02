@@ -66,7 +66,7 @@ Fluctara is a **research-grade engine and API**, not a cleared medical device â€
 | **Rust Engine** | <!-- metric:rust_crates -->19<!-- /metric --> crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics, stochastic computing, WASM, LLM |
 | **API Surface** | <!-- metric:rest_routers -->200+<!-- /metric --> REST routers, <!-- metric:ws_routers -->15<!-- /metric --> WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | 54 persistent domain stores over 20 SQLAlchemy models, Alembic migrations, repository pattern |
-| **Test Coverage** | <!-- metric:total_tests -->16,000+<!-- /metric --> test functions (<!-- metric:python_tests -->15,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,000+<!-- /metric --> Rust), <!-- metric:coverage_floor -->99.29 %<!-- /metric --> combined coverage floor in CI |
+| **Test Coverage** | <!-- metric:total_tests -->17,000+<!-- /metric --> test functions (<!-- metric:python_tests -->15,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,000+<!-- /metric --> Rust), <!-- metric:coverage_floor -->99.29 %<!-- /metric --> combined coverage floor in CI |
 | **Feature Reference (27)** | Heun integrator, Welch PSD, sample/permutation entropy, DFA, 1/f slope, chirped beats, ISO 226, stochastic resonance, PLV, RSA, artifact classifier, heart-brain coherence, IAF-relative, closed-loop PID, sigmoid, adverse events, ultradian BRAC, dose-response, washout, reproducibility, polyvagal, sleep debt, neural efficiency, Discovery Engine, Session Context |
 
 ## Architecture
@@ -256,7 +256,7 @@ A device that cannot be connected is refused with its requirement; nothing falls
 
 ## Test Suite
 
-<!-- metric:total_tests -->16,000+<!-- /metric --> test functions across two languages:
+<!-- metric:total_tests -->17,000+<!-- /metric --> test functions across two languages:
 
 | Layer | At least | Framework |
 |-------|------:|-----------|
@@ -265,7 +265,7 @@ A device that cannot be connected is refused with its requirement; nothing falls
 | Python integration | <!-- metric:python_tests_integration -->6,900+<!-- /metric --> | pytest |
 | Python e2e | <!-- metric:python_tests_e2e -->170+<!-- /metric --> | pytest (+ Playwright browser smoke; self-skips without it) |
 | Python, other (top-level and support modules) | <!-- metric:python_tests_other -->0<!-- /metric --> | pytest |
-| **Total** | **<!-- metric:total_tests -->16,000+<!-- /metric -->** | |
+| **Total** | **<!-- metric:total_tests -->17,000+<!-- /metric -->** | |
 
 Counts are `def test_` definitions (the `tools/repo_metrics.py` method); pytest
 collects more instances because many are parametrised.

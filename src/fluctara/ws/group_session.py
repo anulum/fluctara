@@ -84,13 +84,18 @@ Rooms hold 2 to 10 participants.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import json
 import math
+from collections import deque
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
-from typing import Any, ParamSpec, TypeVar
+from typing import Any, Concatenate, ParamSpec, Protocol, TypeVar, cast
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
+from starlette.websockets import WebSocketDisconnected
 
 from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.sessions.group import (
@@ -116,75 +121,176 @@ from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
 
 router = APIRouter()
 
-_room_clients: dict[str, dict[str, WebSocket]] = {}  # room_id -> {user_id: ws}
+#: Maximum queued outbound frames per connected group WebSocket before drop-oldest applies.
+DEFAULT_SEND_QUEUE_MAXSIZE: int = 64
 
+#: Per-frame write timeout (seconds) on the background WebSocket writer task.
+DEFAULT_SEND_TIMEOUT_S: float = 5.0
 
-_P = ParamSpec("_P")
 _T = TypeVar("_T")
+_dropped_messages_total: int = 0
 
 
-async def _run_group_db(
-    fn: Callable[..., _T],
-    *args: Any,
-) -> _T:
-    """Execute a synchronous ``GroupRoomManager`` unit of work in a worker thread."""
-
-    def _worker() -> _T:
-        db = _session_factory()
-        try:
-            return fn(GroupRoomManager(db=db), *args)
-        finally:
-            db.close()
-
-    return await asyncio.to_thread(_worker)
+def dropped_messages_total() -> int:
+    """Return the cumulative count of oldest queued WebSocket frames dropped under backpressure."""
+    return _dropped_messages_total
 
 
-def _db_is_still_member(mgr: GroupRoomManager, room_id: str, user_id: str) -> bool:
-    current = mgr.get_room(room_id)
-    return current is None or current.has_member(user_id)
+def reset_dropped_messages_total() -> None:
+    """Reset the cumulative dropped-frame counter (used by isolated tests)."""
+    global _dropped_messages_total
+    _dropped_messages_total = 0
 
 
-def _db_create_and_join(
-    mgr: GroupRoomManager,
-    host_uid: str,
-    protocol_id: Any,
-    max_p: int,
-    visibility: str,
-    display_name: str,
-) -> GroupRoom:
-    created = mgr.create_room(host_uid, protocol_id, max_p, visibility)
-    mgr.join_room(created.room_id, host_uid, display_name)
-    return created
+class _TextSender(Protocol):
+    """Minimal WebSocket interface required by :class:`_ClientMailbox`."""
+
+    async def send_text(self, data: str) -> None:
+        """Send one serialised JSON text frame."""
+        ...
 
 
-def _db_start_room(
-    mgr: GroupRoomManager,
-    room_id: str,
-    user_id: str,
-    lead: int,
-) -> GroupRoom | None:
-    return mgr.get_room(room_id) if mgr.start_room(room_id, user_id, lead) else None
+def _encode_frame(payload: dict[str, Any]) -> str:
+    """Serialise one outbound JSON frame compactly for wire delivery."""
+    return json.dumps(payload, separators=(",", ":"))
 
 
-def _db_pause_or_resume(
-    mgr: GroupRoomManager,
-    action: str,
-    room_id: str,
-    user_id: str,
-) -> GroupRoom | None:
-    return (
-        mgr.pause_room(room_id, user_id) if action == "pause" else mgr.resume_room(room_id, user_id)
+class _ClientMailbox:
+    """Bounded per-connection WebSocket send queue with drop-oldest isolation.
+
+    Each live ``/ws/group`` socket writes exclusively through one background
+    writer task draining a bounded :class:`collections.deque`, so a slow or
+    stalled client never blocks fan-out to other room members and cannot
+    interleave concurrent writes. Room broadcasts pre-serialise the JSON frame
+    once and enqueue the text string directly; outbound writes are bounded with
+    :func:`asyncio.timeout` so each frame incurs zero wrapper-task allocation.
+    """
+
+    __slots__ = (
+        "left_room",
+        "ws",
+        "_buf",
+        "_closed",
+        "_closing",
+        "_direct",
+        "_maxsize",
+        "_on_dead",
+        "_send_timeout_s",
+        "_task",
+        "_waiter",
     )
 
+    def __init__(
+        self,
+        ws: _TextSender,
+        *,
+        maxsize: int = DEFAULT_SEND_QUEUE_MAXSIZE,
+        send_timeout_s: float = DEFAULT_SEND_TIMEOUT_S,
+        on_dead: Callable[[], None],
+    ) -> None:
+        """Initialise the bounded outbound buffer without starting the writer task."""
+        self.ws = ws
+        self._maxsize = maxsize
+        self._send_timeout_s = send_timeout_s
+        self._on_dead = on_dead
+        self._direct: deque[str] = deque()
+        self._buf: deque[str] = deque()
+        self._waiter: asyncio.Future[None] | None = None
+        self._closed = False
+        self._closing = False
+        self.left_room = False
+        self._task: asyncio.Task[None] | None = None
 
-def _db_end_room(mgr: GroupRoomManager, room_id: str, user_id: str) -> str:
-    current = mgr.get_room(room_id)
-    if current is None:
-        return "not_found"
-    if current.host_user_id != user_id:
-        return "not_host"
-    mgr.end_room(room_id)
-    return "ended"
+    def start(self) -> None:
+        """Start the background writer task for this connection."""
+        self._task = asyncio.create_task(self._writer_loop())
+
+    def _wake_writer(self) -> None:
+        waiter = self._waiter
+        if waiter is not None and not waiter.done():
+            self._waiter = None
+            waiter.set_result(None)
+
+    def enqueue_text(self, encoded: str) -> bool:
+        """Enqueue one pre-serialised broadcast frame without blocking; drops oldest when full."""
+        global _dropped_messages_total
+        if self._closed or self._closing:
+            return False
+        if len(self._buf) >= self._maxsize:
+            self._buf.popleft()
+            _dropped_messages_total += 1
+        self._buf.append(encoded)
+        self._wake_writer()
+        return True
+
+    def send_direct(self, payload: dict[str, Any]) -> None:
+        """Enqueue a direct reply on the priority lane exempt from broadcast drop-oldest."""
+        if self._closed or self._closing:
+            return
+        self._direct.append(_encode_frame(payload))
+        self._wake_writer()
+
+    async def _send_raw(self, encoded: str) -> None:
+        send_text = getattr(self.ws, "send_text", None)
+        if callable(send_text):
+            await send_text(encoded)
+        else:
+            await cast(Any, self.ws).send_json(json.loads(encoded))
+
+    async def _writer_loop(self) -> None:
+        """Drain priority direct replies and queued room frames sequentially."""
+        loop = asyncio.get_running_loop()
+        try:
+            while True:
+                while self._direct or self._buf:
+                    encoded = self._direct.popleft() if self._direct else self._buf.popleft()
+                    try:
+                        async with asyncio.timeout(self._send_timeout_s):
+                            await self._send_raw(encoded)
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception:
+                        self._closed = True
+                        self._direct.clear()
+                        self._buf.clear()
+                        self._on_dead()
+                        return
+                if self._closing:
+                    self._closed = True
+                    return
+                waiter = loop.create_future()
+                self._waiter = waiter
+                await waiter
+        except asyncio.CancelledError:
+            self._closed = True
+            self._waiter = None
+            raise
+
+    async def close(self, *, drain_timeout_s: float = 0.25) -> None:
+        """Flush pending direct replies briefly, then stop the background writer task cleanly."""
+        self._closing = True
+        self._buf.clear()
+        self._wake_writer()
+        task = self._task
+        self._task = None
+        if task is not None and not task.done():
+            if self._direct:
+                with contextlib.suppress(TimeoutError, Exception):
+                    async with asyncio.timeout(drain_timeout_s):
+                        await asyncio.shield(task)
+            self._closed = True
+            self._waiter = None
+            if not task.done():
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await task
+        else:
+            self._closed = True
+            self._waiter = None
+
+
+# Each room maps user_id -> live _ClientMailbox (or test double exposing send_json).
+_room_clients: dict[str, dict[str, Any]] = {}  # room_id -> {user_id: client}
 
 
 def _default_session_factory() -> Session:
@@ -200,33 +306,227 @@ def _default_session_factory() -> Session:
 _session_factory: Callable[[], Session] = _default_session_factory
 
 
+_P = ParamSpec("_P")
+
+_db_executor: ThreadPoolExecutor | None = None
+_db_executor_workers: int | None = None
+
+
+def _db_worker_count() -> int:
+    """Size the group-session DB offload executor for the active SQL dialect.
+
+    SQLite permits only one concurrent writer, so serialising DB work onto one
+    dedicated offload worker thread prevents multi-thread ``SQLITE_BUSY``
+    contention and connection-pool file-descriptor growth while still keeping
+    every database query off the asyncio event loop. Client-server databases
+    such as PostgreSQL run with a bounded four-worker pool.
+    """
+    if _session_factory is not _default_session_factory:
+        return 1
+    from fluctara.db.engine import get_engine
+
+    return 1 if get_engine().dialect.name == "sqlite" else 4
+
+
+def _get_db_executor() -> ThreadPoolExecutor:
+    """Return the lazily initialised DB offload executor for ``/ws/group``."""
+    global _db_executor, _db_executor_workers
+    wanted = _db_worker_count()
+    if _db_executor is None or _db_executor_workers != wanted:
+        if _db_executor is not None:
+            _db_executor.shutdown(wait=False)
+        _db_executor = ThreadPoolExecutor(
+            max_workers=wanted, thread_name_prefix="fluctara-group-db"
+        )
+        _db_executor_workers = wanted
+    return _db_executor
+
+
+async def _run_db(fn: Callable[_P, _T], *args: _P.args, **kwargs: _P.kwargs) -> _T:
+    """Run one blocking database callable off the asyncio event loop."""
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(_get_db_executor(), lambda: fn(*args, **kwargs))
+
+
+def reset_db_executor() -> None:
+    """Shut down and clear the group-session DB offload executor (for tests and teardown)."""
+    global _db_executor, _db_executor_workers
+    if _db_executor is not None:
+        _db_executor.shutdown(wait=False, cancel_futures=True)
+    _db_executor = None
+    _db_executor_workers = None
+
+
+async def _run_mgr(
+    fn: Callable[Concatenate[GroupRoomManager, _P], _T],
+    *args: _P.args,
+    **kwargs: _P.kwargs,
+) -> _T:
+    """Execute one ``GroupRoomManager`` operation off the asyncio event loop."""
+
+    def _work() -> _T:
+        db = _session_factory()
+        try:
+            return fn(GroupRoomManager(db=db), *args, **kwargs)
+        finally:
+            db.close()
+
+    return await asyncio.get_running_loop().run_in_executor(_get_db_executor(), _work)
+
+
+def _mgr_create_and_join(
+    mgr: GroupRoomManager,
+    host_uid: str,
+    protocol_id: str | None,
+    max_p: int,
+    visibility: str,
+    host_name: str,
+) -> GroupRoom:
+    """Create a room with its host already seated in one persist step."""
+    return mgr.create_room(host_uid, protocol_id, max_p, visibility, host_display_name=host_name)
+
+
+def _mgr_start_and_fetch(mgr: GroupRoomManager, rid: str, uid: str, lead: int) -> GroupRoom | None:
+    """Start ``rid`` when permitted and return its updated snapshot in one mutation."""
+    return mgr.start_room_snapshot(rid, uid, lead)
+
+
+def _mgr_pause_or_resume(mgr: GroupRoomManager, rid: str, uid: str, act: str) -> GroupRoom | None:
+    """Pause or resume ``rid`` according to ``act``."""
+    return mgr.pause_room(rid, uid) if act == "pause" else mgr.resume_room(rid, uid)
+
+
+def _mgr_end_if_host(
+    mgr: GroupRoomManager, rid: str, uid: str
+) -> tuple[str | None, GroupRoom | None]:
+    """End ``rid`` when ``uid`` is host; return ``(error, refreshed_room)``."""
+    current = mgr.get_room(rid)
+    if current is None:
+        return "room not found", None
+    if current.host_user_id != uid:
+        return "only the host can end the room; leave instead", None
+    mgr.end_room(rid)
+    return None, mgr.refresh_room(rid)
+
+
+def _mgr_room_member_ids(mgr: GroupRoomManager, rid: str) -> frozenset[str] | None:
+    """Return the authoritative member IDs for ``rid``, or ``None`` if deleted."""
+    current = mgr.get_room(rid)
+    if current is None:
+        return None
+    return frozenset(p.user_id for p in current.participants)
+
+
+def _mgr_membership_state(
+    mgr: GroupRoomManager, rid: str, uid: str
+) -> tuple[bool, frozenset[str] | None]:
+    """Check whether ``uid`` is still seated in ``rid`` and return current members."""
+    current = mgr.get_room(rid)
+    if current is None:
+        return False, None
+    members = frozenset(p.user_id for p in current.participants)
+    return (uid in members), members
+
+
+async def _register_room_client(room_id: str, user_id: str, client: _ClientMailbox) -> None:
+    """Attach a socket to ``room_id`` and subscribe its sharded Redis channel if first."""
+    client.left_room = False
+    existing = _room_clients.get(room_id)
+    first = not existing
+    _room_clients.setdefault(room_id, {})[user_id] = client
+    if first:
+        await backplane.subscribe_room(room_id)
+
+
+async def _unregister_room_client(room_id: str, user_id: str, *, left: bool = False) -> bool:
+    """Detach ``user_id`` from ``room_id`` and unsubscribe its sharded channel if empty."""
+    clients = _room_clients.get(room_id)
+    if clients is None:
+        return False
+    removed_client = clients.pop(user_id, None)
+    if left and isinstance(removed_client, _ClientMailbox):
+        removed_client.left_room = True
+    if not clients:
+        _room_clients.pop(room_id, None)
+        await backplane.unsubscribe_room(room_id)
+    return removed_client is not None
+
+
+async def _deliver_raw_client(client: Any, payload: dict[str, Any]) -> bool:
+    """Deliver ``payload`` to a raw socket test double via ``send_json``."""
+    try:
+        await client.send_json(payload)
+        return True
+    except Exception:
+        return False
+
+
 async def _local_broadcast_room(
     room_id: str,
     payload: dict[str, Any],
     exclude: str | None = None,
+    *,
+    member_ids: frozenset[str] | None = None,
 ) -> None:
-    """Send payload to this worker's clients in a room, optionally excluding one user."""
+    """Send payload to this worker's clients in a room, optionally excluding one user.
+
+    For protected room traffic (all payloads other than ``room_deleted`` and
+    ``participant_left``), every live :class:`_ClientMailbox` recipient is checked
+    against the authoritative database member set (either supplied from the caller's
+    just-completed DB query or fetched off-loop via :func:`_run_mgr`). Any socket
+    whose account left the room—even if a transient Redis leave broadcast was
+    dropped during a pub/sub interruption—is evicted locally and receives nothing.
+    """
     clients = _room_clients.get(room_id, {})
-    if payload.get("type") == "participant_left" and payload.get("left") is True:
+    msg_type = payload.get("type")
+    if msg_type == "participant_left" and payload.get("left") is True:
         # An explicit leave: stop delivering to that account on this worker too.
-        clients.pop(str(payload.get("user_id")), None)
-    for uid, ws in tuple(clients.items()):
-        if uid == exclude or clients.get(uid) is not ws:
+        evicted = clients.pop(str(payload.get("user_id")), None)
+        if isinstance(evicted, _ClientMailbox):
+            evicted.left_room = True
+    verify_members = msg_type not in ("room_deleted", "participant_left") and any(
+        isinstance(c, _ClientMailbox) for c in clients.values()
+    )
+    authorized: frozenset[str] | None = member_ids
+    if verify_members and authorized is None:
+        authorized = await _run_mgr(_mgr_room_member_ids, room_id)
+    encoded: str | None = None
+    dead: list[str] = []
+    for uid, client in list(clients.items()):
+        if (
+            isinstance(client, _ClientMailbox)
+            and verify_members
+            and (authorized is None or uid not in authorized)
+        ):
+            client.left_room = True
+            dead.append(uid)
             continue
-        try:
-            await ws.send_json(payload)
-        except Exception:
-            if clients.get(uid) is ws:
-                clients.pop(uid, None)
-    if payload.get("type") == "room_deleted":
-        # Deleted: no socket on this worker stays in the room.
+        if uid == exclude:
+            continue
+        if isinstance(client, _ClientMailbox):
+            if encoded is None:
+                encoded = _encode_frame(payload)
+            if not client.enqueue_text(encoded):
+                dead.append(uid)
+        elif not await _deliver_raw_client(client, payload):
+            dead.append(uid)
+    for uid in dead:
+        clients.pop(uid, None)
+    if msg_type == "room_deleted" or not clients:
+        # Deleted or every local socket failed: release room slot and sharded channel.
         _room_clients.pop(room_id, None)
+        await backplane.unsubscribe_room(room_id)
+    if encoded is not None:
+        # Yield once so recipient writer tasks flush promptly under pipelined broadcasts.
+        await asyncio.sleep(0)
 
 
 async def _broadcast_room(
     room_id: str,
     payload: dict[str, Any],
     exclude: str | None = None,
+    *,
+    member_ids: frozenset[str] | None = None,
 ) -> None:
     """Send payload to all connected clients in a room, optionally excluding one user.
 
@@ -234,7 +534,7 @@ async def _broadcast_room(
     (a no-op unless ``FLUCTARA_REDIS_URL`` is configured) so participants whose
     sockets live on other workers receive it too.
     """
-    await _local_broadcast_room(room_id, payload, exclude)
+    await _local_broadcast_room(room_id, payload, exclude, member_ids=member_ids)
     await backplane.publish("room", room_id, payload, exclude=exclude)
 
 
@@ -313,36 +613,61 @@ async def announce_feeling(room_id: str, user_id: str, band_changed: bool) -> No
     )
 
 
-async def _project_room(room_id: str, signal: dict[str, Any]) -> None:
+async def _project_room(
+    room_id: str,
+    signal: dict[str, Any],
+    *,
+    room: GroupRoom | None = None,
+) -> None:
     """Send each of this worker's members in the room their own view of ``signal``.
 
-    The room is read fresh from the database through
+    When ``room`` is not supplied (remote backplane signals and score/feeling
+    updates), the room is read fresh from the database through
     :meth:`~fluctara.sessions.group.GroupRoomManager.refresh_room` (a release due now
     happens first), so a share lowered or a choice withdrawn before this worker projects
-    is honoured, and a socket whose account is no longer a member receives nothing.
+    is honoured, and a socket whose account is no longer a member receives nothing
+    and is evicted locally.
     """
     clients = _room_clients.get(room_id, {})
     if not clients:
         return
-    room = await _run_group_db(GroupRoomManager.refresh_room, room_id)
+    if room is None:
+        room = await _run_mgr(GroupRoomManager.refresh_room, room_id)
     if room is None:
         return
     dead: list[str] = []
-    for uid, ws in list(clients.items()):
-        payload = _projection(room, uid, signal) if room.has_member(uid) else None
+    for uid, client in list(clients.items()):
+        if not room.has_member(uid):
+            if isinstance(client, _ClientMailbox):
+                client.left_room = True
+            dead.append(uid)
+            continue
+        payload = _projection(room, uid, signal)
         if payload is None:
             continue
-        try:
-            await ws.send_json(payload)
-        except Exception:
+        if isinstance(client, _ClientMailbox):
+            if not client.enqueue_text(_encode_frame(payload)):
+                dead.append(uid)
+        elif not await _deliver_raw_client(client, payload):
             dead.append(uid)
     for uid in dead:
         clients.pop(uid, None)
+    if not clients:
+        _room_clients.pop(room_id, None)
+        await backplane.unsubscribe_room(room_id)
 
 
-async def _signal_room(room_id: str, signal: dict[str, Any]) -> None:
+async def _signal_room(
+    room_id: str,
+    signal: dict[str, Any],
+    *,
+    room: GroupRoom | None = None,
+) -> None:
     """Project ``signal`` on this worker and publish it, score-free, for the others."""
-    await _project_room(room_id, signal)
+    if room is None:
+        await _project_room(room_id, signal)
+    else:
+        await _project_room(room_id, signal, room=room)
     await backplane.publish("room_view", room_id, signal)
 
 
@@ -356,6 +681,7 @@ async def announce_pause(room: GroupRoom) -> None:
             "room_id": room.room_id,
             **room.timing(datetime.now(UTC)),
         },
+        member_ids=frozenset(p.user_id for p in room.participants),
     )
 
 
@@ -380,6 +706,7 @@ async def announce_adapted(room: GroupRoom) -> None:
             "intensity": room.intensity,
             **room.timing(datetime.now(UTC)),
         },
+        member_ids=frozenset(p.user_id for p in room.participants),
     )
 
 
@@ -393,10 +720,16 @@ async def announce_started(room: GroupRoom) -> None:
             "protocol_id": room.protocol_id,
             **room.timing(datetime.now(UTC)),
         },
+        member_ids=frozenset(p.user_id for p in room.participants),
     )
 
 
-async def announce_ended(room_id: str, reason: str | None = None) -> None:
+async def announce_ended(
+    room_id: str,
+    reason: str | None = None,
+    *,
+    room: GroupRoom | None = None,
+) -> None:
     """Tell every connected member that the room ended, each with their own average.
 
     Used by the socket and by the REST routes, so a room ended over REST reaches the
@@ -405,7 +738,7 @@ async def announce_ended(room_id: str, reason: str | None = None) -> None:
     signal: dict[str, Any] = {"event": "ended"}
     if reason is not None:
         signal["reason"] = reason
-    await _signal_room(room_id, signal)
+    await _signal_room(room_id, signal, room=room)
 
 
 async def announce_left(room_id: str, user_id: str) -> None:
@@ -414,7 +747,7 @@ async def announce_left(room_id: str, user_id: str) -> None:
     The ``"left": true`` marks an explicit leave; a dropped socket's ``participant_left``
     has none and only reports presence (the seat stays).
     """
-    _room_clients.get(room_id, {}).pop(user_id, None)
+    await _unregister_room_client(room_id, user_id, left=True)
     await _broadcast_room(room_id, {"type": "participant_left", "user_id": user_id, "left": True})
 
 
@@ -424,9 +757,9 @@ async def announce_leave(room: GroupRoom, user_id: str, ended_now: bool) -> None
     The leaver's socket stops receiving; a leave that ended the room is a
     ``session_ended`` with ``reason: "host_left"``, any other a ``participant_left``.
     """
-    _room_clients.get(room.room_id, {}).pop(user_id, None)
+    await _unregister_room_client(room.room_id, user_id, left=True)
     if ended_now:
-        await announce_ended(room.room_id, "host_left")
+        await announce_ended(room.room_id, "host_left", room=room)
     else:
         await announce_left(room.room_id, user_id)
 
@@ -438,10 +771,9 @@ async def group_session_stream(ws: WebSocket) -> None:
     The participant identity is always the token subject (``auth_user_id``), never
     a client-supplied ``user_id``: create and join derive the room member from the
     authenticated socket, and an explicit ``user_id`` that does not match the token
-    subject is rejected with ``forbidden user_id``. Otherwise a socket
-    authenticated as one user could host, join, chat, and post EVS scores under
-    another user's identity — the same authorisation boundary the notifications
-    socket enforces.
+    subject is rejected with ``forbidden user_id``. All database queries run off the
+    event loop via :func:`_run_mgr`, and outbound frames flow through a bounded
+    per-connection :class:`_ClientMailbox` so a slow client never stalls its room.
     """
     auth_user_id = await authenticate_ws(ws)
     if auth_user_id is None:
@@ -449,13 +781,25 @@ async def group_session_stream(ws: WebSocket) -> None:
     user_id: str | None = auth_user_id
     room_id: str | None = None
 
+    def _evict_dead() -> None:
+        if (
+            room_id
+            and user_id
+            and room_id in _room_clients
+            and _room_clients[room_id].get(user_id) is mailbox
+        ):
+            _room_clients[room_id].pop(user_id, None)
+
+    mailbox = _ClientMailbox(ws, on_dead=_evict_dead)
+    mailbox.start()
+
     try:
         while True:
             msg = await ws.receive_json()
             action = msg.get("action")
             if action == "ping":
                 t0 = msg.get("t0")
-                await ws.send_json(
+                mailbox.send_direct(
                     {
                         "type": "pong",
                         "t0": t0
@@ -467,20 +811,26 @@ async def group_session_stream(ws: WebSocket) -> None:
                     }
                 )
                 continue
-            if (
-                room_id
-                and user_id
-                and action not in ("create", "join")
-                and not await _run_group_db(_db_is_still_member, room_id, user_id)
-            ):
-                # Left over REST (or on another worker): this socket is no longer in it.
-                _room_clients.get(room_id, {}).pop(user_id, None)
-                room_id = None
+
+            room_members: frozenset[str] | None = None
+            if room_id and user_id and action not in ("create", "join"):
+                if mailbox.left_room:
+                    # Already evicted locally or via backplane: this socket is no longer in it.
+                    room_id = None
+                else:
+                    still_member, room_members = await _run_mgr(
+                        _mgr_membership_state, room_id, user_id
+                    )
+                    if room_members is not None and not still_member:
+                        # Fail closed against authoritative DB even when a Redis leave
+                        # broadcast was missed during a pub/sub interruption.
+                        await _unregister_room_client(room_id, user_id, left=True)
+                        room_id = None
 
             if action == "create":
                 requested = msg.get("user_id")
                 if requested is not None and requested != auth_user_id:
-                    await ws.send_json({"type": "error", "msg": "forbidden user_id"})
+                    mailbox.send_direct({"type": "error", "msg": "forbidden user_id"})
                     continue
                 user_id = auth_user_id
                 protocol_id = msg.get("protocol_id")
@@ -491,28 +841,26 @@ async def group_session_stream(ws: WebSocket) -> None:
                     or not MIN_PARTICIPANTS <= max_p <= MAX_PARTICIPANTS
                 ):
                     bounds = f"{MIN_PARTICIPANTS} to {MAX_PARTICIPANTS}"
-                    await ws.send_json(
+                    mailbox.send_direct(
                         {"type": "error", "msg": f"max_participants must be {bounds}"}
                     )
                     continue
                 visibility = msg.get("visibility", RoomVisibility.INVITE.value)
                 if visibility not in ROOM_VISIBILITIES:
                     allowed = ", ".join(sorted(ROOM_VISIBILITIES))
-                    await ws.send_json(
+                    mailbox.send_direct(
                         {"type": "error", "msg": f"visibility must be one of: {allowed}"}
                     )
                     continue
-                room = await _run_group_db(
-                    _db_create_and_join,
-                    user_id,
-                    protocol_id,
-                    max_p,
-                    visibility,
-                    msg.get("display_name", "Host"),
+                host_uid = user_id
+                host_name = msg.get("display_name", "Host")
+
+                room = await _run_mgr(
+                    _mgr_create_and_join, host_uid, protocol_id, max_p, visibility, host_name
                 )
                 room_id = room.room_id
-                _room_clients.setdefault(room_id, {})[user_id] = ws
-                await ws.send_json(
+                await _register_room_client(room_id, user_id, mailbox)
+                mailbox.send_direct(
                     {
                         "type": "room_created",
                         "room_id": room_id,
@@ -527,36 +875,34 @@ async def group_session_stream(ws: WebSocket) -> None:
                 display_name = msg.get("display_name", "")
                 rid = msg.get("room_id")
                 if requested is not None and requested != auth_user_id:
-                    await ws.send_json({"type": "error", "msg": "forbidden user_id"})
+                    mailbox.send_direct({"type": "error", "msg": "forbidden user_id"})
                     continue
                 code = msg.get("code")
-                snapshot: GroupRoom | None = None
                 if rid:
-                    snapshot = await _run_group_db(
+                    snapshot = await _run_mgr(
                         GroupRoomManager.join_by_id, rid, auth_user_id, display_name
                     )
-                    ok = snapshot is not None
                 elif isinstance(code, str) and code:
+                    join_code = code
                     try:
-                        by_code = await _run_group_db(
-                            GroupRoomManager.join_by_code, code, auth_user_id, display_name
+                        snapshot = await _run_mgr(
+                            GroupRoomManager.join_by_code, join_code, auth_user_id, display_name
                         )
                     except JoinAttemptsExceededError:
-                        await ws.send_json({"type": "error", "msg": "too many attempts; try later"})
+                        mailbox.send_direct(
+                            {"type": "error", "msg": "too many attempts; try later"}
+                        )
                         continue
-                    ok = by_code is not None
-                    rid = by_code.room_id if by_code is not None else None
-                    snapshot = by_code
                 else:
-                    await ws.send_json({"type": "error", "msg": "room_id or code required"})
+                    mailbox.send_direct({"type": "error", "msg": "room_id or code required"})
                     continue
-                if not ok or snapshot is None:
-                    await ws.send_json({"type": "error", "msg": "cannot join room"})
+                if snapshot is None:
+                    mailbox.send_direct({"type": "error", "msg": "cannot join room"})
                     continue
                 user_id = auth_user_id
                 room_id = snapshot.room_id
-                _room_clients.setdefault(room_id, {})[user_id] = ws
-                await ws.send_json(
+                await _register_room_client(room_id, user_id, mailbox)
+                mailbox.send_direct(
                     {
                         "type": "joined",
                         "room_id": room_id,
@@ -574,11 +920,12 @@ async def group_session_stream(ws: WebSocket) -> None:
                         "display_name": display_name,
                     },
                     exclude=user_id,
+                    member_ids=frozenset(p.user_id for p in snapshot.participants),
                 )
 
             elif action == "start":
                 if not room_id or not user_id:
-                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
                     continue
                 lead = msg.get("lead_seconds", DEFAULT_LEAD_SECONDS)
                 if (
@@ -587,11 +934,12 @@ async def group_session_stream(ws: WebSocket) -> None:
                     or not MIN_LEAD_SECONDS <= lead <= MAX_LEAD_SECONDS
                 ):
                     bounds = f"{MIN_LEAD_SECONDS} to {MAX_LEAD_SECONDS}"
-                    await ws.send_json({"type": "error", "msg": f"lead_seconds must be {bounds}"})
+                    mailbox.send_direct({"type": "error", "msg": f"lead_seconds must be {bounds}"})
                     continue
-                started = await _run_group_db(_db_start_room, room_id, user_id, lead)
+                s_rid, s_uid, s_lead = room_id, user_id, lead
+                started = await _run_mgr(_mgr_start_and_fetch, s_rid, s_uid, s_lead)
                 if started is None:
-                    await ws.send_json(
+                    mailbox.send_direct(
                         {"type": "error", "msg": "cannot start (not host or not waiting)"},
                     )
                     continue
@@ -599,22 +947,23 @@ async def group_session_stream(ws: WebSocket) -> None:
 
             elif action == "evs_update":
                 if not room_id or not user_id:
-                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
                     continue
-                if not await asyncio.to_thread(biometric_choice_given, user_id):
-                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                if not await _run_db(biometric_choice_given, user_id):
+                    mailbox.send_direct(BIOMETRIC_CHOICE_REQUIRED)
                     continue
                 raw_score = msg.get("evs_score")
                 if raw_score is None:
-                    await ws.send_json({"type": "error", "msg": "evs_score required"})
+                    mailbox.send_direct({"type": "error", "msg": "evs_score required"})
                     continue
                 score = valid_evs_score(raw_score)
                 if score is None:
-                    await ws.send_json(
+                    mailbox.send_direct(
                         {"type": "error", "msg": "evs_score must be a number from 0 to 100"}
                     )
                     continue
-                posted = await _run_group_db(GroupRoomManager.post_evs, room_id, user_id, score)
+                e_rid, e_uid, e_score = room_id, user_id, score
+                posted = await _run_mgr(GroupRoomManager.post_evs, e_rid, e_uid, e_score)
                 if posted is not None:
                     await _signal_room(
                         room_id,
@@ -628,66 +977,75 @@ async def group_session_stream(ws: WebSocket) -> None:
 
             elif action == "share":
                 if not room_id or not user_id:
-                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
                     continue
                 scope = msg.get("share")
                 if scope not in SHARE_SCOPES:
                     allowed = ", ".join(sorted(SHARE_SCOPES))
-                    await ws.send_json({"type": "error", "msg": f"share must be one of: {allowed}"})
+                    mailbox.send_direct(
+                        {"type": "error", "msg": f"share must be one of: {allowed}"}
+                    )
                     continue
-                if scope != ShareScope.NONE.value and not await asyncio.to_thread(
+                if scope != ShareScope.NONE.value and not await _run_db(
                     biometric_choice_given, user_id
                 ):
-                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                    mailbox.send_direct(BIOMETRIC_CHOICE_REQUIRED)
                     continue
-                if not await _run_group_db(GroupRoomManager.set_share, room_id, user_id, scope):
-                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                sh_rid, sh_uid, sh_scope = room_id, user_id, scope
+                if not await _run_mgr(GroupRoomManager.set_share, sh_rid, sh_uid, sh_scope):
+                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
                     continue
-                await ws.send_json({"type": "share_set", "share": scope})
+                mailbox.send_direct({"type": "share_set", "share": scope})
 
             elif action == "self_report_share":
                 if not room_id or not user_id:
-                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
                     continue
                 scope = msg.get("share")
                 if scope not in SHARE_SCOPES:
                     allowed = ", ".join(sorted(SHARE_SCOPES))
-                    await ws.send_json({"type": "error", "msg": f"share must be one of: {allowed}"})
+                    mailbox.send_direct(
+                        {"type": "error", "msg": f"share must be one of: {allowed}"}
+                    )
                     continue
-                if not await _run_group_db(
-                    GroupRoomManager.set_self_report_share, room_id, user_id, scope
+                sr_rid, sr_uid, sr_scope = room_id, user_id, scope
+                if not await _run_mgr(
+                    GroupRoomManager.set_self_report_share, sr_rid, sr_uid, sr_scope
                 ):
-                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
                     continue
-                await ws.send_json({"type": "self_report_share_set", "share": scope})
+                mailbox.send_direct({"type": "self_report_share_set", "share": scope})
 
             elif action == "feeling":
                 if not room_id or not user_id:
-                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
                     continue
+                f_rid, f_uid = room_id, user_id
+                f_calm, f_alert = msg.get("calm"), msg.get("alert")
                 try:
-                    feeling_changed = await _run_group_db(
-                        GroupRoomManager.store_feeling,
-                        room_id,
-                        user_id,
-                        msg.get("calm"),
-                        msg.get("alert"),
+                    feeling_changed = await _run_mgr(
+                        GroupRoomManager.store_feeling, f_rid, f_uid, f_calm, f_alert
                     )
                 except ValueError as exc:
-                    await ws.send_json({"type": "error", "msg": str(exc)})
+                    mailbox.send_direct({"type": "error", "msg": str(exc)})
                     continue
                 if feeling_changed is None:
-                    await ws.send_json({"type": "error", "msg": "the room has ended"})
+                    mailbox.send_direct({"type": "error", "msg": "the room has ended"})
                     continue
                 await announce_feeling(room_id, user_id, feeling_changed)
 
             elif action == "chat":
                 if not room_id or not user_id:
-                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
+                    continue
+                if room_members is None or user_id not in room_members:
+                    await _unregister_room_client(room_id, user_id, left=True)
+                    room_id = None
+                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
                     continue
                 text = msg.get("text", "")
                 if not text:
-                    await ws.send_json({"type": "error", "msg": "text required"})
+                    mailbox.send_direct({"type": "error", "msg": "text required"})
                     continue
                 await _broadcast_room(
                     room_id,
@@ -696,17 +1054,19 @@ async def group_session_stream(ws: WebSocket) -> None:
                         "user_id": user_id,
                         "text": text,
                     },
+                    member_ids=room_members,
                 )
 
             elif action == "status":
                 if not room_id:
-                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
                     continue
-                status_room = await _run_group_db(GroupRoomManager.refresh_room, room_id)
+                st_rid = room_id
+                status_room = await _run_mgr(GroupRoomManager.refresh_room, st_rid)
                 if not status_room:
-                    await ws.send_json({"type": "error", "msg": "room not found"})
+                    mailbox.send_direct({"type": "error", "msg": "room not found"})
                     continue
-                await ws.send_json(
+                mailbox.send_direct(
                     {
                         "type": "room_status",
                         "room_id": room_id,
@@ -726,10 +1086,11 @@ async def group_session_stream(ws: WebSocket) -> None:
 
             elif action == "delete":
                 if not room_id or not user_id:
-                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
                     continue
-                if not await _run_group_db(GroupRoomManager.delete_room, room_id, user_id):
-                    await ws.send_json(
+                d_rid, d_uid = room_id, user_id
+                if not await _run_mgr(GroupRoomManager.delete_room, d_rid, d_uid):
+                    mailbox.send_direct(
                         {
                             "type": "error",
                             "msg": "only the host can delete a waiting or ended room",
@@ -741,28 +1102,25 @@ async def group_session_stream(ws: WebSocket) -> None:
 
             elif action == "adapt":
                 if not room_id or not user_id:
-                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
                     continue
                 lead = msg.get("lead_seconds", DEFAULT_LEAD_SECONDS)
                 if isinstance(lead, bool) or not isinstance(lead, int):
-                    await ws.send_json(
+                    mailbox.send_direct(
                         {"type": "error", "msg": "lead_seconds must be a whole number"}
                     )
                     continue
+                a_rid, a_uid, a_lead = room_id, user_id, lead
+                a_proto, a_int = msg.get("protocol_id"), msg.get("intensity")
                 try:
-                    adapted = await _run_group_db(
-                        GroupRoomManager.adapt_room,
-                        room_id,
-                        user_id,
-                        msg.get("protocol_id"),
-                        msg.get("intensity"),
-                        lead,
+                    adapted = await _run_mgr(
+                        GroupRoomManager.adapt_room, a_rid, a_uid, a_proto, a_int, a_lead
                     )
                 except ValueError as exc:
-                    await ws.send_json({"type": "error", "msg": str(exc)})
+                    mailbox.send_direct({"type": "error", "msg": str(exc)})
                     continue
                 if adapted is None:
-                    await ws.send_json(
+                    mailbox.send_direct(
                         {"type": "error", "msg": "only the host can adapt a running room"}
                     )
                     continue
@@ -770,12 +1128,13 @@ async def group_session_stream(ws: WebSocket) -> None:
 
             elif action in ("pause", "resume"):
                 if not room_id or not user_id:
-                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
                     continue
-                changed = await _run_group_db(_db_pause_or_resume, action, room_id, user_id)
+                p_rid, p_uid, p_act = room_id, user_id, action
+                changed = await _run_mgr(_mgr_pause_or_resume, p_rid, p_uid, p_act)
                 if changed is None:
                     state = "running" if action == "pause" else "paused"
-                    await ws.send_json(
+                    mailbox.send_direct(
                         {"type": "error", "msg": f"only the host can {action} a {state} room"}
                     )
                     continue
@@ -783,48 +1142,42 @@ async def group_session_stream(ws: WebSocket) -> None:
 
             elif action == "end":
                 if not room_id or not user_id:
-                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
                     continue
-                end_status = await _run_group_db(_db_end_room, room_id, user_id)
-                if end_status == "not_found":
-                    await ws.send_json({"type": "error", "msg": "room not found"})
+                end_rid, end_uid = room_id, user_id
+
+                end_err, ended_room = await _run_mgr(_mgr_end_if_host, end_rid, end_uid)
+                if end_err is not None:
+                    mailbox.send_direct({"type": "error", "msg": end_err})
                     continue
-                if end_status == "not_host":
-                    await ws.send_json(
-                        {
-                            "type": "error",
-                            "msg": "only the host can end the room; leave instead",
-                        }
-                    )
-                    continue
-                await announce_ended(room_id)
+                await announce_ended(room_id, room=ended_room)
 
             elif action == "leave":
                 if not room_id or not user_id:
-                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
                     continue
-                outcome = await _run_group_db(GroupRoomManager.leave_room, room_id, user_id)
+                lv_rid, lv_uid = room_id, user_id
+                outcome = await _run_mgr(GroupRoomManager.leave_room, lv_rid, lv_uid)
                 left_id, room_id = room_id, None
                 if outcome is None:
-                    _room_clients.get(left_id, {}).pop(user_id, None)
-                    await ws.send_json({"type": "error", "msg": "room not found"})
+                    await _unregister_room_client(left_id, user_id)
+                    mailbox.send_direct({"type": "error", "msg": "room not found"})
                     continue
-                await ws.send_json({"type": "left", "room_id": left_id})
+                mailbox.send_direct({"type": "left", "room_id": left_id})
                 await announce_leave(outcome[0], user_id, outcome[1])
 
             else:
-                await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
+                mailbox.send_direct({"type": "error", "msg": f"unknown action: {action}"})
 
-    except WebSocketDisconnect:
+    except (WebSocketDisconnect, WebSocketDisconnected):
         pass
     finally:
+        await mailbox.close()
         if room_id and user_id and room_id in _room_clients:
             # Presence only: the seat stays. Nothing to say when a leave already removed
             # this socket, and the room's entry goes once no socket is left in it.
-            still_here = _room_clients[room_id].pop(user_id, None) is not None
-            if not _room_clients[room_id]:
-                del _room_clients[room_id]
-            elif still_here:
+            still_here = await _unregister_room_client(room_id, user_id)
+            if still_here and room_id in _room_clients:
                 asyncio.ensure_future(
                     _broadcast_room(
                         room_id,

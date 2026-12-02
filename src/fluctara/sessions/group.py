@@ -701,10 +701,14 @@ class GroupRoomManager(PersistentEngineMixin):
         protocol_id: str | None = None,
         max_participants: int = MAX_PARTICIPANTS,
         visibility: str = RoomVisibility.INVITE.value,
+        *,
+        host_display_name: str | None = None,
     ) -> GroupRoom:
         """Open a waiting room hosted by ``host_user_id`` for 2 to 10 participants.
 
-        ``visibility`` ``friends`` also lists the room to the host's friends. Raises
+        ``visibility`` ``friends`` also lists the room to the host's friends. When
+        ``host_display_name`` is given, the host is seated immediately in the same
+        persist step rather than requiring a second read-modify-write. Raises
         ``ValueError`` for a capacity outside :data:`MIN_PARTICIPANTS` to
         :data:`MAX_PARTICIPANTS` or an unknown visibility.
         """
@@ -712,12 +716,19 @@ class GroupRoomManager(PersistentEngineMixin):
             raise ValueError(f"max_participants must be {MIN_PARTICIPANTS} to {MAX_PARTICIPANTS}")
         if visibility not in ROOM_VISIBILITIES:
             raise ValueError(f"visibility must be one of: {', '.join(sorted(ROOM_VISIBILITIES))}")
+        now_iso = datetime.now(UTC).isoformat()
+        participants = (
+            [Participant(host_user_id, host_display_name, now_iso)]
+            if host_display_name is not None
+            else []
+        )
         room = GroupRoom(
             room_id=uuid.uuid4().hex[:16],
             host_user_id=host_user_id,
             protocol_id=protocol_id,
             max_participants=max_participants,
-            created_at=datetime.now(UTC).isoformat(),
+            participants=participants,
+            created_at=now_iso,
             visibility=visibility,
         )
         room.join_code = self._reserve_join_code(room.room_id, host_user_id)
@@ -870,14 +881,16 @@ class GroupRoomManager(PersistentEngineMixin):
         if self._recent_join_failures(user_id) >= JOIN_FAILURE_LIMIT:
             raise JoinAttemptsExceededError(user_id)
         mapping = self._load("join_code", normalise_join_code(code))
-        room = self.get_room(str(mapping["room_id"])) if mapping else None
-        seated = room is not None and any(p.user_id == user_id for p in room.participants)
-        if room is not None and room.status is not RoomStatus.ENDED and seated:
-            return room
-        if room is None or not self.join_room(room.room_id, user_id, display_name):
+        if mapping is None:
             self._record_join_failure(user_id)
             return None
-        return self.get_room(room.room_id)
+        joined = self._join_room_snapshot(
+            str(mapping["room_id"]), user_id, display_name, allow_already_seated=True
+        )
+        if joined is None:
+            self._record_join_failure(user_id)
+            return None
+        return joined
 
     def _recent_join_failures(self, user_id: str) -> int:
         stored = self._load("join_failures", user_id)
@@ -1001,7 +1014,42 @@ class GroupRoomManager(PersistentEngineMixin):
             return room
         if not self.may_join_by_id(room, user_id):
             return None
-        return self.get_room(room_id) if self.join_room(room_id, user_id, display_name) else None
+        return self._join_room_snapshot(room_id, user_id, display_name)
+
+    def _join_room_snapshot(
+        self,
+        room_id: str,
+        user_id: str,
+        display_name: str,
+        *,
+        allow_already_seated: bool = False,
+    ) -> GroupRoom | None:
+        """Seat ``user_id`` in one mutation and return the resulting room snapshot."""
+        joined_at = datetime.now(UTC).isoformat()
+        was_invited = False
+        already_seated: dict[str, Any] | None = None
+
+        def _join(data: dict[str, Any]) -> dict[str, Any] | None:
+            nonlocal was_invited, already_seated
+            if data["status"] == RoomStatus.ENDED:
+                return None
+            if any(p["user_id"] == user_id for p in data["participants"]):
+                if allow_already_seated:
+                    already_seated = data
+                return None
+            if len(data["participants"]) >= data["max_participants"]:
+                return None
+            data["participants"].append(asdict(Participant(user_id, display_name, joined_at)))
+            was_invited = user_id in data.get("invited", [])
+            data["invited"] = [uid for uid in data.get("invited", []) if uid != user_id]
+            return data
+
+        updated = self._mutate("room", room_id, _join)
+        if updated is not None:
+            if was_invited:
+                self._delete("invitation", f"{room_id}:{user_id}")
+            return _room_from_dict(updated)
+        return _room_from_dict(already_seated) if already_seated is not None else None
 
     def join_room(self, room_id: str, user_id: str, display_name: str) -> bool:
         """Seat ``user_id`` in a room that has not ended and has a free seat.
@@ -1013,36 +1061,16 @@ class GroupRoomManager(PersistentEngineMixin):
         row exists exactly while the room lists the account). Who may join is the caller's
         check (:meth:`join_by_id`, :meth:`join_by_code`).
         """
-        joined_at = datetime.now(UTC).isoformat()
-        was_invited = False
+        return self._join_room_snapshot(room_id, user_id, display_name) is not None
 
-        def _join(data: dict[str, Any]) -> dict[str, Any] | None:
-            nonlocal was_invited
-            if data["status"] == RoomStatus.ENDED:
-                return None
-            if len(data["participants"]) >= data["max_participants"]:
-                return None
-            if any(p["user_id"] == user_id for p in data["participants"]):
-                return None
-            data["participants"].append(asdict(Participant(user_id, display_name, joined_at)))
-            was_invited = user_id in data.get("invited", [])
-            data["invited"] = [uid for uid in data.get("invited", []) if uid != user_id]
-            return data
-
-        if self._mutate("room", room_id, _join) is None:
-            return False
-        if was_invited:
-            self._delete("invitation", f"{room_id}:{user_id}")
-        return True
-
-    def start_room(
+    def start_room_snapshot(
         self, room_id: str, host_user_id: str, lead_seconds: int = DEFAULT_LEAD_SECONDS
-    ) -> bool:
-        """Start a waiting room ``lead_seconds`` from now; the host only, else ``False``.
+    ) -> GroupRoom | None:
+        """Start a waiting room ``lead_seconds`` from now and return its updated snapshot.
 
-        ``started_at`` is that future moment, so every member's client can begin playing
-        at the same instant. Raises ``ValueError`` for a lead outside
-        :data:`MIN_LEAD_SECONDS` to :data:`MAX_LEAD_SECONDS`.
+        Returns ``None`` when the caller is not the host or the room is not waiting.
+        Raises ``ValueError`` for a lead outside :data:`MIN_LEAD_SECONDS` to
+        :data:`MAX_LEAD_SECONDS`.
         """
         if not MIN_LEAD_SECONDS <= lead_seconds <= MAX_LEAD_SECONDS:
             raise ValueError(f"lead_seconds must be {MIN_LEAD_SECONDS} to {MAX_LEAD_SECONDS}")
@@ -1057,7 +1085,19 @@ class GroupRoomManager(PersistentEngineMixin):
             data["started_at"] = started_at
             return data
 
-        return self._mutate("room", room_id, _start) is not None
+        updated = self._mutate("room", room_id, _start)
+        return _room_from_dict(updated) if updated is not None else None
+
+    def start_room(
+        self, room_id: str, host_user_id: str, lead_seconds: int = DEFAULT_LEAD_SECONDS
+    ) -> bool:
+        """Start a waiting room ``lead_seconds`` from now; the host only, else ``False``.
+
+        ``started_at`` is that future moment, so every member's client can begin playing
+        at the same instant. Raises ``ValueError`` for a lead outside
+        :data:`MIN_LEAD_SECONDS` to :data:`MAX_LEAD_SECONDS`.
+        """
+        return self.start_room_snapshot(room_id, host_user_id, lead_seconds) is not None
 
     def end_room(self, room_id: str) -> GroupRoom | None:
         ended_at = datetime.now(UTC).isoformat()
@@ -1308,10 +1348,18 @@ class GroupRoomManager(PersistentEngineMixin):
         since the last write happens on a read as well (no timers; idempotent within a tick).
         """
         tick = average_tick(server_now())
-        updated = self._mutate(
-            "room", room_id, lambda data: data if advance_release(data, tick) else None
-        )
-        return _room_from_dict(updated) if updated is not None else self.get_room(room_id)
+        unchanged: dict[str, Any] | None = None
+
+        def _advance(data: dict[str, Any]) -> dict[str, Any] | None:
+            nonlocal unchanged
+            if advance_release(data, tick):
+                return data
+            unchanged = data
+            return None
+
+        updated = self._mutate("room", room_id, _advance)
+        snapshot = updated if updated is not None else unchanged
+        return _room_from_dict(snapshot) if snapshot is not None else None
 
     def group_evs_avg(self, room_id: str, viewer: str) -> float | None:
         """Return the room's average band as ``viewer`` may get it; ``None`` for a missing room."""
