@@ -16,12 +16,16 @@ from typing import Any
 
 
 class Difficulty(StrEnum):
+    """Label lessons by the background knowledge expected of the reader."""
+
     BEGINNER = "beginner"
     INTERMEDIATE = "intermediate"
     ADVANCED = "advanced"
 
 
 class LessonCategory(StrEnum):
+    """Group catalogue entries by their primary learning topic."""
+
     BRAINWAVES = "brainwaves"
     ENTRAINMENT = "entrainment"
     BIOMETRICS = "biometrics"
@@ -32,6 +36,13 @@ class LessonCategory(StrEnum):
 
 @dataclass
 class Lesson:
+    """Describe a catalogue entry and its learning requirements.
+
+    The body contains the lesson text and duration_min is an estimate in
+    minutes. Prerequisites identify other lessons by ID. Quiz questions
+    are optional caller-readable dictionaries supplied with the lesson.
+    """
+
     lesson_id: str
     title: str
     category: LessonCategory
@@ -44,6 +55,12 @@ class Lesson:
 
 @dataclass
 class LessonProgress:
+    """Store one user's completion record for a lesson.
+
+    Quiz score and completion time can be absent. The library records
+    completion timestamps as ISO 8601 strings in UTC.
+    """
+
     user_id: str
     lesson_id: str
     completed: bool = False
@@ -112,12 +129,18 @@ class LessonLibrary:
     """Structured lessons, quizzes and per-user progress tracking."""
 
     def __init__(self) -> None:
+        """Index the bundled lessons and start with empty per-user progress."""
         self._lessons = {lesson.lesson_id: lesson for lesson in BUILT_IN_LESSONS}
         self._progress: dict[str, dict[str, LessonProgress]] = {}
 
     def list_lessons(
         self, category: str | None = None, difficulty: str | None = None
     ) -> list[Lesson]:
+        """Return matching lessons in built-in catalogue order.
+
+        A nonempty category or difficulty is matched exactly against the
+        corresponding enum value. Both filters apply when supplied together.
+        """
         lessons = list(self._lessons.values())
         if category:
             lessons = [ls for ls in lessons if ls.category == category]
@@ -126,11 +149,17 @@ class LessonLibrary:
         return lessons
 
     def get_lesson(self, lesson_id: str) -> Lesson | None:
+        """Look up a lesson by ID and return None for an unknown ID."""
         return self._lessons.get(lesson_id)
 
     def complete_lesson(
         self, user_id: str, lesson_id: str, quiz_score: float | None = None
     ) -> LessonProgress:
+        """Replace the user's completion record for the supplied lesson ID.
+
+        The optional quiz score is stored as supplied. This writes a fresh
+        UTC timestamp and accepts IDs independently of the lesson catalogue.
+        """
         progress = LessonProgress(
             user_id=user_id,
             lesson_id=lesson_id,
@@ -146,9 +175,15 @@ class LessonLibrary:
         return len(self._progress.pop(user_id, {}))
 
     def get_progress(self, user_id: str) -> list[LessonProgress]:
+        """Return the user's recorded progress in insertion order."""
         return list(self._progress.get(user_id, {}).values())
 
     def completion_pct(self, user_id: str) -> float:
+        """Return recorded completions as a percentage of the catalogue.
+
+        The result is rounded to one decimal place. An empty catalogue yields
+        zero. The numerator counts all completed records for the user.
+        """
         total = len(self._lessons)
         if total == 0:
             return 0.0
@@ -156,6 +191,11 @@ class LessonLibrary:
         return round(completed / total * 100, 1)
 
     def next_lesson(self, user_id: str) -> Lesson | None:
+        """Return the first incomplete lesson whose prerequisites are complete.
+
+        The search uses catalogue order and returns None when the user has
+        no remaining lesson whose prerequisite IDs are all completed.
+        """
         completed_ids = {lid for lid, p in self._progress.get(user_id, {}).items() if p.completed}
         for lesson in self._lessons.values():
             if lesson.lesson_id in completed_ids:
