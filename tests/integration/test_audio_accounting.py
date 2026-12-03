@@ -20,11 +20,15 @@ from threading import Barrier
 from typing import Any
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from httpx2 import Response
+from pydantic import BaseModel
+from starlette.requests import Request
 
 from fluctara.api.v1 import billing
 from fluctara.api.v1.audio import NoiseRequest
+from fluctara.api.v1.audio_accounting import _admit
 from fluctara.audio.synthesizer import _HAS_RUST
 from fluctara.billing.resource_ledger import ResourceIntent, ResourceLedger
 from fluctara.billing.subscriptions import SubscriptionBilling
@@ -350,6 +354,37 @@ def test_nonfinite_attractor_state_is_refused_before_admission(
             db.execute("SELECT name FROM sqlite_master WHERE name='resource_operations'").fetchone()
             is None
         )
+
+
+def test_digest_refuses_a_non_finite_value_that_a_render_model_admits() -> None:
+    """A render model that admitted NaN is still refused with 422 before any store opens.
+
+    Every current audio request model refuses non-finite numbers at validation, so this
+    guard is the last line: the request below carries no application, so reaching the
+    resource stores would fail differently.
+    """
+
+    class LenientRender(BaseModel):
+        phase_offset: float
+
+    request = Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/api/v1/audio/binaural",
+            "headers": [(b"idempotency-key", b"intent-1")],
+            "query_string": b"",
+            "server": ("testserver", 80),
+            "scheme": "http",
+            "state": {"user_id": "owner-1"},
+        }
+    )
+    with pytest.raises(HTTPException) as refused:
+        _admit(request, LenientRender(phase_offset=float("nan")))
+    assert (refused.value.status_code, refused.value.detail) == (
+        422,
+        "Audio parameters must be finite JSON values",
+    )
 
 
 def test_result_storage_overflow_releases_without_audio(

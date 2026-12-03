@@ -262,3 +262,22 @@ def test_rotation_beside_the_user_store_never_waits_for_its_own_write_lock(tmp_p
     assert not tokens.is_active(second)
     assert not tokens.is_active(third)
     tokens.close()
+
+
+def test_a_token_removed_before_the_write_lock_is_not_rotated(tmp_path: Path) -> None:
+    """A token another worker deletes after the owner lookup and before the lock rotates nothing."""
+    db_path = tmp_path / "tokens.db"
+    old, new = new_refresh_token(), new_refresh_token()
+
+    def remove_then_resolve(user_id: str) -> int:
+        with closing(sqlite3.connect(db_path)) as other:
+            other.execute("DELETE FROM refresh_tokens WHERE token_hash = ?", (hash_refresh(old),))
+            other.commit()
+        return 0
+
+    tokens = RefreshTokenStore(db_path, epoch_resolver=remove_then_resolve)
+    tokens.issue("u1", old)
+    assert tokens.rotate_with_epoch(old, new) is None
+    assert not tokens.is_active(new)
+    assert not tokens.is_active(old)
+    tokens.close()

@@ -594,6 +594,23 @@ def test_mds3_authenticated_envelopes_anti_rollback_and_status_report_lifecycle(
         webauthn_default_tenant_profile()
 
 
+def test_mds3_config_unescapes_an_inline_pem_and_refuses_a_non_integer_floor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An inline PEM keeps env-file newlines and wins over a path; a non-integer floor fails."""
+    monkeypatch.setenv(
+        "FLUCTARA_WEBAUTHN_MDS3_PUBLIC_KEY_PEM",
+        "-----BEGIN PUBLIC KEY-----\\nAAAA\\n-----END PUBLIC KEY-----",
+    )
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_MDS3_PUBLIC_KEY_PATH", "/nonexistent/never-read.pem")
+    assert webauthn_mds3_public_key_pem() == (
+        b"-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----"
+    )
+    monkeypatch.setenv("FLUCTARA_WEBAUTHN_MDS3_MIN_NO", "seven")
+    with pytest.raises(RuntimeError, match="positive integer"):
+        webauthn_mds3_min_no()
+
+
 def test_webauthn_native_allowed_origins_and_mds3_config(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
