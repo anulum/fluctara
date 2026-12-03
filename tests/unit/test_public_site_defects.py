@@ -775,3 +775,32 @@ def test_public_site_gate_enforces_first_attribute_wins_and_rejects_duplicate_at
     assert ("script", "src") in parser2.duplicate_attributes
     errors2 = validate_page_basics("dup-script.html", parser2)
     assert any("duplicate HTML attributes" in e for e in errors2), errors2
+
+
+def test_footer_bottom_meets_wcag_aa_contrast_in_both_themes() -> None:
+    """Shared footer-bottom text keeps >= 4.5:1 WCAG AA contrast in dark and light themes."""
+    main_css = (SITE / "css/main.css").read_text(encoding="utf-8")
+    blocks = re.findall(r"\.footer-bottom\s*\{([^}]*)\}", main_css)
+    assert blocks, "expected .footer-bottom rules in main.css"
+    for block in blocks:
+        assert "opacity:" not in block, f".footer-bottom must not dim text below WCAG AA: {block}"
+
+    def _luminance(hex_colour: str) -> float:
+        r = _linear_channel(int(hex_colour[1:3], 16))
+        g = _linear_channel(int(hex_colour[3:5], 16))
+        b = _linear_channel(int(hex_colour[5:7], 16))
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    def _contrast(fg: str, bg: str) -> float:
+        l1, l2 = _luminance(fg), _luminance(bg)
+        return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+
+    dark_root = re.search(r":root\s*\{([^}]*)\}", main_css)
+    light_root = re.search(r':root\[data-theme="light"\]\s*\{([^}]*)\}', main_css)
+    assert dark_root is not None and light_root is not None
+    for label, block in (("dark", dark_root.group(1)), ("light", light_root.group(1))):
+        fg_m = re.search(r"--text-secondary:\s*(#[0-9a-fA-F]{6})", block)
+        bg_m = re.search(r"--bg-primary:\s*(#[0-9a-fA-F]{6})", block)
+        assert fg_m is not None and bg_m is not None, label
+        ratio = _contrast(fg_m.group(1), bg_m.group(1))
+        assert ratio >= 4.5, f"{label} footer contrast {ratio:.2f}:1 < 4.5:1"

@@ -189,7 +189,7 @@ section.dark { background: var(--surface-hint); }
 .footer a { text-decoration: none; display: block; margin-bottom: 6px; }
 .footer a:hover { color: var(--accent-cyan); }
 .footer-bottom {
-  font-size: 0.75rem; color: var(--text-secondary); opacity: 0.6;
+  font-size: 0.75rem; color: var(--text-secondary);
   text-align: center; padding-top: 24px;
   border-top: 1px solid var(--border-faint);
 }

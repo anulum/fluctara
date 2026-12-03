@@ -18,6 +18,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `downloads` on a shared community protocol now counts accounts, like `likes` and ratings. Before, every call added one, so a single account could raise the count that orders the default marketplace browse by repeating the download. A repeated download by the same account still returns the protocol. The ORM store keeps one download record per account and protocol; the v3 compatibility routes and the in-memory suite count the first library entry. Counts stored before stay as the baseline. Erasing an account in the v3 compatibility state takes its downloads off the counts.
 
+### Fixed (2026-12-03 — Site-wide footer WCAG AA contrast)
+
+- Removed the dimming `opacity: 0.6` rule on `.footer-bottom` in `docs/site/css/main.css` so shared footer text meets WCAG 2.1 AA contrast (`>= 4.5:1`) in both dark and light themes across all 39 public pages (pre-deploy audit finding F1).
+
 ## [0.3.0] — 2026-12-03
 
 A consolidation release. Production refuses to start without its PHI key, readiness is separate from liveness, mutations stay correct across processes, and service health is measured. Research exports are validated BIDS-EEG v1.9.0 datasets. The device catalogue lists the browser Web Bluetooth and serial adapters, and the app's Discovery consumers are recorded. fluctara.com gains the sensory body map and listening previews.
