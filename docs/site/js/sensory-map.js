@@ -50,6 +50,8 @@
     loopStep: 0,
     loopPlaying: false,
     reducedMotion: Boolean(motionMedia && motionMedia.matches),
+    labSim: null,
+    rigSites: null,
   };
 
   var loopRuntime = {
@@ -220,6 +222,9 @@
         } else if (state.surface === 'site') {
           classes.push('is-idle');
         }
+      }
+      if (state.rigSites && state.rigSites.indexOf(item.id) !== -1) {
+        classes.push('in-rig');
       }
 
       var breakdownLabel = item.status_breakdown || statusInfo.label;
@@ -647,9 +652,40 @@
     });
   }
 
+  function resolveSimRefusal() {
+    var sim = state.labSim;
+    if (!sim || !sim.enabled || !state.activeLoopId) {
+      return null;
+    }
+    var loop = loopById[state.activeLoopId];
+    if (!loop) {
+      return null;
+    }
+    var simCfg = snapshot.lab && snapshot.lab.loop_simulator ? snapshot.lab.loop_simulator : null;
+    var qGate = simCfg && typeof simCfg.quality_admit_threshold === 'number'
+      ? simCfg.quality_admit_threshold
+      : 0.55;
+    if (sim.a2dpWireless && loop.routing_tier === 'tier1_sub_cycle_phase_lock') {
+      return (
+        'REFUSED (bluetooth_a2dp_refused): 180 ms wireless A2DP exceeds 40 ms Tier-1 ' +
+        'phase-lock limit — ControlTrustGate latched safe-zero.'
+      );
+    }
+    if (typeof sim.quality === 'number' && sim.quality < qGate) {
+      return (
+        'REFUSED (quality_below_gate): signal quality ' +
+        Math.round(sim.quality * 100) +
+        '% < ' +
+        Math.round(qGate * 100) +
+        '% gate (sigma_phi >= pi/6 rad) — ControlTrustGate holding safe-zero.'
+      );
+    }
+    return null;
+  }
+
   function startLoopAnimation(loopId) {
     clearLoopAnimation();
-    if (state.reducedMotion || !state.loopPlaying || !loopRuntime.measSeg) {
+    if (state.reducedMotion || !state.loopPlaying || !loopRuntime.measSeg || resolveSimRefusal()) {
       return;
     }
     var rhythm = resolveRhythm(loopId);
@@ -678,17 +714,23 @@
 
       if (ts >= loopRuntime.nextMeasAt) {
         spawnMeasureBeat(loopId, rhythm, 0);
+        var bpmScale =
+          state.labSim && state.labSim.enabled && state.labSim.breathBpm > 0
+            ? 6.0 / state.labSim.breathBpm
+            : 1.0;
         if (loopId === 'rsa-01hz') {
           var minMs = typeof pulses.beat_ms_min === 'number' ? pulses.beat_ms_min : 760;
           var maxMs = typeof pulses.beat_ms_max === 'number' ? pulses.beat_ms_max : 1080;
           var mid = (minMs + maxMs) / 2;
           var amp = (maxMs - minMs) / 2;
-          var phase = ((ts - loopRuntime.startTs) % 10000) / 10000;
+          var rsaPeriod = Math.max(4000, Math.round(10000 * bpmScale));
+          var phase = ((ts - loopRuntime.startTs) % rsaPeriod) / rsaPeriod;
           loopRuntime.nextMeasAt = ts + mid - amp * Math.cos(phase * Math.PI * 2);
         } else {
           var stepMs =
             typeof pulses.measure_every_ms === 'number' ? pulses.measure_every_ms : 1200;
-          loopRuntime.nextMeasAt = ts + stepMs;
+          var mult = loopId === 'breath-pacer' ? bpmScale : 1.0;
+          loopRuntime.nextMeasAt = ts + Math.round(stepMs * mult);
         }
       }
 
@@ -826,8 +868,9 @@
     var boxW = node[2];
     var boxH = node[3];
     var nodeGroup = svgEl('g', { class: 'loop-node', 'data-loop-id': state.activeLoopId });
+    var simRefusal = resolveSimRefusal();
     var boxEl = svgEl('rect', {
-      class: 'ln-box' + (step === 1 ? ' is-active' : ''),
+      class: 'ln-box' + (simRefusal ? ' is-refused' : step === 1 ? ' is-active' : ''),
       x: bx,
       y: by,
       width: boxW,
@@ -842,11 +885,11 @@
     nodeGroup.appendChild(t1);
 
     var t2 = svgEl('text', { class: 'ln-sub', x: bx + boxW / 2, y: by + 33 });
-    t2.textContent = loop.decision_sub;
+    t2.textContent = simRefusal ? 'SAFE-ZERO REFUSED' : loop.decision_sub;
     nodeGroup.appendChild(t2);
     loopLayer.appendChild(nodeGroup);
 
-    if (state.loopPlaying && !state.reducedMotion) {
+    if (state.loopPlaying && !state.reducedMotion && !simRefusal) {
       startLoopAnimation(state.activeLoopId);
     }
   }
@@ -869,8 +912,11 @@
       return val || fallback;
     }
 
+    var simRefusal = resolveSimRefusal();
+    var simActive = Boolean(state.labSim && state.labSim.enabled && state.activeLoopId);
+    var effectiveRefused = liveState === 'refused' || Boolean(simRefusal);
     var color =
-      liveState === 'refused'
+      effectiveRefused
         ? readVar('--state-refused', '#ff6b7a')
         : item.direction === 'acts'
           ? readVar('--dir-act', '#ffbd72')
@@ -893,19 +939,27 @@
     }
     if (waveStamp) {
       waveStamp.textContent =
-        liveState === 'refused'
+        effectiveRefused
           ? 'REFUSED — safe-zero flatline'
-          : 'Illustrative schematic (not measurement)';
+          : simActive
+            ? 'Interactive simulation — not live telemetry'
+            : 'Illustrative schematic (not measurement)';
     }
 
     ctx.strokeStyle = color;
     ctx.lineWidth = 1.8;
     ctx.beginPath();
 
+    var freqScale =
+      simActive && state.labSim.breathBpm > 0 ? state.labSim.breathBpm / 6.0 : 1.0;
+    var ampScale = simActive ? 0.35 + 0.65 * state.labSim.quality : 1.0;
+    var noiseAmt = simActive ? state.labSim.noise : 0;
+
     for (var x = 0; x <= w; x += 2) {
-      var t = x / w;
+      var rawT = x / w;
+      var t = simActive ? (rawT * freqScale) % 1 : rawT;
       var y = 0;
-      if (liveState === 'refused') {
+      if (effectiveRefused) {
         y = 0;
       } else if (item.wave_kind === 'ecg') {
         var ph = (t * 4) % 1;
@@ -952,6 +1006,13 @@
         y = 0.55 * Math.sin(t * Math.PI * 14) * Math.exp(-Math.pow((t - 0.5) / 0.32, 2));
       } else {
         y = 0.38 * Math.sin(t * Math.PI * 3) + 0.14 * Math.cos(t * Math.PI * 7);
+      }
+      if (!effectiveRefused && simActive) {
+        var ripple =
+          noiseAmt *
+          0.45 *
+          (Math.sin(rawT * Math.PI * 73) * 0.6 + Math.cos(rawT * Math.PI * 131) * 0.4);
+        y = Math.max(-1, Math.min(1, y * ampScale + ripple));
       }
       var py = h / 2 + y * (h * 0.42);
       if (x === 0) {
@@ -1153,7 +1214,8 @@
         stepperTextEl.textContent = active.steps[state.loopStep];
       }
       if (stepperGateEl) {
-        stepperGateEl.textContent = active.gate;
+        var simRefusalText = resolveSimRefusal();
+        stepperGateEl.textContent = simRefusalText || active.gate;
       }
       var rhythmEl = ensureStepperRhythmEl();
       var rhythm = resolveRhythm(active.id);
@@ -1437,6 +1499,9 @@
     renderLoops();
     renderInspector();
     renderTable();
+    if (typeof CustomEvent === 'function') {
+      document.dispatchEvent(new CustomEvent('fluctara:sensory-sync'));
+    }
   }
 
   var modeSiteBtn = document.getElementById('mode-site-btn');
@@ -1641,6 +1706,38 @@
       renderMarkers();
       renderLoopOverlay();
       return true;
+    },
+    setLabSimulation: function (cfg) {
+      if (!cfg || !cfg.enabled) {
+        state.labSim = null;
+      } else {
+        state.labSim = {
+          enabled: true,
+          breathBpm: typeof cfg.breathBpm === 'number' ? cfg.breathBpm : 6.0,
+          quality: typeof cfg.quality === 'number' ? cfg.quality : 0.9,
+          noise: typeof cfg.noise === 'number' ? cfg.noise : 0.1,
+          a2dpWireless: Boolean(cfg.a2dpWireless),
+        };
+      }
+      renderLoopOverlay();
+      renderLoops();
+      renderInspector();
+      return true;
+    },
+    setRigHighlight: function (siteIds) {
+      state.rigSites = Array.isArray(siteIds) && siteIds.length > 0 ? siteIds.slice() : null;
+      renderMarkers();
+      return true;
+    },
+    getState: function () {
+      return {
+        selectedId: state.selectedId,
+        activeLoopId: state.activeLoopId,
+        view: state.view,
+        figureId: state.figureId,
+        proportionId: state.proportionId,
+        reducedMotion: state.reducedMotion,
+      };
     },
   });
 

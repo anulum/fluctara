@@ -869,3 +869,101 @@ def test_animated_closed_loop_choreography_display_font_and_mobile_ergonomics(
         _assert_clean_audit(mob_page, mob_con, mob_err, mob_off)
     finally:
         mob_page.context.close()
+
+
+def test_sensory_interactive_lab_all_five_features(public_page: Page, public_site_url: str) -> None:
+    """Verify all 5 interactive /sensory/ lab capabilities, strict CSP, and mobile height."""
+
+    browser = _browser_from_page(public_page)
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        browser, public_site_url, width=1440, height=900, reduced_motion="no-preference"
+    )
+    try:
+        # 1. Interactive Closed-Loop Simulator + fail-closed A2DP and quality gates.
+        page.locator("#loop-sws-plas").click()
+        assert page.locator("#loop-sim-box").is_visible()
+        page.locator("#sim-a2dp-btn").click()
+        verdict = page.locator("#sim-verdict").text_content() or ""
+        assert "REFUSED" in verdict and "bluetooth_a2dp_refused" in verdict
+        assert "REFUSED" in (page.locator("#wave-stamp").text_content() or "")
+        assert page.locator("#loop-layer .ln-box.is-refused").count() == 1
+
+        page.locator("#sim-a2dp-btn").click()
+        page.locator("#sim-quality").fill("40")
+        page.locator("#sim-quality").dispatch_event("input")
+        assert "REFUSED" in (page.locator("#sim-verdict").text_content() or "")
+
+        page.locator("#sim-quality").fill("90")
+        page.locator("#sim-quality").dispatch_event("input")
+        assert "ADMIT" in (page.locator("#sim-verdict").text_content() or "")
+        page.locator("#sim-reset-btn").click()
+
+        # 2. Expanded Cranial Views: fNIRS optodes, in-ear EEG, impedance map & 10-20 restore.
+        page.locator('[data-cranial-mode="fnirs_optodes"]').click()
+        assert page.locator("#eeg-1020-svg .fnirs-src").count() == 2
+        assert page.locator("#eeg-1020-svg .fnirs-det").count() == 3
+        assert "Scholkmann" in (page.locator("#eeg-meta").text_content() or "")
+
+        page.locator('[data-cranial-mode="in_ear_eeg"]').click()
+        assert page.locator("#eeg-1020-svg [data-ear-electrode]").count() == 6
+        assert "Looney" in (page.locator("#eeg-meta").text_content() or "")
+
+        page.locator('[data-cranial-mode="eeg_10_20"]').click()
+        page.locator('.eeg-btn[data-montage="muse_2"]').click()
+        active_sites = set(
+            page.locator("#eeg-1020-svg .eeg-node.is-active").evaluate_all(
+                "els => els.map(e => e.getAttribute('data-electrode'))"
+            )
+        )
+        assert active_sites == {"TP9", "AF7", "AF8", "TP10"}
+
+        page.locator('[data-imp-preset="leadoff"]').click()
+        assert page.locator("#eeg-1020-svg .eeg-node.imp-bad").count() >= 1
+        assert "REFUSED" in (page.locator("#imp-readout").text_content() or "")
+        page.locator('[data-imp-preset="off"]').click()
+
+        # 3. Expandable Qualification Dossiers on inspector and directory cards.
+        insp_dossier = page.locator("#insp-devices details.qual-dossier").first
+        assert insp_dossier.count() == 1
+        insp_dossier.locator("summary").click()
+        dossier_text = insp_dossier.text_content() or ""
+        assert "Pending physical bench unit" in dossier_text
+        assert "Goldsack" in dossier_text
+        assert page.locator("#device-cards details.qual-dossier").count() >= 1
+
+        # 4. Interactive Multi-Sensor Rig Builder + simultaneous body-map highlight + BIDS manifest.
+        page.locator('[data-rig-preset="multimodal_bids"]').click()
+        page.locator("#rig-highlight-btn").click()
+        assert page.locator("#markers-layer .site-marker.in-rig").count() >= 4
+        manifest = page.locator("#rig-bids-manifest").text_content() or ""
+        assert "sub-01/ses-01/" in manifest and "eeg.edf" in manifest
+        page.locator('[data-rig-item="ears_bt_a2dp"]').click()
+        assert "Bluetooth A2DP" in (page.locator("#rig-warnings").text_content() or "")
+        page.locator("#rig-highlight-btn").click()
+
+        # 5. Somatic Mechanoreceptor Bands & Fail-Closed Physiological Safety Supervisor.
+        page.locator('[data-mech-band="pacinian_pc"]').click()
+        mech_text = page.locator("#mech-detail").text_content() or ""
+        assert "60–300 Hz" in mech_text and "Bolanowski" in mech_text
+        assert page.locator("#safety-supervisor-grid .safety-rule-card").count() == 6
+        safety_text = page.locator("#safety-supervisor-grid").text_content() or ""
+        assert "0.85" in safety_text and "EU MDR" in safety_text and "taVNS" in safety_text
+
+        # Strict CSP & zero inline styles across all 5 lab panels.
+        assert page.locator("main [style]").count() == 0
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+    # Mobile 390x844 ergonomics: folds keep total height <= 12,000 px and zero horizontal overflow.
+    mob_page, mob_con, mob_err, mob_off = _open_audited_page(
+        browser, public_site_url, width=390, height=844, reduced_motion="reduce"
+    )
+    try:
+        assert mob_page.evaluate("document.documentElement.scrollWidth") <= 390
+        mob_height = mob_page.evaluate("document.documentElement.scrollHeight")
+        assert mob_height <= 12_000, f"expected mobile /sensory/ <= 12000px, got {mob_height}"
+        assert mob_page.locator("main [style]").count() == 0
+        _assert_clean_audit(mob_page, mob_con, mob_err, mob_off)
+    finally:
+        mob_page.context.close()

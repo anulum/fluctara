@@ -97,7 +97,7 @@ def test_generated_sensory_page_and_data_match_catalog_freshness() -> None:
     """Committed HTML and JS stay byte-identical to ``tools/public_sensory_site.py``."""
 
     assert check(SITE) == []
-    assert self_test() == 9
+    assert self_test() == 10
 
 
 def test_every_catalog_device_is_projected_verbatim_without_status_inflation() -> None:
@@ -299,6 +299,11 @@ def test_validate_snapshot_refuses_every_malformed_or_inflated_structure() -> No
     bad_loop_endpoint["loops"][0]["to"] = "nonexistent-organ"
     with pytest.raises(SensorySiteError, match="unknown endpoint"):
         validate_snapshot(bad_loop_endpoint)
+
+    bad_lab = _clone_snapshot()
+    bad_lab["lab"] = "not-a-mapping"
+    with pytest.raises(SensorySiteError, match="lab must be a mapping"):
+        validate_snapshot(bad_lab)
 
     bad_copy = _clone_snapshot()
     bad_copy["interfaces"][0]["note"] = "Never claim clinical protocols here."

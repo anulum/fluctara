@@ -13233,6 +13233,1558 @@
       }
     ]
   },
+  "lab": {
+    "schema": "fluctara.sensory-lab.v1",
+    "loop_simulator": {
+      "disclaimer": "Synthetic browser model — illustrates SensorProjector and ControlTrustGate behaviour; not live physiological measurement.",
+      "quality_admit_threshold": 0.55,
+      "min_active_quality": 0.05,
+      "tier1_max_phase_uncertainty_rad": 0.5236,
+      "tier1_max_latency_ms": 40,
+      "wired_latency_ms": 14,
+      "a2dp_latency_ms": 180,
+      "controls": {
+        "breath_bpm": {
+          "min": 4.0,
+          "max": 12.0,
+          "step": 0.5,
+          "default": 6.0,
+          "unit": "breaths/min"
+        },
+        "signal_quality": {
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.9
+        },
+        "noise_level": {
+          "min": 0.0,
+          "max": 0.8,
+          "step": 0.05,
+          "default": 0.1
+        }
+      },
+      "loops": {
+        "server-macro": {
+          "id": "server-macro",
+          "name": "Server Macro",
+          "routing_tier": "tier2_macro_control",
+          "max_latency_ms": null,
+          "refuses_a2dp": false
+        },
+        "sws-plas": {
+          "id": "sws-plas",
+          "name": "SWS PLAS",
+          "routing_tier": "tier1_sub_cycle_phase_lock",
+          "max_latency_ms": 40,
+          "refuses_a2dp": true
+        },
+        "theta-gamma": {
+          "id": "theta-gamma",
+          "name": "θ–γ PAC",
+          "routing_tier": "tier1_sub_cycle_phase_lock",
+          "max_latency_ms": 40,
+          "refuses_a2dp": true
+        },
+        "rsa-01hz": {
+          "id": "rsa-01hz",
+          "name": "0.1 Hz RSA",
+          "routing_tier": "tier1_sub_cycle_phase_lock",
+          "max_latency_ms": 40,
+          "refuses_a2dp": true
+        },
+        "breath-pacer": {
+          "id": "breath-pacer",
+          "name": "Breath Pacer",
+          "routing_tier": "tier2_macro_control",
+          "max_latency_ms": null,
+          "refuses_a2dp": false
+        }
+      }
+    },
+    "cranial_views": {
+      "modes": [
+        {
+          "id": "eeg_10_20",
+          "label": "10–20 Scalp EEG"
+        },
+        {
+          "id": "fnirs_optodes",
+          "label": "Prefrontal fNIRS Optodes"
+        },
+        {
+          "id": "in_ear_eeg",
+          "label": "Auricular / In-Ear EEG"
+        }
+      ],
+      "fnirs_optodes": {
+        "title": "Prefrontal fNIRS Optode Geometry",
+        "status": "planned",
+        "status_label": "Planned · not integrated yet (Mendi fNIRS; Muse S Athena untested)",
+        "wavelengths_nm": [
+          730,
+          850
+        ],
+        "long_separation_mm": 30,
+        "short_separation_mm": 8,
+        "sources": [
+          {
+            "id": "S1",
+            "x": 116,
+            "y": 58,
+            "role": "730/850 nm LED source (left Fp1)"
+          },
+          {
+            "id": "S2",
+            "x": 164,
+            "y": 58,
+            "role": "730/850 nm LED source (right Fp2)"
+          }
+        ],
+        "detectors": [
+          {
+            "id": "PD1",
+            "x": 86,
+            "y": 72,
+            "short": false,
+            "role": "Long photodiode (AF7, 30mm)"
+          },
+          {
+            "id": "PD2",
+            "x": 140,
+            "y": 50,
+            "short": false,
+            "role": "Long photodiode (Fpz, 28mm)"
+          },
+          {
+            "id": "PD3",
+            "x": 194,
+            "y": 72,
+            "short": false,
+            "role": "Long photodiode (AF8, 30mm)"
+          },
+          {
+            "id": "SS1",
+            "x": 126,
+            "y": 64,
+            "short": true,
+            "role": "Short-separation scalp regression (8 mm)"
+          }
+        ],
+        "arcs": [
+          {
+            "from": "S1",
+            "to": "PD1",
+            "short": false,
+            "label": "Left lateral PFC (~14 mm)"
+          },
+          {
+            "from": "S1",
+            "to": "PD2",
+            "short": false,
+            "label": "Left medial PFC (~14 mm)"
+          },
+          {
+            "from": "S2",
+            "to": "PD2",
+            "short": false,
+            "label": "Right medial PFC (~14 mm)"
+          },
+          {
+            "from": "S2",
+            "to": "PD3",
+            "short": false,
+            "label": "Right lateral PFC (~14 mm)"
+          },
+          {
+            "from": "S1",
+            "to": "SS1",
+            "short": true,
+            "label": "Superficial scalp regression"
+          }
+        ],
+        "summary": "Continuous-wave prefrontal fNIRS pairs dual-wavelength near-infrared LEDs (730–760 nm and 850 nm) with photodiode detectors ~28–30 mm apart so photon banana paths reach superficial cortex (~12–15 mm), alongside an 8 mm short-separation channel to regress scalp blood-flow artefact.",
+        "citations": [
+          "Scholkmann et al. (2014), A review on continuous wave functional near-infrared spectroscopy and imaging instrumentation and methodology, NeuroImage 85:6–27, DOI 10.1016/j.neuroimage.2013.05.004.",
+          "Brigadoi & Cooper (2015), How short is short? Optimum source-detector distance for short-separation channels in fNIRS, Neurophotonics 2(2):025005, DOI 10.1117/1.NPh.2.2.025005."
+        ]
+      },
+      "in_ear_eeg": {
+        "title": "Auricular & In-Ear EEG Geometry",
+        "status": "planned",
+        "status_label": "Planned · local LSL research pathway (sensing only; zero taVNS)",
+        "electrodes": [
+          {
+            "id": "EL1",
+            "x": 44,
+            "y": 134,
+            "side": "L",
+            "kind": "canal",
+            "role": "Left canal"
+          },
+          {
+            "id": "EL2",
+            "x": 44,
+            "y": 154,
+            "side": "L",
+            "kind": "canal",
+            "role": "Left concha"
+          },
+          {
+            "id": "M1",
+            "x": 28,
+            "y": 176,
+            "side": "L",
+            "kind": "ref",
+            "role": "Left mastoid"
+          },
+          {
+            "id": "ER1",
+            "x": 236,
+            "y": 134,
+            "side": "R",
+            "kind": "canal",
+            "role": "Right canal"
+          },
+          {
+            "id": "ER2",
+            "x": 236,
+            "y": 154,
+            "side": "R",
+            "kind": "canal",
+            "role": "Right concha"
+          },
+          {
+            "id": "M2",
+            "x": 252,
+            "y": 176,
+            "side": "R",
+            "kind": "ref",
+            "role": "Right mastoid"
+          }
+        ],
+        "summary": "Dry viscoelastic earpieces seat passive sensing contacts inside the outer ear canal and concha referenced to ipsilateral or cross-ear mastoids. Amplitude is ~10–20 dB lower than vertex scalp EEG, with reliable alpha (8–12 Hz) and auditory steady-state SNR when jaw EMG is quiet.",
+        "citations": [
+          "Looney et al. (2012), The In-the-Ear Recording Concept: User-Centered and Wearable Brain Monitoring, IEEE Pulse 3(6):32–42, DOI 10.1109/MPUL.2012.2216717.",
+          "Kidmose et al. (2013), A Study of Evoked Potentials From Ear-EEG, IEEE Trans. Biomed. Eng. 60(10):2824–2830, DOI 10.1109/TBME.2013.2264956."
+        ]
+      },
+      "impedance_presets": [
+        {
+          "id": "off",
+          "label": "Montage layout",
+          "range_kohm": "—",
+          "gate_outcome": "Layout reference only",
+          "summary": "Displays canonical active and reference electrode sites."
+        },
+        {
+          "id": "good",
+          "label": "Good (<5 kΩ)",
+          "range_kohm": "2.4–4.6 kΩ",
+          "gate_outcome": "ADMIT · low skin-electrode impedance",
+          "summary": "Uniform low contact impedance keeps 50/60 Hz mains pickup low and preserves Tier-1 phase accuracy."
+        },
+        {
+          "id": "marginal",
+          "label": "Marginal (5–20 kΩ)",
+          "range_kohm": "6.5–18.2 kΩ",
+          "gate_outcome": "HOLD / DEGRADED · elevated parietal impedance",
+          "summary": "Dry-hair parietal or lateral electrodes sit between 5 and 20 kΩ; re-seating comb/saline contacts lowers mains interference."
+        },
+        {
+          "id": "leadoff",
+          "label": "Lead-off (>20 kΩ)",
+          "range_kohm": ">50 kΩ (open)",
+          "gate_outcome": "REFUSED · safe-zero latched (lead-off / rail)",
+          "summary": "Lost skin contact drives impedance past 20 kΩ and drops projector quality below 0.55; ControlTrustGate latches safe-zero immediately."
+        }
+      ],
+      "impedance_citation": "Kappenman & Luck (2010), The effects of electrode impedance on data quality and statistical significance in ERP recordings, Psychophysiology 47(5):888–904, DOI 10.1111/j.1469-8986.2010.01009.x."
+    },
+    "qualification_dossiers": {
+      "synthetic_eeg": {
+        "device_type": "synthetic_eeg",
+        "display_name": "Synthetic EEG",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "Simulated test signal (not physical hardware)",
+        "verified": false,
+        "bench_state": "synthetic_reference",
+        "bench_status_label": "Synthetic loopback fixture (never promoted to physical hardware)",
+        "v3_stage": "Software verification fixture only",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "openbci_cyton": {
+        "device_type": "openbci_cyton",
+        "display_name": "OpenBCI Cyton",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "openbci_cyton_daisy": {
+        "device_type": "openbci_cyton_daisy",
+        "display_name": "OpenBCI Cyton+Daisy",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "openbci_ganglion": {
+        "device_type": "openbci_ganglion",
+        "display_name": "OpenBCI Ganglion",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "muse_2": {
+        "device_type": "muse_2",
+        "display_name": "Muse 2",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "muse_s": {
+        "device_type": "muse_s",
+        "display_name": "Muse S",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "neurosity_crown": {
+        "device_type": "neurosity_crown",
+        "display_name": "Neurosity Crown",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "synthetic_hr": {
+        "device_type": "synthetic_hr",
+        "display_name": "Synthetic Heart Rate",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "Simulated test signal (not physical hardware)",
+        "verified": false,
+        "bench_state": "synthetic_reference",
+        "bench_status_label": "Synthetic loopback fixture (never promoted to physical hardware)",
+        "v3_stage": "Software verification fixture only",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 150.0,
+          "jitter_max_ms": 5.0,
+          "packet_loss_max_pct": 0.5,
+          "sample_rate_drift_max_ppm": 500,
+          "target_tier": "Tier 1 RSA / Tier 2 macro control"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "oura_ring": {
+        "device_type": "oura_ring",
+        "display_name": "Oura Ring",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 500.0,
+          "jitter_max_ms": 25.0,
+          "packet_loss_max_pct": 1.0,
+          "sample_rate_drift_max_ppm": 1000,
+          "target_tier": "Tier 2 recovery & session context"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "whoop_band": {
+        "device_type": "whoop_band",
+        "display_name": "WHOOP Band",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 500.0,
+          "jitter_max_ms": 25.0,
+          "packet_loss_max_pct": 1.0,
+          "sample_rate_drift_max_ppm": 1000,
+          "target_tier": "Tier 2 recovery & session context"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "generic_ble_hr": {
+        "device_type": "generic_ble_hr",
+        "display_name": "Generic BLE Heart Rate",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 500.0,
+          "jitter_max_ms": 25.0,
+          "packet_loss_max_pct": 1.0,
+          "sample_rate_drift_max_ppm": 1000,
+          "target_tier": "Tier 2 recovery & session context"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "emotiv_epoc_x": {
+        "device_type": "emotiv_epoc_x",
+        "display_name": "Emotiv EPOC X",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "emotiv_insight": {
+        "device_type": "emotiv_insight",
+        "display_name": "Emotiv Insight",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "focuscalm": {
+        "device_type": "focuscalm",
+        "display_name": "FocusCalm",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "mendi_fnirs": {
+        "device_type": "mendi_fnirs",
+        "display_name": "Mendi fNIRS",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 250.0,
+          "jitter_max_ms": 15.0,
+          "packet_loss_max_pct": 1.0,
+          "sample_rate_drift_max_ppm": 1000,
+          "target_tier": "Tier 2 slow haemodynamic context"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "lsl_stream": {
+        "device_type": "lsl_stream",
+        "display_name": "Lab Streaming Layer (LSL) Stream",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "polar_h10": {
+        "device_type": "polar_h10",
+        "display_name": "Polar H10",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 150.0,
+          "jitter_max_ms": 5.0,
+          "packet_loss_max_pct": 0.5,
+          "sample_rate_drift_max_ppm": 500,
+          "target_tier": "Tier 1 RSA / Tier 2 macro control"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "polar_verity": {
+        "device_type": "polar_verity",
+        "display_name": "Polar Verity Sense",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 150.0,
+          "jitter_max_ms": 5.0,
+          "packet_loss_max_pct": 0.5,
+          "sample_rate_drift_max_ppm": 500,
+          "target_tier": "Tier 1 RSA / Tier 2 macro control"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "fitbit": {
+        "device_type": "fitbit",
+        "display_name": "Fitbit",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 500.0,
+          "jitter_max_ms": 25.0,
+          "packet_loss_max_pct": 1.0,
+          "sample_rate_drift_max_ppm": 1000,
+          "target_tier": "Tier 2 recovery & session context"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "garmin": {
+        "device_type": "garmin",
+        "display_name": "Garmin",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 500.0,
+          "jitter_max_ms": 25.0,
+          "packet_loss_max_pct": 1.0,
+          "sample_rate_drift_max_ppm": 1000,
+          "target_tier": "Tier 2 recovery & session context"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "samsung_health": {
+        "device_type": "samsung_health",
+        "display_name": "Samsung Health",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 500.0,
+          "jitter_max_ms": 25.0,
+          "packet_loss_max_pct": 1.0,
+          "sample_rate_drift_max_ppm": 1000,
+          "target_tier": "Tier 2 recovery & session context"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "huawei_health": {
+        "device_type": "huawei_health",
+        "display_name": "Huawei Health",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 500.0,
+          "jitter_max_ms": 25.0,
+          "packet_loss_max_pct": 1.0,
+          "sample_rate_drift_max_ppm": 1000,
+          "target_tier": "Tier 2 recovery & session context"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "apple_watch": {
+        "device_type": "apple_watch",
+        "display_name": "Apple Watch",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 500.0,
+          "jitter_max_ms": 25.0,
+          "packet_loss_max_pct": 1.0,
+          "sample_rate_drift_max_ppm": 1000,
+          "target_tier": "Tier 2 recovery & session context"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "withings": {
+        "device_type": "withings",
+        "display_name": "Withings",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 500.0,
+          "jitter_max_ms": 25.0,
+          "packet_loss_max_pct": 1.0,
+          "sample_rate_drift_max_ppm": 1000,
+          "target_tier": "Tier 2 recovery & session context"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "eightsleep": {
+        "device_type": "eightsleep",
+        "display_name": "Eight Sleep",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 500.0,
+          "jitter_max_ms": 25.0,
+          "packet_loss_max_pct": 1.0,
+          "sample_rate_drift_max_ppm": 1000,
+          "target_tier": "Tier 2 recovery & session context"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "terra_unified": {
+        "device_type": "terra_unified",
+        "display_name": "Terra (Unified API)",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 500.0,
+          "jitter_max_ms": 25.0,
+          "packet_loss_max_pct": 1.0,
+          "sample_rate_drift_max_ppm": 1000,
+          "target_tier": "Tier 2 recovery & session context"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "emotibit": {
+        "device_type": "emotibit",
+        "display_name": "EmotiBit",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 150.0,
+          "jitter_max_ms": 8.0,
+          "packet_loss_max_pct": 0.5,
+          "sample_rate_drift_max_ppm": 500,
+          "target_tier": "Tier 2 autonomic & breath pacing"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "heartmath": {
+        "device_type": "heartmath",
+        "display_name": "HeartMath",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 150.0,
+          "jitter_max_ms": 8.0,
+          "packet_loss_max_pct": 0.5,
+          "sample_rate_drift_max_ppm": 500,
+          "target_tier": "Tier 2 autonomic & breath pacing"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "spire": {
+        "device_type": "spire",
+        "display_name": "Spire",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 150.0,
+          "jitter_max_ms": 8.0,
+          "packet_loss_max_pct": 0.5,
+          "sample_rate_drift_max_ppm": 500,
+          "target_tier": "Tier 2 autonomic & breath pacing"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "lief": {
+        "device_type": "lief",
+        "display_name": "Lief",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 150.0,
+          "jitter_max_ms": 8.0,
+          "packet_loss_max_pct": 0.5,
+          "sample_rate_drift_max_ppm": 500,
+          "target_tier": "Tier 2 autonomic & breath pacing"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "apollo_neuro": {
+        "device_type": "apollo_neuro",
+        "display_name": "Apollo Neuro",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 3.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 somatic actuation (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "dexcom": {
+        "device_type": "dexcom",
+        "display_name": "Dexcom CGM",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 5000.0,
+          "jitter_max_ms": 100.0,
+          "packet_loss_max_pct": 2.0,
+          "sample_rate_drift_max_ppm": 2000,
+          "target_tier": "Slow session metadata only"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "freestyle_libre": {
+        "device_type": "freestyle_libre",
+        "display_name": "FreeStyle Libre",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 0,
+        "rung_label": "0/4 · Not integrated yet",
+        "verified": false,
+        "bench_state": "adapter_not_built",
+        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
+        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 5000.0,
+          "jitter_max_ms": 100.0,
+          "packet_loss_max_pct": 2.0,
+          "sample_rate_drift_max_ppm": 2000,
+          "target_tier": "Slow session metadata only"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      }
+    },
+    "rig_builder": {
+      "max_selection": 6,
+      "items": [
+        {
+          "id": "polar_h10",
+          "label": "Polar H10",
+          "source": "catalog",
+          "role": "hr",
+          "site_ids": [
+            "chest-motion",
+            "chest-ecg"
+          ],
+          "site_labels": [
+            "Chest (Upper)",
+            "Chest (Precordium)"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Web Bluetooth",
+            "Cloud OAuth"
+          ],
+          "platforms": [
+            "Chromium desktop",
+            "Chrome Android",
+            "Planned (cloud OAuth)"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_recording-cardiac_physio.tsv.gz",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "polar_verity",
+          "label": "Polar Verity Sense",
+          "source": "catalog",
+          "role": "hr",
+          "site_ids": [
+            "chest-hr"
+          ],
+          "site_labels": [
+            "Chest (Strap)"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Web Bluetooth",
+            "Cloud OAuth"
+          ],
+          "platforms": [
+            "Chromium desktop",
+            "Chrome Android",
+            "Planned (cloud OAuth)"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_recording-cardiac_physio.tsv.gz",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "generic_ble_hr",
+          "label": "Generic BLE Heart Rate",
+          "source": "catalog",
+          "role": "wearable",
+          "site_ids": [
+            "chest-hr"
+          ],
+          "site_labels": [
+            "Chest (Strap)"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Web Bluetooth"
+          ],
+          "platforms": [
+            "Chromium desktop",
+            "Chrome Android"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_recording-context_physio.tsv.gz",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "muse_2",
+          "label": "Muse 2",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "forehead-ppg",
+            "head-imu"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Forehead",
+            "Head"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow",
+            "Web Bluetooth"
+          ],
+          "platforms": [
+            "Local desktop host",
+            "Chromium desktop",
+            "Chrome Android"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "muse_s",
+          "label": "Muse S",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg",
+            "forehead-ppg",
+            "head-imu"
+          ],
+          "site_labels": [
+            "Scalp",
+            "Forehead",
+            "Head"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow",
+            "Web Bluetooth"
+          ],
+          "platforms": [
+            "Local desktop host",
+            "Chromium desktop",
+            "Chrome Android"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "neurosity_crown",
+          "label": "Neurosity Crown",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow",
+            "Vendor SDK"
+          ],
+          "platforms": [
+            "Local desktop host",
+            "Planned (vendor SDK)"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "openbci_ganglion",
+          "label": "OpenBCI Ganglion",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow",
+            "Web Bluetooth"
+          ],
+          "platforms": [
+            "Local desktop host",
+            "Chromium desktop",
+            "Chrome Android"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "openbci_cyton",
+          "label": "OpenBCI Cyton",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow",
+            "Web Serial",
+            "WebUSB"
+          ],
+          "platforms": [
+            "Local desktop host",
+            "Chromium desktop",
+            "Firefox desktop (151+)",
+            "Chrome Android"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "openbci_cyton_daisy",
+          "label": "OpenBCI Cyton+Daisy",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow",
+            "Web Serial",
+            "WebUSB"
+          ],
+          "platforms": [
+            "Local desktop host",
+            "Chromium desktop",
+            "Firefox desktop (151+)",
+            "Chrome Android"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "emotibit",
+          "label": "EmotiBit",
+          "source": "catalog",
+          "role": "biofeedback",
+          "site_ids": [
+            "wrist-emotibit"
+          ],
+          "site_labels": [
+            "Wrist / Arm"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local BrainFlow"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_recording-eda-ppg_physio.tsv.gz",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "lsl_stream",
+          "label": "Lab Streaming Layer (LSL) Stream",
+          "source": "catalog",
+          "role": "eeg",
+          "site_ids": [
+            "scalp-eeg"
+          ],
+          "site_labels": [
+            "Scalp"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Local Lab Streaming Layer (LSL)"
+          ],
+          "platforms": [
+            "Local desktop host"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "mendi_fnirs",
+          "label": "Mendi fNIRS",
+          "source": "catalog",
+          "role": "fnirs",
+          "site_ids": [
+            "forehead-fnirs"
+          ],
+          "site_labels": [
+            "Forehead"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Web Bluetooth"
+          ],
+          "platforms": [
+            "Chromium desktop",
+            "Chrome Android"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_nirs.snirf",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "oura_ring",
+          "label": "Oura Ring",
+          "source": "catalog",
+          "role": "wearable",
+          "site_ids": [
+            "wrist-wearables"
+          ],
+          "site_labels": [
+            "Wrist / Finger"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "Cloud OAuth"
+          ],
+          "platforms": [
+            "Planned (cloud OAuth)"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_recording-context_physio.tsv.gz",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "apollo_neuro",
+          "label": "Apollo Neuro",
+          "source": "catalog",
+          "role": "haptic",
+          "site_ids": [
+            "wrist-apollo"
+          ],
+          "site_labels": [
+            "Wrist / Inner Forearm"
+          ],
+          "public_status": "planned",
+          "transports": [
+            "No published transport"
+          ],
+          "platforms": [
+            "No published protocol"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_events.tsv",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ears_wired_dac",
+          "label": "Wired Headphones / USB-DAC (Ch 1–2)",
+          "source": "runtime",
+          "role": "audio_wired",
+          "site_ids": [
+            "ears-audio"
+          ],
+          "site_labels": [
+            "Ears (Binaural / Acoustic)"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Web Audio API (wired stereo)"
+          ],
+          "platforms": [
+            "Any modern browser"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_events.tsv",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "ears_bt_a2dp",
+          "label": "Bluetooth A2DP Wireless Headphones",
+          "source": "runtime",
+          "role": "audio_bt_a2dp",
+          "site_ids": [
+            "ears-audio"
+          ],
+          "site_labels": [
+            "Ears (Binaural / Acoustic)"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Bluetooth A2DP (~180 ms wireless)"
+          ],
+          "platforms": [
+            "Any OS audio stack"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_events.tsv",
+          "a2dp_wireless": true
+        },
+        {
+          "id": "tactile_4ch",
+          "label": "4-Ch Audio-Coupled Tactile Transducer (Ch 3–4)",
+          "source": "runtime",
+          "role": "tactile_output",
+          "site_ids": [
+            "body-tactile"
+          ],
+          "site_labels": [
+            "Chest / Dorsal Spine Tactile"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Web Audio API (discrete Ch 3–4)"
+          ],
+          "platforms": [
+            "Desktop multi-channel DAC"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_events.tsv",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "resp_belt_serial",
+          "label": "WebSerial Respiration Belt",
+          "source": "runtime",
+          "role": "breath_input",
+          "site_ids": [
+            "chest-breath"
+          ],
+          "site_labels": [
+            "Chest / Costal Margin Breath"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Web Serial"
+          ],
+          "platforms": [
+            "Chromium desktop",
+            "Firefox desktop (151+)"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_recording-resp_physio.tsv.gz",
+          "a2dp_wireless": false
+        },
+        {
+          "id": "screen_visual",
+          "label": "Screen Visual Pacer (<= 85% brightness)",
+          "source": "runtime",
+          "role": "visual_output",
+          "site_ids": [
+            "eyes-visual"
+          ],
+          "site_labels": [
+            "Eyes (Visual Pacer)"
+          ],
+          "public_status": "works_today",
+          "transports": [
+            "Canvas / WebGL (ITU-R BT.1702-3)"
+          ],
+          "platforms": [
+            "Any modern browser"
+          ],
+          "bids_file": "sub-01_ses-01_task-fluctara_events.tsv",
+          "a2dp_wireless": false
+        }
+      ],
+      "presets": [
+        {
+          "id": "home_hrv",
+          "label": "Home HRV & Breath Rig",
+          "summary": "Chest ECG strap, respiration belt, wired headphones, tactile stem, visual pacer.",
+          "items": [
+            "polar_h10",
+            "resp_belt_serial",
+            "ears_wired_dac",
+            "tactile_4ch",
+            "screen_visual"
+          ]
+        },
+        {
+          "id": "tier1_eeg",
+          "label": "Tier-1 EEG Phase-Lock Rig",
+          "summary": "8-channel research EEG board paired with wired low-latency headphones (<40 ms).",
+          "items": [
+            "openbci_cyton",
+            "ears_wired_dac"
+          ]
+        },
+        {
+          "id": "multimodal_bids",
+          "label": "Multimodal BIDS Lab Rig",
+          "summary": "16-channel EEG, Polar H10 ECG, EmotiBit EDA/PPG, wired audio, and tactile stem.",
+          "items": [
+            "openbci_cyton_daisy",
+            "polar_h10",
+            "emotibit",
+            "ears_wired_dac",
+            "tactile_4ch"
+          ]
+        }
+      ],
+      "loop_rules": [
+        {
+          "id": "server-macro",
+          "name": "Server Macro",
+          "source_site": "chest-ecg",
+          "target_site": "ears-audio",
+          "secondary_source_site": null,
+          "secondary_target_site": null,
+          "requires_wired_audio": false,
+          "requires_somatic_screen": false
+        },
+        {
+          "id": "sws-plas",
+          "name": "SWS PLAS",
+          "source_site": "scalp-eeg",
+          "target_site": "ears-audio",
+          "secondary_source_site": null,
+          "secondary_target_site": null,
+          "requires_wired_audio": true,
+          "requires_somatic_screen": false
+        },
+        {
+          "id": "theta-gamma",
+          "name": "θ–γ PAC",
+          "source_site": "scalp-eeg",
+          "target_site": "ears-audio",
+          "secondary_source_site": null,
+          "secondary_target_site": null,
+          "requires_wired_audio": true,
+          "requires_somatic_screen": false
+        },
+        {
+          "id": "rsa-01hz",
+          "name": "0.1 Hz RSA",
+          "source_site": "chest-ecg",
+          "target_site": "body-tactile",
+          "secondary_source_site": null,
+          "secondary_target_site": "ears-audio",
+          "requires_wired_audio": true,
+          "requires_somatic_screen": true
+        },
+        {
+          "id": "breath-pacer",
+          "name": "Breath Pacer",
+          "source_site": "chest-breath",
+          "target_site": "eyes-visual",
+          "secondary_source_site": "mouth-breath",
+          "secondary_target_site": null,
+          "requires_wired_audio": false,
+          "requires_somatic_screen": false
+        }
+      ],
+      "bids_standard": "BIDS v1.9.0 + LSL (Lab Streaming Layer)"
+    },
+    "haptics_and_safety": {
+      "visual_max_brightness": 0.8,
+      "mechanoreceptors": [
+        {
+          "id": "interoceptive_01hz",
+          "name": "C-tactile & Interoceptive Envelope",
+          "band_hz": "0.05–0.20 Hz",
+          "peak_hz": "0.10 Hz (6 breaths/min)",
+          "site_id": "body-tactile",
+          "zones": "Sternum, ribcage, and dorsal paraspinal trunk",
+          "role": "Slow autonomic breath-pacing envelope aligned with baroreflex and respiratory sinus arrhythmia resonance rather than fast skin flutter.",
+          "citation": "Löken et al. (2009), Coding of pleasant touch by unmyelinated afferents in humans, Nature Neuroscience 12(5):547–548, DOI 10.1038/nn.2312."
+        },
+        {
+          "id": "merkel_sa1",
+          "name": "Merkel Discs (SA1)",
+          "band_hz": "0.4–10 Hz",
+          "peak_hz": "2–5 Hz sustained contact",
+          "site_id": "hands-haptics",
+          "zones": "Glabrous fingertips, palms, and high-acuity skin edges",
+          "role": "Slowly adapting pressure and spatial edge encoding used for gentle ramp onsets and distinct phase-boundary touch cues.",
+          "citation": "Johansson & Vallbo (1983), Tactile sensory coding in the glabrous skin of the human hand, Trends Neurosci. 6:27–32, DOI 10.1016/0166-2236(83)90011-5."
+        },
+        {
+          "id": "meissner_ra1",
+          "name": "Meissner Corpuscles (RA1)",
+          "band_hz": "10–60 Hz",
+          "peak_hz": "30–50 Hz cutaneous flutter (incl. 40 Hz stem)",
+          "site_id": "hands-haptics",
+          "zones": "Palms, fingertips, wrists, and inner forearm",
+          "role": "Rapidly adapting flutter receptors sensitive to low-frequency vibrotactile pulses and the 40 Hz audio-coupled somatic stem.",
+          "citation": "Bolanowski et al. (1988), Four channels mediate the mechanical aspects of touch, J. Acoust. Soc. Am. 84(5):1680–1694, DOI 10.1121/1.397184."
+        },
+        {
+          "id": "pacinian_pc",
+          "name": "Pacinian Corpuscles (PC / RA2)",
+          "band_hz": "60–300 Hz",
+          "peak_hz": "200–250 Hz deep vibration",
+          "site_id": "body-tactile",
+          "zones": "Deep dermis over sternum, costal margin, dorsal spine, and palms",
+          "role": "Broad receptive-field vibration sensors that register smooth sub-audible and acoustic transducer harmonics across torso cushions and backrests.",
+          "citation": "Bolanowski et al. (1988), J. Acoust. Soc. Am. 84(5):1680–1694, DOI 10.1121/1.397184; Kandel et al. (2021), Principles of Neural Science."
+        }
+      ],
+      "safety_boundaries": [
+        {
+          "id": "audio_r128_ceiling",
+          "title": "Audio Loudness & True-Peak Ceiling",
+          "site_id": "ears-audio",
+          "limit": "EBU R128 loudness · -1.0 dBTP true-peak · 12 ms de-click ramps",
+          "mechanism": "Acoustic carriers and phase-locked bursts pass through a bounded limiter with raised-cosine onset and offset ramps to prevent clipping transients."
+        },
+        {
+          "id": "tactile_safe_zero",
+          "title": "Tactile & WebHID Fail-Closed Safe-Zero",
+          "site_id": "body-tactile",
+          "limit": "-12 dBFS hard ceiling · 4/4 somatic screen · instant neutral zero",
+          "mechanism": "Disjoint Ch 3–4 tactile stems and WebHID actuators require all four per-session contraindication checks and drop to neutral zero on blur, pause, or pagehide."
+        },
+        {
+          "id": "visual_photosensitivity",
+          "title": "Visual Photosensitivity & Brightness Gate",
+          "site_id": "eyes-visual",
+          "limit": "Max brightness 80% (0.85) · <3 Hz flash cap",
+          "mechanism": "Visual pacing enforces MAXIMUM_VISUAL_BRIGHTNESS from build-to-order contracts, ITU-R BT.1702-3 / WCAG 2.3.1 flash ceilings, and full reduced-motion static mode."
+        },
+        {
+          "id": "trust_gate_latency_quality",
+          "title": "ControlTrustGate Latency & Quality Floor",
+          "site_id": "scalp-eeg",
+          "limit": "<40 ms Tier-1 wired route · quality >= 0.55 · sigma_phi < pi/6 rad",
+          "mechanism": "SensorProjector refuses Bluetooth A2DP wireless routes and noisy or lead-off channels into safe-zero whenever latency or phase uncertainty exceeds Tier-1 bounds."
+        },
+        {
+          "id": "gdpr_art9_biometric",
+          "title": "GDPR Article 9 Biometric & Privacy Boundary",
+          "site_id": "chest-ecg",
+          "limit": "connect-src 'none' public site · explicit revocable in-app consent",
+          "mechanism": "The public atlas sends zero telemetry. In-app physiological capture requires explicit consent and never performs cycle tracking or medical diagnosis."
+        },
+        {
+          "id": "eu_mdr_annex_xvi_exclusion",
+          "title": "Non-Invasive Boundary (EU MDR Annex XVI Exclusion)",
+          "site_id": "scalp-eeg",
+          "limit": "Sensory perception only · zero tDCS / tACS / tRNS / TMS / taVNS",
+          "mechanism": "Fluctara acts solely through sound, screen light, and gentle skin vibration. Transcranial electrical, magnetic, or vagus-nerve stimulation (tDCS, tACS, tRNS, TMS, taVNS — EU MDR 2017/745 Annex XVI Class III) is strictly excluded."
+        }
+      ]
+    }
+  },
   "live_scenarios": {
     "rsa_active": {
       "active": [

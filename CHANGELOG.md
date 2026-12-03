@@ -18,6 +18,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `downloads` on a shared community protocol now counts accounts, like `likes` and ratings. Before, every call added one, so a single account could raise the count that orders the default marketplace browse by repeating the download. A repeated download by the same account still returns the protocol. The ORM store keeps one download record per account and protocol; the v3 compatibility routes and the in-memory suite count the first library entry. Counts stored before stay as the baseline. Erasing an account in the v3 compatibility state takes its downloads off the counts.
 
+### Added (2026-12-03 — Interactive `/sensory/` laboratory: loop simulator, cranial modalities, qualification dossiers, rig builder, and somatic safety layer)
+
+- Added the modular interactive sensory laboratory generator (`tools/public_sensory_lab.py`) and strict-CSP zero-inline-style client module (`docs/site/js/sensory-lab.js`) mounted progressively on `/sensory/` within the existing 45,000-byte HTML budget.
+- Added an in-browser synthetic closed-loop simulator inside the `/sensory/` loop stepper with breath cadence, signal quality, artefact noise, and Bluetooth A2DP route controls driving live waveform modulation, packet cadence, and fail-closed `ControlTrustGate` safe-zero refusal previews.
+- Expanded the cranial explorer with prefrontal fNIRS source–detector optode geometry (with short-separation scalp regression), bilateral auricular / in-ear EEG geometry, and an interactive 10–20 electrode impedance preview (`< 5 kΩ`, `5–20 kΩ`, `> 20 kΩ` lead-off), all backed by primary literature citations and honest planned/implemented status badges.
+- Added data-driven expandable hardware qualification dossiers synced with `QUALIFICATION_RECORDS` and `fluctara.measure-qualification.v1` (V3 stages, prespecified latency/jitter/packet-loss acceptance gates, and SHA-256 evidence slots without fabricating unverified bench numbers).
+- Added the interactive multi-sensor rig configurator ("Build my sensor rig") with starter presets, simultaneous multi-site body-map highlighting, transport/conflict and closed-loop unlock evaluation, and a copyable BIDS v1.9.0 / LSL session manifest preview.
+- Added primary-source cited cutaneous mechanoreceptor frequency bands (0.05–0.20 Hz, 0.4–10 Hz, 10–60 Hz, 60–300 Hz) and a six-card fail-closed physiological and regulatory safety supervisor panel documenting audio, tactile, visual brightness (`0.85`), trust-gate, GDPR Article 9, and EU MDR Annex XVI non-invasive boundaries.
+
 ### Added (2026-12-03 — Animated closed-loop choreography, site-wide display typography, and mobile/landing polish)
 
 - Added deterministic PCB-style closed-loop route and illustrative rhythm generation (`tools/public_sensory_loops.py`) across all 18 figure, proportion, and anterior/posterior view states on `/sensory/`, with live Web Animation / `requestAnimationFrame` comet packets, decision-node flashes, arrival ripples, over-vertex bilateral audio routing, and strict reduced-motion hard stops.

@@ -41,12 +41,20 @@ class QualificationRecord:
     """Published hardware-qualification state for one catalogued device.
 
     Adding a record here automatically upgrades a device on the public
-    qualification ladder without touching any template or generator logic.
+    qualification ladder and populates its bench qualification dossier without
+    touching any template or generator logic.
     """
 
     unit_received_date: str | None = None
     record_url: str | None = None
     qualified: bool = False
+    latency_p50_ms: float | None = None
+    latency_p99_ms: float | None = None
+    jitter_ms: float | None = None
+    packet_loss_pct: float | None = None
+    tested_environment: str | None = None
+    firmware_version: str | None = None
+    evidence_sha256: str | None = None
 
 
 #: Data-driven hardware qualification records. Empty today: every implemented

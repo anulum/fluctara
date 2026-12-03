@@ -75,6 +75,7 @@ from tools.public_sensory_guide import (
     render_static_loop_buttons,
     validate_guide_payload,
 )
+from tools.public_sensory_lab import build_lab_payload, validate_lab_payload
 from tools.public_sensory_loops import build_loop_choreography, validate_loop_choreography
 from tools.public_site_gate import STALE_OR_UNSAFE_COPY, SiteParser, validate_strict_page
 from tools.public_site_shell import BASE_URL, breadcrumb, footer, navigation, page_head
@@ -328,6 +329,7 @@ def build_snapshot(
     guide = build_guide_payload(catalog, interfaces, loop_dicts, links)
     anatomy = build_anatomy_payload(catalog)
     loop_choreography = build_loop_choreography(interfaces=specs, loops=loops)
+    lab = build_lab_payload(catalog, interfaces, loop_dicts)
     snapshot: dict[str, object] = {
         "schema": SCHEMA_VERSION,
         "generated_from": "fluctara.devices.catalog",
@@ -343,6 +345,7 @@ def build_snapshot(
         "loop_choreography": loop_choreography,
         "guide": guide,
         "anatomy": anatomy,
+        "lab": lab,
         "live_scenarios": {key: dict(value) for key, value in LIVE_SCENARIOS.items()},
     }
     validate_snapshot(snapshot, catalog=catalog, links=links)
@@ -556,6 +559,14 @@ def validate_snapshot(
         raise SensorySiteError("loop_choreography must be a mapping")
     try:
         validate_loop_choreography(loop_choreography, loops=LOOP_SPECS)
+    except ValueError as error:
+        raise SensorySiteError(str(error)) from error
+
+    lab = snapshot.get("lab")
+    if not isinstance(lab, Mapping):
+        raise SensorySiteError("lab must be a mapping")
+    try:
+        validate_lab_payload(lab, catalog=catalog)
     except ValueError as error:
         raise SensorySiteError(str(error)) from error
 
@@ -970,6 +981,7 @@ def render_html(
                 "sensory-map.js",
                 "sensory-anatomy.js",
                 "sensory-guide.js",
+                "sensory-lab.js",
             ),
         )
         + navigation("/sensory/")
@@ -1060,6 +1072,27 @@ def _assert_refused(label: str, expected: str, action: Callable[[], object]) -> 
             raise SensorySiteError(f"{label}: raised unexpected error: {error}") from error
         return
     raise SensorySiteError(f"{label}: violating input passed without refusal")
+
+
+def _probe_unverified_dossier(base_snapshot: Mapping[str, object]) -> None:
+    """Forge a verified dossier without a QualificationRecord to prove refusal fires."""
+
+    lab = base_snapshot["lab"]
+    assert isinstance(lab, Mapping)
+    dossiers = lab["qualification_dossiers"]
+    assert isinstance(dossiers, Mapping)
+    polar = dossiers[DeviceType.POLAR_H10.value]
+    assert isinstance(polar, Mapping)
+    forged_dossiers = {
+        **dict(dossiers),
+        DeviceType.POLAR_H10.value: {**dict(polar), "verified": True},
+    }
+    validate_snapshot(
+        {
+            **base_snapshot,
+            "lab": {**dict(lab), "qualification_dossiers": forged_dossiers},
+        }
+    )
 
 
 def self_test() -> int:
@@ -1174,6 +1207,11 @@ def self_test() -> int:
             lambda: validate_snapshot(
                 {**base_snapshot, "loop_choreography": {"schema": "corrupted"}}
             ),
+        ),
+        (
+            "unverified qualification dossier claim",
+            "cannot claim verified hardware qualification",
+            lambda: _probe_unverified_dossier(base_snapshot),
         ),
     )
     for label, expected, action in probes:
