@@ -463,31 +463,36 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
     assert len(dev_spans) >= len(DEVICE_CATALOG)
 
     seen_catalog_devices: set[str] = set()
+    primary_devices_with_links: set[str] = set()
     for block in dev_spans:
+        id_match = re.search(r'\bid="([^"]+)"', block)
         dt_match = re.search(r'data-dt="([^"]+)"', block)
-        st_match = re.search(r'data-st="([^"]+)"', block)
-        assert st_match is not None
-        if dt_match is None:
+        dt_val = id_match.group(1) if id_match else (dt_match.group(1) if dt_match else None)
+        if dt_val is None:
             continue
-        dt_val = dt_match.group(1)
         dt = DeviceType(dt_val)
         seen_catalog_devices.add(dt_val)
         expected_tier = project_integration_status(DEVICE_CATALOG[dt].integration)
-        assert st_match.group(1) == expected_tier, dt_val
         expected_chip = {
             "works_today": ("s-works", "✓ Works today"),
             "simulated": ("s-sim", "◈ Simulated"),
             "planned": ("s-planned", "○ Planned"),
         }[expected_tier]
-        assert f'<span class="dc {expected_chip[0]}">{expected_chip[1]}</span>' in block
+        assert f'<b class="dc {expected_chip[0]}">{expected_chip[1]}</b>' in block
         if dt in NON_PRODUCT_CATALOG_DEVICES:
             assert "<a " not in block, f"non-product device {dt_val} must not carry a link"
-        else:
+        elif id_match is not None:
             expected_url = MANUFACTURER_LINKS[dt].url
             assert f'href="{expected_url}"' in block
             assert 'rel="noopener"' in block and 'target="_blank"' in block
+            primary_devices_with_links.add(dt_val)
+        else:
+            assert f'href="#{dt_val}"' in block
 
     assert seen_catalog_devices == {dt.value for dt in DEVICE_CATALOG}
+    assert primary_devices_with_links == {
+        dt.value for dt in DEVICE_CATALOG if dt not in NON_PRODUCT_CATALOG_DEVICES
+    }
 
     # Mixed sites must expose explicit breakdowns, never a bare "Works today" label.
     snapshot = _load_snapshot_from_js()

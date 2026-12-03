@@ -18,6 +18,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `downloads` on a shared community protocol now counts accounts, like `likes` and ratings. Before, every call added one, so a single account could raise the count that orders the default marketplace browse by repeating the download. A repeated download by the same account still returns the protocol. The ORM store keeps one download record per account and protocol; the v3 compatibility routes and the in-memory suite count the first library entry. Counts stored before stay as the baseline. Erasing an account in the v3 compatibility state takes its downloads off the counts.
 
+### Added (2026-12-03 — `/sensory/` device guide, compatibility matrix, qualification ladder, and research role)
+
+- Added the modular Addendum 4A device guide (`tools/public_sensory_guide.py`, `docs/site/js/sensory-guide.js`) generated directly from `fluctara.devices.catalog` so `/sensory/` scales cleanly from 33 devices to hundreds with zero hand edits.
+- Added the transport and browser compatibility matrix (Web Bluetooth, Web Serial, WebUSB, WebHID, local BrainFlow, and local LSL across Chromium desktop, Chrome Android, Safari/iOS, and Firefox) ahead of every recommendation, plus the goal selector ("Which device do I need?") recommending works-today devices only while keeping planned entries separate.
+- Added search and seven faceted filters (modality, body site, manufacturer, transport, platform, status, and price class), pagination, per-device four-rung qualification ladders (adapter implemented → unit received → qualification record published → hardware qualified, data-driven via `QUALIFICATION_RECORDS`), Device → Loop chips with latency/gate requirements, static `#<device-type>` and `#loop-<id>` deep links, the "For researchers & manufacturers" section (BIDS-EEG v1.9.0, LSL in/out, qualification records), and the confirmed `"Missing your device?"` `mailto:protoscience@anulum.li` call to action.
+
 ### Fixed (2026-12-03 — Site-wide footer WCAG AA contrast)
 
 - Removed the dimming `opacity: 0.6` rule on `.footer-bottom` in `docs/site/css/main.css` so shared footer text meets WCAG 2.1 AA contrast (`>= 4.5:1`) in both dark and light themes across all 39 public pages (pre-deploy audit finding F1).

@@ -1128,7 +1128,8 @@
             "manufacturer": "Muse (Interaxon)",
             "url": "https://choosemuse.com/products/muse-2",
             "hint": "opens the manufacturer's site"
-          }
+          },
+          "secondary_modality": true
         },
         {
           "name": "Muse S (4 ch · 256 Hz)",
@@ -1149,7 +1150,8 @@
             "url": "https://choosemuse.com/products/muse-s-athena",
             "hint": "opens the manufacturer's site",
             "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
-          }
+          },
+          "secondary_modality": true
         }
       ],
       "note": "Safari, iOS WebKit, and Firefox require a native host bridge for BLE transports."
@@ -1211,7 +1213,8 @@
             "manufacturer": "Muse (Interaxon)",
             "url": "https://choosemuse.com/products/muse-2",
             "hint": "opens the manufacturer's site"
-          }
+          },
+          "secondary_modality": true
         },
         {
           "name": "Muse S (4 ch · 256 Hz)",
@@ -1232,7 +1235,8 @@
             "url": "https://choosemuse.com/products/muse-s-athena",
             "hint": "opens the manufacturer's site",
             "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
-          }
+          },
+          "secondary_modality": true
         }
       ],
       "note": "Feeds signal-quality annotations on fluctara.frame.v1 rather than clinical motion diagnostics."
@@ -1429,7 +1433,8 @@
             "manufacturer": "Polar",
             "url": "https://www.polar.com/en/sensors/h10-heart-rate-sensor",
             "hint": "opens the manufacturer's site"
-          }
+          },
+          "secondary_modality": true
         }
       ],
       "note": "Pairs alongside ECG over the same Polar H10 PMD link."
@@ -2471,6 +2476,2007 @@
       "secondary_from": "mouth-breath"
     }
   ],
+  "guide": {
+    "compatibility": [
+      {
+        "transport": "web_bluetooth",
+        "label": "Web Bluetooth",
+        "chromium_desktop": "Yes",
+        "chrome_android": "Yes",
+        "safari_ios": "No",
+        "firefox": "No",
+        "catalog_devices": 8,
+        "implemented_devices": 5,
+        "note": "BLE straps, Muse 2/S, Ganglion"
+      },
+      {
+        "transport": "web_serial",
+        "label": "Web Serial",
+        "chromium_desktop": "Yes",
+        "chrome_android": "No",
+        "safari_ios": "No",
+        "firefox": "Desktop 151+",
+        "catalog_devices": 2,
+        "implemented_devices": 2,
+        "note": "OpenBCI Cyton/Daisy USB dongle"
+      },
+      {
+        "transport": "web_usb",
+        "label": "WebUSB",
+        "chromium_desktop": "Yes",
+        "chrome_android": "Yes",
+        "safari_ios": "No",
+        "firefox": "No",
+        "catalog_devices": 2,
+        "implemented_devices": 2,
+        "note": "OpenBCI FTDI/CP2102 serial bridge"
+      },
+      {
+        "transport": "web_hid",
+        "label": "WebHID",
+        "chromium_desktop": "Yes",
+        "chrome_android": "No",
+        "safari_ios": "No",
+        "firefox": "No",
+        "catalog_devices": 0,
+        "implemented_devices": 0,
+        "note": "Runtime tactile & controller haptics"
+      },
+      {
+        "transport": "brainflow_local",
+        "label": "Local BrainFlow",
+        "chromium_desktop": "Via local host",
+        "chrome_android": "No",
+        "safari_ios": "Via local host",
+        "firefox": "Via local host",
+        "catalog_devices": 7,
+        "implemented_devices": 7,
+        "note": "OpenBCI, Muse, Crown, EmotiBit (LAN/USB)"
+      },
+      {
+        "transport": "lsl_local",
+        "label": "Local LSL",
+        "chromium_desktop": "Via local host",
+        "chrome_android": "No",
+        "safari_ios": "Via local host",
+        "firefox": "Via local host",
+        "catalog_devices": 1,
+        "implemented_devices": 1,
+        "note": "Any LAN Lab Streaming Layer outlet"
+      }
+    ],
+    "goals": [
+      {
+        "id": "hrv-breath",
+        "title": "Heart & breathing (HRV)",
+        "summary": "Beat-to-beat cardiac intervals and breath-paced HRV resonance loops (0.1 Hz RSA and Server Macro).",
+        "recommended": [
+          "generic_ble_hr",
+          "polar_h10"
+        ],
+        "planned": [
+          "oura_ring",
+          "whoop_band",
+          "polar_verity",
+          "fitbit",
+          "garmin",
+          "samsung_health",
+          "huawei_health",
+          "apple_watch",
+          "withings",
+          "eightsleep",
+          "heartmath",
+          "spire",
+          "lief"
+        ]
+      },
+      {
+        "id": "eeg-home",
+        "title": "EEG at home",
+        "summary": "Consumer headbands and compact dry-electrode headsets for home neurofeedback and sleep/relaxation loops.",
+        "recommended": [
+          "openbci_ganglion",
+          "muse_2",
+          "muse_s",
+          "neurosity_crown"
+        ],
+        "planned": [
+          "emotiv_insight",
+          "focuscalm",
+          "mendi_fnirs"
+        ]
+      },
+      {
+        "id": "eeg-research",
+        "title": "Research EEG & labs",
+        "summary": "Multi-channel EEG boards and open Lab Streaming Layer (LSL) pipelines compatible with BIDS-EEG v1.9.0 export.",
+        "recommended": [
+          "openbci_cyton",
+          "openbci_cyton_daisy",
+          "lsl_stream"
+        ],
+        "planned": [
+          "emotiv_epoc_x"
+        ]
+      },
+      {
+        "id": "skin-temp-eda",
+        "title": "Skin, temperature & EDA",
+        "summary": "Electrodermal arousal (EDA/GSR), peripheral skin temperature, optical PPG, and slow metabolic context.",
+        "recommended": [
+          "emotibit"
+        ],
+        "planned": [
+          "oura_ring",
+          "withings",
+          "eightsleep",
+          "dexcom",
+          "freestyle_libre"
+        ]
+      },
+      {
+        "id": "somatic-haptics",
+        "title": "Somatic & haptics",
+        "summary": "Dedicated tactile wearables (none integrated yet; audio-coupled tactile channels and WebHID work in the session runtime).",
+        "recommended": [],
+        "planned": [
+          "apollo_neuro"
+        ]
+      }
+    ],
+    "qualification_rungs": [
+      {
+        "id": "adapter_implemented",
+        "label": "Adapter implemented"
+      },
+      {
+        "id": "unit_received",
+        "label": "Unit received"
+      },
+      {
+        "id": "record_published",
+        "label": "Qualification record published"
+      },
+      {
+        "id": "hardware_qualified",
+        "label": "Hardware qualified"
+      }
+    ],
+    "device_directory": [
+      {
+        "device_type": "synthetic_eeg",
+        "anchor_id": "synthetic_eeg",
+        "display_name": "Synthetic EEG",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "Synthetic (test signal)",
+        "public_status": "simulated",
+        "integration": "simulated_unqualified",
+        "status_plain": "simulated · synthetic test signal",
+        "transports": [
+          "synthetic"
+        ],
+        "transport_labels": [
+          "Synthetic generator"
+        ],
+        "platforms": [
+          "Server test signal"
+        ],
+        "price_class": "software",
+        "price_label": "Software / open protocol",
+        "goals": [],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "simulated",
+          "label": "Simulated test signal (not physical hardware)",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Synthetic generator (simulated · synthetic test signal): Generated in the server process for testing; not a physical signal.",
+        "technical_detail": "device_type=synthetic_eeg · integration=simulated_unqualified · paths: synthetic [simulated_unqualified]"
+      },
+      {
+        "device_type": "openbci_cyton",
+        "anchor_id": "openbci_cyton",
+        "display_name": "OpenBCI Cyton",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "OpenBCI",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local",
+          "web_serial",
+          "web_usb"
+        ],
+        "transport_labels": [
+          "Local BrainFlow",
+          "Web Serial",
+          "WebUSB"
+        ],
+        "platforms": [
+          "Local desktop host",
+          "Chromium desktop",
+          "Firefox desktop (151+)",
+          "Chrome Android"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the OpenBCI USB dongle; pass its serial port. Web Serial (adapter implemented · not yet hardware-qualified): Browser Chromium Web Serial 33-byte ADS1299 binary driver implemented; requires live hardware qualification. WebUSB (adapter implemented · not yet hardware-qualified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
+        "technical_detail": "device_type=openbci_cyton · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_serial [adapter_implemented_unqualified], web_usb [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "OpenBCI",
+          "url": "https://shop.openbci.com/products/cyton-biosensing-board-8-channel",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "openbci_cyton_daisy",
+        "anchor_id": "openbci_cyton_daisy",
+        "display_name": "OpenBCI Cyton+Daisy",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "OpenBCI",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local",
+          "web_serial",
+          "web_usb"
+        ],
+        "transport_labels": [
+          "Local BrainFlow",
+          "Web Serial",
+          "WebUSB"
+        ],
+        "platforms": [
+          "Local desktop host",
+          "Chromium desktop",
+          "Firefox desktop (151+)",
+          "Chrome Android"
+        ],
+        "price_class": "lab",
+        "price_label": "Over €1,500 / institutional",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the OpenBCI USB dongle; pass its serial port. Web Serial (adapter implemented · not yet hardware-qualified): Browser Chromium Web Serial 16-channel Daisy binary driver implemented; requires live hardware qualification. WebUSB (adapter implemented · not yet hardware-qualified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
+        "technical_detail": "device_type=openbci_cyton_daisy · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_serial [adapter_implemented_unqualified], web_usb [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "OpenBCI",
+          "url": "https://shop.openbci.com/products/cyton-daisy-biosensing-boards-16-channels",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "openbci_ganglion",
+        "anchor_id": "openbci_ganglion",
+        "display_name": "OpenBCI Ganglion",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "OpenBCI",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local",
+          "web_bluetooth"
+        ],
+        "transport_labels": [
+          "Local BrainFlow",
+          "Web Bluetooth"
+        ],
+        "platforms": [
+          "Local desktop host",
+          "Chromium desktop",
+          "Chrome Android"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "eeg-home"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the Ganglion BLE dongle or host BLE; pass serial port or MAC. Web Bluetooth (adapter implemented · not yet hardware-qualified): Browser Chromium Web Bluetooth 0xFE84 18/19-bit delta driver implemented; requires live hardware qualification.",
+        "technical_detail": "device_type=openbci_ganglion · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "OpenBCI",
+          "url": "https://shop.openbci.com/products/ganglion-board",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "muse_2",
+        "anchor_id": "muse_2",
+        "display_name": "Muse 2",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "forehead-ppg",
+          "head-imu"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Forehead",
+          "Head"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "Muse (Interaxon)",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local",
+          "web_bluetooth"
+        ],
+        "transport_labels": [
+          "Local BrainFlow",
+          "Web Bluetooth"
+        ],
+        "platforms": [
+          "Local desktop host",
+          "Chromium desktop",
+          "Chrome Android"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "eeg-home"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+        "technical_detail": "device_type=muse_2 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "Muse (Interaxon)",
+          "url": "https://choosemuse.com/products/muse-2",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "muse_s",
+        "anchor_id": "muse_s",
+        "display_name": "Muse S",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg",
+          "forehead-ppg",
+          "head-imu"
+        ],
+        "body_sites": [
+          "Scalp",
+          "Forehead",
+          "Head"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "Muse (Interaxon)",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local",
+          "web_bluetooth"
+        ],
+        "transport_labels": [
+          "Local BrainFlow",
+          "Web Bluetooth"
+        ],
+        "platforms": [
+          "Local desktop host",
+          "Chromium desktop",
+          "Chrome Android"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "eeg-home"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+        "technical_detail": "device_type=muse_s · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "Muse (Interaxon)",
+          "url": "https://choosemuse.com/products/muse-s-athena",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+        }
+      },
+      {
+        "device_type": "neurosity_crown",
+        "anchor_id": "neurosity_crown",
+        "display_name": "Neurosity Crown",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "Neurosity",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local",
+          "vendor_sdk"
+        ],
+        "transport_labels": [
+          "Local BrainFlow",
+          "Vendor SDK"
+        ],
+        "platforms": [
+          "Local desktop host",
+          "Planned (vendor SDK)"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "eeg-home"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation on the same network as the Crown, which broadcasts its stream. Vendor SDK (planned · not integrated yet): The Neurosity SDK and account sign-in are not integrated.",
+        "technical_detail": "device_type=neurosity_crown · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], vendor_sdk [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "Neurosity",
+          "url": "https://neurosity.co/crown",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "synthetic_hr",
+        "anchor_id": "synthetic_hr",
+        "display_name": "Synthetic Heart Rate",
+        "category": "hr",
+        "modality_label": "Heart & ECG",
+        "site_ids": [
+          "chest-ecg"
+        ],
+        "body_sites": [
+          "Chest (Precordium)"
+        ],
+        "primary_site_id": "chest-ecg",
+        "manufacturer_name": "Synthetic (test signal)",
+        "public_status": "simulated",
+        "integration": "simulated_unqualified",
+        "status_plain": "simulated · synthetic test signal",
+        "transports": [
+          "synthetic"
+        ],
+        "transport_labels": [
+          "Synthetic generator"
+        ],
+        "platforms": [
+          "Server test signal"
+        ],
+        "price_class": "software",
+        "price_label": "Software / open protocol",
+        "goals": [],
+        "loops": [
+          {
+            "id": "server-macro",
+            "anchor_id": "loop-server-macro",
+            "name": "Server Macro",
+            "role": "Measures input",
+            "requirement": "Routing: tier2_macro_control · Heart-rhythm beat adaptation"
+          },
+          {
+            "id": "rsa-01hz",
+            "anchor_id": "loop-rsa-01hz",
+            "name": "0.1 Hz RSA",
+            "role": "Measures input",
+            "requirement": "Gate: Cardiac IBI quality check + somatic screen for Ch 3–4 tactile"
+          }
+        ],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "simulated",
+          "label": "Simulated test signal (not physical hardware)",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Synthetic generator (simulated · synthetic test signal): Generated in the server process for testing; not a physical signal.",
+        "technical_detail": "device_type=synthetic_hr · integration=simulated_unqualified · paths: synthetic [simulated_unqualified]"
+      },
+      {
+        "device_type": "oura_ring",
+        "anchor_id": "oura_ring",
+        "display_name": "Oura Ring",
+        "category": "wearable",
+        "modality_label": "Wearable & recovery",
+        "site_ids": [
+          "wrist-wearables"
+        ],
+        "body_sites": [
+          "Wrist / Finger"
+        ],
+        "primary_site_id": "wrist-wearables",
+        "manufacturer_name": "Oura",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "cloud_oauth"
+        ],
+        "transport_labels": [
+          "Cloud OAuth"
+        ],
+        "platforms": [
+          "Planned (cloud OAuth)"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "hrv-breath",
+          "skin-temp-eda"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Cloud OAuth (planned · not integrated yet): Needs an Oura API application registered by the operator.",
+        "technical_detail": "device_type=oura_ring · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "Oura",
+          "url": "https://ouraring.com/",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "whoop_band",
+        "anchor_id": "whoop_band",
+        "display_name": "WHOOP Band",
+        "category": "wearable",
+        "modality_label": "Wearable & recovery",
+        "site_ids": [
+          "wrist-wearables"
+        ],
+        "body_sites": [
+          "Wrist / Finger"
+        ],
+        "primary_site_id": "wrist-wearables",
+        "manufacturer_name": "WHOOP",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "cloud_oauth"
+        ],
+        "transport_labels": [
+          "Cloud OAuth"
+        ],
+        "platforms": [
+          "Planned (cloud OAuth)"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "hrv-breath"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Cloud OAuth (planned · not integrated yet): Needs a WHOOP developer application registered by the operator.",
+        "technical_detail": "device_type=whoop_band · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "WHOOP",
+          "url": "https://www.whoop.com/",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "generic_ble_hr",
+        "anchor_id": "generic_ble_hr",
+        "display_name": "Generic BLE Heart Rate",
+        "category": "wearable",
+        "modality_label": "Wearable & recovery",
+        "site_ids": [
+          "chest-hr"
+        ],
+        "body_sites": [
+          "Chest (Strap)"
+        ],
+        "primary_site_id": "chest-hr",
+        "manufacturer_name": "Open protocol (vendor-neutral)",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "web_bluetooth"
+        ],
+        "transport_labels": [
+          "Web Bluetooth"
+        ],
+        "platforms": [
+          "Chromium desktop",
+          "Chrome Android"
+        ],
+        "price_class": "software",
+        "price_label": "Software / open protocol",
+        "goals": [
+          "hrv-breath"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x180D Heart Rate & RR); Safari, iOS WebKit, and Firefox require a native host.",
+        "technical_detail": "device_type=generic_ble_hr · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]"
+      },
+      {
+        "device_type": "emotiv_epoc_x",
+        "anchor_id": "emotiv_epoc_x",
+        "display_name": "Emotiv EPOC X",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "EMOTIV",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "emotiv_cortex_local"
+        ],
+        "transport_labels": [
+          "Emotiv Cortex (local)"
+        ],
+        "platforms": [
+          "Planned (local desktop host)"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Emotiv Cortex (local) (planned · not integrated yet): Needs the Emotiv Cortex app on the user's computer and an Emotiv client ID and licence.",
+        "technical_detail": "device_type=emotiv_epoc_x · integration=not_integrated · paths: emotiv_cortex_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "EMOTIV",
+          "url": "https://www.emotiv.com/epoc-x",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "emotiv_insight",
+        "anchor_id": "emotiv_insight",
+        "display_name": "Emotiv Insight",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "EMOTIV",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "emotiv_cortex_local"
+        ],
+        "transport_labels": [
+          "Emotiv Cortex (local)"
+        ],
+        "platforms": [
+          "Planned (local desktop host)"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "eeg-home"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Emotiv Cortex (local) (planned · not integrated yet): Needs the Emotiv Cortex app on the user's computer and an Emotiv client ID and licence.",
+        "technical_detail": "device_type=emotiv_insight · integration=not_integrated · paths: emotiv_cortex_local [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "EMOTIV",
+          "url": "https://www.emotiv.com/insight",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "focuscalm",
+        "anchor_id": "focuscalm",
+        "display_name": "FocusCalm",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "FocusCalm (BrainCo)",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "none"
+        ],
+        "transport_labels": [
+          "No published transport"
+        ],
+        "platforms": [
+          "No published protocol"
+        ],
+        "price_class": "low",
+        "price_label": "Under €250",
+        "goals": [
+          "eeg-home"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "No published transport (planned · not integrated yet): No published device protocol and no BrainFlow board were found.",
+        "technical_detail": "device_type=focuscalm · integration=not_integrated · paths: none [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "FocusCalm (BrainCo)",
+          "url": "https://focuscalm.com/",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "mendi_fnirs",
+        "anchor_id": "mendi_fnirs",
+        "display_name": "Mendi fNIRS",
+        "category": "fnirs",
+        "modality_label": "fNIRS (prefrontal optics)",
+        "site_ids": [
+          "forehead-fnirs"
+        ],
+        "body_sites": [
+          "Forehead"
+        ],
+        "primary_site_id": "forehead-fnirs",
+        "manufacturer_name": "Mendi",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "web_bluetooth"
+        ],
+        "transport_labels": [
+          "Web Bluetooth"
+        ],
+        "platforms": [
+          "Chromium desktop",
+          "Chrome Android"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "eeg-home"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Web Bluetooth (planned · not integrated yet): The vendor's Bluetooth protocol is not published.",
+        "technical_detail": "device_type=mendi_fnirs · integration=not_integrated · paths: web_bluetooth [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "Mendi",
+          "url": "https://www.mendi.io/products/mendi",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "lsl_stream",
+        "anchor_id": "lsl_stream",
+        "display_name": "Lab Streaming Layer (LSL) Stream",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "Open protocol (vendor-neutral)",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "lsl_local"
+        ],
+        "transport_labels": [
+          "Local Lab Streaming Layer (LSL)"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "software",
+        "price_label": "Software / open protocol",
+        "goals": [
+          "eeg-research"
+        ],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local Lab Streaming Layer (LSL) (adapter implemented · not yet hardware-qualified): Local installation on the same LAN as an LSL outlet (EEG, Muse, OpenBCI, Neurable or research rig); pass stream type and optional stream name.",
+        "technical_detail": "device_type=lsl_stream · integration=adapter_implemented_unqualified · paths: lsl_local [adapter_implemented_unqualified]"
+      },
+      {
+        "device_type": "polar_h10",
+        "anchor_id": "polar_h10",
+        "display_name": "Polar H10",
+        "category": "hr",
+        "modality_label": "Heart & ECG",
+        "site_ids": [
+          "chest-ecg",
+          "chest-motion"
+        ],
+        "body_sites": [
+          "Chest (Precordium)",
+          "Chest (Upper)"
+        ],
+        "primary_site_id": "chest-ecg",
+        "manufacturer_name": "Polar",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "web_bluetooth",
+          "cloud_oauth"
+        ],
+        "transport_labels": [
+          "Web Bluetooth",
+          "Cloud OAuth"
+        ],
+        "platforms": [
+          "Chromium desktop",
+          "Chrome Android",
+          "Planned (cloud OAuth)"
+        ],
+        "price_class": "low",
+        "price_label": "Under €250",
+        "goals": [
+          "hrv-breath"
+        ],
+        "loops": [
+          {
+            "id": "server-macro",
+            "anchor_id": "loop-server-macro",
+            "name": "Server Macro",
+            "role": "Measures input",
+            "requirement": "Routing: tier2_macro_control · Heart-rhythm beat adaptation"
+          },
+          {
+            "id": "rsa-01hz",
+            "anchor_id": "loop-rsa-01hz",
+            "name": "0.1 Hz RSA",
+            "role": "Measures input",
+            "requirement": "Gate: Cardiac IBI quality check + somatic screen for Ch 3–4 tactile"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, and Pan-Tompkins host-timed RR extraction; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
+        "technical_detail": "device_type=polar_h10 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "Polar",
+          "url": "https://www.polar.com/en/sensors/h10-heart-rate-sensor",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "polar_verity",
+        "anchor_id": "polar_verity",
+        "display_name": "Polar Verity Sense",
+        "category": "hr",
+        "modality_label": "Heart & ECG",
+        "site_ids": [
+          "chest-hr"
+        ],
+        "body_sites": [
+          "Chest (Strap)"
+        ],
+        "primary_site_id": "chest-hr",
+        "manufacturer_name": "Polar",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "web_bluetooth",
+          "cloud_oauth"
+        ],
+        "transport_labels": [
+          "Web Bluetooth",
+          "Cloud OAuth"
+        ],
+        "platforms": [
+          "Chromium desktop",
+          "Chrome Android",
+          "Planned (cloud OAuth)"
+        ],
+        "price_class": "low",
+        "price_label": "Under €250",
+        "goals": [
+          "hrv-breath"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Web Bluetooth (planned · not integrated yet): Model-specific Polar Verity Sense PMD optical PPG/PPI and 52 Hz accelerometer route is not implemented yet; standard heart rate can pair via Generic BLE Heart Rate (0x180D). Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
+        "technical_detail": "device_type=polar_verity · integration=not_integrated · paths: web_bluetooth [not_integrated], cloud_oauth [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "Polar",
+          "url": "https://www.polar.com/en/products/accessories/polar-verity-sense",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "fitbit",
+        "anchor_id": "fitbit",
+        "display_name": "Fitbit",
+        "category": "wearable",
+        "modality_label": "Wearable & recovery",
+        "site_ids": [
+          "wrist-wearables"
+        ],
+        "body_sites": [
+          "Wrist / Finger"
+        ],
+        "primary_site_id": "wrist-wearables",
+        "manufacturer_name": "Google Fitbit",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "cloud_oauth"
+        ],
+        "transport_labels": [
+          "Cloud OAuth"
+        ],
+        "platforms": [
+          "Planned (cloud OAuth)"
+        ],
+        "price_class": "low",
+        "price_label": "Under €250",
+        "goals": [
+          "hrv-breath"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Cloud OAuth (planned · not integrated yet): Needs a Fitbit developer application registered by the operator.",
+        "technical_detail": "device_type=fitbit · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "Google Fitbit",
+          "url": "https://store.google.com/category/watches_trackers",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "garmin",
+        "anchor_id": "garmin",
+        "display_name": "Garmin",
+        "category": "wearable",
+        "modality_label": "Wearable & recovery",
+        "site_ids": [
+          "wrist-wearables"
+        ],
+        "body_sites": [
+          "Wrist / Finger"
+        ],
+        "primary_site_id": "wrist-wearables",
+        "manufacturer_name": "Garmin",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "cloud_oauth"
+        ],
+        "transport_labels": [
+          "Cloud OAuth"
+        ],
+        "platforms": [
+          "Planned (cloud OAuth)"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "hrv-breath"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Cloud OAuth (planned · not integrated yet): Needs Garmin Health API partner approval for the operator.",
+        "technical_detail": "device_type=garmin · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "Garmin",
+          "url": "https://www.garmin.com/en-GB/c/wearables-smartwatches/",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "samsung_health",
+        "anchor_id": "samsung_health",
+        "display_name": "Samsung Health",
+        "category": "wearable",
+        "modality_label": "Wearable & recovery",
+        "site_ids": [
+          "wrist-wearables"
+        ],
+        "body_sites": [
+          "Wrist / Finger"
+        ],
+        "primary_site_id": "wrist-wearables",
+        "manufacturer_name": "Samsung",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "companion_app"
+        ],
+        "transport_labels": [
+          "Companion app"
+        ],
+        "platforms": [
+          "Planned (native mobile app)"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "hrv-breath"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Companion app (planned · not integrated yet): Samsung Health data is available only to an approved Android app; none exists.",
+        "technical_detail": "device_type=samsung_health · integration=not_integrated · paths: companion_app [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "Samsung",
+          "url": "https://www.samsung.com/global/galaxy/apps/samsung-health/",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "huawei_health",
+        "anchor_id": "huawei_health",
+        "display_name": "Huawei Health",
+        "category": "wearable",
+        "modality_label": "Wearable & recovery",
+        "site_ids": [
+          "wrist-wearables"
+        ],
+        "body_sites": [
+          "Wrist / Finger"
+        ],
+        "primary_site_id": "wrist-wearables",
+        "manufacturer_name": "Huawei",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "cloud_oauth"
+        ],
+        "transport_labels": [
+          "Cloud OAuth"
+        ],
+        "platforms": [
+          "Planned (cloud OAuth)"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "hrv-breath"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Cloud OAuth (planned · not integrated yet): Needs Huawei Health Kit partner approval for the operator.",
+        "technical_detail": "device_type=huawei_health · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "Huawei",
+          "url": "https://consumer.huawei.com/en/mobileservices/health/",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "apple_watch",
+        "anchor_id": "apple_watch",
+        "display_name": "Apple Watch",
+        "category": "wearable",
+        "modality_label": "Wearable & recovery",
+        "site_ids": [
+          "wrist-wearables"
+        ],
+        "body_sites": [
+          "Wrist / Finger"
+        ],
+        "primary_site_id": "wrist-wearables",
+        "manufacturer_name": "Apple",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "companion_app"
+        ],
+        "transport_labels": [
+          "Companion app"
+        ],
+        "platforms": [
+          "Planned (native mobile app)"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "hrv-breath"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Companion app (planned · not integrated yet): HealthKit data needs an iOS companion app; none exists.",
+        "technical_detail": "device_type=apple_watch · integration=not_integrated · paths: companion_app [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "Apple",
+          "url": "https://www.apple.com/watch/",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "withings",
+        "anchor_id": "withings",
+        "display_name": "Withings",
+        "category": "wearable",
+        "modality_label": "Wearable & recovery",
+        "site_ids": [
+          "wrist-wearables"
+        ],
+        "body_sites": [
+          "Wrist / Finger"
+        ],
+        "primary_site_id": "wrist-wearables",
+        "manufacturer_name": "Withings",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "cloud_oauth"
+        ],
+        "transport_labels": [
+          "Cloud OAuth"
+        ],
+        "platforms": [
+          "Planned (cloud OAuth)"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "hrv-breath",
+          "skin-temp-eda"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Cloud OAuth (planned · not integrated yet): Needs a Withings developer application registered by the operator.",
+        "technical_detail": "device_type=withings · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "Withings",
+          "url": "https://www.withings.com/",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "eightsleep",
+        "anchor_id": "eightsleep",
+        "display_name": "Eight Sleep",
+        "category": "wearable",
+        "modality_label": "Wearable & recovery",
+        "site_ids": [
+          "wrist-wearables"
+        ],
+        "body_sites": [
+          "Wrist / Finger"
+        ],
+        "primary_site_id": "wrist-wearables",
+        "manufacturer_name": "Eight Sleep",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "none"
+        ],
+        "transport_labels": [
+          "No published transport"
+        ],
+        "platforms": [
+          "No published protocol"
+        ],
+        "price_class": "lab",
+        "price_label": "Over €1,500 / institutional",
+        "goals": [
+          "hrv-breath",
+          "skin-temp-eda"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "No published transport (planned · not integrated yet): No public Eight Sleep API was found.",
+        "technical_detail": "device_type=eightsleep · integration=not_integrated · paths: none [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "Eight Sleep",
+          "url": "https://www.eightsleep.com/",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "terra_unified",
+        "anchor_id": "terra_unified",
+        "display_name": "Terra (Unified API)",
+        "category": "wearable",
+        "modality_label": "Wearable & recovery",
+        "site_ids": [
+          "wrist-wearables"
+        ],
+        "body_sites": [
+          "Wrist / Finger"
+        ],
+        "primary_site_id": "wrist-wearables",
+        "manufacturer_name": "Terra",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "cloud_oauth"
+        ],
+        "transport_labels": [
+          "Cloud OAuth"
+        ],
+        "platforms": [
+          "Planned (cloud OAuth)"
+        ],
+        "price_class": "software",
+        "price_label": "Software / open protocol",
+        "goals": [],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Cloud OAuth (planned · not integrated yet): Needs a paid Terra plan and API key held by the operator.",
+        "technical_detail": "device_type=terra_unified · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "Terra",
+          "url": "https://tryterra.co/",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "emotibit",
+        "anchor_id": "emotibit",
+        "display_name": "EmotiBit",
+        "category": "biofeedback",
+        "modality_label": "Biofeedback (EDA / breath / HRV)",
+        "site_ids": [
+          "wrist-emotibit"
+        ],
+        "body_sites": [
+          "Wrist / Arm"
+        ],
+        "primary_site_id": "wrist-emotibit",
+        "manufacturer_name": "EmotiBit",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "skin-temp-eda"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation on the same LAN as EmotiBit; streams PPG, EDA, skin temperature and 6-axis IMU via BrainFlow.",
+        "technical_detail": "device_type=emotibit · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "EmotiBit",
+          "url": "https://www.emotibit.com/",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "heartmath",
+        "anchor_id": "heartmath",
+        "display_name": "HeartMath",
+        "category": "biofeedback",
+        "modality_label": "Biofeedback (EDA / breath / HRV)",
+        "site_ids": [
+          "chest-hr"
+        ],
+        "body_sites": [
+          "Chest (Strap)"
+        ],
+        "primary_site_id": "chest-hr",
+        "manufacturer_name": "HeartMath",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "web_bluetooth"
+        ],
+        "transport_labels": [
+          "Web Bluetooth"
+        ],
+        "platforms": [
+          "Chromium desktop",
+          "Chrome Android"
+        ],
+        "price_class": "low",
+        "price_label": "Under €250",
+        "goals": [
+          "hrv-breath"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Web Bluetooth (planned · not integrated yet): The sensor's Bluetooth profile has not been verified.",
+        "technical_detail": "device_type=heartmath · integration=not_integrated · paths: web_bluetooth [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "HeartMath",
+          "url": "https://www.heartmath.com/products/",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "spire",
+        "anchor_id": "spire",
+        "display_name": "Spire",
+        "category": "biofeedback",
+        "modality_label": "Biofeedback (EDA / breath / HRV)",
+        "site_ids": [
+          "chest-breath"
+        ],
+        "body_sites": [
+          "Chest / Abdomen"
+        ],
+        "primary_site_id": "chest-breath",
+        "manufacturer_name": "Wellinks (Spire)",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "none"
+        ],
+        "transport_labels": [
+          "No published transport"
+        ],
+        "platforms": [
+          "No published protocol"
+        ],
+        "price_class": "lab",
+        "price_label": "Over €1,500 / institutional",
+        "goals": [
+          "hrv-breath"
+        ],
+        "loops": [
+          {
+            "id": "breath-pacer",
+            "anchor_id": "loop-breath-pacer",
+            "name": "Breath Pacer",
+            "role": "Measures input",
+            "requirement": "Gate: Local mic or WebSerial belt · static visual alternative supported"
+          }
+        ],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "No published transport (planned · not integrated yet): No published device protocol was found.",
+        "technical_detail": "device_type=spire · integration=not_integrated · paths: none [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "Wellinks (Spire)",
+          "url": "https://www.wellinks.com/spire",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "lief",
+        "anchor_id": "lief",
+        "display_name": "Lief",
+        "category": "biofeedback",
+        "modality_label": "Biofeedback (EDA / breath / HRV)",
+        "site_ids": [
+          "chest-ecg"
+        ],
+        "body_sites": [
+          "Chest (Precordium)"
+        ],
+        "primary_site_id": "chest-ecg",
+        "manufacturer_name": "Lief Therapeutics",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "none"
+        ],
+        "transport_labels": [
+          "No published transport"
+        ],
+        "platforms": [
+          "No published protocol"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "hrv-breath"
+        ],
+        "loops": [
+          {
+            "id": "server-macro",
+            "anchor_id": "loop-server-macro",
+            "name": "Server Macro",
+            "role": "Measures input",
+            "requirement": "Routing: tier2_macro_control · Heart-rhythm beat adaptation"
+          },
+          {
+            "id": "rsa-01hz",
+            "anchor_id": "loop-rsa-01hz",
+            "name": "0.1 Hz RSA",
+            "role": "Measures input",
+            "requirement": "Gate: Cardiac IBI quality check + somatic screen for Ch 3–4 tactile"
+          }
+        ],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "No published transport (planned · not integrated yet): No published device protocol was found.",
+        "technical_detail": "device_type=lief · integration=not_integrated · paths: none [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "Lief Therapeutics",
+          "url": "https://lief.ai/",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "apollo_neuro",
+        "anchor_id": "apollo_neuro",
+        "display_name": "Apollo Neuro",
+        "category": "haptic",
+        "modality_label": "Haptic actuation",
+        "site_ids": [
+          "wrist-apollo"
+        ],
+        "body_sites": [
+          "Wrist / Inner Forearm"
+        ],
+        "primary_site_id": "wrist-apollo",
+        "manufacturer_name": "Apollo Neuroscience",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "none"
+        ],
+        "transport_labels": [
+          "No published transport"
+        ],
+        "platforms": [
+          "No published protocol"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "somatic-haptics"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "No published transport (planned · not integrated yet): No published device protocol was found.",
+        "technical_detail": "device_type=apollo_neuro · integration=not_integrated · paths: none [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "Apollo Neuroscience",
+          "url": "https://apolloneuro.com/",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "dexcom",
+        "anchor_id": "dexcom",
+        "display_name": "Dexcom CGM",
+        "category": "metabolic",
+        "modality_label": "Metabolic (CGM)",
+        "site_ids": [
+          "arm-glucose"
+        ],
+        "body_sites": [
+          "Upper Arm"
+        ],
+        "primary_site_id": "arm-glucose",
+        "manufacturer_name": "Dexcom",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "cloud_oauth"
+        ],
+        "transport_labels": [
+          "Cloud OAuth"
+        ],
+        "platforms": [
+          "Planned (cloud OAuth)"
+        ],
+        "price_class": "low",
+        "price_label": "Under €250",
+        "goals": [
+          "skin-temp-eda"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Cloud OAuth (planned · not integrated yet): Needs a Dexcom developer application registered by the operator.",
+        "technical_detail": "device_type=dexcom · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "Dexcom",
+          "url": "https://www.dexcom.com/",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "freestyle_libre",
+        "anchor_id": "freestyle_libre",
+        "display_name": "FreeStyle Libre",
+        "category": "metabolic",
+        "modality_label": "Metabolic (CGM)",
+        "site_ids": [
+          "arm-glucose"
+        ],
+        "body_sites": [
+          "Upper Arm"
+        ],
+        "primary_site_id": "arm-glucose",
+        "manufacturer_name": "Abbott FreeStyle Libre",
+        "public_status": "planned",
+        "integration": "not_integrated",
+        "status_plain": "planned · not integrated yet",
+        "transports": [
+          "none"
+        ],
+        "transport_labels": [
+          "No published transport"
+        ],
+        "platforms": [
+          "No published protocol"
+        ],
+        "price_class": "low",
+        "price_label": "Under €250",
+        "goals": [
+          "skin-temp-eda"
+        ],
+        "loops": [],
+        "qualification": {
+          "rung": 0,
+          "total_rungs": 4,
+          "stage_id": "not_integrated",
+          "label": "0/4 · Not integrated yet",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "No published transport (planned · not integrated yet): No official public FreeStyle Libre data API was found.",
+        "technical_detail": "device_type=freestyle_libre · integration=not_integrated · paths: none [not_integrated]",
+        "manufacturer": {
+          "manufacturer": "Abbott FreeStyle Libre",
+          "url": "https://www.freestyle.abbott/",
+          "hint": "opens the manufacturer's site"
+        }
+      }
+    ],
+    "missing_device_mailto": "mailto:protoscience@anulum.li?subject=Fluctara%20device%20request",
+    "research_mailto": "mailto:protoscience@anulum.li?subject=Fluctara%20research%20and%20qualification"
+  },
   "live_scenarios": {
     "rsa_active": {
       "active": [

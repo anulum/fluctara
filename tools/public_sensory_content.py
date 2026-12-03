@@ -25,6 +25,69 @@ from fluctara.visualization.vocabulary import FIGURE_NAMES
 PublicStatus = Literal["works_today", "simulated", "planned"]
 Direction = Literal["measures", "acts"]
 BodyView = Literal["front", "back"]
+PriceClass = Literal["low", "mid", "lab", "software"]
+
+#: Plain labels for hardware price tiers (EU retail baseline, checked 2026-12-03).
+PRICE_CLASS_LABELS: Mapping[PriceClass, str] = {
+    "low": "Under €250",
+    "mid": "€250–€1,500",
+    "lab": "Over €1,500 / institutional",
+    "software": "Software / open protocol",
+}
+
+
+@dataclass(frozen=True)
+class QualificationRecord:
+    """Published hardware-qualification state for one catalogued device.
+
+    Adding a record here automatically upgrades a device on the public
+    qualification ladder without touching any template or generator logic.
+    """
+
+    unit_received_date: str | None = None
+    record_url: str | None = None
+    qualified: bool = False
+
+
+#: Data-driven hardware qualification records. Empty today: every implemented
+#: adapter sits honestly at rung 1 (``adapter_implemented``) until physical
+#: testing records are published.
+QUALIFICATION_RECORDS: Mapping[DeviceType, QualificationRecord] = {}
+
+#: Editorial price-class hints for every real-product catalogue device (EU retail
+#: baseline, checked 2026-12-03). Unlisted generic or synthetic devices default
+#: to ``"software"``.
+DEVICE_PRICE_CLASSES: Mapping[DeviceType, PriceClass] = {
+    DeviceType.OPENBCI_CYTON: "mid",
+    DeviceType.OPENBCI_CYTON_DAISY: "lab",
+    DeviceType.OPENBCI_GANGLION: "mid",
+    DeviceType.MUSE_2: "mid",
+    DeviceType.MUSE_S: "mid",
+    DeviceType.NEUROSITY_CROWN: "mid",
+    DeviceType.EMOTIV_EPOC_X: "mid",
+    DeviceType.EMOTIV_INSIGHT: "mid",
+    DeviceType.FOCUSCALM: "low",
+    DeviceType.MENDI_FNIRS: "mid",
+    DeviceType.OURA_RING: "mid",
+    DeviceType.WHOOP_BAND: "mid",
+    DeviceType.POLAR_H10: "low",
+    DeviceType.POLAR_VERITY: "low",
+    DeviceType.FITBIT: "low",
+    DeviceType.GARMIN: "mid",
+    DeviceType.SAMSUNG_HEALTH: "mid",
+    DeviceType.HUAWEI_HEALTH: "mid",
+    DeviceType.APPLE_WATCH: "mid",
+    DeviceType.WITHINGS: "mid",
+    DeviceType.EIGHTSLEEP: "lab",
+    DeviceType.TERRA_UNIFIED: "software",
+    DeviceType.EMOTIBIT: "mid",
+    DeviceType.HEARTMATH: "low",
+    DeviceType.SPIRE: "lab",
+    DeviceType.LIEF: "mid",
+    DeviceType.APOLLO_NEURO: "mid",
+    DeviceType.DEXCOM: "low",
+    DeviceType.FREESTYLE_LIBRE: "low",
+}
 
 PAGE_TITLE = "Sensory Body Map — Fluctara"
 PAGE_DESCRIPTION = (
@@ -1216,31 +1279,31 @@ LIVE_SCENARIOS: Mapping[str, Mapping[str, object]] = {
 
 
 SILHOUETTE_PATH = (
-    "M 230 46 C 254 46, 269 63, 269 91 C 276 93, 279 102, 277 112 "
-    "C 276 119, 272 123, 267 123 C 264 139, 253 152, 245 157 L 246 179 "
-    "C 259 187, 294 191, 316 203 C 332 211, 340 232, 344 264 "
-    "C 349 294, 353 324, 357 346 C 365 378, 376 410, 384 438 "
-    "C 394 452, 405 468, 407 484 C 408 492, 403 496, 399 490 "
-    "C 397 499, 392 511, 387 510 C 383 514, 378 511, 377 503 "
-    "C 373 508, 368 504, 369 494 C 365 492, 361 482, 363 473 "
-    "C 356 471, 351 463, 356 456 C 359 452, 364 447, 364 441 "
-    "C 352 414, 338 380, 326 346 C 317 318, 309 282, 304 252 "
-    "C 299 286, 293 326, 288 358 C 296 386, 304 416, 302 448 "
-    "C 299 490, 292 528, 283 562 C 289 596, 288 634, 274 686 "
-    "C 279 701, 288 712, 286 721 C 282 729, 258 729, 247 720 "
-    "C 245 711, 251 698, 253 686 C 246 640, 244 600, 245 562 "
-    "C 239 522, 234 476, 230 452 C 226 476, 221 522, 215 562 "
-    "C 216 600, 214 640, 207 686 C 209 698, 215 711, 213 720 "
-    "C 202 729, 178 729, 174 721 C 172 712, 181 701, 186 686 "
-    "C 172 634, 171 596, 177 562 C 168 528, 161 490, 158 448 "
-    "C 156 416, 164 386, 172 358 C 167 326, 161 286, 156 252 "
-    "C 151 282, 143 318, 134 346 C 122 380, 108 414, 96 441 "
-    "C 96 447, 101 452, 104 456 C 109 463, 104 471, 97 473 "
-    "C 99 482, 95 492, 91 494 C 92 504, 87 508, 83 503 "
-    "C 82 511, 77 514, 73 510 C 68 511, 63 499, 61 490 "
-    "C 57 496, 52 492, 53 484 C 55 468, 66 452, 76 438 "
-    "C 84 410, 95 378, 103 346 C 107 324, 111 294, 116 264 "
-    "C 120 232, 128 211, 144 203 C 166 191, 201 187, 214 179 L 215 157 "
-    "C 207 152, 196 139, 193 123 C 188 123, 184 119, 183 112 "
-    "C 181 102, 184 93, 191 91 C 191 63, 206 46, 230 46 Z"
+    "M230 46C254 46 269 63 269 91C276 93 279 102 277 112"
+    "C276 119 272 123 267 123C264 139 253 152 245 157L246 179"
+    "C259 187 294 191 316 203C332 211 340 232 344 264"
+    "C349 294 353 324 357 346C365 378 376 410 384 438"
+    "C394 452 405 468 407 484C408 492 403 496 399 490"
+    "C397 499 392 511 387 510C383 514 378 511 377 503"
+    "C373 508 368 504 369 494C365 492 361 482 363 473"
+    "C356 471 351 463 356 456C359 452 364 447 364 441"
+    "C352 414 338 380 326 346C317 318 309 282 304 252"
+    "C299 286 293 326 288 358C296 386 304 416 302 448"
+    "C299 490 292 528 283 562C289 596 288 634 274 686"
+    "C279 701 288 712 286 721C282 729 258 729 247 720"
+    "C245 711 251 698 253 686C246 640 244 600 245 562"
+    "C239 522 234 476 230 452C226 476 221 522 215 562"
+    "C216 600 214 640 207 686C209 698 215 711 213 720"
+    "C202 729 178 729 174 721C172 712 181 701 186 686"
+    "C172 634 171 596 177 562C168 528 161 490 158 448"
+    "C156 416 164 386 172 358C167 326 161 286 156 252"
+    "C151 282 143 318 134 346C122 380 108 414 96 441"
+    "C96 447 101 452 104 456C109 463 104 471 97 473"
+    "C99 482 95 492 91 494C92 504 87 508 83 503"
+    "C82 511 77 514 73 510C68 511 63 499 61 490"
+    "C57 496 52 492 53 484C55 468 66 452 76 438"
+    "C84 410 95 378 103 346C107 324 111 294 116 264"
+    "C120 232 128 211 144 203C166 191 201 187 214 179L215 157"
+    "C207 152 196 139 193 123C188 123 184 119 183 112"
+    "C181 102 184 93 191 91C191 63 206 46 230 46Z"
 )

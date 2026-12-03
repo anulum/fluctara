@@ -1,0 +1,241 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Unit tests for the Addendum 4A sensory device guide module
+"""Verify compatibility matrix, goal recommendations, qualification ladder, and research role."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+
+import pytest
+from tools.public_sensory_content import (
+    LOOP_SPECS,
+    QualificationRecord,
+)
+from tools.public_sensory_guide import (
+    DEVICE_REQUEST_HREF,
+    DEVICE_REQUEST_MAILTO,
+    GOAL_SPECS,
+    QUALIFICATION_RUNGS,
+    build_compatibility_rows,
+    build_device_directory,
+    build_goals_payload,
+    build_guide_payload,
+    render_catalogue_controls_and_research_html,
+    render_compatibility_and_goals_html,
+    render_static_loop_buttons,
+    resolve_qualification,
+    validate_guide_payload,
+)
+from tools.public_sensory_site import (
+    SensorySiteError,
+    build_snapshot,
+    render_html,
+    validate_rendered_html,
+    validate_snapshot,
+)
+
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType, IntegrationStatus
+
+SENSORY_HTML = Path("docs/site/sensory/index.html")
+
+
+def test_qualification_ladder_advances_data_driven_across_all_four_rungs() -> None:
+    """Every implemented device starts at rung 1 today and upgrades cleanly from records."""
+
+    assert len(QUALIFICATION_RUNGS) == 4
+    polar = DEVICE_CATALOG[DeviceType.POLAR_H10]
+    sim = DEVICE_CATALOG[DeviceType.SYNTHETIC_EEG]
+    planned = DEVICE_CATALOG[DeviceType.OURA_RING]
+
+    # Default empty records: implemented -> rung 1, simulated & planned -> rung 0.
+    r1 = resolve_qualification(polar, {})
+    assert r1["rung"] == 1 and r1["stage_id"] == "adapter_implemented"
+    assert resolve_qualification(sim, {})["stage_id"] == "simulated"
+    assert resolve_qualification(planned, {})["stage_id"] == "not_integrated"
+
+    # Rung 2: unit received.
+    r2 = resolve_qualification(
+        polar,
+        {DeviceType.POLAR_H10: QualificationRecord(unit_received_date="2026-12-10")},
+    )
+    assert r2["rung"] == 2 and r2["stage_id"] == "unit_received"
+    assert r2["unit_received_date"] == "2026-12-10"
+
+    # Rung 3: record published (not yet signed off as qualified).
+    r3 = resolve_qualification(
+        polar,
+        {
+            DeviceType.POLAR_H10: QualificationRecord(
+                unit_received_date="2026-12-10",
+                record_url="/evidence/polar-h10/",
+                qualified=False,
+            )
+        },
+    )
+    assert r3["rung"] == 3 and r3["stage_id"] == "record_published"
+
+    # Rung 4: hardware qualified with published record.
+    r4 = resolve_qualification(
+        polar,
+        {
+            DeviceType.POLAR_H10: QualificationRecord(
+                unit_received_date="2026-12-10",
+                record_url="/evidence/polar-h10/",
+                qualified=True,
+            )
+        },
+    )
+    assert r4["rung"] == 4 and r4["stage_id"] == "hardware_qualified"
+
+
+def test_compatibility_matrix_and_goals_recommend_only_working_devices() -> None:
+    """Browser compatibility rows reflect catalogue counts and goals never recommend planned."""
+
+    rows = build_compatibility_rows(DEVICE_CATALOG)
+    by_transport = {str(r["transport"]): r for r in rows}
+    assert by_transport["web_bluetooth"]["safari_ios"] == "No"
+    assert by_transport["web_bluetooth"]["chromium_desktop"] == "Yes"
+    assert by_transport["web_serial"]["firefox"] == "Desktop 151+"
+    assert by_transport["web_hid"]["catalog_devices"] == 0
+    assert int(str(by_transport["brainflow_local"]["implemented_devices"])) >= 6
+
+    snapshot = build_snapshot()
+    guide = snapshot["guide"]
+    assert isinstance(guide, Mapping)
+    directory = guide["device_directory"]
+    goals = guide["goals"]
+    assert isinstance(directory, Sequence) and isinstance(goals, Sequence)
+    assert len(directory) == len(DEVICE_CATALOG)
+    assert len(goals) == len(GOAL_SPECS)
+
+    by_dt = {str(d["device_type"]): d for d in directory if isinstance(d, Mapping)}
+    for goal in goals:
+        assert isinstance(goal, Mapping)
+        recs = goal["recommended"]
+        planned = goal["planned"]
+        assert isinstance(recs, Sequence) and isinstance(planned, Sequence)
+        for dt_val in recs:
+            assert by_dt[str(dt_val)]["public_status"] == "works_today"
+            assert DEVICE_CATALOG[DeviceType(str(dt_val))].integration is (
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
+            )
+        for dt_val in planned:
+            assert by_dt[str(dt_val)]["public_status"] == "planned"
+
+    # Device -> loop linkage includes SWS PLAS for EEG and 0.1 Hz RSA for Polar H10.
+    polar_loops = [str(lp["id"]) for lp in by_dt["polar_h10"]["loops"]]
+    assert "rsa-01hz" in polar_loops and "server-macro" in polar_loops
+    cyton_loops = [str(lp["id"]) for lp in by_dt["openbci_cyton"]["loops"]]
+    assert "sws-plas" in cyton_loops and "theta-gamma" in cyton_loops
+
+    # Synthetic devices map cleanly as synthetic with no goal recommendations.
+    assert by_dt["synthetic_eeg"]["manufacturer_name"] == "Synthetic (test signal)"
+    assert by_dt["generic_ble_hr"]["manufacturer_name"] == "Open protocol (vendor-neutral)"
+    assert by_dt["synthetic_eeg"]["goals"] == []
+    # Even if a non-working synthetic entry carried a goal tag, it is never recommended or planned.
+    synth_goals = build_goals_payload(
+        [{"device_type": "synthetic_eeg", "public_status": "synthetic", "goals": ["eeg-research"]}]
+    )
+    assert all(g["recommended"] == [] and g["planned"] == [] for g in synth_goals)
+
+
+def test_device_directory_handles_actuation_output_loop_role() -> None:
+    """Devices mapped to a loop target site receive the 'Acts output' loop role."""
+
+    snapshot = build_snapshot()
+    interfaces = snapshot["interfaces"]
+    assert isinstance(interfaces, Sequence)
+    custom_loops = [
+        {
+            "id": "tactile-loop",
+            "name": "Tactile Out",
+            "from": "chest-ecg",
+            "to": "wrist-apollo",
+            "gate": "Gate: somatic check",
+        }
+    ]
+    directory = build_device_directory(DEVICE_CATALOG, interfaces, custom_loops)
+    by_dt = {str(d["device_type"]): d for d in directory}
+    apollo_loops = by_dt["apollo_neuro"]["loops"]
+    assert isinstance(apollo_loops, Sequence)
+    assert apollo_loops[0]["role"] == "Acts output"
+
+
+def test_guide_validation_and_static_anchors_refuse_every_violation() -> None:
+    """Validator refuses non-working recommendations, drift, bad mailto, and missing anchors."""
+
+    snapshot = build_snapshot()
+    guide = snapshot["guide"]
+    assert isinstance(guide, Mapping)
+
+    with pytest.raises(SensorySiteError, match="guide must be a mapping"):
+        validate_snapshot({**snapshot, "guide": "broken"})
+
+    with pytest.raises(ValueError, match="device_directory must be a sequence"):
+        validate_guide_payload({**guide, "device_directory": "bad"}, DEVICE_CATALOG)
+
+    with pytest.raises(ValueError, match="every guide.device_directory entry"):
+        validate_guide_payload({**guide, "device_directory": ["not-a-map"]}, DEVICE_CATALOG)
+
+    with pytest.raises(ValueError, match="does not match DEVICE_CATALOG"):
+        validate_guide_payload({**guide, "device_directory": []}, DEVICE_CATALOG)
+
+    with pytest.raises(ValueError, match="guide.goals must be a non-empty sequence"):
+        validate_guide_payload({**guide, "goals": []}, DEVICE_CATALOG)
+
+    with pytest.raises(ValueError, match="every guide.goals entry"):
+        validate_guide_payload({**guide, "goals": ["bad"]}, DEVICE_CATALOG)
+
+    with pytest.raises(ValueError, match="recommended must be a sequence"):
+        validate_guide_payload(
+            {**guide, "goals": [{"id": "g1", "recommended": "polar_h10"}]},
+            DEVICE_CATALOG,
+        )
+
+    bad_goal_rec = {
+        **guide,
+        "goals": [{"id": "hrv-breath", "recommended": ["oura_ring"], "planned": []}],
+    }
+    with pytest.raises(SensorySiteError, match="only works_today devices may be recommended"):
+        validate_snapshot({**snapshot, "guide": bad_goal_rec})
+
+    with pytest.raises(ValueError, match="confirmed mailto address"):
+        validate_guide_payload(
+            {**guide, "missing_device_mailto": "mailto:invented@example.invalid"},
+            DEVICE_CATALOG,
+        )
+
+    # Static HTML contains every #<device-type>, #loop-<id>, compatibility, researchers, mailto.
+    html = render_html(snapshot)
+    assert DEVICE_REQUEST_HREF in html
+    assert DEVICE_REQUEST_MAILTO in html
+    assert html.index('id="compatibility"') < html.index('id="device-guide"')
+    assert 'id="for-researchers"' in html and "BIDS-EEG v1.9.0" in html
+    for dt in DEVICE_CATALOG:
+        assert f'id="{dt.value}"' in html
+    for loop in LOOP_SPECS:
+        assert f'id="loop-{loop.id}"' in html
+
+    # Missing static device anchor or loop anchor must be refused.
+    without_dev_anchor = html.replace('id="polar_h10"', 'data-removed="polar_h10"', 1)
+    with pytest.raises(SensorySiteError, match="missing static device anchor #polar_h10"):
+        validate_rendered_html(without_dev_anchor)
+
+    without_loop_anchor = html.replace('id="loop-sws-plas"', 'data-removed="loop-sws-plas"', 1)
+    with pytest.raises(SensorySiteError, match="missing static loop anchor #loop-sws-plas"):
+        validate_rendered_html(without_loop_anchor)
+
+    # Direct renderer checks.
+    assert "loop-sws-plas" in render_static_loop_buttons([lp.to_dict() for lp in LOOP_SPECS])
+    assert "Which device do I need?" in render_compatibility_and_goals_html(guide)
+    assert "Missing your device?" in render_catalogue_controls_and_research_html(guide)
+
+    # Empty interfaces skip branch when catalogue entries are omitted.
+    partial_guide = build_guide_payload(DEVICE_CATALOG, [], [lp.to_dict() for lp in LOOP_SPECS])
+    assert partial_guide["device_directory"] == []

@@ -286,7 +286,8 @@
           var idx = list.indexOf(g);
           if (idx >= 0 && list.length > 1) {
             var delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
-            var nextId = list[(idx + delta + list.length) % list.length].getAttribute('data-site-id');
+            var nextNode = list[(idx + delta + list.length) % list.length];
+            var nextId = nextNode.getAttribute('data-site-id');
             selectSite(nextId, true);
           }
         }
@@ -330,9 +331,31 @@
 
     var bend = mid.x > 230 ? 22 : -22;
     var pathMeasure =
-      'M ' + sx + ' ' + sy + ' Q ' + ((sx + mid.x) / 2 + bend) + ' ' + (sy + mid.y) / 2 + ' ' + mid.x + ' ' + mid.y;
+      'M ' +
+      sx +
+      ' ' +
+      sy +
+      ' Q ' +
+      ((sx + mid.x) / 2 + bend) +
+      ' ' +
+      (sy + mid.y) / 2 +
+      ' ' +
+      mid.x +
+      ' ' +
+      mid.y;
     var pathAct =
-      'M ' + mid.x + ' ' + mid.y + ' Q ' + ((mid.x + dx) / 2 + bend) + ' ' + (mid.y + dy) / 2 + ' ' + dx + ' ' + dy;
+      'M ' +
+      mid.x +
+      ' ' +
+      mid.y +
+      ' Q ' +
+      ((mid.x + dx) / 2 + bend) +
+      ' ' +
+      (mid.y + dy) / 2 +
+      ' ' +
+      dx +
+      ' ' +
+      dy;
 
     function drawSeg(d, active, arrow) {
       loopLayer.appendChild(svgEl('path', { class: 'loop-track-bg', d: d }));
@@ -357,7 +380,19 @@
     if (loop.secondary_to && byId[loop.secondary_to] && byId[loop.secondary_to].pos[state.view]) {
       var p2 = byId[loop.secondary_to].pos[state.view];
       var x2 = typeof p2.x2 === 'number' ? p2.x2 : p2.x;
-      var d2 = 'M ' + mid.x + ' ' + mid.y + ' Q ' + (mid.x + 14) + ' ' + (mid.y + p2.y) / 2 + ' ' + x2 + ' ' + p2.y;
+      var d2 =
+        'M ' +
+        mid.x +
+        ' ' +
+        mid.y +
+        ' Q ' +
+        (mid.x + 14) +
+        ' ' +
+        (mid.y + p2.y) / 2 +
+        ' ' +
+        x2 +
+        ' ' +
+        p2.y;
       drawSeg(d2, step === 2, true);
     }
 
@@ -634,6 +669,8 @@
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'loop-btn';
+      btn.id = 'loop-' + loop.id;
+      btn.setAttribute('data-loop-id', loop.id);
       btn.setAttribute('aria-pressed', state.activeLoopId === loop.id ? 'true' : 'false');
 
       var titleSpan = document.createElement('span');
@@ -765,6 +802,7 @@
     }
     tbodyEl.textContent = '';
     var shown = 0;
+    var seenIds = Object.create(null);
     snapshot.interfaces.forEach(function (item) {
       var visible = matchesFilters(item);
       if (visible) {
@@ -802,6 +840,10 @@
         row.className = 'tbl-dev';
         if (d.device_type) {
           row.setAttribute('data-device-type', d.device_type);
+          if (!seenIds[d.device_type]) {
+            seenIds[d.device_type] = true;
+            row.id = d.device_type;
+          }
         }
         row.setAttribute('data-public-status', d.public_status);
         row.setAttribute('data-integration', d.integration);
@@ -1097,6 +1139,34 @@
   }
 
   window.addEventListener('pagehide', stopAutoStep);
+
+  window.FLUCTARA_SENSORY_CONTROLLER = Object.freeze({
+    selectSite: function (siteId) {
+      if (byId[siteId]) {
+        state.dirFilter = 'all';
+        state.statusFilter = 'all';
+        document.querySelectorAll('[data-dir]').forEach(function (b) {
+          b.setAttribute('aria-pressed', b.getAttribute('data-dir') === 'all' ? 'true' : 'false');
+        });
+        document.querySelectorAll('[data-status]').forEach(function (b) {
+          b.setAttribute(
+            'aria-pressed',
+            b.getAttribute('data-status') === 'all' ? 'true' : 'false'
+          );
+        });
+        selectSite(siteId, false);
+        return true;
+      }
+      return false;
+    },
+    selectLoop: function (loopId) {
+      if (loopById[loopId]) {
+        activateLoop(loopId, 0);
+        return true;
+      }
+      return false;
+    },
+  });
 
   syncMotionUI();
   syncAll();

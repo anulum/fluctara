@@ -56,6 +56,13 @@ from tools.public_sensory_content import (
     ManufacturerLink,
     PublicStatus,
 )
+from tools.public_sensory_guide import (
+    build_guide_payload,
+    render_catalogue_controls_and_research_html,
+    render_compatibility_and_goals_html,
+    render_static_loop_buttons,
+    validate_guide_payload,
+)
 from tools.public_site_gate import STALE_OR_UNSAFE_COPY, SiteParser, validate_strict_page
 from tools.public_site_shell import BASE_URL, breadcrumb, footer, navigation, page_head
 
@@ -232,6 +239,8 @@ def _project_interface(
         link = links.get(device_type)
         if link is not None:
             device_payload["manufacturer"] = link.to_dict()
+        if spec.catalog_modality_filter:
+            device_payload["secondary_modality"] = True
         devices.append(device_payload)
 
     runtime_statuses: list[PublicStatus] = []
@@ -286,6 +295,8 @@ def build_snapshot(
         for device_type, info in catalog.items()
     }
     interfaces = [_project_interface(spec, catalog, links) for spec in specs]
+    loop_dicts = [loop.to_dict() for loop in loops]
+    guide = build_guide_payload(catalog, interfaces, loop_dicts, links)
     snapshot: dict[str, object] = {
         "schema": SCHEMA_VERSION,
         "generated_from": "fluctara.devices.catalog",
@@ -297,7 +308,8 @@ def build_snapshot(
         },
         "catalog_devices": catalog_devices,
         "interfaces": interfaces,
-        "loops": [loop.to_dict() for loop in loops],
+        "loops": loop_dicts,
+        "guide": guide,
         "live_scenarios": {key: dict(value) for key, value in LIVE_SCENARIOS.items()},
     }
     validate_snapshot(snapshot, catalog=catalog, links=links)
@@ -490,6 +502,14 @@ def validate_snapshot(
                     f"loop {loop.get('id')!r}: unknown endpoint {endpoint!r} for {endpoint_key}"
                 )
 
+    guide = snapshot.get("guide")
+    if not isinstance(guide, Mapping):
+        raise SensorySiteError("guide must be a mapping")
+    try:
+        validate_guide_payload(guide, catalog)
+    except ValueError as error:
+        raise SensorySiteError(str(error)) from error
+
     lowered_dump = json.dumps(snapshot, ensure_ascii=False).lower()
     for phrase in STALE_OR_UNSAFE_COPY:
         if phrase in lowered_dump:
@@ -533,13 +553,16 @@ def _esc_attr(value: str) -> str:
 def _render_device_cell(
     devices: Sequence[object],
     status_labels: Mapping[str, object],
+    seen_anchor_ids: set[str],
 ) -> str:
-    """Render static HTML devices with per-device status chips and manufacturer links."""
+    """Render static HTML devices with per-device status chips, anchors, and vendor links."""
 
     parts: list[str] = []
     for dev in devices:
         assert isinstance(dev, Mapping)
-        name_html = escape(str(dev["name"]), quote=False)
+        display_name = str(dev.get("display_name") or dev["name"])
+        short_name = display_name.split(" (")[0] if dev.get("source") != "catalog" else display_name
+        name_html = escape(short_name, quote=False)
         tier = str(dev["public_status"])
         status_meta = status_labels[tier]
         assert isinstance(status_meta, Mapping)
@@ -548,32 +571,36 @@ def _render_device_cell(
             f"{escape(str(status_meta['glyph']), quote=False)} "
             f"{escape(str(status_meta['label']), quote=False)}"
         )
-        chip_html = f'<span class="dc {chip_cls}">{chip_text}</span>'
+        chip_html = f'<b class="dc {chip_cls}">{chip_text}</b>'
         dt_val = dev.get("device_type")
-        dt_attr = f' data-dt="{_esc_attr(str(dt_val))}"' if dt_val else ""
-        st_attr = f' data-st="{_esc_attr(tier)}"'
+        is_primary = False
+        id_attr = ""
+        if dt_val:
+            dt_str = str(dt_val)
+            if dt_str not in seen_anchor_ids:
+                seen_anchor_ids.add(dt_str)
+                is_primary = True
+                id_attr = f' id="{_esc_attr(dt_str)}"'
+            else:
+                id_attr = f' data-dt="{_esc_attr(dt_str)}"'
         mfr = dev.get("manufacturer")
-        if isinstance(mfr, Mapping):
-            display_name = str(dev.get("display_name") or dev["name"])
+        if isinstance(mfr, Mapping) and is_primary:
             mfr_name = str(mfr["manufacturer"])
             hint = str(mfr["hint"])
             url = str(mfr["url"])
-            aria = f"{display_name} — {mfr_name} ({hint})"
             note = mfr.get("model_note")
-            note_html = f' <span class="mn">{escape(str(note), quote=False)}</span>' if note else ""
+            note_html = f' <i class="mn">{escape(str(note), quote=False)}</i>' if note else ""
             link_html = (
-                f' <a class="ml" href="{_esc_attr(url)}" rel="noopener" '
-                f'target="_blank" aria-label="{_esc_attr(aria)}">'
-                f"{escape(mfr_name, quote=False)} "
-                f'<span class="mh">({escape(hint, quote=False)})</span></a>'
+                f' <a class="ml" href="{_esc_attr(url)}" rel="noopener" target="_blank">'
+                f"{escape(mfr_name, quote=False)} <i>({escape(hint, quote=False)})</i></a>"
                 f"{note_html}"
             )
+        elif isinstance(mfr, Mapping) and dt_val:
+            link_html = f' <a class="ml" href="#{_esc_attr(str(dt_val))}">details</a>'
         else:
             link_html = ""
-        parts.append(
-            f'<span class="tbl-dev"{dt_attr}{st_attr}>{name_html} {chip_html}{link_html}</span>'
-        )
-    return f'<div class="tbl-dev-list">{"".join(parts)}</div>'
+        parts.append(f'<span class="tbl-dev"{id_attr}>{name_html} {chip_html}{link_html}</span>')
+    return f'<div class="dl">{"".join(parts)}</div>'
 
 
 def _render_static_table_rows(snapshot: Mapping[str, object]) -> str:
@@ -584,13 +611,14 @@ def _render_static_table_rows(snapshot: Mapping[str, object]) -> str:
     assert isinstance(interfaces, Sequence)
     assert isinstance(status_labels, Mapping)
 
+    seen_anchor_ids: set[str] = set()
     rows: list[str] = []
     for item in interfaces:
         assert isinstance(item, Mapping)
         direction_label = "● Measures" if item["direction"] == "measures" else "◆ Acts"
         devices = item["devices"]
         assert isinstance(devices, Sequence)
-        devices_html = _render_device_cell(devices, status_labels)
+        devices_html = _render_device_cell(devices, status_labels, seen_anchor_ids)
         status_cell = escape(str(item["status_breakdown"]), quote=False)
         rows.append(
             "<tr>"
@@ -770,14 +798,10 @@ def _render_anatomical_svg() -> str:
         "Use Tab or Arrow keys to move between body sites and Enter to inspect."
     )
     spine_ticks = (
-        "M 224 162 H 236 M 224 176 H 236 M 223 192 H 237 M 223 210 H 237 "
-        "M 223 228 H 237 M 223 246 H 237 M 223 264 H 237 M 223 282 H 237 "
-        "M 223 300 H 237 M 223 318 H 237 M 222 338 H 238 M 222 356 H 238 "
-        "M 222 374 H 238 M 223 392 H 237"
-    )
-    legend_text = (
-        '<text x="8" y="8.5" text-anchor="middle" dominant-baseline="central" '
-        'font-size="{size}"{weight} fill="var({fill})">{glyph}</text>'
+        "M224 162H236M224 176H236M223 192H237M223 210H237"
+        "M223 228H237M223 246H237M223 264H237M223 282H237"
+        "M223 300H237M223 318H237M222 338H238M222 356H238"
+        "M222 374H238M223 392H237"
     )
     lines = (
         '      <div class="stage-card">',
@@ -843,180 +867,90 @@ def _render_anatomical_svg() -> str:
         '              <text x="514" y="746" text-anchor="end">ANATOMICAL SCALE 1:1</text>',
         "            </g>",
         "",
-        '            <g id="view-front" class="anatomy-view is-current">',
-        '              <use class="body-silhouette" href="#body-sil"/>',
-        '              <g class="anatomy-internal" data-internal="1">',
-        (
-            '                <path class="anatomy-organ" d="M 228 56 C 210 56, 198 68, '
-            '198 84 C 198 91, 204 95, 214 94 C 221 93, 227 89, 228 84 Z"/>'
-        ),
-        (
-            '                <path class="anatomy-organ" d="M 232 56 C 250 56, 262 68, '
-            '262 84 C 262 91, 256 95, 246 94 C 239 93, 233 89, 232 84 Z"/>'
-        ),
-        '                <path d="M 196 78 Q 230 67 264 78" stroke-dasharray="2 3"/>',
-        '                <path d="M 205 63 Q 230 56 255 63" stroke-dasharray="2 3"/>',
-        '                <ellipse cx="212" cy="105" rx="8.5" ry="4.5"/>',
-        '                <ellipse cx="248" cy="105" rx="8.5" ry="4.5"/>',
-        '                <path d="M 230 100 L 227 120 Q 230 123 233 120"/>',
-        '                <path d="M 220 135 Q 230 139 240 135"/>',
-        (
-            '                <path d="M 190 101 C 186 105, 186 114, 190 118 '
-            'M 270 101 C 274 105, 274 114, 270 118"/>'
-        ),
-        '                <path d="M 218 164 L 226 198 M 242 164 L 234 198"/>',
-        (
-            '                <path d="M 224 200 C 202 197, 174 202, 152 212 '
-            'M 236 200 C 258 197, 286 202, 308 212"/>'
-        ),
-        (
-            '                <path class="anatomy-organ" d="M 224 218 C 203 219, 184 238, '
-            '180 268 C 178 288, 182 308, 194 313 C 206 310, 217 306, 224 307 Z"/>'
-        ),
-        (
-            '                <path class="anatomy-organ" d="M 236 218 C 257 219, 276 238, '
-            '280 268 C 282 288, 278 308, 266 313 C 254 310, 243 306, 236 307 Z"/>'
-        ),
-        '                <path d="M 176 322 Q 204 304 230 315 Q 256 304 284 322"'
-        ' stroke-width="1.35"/>',
-        '                <path d="M 230 202 L 230 296"/>',
-        '                <path d="M 182 238 Q 206 244 226 238 M 234 238 Q 254 244 278 238"/>',
-        '                <path d="M 178 258 Q 205 266 226 258 M 234 258 Q 255 266 282 258"/>',
-        '                <path d="M 176 279 Q 204 288 226 280 M 234 280 Q 256 288 284 279"/>',
-        '                <path d="M 178 301 Q 205 314 230 298 Q 255 314 282 301"/>',
-        (
-            '                <path class="anatomy-organ anatomy-heart" d="M 236 254 '
-            "C 242 246, 258 248, 261 262 C 264 276, 256 291, 244 295 "
-            'C 235 291, 229 278, 231 265 C 231 259, 233 256, 236 254 Z"/>'
-        ),
-        (
-            '                <path d="M 225 148 C 224 188, 227 218, 234 252 '
-            'M 235 148 C 236 188, 239 224, 237 254" stroke-dasharray="2 3"/>'
-        ),
-        (
-            '                <path d="M 152 214 C 138 258, 120 330, 88 434 '
-            'M 308 214 C 322 258, 340 330, 372 434" stroke-dasharray="2.5 4"/>'
-        ),
-        '                <path d="M 172 394 Q 230 412 288 394"/>',
-        '                <ellipse cx="196" cy="560" rx="11" ry="8"/>',
-        '                <ellipse cx="264" cy="560" rx="11" ry="8"/>',
-        "              </g>",
-        "            </g>",
-        "",
-        '            <g id="view-back" class="anatomy-view">',
-        '              <use class="body-silhouette" href="#body-sil"/>',
-        '              <g class="anatomy-internal" data-internal="1">',
-        (
-            '                <path class="anatomy-organ" d="M 200 72 C 204 56, 256 56, '
-            '260 72 C 263 96, 256 122, 230 126 C 204 122, 197 96, 200 72 Z"/>'
-        ),
-        (
-            '                <path d="M 200 94 Q 230 88 260 94 M 204 112 Q 230 108 256 112" '
-            'stroke-dasharray="2 3"/>'
-        ),
-        '                <text class="anatomy-landmark-label" x="213" y="109">O1</text>',
-        '                <text class="anatomy-landmark-label" x="240" y="109">O2</text>',
-        '                <path d="M 230 144 L 230 416" stroke-width="1.6"/>',
-        f'                <path d="{spine_ticks}"/>',
-        (
-            '                <path class="anatomy-organ" '
-            'd="M 218 398 L 242 398 L 236 428 L 224 428 Z"/>'
-        ),
-        (
-            '                <path class="anatomy-organ" '
-            'd="M 164 218 L 214 222 L 208 294 L 176 286 Z"/>'
-        ),
-        (
-            '                <path class="anatomy-organ" '
-            'd="M 296 218 L 246 222 L 252 294 L 284 286 Z"/>'
-        ),
-        '                <rect class="anatomy-tactile-zone" x="200" y="256" width="60"'
-        ' height="72" rx="10"/>',
-        '                <rect class="anatomy-tactile-zone" x="204" y="340" width="52"'
-        ' height="44" rx="8"/>',
-        '                <path d="M 174 434 Q 202 454 228 446 M 286 434 Q 258 454 232 446"/>',
-        "              </g>",
-        "            </g>",
+        '<g id="view-front" class="anatomy-view is-current">',
+        '<use class="body-silhouette" href="#body-sil"/>',
+        '<g class="anatomy-internal" data-internal="1">',
+        '<path class="anatomy-organ" d="M228 56C210 56 198 68 198 84C198 91 204 95 214 94'
+        'C221 93 227 89 228 84Z"/>',
+        '<path class="anatomy-organ" d="M232 56C250 56 262 68 262 84C262 91 256 95 246 94'
+        'C239 93 233 89 232 84Z"/>',
+        '<path d="M196 78Q230 67 264 78M205 63Q230 56 255 63" stroke-dasharray="2 3"/>',
+        '<ellipse cx="212" cy="105" rx="8.5" ry="4.5"/>'
+        '<ellipse cx="248" cy="105" rx="8.5" ry="4.5"/>',
+        '<path d="M230 100L227 120Q230 123 233 120M220 135Q230 139 240 135'
+        "M190 101C186 105 186 114 190 118M270 101C274 105 274 114 270 118"
+        "M218 164L226 198M242 164L234 198M224 200C202 197 174 202 152 212"
+        'M236 200C258 197 286 202 308 212"/>',
+        '<path class="anatomy-organ" d="M224 218C203 219 184 238 180 268C178 288 182 308'
+        ' 194 313C206 310 217 306 224 307Z"/>',
+        '<path class="anatomy-organ" d="M236 218C257 219 276 238 280 268C282 288 278 308'
+        ' 266 313C254 310 243 306 236 307Z"/>',
+        '<path d="M176 322Q204 304 230 315Q256 304 284 322" stroke-width="1.35"/>',
+        '<path d="M230 202V296M182 238Q206 244 226 238M234 238Q254 244 278 238'
+        "M178 258Q205 266 226 258M234 258Q255 266 282 258M176 279Q204 288 226 280"
+        "M234 280Q256 288 284 279M178 301Q205 314 230 298Q255 314 282 301"
+        'M172 394Q230 412 288 394"/>',
+        '<path class="anatomy-organ anatomy-heart" d="M236 254C242 246 258 248 261 262'
+        'C264 276 256 291 244 295C235 291 229 278 231 265C231 259 233 256 236 254Z"/>',
+        '<path d="M225 148C224 188 227 218 234 252M235 148C236 188 239 224 237 254"'
+        ' stroke-dasharray="2 3"/>',
+        '<path d="M152 214C138 258 120 330 88 434M308 214C322 258 340 330 372 434"'
+        ' stroke-dasharray="2.5 4"/>',
+        '<ellipse cx="196" cy="560" rx="11" ry="8"/><ellipse cx="264" cy="560" rx="11" ry="8"/>',
+        "</g></g>",
+        '<g id="view-back" class="anatomy-view">',
+        '<use class="body-silhouette" href="#body-sil"/>',
+        '<g class="anatomy-internal" data-internal="1">',
+        '<path class="anatomy-organ" d="M200 72C204 56 256 56 260 72C263 96 256 122 230 126'
+        'C204 122 197 96 200 72Z"/>',
+        '<path d="M200 94Q230 88 260 94M204 112Q230 108 256 112" stroke-dasharray="2 3"/>',
+        '<text class="anatomy-landmark-label" x="213" y="109">O1</text>'
+        '<text class="anatomy-landmark-label" x="240" y="109">O2</text>',
+        f'<path d="M230 144V416" stroke-width="1.6"/><path d="{spine_ticks}"/>',
+        '<path class="anatomy-organ" d="M218 398H242L236 428H224Z'
+        'M164 218L214 222 208 294 176 286ZM296 218L246 222 252 294 284 286Z"/>',
+        '<rect class="anatomy-tactile-zone" x="200" y="256" width="60" height="72" rx="10"/>'
+        '<rect class="anatomy-tactile-zone" x="204" y="340" width="52" height="44" rx="8"/>',
+        '<path d="M174 434Q202 454 228 446M286 434Q258 454 232 446"/>',
+        "</g></g>",
         "",
         '            <g id="markers-layer"></g>',
         '            <g id="loop-layer" class="loop-layer" aria-hidden="true"></g>',
         "          </svg>",
         "        </div>",
         "",
-        '        <div class="stage-legend" aria-label="Symbol and status legend">',
-        '          <div class="legend-col">',
-        "            <h2>Direction (Shape + Colour)</h2>",
-        '            <div class="legend-items">',
-        (
-            '              <span class="legend-item"><svg class="legend-svg" '
-            'viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" '
-            'fill="var(--dir-measure)" stroke="var(--dir-measure)" stroke-width="1.5"/>'
-            "</svg> Measures (senses)</span>"
-        ),
-        (
-            '              <span class="legend-item"><svg class="legend-svg" '
-            'viewBox="0 0 16 16" aria-hidden="true"><polygon points="8,1.5 14.5,8 8,14.5 1.5,8" '
-            'fill="var(--dir-act)" stroke="var(--dir-act)" stroke-width="1.5"/>'
-            "</svg> Acts (outputs)</span>"
-        ),
-        (
-            '              <span class="legend-item"><svg class="legend-svg" '
-            'viewBox="0 0 16 16" aria-hidden="true"><line x1="1" y1="8" x2="12" y2="8" '
-            'stroke="var(--dir-loop)" stroke-width="2"/><polygon points="10,4.5 15,8 10,11.5" '
-            'fill="var(--dir-loop)"/></svg> Feedback loop</span>'
-        ),
-        "            </div>",
-        "          </div>",
-        '          <div class="legend-col">',
-        "            <h2>Catalogue Status (Fill + Stroke + Glyph)</h2>",
-        '            <div class="legend-items">',
-        (
-            '              <span class="legend-item"><svg class="legend-svg" '
-            'viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" '
-            'fill="var(--dir-measure)" stroke="var(--dir-measure)" stroke-width="1.5"/>'
-            + legend_text.format(
-                size="8", weight=' font-weight="700"', fill="--on-accent", glyph="✓"
-            )
-            + "</svg> Works today</span>"
-        ),
-        (
-            '              <span class="legend-item"><svg class="legend-svg" '
-            'viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" '
-            'fill="url(#hatch-sim)" stroke="var(--state-simulated)" stroke-width="1.5"/>'
-            + legend_text.format(
-                size="7.5", weight=' font-weight="700"', fill="--text-primary", glyph="◈"
-            )
-            + "</svg> Simulated</span>"
-        ),
-        (
-            '              <span class="legend-item"><svg class="legend-svg" '
-            'viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" '
-            'fill="var(--bg-primary)" stroke="var(--text-secondary)" stroke-width="1.5" '
-            'stroke-dasharray="2.6 2"/>'
-            + legend_text.format(size="8", weight="", fill="--text-primary", glyph="○")
-            + "</svg> Planned</span>"
-        ),
-        (
-            '              <span class="legend-item"><svg class="legend-svg" '
-            'viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" '
-            'fill="url(#hatch-refused)" stroke="var(--state-refused)" stroke-width="1.5"/>'
-            + legend_text.format(
-                size="8", weight=' font-weight="700"', fill="--text-primary", glyph="✕"
-            )
-            + "</svg> Refused (app)</span>"
-        ),
-        "            </div>",
-        "          </div>",
-        "        </div>",
-        "      </div>",
+        '<div class="stage-legend" aria-label="Symbol and status legend">',
+        '<div class="legend-col"><h2>Direction (Shape + Colour)</h2><div class="legend-items">',
+        '<span class="legend-item"><span class="lg lg-m" aria-hidden="true">●</span>'
+        " Measures (senses)</span>",
+        '<span class="legend-item"><span class="lg lg-a" aria-hidden="true">◆</span>'
+        " Acts (outputs)</span>",
+        '<span class="legend-item"><span class="lg lg-l" aria-hidden="true">⟶</span>'
+        " Feedback loop</span>",
+        "</div></div>",
+        '<div class="legend-col"><h2>Catalogue Status (Fill + Stroke + Glyph)</h2>'
+        '<div class="legend-items">',
+        '<span class="legend-item"><span class="lg lg-w" aria-hidden="true">✓</span>'
+        " Works today</span>",
+        '<span class="legend-item"><span class="lg lg-s" aria-hidden="true">◈</span>'
+        " Simulated</span>",
+        '<span class="legend-item"><span class="lg lg-p" aria-hidden="true">○</span>'
+        " Planned</span>",
+        '<span class="legend-item"><span class="lg lg-r" aria-hidden="true">✕</span>'
+        " Refused (app)</span>",
+        "</div></div></div></div>",
     )
     return "\n".join(line.lstrip() for line in lines)
 
 
 def _render_right_rail_and_footer_sections(
-    total_interfaces: int, table_rows: str, boundary_text: str
+    total_interfaces: int,
+    static_loops: str,
+    table_rows: str,
+    directory_and_research_html: str,
+    boundary_text: str,
 ) -> str:
-    """Render the loop stepper, detail inspector, static inventory table, and boundary box."""
+    """Render the loop stepper, detail inspector, directory, inventory, and boundary box."""
 
     lines = (
         '      <div class="right-rail">',
@@ -1028,7 +962,7 @@ def _render_right_rail_and_footer_sections(
         "Clear loop</button>",
         "          </div>",
         '          <div class="loop-list" id="loop-list" role="group" '
-        'aria-label="Select feedback loop"></div>',
+        f'aria-label="Select feedback loop">{static_loops}</div>',
         '          <div class="stepper-box" id="loop-stepper" hidden>',
         '            <div class="stepper-tabs" role="group" aria-label="Loop execution phase">',
         (
@@ -1107,7 +1041,7 @@ def _render_right_rail_and_footer_sections(
         "        </table>",
         "      </div>",
         "    </section>",
-        "",
+        directory_and_research_html,
         '    <aside class="boundary-box" aria-label="Stated limits">',
         "      <h2>What this page does not claim</h2>",
         f"      <p>{escape(boundary_text)}</p>",
@@ -1129,9 +1063,16 @@ def render_html(
     validate_snapshot(snapshot)
 
     interfaces = snapshot["interfaces"]
+    loops = snapshot["loops"]
+    guide = snapshot["guide"]
     assert isinstance(interfaces, Sequence)
+    assert isinstance(loops, Sequence)
+    assert isinstance(guide, Mapping)
     crumbs = breadcrumb([("Home", "/"), ("Sensory body map", None)])
+    compat_and_goals = render_compatibility_and_goals_html(guide)
+    static_loops = render_static_loop_buttons(loops)
     table_rows = _render_static_table_rows(snapshot)
+    dir_and_research = render_catalogue_controls_and_research_html(guide)
 
     body = "\n".join(
         (
@@ -1139,13 +1080,13 @@ def render_html(
             '<main id="main-content" class="sensory-main">',
             '  <div class="container">',
             _render_header_and_controls(crumbs),
-            "",
+            compat_and_goals,
             '    <section class="sensory-workspace" aria-label="Interactive anatomical'
             ' sensory map">',
             _render_anatomical_svg(),
-            "",
-            _render_right_rail_and_footer_sections(len(interfaces), table_rows, boundary_text),
-            "",
+            _render_right_rail_and_footer_sections(
+                len(interfaces), static_loops, table_rows, dir_and_research, boundary_text
+            ),
         )
     )
     html = (
@@ -1156,7 +1097,7 @@ def render_html(
             1,
             marker=MARKER,
             extra_stylesheet="sensory.css",
-            extra_scripts=("sensory-data.js", "sensory-map.js"),
+            extra_scripts=("sensory-data.js", "sensory-map.js", "sensory-guide.js"),
         )
         + navigation("/sensory/")
         + body
@@ -1188,6 +1129,14 @@ def validate_rendered_html(html: str) -> None:
         raise SensorySiteError("; ".join(errors))
     if MANUFACTURER_DISCLAIMER not in html:
         raise SensorySiteError("rendered HTML must include the manufacturer disclaimer")
+    id_set = set(parser.ids)
+    for dt in DEVICE_CATALOG:
+        if dt.value not in id_set:
+            raise SensorySiteError(f"rendered HTML missing static device anchor #{dt.value}")
+    for loop in LOOP_SPECS:
+        loop_anchor = f"loop-{loop.id}"
+        if loop_anchor not in id_set:
+            raise SensorySiteError(f"rendered HTML missing static loop anchor #{loop_anchor}")
     lowered = html.lower()
     for phrase in STALE_OR_UNSAFE_COPY:
         if phrase in lowered:

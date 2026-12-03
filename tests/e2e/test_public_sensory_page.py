@@ -469,6 +469,83 @@ def test_keyboard_only_navigation_theme_sync_reduced_motion_and_mobile_390(
         nojs_page = nojs_ctx.new_page()
         nojs_page.goto(public_site_url + "/sensory/", wait_until="domcontentloaded")
         assert nojs_page.locator("#inventory-tbody tr").count() == len(INTERFACE_SPECS)
+        assert nojs_page.locator("#polar_h10").count() == 1
+        assert nojs_page.locator("#loop-sws-plas").count() == 1
         assert nojs_page.evaluate("document.documentElement.scrollWidth") <= 390
     finally:
         nojs_ctx.close()
+
+
+def test_device_guide_compatibility_facets_research_role_and_deep_links(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Verify Addendum 4A: compat matrix, goals, 7 facets, ladder, researchers, and deep links."""
+
+    browser = _browser_from_page(public_page)
+    page, console_errors, page_errors, off_origin = _open_audited_page(browser, public_site_url)
+    try:
+        # 1. Compatibility matrix sits ABOVE goal selector and shows Safari/iOS No clearly.
+        compat_top = page.locator("#compatibility").bounding_box()
+        goals_top = page.locator("#device-guide").bounding_box()
+        assert compat_top is not None and goals_top is not None
+        assert compat_top["y"] < goals_top["y"]
+        assert "Safari" in (page.locator("#compatibility").text_content() or "")
+
+        # 2. Goal selector recommends ONLY works_today devices across every goal tab.
+        goal_btns = page.locator("#goal-tabs .goal-btn")
+        assert goal_btns.count() == 5
+        for idx in range(goal_btns.count()):
+            goal_btns.nth(idx).click()
+            rec_statuses = set(
+                page.locator("#goal-results .goal-rec-grid .dev-card").evaluate_all(
+                    "els => els.map(e => e.getAttribute('data-public-status'))"
+                )
+            )
+            assert rec_statuses <= {"works_today"}
+
+        # 3. Search, 7 facets, qualification ladder, Device -> Loop, and pagination work.
+        assert page.locator("#device-cards .dev-card").count() == 24
+        page.locator("#dir-more-btn").click()
+        assert page.locator("#device-cards .dev-card").count() == len(DEVICE_CATALOG)
+        polar_card = page.locator('#device-cards .dev-card[data-device-type="polar_h10"]')
+        assert "1/4 · Adapter implemented" in (polar_card.text_content() or "")
+        assert "0.1 Hz RSA" in (polar_card.text_content() or "")
+
+        page.locator("#facet-status").select_option("works_today")
+        assert page.locator("#device-cards .dev-card").count() == 10
+        page.locator("#facet-manufacturer").select_option("OpenBCI")
+        assert page.locator("#device-cards .dev-card").count() == 3
+        page.locator("#guide-search").fill("cyton")
+        assert page.locator("#device-cards .dev-card").count() == 2
+        page.locator("#facet-reset").click()
+        assert page.locator("#device-cards .dev-card").count() == 24
+
+        # 4. "For researchers" & confirmed "Missing your device?" mailto CTA.
+        res_text = page.locator("#for-researchers").text_content() or ""
+        assert "BIDS-EEG v1.9.0" in res_text and "LSL" in res_text
+        missing_href = page.locator("#missing-device a.cta-btn").get_attribute("href")
+        assert missing_href == "mailto:protoscience@anulum.li?subject=Fluctara%20device%20request"
+
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+    # 5. Deep links: #<device-type>, hyphen alias (#polar-h10), and #loop-<id>.
+    dl_page, dl_con, dl_err, dl_off = _open_audited_page(browser, public_site_url)
+    try:
+        dl_page.goto(public_site_url + "/sensory/#polar-h10", wait_until="networkidle")
+        assert (
+            dl_page.locator(
+                '#device-cards .dev-card.is-deep-target[data-device-type="polar_h10"]'
+            ).count()
+            == 1
+        )
+        assert "ECG" in (dl_page.locator("#insp-title").text_content() or "")
+
+        dl_page.goto(public_site_url + "/sensory/#loop-sws-plas", wait_until="networkidle")
+        assert not dl_page.locator("#loop-stepper").is_hidden()
+        assert "<40 ms" in (dl_page.locator("#stepper-gate").text_content() or "")
+
+        _assert_clean_audit(dl_page, dl_con, dl_err, dl_off)
+    finally:
+        dl_page.context.close()

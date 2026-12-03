@@ -1,0 +1,701 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Device guide, compatibility matrix, qualification ladder, and research role
+"""Build and render the Addendum 4A device guide sections for ``/sensory/``.
+
+This module keeps the device-guide, transport-compatibility, device-to-loop,
+qualification-ladder, research-role, and faceted-catalogue logic cleanly
+separated from ``tools/public_sensory_site.py`` so the generator stays modular
+and scales cleanly from 33 devices to hundreds with zero hand edits.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from html import escape
+from typing import Final
+
+from fluctara.devices.catalog import (
+    DeviceCategory,
+    DeviceInfo,
+    DeviceTransport,
+    DeviceType,
+    IntegrationStatus,
+)
+from tools.public_sensory_content import (
+    DEVICE_PRICE_CLASSES,
+    MANUFACTURER_LINKS,
+    PLAIN_STATUS_LABELS,
+    PRICE_CLASS_LABELS,
+    QUALIFICATION_RECORDS,
+    TRANSPORT_LABELS,
+    ManufacturerLink,
+    PriceClass,
+    QualificationRecord,
+)
+
+#: Confirmed public contact address for "Missing your device?" (reuses site-wide contact).
+DEVICE_REQUEST_MAILTO: Final[str] = "protoscience@anulum.li"
+DEVICE_REQUEST_HREF: Final[str] = (
+    "mailto:protoscience@anulum.li?subject=Fluctara%20device%20request"
+)
+RESEARCH_INQUIRY_HREF: Final[str] = (
+    "mailto:protoscience@anulum.li?subject=Fluctara%20research%20and%20qualification"
+)
+
+#: Ordered four-rung hardware qualification ladder.
+QUALIFICATION_RUNGS: Final[tuple[tuple[str, str], ...]] = (
+    ("adapter_implemented", "Adapter implemented"),
+    ("unit_received", "Unit received"),
+    ("record_published", "Qualification record published"),
+    ("hardware_qualified", "Hardware qualified"),
+)
+
+#: Plain category labels for faceted browsing.
+CATEGORY_LABELS: Final[Mapping[str, str]] = {
+    DeviceCategory.EEG.value: "EEG (brainwaves)",
+    DeviceCategory.FNIRS.value: "fNIRS (prefrontal optics)",
+    DeviceCategory.HR.value: "Heart & ECG",
+    DeviceCategory.WEARABLE.value: "Wearable & recovery",
+    DeviceCategory.BIOFEEDBACK.value: "Biofeedback (EDA / breath / HRV)",
+    DeviceCategory.HAPTIC.value: "Haptic actuation",
+    DeviceCategory.METABOLIC.value: "Metabolic (CGM)",
+}
+
+#: Platform support tags mapped from canonical transports (MDN compat, checked 2026-12-03).
+TRANSPORT_PLATFORMS: Final[Mapping[str, tuple[str, ...]]] = {
+    DeviceTransport.WEB_BLUETOOTH.value: ("Chromium desktop", "Chrome Android"),
+    DeviceTransport.WEB_SERIAL.value: ("Chromium desktop", "Firefox desktop (151+)"),
+    DeviceTransport.WEB_USB.value: ("Chromium desktop", "Chrome Android"),
+    DeviceTransport.BRAINFLOW_LOCAL.value: ("Local desktop host",),
+    DeviceTransport.LSL_LOCAL.value: ("Local desktop host",),
+    DeviceTransport.SYNTHETIC.value: ("Server test signal",),
+    DeviceTransport.EMOTIV_CORTEX_LOCAL.value: ("Planned (local desktop host)",),
+    DeviceTransport.CLOUD_OAUTH.value: ("Planned (cloud OAuth)",),
+    DeviceTransport.VENDOR_SDK.value: ("Planned (vendor SDK)",),
+    DeviceTransport.COMPANION_APP.value: ("Planned (native mobile app)",),
+    DeviceTransport.NONE.value: ("No published protocol",),
+}
+
+#: Browser and host matrix rows shown BEFORE recommendations.
+_COMPAT_SPECS: Final[tuple[tuple[str, str, str, str, str, str, str], ...]] = (
+    (
+        DeviceTransport.WEB_BLUETOOTH.value,
+        "Web Bluetooth",
+        "Yes",
+        "Yes",
+        "No",
+        "No",
+        "BLE straps, Muse 2/S, Ganglion",
+    ),
+    (
+        DeviceTransport.WEB_SERIAL.value,
+        "Web Serial",
+        "Yes",
+        "No",
+        "No",
+        "Desktop 151+",
+        "OpenBCI Cyton/Daisy USB dongle",
+    ),
+    (
+        DeviceTransport.WEB_USB.value,
+        "WebUSB",
+        "Yes",
+        "Yes",
+        "No",
+        "No",
+        "OpenBCI FTDI/CP2102 serial bridge",
+    ),
+    (
+        "web_hid",
+        "WebHID",
+        "Yes",
+        "No",
+        "No",
+        "No",
+        "Runtime tactile & controller haptics",
+    ),
+    (
+        DeviceTransport.BRAINFLOW_LOCAL.value,
+        "Local BrainFlow",
+        "Via local host",
+        "No",
+        "Via local host",
+        "Via local host",
+        "OpenBCI, Muse, Crown, EmotiBit (LAN/USB)",
+    ),
+    (
+        DeviceTransport.LSL_LOCAL.value,
+        "Local LSL",
+        "Via local host",
+        "No",
+        "Via local host",
+        "Via local host",
+        "Any LAN Lab Streaming Layer outlet",
+    ),
+)
+
+
+@dataclass(frozen=True)
+class GoalSpec:
+    """Customer-facing entry goal for the 'Which device do I need?' selector."""
+
+    id: str
+    title: str
+    summary: str
+    categories: tuple[DeviceCategory, ...]
+    explicit_devices: tuple[DeviceType, ...] = ()
+    excluded_devices: tuple[DeviceType, ...] = ()
+
+
+GOAL_SPECS: Final[tuple[GoalSpec, ...]] = (
+    GoalSpec(
+        id="hrv-breath",
+        title="Heart & breathing (HRV)",
+        summary=(
+            "Beat-to-beat cardiac intervals and breath-paced HRV resonance loops "
+            "(0.1 Hz RSA and Server Macro)."
+        ),
+        categories=(DeviceCategory.HR, DeviceCategory.WEARABLE),
+        explicit_devices=(DeviceType.HEARTMATH, DeviceType.SPIRE, DeviceType.LIEF),
+        excluded_devices=(DeviceType.TERRA_UNIFIED,),
+    ),
+    GoalSpec(
+        id="eeg-home",
+        title="EEG at home",
+        summary=(
+            "Consumer headbands and compact dry-electrode headsets for home "
+            "neurofeedback and sleep/relaxation loops."
+        ),
+        categories=(DeviceCategory.FNIRS,),
+        explicit_devices=(
+            DeviceType.MUSE_2,
+            DeviceType.MUSE_S,
+            DeviceType.NEUROSITY_CROWN,
+            DeviceType.OPENBCI_GANGLION,
+            DeviceType.EMOTIV_INSIGHT,
+            DeviceType.FOCUSCALM,
+        ),
+    ),
+    GoalSpec(
+        id="eeg-research",
+        title="Research EEG & labs",
+        summary=(
+            "Multi-channel EEG boards and open Lab Streaming Layer (LSL) pipelines "
+            "compatible with BIDS-EEG v1.9.0 export."
+        ),
+        categories=(),
+        explicit_devices=(
+            DeviceType.OPENBCI_CYTON,
+            DeviceType.OPENBCI_CYTON_DAISY,
+            DeviceType.LSL_STREAM,
+            DeviceType.EMOTIV_EPOC_X,
+        ),
+    ),
+    GoalSpec(
+        id="skin-temp-eda",
+        title="Skin, temperature & EDA",
+        summary=(
+            "Electrodermal arousal (EDA/GSR), peripheral skin temperature, optical PPG, "
+            "and slow metabolic context."
+        ),
+        categories=(DeviceCategory.METABOLIC,),
+        explicit_devices=(
+            DeviceType.EMOTIBIT,
+            DeviceType.OURA_RING,
+            DeviceType.WITHINGS,
+            DeviceType.EIGHTSLEEP,
+        ),
+    ),
+    GoalSpec(
+        id="somatic-haptics",
+        title="Somatic & haptics",
+        summary=(
+            "Dedicated tactile wearables (none integrated yet; audio-coupled tactile "
+            "channels and WebHID work in the session runtime)."
+        ),
+        categories=(DeviceCategory.HAPTIC,),
+    ),
+)
+
+
+def resolve_qualification(
+    info: DeviceInfo,
+    records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
+) -> dict[str, object]:
+    """Resolve one device's position on the data-driven four-rung qualification ladder."""
+
+    if info.integration is IntegrationStatus.SIMULATED:
+        return {
+            "rung": 0,
+            "total_rungs": 4,
+            "stage_id": "simulated",
+            "label": "Simulated test signal (not physical hardware)",
+            "unit_received_date": None,
+            "record_url": None,
+        }
+    if info.integration is not IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED:
+        return {
+            "rung": 0,
+            "total_rungs": 4,
+            "stage_id": "not_integrated",
+            "label": "0/4 · Not integrated yet",
+            "unit_received_date": None,
+            "record_url": None,
+        }
+    rec = records.get(info.device_type)
+    if rec is not None and rec.qualified and rec.record_url:
+        rung = 4
+    elif rec is not None and rec.record_url:
+        rung = 3
+    elif rec is not None and rec.unit_received_date:
+        rung = 2
+    else:
+        rung = 1
+    stage_id, stage_label = QUALIFICATION_RUNGS[rung - 1]
+    return {
+        "rung": rung,
+        "total_rungs": 4,
+        "stage_id": stage_id,
+        "label": f"{rung}/4 · {stage_label}",
+        "unit_received_date": rec.unit_received_date if rec is not None else None,
+        "record_url": rec.record_url if rec is not None else None,
+    }
+
+
+def _goal_ids_for_device(info: DeviceInfo) -> list[str]:
+    """Return every entry-goal identifier matching ``info`` (synthetic excluded)."""
+
+    if info.integration is IntegrationStatus.SIMULATED:
+        return []
+    matched: list[str] = []
+    for goal in GOAL_SPECS:
+        if info.device_type in goal.excluded_devices:
+            continue
+        if info.device_type in goal.explicit_devices or info.category in goal.categories:
+            matched.append(goal.id)
+    return matched
+
+
+def build_compatibility_rows(
+    catalog: Mapping[DeviceType, DeviceInfo],
+) -> list[dict[str, object]]:
+    """Build transport-and-platform compatibility rows with live catalogue counts."""
+
+    counts: dict[str, int] = {}
+    implemented_counts: dict[str, int] = {}
+    for info in catalog.values():
+        seen_t: set[str] = set()
+        seen_impl: set[str] = set()
+        for path in info.paths:
+            key = path.transport.value
+            seen_t.add(key)
+            if path.status is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED:
+                seen_impl.add(key)
+        for key in seen_t:
+            counts[key] = counts.get(key, 0) + 1
+        for key in seen_impl:
+            implemented_counts[key] = implemented_counts.get(key, 0) + 1
+
+    rows: list[dict[str, object]] = []
+    for key, label, chr_d, chr_a, safari, ff, devices_note in _COMPAT_SPECS:
+        rows.append(
+            {
+                "transport": key,
+                "label": label,
+                "chromium_desktop": chr_d,
+                "chrome_android": chr_a,
+                "safari_ios": safari,
+                "firefox": ff,
+                "catalog_devices": counts.get(key, 0),
+                "implemented_devices": implemented_counts.get(key, 0),
+                "note": devices_note,
+            }
+        )
+    return rows
+
+
+def _device_loops(
+    site_ids: Sequence[str],
+    loops: Sequence[Mapping[str, object]],
+) -> list[dict[str, str]]:
+    """Return closed loops enabled by any body site belonging to one device."""
+
+    site_set = set(site_ids)
+    matched: list[dict[str, str]] = []
+    for loop in loops:
+        lid = str(loop["id"])
+        role = ""
+        if str(loop.get("from", "")) in site_set or str(loop.get("secondary_from", "")) in site_set:
+            role = "Measures input"
+        elif str(loop.get("to", "")) in site_set or str(loop.get("secondary_to", "")) in site_set:
+            role = "Acts output"
+        if role:
+            matched.append(
+                {
+                    "id": lid,
+                    "anchor_id": f"loop-{lid}",
+                    "name": str(loop["name"]),
+                    "role": role,
+                    "requirement": str(loop["gate"]),
+                }
+            )
+    return matched
+
+
+def build_device_directory(
+    catalog: Mapping[DeviceType, DeviceInfo],
+    interfaces: Sequence[Mapping[str, object]],
+    loops: Sequence[Mapping[str, object]],
+    links: Mapping[DeviceType, ManufacturerLink] = MANUFACTURER_LINKS,
+    records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
+) -> list[dict[str, object]]:
+    """Build one faceted, deep-linkable directory entry per catalogued ``DeviceType``."""
+
+    sites_by_device: dict[str, list[tuple[str, str]]] = {}
+    detail_by_device: dict[str, tuple[str, str, str]] = {}
+    for iface in interfaces:
+        site_id = str(iface["id"])
+        site_name = str(iface["site"])
+        devices = iface["devices"]
+        assert isinstance(devices, Sequence)
+        for dev in devices:
+            assert isinstance(dev, Mapping)
+            if dev.get("source") != "catalog":
+                continue
+            dt_val = str(dev["device_type"])
+            is_secondary = bool(dev.get("secondary_modality"))
+            site_list = sites_by_device.setdefault(dt_val, [])
+            if is_secondary:
+                site_list.append((site_id, site_name))
+            else:
+                site_list.insert(0, (site_id, site_name))
+            if dt_val not in detail_by_device or not is_secondary:
+                pub_st = str(dev["public_status"])
+                assert pub_st in ("works_today", "simulated", "planned")
+                detail_by_device[dt_val] = (
+                    str(dev["detail"]),
+                    str(dev["technical_detail"]),
+                    pub_st,
+                )
+
+    entries: list[dict[str, object]] = []
+    for dt, info in catalog.items():
+        dt_val = dt.value
+        if dt_val not in detail_by_device:
+            continue
+        site_pairs = sites_by_device.get(dt_val, [])
+        site_ids = [pair[0] for pair in site_pairs]
+        site_names = [pair[1] for pair in site_pairs]
+        detail, tech_detail, pub_status = detail_by_device[dt_val]
+        transports = [path.transport.value for path in info.paths]
+        transport_labels = [TRANSPORT_LABELS[t] for t in transports]
+        platforms: list[str] = []
+        for t in transports:
+            for plat in TRANSPORT_PLATFORMS[t]:
+                if plat not in platforms:
+                    platforms.append(plat)
+        link = links.get(dt)
+        if link is not None:
+            mfr_name = link.manufacturer
+        elif info.integration is IntegrationStatus.SIMULATED:
+            mfr_name = "Synthetic (test signal)"
+        else:
+            mfr_name = "Open protocol (vendor-neutral)"
+        price_class: PriceClass = DEVICE_PRICE_CLASSES.get(dt, "software")
+        entry: dict[str, object] = {
+            "device_type": dt_val,
+            "anchor_id": dt_val,
+            "display_name": info.display_name,
+            "category": info.category.value,
+            "modality_label": CATEGORY_LABELS[info.category.value],
+            "site_ids": site_ids,
+            "body_sites": site_names,
+            "primary_site_id": site_ids[0] if site_ids else "",
+            "manufacturer_name": mfr_name,
+            "public_status": pub_status,
+            "integration": info.integration.value,
+            "status_plain": PLAIN_STATUS_LABELS[info.integration.value],
+            "transports": transports,
+            "transport_labels": transport_labels,
+            "platforms": platforms,
+            "price_class": price_class,
+            "price_label": PRICE_CLASS_LABELS[price_class],
+            "goals": _goal_ids_for_device(info),
+            "loops": _device_loops(site_ids, loops),
+            "qualification": resolve_qualification(info, records),
+            "detail": detail,
+            "technical_detail": tech_detail,
+        }
+        if link is not None:
+            entry["manufacturer"] = link.to_dict()
+        entries.append(entry)
+    return entries
+
+
+def build_goals_payload(
+    directory: Sequence[Mapping[str, object]],
+) -> list[dict[str, object]]:
+    """Build goal-selector recommendations (strictly works-today only) and planned lists."""
+
+    goals_out: list[dict[str, object]] = []
+    for goal in GOAL_SPECS:
+        recommended: list[str] = []
+        planned: list[str] = []
+        for item in directory:
+            item_goals = item["goals"]
+            assert isinstance(item_goals, Sequence)
+            if goal.id not in item_goals:
+                continue
+            dt_val = str(item["device_type"])
+            if item["public_status"] == "works_today":
+                recommended.append(dt_val)
+            elif item["public_status"] == "planned":
+                planned.append(dt_val)
+        goals_out.append(
+            {
+                "id": goal.id,
+                "title": goal.title,
+                "summary": goal.summary,
+                "recommended": recommended,
+                "planned": planned,
+            }
+        )
+    return goals_out
+
+
+def build_guide_payload(
+    catalog: Mapping[DeviceType, DeviceInfo],
+    interfaces: Sequence[Mapping[str, object]],
+    loops: Sequence[Mapping[str, object]],
+    links: Mapping[DeviceType, ManufacturerLink] = MANUFACTURER_LINKS,
+    records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
+) -> dict[str, object]:
+    """Assemble the complete Addendum 4A device-guide data structure."""
+
+    directory = build_device_directory(catalog, interfaces, loops, links, records)
+    return {
+        "compatibility": build_compatibility_rows(catalog),
+        "goals": build_goals_payload(directory),
+        "qualification_rungs": [
+            {"id": rid, "label": rlabel} for rid, rlabel in QUALIFICATION_RUNGS
+        ],
+        "device_directory": directory,
+        "missing_device_mailto": DEVICE_REQUEST_HREF,
+        "research_mailto": RESEARCH_INQUIRY_HREF,
+    }
+
+
+def validate_guide_payload(
+    guide: Mapping[str, object],
+    catalog: Mapping[DeviceType, DeviceInfo],
+) -> None:
+    """Refuse guide payloads that recommend non-working devices or drop catalogue entries."""
+
+    raw_dir = guide.get("device_directory")
+    if not isinstance(raw_dir, Sequence) or isinstance(raw_dir, str):
+        raise ValueError("guide.device_directory must be a sequence")
+    by_dt: dict[str, Mapping[str, object]] = {}
+    for entry in raw_dir:
+        if not isinstance(entry, Mapping):
+            raise ValueError("every guide.device_directory entry must be a mapping")
+        by_dt[str(entry["device_type"])] = entry
+    expected_keys = {dt.value for dt in catalog}
+    if set(by_dt) != expected_keys:
+        raise ValueError("guide.device_directory does not match DEVICE_CATALOG exactly")
+
+    raw_goals = guide.get("goals")
+    if not isinstance(raw_goals, Sequence) or isinstance(raw_goals, str) or not raw_goals:
+        raise ValueError("guide.goals must be a non-empty sequence")
+    for goal in raw_goals:
+        if not isinstance(goal, Mapping):
+            raise ValueError("every guide.goals entry must be a mapping")
+        recs = goal.get("recommended")
+        if not isinstance(recs, Sequence) or isinstance(recs, str):
+            raise ValueError(f"goal {goal.get('id')!r}: recommended must be a sequence")
+        for dt_val in recs:
+            dev = by_dt.get(str(dt_val))
+            if dev is None or dev.get("public_status") != "works_today":
+                raise ValueError(
+                    f"goal {goal.get('id')!r}: only works_today devices may be recommended "
+                    f"(got {dt_val!r})"
+                )
+
+    mailto = str(guide.get("missing_device_mailto", ""))
+    if not mailto.startswith(f"mailto:{DEVICE_REQUEST_MAILTO}") or "\n" in mailto or "\r" in mailto:
+        raise ValueError("guide.missing_device_mailto must use the confirmed mailto address")
+
+
+def render_static_loop_buttons(loops: Sequence[Mapping[str, object]]) -> str:
+    """Render static ``#loop-<id>`` anchor buttons inside ``#loop-list``."""
+
+    parts: list[str] = []
+    for loop in loops:
+        lid = escape(str(loop["id"]), quote=True)
+        name = escape(str(loop["name"]), quote=False)
+        badge = escape(str(loop["badge"]), quote=False)
+        parts.append(
+            f'<button type="button" class="loop-btn" id="loop-{lid}" '
+            f'data-loop-id="{lid}" aria-pressed="false">'
+            f'<span class="loop-btn-title">{name}</span>'
+            f'<span class="loop-btn-sub">{badge}</span></button>'
+        )
+    return "".join(parts)
+
+
+def render_compatibility_and_goals_html(guide: Mapping[str, object]) -> str:
+    """Render browser compatibility matrix FIRST, followed by 'Which device do I need?'."""
+
+    compat = guide["compatibility"]
+    goals = guide["goals"]
+    directory = guide["device_directory"]
+    assert isinstance(compat, Sequence) and isinstance(goals, Sequence)
+    assert isinstance(directory, Sequence)
+    by_dt = {str(d["device_type"]): d for d in directory if isinstance(d, Mapping)}
+
+    rows_html: list[str] = []
+    for row in compat:
+        assert isinstance(row, Mapping)
+        impl = int(str(row["implemented_devices"]))
+        total = int(str(row["catalog_devices"]))
+        cnt = f"{impl}/{total}" if total else "Runtime"
+        rows_html.append(
+            "<tr>"
+            f"<td><strong>{escape(str(row['label']), quote=False)}</strong></td>"
+            f"<td>{escape(str(row['chromium_desktop']), quote=False)}</td>"
+            f"<td>{escape(str(row['chrome_android']), quote=False)}</td>"
+            f"<td>{escape(str(row['safari_ios']), quote=False)}</td>"
+            f"<td>{escape(str(row['firefox']), quote=False)}</td>"
+            f"<td>{escape(cnt, quote=False)} · {escape(str(row['note']), quote=False)}</td>"
+            "</tr>"
+        )
+
+    goal_btns: list[str] = []
+    static_goal_lines: list[str] = []
+    for idx, goal in enumerate(goals):
+        assert isinstance(goal, Mapping)
+        gid = escape(str(goal["id"]), quote=True)
+        title = escape(str(goal["title"]), quote=False)
+        pressed = "true" if idx == 0 else "false"
+        goal_btns.append(
+            f'<button type="button" class="seg-btn goal-btn" data-goal="{gid}" '
+            f'aria-pressed="{pressed}">{title}</button>'
+        )
+        recs = goal["recommended"]
+        assert isinstance(recs, Sequence)
+        rec_links = [
+            f'<a href="#{escape(str(dt), quote=True)}">'
+            f"{escape(str(by_dt[str(dt)]['display_name']), quote=False)}</a>"
+            for dt in recs
+            if str(dt) in by_dt
+        ]
+        rec_text = ", ".join(rec_links) if rec_links else "None yet (runtime audio/tactile only)"
+        static_goal_lines.append(f"<li><strong>{title}:</strong> {rec_text}</li>")
+
+    lines = (
+        '<section class="guide-band" id="compatibility" aria-labelledby="compat-heading">',
+        '<h2 id="compat-heading">Browser &amp; platform compatibility (check before buying)</h2>',
+        '<p class="guide-lede">Web Bluetooth, Web Serial, WebUSB, and WebHID do not run in Safari'
+        " or iOS WebKit. Local BrainFlow and LSL require a desktop host on the same LAN.</p>",
+        '<div class="table-wrap"><table class="sensory-table compat-table"><thead><tr>'
+        "<th>Transport</th><th>Chromium</th><th>Android</th>"
+        "<th>Safari/iOS</th><th>Firefox</th><th>Catalogue &amp; use</th>"
+        f"</tr></thead><tbody>{''.join(rows_html)}</tbody></table></div>",
+        "</section>",
+        '<section class="guide-band" id="device-guide" aria-labelledby="goal-heading">',
+        '<h2 id="goal-heading">Which device do I need?</h2>',
+        '<p class="guide-lede">Select a goal to see only works-today devices (adapter'
+        " implemented, qualification pending). Planned devices stay separated.</p>",
+        '<div class="goal-tabs" id="goal-tabs" role="group" aria-label="Sensing goal">'
+        f"{''.join(goal_btns)}</div>",
+        '<div class="goal-results" id="goal-results" aria-live="polite">'
+        f'<ul class="static-goal-list">{"".join(static_goal_lines)}</ul></div>',
+        "</section>",
+    )
+    return "\n".join(lines)
+
+
+def render_catalogue_controls_and_research_html(guide: Mapping[str, object]) -> str:
+    """Render search + 7 facets, qualification ladder key, 'For researchers', and CTA."""
+
+    directory = guide["device_directory"]
+    assert isinstance(directory, Sequence)
+    total_devices = len(directory)
+    ladder_items = "".join(
+        f'<li class="rung-key"><span>{idx}</span> {escape(label, quote=False)}</li>'
+        for idx, (_, label) in enumerate(QUALIFICATION_RUNGS, start=1)
+    )
+    mailto_req = escape(str(guide["missing_device_mailto"]), quote=True)
+    mailto_res = escape(str(guide["research_mailto"]), quote=True)
+
+    lines = (
+        '<section class="guide-band" id="device-directory" aria-labelledby="dir-heading">',
+        '<div class="table-section-head"><h2 id="dir-heading">Device Guide &amp; Qualification'
+        " Ladder</h2>"
+        f'<span class="count-status" id="dir-count" aria-live="polite">'
+        f"Showing {total_devices} of {total_devices} catalogued devices</span></div>",
+        f'<ol class="ladder-key" aria-label="Qualification ladder">{ladder_items}</ol>',
+        '<p class="guide-lede">Every implemented adapter sits at rung 1 today; published'
+        " qualification records advance the ladder automatically.</p>",
+        '<div class="facet-bar" id="catalogue-controls">',
+        '<label class="facet-search-wrap" for="guide-search"><span class="sr-only">Search'
+        '</span><input type="search" id="guide-search" class="facet-search" '
+        'placeholder="Search device, manufacturer, modality, or loop…"></label>',
+        '<div class="facet-grid">',
+        '<label class="facet-field"><span>Modality</span><select id="facet-modality">'
+        '<option value="all">All</option></select></label>',
+        '<label class="facet-field"><span>Body site</span><select id="facet-site">'
+        '<option value="all">All</option></select></label>',
+        '<label class="facet-field"><span>Manufacturer</span><select id="facet-manufacturer">'
+        '<option value="all">All</option></select></label>',
+        '<label class="facet-field"><span>Transport</span><select id="facet-transport">'
+        '<option value="all">All</option></select></label>',
+        '<label class="facet-field"><span>Platform</span><select id="facet-platform">'
+        '<option value="all">All</option></select></label>',
+        '<label class="facet-field"><span>Status</span><select id="facet-status">'
+        '<option value="all">All</option><option value="works_today">Works today</option>'
+        '<option value="simulated">Simulated</option><option value="planned">Planned</option>'
+        "</select></label>",
+        '<label class="facet-field"><span>Price</span><select id="facet-price">'
+        '<option value="all">All</option></select></label>',
+        '<button type="button" class="mini-btn facet-reset" id="facet-reset">Reset</button>',
+        "</div></div>",
+        '<div class="device-cards" id="device-cards" aria-live="polite"></div>',
+        '<div class="dir-pager" id="dir-pager" hidden>'
+        '<button type="button" class="mini-btn" id="dir-more-btn">Show more</button></div>',
+        "</section>",
+        '<section class="guide-band research-band" id="for-researchers"'
+        ' aria-labelledby="res-heading">',
+        '<h2 id="res-heading">For researchers &amp; manufacturers</h2>',
+        '<p class="guide-lede">Open psychophysiology exports and signed hardware records —'
+        " no efficacy or medical claims.</p>",
+        '<div class="research-grid">',
+        '<article class="res-card"><h3>BIDS-EEG v1.9.0 export</h3>'
+        "<p>Validated BrainVision 1.0 export with HMAC-SHA256 pseudonymisation, fail-closed"
+        " <code>bids-validator</code> checks, and telemetry under"
+        " <code>derivatives/fluctara-telemetry/</code>.</p></article>",
+        '<article class="res-card"><h3>LSL in &amp; out</h3>'
+        "<p>Clock-corrected local LAN LSL inlets plus outbound <code>FluctaraStimulus</code>"
+        " and <code>FluctaraMetrics</code> streams.</p></article>",
+        '<article class="res-card"><h3>Qualification records</h3>'
+        "<p>Devices advance along the four-rung ladder only when signed hardware timing and"
+        " signal-integrity records are published.</p></article>",
+        '<article class="res-card"><h3>Labs &amp; makers invited</h3>'
+        "<p>Co-validate protocols or lend evaluation hardware for signed qualification"
+        f' records.</p><p><a class="cta-link" href="{mailto_res}">Contact research</a></p>'
+        "</article>",
+        "</div>",
+        '<div class="missing-cta" id="missing-device">'
+        "<div><h3>Missing your device?</h3>"
+        "<p>Tell us which sensor, headset, or actuator you use to help rank outreach and"
+        " integrations.</p></div>"
+        f'<a class="cta-btn" href="{mailto_req}">Request a device via email</a>'
+        "</div>",
+        "</section>",
+    )
+    return "\n".join(lines)
