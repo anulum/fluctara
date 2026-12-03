@@ -1,0 +1,349 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Public sensory body map browser regressions
+"""Verify the shipped ``/sensory/`` page behaviour, CSP, accessibility, and reflow in Chromium."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Literal
+
+from tools.public_sensory_content import INTERFACE_SPECS, LOOP_SPECS
+
+from tests.e2e.test_public_site_layout import public_page as public_page
+from tests.e2e.test_public_site_layout import public_site_url as public_site_url
+
+if TYPE_CHECKING:
+    from playwright.sync_api import Browser, ConsoleMessage, Page, Request
+
+
+def _browser_from_page(page: Page) -> Browser:
+    """Return the active Chromium browser backing the shared public-site fixture."""
+
+    browser = page.context.browser
+    assert browser is not None
+    return browser
+
+
+def _open_audited_page(
+    browser: Browser,
+    origin: str,
+    *,
+    width: int = 1440,
+    height: int = 900,
+    reduced_motion: Literal["reduce", "no-preference"] = "no-preference",
+) -> tuple[Page, list[str], list[str], list[str]]:
+    """Open ``/sensory/`` with CSP, console, pageerror, and off-origin request monitors."""
+
+    context = browser.new_context(
+        viewport={"width": width, "height": height},
+        reduced_motion=reduced_motion,
+    )
+    page = context.new_page()
+    console_errors: list[str] = []
+    page_errors: list[str] = []
+    off_origin: list[str] = []
+
+    page.add_init_script(
+        """() => {
+            window.__cspViolations = [];
+            document.addEventListener('securitypolicyviolation', (e) => {
+                window.__cspViolations.push(
+                    `${e.violatedDirective}:${e.blockedURI || 'inline'}`
+                );
+            });
+        }"""
+    )
+
+    def _on_console(msg: ConsoleMessage) -> None:
+        if msg.type == "error":
+            console_errors.append(msg.text)
+
+    def _on_request(req: Request) -> None:
+        url = req.url
+        if not url.startswith(origin) and not url.startswith("data:"):
+            off_origin.append(url)
+
+    page.on("console", _on_console)
+    page.on("pageerror", lambda err: page_errors.append(str(err)))
+    page.on("request", _on_request)
+
+    response = page.goto(origin + "/sensory/", wait_until="networkidle")
+    assert response is not None and response.status == 200
+    assert not page.evaluate("document.documentElement.classList.contains('no-js')")
+    return page, console_errors, page_errors, off_origin
+
+
+def _assert_clean_audit(
+    page: Page, console_errors: list[str], page_errors: list[str], off_origin: list[str]
+) -> None:
+    """Assert zero console errors, zero page errors, zero CSP violations, zero external traffic."""
+
+    csp_violations = page.evaluate("window.__cspViolations || []")
+    assert console_errors == [], f"console errors: {console_errors}"
+    assert page_errors == [], f"page errors: {page_errors}"
+    assert csp_violations == [], f"CSP violations: {csp_violations}"
+    assert off_origin == [], f"off-origin requests: {off_origin}"
+
+
+def test_every_interface_marker_opens_exact_detail_across_front_and_back_views(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Clicking each anterior and posterior marker opens its exact modality and device rows."""
+
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        _browser_from_page(public_page), public_site_url
+    )
+    try:
+        for spec in INTERFACE_SPECS:
+            marker = page.locator(f'#markers-layer .site-marker[data-site-id="{spec.id}"]')
+            assert marker.count() == 1
+            marker.dispatch_event("click")
+            assert page.locator("#insp-title").text_content() == spec.modality
+            assert spec.site in (page.locator("#insp-site").text_content() or "")
+            assert page.locator("#insp-devices li").count() >= 1
+            assert marker.get_attribute("aria-pressed") == "true"
+
+        page.locator("#view-back-btn").click()
+        assert page.locator("#view-back.is-current").count() == 1
+        assert page.locator("#view-front.is-current").count() == 0
+        back_ids = [spec.id for spec in INTERFACE_SPECS if spec.back is not None]
+        rendered_back_ids = page.locator("#markers-layer .site-marker").evaluate_all(
+            "els => els.map(e => e.getAttribute('data-site-id'))"
+        )
+        assert rendered_back_ids == back_ids
+
+        page.locator("#overlay-toggle-btn").click()
+        assert page.locator("#overlay-toggle-btn").get_attribute("aria-pressed") == "false"
+        assert page.locator('[data-internal="1"].is-hidden').count() == 2
+        page.locator("#overlay-toggle-btn").click()
+        assert page.locator('[data-internal="1"].is-hidden').count() == 0
+
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+
+def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Direction and catalogue status filters hide and reveal the exact expected interfaces."""
+
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        _browser_from_page(public_page), public_site_url
+    )
+    try:
+        loop_member_ids = {
+            endpoint
+            for loop in LOOP_SPECS
+            for endpoint in (
+                loop.source_id,
+                loop.target_id,
+                loop.secondary_source_id,
+                loop.secondary_target_id,
+            )
+            if endpoint is not None
+        }
+
+        def _visible_marker_ids() -> set[str]:
+            return set(
+                page.locator("#markers-layer .site-marker:not(.is-dimmed)").evaluate_all(
+                    "els => els.map(e => e.getAttribute('data-site-id'))"
+                )
+            )
+
+        def _visible_row_count() -> int:
+            return page.locator("#inventory-tbody tr:not([hidden])").count()
+
+        page.locator('[data-dir="measures"]').click()
+        expected_measures = {s.id for s in INTERFACE_SPECS if s.direction == "measures"}
+        assert _visible_marker_ids() == expected_measures
+        assert _visible_row_count() == len(expected_measures)
+
+        page.locator('[data-dir="acts"]').click()
+        expected_acts = {s.id for s in INTERFACE_SPECS if s.direction == "acts"}
+        assert _visible_marker_ids() == expected_acts
+        assert _visible_row_count() == len(expected_acts)
+
+        page.locator('[data-dir="loop"]').click()
+        assert _visible_marker_ids() == loop_member_ids
+        assert _visible_row_count() == len(loop_member_ids)
+
+        page.locator('[data-dir="all"]').click()
+        assert len(_visible_marker_ids()) == len(INTERFACE_SPECS)
+
+        page.locator('[data-status="simulated"]').click()
+        assert _visible_marker_ids() == {"scalp-eeg", "chest-ecg"}
+        assert _visible_row_count() == 2
+
+        page.locator('[data-status="planned"]').click()
+        expected_planned = {
+            "forehead-fnirs",
+            "eyes-gaze",
+            "face-expression",
+            "wrist-wearables",
+            "arm-glucose",
+            "wrist-apollo",
+        }
+        assert _visible_marker_ids() == expected_planned
+        assert _visible_row_count() == len(expected_planned)
+
+        page.locator('[data-status="works_today"]').click()
+        expected_works = {s.id for s in INTERFACE_SPECS} - expected_planned
+        assert _visible_marker_ids() == expected_works
+        assert _visible_row_count() == len(expected_works)
+
+        page.locator('[data-status="all"]').click()
+        assert len(_visible_marker_ids()) == len(INTERFACE_SPECS)
+        assert _visible_row_count() == len(INTERFACE_SPECS)
+
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+
+def test_all_five_loops_step_in_order_and_live_preview_states_render(
+    public_page: Page, public_site_url: str
+) -> None:
+    """All 5 loops walk Measure -> Decide -> Act cleanly, and live scenarios show refused states."""
+
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        _browser_from_page(public_page), public_site_url
+    )
+    try:
+        loop_buttons = page.locator("#loop-list .loop-btn")
+        assert loop_buttons.count() == len(LOOP_SPECS)
+
+        for idx, loop in enumerate(LOOP_SPECS):
+            loop_buttons.nth(idx).click()
+            assert not page.locator("#loop-stepper").is_hidden()
+            assert page.locator("#stepper-gate").text_content() == loop.gate
+            assert (
+                page.locator("#loop-layer .loop-node-title").text_content() == loop.decision_title
+            )
+            for step_idx, expected_text in enumerate(loop.steps):
+                page.locator(f'.step-tab[data-step="{step_idx}"]').click()
+                assert page.locator("#stepper-text").text_content() == expected_text
+            if loop.id == "rsa-01hz":
+                assert page.locator("#loop-layer path.loop-track").count() >= 1
+
+        page.locator("#clear-loop-btn").click()
+        assert page.locator("#loop-stepper").is_hidden()
+        assert page.locator("#loop-layer").inner_html() == ""
+
+        page.locator("#mode-app-btn").click()
+        assert not page.locator("#live-bar").is_hidden()
+        assert page.locator("#markers-layer .site-marker.live-active").count() == 4
+
+        page.locator('.scenario-btn[data-scenario="refusal"]').click()
+        assert page.locator("#markers-layer .site-marker.live-refused").count() == 3
+        assert "bluetooth_a2dp_refused" in (page.locator("#insp-note").text_content() or "")
+        assert "REFUSED" in (page.locator("#wave-stamp").text_content() or "")
+
+        page.locator('.scenario-btn[data-scenario="sim_demo"]').click()
+        sim_eeg = '#markers-layer .site-marker[data-site-id="scalp-eeg"].status-simulated'
+        sim_ecg = '#markers-layer .site-marker[data-site-id="chest-ecg"].status-simulated'
+        assert page.locator(sim_eeg).count() == 1
+        assert page.locator(sim_ecg).count() == 1
+
+        page.locator("#mode-site-btn").click()
+        assert page.locator("#live-bar").is_hidden()
+
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+
+def test_keyboard_only_navigation_theme_sync_reduced_motion_and_mobile_390(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Keyboard alone operates the map; theme syncs; reduced motion stops animation; 390px fits."""
+
+    browser = _browser_from_page(public_page)
+
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        browser, public_site_url, width=1440, height=900, reduced_motion="no-preference"
+    )
+    try:
+        first_marker = page.locator("#markers-layer .site-marker").first
+        first_id = first_marker.get_attribute("data-site-id")
+        first_marker.focus()
+        page.keyboard.press("Enter")
+        assert page.locator("#insp-title").text_content() == INTERFACE_SPECS[0].modality
+
+        page.keyboard.press("ArrowRight")
+        active_id = page.evaluate("document.activeElement?.getAttribute('data-site-id')")
+        assert active_id == INTERFACE_SPECS[1].id and active_id != first_id
+        assert page.locator("#insp-title").text_content() == INTERFACE_SPECS[1].modality
+
+        page.keyboard.press("ArrowLeft")
+        assert page.evaluate("document.activeElement?.getAttribute('data-site-id')") == first_id
+
+        loop_btn = page.locator("#loop-list .loop-btn").first
+        loop_btn.focus()
+        page.keyboard.press("Enter")
+        assert not page.locator("#loop-stepper").is_hidden()
+        decide_tab = page.locator('.step-tab[data-step="1"]')
+        decide_tab.focus()
+        page.keyboard.press("Enter")
+        assert decide_tab.get_attribute("aria-pressed") == "true"
+
+        read_var = (
+            "name => getComputedStyle(document.documentElement).getPropertyValue(name).trim()"
+        )
+        dark_bg = page.evaluate(read_var, "--bg-primary")
+        dark_dir = page.evaluate(read_var, "--dir-measure")
+        page.locator(".theme-toggle").click()
+        assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "light"
+        light_bg = page.evaluate(read_var, "--bg-primary")
+        light_dir = page.evaluate(read_var, "--dir-measure")
+        assert light_bg != dark_bg
+        assert light_dir != dark_dir
+
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+    rm_page, rm_console, rm_errors, rm_off = _open_audited_page(
+        browser, public_site_url, width=1440, height=900, reduced_motion="reduce"
+    )
+    try:
+        assert rm_page.evaluate("document.documentElement.getAttribute('data-motion')") == "reduced"
+        rm_page.locator("#mode-app-btn").click()
+        pulse_anim = rm_page.locator(".site-marker.live-active .live-pulse").first.evaluate(
+            "el => getComputedStyle(el).animationName"
+        )
+        assert pulse_anim == "none"
+        assert rm_page.locator("#loop-layer .loop-flow").count() == 0
+
+        rm_page.locator("#loop-play-btn").click()
+        assert rm_page.locator("#loop-play-btn").get_attribute("aria-pressed") == "false"
+
+        _assert_clean_audit(rm_page, rm_console, rm_errors, rm_off)
+    finally:
+        rm_page.context.close()
+
+    mob_page, mob_console, mob_errors, mob_off = _open_audited_page(
+        browser, public_site_url, width=390, height=844, reduced_motion="reduce"
+    )
+    try:
+        assert mob_page.evaluate("document.documentElement.scrollWidth") <= 390
+        mob_page.locator("#mode-app-btn").click()
+        assert mob_page.evaluate("document.documentElement.scrollWidth") <= 390
+        _assert_clean_audit(mob_page, mob_console, mob_errors, mob_off)
+    finally:
+        mob_page.context.close()
+
+    nojs_ctx = browser.new_context(
+        java_script_enabled=False, viewport={"width": 390, "height": 844}
+    )
+    try:
+        nojs_page = nojs_ctx.new_page()
+        nojs_page.goto(public_site_url + "/sensory/", wait_until="domcontentloaded")
+        assert nojs_page.locator("#inventory-tbody tr").count() == len(INTERFACE_SPECS)
+        assert nojs_page.evaluate("document.documentElement.scrollWidth") <= 390
+    finally:
+        nojs_ctx.close()

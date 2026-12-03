@@ -100,11 +100,14 @@ def page_head(
     catalogue_forms: bool = False,
     extra_stylesheet: str = "",
     preview_player: bool = False,
+    extra_scripts: tuple[str, ...] = (),
 ) -> str:
     """Render shared strict metadata and local assets.
 
     `marker` is the generating tool's own provenance comment: the shell is
     shared, but each page still records which generator produced it.
+    `extra_scripts` appends local deferred modules after `main.js` (and after
+    `preview.js` when enabled), preserving the pre-paint script contract.
     """
 
     prefix = "../" * depth
@@ -128,6 +131,10 @@ def page_head(
         extra += player_stylesheet
     else:
         player_script = ""
+    deferred_scripts = "".join(
+        f'\n  <script src="{prefix}js/{escape(script, quote=True)}" defer></script>'
+        for script in extra_scripts
+    )
     return f"""<!DOCTYPE html>
 {marker}
 <html lang="en-GB" class="no-js">
@@ -162,7 +169,7 @@ def page_head(
   <link rel="alternate" type="application/atom+xml" title="Fluctara Updates" href="{ATOM_FEED_URL}">
   <link rel="icon" href="{prefix}assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="{prefix}css/main.css">{extra}
-  <script src="{prefix}js/main.js" defer></script>{player_script}
+  <script src="{prefix}js/main.js" defer></script>{player_script}{deferred_scripts}
 {render_block(canonical, title, description, home=canonical == f"{BASE_URL}/")}
 </head>"""
 

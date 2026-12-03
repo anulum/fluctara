@@ -192,6 +192,7 @@ STATIC_GATES: list[tuple[str, list[str], Path]] = [
 BROWSER_TEST_FILES: tuple[str, ...] = (
     "tests/e2e/test_panel_smoke.py",
     "tests/e2e/test_public_site_layout.py",
+    "tests/e2e/test_public_sensory_page.py",
     "tests/e2e/test_public_share.py",
     "tests/e2e/test_purchase_recovery.py",
     "tests/e2e/test_public_journey_gate.py",

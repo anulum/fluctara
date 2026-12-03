@@ -1,0 +1,955 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Editorial content for the public sensory body map page
+"""Own the authored anatomical copy, site placements, loops, and live-preview states.
+
+Keeping editorial content separate from ``tools/public_sensory_site.py`` lets
+copy, landmark placements, and device notes evolve and be reviewed independently
+of the projection, CSP validation, and rendering machinery.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Literal
+
+from fluctara.contracts.build_to_order import MAXIMUM_VISUAL_BRIGHTNESS
+from fluctara.devices.catalog import DeviceType, IntegrationStatus
+from fluctara.visualization.vocabulary import FIGURE_NAMES
+
+PublicStatus = Literal["works_today", "simulated", "planned"]
+Direction = Literal["measures", "acts"]
+BodyView = Literal["front", "back"]
+
+PAGE_TITLE = "Sensory Body Map — Fluctara"
+PAGE_DESCRIPTION = (
+    "Anatomical map of Fluctara sensory measurements, outputs, five closed-loop "
+    "pathways, and honest device catalogue status."
+)
+BOUNDARY_TEXT = (
+    "Every interface listed here carries its honest implementation status from "
+    "fluctara.devices.catalog and the session runtime. Works today means the software "
+    "adapter exists (adapter_implemented_unqualified); no hardware path is claimed as "
+    "hardware-qualified until an independent qualification record exists. Simulated "
+    "entries are synthetic signals for testing and are never promoted to physical "
+    "works-today hardware. Planned interfaces are shown for architectural transparency "
+    "and are not delivered features. Fluctara is not a medical device and does not "
+    "diagnose, treat, cure, or prevent any condition."
+)
+
+
+@dataclass(frozen=True)
+class MarkerPlacement:
+    """Anatomical SVG coordinates and peripheral callout anchor for one view."""
+
+    x: int
+    y: int
+    lx: int
+    ly: int
+    align: Literal["start", "end"]
+    x2: int | None = None
+    y2: int | None = None
+
+    def to_dict(self) -> dict[str, int | str]:
+        """Serialize marker geometry into the JSON payload format."""
+
+        payload: dict[str, int | str] = {
+            "x": self.x,
+            "y": self.y,
+            "lx": self.lx,
+            "ly": self.ly,
+            "align": self.align,
+        }
+        if self.x2 is not None and self.y2 is not None:
+            payload["x2"] = self.x2
+            payload["y2"] = self.y2
+        return payload
+
+
+@dataclass(frozen=True)
+class RuntimeDeviceEntry:
+    """Non-catalogue browser/runtime interface or planned roadmap entry."""
+
+    name: str
+    public_status: PublicStatus
+    integration: str
+    detail: str
+
+    def to_dict(self) -> dict[str, object]:
+        """Serialize one non-catalogue runtime or roadmap entry."""
+
+        return {
+            "name": self.name,
+            "source": "runtime",
+            "device_type": None,
+            "integration": self.integration,
+            "public_status": self.public_status,
+            "detail": self.detail,
+        }
+
+
+@dataclass(frozen=True)
+class InterfaceSpec:
+    """Definition of one anatomical body-map site and its catalogue bindings."""
+
+    id: str
+    site: str
+    modality: str
+    direction: Direction
+    short_label: str
+    wave_kind: str
+    summary: str
+    note: str
+    views: tuple[BodyView, ...]
+    front: MarkerPlacement | None = None
+    back: MarkerPlacement | None = None
+    catalog_devices: tuple[DeviceType, ...] = ()
+    catalog_modality_filter: str = ""
+    runtime_devices: tuple[RuntimeDeviceEntry, ...] = ()
+    fallback_status: PublicStatus = "planned"
+
+
+@dataclass(frozen=True)
+class LoopSpec:
+    """Definition of one closed-loop Measure -> Decide -> Act pathway."""
+
+    id: str
+    name: str
+    badge: str
+    source_id: str
+    target_id: str
+    decision_x: int
+    decision_y: int
+    decision_title: str
+    decision_sub: str
+    gate: str
+    worklet_slot: int | None
+    worklet_mode: str
+    routing_tier: str
+    max_latency_ms: int | None
+    steps: tuple[str, str, str]
+    secondary_source_id: str | None = None
+    secondary_target_id: str | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        """Serialize one feedback loop into the ``fluctara.body-map.v1`` contract."""
+
+        payload: dict[str, object] = {
+            "id": self.id,
+            "name": self.name,
+            "badge": self.badge,
+            "from": self.source_id,
+            "to": self.target_id,
+            "decision_pos": {"x": self.decision_x, "y": self.decision_y},
+            "decision_title": self.decision_title,
+            "decision_sub": self.decision_sub,
+            "gate": self.gate,
+            "worklet_slot": self.worklet_slot,
+            "worklet_mode": self.worklet_mode,
+            "routing_tier": self.routing_tier,
+            "max_latency_ms": self.max_latency_ms,
+            "steps": list(self.steps),
+        }
+        if self.secondary_source_id is not None:
+            payload["secondary_from"] = self.secondary_source_id
+        if self.secondary_target_id is not None:
+            payload["secondary_to"] = self.secondary_target_id
+        return payload
+
+
+STATUS_LABELS: Mapping[PublicStatus, Mapping[str, str]] = {
+    "works_today": {
+        "label": "Works today",
+        "glyph": "✓",
+        "catalog": IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value,
+        "meaning": "Adapter implemented; hardware not yet qualified.",
+    },
+    "simulated": {
+        "label": "Simulated",
+        "glyph": "◈",
+        "catalog": IntegrationStatus.SIMULATED.value,
+        "meaning": "Synthetic server/browser signal for demonstration and testing.",
+    },
+    "planned": {
+        "label": "Planned",
+        "glyph": "○",
+        "catalog": IntegrationStatus.NOT_INTEGRATED.value,
+        "meaning": "Not built yet; shown for architectural transparency.",
+    },
+}
+
+
+INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
+    # ── MEASUREMENTS (14) ──
+    InterfaceSpec(
+        id="scalp-eeg",
+        site="Scalp",
+        modality="EEG",
+        direction="measures",
+        short_label="EEG (Scalp)",
+        wave_kind="eeg",
+        summary=(
+            "Multi-channel scalp electroencephalography (10–20 landmarks) feeding Tier-1 "
+            "sub-cycle cortical loops (SWS PLAS slot 0, θ–γ PAC slot 1) and spectral inspection."
+        ),
+        note=(
+            "Hardware timing qualification remains open on every physical EEG transport; "
+            "Tier-1 sub-cycle loops refuse Bluetooth A2DP or routes above 40 ms."
+        ),
+        views=("front", "back"),
+        front=MarkerPlacement(x=230, y=58, lx=356, ly=38, align="start"),
+        back=MarkerPlacement(x=230, y=72, lx=356, ly=50, align="start"),
+        catalog_devices=(
+            DeviceType.OPENBCI_CYTON,
+            DeviceType.OPENBCI_CYTON_DAISY,
+            DeviceType.OPENBCI_GANGLION,
+            DeviceType.MUSE_2,
+            DeviceType.MUSE_S,
+            DeviceType.NEUROSITY_CROWN,
+            DeviceType.LSL_STREAM,
+            DeviceType.SYNTHETIC_EEG,
+            DeviceType.EMOTIV_EPOC_X,
+            DeviceType.EMOTIV_INSIGHT,
+            DeviceType.FOCUSCALM,
+        ),
+    ),
+    InterfaceSpec(
+        id="forehead-fnirs",
+        site="Forehead",
+        modality="fNIRS",
+        direction="measures",
+        short_label="fNIRS",
+        wave_kind="slow",
+        summary=(
+            "Prefrontal functional near-infrared spectroscopy (haemodynamic oxygenation trend)."
+        ),
+        note="Not built yet. Shown in the catalogue with honest not_integrated status.",
+        views=("front",),
+        front=MarkerPlacement(x=212, y=81, lx=102, ly=46, align="end"),
+        catalog_devices=(DeviceType.MENDI_FNIRS,),
+    ),
+    InterfaceSpec(
+        id="forehead-ppg",
+        site="Forehead",
+        modality="PPG (Frontal)",
+        direction="measures",
+        short_label="PPG (Headband)",
+        wave_kind="ppg",
+        summary=(
+            "Optical photoplethysmography sampled at the forehead headband site alongside EEG."
+        ),
+        note="Safari, iOS WebKit, and Firefox require a native host bridge for BLE transports.",
+        views=("front",),
+        front=MarkerPlacement(x=248, y=81, lx=356, ly=70, align="start"),
+        catalog_devices=(DeviceType.MUSE_2, DeviceType.MUSE_S),
+        catalog_modality_filter="64 Hz 24-bit optical PPG over Web Bluetooth 0xFE8D.",
+    ),
+    InterfaceSpec(
+        id="head-imu",
+        site="Head",
+        modality="Head Motion (IMU)",
+        direction="measures",
+        short_label="Head IMU",
+        wave_kind="motion",
+        summary=(
+            "Head-mounted inertial measurement unit used for motion artefact flagging "
+            "and posture awareness."
+        ),
+        note=(
+            "Feeds signal-quality annotations on fluctara.frame.v1 rather than clinical "
+            "motion diagnostics."
+        ),
+        views=("front", "back"),
+        front=MarkerPlacement(x=269, y=86, lx=356, ly=102, align="start"),
+        back=MarkerPlacement(x=269, y=86, lx=356, ly=90, align="start"),
+        catalog_devices=(DeviceType.MUSE_2, DeviceType.MUSE_S),
+        catalog_modality_filter="52 Hz inertial motion stream over Web Bluetooth 0xFE8D.",
+    ),
+    InterfaceSpec(
+        id="eyes-gaze",
+        site="Eyes",
+        modality="Gaze & Eye Movement",
+        direction="measures",
+        short_label="Eye Gaze",
+        wave_kind="step",
+        summary=(
+            "Planned optical gaze direction, blink rate, and saccade tracking to coordinate "
+            "with on-screen visual stimuli."
+        ),
+        note="Not built yet. Visual outputs remain safe and static-capable without gaze input.",
+        views=("front",),
+        front=MarkerPlacement(x=249, y=105, lx=356, ly=134, align="start"),
+        runtime_devices=(
+            RuntimeDeviceEntry(
+                name="Gaze & Eye-Tracking Interface (Owner roadmap)",
+                public_status="planned",
+                integration=IntegrationStatus.NOT_INTEGRATED.value,
+                detail=(
+                    "Planned: not yet in fluctara.devices.catalog; requires local-only "
+                    "processing without remote upload."
+                ),
+            ),
+        ),
+    ),
+    InterfaceSpec(
+        id="face-expression",
+        site="Face & Body",
+        modality="Bodily Expression",
+        direction="measures",
+        short_label="Bodily Expression",
+        wave_kind="slow",
+        summary=(
+            "Planned multimodal tracking of facial micro-expression, tension, and "
+            "full-body postural expression."
+        ),
+        note=(
+            "Not built yet. Explicit consent and local processing boundaries apply "
+            "before implementation."
+        ),
+        views=("front", "back"),
+        front=MarkerPlacement(x=196, y=134, lx=102, ly=150, align="end"),
+        back=MarkerPlacement(x=192, y=186, lx=92, ly=236, align="end"),
+        runtime_devices=(
+            RuntimeDeviceEntry(
+                name="Facial & Postural Expression Pipeline (Owner roadmap)",
+                public_status="planned",
+                integration=IntegrationStatus.NOT_INTEGRATED.value,
+                detail=(
+                    "Planned: not built yet; local-only processing boundary required before "
+                    "any capture."
+                ),
+            ),
+        ),
+    ),
+    InterfaceSpec(
+        id="mouth-breath",
+        site="Mouth & Nose",
+        modality="Acoustic Breath Phase",
+        direction="measures",
+        short_label="Acoustic Breath",
+        wave_kind="breath",
+        summary=(
+            "In-app acoustic breath phase detector using the local microphone "
+            "(acoustic-breath-bus.ts) to track inhalation and exhalation cycles "
+            "without extra hardware."
+        ),
+        note=(
+            "Runs locally in-browser; microphone audio stays on-device and never "
+            "leaves the session."
+        ),
+        views=("front",),
+        front=MarkerPlacement(x=230, y=136, lx=356, ly=166, align="start"),
+        runtime_devices=(
+            RuntimeDeviceEntry(
+                name="In-App Microphone Acoustic Breath Detector",
+                public_status="works_today",
+                integration=IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value,
+                detail=(
+                    "Implemented in fluctara-app (acoustic-breath-bus.ts) feeding "
+                    "Worklet Slot 3 and the Breath Pacer loop."
+                ),
+            ),
+        ),
+    ),
+    InterfaceSpec(
+        id="chest-motion",
+        site="Chest (Upper)",
+        modality="Chest Motion (Accel)",
+        direction="measures",
+        short_label="Chest Accel",
+        wave_kind="motion",
+        summary=(
+            "3-axis chest-strap accelerometry for posture, breathing chest-wall excursion, "
+            "and motion artefact gating."
+        ),
+        note="Pairs alongside ECG over the same Polar H10 PMD link.",
+        views=("front",),
+        front=MarkerPlacement(x=230, y=226, lx=78, ly=222, align="end"),
+        catalog_devices=(DeviceType.POLAR_H10,),
+        catalog_modality_filter=(
+            "25/50/100/200 Hz 3-axis accelerometer over Polar PMD Web Bluetooth."
+        ),
+    ),
+    InterfaceSpec(
+        id="chest-ecg",
+        site="Chest (Precordium)",
+        modality="ECG & Beat-to-Beat (RR/IBI)",
+        direction="measures",
+        short_label="ECG & IBI",
+        wave_kind="ecg",
+        summary=(
+            "Signed 24-bit single-lead ECG with host-timed Pan-Tompkins RR extraction "
+            "driving 0.1 Hz RSA baroreflex (Worklet Slot 2) and Server Macro adaptation."
+        ),
+        note="Polar AccessLink cloud OAuth is not integrated; live capture uses direct local BLE.",
+        views=("front",),
+        front=MarkerPlacement(x=252, y=268, lx=392, ly=234, align="start"),
+        catalog_devices=(
+            DeviceType.POLAR_H10,
+            DeviceType.SYNTHETIC_HR,
+            DeviceType.LIEF,
+        ),
+    ),
+    InterfaceSpec(
+        id="chest-hr",
+        site="Chest (Strap)",
+        modality="Heart Rate (BLE)",
+        direction="measures",
+        short_label="BLE Heart Rate",
+        wave_kind="ppg",
+        summary=(
+            "Standard Bluetooth SIG 0x180D / 0x2A37 heart-rate and RR-interval notifications "
+            "across generic chest straps."
+        ),
+        note="Feeds the Server Macro loop (Tier-2 macro control) and closed-loop HRV workspace.",
+        views=("front",),
+        front=MarkerPlacement(x=204, y=268, lx=78, ly=268, align="end"),
+        catalog_devices=(
+            DeviceType.GENERIC_BLE_HR,
+            DeviceType.POLAR_VERITY,
+            DeviceType.HEARTMATH,
+        ),
+    ),
+    InterfaceSpec(
+        id="chest-breath",
+        site="Chest / Abdomen",
+        modality="Respiration Belt",
+        direction="measures",
+        short_label="Breath Belt",
+        wave_kind="breath",
+        summary=(
+            "Mechanical thoracic/abdominal expansion belt streamed directly over Chromium "
+            "WebSerial into Worklet Slot 3 (Respiration)."
+        ),
+        note=(
+            "Drives the Breath Pacer loop and 0.1 Hz resonance alignment without microphone pickup."
+        ),
+        views=("front",),
+        front=MarkerPlacement(x=230, y=314, lx=72, ly=316, align="end"),
+        catalog_devices=(DeviceType.SPIRE,),
+        runtime_devices=(
+            RuntimeDeviceEntry(
+                name="Respiration Belt (Chromium WebSerial)",
+                public_status="works_today",
+                integration=IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value,
+                detail=(
+                    "Browser WebSerial respiration stream implemented in sensor-bus.ts "
+                    "(adapter_implemented_unqualified)."
+                ),
+            ),
+        ),
+    ),
+    InterfaceSpec(
+        id="wrist-emotibit",
+        site="Wrist / Arm",
+        modality="Skin Temp, EDA & PPG",
+        direction="measures",
+        short_label="Temp / EDA / PPG",
+        wave_kind="eda",
+        summary=(
+            "Multimodal autonomic physiology at the wrist or arm: skin temperature, "
+            "electrodermal activity (EDA), optical PPG, and 6-axis IMU."
+        ),
+        note=(
+            "Requires local installation on the same LAN as EmotiBit; hardware qualification open."
+        ),
+        views=("front", "back"),
+        front=MarkerPlacement(x=86, y=432, lx=38, ly=434, align="end"),
+        back=MarkerPlacement(x=86, y=432, lx=38, ly=434, align="end"),
+        catalog_devices=(DeviceType.EMOTIBIT,),
+    ),
+    InterfaceSpec(
+        id="wrist-wearables",
+        site="Wrist / Finger",
+        modality="Sleep, HRV & Activity Wearables",
+        direction="measures",
+        short_label="Wearables (OAuth)",
+        wave_kind="slow",
+        summary=(
+            "Longitudinal overnight sleep staging, resting HRV, and daily activity context "
+            "from consumer wearables."
+        ),
+        note=(
+            "Explicitly marked unavailable on fluctara.com/sessions/ until operator "
+            "credentials or companion apps exist."
+        ),
+        views=("front", "back"),
+        front=MarkerPlacement(x=374, y=430, lx=414, ly=434, align="start"),
+        back=MarkerPlacement(x=374, y=430, lx=414, ly=434, align="start"),
+        catalog_devices=(
+            DeviceType.OURA_RING,
+            DeviceType.WHOOP_BAND,
+            DeviceType.FITBIT,
+            DeviceType.GARMIN,
+            DeviceType.SAMSUNG_HEALTH,
+            DeviceType.HUAWEI_HEALTH,
+            DeviceType.APPLE_WATCH,
+            DeviceType.WITHINGS,
+            DeviceType.EIGHTSLEEP,
+            DeviceType.TERRA_UNIFIED,
+        ),
+    ),
+    InterfaceSpec(
+        id="arm-glucose",
+        site="Upper Arm",
+        modality="Continuous Glucose (CGM)",
+        direction="measures",
+        short_label="Glucose (CGM)",
+        wave_kind="slow",
+        summary=(
+            "Planned interstitial glucose context for slow-timescale metabolic correlation — "
+            "strictly non-clinical."
+        ),
+        note=(
+            "Not built yet. Never used for medical dosing, diabetes management, or clinical alarms."
+        ),
+        views=("front", "back"),
+        front=MarkerPlacement(x=336, y=278, lx=392, ly=280, align="start"),
+        back=MarkerPlacement(x=336, y=278, lx=392, ly=280, align="start"),
+        catalog_devices=(DeviceType.DEXCOM, DeviceType.FREESTYLE_LIBRE),
+    ),
+    # ── OUTPUTS (5) ──
+    InterfaceSpec(
+        id="ears-audio",
+        site="Ears (Bilateral)",
+        modality="Dichotic & Binaural Audio",
+        direction="acts",
+        short_label="Dichotic Audio",
+        wave_kind="binaural",
+        summary=(
+            "Primary dichotic stereo output (Channels 1–2): binaural, monaural, and "
+            "isochronic carriers, seeded noise layers, and phase-locked acoustic actuation "
+            "over headphones."
+        ),
+        note=(
+            "Start at low volume. Binaural construction requires separate left and right "
+            "headphone delivery."
+        ),
+        views=("front", "back"),
+        front=MarkerPlacement(x=184, y=109, x2=276, y2=109, lx=102, ly=114, align="end"),
+        back=MarkerPlacement(x=184, y=109, x2=276, y2=109, lx=102, ly=114, align="end"),
+        runtime_devices=(
+            RuntimeDeviceEntry(
+                name="Stereo Headphones (Discrete Ch 1–2)",
+                public_status="works_today",
+                integration=IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value,
+                detail=(
+                    "EBU R128 loudness and true-peak checked; isolated from somatic tactile "
+                    "channels (never mixed into the headphone pair)."
+                ),
+            ),
+            RuntimeDeviceEntry(
+                name="Wired Low-Latency Audio Route (< 40 ms)",
+                public_status="works_today",
+                integration=IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value,
+                detail=(
+                    "Required for Tier-1 sub-cycle EEG loops; Bluetooth A2DP is refused "
+                    "automatically by ControlTrustGate."
+                ),
+            ),
+        ),
+    ),
+    InterfaceSpec(
+        id="eyes-visual",
+        site="Eyes (Visual Field)",
+        modality="Visual Stimuli on Screen",
+        direction="acts",
+        short_label="Visual Stimuli",
+        wave_kind="cymatics",
+        summary=(
+            "On-screen visual synthesis keeping categories strictly apart: three "
+            "audio-derived signal views, eight labelled simulated cymatics figures, "
+            "isoluminant field, and opt-in entrainment."
+        ),
+        note=(
+            "All flashing rates are declared explicitly; static alternatives are first-class modes."
+        ),
+        views=("front",),
+        front=MarkerPlacement(x=210, y=105, lx=102, ly=80, align="end"),
+        runtime_devices=(
+            RuntimeDeviceEntry(
+                name=f"{len(FIGURE_NAMES)}-View Visual Vocabulary Renderer",
+                public_status="works_today",
+                integration=IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value,
+                detail=(
+                    "Shared figure names across backend, renderer, and browser "
+                    f"({', '.join(FIGURE_NAMES)}); brightness capped at "
+                    f"{MAXIMUM_VISUAL_BRIGHTNESS:g}."
+                ),
+            ),
+            RuntimeDeviceEntry(
+                name="Opt-in Flashing Entrainment & Isoluminant Field",
+                public_status="works_today",
+                integration=IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value,
+                detail=(
+                    "Gated behind per-open photosensitivity consent, automatically disabled "
+                    "under prefers-reduced-motion, with a static alternative."
+                ),
+            ),
+        ),
+    ),
+    InterfaceSpec(
+        id="body-tactile",
+        site="Torso / Admitted Body Sites",
+        modality="Multichannel Tactile Stem",
+        direction="acts",
+        short_label="Tactile Stem (Ch 3–4)",
+        wave_kind="tactile",
+        summary=(
+            "25–80 Hz somatic vibroacoustic transducers placed on session-screen-admitted "
+            "body sites (anterior torso or paraspinal back), driven over disjoint discrete "
+            "channels (Ch 3–4) or a secondary audio sink."
+        ),
+        note=(
+            "Refuses activation unless all 4 somatic contraindication checks are confirmed "
+            "(no pacemaker/ICD, no acute thrombosis, not pregnant, intact skin); mutes "
+            "immediately on page hide."
+        ),
+        views=("front", "back"),
+        front=MarkerPlacement(x=230, y=368, lx=392, ly=368, align="start"),
+        back=MarkerPlacement(x=230, y=294, lx=392, ly=326, align="start"),
+        runtime_devices=(
+            RuntimeDeviceEntry(
+                name="Discrete Multichannel Interface (4–8 ch · Ch 3–4)",
+                public_status="works_today",
+                integration=IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value,
+                detail=(
+                    "Sample-clock-locked via DiscreteMultichannelHost; never mixes tactile "
+                    "energy into Ch 1–2 headphones (hardware not qualified)."
+                ),
+            ),
+            RuntimeDeviceEntry(
+                name="Secondary AudioContext Sink (setSinkId)",
+                public_status="works_today",
+                integration=IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value,
+                detail=(
+                    "Dedicated vibroacoustic transducer output device guarded by the "
+                    "4-item per-session somatic contraindication screen."
+                ),
+            ),
+        ),
+    ),
+    InterfaceSpec(
+        id="hands-haptics",
+        site="Hands (Palmar)",
+        modality="DualSense & Joy-Con Haptics",
+        direction="acts",
+        short_label="WebHID Haptics",
+        wave_kind="tactile",
+        summary=(
+            "High-definition voice-coil (Sony DualSense) and linear resonant actuator "
+            "(Nintendo Joy-Con LRA) tactile pulses driven over Chromium WebHID."
+        ),
+        note=(
+            "Withdrawing any somatic screening check immediately transmits neutral safe-zero "
+            "and disconnects."
+        ),
+        views=("front", "back"),
+        front=MarkerPlacement(x=76, y=486, x2=384, y2=486, lx=34, ly=492, align="end"),
+        back=MarkerPlacement(x=76, y=486, x2=384, y2=486, lx=34, ly=492, align="end"),
+        runtime_devices=(
+            RuntimeDeviceEntry(
+                name="DualSense Voice-Coil & Joy-Con LRA (WebHID)",
+                public_status="works_today",
+                integration=IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value,
+                detail=(
+                    "Implemented in WebHidHapticsPanel.tsx with 4-item somatic screen, "
+                    "hard -12 dBFS amplitude ceiling, and instant neutral safe-zero on "
+                    "focus-loss, pause, or pagehide."
+                ),
+            ),
+        ),
+    ),
+    InterfaceSpec(
+        id="wrist-apollo",
+        site="Wrist / Inner Forearm",
+        modality="Apollo Neuro Haptics",
+        direction="acts",
+        short_label="Apollo Neuro",
+        wave_kind="tactile",
+        summary=(
+            "Planned wrist/ankle wearable vibration band for gentle low-frequency somatic cues."
+        ),
+        note="Not built yet. Shown in the catalogue with honest not_integrated status.",
+        views=("front", "back"),
+        front=MarkerPlacement(x=104, y=392, lx=46, ly=390, align="end"),
+        back=MarkerPlacement(x=104, y=392, lx=46, ly=390, align="end"),
+        catalog_devices=(DeviceType.APOLLO_NEURO,),
+    ),
+)
+
+
+LOOP_SPECS: tuple[LoopSpec, ...] = (
+    LoopSpec(
+        id="server-macro",
+        name="Server Macro",
+        badge="Tier 2 · Macro",
+        source_id="chest-ecg",
+        target_id="ears-audio",
+        decision_x=422,
+        decision_y=196,
+        decision_title="SERVER MACRO",
+        decision_sub="Tier-2 controller",
+        gate="Routing: tier2_macro_control · Heart-rhythm beat adaptation",
+        worklet_slot=None,
+        worklet_mode="server_macro",
+        routing_tier="tier2_macro_control",
+        max_latency_ms=None,
+        steps=(
+            (
+                "1 · MEASURE — Chest ECG (Polar H10 130 Hz) or BLE HR strap (0x180D) "
+                "streams heart rhythm and beat-to-beat intervals into fluctara.frame.v1."
+            ),
+            (
+                "2 · DECIDE — Causal sensor projector evaluates frame quality annotations "
+                "and computes a bounded macro beat-frequency adjustment without abrupt jumps."
+            ),
+            (
+                "3 · ACT — Stereo headphone channels (Ch 1–2) smoothly ramp the dichotic "
+                "beat frequency while keeping carrier loudness within EBU R128 bounds."
+            ),
+        ),
+    ),
+    LoopSpec(
+        id="sws-plas",
+        name="SWS PLAS",
+        badge="Tier 1 · Slot 0",
+        source_id="scalp-eeg",
+        target_id="ears-audio",
+        decision_x=12,
+        decision_y=186,
+        decision_title="WASM SLOT 0",
+        decision_sub="sws_plas <40 ms",
+        gate="Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)",
+        worklet_slot=0,
+        worklet_mode="sws_plas",
+        routing_tier="tier1_sub_cycle_phase_lock",
+        max_latency_ms=40,
+        steps=(
+            (
+                "1 · MEASURE — Scalp EEG (OpenBCI, Muse, or LSL) writes slow-wave "
+                "oscillation samples into lock-free SharedArrayBuffer Worklet Slot 0."
+            ),
+            (
+                "2 · DECIDE — Rust/WASM AudioWorklet predicts slow-wave up-state phase "
+                "ahead of ear latency; ControlTrustGate admits only if route latency "
+                "is below 40 ms and not A2DP."
+            ),
+            (
+                "3 · ACT — Phase-locked pink-noise acoustic bursts trigger cleanly on "
+                "Ears (Ch 1–2) with 12 ms de-click ramps."
+            ),
+        ),
+    ),
+    LoopSpec(
+        id="theta-gamma",
+        name="θ–γ PAC",
+        badge="Tier 1 · Slot 1",
+        source_id="scalp-eeg",
+        target_id="ears-audio",
+        decision_x=438,
+        decision_y=196,
+        decision_title="WASM SLOT 1",
+        decision_sub="theta_gamma_pac",
+        gate="Gate: Tier-1 sub-cycle phase lock · wired audio required",
+        worklet_slot=1,
+        worklet_mode="theta_gamma_pac",
+        routing_tier="tier1_sub_cycle_phase_lock",
+        max_latency_ms=40,
+        steps=(
+            (
+                "1 · MEASURE — Scalp EEG feeds instantaneous theta-band phase into "
+                "SharedArrayBuffer Worklet Slot 1."
+            ),
+            (
+                "2 · DECIDE — Real-time WASM estimator tracks theta phase quality and "
+                "checks ControlTrustGate (admit, hold, or off) before unlocking modulation."
+            ),
+            (
+                "3 · ACT — Ears (Ch 1–2) deliver theta-coupled gamma amplitude envelopes "
+                "aligned to the predicted ear phase."
+            ),
+        ),
+    ),
+    LoopSpec(
+        id="rsa-01hz",
+        name="0.1 Hz RSA",
+        badge="Slot 2 · Resonance",
+        source_id="chest-ecg",
+        target_id="body-tactile",
+        secondary_target_id="ears-audio",
+        decision_x=444,
+        decision_y=326,
+        decision_title="WASM SLOT 2",
+        decision_sub="rsa_baroreflex",
+        gate="Gate: Cardiac IBI quality check + somatic screen for Ch 3–4 tactile",
+        worklet_slot=2,
+        worklet_mode="rsa_baroreflex",
+        routing_tier="tier1_sub_cycle_phase_lock",
+        max_latency_ms=40,
+        steps=(
+            (
+                "1 · MEASURE — Chest ECG (Polar H10) streams beat-to-beat IBI into "
+                "Worklet Slot 2 to track respiratory sinus arrhythmia around 0.1 Hz."
+            ),
+            (
+                "2 · DECIDE — rsa_baroreflex controller aligns pacing period to the user's "
+                "calibration-passport resonance frequency and verifies the somatic safety screen."
+            ),
+            (
+                "3 · ACT — Coordinated breath and resonance pacing acts simultaneously "
+                "through Ears (Ch 1–2) and the disjoint multichannel tactile stem (Ch 3–4)."
+            ),
+        ),
+    ),
+    LoopSpec(
+        id="breath-pacer",
+        name="Breath Pacer",
+        badge="Slot 3 · Pacing",
+        source_id="chest-breath",
+        target_id="eyes-visual",
+        secondary_source_id="mouth-breath",
+        decision_x=14,
+        decision_y=186,
+        decision_title="WASM SLOT 3",
+        decision_sub="Breath tracker",
+        gate="Gate: Local mic or WebSerial belt · static visual alternative supported",
+        worklet_slot=3,
+        worklet_mode="breath_pacer",
+        routing_tier="tier2_macro_control",
+        max_latency_ms=None,
+        steps=(
+            (
+                "1 · MEASURE — WebSerial respiration belt (chest/abdomen) or local "
+                "microphone acoustic breath detector (mouth/nose) streams breath phase "
+                "into Slot 3."
+            ),
+            (
+                "2 · DECIDE — Breath phase tracker smooths inhalation and exhalation "
+                "transitions and checks reduced-motion and visual-safety settings."
+            ),
+            (
+                "3 · ACT — Visual pacing cue renders on screen (with non-flashing static "
+                "alternative) alongside optional gentle audio or haptic phase markers."
+            ),
+        ),
+    ),
+)
+
+
+LIVE_SCENARIOS: Mapping[str, Mapping[str, object]] = {
+    "rsa_active": {
+        "active": ["chest-ecg", "chest-breath", "ears-audio", "body-tactile"],
+        "refused": {},
+        "simulated": [],
+        "loop": "rsa-01hz",
+        "bus": "Polar H10 (130 Hz) + WebSerial Belt · quality: normal",
+        "worklet": "Slot 2 (rsa_baroreflex) · ControlTrustGate: ADMIT",
+        "audio": "Discrete 4 ch · Ch 1–2 Headphones · Ch 3–4 Tactile",
+        "tactile": "4/4 Somatic Screen OK · 40 Hz stem active",
+        "classes": {
+            "bus": "is-active",
+            "worklet": "is-active",
+            "audio": "is-active",
+            "tactile": "is-active",
+        },
+    },
+    "sws_active": {
+        "active": ["scalp-eeg", "ears-audio"],
+        "refused": {},
+        "simulated": [],
+        "loop": "sws-plas",
+        "bus": "OpenBCI Cyton (250 Hz · 8 ch) · tier1_sub_cycle_phase_lock",
+        "worklet": "Slot 0 (sws_plas) · latency 18.4 ms < 40 ms · ADMIT",
+        "audio": "Wired USB-DAC Ch 1–2 · Pink-noise bursts armed",
+        "tactile": "Tactile stem idle (not requested by SWS PLAS)",
+        "classes": {
+            "bus": "is-active",
+            "worklet": "is-active",
+            "audio": "is-active",
+            "tactile": "",
+        },
+    },
+    "refusal": {
+        "active": ["scalp-eeg"],
+        "refused": {
+            "ears-audio": (
+                "REFUSED (bluetooth_a2dp_refused): Wireless Bluetooth A2DP audio exceeds "
+                "the 40 ms Tier-1 sub-cycle latency limit. ControlTrustGate latched OFF — "
+                "connect wired headphones."
+            ),
+            "body-tactile": (
+                "REFUSED (somatic_screen_incomplete): Multichannel tactile stem cannot start "
+                "until all 4 per-session contraindication checks are confirmed."
+            ),
+            "hands-haptics": (
+                "REFUSED (tactile_axis_disabled): Neutral safe-zero transmitted; WebHID "
+                "haptics muted until tactile output preference and 4/4 screen are active."
+            ),
+        },
+        "simulated": [],
+        "loop": "sws-plas",
+        "bus": "OpenBCI Ganglion (200 Hz) · streaming (upstream ready)",
+        "worklet": "Slot 0 (sws_plas) · REFUSED: bluetooth_a2dp_refused · OFF",
+        "audio": "Bluetooth A2DP detected · Tier-1 sub-cycle blocked",
+        "tactile": "REFUSED: 4/4 somatic screen incomplete · safe-zero held",
+        "classes": {
+            "bus": "is-active",
+            "worklet": "is-refused",
+            "audio": "is-refused",
+            "tactile": "is-refused",
+        },
+    },
+    "sim_demo": {
+        "active": ["ears-audio", "eyes-visual"],
+        "refused": {},
+        "simulated": ["scalp-eeg", "chest-ecg"],
+        "loop": "server-macro",
+        "bus": "Synthetic EEG + Synthetic HR · simulated: true",
+        "worklet": "Server Macro Demo · SIMULATED (not physical physiology)",
+        "audio": "Ch 1–2 Preview Stereo · 432 Hz / 10 Hz beat",
+        "tactile": "Tactile & WebHID idle",
+        "classes": {
+            "bus": "is-sim",
+            "worklet": "is-sim",
+            "audio": "is-active",
+            "tactile": "",
+        },
+    },
+}
+
+
+SILHOUETTE_PATH = (
+    "M 230 46 C 254 46, 269 63, 269 91 C 276 93, 279 102, 277 112 "
+    "C 276 119, 272 123, 267 123 C 264 139, 253 152, 245 157 L 246 179 "
+    "C 259 187, 294 191, 316 203 C 332 211, 340 232, 344 264 "
+    "C 349 294, 353 324, 357 346 C 365 378, 376 410, 384 438 "
+    "C 394 452, 405 468, 407 484 C 408 492, 403 496, 399 490 "
+    "C 397 499, 392 511, 387 510 C 383 514, 378 511, 377 503 "
+    "C 373 508, 368 504, 369 494 C 365 492, 361 482, 363 473 "
+    "C 356 471, 351 463, 356 456 C 359 452, 364 447, 364 441 "
+    "C 352 414, 338 380, 326 346 C 317 318, 309 282, 304 252 "
+    "C 299 286, 293 326, 288 358 C 296 386, 304 416, 302 448 "
+    "C 299 490, 292 528, 283 562 C 289 596, 288 634, 274 686 "
+    "C 279 701, 288 712, 286 721 C 282 729, 258 729, 247 720 "
+    "C 245 711, 251 698, 253 686 C 246 640, 244 600, 245 562 "
+    "C 239 522, 234 476, 230 452 C 226 476, 221 522, 215 562 "
+    "C 216 600, 214 640, 207 686 C 209 698, 215 711, 213 720 "
+    "C 202 729, 178 729, 174 721 C 172 712, 181 701, 186 686 "
+    "C 172 634, 171 596, 177 562 C 168 528, 161 490, 158 448 "
+    "C 156 416, 164 386, 172 358 C 167 326, 161 286, 156 252 "
+    "C 151 282, 143 318, 134 346 C 122 380, 108 414, 96 441 "
+    "C 96 447, 101 452, 104 456 C 109 463, 104 471, 97 473 "
+    "C 99 482, 95 492, 91 494 C 92 504, 87 508, 83 503 "
+    "C 82 511, 77 514, 73 510 C 68 511, 63 499, 61 490 "
+    "C 57 496, 52 492, 53 484 C 55 468, 66 452, 76 438 "
+    "C 84 410, 95 378, 103 346 C 107 324, 111 294, 116 264 "
+    "C 120 232, 128 211, 144 203 C 166 191, 201 187, 214 179 L 215 157 "
+    "C 207 152, 196 139, 193 123 C 188 123, 184 119, 183 112 "
+    "C 181 102, 184 93, 191 91 C 191 63, 206 46, 230 46 Z"
+)

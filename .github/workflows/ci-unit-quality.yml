@@ -281,6 +281,17 @@ jobs:
           coverage report \
             --include='tools/public_catalogue_site.py,tools/public_offer_skus.py,tools/public_purchase_controls.py' \
             --show-missing --precision=2 --fail-under=100
+      - name: Enforce exact public sensory page coverage
+        env:
+          COVERAGE_FILE: /tmp/fluctara-public-sensory-coverage/.coverage
+        run: |
+          mkdir -p /tmp/fluctara-public-sensory-coverage
+          coverage run --branch \
+            --source=tools.public_sensory_site,tools.public_sensory_content \
+            -m pytest tests/unit/test_public_sensory_site.py -q --timeout=30
+          coverage report \
+            --include='tools/public_sensory_site.py,tools/public_sensory_content.py' \
+            --show-missing --precision=2 --fail-under=100
       - name: Enforce exact figure safety-envelope coverage
         env:
           COVERAGE_FILE: /tmp/fluctara-figure-sweep-coverage/.coverage

@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<!-- generated-by: fluctara-public-sensory-v1 -->
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+  <script src="../js/boot.js"></script>
+  <title>Sensory Body Map — Fluctara</title>
+  <meta name="description" content="Anatomical map of Fluctara sensory measurements, outputs, five closed-loop pathways, and honest device catalogue status.">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta name="tdm-reservation" content="1">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Sensory Body Map — Fluctara">
+  <meta property="og:description" content="Anatomical map of Fluctara sensory measurements, outputs, five closed-loop pathways, and honest device catalogue status.">
+  <meta property="og:url" content="https://fluctara.com/sensory/">
+  <meta property="og:image" content="https://fluctara.com/assets/screenshot.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
+  <meta property="og:locale" content="en_GB">
+  <meta property="og:site_name" content="Fluctara">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Sensory Body Map — Fluctara">
+  <meta name="twitter:description" content="Anatomical map of Fluctara sensory measurements, outputs, five closed-loop pathways, and honest device catalogue status.">
+  <meta name="twitter:image" content="https://fluctara.com/assets/screenshot.png">
+  <meta name="twitter:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
+  <link rel="canonical" href="https://fluctara.com/sensory/">
+  <link rel="alternate" hreflang="en-GB" href="https://fluctara.com/sensory/">
+  <link rel="alternate" hreflang="x-default" href="https://fluctara.com/sensory/">
+  <link rel="alternate" type="application/atom+xml" title="Fluctara Updates" href="https://fluctara.com/feed.xml">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/sensory.css">
+  <script src="../js/main.js" defer></script>
+  <script src="../js/sensory-data.js" defer></script>
+  <script src="../js/sensory-map.js" defer></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://fluctara.com/sensory/#webpage",
+        "url": "https://fluctara.com/sensory/",
+        "name": "Sensory Body Map — Fluctara",
+        "description": "Anatomical map of Fluctara sensory measurements, outputs, five closed-loop pathways, and honest device catalogue status.",
+        "inLanguage": "en-GB",
+        "isPartOf": {
+          "@id": "https://fluctara.com/#website"
+        }
+      }
+    ]
+  }
+  </script>
+</head><body>
+<div class="site-field" aria-hidden="true"></div>
+<canvas id="site-canvas" aria-hidden="true"></canvas>
+<a href="#main-content" class="skip-link">Skip to content</a>
+<nav class="nav nav-scrolled" aria-label="Main navigation">
+  <div class="container">
+    <a href="/" class="nav-brand" aria-label="Fluctara home">Fluctara</a>
+    <ul class="nav-links" id="primary-navigation">
+      <li><a href="/technology/">Technology</a></li>
+      <li><a href="/sessions/">Sessions</a></li>
+      <li><a href="/evidence-architecture/">Evidence</a></li>
+      <li><a href="/safety/">Safety</a></li>
+      <li><a href="/programmes/">Programmes</a></li>
+      <li><a href="/pricing/">Pricing</a></li>
+      <li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app">Open App</a></li>
+      <li><button class="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch colour theme"><span class="icon-sun" aria-hidden="true">&#9728;</span><span class="icon-moon" aria-hidden="true">&#9790;</span></button></li>
+    </ul>
+    <button class="hamburger" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
+  </div>
+</nav>
+<main id="main-content" class="sensory-main">
+  <div class="container">
+    <nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">Sensory body map</span><meta itemprop="position" content="2"></li></ol></nav>
+    <header class="sensory-header">
+      <div>
+        <p class="sensory-eyebrow">Sensory Interfaces · Anatomical Map</p>
+        <h1>Where Fluctara senses the body, acts on it, and closes a loop.</h1>
+      </div>
+      <div>
+        <p class="sensory-lede">
+          Every interface below maps directly to <code>fluctara.devices.catalog</code> and the
+          session runtime. Select any anatomical landmark, flip anterior and posterior views,
+          filter by direction or status, step through all five closed-loop pathways, or preview
+          how the live app shows active, idle, simulated, and fail-closed refused states.
+        </p>
+      </div>
+      <div class="honesty-strip">
+        <span><strong>Honest catalogue status:</strong></span>
+        <span><span class="glyph glyph-measure" aria-hidden="true">✓</span> <strong>Works today</strong> = adapter implemented, hardware not yet qualified</span>
+        <span><span class="glyph glyph-sim" aria-hidden="true">◈</span> <strong>Simulated</strong> = synthetic demonstration signal</span>
+        <span><span class="glyph" aria-hidden="true">○</span> <strong>Planned</strong> = not built yet</span>
+        <span>· No medical or efficacy claims.</span>
+      </div>
+    </header>
+
+    <section class="sensory-toolbar" aria-label="Body map display mode and filters">
+      <div class="tool-group" role="group" aria-label="Surface mode">
+        <span class="tool-label">Surface</span>
+        <button type="button" class="seg-btn" id="mode-site-btn" aria-pressed="true">Atlas (fluctara.com)</button>
+        <button type="button" class="seg-btn mode-live" id="mode-app-btn" aria-pressed="false">Live Session Preview (app)</button>
+      </div>
+
+      <div class="tool-group" role="group" aria-label="Filter by direction">
+        <span class="tool-label">Direction</span>
+        <button type="button" class="seg-btn" data-dir="all" aria-pressed="true">All</button>
+        <button type="button" class="seg-btn" data-dir="measures" aria-pressed="false"><span class="glyph glyph-measure" aria-hidden="true">●</span> Measures</button>
+        <button type="button" class="seg-btn" data-dir="acts" aria-pressed="false"><span class="glyph glyph-act" aria-hidden="true">◆</span> Acts</button>
+        <button type="button" class="seg-btn" data-dir="loop" aria-pressed="false"><span class="glyph glyph-loop" aria-hidden="true">⟶</span> Loops</button>
+      </div>
+
+      <div class="tool-group" role="group" aria-label="Filter by catalogue status">
+        <span class="tool-label">Status</span>
+        <button type="button" class="seg-btn" data-status="all" aria-pressed="true">All</button>
+        <button type="button" class="seg-btn" data-status="works_today" aria-pressed="false"><span class="glyph" aria-hidden="true">✓</span> Works today</button>
+        <button type="button" class="seg-btn" data-status="simulated" aria-pressed="false"><span class="glyph glyph-sim" aria-hidden="true">◈</span> Simulated</button>
+        <button type="button" class="seg-btn" data-status="planned" aria-pressed="false"><span class="glyph" aria-hidden="true">○</span> Planned</button>
+      </div>
+
+      <div class="tool-group" role="group" aria-label="Animation preference">
+        <button type="button" class="seg-btn motion-btn" id="motion-toggle" aria-pressed="false">Reduced motion: Off</button>
+      </div>
+    </section>
+
+    <section class="live-bar" id="live-bar" hidden aria-label="Live in-app session preview scenarios">
+      <div class="live-bar-top">
+        <span class="live-badge"><span class="live-dot" aria-hidden="true"></span> Live In-App Variant Preview · Sensor Bus + Worklet Slots 0–3 + Multichannel Routing</span>
+        <div class="scenario-pills" role="group" aria-label="Simulated live session states">
+          <button type="button" class="scenario-btn" data-scenario="rsa_active" aria-pressed="true">Active: 0.1 Hz RSA + Tactile Ch 3–4</button>
+          <button type="button" class="scenario-btn" data-scenario="sws_active" aria-pressed="false">Active: SWS PLAS (Slot 0 · EEG)</button>
+          <button type="button" class="scenario-btn" data-scenario="refusal" aria-pressed="false">Fail-Closed Refusal (A2DP + Screen)</button>
+          <button type="button" class="scenario-btn" data-scenario="sim_demo" aria-pressed="false">Simulated Demo (Synthetic Bus)</button>
+        </div>
+      </div>
+      <div class="app-telemetry-strip" aria-live="polite">
+        <div class="tele-cell"><span class="tele-k">Sensor Bus (fluctara.frame.v1)</span><span class="tele-v" id="tele-bus">—</span></div>
+        <div class="tele-cell"><span class="tele-k">Worklet Slots 0–3 &amp; Trust Gate</span><span class="tele-v" id="tele-worklet">—</span></div>
+        <div class="tele-cell"><span class="tele-k">Multichannel Audio Routing</span><span class="tele-v" id="tele-audio">—</span></div>
+        <div class="tele-cell"><span class="tele-k">Tactile &amp; WebHID Safety Gate</span><span class="tele-v" id="tele-tactile">—</span></div>
+      </div>
+    </section>
+
+    <section class="sensory-workspace" aria-label="Interactive anatomical sensory map">
+      <div class="stage-card">
+        <div class="stage-head">
+          <span class="stage-title" id="view-readout">Anterior (Front) · Anatomical Reference</span>
+          <div class="stage-controls">
+            <button type="button" class="mini-btn" id="view-front-btn" aria-pressed="true">Front (Anterior)</button>
+            <button type="button" class="mini-btn" id="view-back-btn" aria-pressed="false">Back (Posterior)</button>
+            <button type="button" class="mini-btn" id="overlay-toggle-btn" aria-pressed="true">Internal overlay</button>
+          </div>
+        </div>
+
+        <div class="svg-stage">
+          <svg id="body-svg" class="body-svg" viewBox="-64 0 588 760" role="group" aria-label="Anatomical human body map of Fluctara sensory interfaces. Use Tab or Arrow keys to move between body sites and Enter to inspect.">
+            <defs>
+              <pattern id="hatch-sim" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="5" height="5" fill="var(--bg-primary)"/>
+                <line x1="0" y1="0" x2="0" y2="5" stroke="var(--state-simulated)" stroke-width="2.2"/>
+              </pattern>
+              <pattern id="hatch-refused" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+                <rect width="5" height="5" fill="var(--bg-primary)"/>
+                <line x1="0" y1="0" x2="0" y2="5" stroke="var(--state-refused)" stroke-width="2.4"/>
+              </pattern>
+              <marker id="loop-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dir-loop)"/>
+              </marker>
+            </defs>
+
+            <line class="anatomy-midline" x1="230" y1="20" x2="230" y2="742"/>
+            <g class="anatomy-guides">
+              <text x="-54" y="22">CRANIAL / 10-20</text>
+              <text x="-54" y="206">THORACIC</text>
+              <text x="-54" y="366">ABDOMINAL</text>
+              <text x="-54" y="556">DISTAL / PALMAR</text>
+              <text x="514" y="22" text-anchor="end">MEDIAN AXIS 0</text>
+              <text x="514" y="746" text-anchor="end">ANATOMICAL SCALE 1:1</text>
+            </g>
+
+            <g id="view-front" class="anatomy-view is-current">
+              <path class="body-silhouette" d="M 230 46 C 254 46, 269 63, 269 91 C 276 93, 279 102, 277 112 C 276 119, 272 123, 267 123 C 264 139, 253 152, 245 157 L 246 179 C 259 187, 294 191, 316 203 C 332 211, 340 232, 344 264 C 349 294, 353 324, 357 346 C 365 378, 376 410, 384 438 C 394 452, 405 468, 407 484 C 408 492, 403 496, 399 490 C 397 499, 392 511, 387 510 C 383 514, 378 511, 377 503 C 373 508, 368 504, 369 494 C 365 492, 361 482, 363 473 C 356 471, 351 463, 356 456 C 359 452, 364 447, 364 441 C 352 414, 338 380, 326 346 C 317 318, 309 282, 304 252 C 299 286, 293 326, 288 358 C 296 386, 304 416, 302 448 C 299 490, 292 528, 283 562 C 289 596, 288 634, 274 686 C 279 701, 288 712, 286 721 C 282 729, 258 729, 247 720 C 245 711, 251 698, 253 686 C 246 640, 244 600, 245 562 C 239 522, 234 476, 230 452 C 226 476, 221 522, 215 562 C 216 600, 214 640, 207 686 C 209 698, 215 711, 213 720 C 202 729, 178 729, 174 721 C 172 712, 181 701, 186 686 C 172 634, 171 596, 177 562 C 168 528, 161 490, 158 448 C 156 416, 164 386, 172 358 C 167 326, 161 286, 156 252 C 151 282, 143 318, 134 346 C 122 380, 108 414, 96 441 C 96 447, 101 452, 104 456 C 109 463, 104 471, 97 473 C 99 482, 95 492, 91 494 C 92 504, 87 508, 83 503 C 82 511, 77 514, 73 510 C 68 511, 63 499, 61 490 C 57 496, 52 492, 53 484 C 55 468, 66 452, 76 438 C 84 410, 95 378, 103 346 C 107 324, 111 294, 116 264 C 120 232, 128 211, 144 203 C 166 191, 201 187, 214 179 L 215 157 C 207 152, 196 139, 193 123 C 188 123, 184 119, 183 112 C 181 102, 184 93, 191 91 C 191 63, 206 46, 230 46 Z"/>
+              <g class="anatomy-internal" data-internal="1">
+                <path class="anatomy-organ" d="M 228 56 C 210 56, 198 68, 198 84 C 198 91, 204 95, 214 94 C 221 93, 227 89, 228 84 Z"/>
+                <path class="anatomy-organ" d="M 232 56 C 250 56, 262 68, 262 84 C 262 91, 256 95, 246 94 C 239 93, 233 89, 232 84 Z"/>
+                <path d="M 196 78 Q 230 67 264 78" stroke-dasharray="2 3"/>
+                <path d="M 205 63 Q 230 56 255 63" stroke-dasharray="2 3"/>
+                <ellipse cx="212" cy="105" rx="8.5" ry="4.5"/>
+                <ellipse cx="248" cy="105" rx="8.5" ry="4.5"/>
+                <path d="M 230 100 L 227 120 Q 230 123 233 120"/>
+                <path d="M 220 135 Q 230 139 240 135"/>
+                <path d="M 190 101 C 186 105, 186 114, 190 118 M 270 101 C 274 105, 274 114, 270 118"/>
+                <path d="M 218 164 L 226 198 M 242 164 L 234 198"/>
+                <path d="M 224 200 C 202 197, 174 202, 152 212 M 236 200 C 258 197, 286 202, 308 212"/>
+                <path class="anatomy-organ" d="M 224 218 C 203 219, 184 238, 180 268 C 178 288, 182 308, 194 313 C 206 310, 217 306, 224 307 Z"/>
+                <path class="anatomy-organ" d="M 236 218 C 257 219, 276 238, 280 268 C 282 288, 278 308, 266 313 C 254 310, 243 306, 236 307 Z"/>
+                <path d="M 176 322 Q 204 304 230 315 Q 256 304 284 322" stroke-width="1.35"/>
+                <path d="M 230 202 L 230 296"/>
+                <path d="M 182 238 Q 206 244 226 238 M 234 238 Q 254 244 278 238"/>
+                <path d="M 178 258 Q 205 266 226 258 M 234 258 Q 255 266 282 258"/>
+                <path d="M 176 279 Q 204 288 226 280 M 234 280 Q 256 288 284 279"/>
+                <path d="M 178 301 Q 205 314 230 298 Q 255 314 282 301"/>
+                <path class="anatomy-organ anatomy-heart" d="M 236 254 C 242 246, 258 248, 261 262 C 264 276, 256 291, 244 295 C 235 291, 229 278, 231 265 C 231 259, 233 256, 236 254 Z"/>
+                <path d="M 225 148 C 224 188, 227 218, 234 252 M 235 148 C 236 188, 239 224, 237 254" stroke-dasharray="2 3"/>
+                <path d="M 152 214 C 138 258, 120 330, 88 434 M 308 214 C 322 258, 340 330, 372 434" stroke-dasharray="2.5 4"/>
+                <path d="M 172 394 Q 230 412 288 394"/>
+                <ellipse cx="196" cy="560" rx="11" ry="8"/>
+                <ellipse cx="264" cy="560" rx="11" ry="8"/>
+              </g>
+            </g>
+
+            <g id="view-back" class="anatomy-view">
+              <path class="body-silhouette" d="M 230 46 C 254 46, 269 63, 269 91 C 276 93, 279 102, 277 112 C 276 119, 272 123, 267 123 C 264 139, 253 152, 245 157 L 246 179 C 259 187, 294 191, 316 203 C 332 211, 340 232, 344 264 C 349 294, 353 324, 357 346 C 365 378, 376 410, 384 438 C 394 452, 405 468, 407 484 C 408 492, 403 496, 399 490 C 397 499, 392 511, 387 510 C 383 514, 378 511, 377 503 C 373 508, 368 504, 369 494 C 365 492, 361 482, 363 473 C 356 471, 351 463, 356 456 C 359 452, 364 447, 364 441 C 352 414, 338 380, 326 346 C 317 318, 309 282, 304 252 C 299 286, 293 326, 288 358 C 296 386, 304 416, 302 448 C 299 490, 292 528, 283 562 C 289 596, 288 634, 274 686 C 279 701, 288 712, 286 721 C 282 729, 258 729, 247 720 C 245 711, 251 698, 253 686 C 246 640, 244 600, 245 562 C 239 522, 234 476, 230 452 C 226 476, 221 522, 215 562 C 216 600, 214 640, 207 686 C 209 698, 215 711, 213 720 C 202 729, 178 729, 174 721 C 172 712, 181 701, 186 686 C 172 634, 171 596, 177 562 C 168 528, 161 490, 158 448 C 156 416, 164 386, 172 358 C 167 326, 161 286, 156 252 C 151 282, 143 318, 134 346 C 122 380, 108 414, 96 441 C 96 447, 101 452, 104 456 C 109 463, 104 471, 97 473 C 99 482, 95 492, 91 494 C 92 504, 87 508, 83 503 C 82 511, 77 514, 73 510 C 68 511, 63 499, 61 490 C 57 496, 52 492, 53 484 C 55 468, 66 452, 76 438 C 84 410, 95 378, 103 346 C 107 324, 111 294, 116 264 C 120 232, 128 211, 144 203 C 166 191, 201 187, 214 179 L 215 157 C 207 152, 196 139, 193 123 C 188 123, 184 119, 183 112 C 181 102, 184 93, 191 91 C 191 63, 206 46, 230 46 Z"/>
+              <g class="anatomy-internal" data-internal="1">
+                <path class="anatomy-organ" d="M 200 72 C 204 56, 256 56, 260 72 C 263 96, 256 122, 230 126 C 204 122, 197 96, 200 72 Z"/>
+                <path d="M 200 94 Q 230 88 260 94 M 204 112 Q 230 108 256 112" stroke-dasharray="2 3"/>
+                <text class="anatomy-landmark-label" x="213" y="109">O1</text>
+                <text class="anatomy-landmark-label" x="240" y="109">O2</text>
+                <path d="M 230 144 L 230 416" stroke-width="1.6"/>
+                <path d="M 224 162 H 236 M 224 176 H 236 M 223 192 H 237 M 223 210 H 237 M 223 228 H 237 M 223 246 H 237 M 223 264 H 237 M 223 282 H 237 M 223 300 H 237 M 223 318 H 237 M 222 338 H 238 M 222 356 H 238 M 222 374 H 238 M 223 392 H 237"/>
+                <path class="anatomy-organ" d="M 218 398 L 242 398 L 236 428 L 224 428 Z"/>
+                <path class="anatomy-organ" d="M 164 218 L 214 222 L 208 294 L 176 286 Z"/>
+                <path class="anatomy-organ" d="M 296 218 L 246 222 L 252 294 L 284 286 Z"/>
+                <rect class="anatomy-tactile-zone" x="200" y="256" width="60" height="72" rx="10"/>
+                <rect class="anatomy-tactile-zone" x="204" y="340" width="52" height="44" rx="8"/>
+                <path d="M 174 434 Q 202 454 228 446 M 286 434 Q 258 454 232 446"/>
+              </g>
+            </g>
+
+            <g id="markers-layer"></g>
+            <g id="loop-layer" class="loop-layer" aria-hidden="true"></g>
+          </svg>
+        </div>
+
+        <div class="stage-legend" aria-label="Symbol and status legend">
+          <div class="legend-col">
+            <h2>Direction (Shape + Colour)</h2>
+            <div class="legend-items">
+              <span class="legend-item"><svg class="legend-svg" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="var(--dir-measure)" stroke="var(--dir-measure)" stroke-width="1.5"/></svg> Measures (senses)</span>
+              <span class="legend-item"><svg class="legend-svg" viewBox="0 0 16 16" aria-hidden="true"><polygon points="8,1.5 14.5,8 8,14.5 1.5,8" fill="var(--dir-act)" stroke="var(--dir-act)" stroke-width="1.5"/></svg> Acts (outputs)</span>
+              <span class="legend-item"><svg class="legend-svg" viewBox="0 0 16 16" aria-hidden="true"><line x1="1" y1="8" x2="12" y2="8" stroke="var(--dir-loop)" stroke-width="2"/><polygon points="10,4.5 15,8 10,11.5" fill="var(--dir-loop)"/></svg> Feedback loop</span>
+            </div>
+          </div>
+          <div class="legend-col">
+            <h2>Catalogue Status (Fill + Stroke + Glyph)</h2>
+            <div class="legend-items">
+              <span class="legend-item"><svg class="legend-svg" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="var(--dir-measure)" stroke="var(--dir-measure)" stroke-width="1.5"/><text x="8" y="8.5" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="700" fill="var(--on-accent)">✓</text></svg> Works today</span>
+              <span class="legend-item"><svg class="legend-svg" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="url(#hatch-sim)" stroke="var(--state-simulated)" stroke-width="1.5"/><text x="8" y="8.5" text-anchor="middle" dominant-baseline="central" font-size="7.5" font-weight="700" fill="var(--text-primary)">◈</text></svg> Simulated</span>
+              <span class="legend-item"><svg class="legend-svg" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="var(--bg-primary)" stroke="var(--text-secondary)" stroke-width="1.5" stroke-dasharray="2.6 2"/><text x="8" y="8.5" text-anchor="middle" dominant-baseline="central" font-size="8" fill="var(--text-primary)">○</text></svg> Planned</span>
+              <span class="legend-item"><svg class="legend-svg" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="url(#hatch-refused)" stroke="var(--state-refused)" stroke-width="1.5"/><text x="8" y="8.5" text-anchor="middle" dominant-baseline="central" font-size="8" font-weight="700" fill="var(--text-primary)">✕</text></svg> Refused (app)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="right-rail">
+        <section class="sensory-panel" aria-label="Closed-loop feedback pathways">
+          <div class="panel-head">
+            <span class="panel-kicker">Closed-Loop Pathways (5) · Measure → Decide → Act</span>
+            <button type="button" class="mini-btn" id="clear-loop-btn" hidden>Clear loop</button>
+          </div>
+          <div class="loop-list" id="loop-list" role="group" aria-label="Select feedback loop"></div>
+          <div class="stepper-box" id="loop-stepper" hidden>
+            <div class="stepper-tabs" role="group" aria-label="Loop execution phase">
+              <button type="button" class="step-tab" data-step="0" aria-pressed="true">1 · Measure</button>
+              <button type="button" class="step-tab" data-step="1" aria-pressed="false">2 · Decide</button>
+              <button type="button" class="step-tab" data-step="2" aria-pressed="false">3 · Act</button>
+            </div>
+            <p class="stepper-text" id="stepper-text" aria-live="polite"></p>
+            <div class="stepper-meta">
+              <span id="stepper-gate"></span>
+              <button type="button" class="mini-btn" id="loop-play-btn" aria-pressed="false">Auto-step</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="sensory-panel inspector" id="inspector" aria-live="polite" aria-label="Selected sensory interface details">
+          <div class="inspector-badges" id="insp-badges"></div>
+          <h2 id="insp-title">Select a body site</h2>
+          <p class="inspector-site" id="insp-site"></p>
+          <p class="inspector-desc" id="insp-desc"></p>
+          <div class="wave-card">
+            <div class="wave-head">
+              <span id="wave-label">Illustrative signal signature</span>
+              <span id="wave-stamp">Illustrative only — not live telemetry</span>
+            </div>
+            <canvas id="wave-canvas" class="wave-canvas" width="460" height="54" role="img" aria-label="Illustrative waveform schematic for selected sensory modality"></canvas>
+          </div>
+          <ul class="device-list" id="insp-devices"></ul>
+          <p class="inspector-note" id="insp-note"></p>
+        </section>
+      </div>
+    </section>
+
+    <section class="table-section" aria-labelledby="table-heading">
+      <div class="table-section-head">
+        <h2 id="table-heading">Complete Sensory Interface Inventory</h2>
+        <span class="count-status" id="visible-count" aria-live="polite">Showing 19 of 19 interfaces</span>
+      </div>
+      <div class="table-wrap">
+        <table class="sensory-table">
+          <thead>
+            <tr>
+              <th>Body Site</th>
+              <th>Direction</th>
+              <th>Modality</th>
+              <th>Devices &amp; Routes</th>
+              <th>Catalogue Status</th>
+            </tr>
+          </thead>
+          <tbody id="inventory-tbody">
+            <tr><td>Scalp</td><td class="td-mono">● Measures</td><td>EEG</td><td>OpenBCI Cyton (8 ch · 250 Hz); OpenBCI Cyton+Daisy (16 ch · 125 Hz); OpenBCI Ganglion (4 ch · 200 Hz); Muse 2 (4 ch · 256 Hz); Muse S (4 ch · 256 Hz); Neurosity Crown (8 ch · 256 Hz); Lab Streaming Layer (LSL) Stream (1 ch · 256 Hz); Synthetic EEG (8 ch · 256 Hz); Emotiv EPOC X (14 ch · 256 Hz); Emotiv Insight (5 ch · 128 Hz); FocusCalm (2 ch · 512 Hz)</td><td class="td-mono">✓ Works today</td></tr>
+            <tr><td>Forehead</td><td class="td-mono">● Measures</td><td>fNIRS</td><td>Mendi fNIRS (10 Hz)</td><td class="td-mono">○ Planned</td></tr>
+            <tr><td>Forehead</td><td class="td-mono">● Measures</td><td>PPG (Frontal)</td><td>Muse 2 (4 ch · 256 Hz); Muse S (4 ch · 256 Hz)</td><td class="td-mono">✓ Works today</td></tr>
+            <tr><td>Head</td><td class="td-mono">● Measures</td><td>Head Motion (IMU)</td><td>Muse 2 (4 ch · 256 Hz); Muse S (4 ch · 256 Hz)</td><td class="td-mono">✓ Works today</td></tr>
+            <tr><td>Eyes</td><td class="td-mono">● Measures</td><td>Gaze &amp; Eye Movement</td><td>Gaze &amp; Eye-Tracking Interface (Owner roadmap)</td><td class="td-mono">○ Planned</td></tr>
+            <tr><td>Face &amp; Body</td><td class="td-mono">● Measures</td><td>Bodily Expression</td><td>Facial &amp; Postural Expression Pipeline (Owner roadmap)</td><td class="td-mono">○ Planned</td></tr>
+            <tr><td>Mouth &amp; Nose</td><td class="td-mono">● Measures</td><td>Acoustic Breath Phase</td><td>In-App Microphone Acoustic Breath Detector</td><td class="td-mono">✓ Works today</td></tr>
+            <tr><td>Chest (Upper)</td><td class="td-mono">● Measures</td><td>Chest Motion (Accel)</td><td>Polar H10 (130 Hz)</td><td class="td-mono">✓ Works today</td></tr>
+            <tr><td>Chest (Precordium)</td><td class="td-mono">● Measures</td><td>ECG &amp; Beat-to-Beat (RR/IBI)</td><td>Polar H10 (130 Hz); Synthetic Heart Rate; Lief</td><td class="td-mono">✓ Works today</td></tr>
+            <tr><td>Chest (Strap)</td><td class="td-mono">● Measures</td><td>Heart Rate (BLE)</td><td>Generic BLE Heart Rate (1 Hz); Polar Verity Sense; HeartMath</td><td class="td-mono">✓ Works today</td></tr>
+            <tr><td>Chest / Abdomen</td><td class="td-mono">● Measures</td><td>Respiration Belt</td><td>Spire; Respiration Belt (Chromium WebSerial)</td><td class="td-mono">✓ Works today</td></tr>
+            <tr><td>Wrist / Arm</td><td class="td-mono">● Measures</td><td>Skin Temp, EDA &amp; PPG</td><td>EmotiBit (25 Hz)</td><td class="td-mono">✓ Works today</td></tr>
+            <tr><td>Wrist / Finger</td><td class="td-mono">● Measures</td><td>Sleep, HRV &amp; Activity Wearables</td><td>Oura Ring; WHOOP Band; Fitbit; Garmin; Samsung Health; Huawei Health; Apple Watch; Withings; Eight Sleep; Terra (Unified API)</td><td class="td-mono">○ Planned</td></tr>
+            <tr><td>Upper Arm</td><td class="td-mono">● Measures</td><td>Continuous Glucose (CGM)</td><td>Dexcom CGM; FreeStyle Libre</td><td class="td-mono">○ Planned</td></tr>
+            <tr><td>Ears (Bilateral)</td><td class="td-mono">◆ Acts</td><td>Dichotic &amp; Binaural Audio</td><td>Stereo Headphones (Discrete Ch 1–2); Wired Low-Latency Audio Route (&lt; 40 ms)</td><td class="td-mono">✓ Works today</td></tr>
+            <tr><td>Eyes (Visual Field)</td><td class="td-mono">◆ Acts</td><td>Visual Stimuli on Screen</td><td>12-View Visual Vocabulary Renderer; Opt-in Flashing Entrainment &amp; Isoluminant Field</td><td class="td-mono">✓ Works today</td></tr>
+            <tr><td>Torso / Admitted Body Sites</td><td class="td-mono">◆ Acts</td><td>Multichannel Tactile Stem</td><td>Discrete Multichannel Interface (4–8 ch · Ch 3–4); Secondary AudioContext Sink (setSinkId)</td><td class="td-mono">✓ Works today</td></tr>
+            <tr><td>Hands (Palmar)</td><td class="td-mono">◆ Acts</td><td>DualSense &amp; Joy-Con Haptics</td><td>DualSense Voice-Coil &amp; Joy-Con LRA (WebHID)</td><td class="td-mono">✓ Works today</td></tr>
+            <tr><td>Wrist / Inner Forearm</td><td class="td-mono">◆ Acts</td><td>Apollo Neuro Haptics</td><td>Apollo Neuro</td><td class="td-mono">○ Planned</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <aside class="boundary-box" aria-label="Stated limits">
+      <h2>What this page does not claim</h2>
+      <p>Every interface listed here carries its honest implementation status from fluctara.devices.catalog and the session runtime. Works today means the software adapter exists (adapter_implemented_unqualified); no hardware path is claimed as hardware-qualified until an independent qualification record exists. Simulated entries are synthetic signals for testing and are never promoted to physical works-today hardware. Planned interfaces are shown for architectural transparency and are not delivered features. Fluctara is not a medical device and does not diagnose, treat, cure, or prevent any condition.</p>
+    </aside>
+  </div>
+</main>
+<footer id="support" class="footer">
+  <div class="container">
+    <div class="footer-grid footer-grid-expanded">
+      <div><h2 class="footer-brand">Fluctara</h2><p>Research-led audio software with explicit evidence, safety, and experimental boundaries.</p></div>
+      <div><h3>System</h3><a href="/technology/">Signal technology</a><a href="/sessions/">Sessions and limits</a><a href="/visual/">Visual layer</a><a href="/developers/">For developers</a></div>
+      <div><h3>Catalogue</h3><a href="/programmes/">Programmes</a><a href="https://api.fluctara.com/api/v1/public-purchases/recover">My purchases</a><a href="/collections/">Collections</a><a href="/licence/">File licence</a><a href="https://app.fluctara.com/session">Open App</a></div>
+      <div><h3>Trust</h3><a href="/evidence-architecture/">Evidence architecture</a><a href="/evidence/">Evidence Lens</a><a href="/reliability/">Reliability</a><a href="/safety/">Safety</a><a href="/data-and-privacy/">Data and privacy</a></div>
+      <div><h3>Help and legal</h3><a href="/about/">About</a><a href="/faq/">FAQ</a><a href="mailto:protoscience@anulum.li">Contact support</a><a href="../accessibility.html">Accessibility</a><a href="../privacy-policy.html">Privacy Policy</a><a href="../terms.html">Terms of Service</a></div>
+    </div>
+    <div class="footer-bottom"><span>Fluctara &middot; Anulum Institute &middot; 2026</span><span>English source &middot; German publication pending reviewed translation</span></div>
+    <p class="footer-signature"><span>Swiss technology</span> <svg class="swiss-flag" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="#da291c" d="M0 0h32v32H0z"/><path fill="#fff" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"/></svg> <span>Engineered in Switzerland</span></p>
+    <div class="footer-share" data-share-url="https://fluctara.com/sensory/">
+      <span>Recommend Fluctara</span>
+      <button type="button" data-share-native hidden>Share</button>
+      <button type="button" data-share-copy hidden>Copy link</button>
+      <a href="mailto:?subject=Fluctara&amp;body=https%3A%2F%2Ffluctara.com%2Fsensory%2F">Email a link</a>
+      <input type="text" aria-label="Link to share" value="https://fluctara.com/sensory/" readonly hidden>
+      <span role="status" aria-live="polite"></span>
+    </div>
+  </div>
+</footer>
+<script src="../js/share.js" defer></script>
+</body>
+</html>

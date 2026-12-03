@@ -29,11 +29,11 @@
   },
   "local_only": {},
   "local_variants": {
-    "pytest tests/ -x --tb=short -q --timeout=30 --ignore=tests/e2e/test_panel_smoke.py --ignore=tests/e2e/test_public_site_layout.py --ignore=tests/e2e/test_public_share.py --ignore=tests/e2e/test_purchase_recovery.py --ignore=tests/e2e/test_public_journey_gate.py": {
+    "pytest tests/ -x --tb=short -q --timeout=30 --ignore=tests/e2e/test_panel_smoke.py --ignore=tests/e2e/test_public_site_layout.py --ignore=tests/e2e/test_public_sensory_page.py --ignore=tests/e2e/test_public_share.py --ignore=tests/e2e/test_purchase_recovery.py --ignore=tests/e2e/test_public_journey_gate.py": {
       "ci": "pytest ${FILES[@]} --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=30 --junitxml=shard-report/$LANE/junit-$SHARD.xml",
       "reason": "CI splits the suite into eight module shards per interpreter (and for the Rust path) on its custody mount, balanced by recorded module durations, each shard running its own module list and writing a JUnit report for the next plan; locally one run covers every module, stops at the first failure, and the real-browser files, which need Playwright, run in the browser gate."
     },
-    "pytest tests/ --tb=short -q --timeout=30 --cov=src/fluctara --cov-report=term-missing --cov-fail-under=99.29 --cov-precision=2 --ignore=tests/e2e/test_panel_smoke.py --ignore=tests/e2e/test_public_site_layout.py --ignore=tests/e2e/test_public_share.py --ignore=tests/e2e/test_purchase_recovery.py --ignore=tests/e2e/test_public_journey_gate.py": {
+    "pytest tests/ --tb=short -q --timeout=30 --cov=src/fluctara --cov-report=term-missing --cov-fail-under=99.29 --cov-precision=2 --ignore=tests/e2e/test_panel_smoke.py --ignore=tests/e2e/test_public_site_layout.py --ignore=tests/e2e/test_public_sensory_page.py --ignore=tests/e2e/test_public_share.py --ignore=tests/e2e/test_purchase_recovery.py --ignore=tests/e2e/test_public_journey_gate.py": {
       "ci": "pytest ${FILES[@]} --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=90 --cov=src/fluctara --cov-report= --cov-fail-under=0 --junitxml=shard-report/$LANE/junit-$SHARD.xml",
       "reason": "CI shards the suite by recorded module durations and ci-coverage-evidence.yml combines the shards against the same 99.29 floor at two decimals; each shard also writes a JUnit report for the next plan; locally one run applies the floor."
     }
