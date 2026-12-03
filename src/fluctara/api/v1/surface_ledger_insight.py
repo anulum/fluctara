@@ -490,19 +490,7 @@ INSIGHT_REGISTRATION_RECORDS: tuple[_R, ...] = (
             "explicit correlation/recommendation refusals."
         ),
     ),
-    _R(
-        "fluctara.api.v1.discovery",
-        "router",
-        _A.INSIGHT,
-        _D.FINISH_THEN_PORT,
-        frozenset(),
-        (
-            "Bring owned dose/washout observations and declared "
-            "reproducibility/readiness rules into source-labelled Insight. "
-            "Preserve uncalibrated priors and absent physical measurements; "
-            "model timing advice is not fitted personal response or efficacy."
-        ),
-    ),
+    _R("fluctara.api.v1.discovery", "router", _A.INSIGHT, _D.IN_APP),
     _R(
         "fluctara.ws.evs",
         "router",

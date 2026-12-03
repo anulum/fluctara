@@ -909,6 +909,48 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/discovery/dose",
+      "sources": [
+        "src/lib/discovery-client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/discovery/dose/prior-timing",
+      "sources": [
+        "src/lib/discovery-client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/discovery/insights",
+      "sources": [
+        "src/lib/discovery-client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/discovery/polyvagal",
+      "sources": [
+        "src/lib/discovery-client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/discovery/reproducibility",
+      "sources": [
+        "src/lib/discovery-client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/discovery/washout/remaining",
+      "sources": [
+        "src/lib/discovery-client.ts"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/evidence-findings",
       "sources": [
         "src/lib/evidence-findings/client.ts"

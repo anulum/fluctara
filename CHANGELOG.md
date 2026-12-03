@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-12-03 — The app consumes Discovery)
+
+- `src/fluctara/api/v1/app_api_consumption.json` is synchronised with the web app's snapshot: 342 operations. The new ones are the six `/api/v1/discovery/*` operations of the app's Discovery Intelligence panel.
+- The surface ledger records `fluctara.api.v1.discovery` as `in_app` now that the app calls it. `fluctara.ws.group_session` was already `in_app`. `fluctara.ws.cymatics` stays `finish_then_port` until the app streams over it.
 ### Added (2026-12-03 — Research exports as validated BIDS-EEG v1.9.0 datasets)
 
 - `POST /api/v2/research-export/export` with `format="bids"` writes BrainVision 1.0 recordings (`.vhdr`, `.vmrk`, little-endian `IEEE_FLOAT_32` `.eeg`) with their sidecars, channel and event tables, and a typed telemetry companion under `derivatives/fluctara-telemetry/`. Before anything is published, the dataset is validated against the BIDS rules, scanned for personal data, and passed through the official `bids-validator` when it is installed or required.
