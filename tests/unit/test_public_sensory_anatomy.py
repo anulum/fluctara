@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Unit tests for Addendum 4B clinical anatomy and EEG 10-20 overlays
+"""Verify body variants, cited placement/physiology notes, GDPR Art. 9 limit, and EEG montages."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+
+import pytest
+from tools.public_sensory_anatomy import (
+    EEG_10_20_COORDS,
+    FIGURE_STORAGE_KEY,
+    FIGURE_VARIANTS,
+    GDPR_SPECIAL_CATEGORY_NOTE,
+    PHYSIOLOGY_NOTES,
+    PLACEMENT_NOTES,
+    PROPORTION_MODES,
+    build_anatomy_payload,
+    build_eeg_montages,
+    render_anatomy_reference_html,
+    render_figure_selector_html,
+    validate_anatomy_payload,
+)
+from tools.public_sensory_site import (
+    SensorySiteError,
+    build_snapshot,
+    render_html,
+    validate_snapshot,
+)
+
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceInfo, DeviceType
+
+SENSORY_ANATOMY_JS = Path("docs/site/js/sensory-anatomy.js")
+SENSORY_GUIDE_JS = Path("docs/site/js/sensory-guide.js")
+
+
+def test_anatomy_payload_variants_citations_gdpr_and_eeg_montages() -> None:
+    """All 3 body variants, 3 frames, primary citations, GDPR note, and 6 EEG montages match."""
+
+    anatomy = build_anatomy_payload(DEVICE_CATALOG)
+    validate_anatomy_payload(anatomy, DEVICE_CATALOG)
+
+    assert anatomy["storage_key"] == FIGURE_STORAGE_KEY
+    assert anatomy["default_figure"] == "neutral"
+    assert anatomy["default_proportion"] == "standard"
+    assert len(FIGURE_VARIANTS) == 3
+    assert len(PROPORTION_MODES) == 3
+    assert len(PLACEMENT_NOTES) == 5
+    assert len(PHYSIOLOGY_NOTES) == 4
+    assert "GDPR Article 9" in GDPR_SPECIAL_CATEGORY_NOTE
+    assert "no cycle tracking" in GDPR_SPECIAL_CATEGORY_NOTE.lower()
+
+    # EEG montages match manufacturer docs and DEVICE_CATALOG verbatim.
+    montages = build_eeg_montages(DEVICE_CATALOG)
+    by_dt = {str(m["device_type"]): m for m in montages}
+    assert by_dt["muse_2"]["electrodes"] == ["TP9", "AF7", "AF8", "TP10"]
+    assert by_dt["muse_2"]["reference"] == ["Fpz"]
+    assert by_dt["muse_s"]["electrodes"] == ["TP9", "AF7", "AF8", "TP10"]
+    assert "Athena has not been tested" in str(by_dt["muse_s"]["note"])
+    assert by_dt["neurosity_crown"]["electrodes"] == [
+        "CP3",
+        "C3",
+        "F5",
+        "PO3",
+        "PO4",
+        "F6",
+        "C4",
+        "CP4",
+    ]
+    assert by_dt["neurosity_crown"]["reference"] == ["T7", "T8"]
+    for dt in (
+        DeviceType.OPENBCI_CYTON,
+        DeviceType.OPENBCI_CYTON_DAISY,
+        DeviceType.OPENBCI_GANGLION,
+    ):
+        assert by_dt[dt.value]["electrodes"] == list(DEVICE_CATALOG[dt].channel_map)
+        assert by_dt[dt.value]["configurable"] is True
+        for site in DEVICE_CATALOG[dt].channel_map:
+            assert site in EEG_10_20_COORDS
+
+
+def test_validate_anatomy_payload_refuses_every_missing_or_drifted_field() -> None:
+    """Every validation guard in ``validate_anatomy_payload`` refuses malformed or drifted data."""
+
+    snapshot = build_snapshot()
+    anatomy = snapshot["anatomy"]
+    assert isinstance(anatomy, Mapping)
+
+    with pytest.raises(SensorySiteError, match="anatomy must be a mapping"):
+        validate_snapshot({**snapshot, "anatomy": "broken"})
+
+    with pytest.raises(ValueError, match="anatomy.figures must be a sequence"):
+        validate_anatomy_payload({**anatomy, "figures": "bad"}, DEVICE_CATALOG)
+
+    with pytest.raises(ValueError, match="every anatomy.figures entry must be a mapping"):
+        validate_anatomy_payload({**anatomy, "figures": ["bad"]}, DEVICE_CATALOG)
+
+    figs = list(anatomy["figures"]) if isinstance(anatomy["figures"], Sequence) else []
+    assert figs and isinstance(figs[0], Mapping)
+
+    with pytest.raises(ValueError, match="missing silhouette_path"):
+        validate_anatomy_payload(
+            {**anatomy, "figures": [{**figs[0], "silhouette_path": "  "}, *figs[1:]]},
+            DEVICE_CATALOG,
+        )
+
+    with pytest.raises(ValueError, match="missing text_alternative"):
+        validate_anatomy_payload(
+            {**anatomy, "figures": [{**figs[0], "text_alternative": ""}, *figs[1:]]},
+            DEVICE_CATALOG,
+        )
+
+    with pytest.raises(ValueError, match="neutral/female/male"):
+        validate_anatomy_payload({**anatomy, "figures": figs[:2]}, DEVICE_CATALOG)
+
+    with pytest.raises(SensorySiteError, match="GDPR Article 9"):
+        validate_snapshot({**snapshot, "anatomy": {**anatomy, "gdpr_note": "missing"}})
+
+    with pytest.raises(ValueError, match="placement_notes must be a non-empty sequence"):
+        validate_anatomy_payload({**anatomy, "placement_notes": []}, DEVICE_CATALOG)
+
+    with pytest.raises(ValueError, match="requires a primary citation"):
+        validate_anatomy_payload(
+            {**anatomy, "physiology_notes": [{"id": "x", "citation": " "}]},
+            DEVICE_CATALOG,
+        )
+
+    with pytest.raises(ValueError, match="eeg_montages must be a non-empty sequence"):
+        validate_anatomy_payload({**anatomy, "eeg_montages": []}, DEVICE_CATALOG)
+
+    with pytest.raises(ValueError, match="every anatomy.eeg_montages entry must be a mapping"):
+        validate_anatomy_payload({**anatomy, "eeg_montages": ["bad"]}, DEVICE_CATALOG)
+
+    montages = (
+        list(anatomy["eeg_montages"]) if isinstance(anatomy["eeg_montages"], Sequence) else []
+    )
+    assert montages and isinstance(montages[0], Mapping)
+
+    small_catalog: dict[DeviceType, DeviceInfo] = {
+        k: v for k, v in DEVICE_CATALOG.items() if k is not DeviceType.MUSE_2
+    }
+    with pytest.raises(ValueError, match="unknown catalogue device 'muse_2'"):
+        validate_anatomy_payload(anatomy, small_catalog)
+
+    with pytest.raises(ValueError, match="must list electrodes"):
+        validate_anatomy_payload(
+            {**anatomy, "eeg_montages": [{**montages[0], "electrodes": []}, *montages[1:]]},
+            DEVICE_CATALOG,
+        )
+
+    with pytest.raises(ValueError, match="unknown 10-20 site 'ZZ9'"):
+        validate_anatomy_payload(
+            {**anatomy, "eeg_montages": [{**montages[0], "electrodes": ["ZZ9"]}, *montages[1:]]},
+            DEVICE_CATALOG,
+        )
+
+    cyton_idx = next(
+        i
+        for i, m in enumerate(montages)
+        if isinstance(m, Mapping) and m["device_type"] == "openbci_cyton"
+    )
+    bad_cyton = dict(montages[cyton_idx])
+    bad_cyton["electrodes"] = ["Fp1", "Fp2"]
+    drifted = [*montages[:cyton_idx], bad_cyton, *montages[cyton_idx + 1 :]]
+    with pytest.raises(ValueError, match="drifted from DEVICE_CATALOG channel_map"):
+        validate_anatomy_payload({**anatomy, "eeg_montages": drifted}, DEVICE_CATALOG)
+
+    with pytest.raises(ValueError, match="missing required EEG montages"):
+        validate_anatomy_payload({**anatomy, "eeg_montages": montages[:3]}, DEVICE_CATALOG)
+
+
+def test_anatomy_html_order_and_client_scripts_csp_hygiene() -> None:
+    """Atlas sits above compatibility/goals in static HTML and JS files obey strict CSP."""
+
+    snapshot = build_snapshot()
+    html = render_html(snapshot)
+    assert html.index('id="body-atlas"') < html.index('id="anatomy-reference"')
+    assert html.index('id="anatomy-reference"') < html.index('id="compatibility"')
+    assert html.index('id="compatibility"') < html.index('id="device-guide"')
+    assert "GDPR Article 9" in html
+    anatomy = snapshot["anatomy"]
+    assert isinstance(anatomy, Mapping)
+    assert 'data-figure="neutral"' in render_figure_selector_html()
+    assert 'id="eeg-1020-svg"' in render_anatomy_reference_html(anatomy)
+
+    for js_path in (SENSORY_ANATOMY_JS, SENSORY_GUIDE_JS):
+        source = js_path.read_text(encoding="utf-8")
+        assert "fetch(" not in source
+        assert "XMLHttpRequest" not in source
+        assert "WebSocket" not in source
+        assert "innerHTML" not in source
+        assert "outerHTML" not in source
+        assert "insertAdjacentHTML" not in source
+
+    # F2-F4 accessibility fixes: AAA muted contrast, zero margin captions, table semantics.
+    css_text = Path("docs/site/css/sensory.css").read_text(encoding="utf-8")
+    assert "--sensory-muted: #8faab0;" in css_text
+    assert 'class="anatomy-guides"' not in html
+    assert 'id="chest-strap-label"' not in html
+    assert '<caption class="sr-only">Browser and platform transport compatibility</caption>' in html
+    assert (
+        '<caption class="sr-only">Every interface on the body map, with its catalogue '
+        "status</caption>"
+    ) in html
+    assert '<th scope="row">Scalp</th>' in html
+    assert '<th scope="row">Web Bluetooth</th>' in html
+
+
+def test_deterministic_body_figure_generator_and_layout_solver() -> None:
+    """Exercise all figure variants, per-variant overrides, overflow clamp, and crossing repair."""
+
+    from tools.public_sensory_anatomy import GENERATED_FIGURES, MARKER_OVERRIDES_BY_FIGURE
+    from tools.public_sensory_figure import HEAD_MARKER_SCALE, HEAD_SITE_IDS, _solve_layout
+
+    assert set(GENERATED_FIGURES) == {"neutral", "female", "male"}
+    neutral = GENERATED_FIGURES["neutral"]
+    female = GENERATED_FIGURES["female"]
+    male = GENERATED_FIGURES["male"]
+    assert neutral.silhouette_front != female.silhouette_front
+    assert neutral.silhouette_front != male.silhouette_front
+    assert neutral.strap_y == 261 and female.strap_y == 268 and male.strap_y == 256
+    assert len(neutral.silhouette_compact) < len(neutral.silhouette_front)
+    assert neutral.spine_back and neutral.internal_front and neutral.internal_back
+    assert len(neutral.placements["front"]) == 19
+    assert len(neutral.placements["back"]) == 10
+
+    for sid in HEAD_SITE_IDS:
+        assert MARKER_OVERRIDES_BY_FIGURE[sid]["neutral"]["front"].scale == HEAD_MARKER_SCALE
+    assert MARKER_OVERRIDES_BY_FIGURE["body-tactile"]["neutral"]["front"].waypoints
+
+    # Exercise overflow clamping (lys[-1] > 724) and adjacent crossing swap repair in _solve_layout.
+    crowded = {f"r{i}": (310.0, 200.0 + i * 2.0) for i in range(16)}
+    clamped = _solve_layout(crowded, side_hints={})
+    assert max(entry[1] for entry in clamped.values()) <= 724.0
+
+    # Two anchors ordered in Y whose leader geometry crosses unless swapped.
+    crossing_pair = {"upper": (250.0, 100.0), "lower": (395.0, 102.0)}
+    repaired = _solve_layout(crossing_pair, side_hints={"upper": "right", "lower": "right"})
+    assert repaired["upper"][1] != repaired["lower"][1]
+
+    # Exercise max_passes=0 loop exit branch.
+    unchanged = _solve_layout(crossing_pair, side_hints={}, max_passes=0)
+    assert set(unchanged) == {"upper", "lower"}

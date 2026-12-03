@@ -391,18 +391,20 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
 class MarkerPlacement:
     """Anatomical SVG coordinates and peripheral callout anchor for one view."""
 
-    x: int
-    y: int
-    lx: int
-    ly: int
+    x: float
+    y: float
+    lx: float
+    ly: float
     align: Literal["start", "end"]
-    x2: int | None = None
-    y2: int | None = None
+    x2: float | None = None
+    y2: float | None = None
+    waypoints: tuple[tuple[float, float], ...] = ()
+    scale: float = 1.0
 
-    def to_dict(self) -> dict[str, int | str]:
+    def to_dict(self) -> dict[str, object]:
         """Serialise marker geometry into the JSON payload format."""
 
-        payload: dict[str, int | str] = {
+        payload: dict[str, object] = {
             "x": self.x,
             "y": self.y,
             "lx": self.lx,
@@ -412,6 +414,10 @@ class MarkerPlacement:
         if self.x2 is not None and self.y2 is not None:
             payload["x2"] = self.x2
             payload["y2"] = self.y2
+        if self.waypoints:
+            payload["waypoints"] = [[wx, wy] for wx, wy in self.waypoints]
+        if self.scale != 1.0:
+            payload["scale"] = self.scale
         return payload
 
 
@@ -556,8 +562,8 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             "Tier-1 sub-cycle loops refuse Bluetooth A2DP or routes above 40 ms."
         ),
         views=("front", "back"),
-        front=MarkerPlacement(x=230, y=58, lx=356, ly=38, align="start"),
-        back=MarkerPlacement(x=230, y=72, lx=356, ly=50, align="start"),
+        front=MarkerPlacement(x=230, y=58, lx=428, ly=44, align="start"),
+        back=MarkerPlacement(x=230, y=72, lx=428, ly=54, align="start"),
         catalog_devices=(
             DeviceType.OPENBCI_CYTON,
             DeviceType.OPENBCI_CYTON_DAISY,
@@ -584,7 +590,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         ),
         note="Not built yet. Shown in the catalogue with honest not_integrated status.",
         views=("front",),
-        front=MarkerPlacement(x=212, y=81, lx=102, ly=46, align="end"),
+        front=MarkerPlacement(x=212, y=81, lx=32, ly=44, align="end"),
         catalog_devices=(DeviceType.MENDI_FNIRS,),
     ),
     InterfaceSpec(
@@ -599,7 +605,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         ),
         note="Safari, iOS WebKit, and Firefox require a native host bridge for BLE transports.",
         views=("front",),
-        front=MarkerPlacement(x=248, y=81, lx=356, ly=70, align="start"),
+        front=MarkerPlacement(x=248, y=81, lx=428, ly=94, align="start"),
         catalog_devices=(DeviceType.MUSE_2, DeviceType.MUSE_S),
         catalog_modality_filter="64 Hz 24-bit optical PPG over Web Bluetooth 0xFE8D.",
     ),
@@ -619,8 +625,8 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             "motion diagnostics."
         ),
         views=("front", "back"),
-        front=MarkerPlacement(x=269, y=86, lx=356, ly=102, align="start"),
-        back=MarkerPlacement(x=269, y=86, lx=356, ly=90, align="start"),
+        front=MarkerPlacement(x=269, y=86, lx=428, ly=144, align="start"),
+        back=MarkerPlacement(x=269, y=86, lx=428, ly=116, align="start"),
         catalog_devices=(DeviceType.MUSE_2, DeviceType.MUSE_S),
         catalog_modality_filter="52 Hz inertial motion stream over Web Bluetooth 0xFE8D.",
     ),
@@ -637,7 +643,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         ),
         note="Not built yet. Visual outputs remain safe and static-capable without gaze input.",
         views=("front",),
-        front=MarkerPlacement(x=249, y=105, lx=356, ly=134, align="start"),
+        front=MarkerPlacement(x=249, y=105, lx=428, ly=194, align="start"),
         runtime_devices=(
             RuntimeDeviceEntry(
                 name="Gaze & Eye-Tracking Interface (Owner roadmap)",
@@ -666,8 +672,8 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             "before implementation."
         ),
         views=("front", "back"),
-        front=MarkerPlacement(x=196, y=134, lx=102, ly=150, align="end"),
-        back=MarkerPlacement(x=192, y=186, lx=92, ly=236, align="end"),
+        front=MarkerPlacement(x=196, y=134, lx=32, ly=194, align="end"),
+        back=MarkerPlacement(x=192, y=186, lx=32, ly=214, align="end"),
         runtime_devices=(
             RuntimeDeviceEntry(
                 name="Facial & Postural Expression Pipeline (Owner roadmap)",
@@ -697,7 +703,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             "leaves the session."
         ),
         views=("front",),
-        front=MarkerPlacement(x=230, y=136, lx=356, ly=166, align="start"),
+        front=MarkerPlacement(x=230, y=136, lx=428, ly=244, align="start"),
         runtime_devices=(
             RuntimeDeviceEntry(
                 name="In-App Microphone Acoustic Breath Detector",
@@ -723,7 +729,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         ),
         note="Pairs alongside ECG over the same Polar H10 PMD link.",
         views=("front",),
-        front=MarkerPlacement(x=230, y=226, lx=78, ly=222, align="end"),
+        front=MarkerPlacement(x=230, y=226, lx=32, ly=244, align="end"),
         catalog_devices=(DeviceType.POLAR_H10,),
         catalog_modality_filter=(
             "25/50/100/200 Hz 3-axis accelerometer over Polar PMD Web Bluetooth."
@@ -742,7 +748,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         ),
         note="Polar AccessLink cloud OAuth is not integrated; live capture uses direct local BLE.",
         views=("front",),
-        front=MarkerPlacement(x=252, y=268, lx=392, ly=234, align="start"),
+        front=MarkerPlacement(x=252, y=268, lx=428, ly=294, align="start"),
         catalog_devices=(
             DeviceType.POLAR_H10,
             DeviceType.SYNTHETIC_HR,
@@ -762,7 +768,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         ),
         note="Feeds the Server Macro loop (Tier-2 macro control) and closed-loop HRV workspace.",
         views=("front",),
-        front=MarkerPlacement(x=204, y=268, lx=78, ly=268, align="end"),
+        front=MarkerPlacement(x=204, y=268, lx=32, ly=294, align="end"),
         catalog_devices=(
             DeviceType.GENERIC_BLE_HR,
             DeviceType.POLAR_VERITY,
@@ -784,7 +790,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             "Drives the Breath Pacer loop and 0.1 Hz resonance alignment without microphone pickup."
         ),
         views=("front",),
-        front=MarkerPlacement(x=230, y=314, lx=72, ly=316, align="end"),
+        front=MarkerPlacement(x=230, y=314, lx=32, ly=344, align="end"),
         catalog_devices=(DeviceType.SPIRE,),
         runtime_devices=(
             RuntimeDeviceEntry(
@@ -813,8 +819,8 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             "Requires local installation on the same LAN as EmotiBit; hardware qualification open."
         ),
         views=("front", "back"),
-        front=MarkerPlacement(x=86, y=432, lx=38, ly=434, align="end"),
-        back=MarkerPlacement(x=86, y=432, lx=38, ly=434, align="end"),
+        front=MarkerPlacement(x=86, y=432, lx=32, ly=450, align="end"),
+        back=MarkerPlacement(x=86, y=432, lx=32, ly=450, align="end"),
         catalog_devices=(DeviceType.EMOTIBIT,),
     ),
     InterfaceSpec(
@@ -833,8 +839,8 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             "credentials or companion apps exist."
         ),
         views=("front", "back"),
-        front=MarkerPlacement(x=374, y=430, lx=414, ly=434, align="start"),
-        back=MarkerPlacement(x=374, y=430, lx=414, ly=434, align="start"),
+        front=MarkerPlacement(x=374, y=430, lx=428, ly=450, align="start"),
+        back=MarkerPlacement(x=374, y=430, lx=428, ly=450, align="start"),
         catalog_devices=(
             DeviceType.OURA_RING,
             DeviceType.WHOOP_BAND,
@@ -863,8 +869,8 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             "Not built yet. Never used for medical dosing, diabetes management, or clinical alarms."
         ),
         views=("front", "back"),
-        front=MarkerPlacement(x=336, y=278, lx=392, ly=280, align="start"),
-        back=MarkerPlacement(x=336, y=278, lx=392, ly=280, align="start"),
+        front=MarkerPlacement(x=336, y=278, lx=428, ly=344, align="start"),
+        back=MarkerPlacement(x=336, y=278, lx=428, ly=286, align="start"),
         catalog_devices=(DeviceType.DEXCOM, DeviceType.FREESTYLE_LIBRE),
     ),
     # ── OUTPUTS (5) ──
@@ -885,8 +891,8 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             "headphone delivery."
         ),
         views=("front", "back"),
-        front=MarkerPlacement(x=184, y=109, x2=276, y2=109, lx=102, ly=114, align="end"),
-        back=MarkerPlacement(x=184, y=109, x2=276, y2=109, lx=102, ly=114, align="end"),
+        front=MarkerPlacement(x=184, y=109, x2=276, y2=109, lx=32, ly=144, align="end"),
+        back=MarkerPlacement(x=184, y=109, x2=276, y2=109, lx=32, ly=116, align="end"),
         runtime_devices=(
             RuntimeDeviceEntry(
                 name="Stereo Headphones (Discrete Ch 1–2)",
@@ -924,7 +930,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             "All flashing rates are declared explicitly; static alternatives are first-class modes."
         ),
         views=("front",),
-        front=MarkerPlacement(x=210, y=105, lx=102, ly=80, align="end"),
+        front=MarkerPlacement(x=210, y=105, lx=32, ly=94, align="end"),
         runtime_devices=(
             RuntimeDeviceEntry(
                 name=f"{len(FIGURE_NAMES)}-View Visual Vocabulary Renderer",
@@ -965,8 +971,8 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             "immediately on page hide."
         ),
         views=("front", "back"),
-        front=MarkerPlacement(x=230, y=368, lx=392, ly=368, align="start"),
-        back=MarkerPlacement(x=230, y=294, lx=392, ly=326, align="start"),
+        front=MarkerPlacement(x=230, y=368, lx=428, ly=396, align="start"),
+        back=MarkerPlacement(x=230, y=294, lx=428, ly=346, align="start"),
         runtime_devices=(
             RuntimeDeviceEntry(
                 name="Discrete Multichannel Interface (4–8 ch · Ch 3–4)",
@@ -1004,8 +1010,8 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             "and disconnects."
         ),
         views=("front", "back"),
-        front=MarkerPlacement(x=76, y=486, x2=384, y2=486, lx=34, ly=492, align="end"),
-        back=MarkerPlacement(x=76, y=486, x2=384, y2=486, lx=34, ly=492, align="end"),
+        front=MarkerPlacement(x=76, y=486, x2=384, y2=486, lx=32, ly=510, align="end"),
+        back=MarkerPlacement(x=76, y=486, x2=384, y2=486, lx=32, ly=510, align="end"),
         runtime_devices=(
             RuntimeDeviceEntry(
                 name="DualSense Voice-Coil & Joy-Con LRA (WebHID)",
@@ -1031,8 +1037,8 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         ),
         note="Not built yet. Shown in the catalogue with honest not_integrated status.",
         views=("front", "back"),
-        front=MarkerPlacement(x=104, y=392, lx=46, ly=390, align="end"),
-        back=MarkerPlacement(x=104, y=392, lx=46, ly=390, align="end"),
+        front=MarkerPlacement(x=104, y=392, lx=32, ly=396, align="end"),
+        back=MarkerPlacement(x=104, y=392, lx=32, ly=396, align="end"),
         catalog_devices=(DeviceType.APOLLO_NEURO,),
     ),
 )

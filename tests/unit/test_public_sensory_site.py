@@ -795,3 +795,31 @@ console.log(JSON.stringify({
         "motionAttr": "reduced",
         "intervalCallsUnderReducedMotion": 0,
     }, summary
+
+
+def test_build_snapshot_without_figure_overrides_falls_back_to_spec_positions() -> None:
+    """Empty ``figure_overrides`` omits ``pos_by_figure`` while preserving valid ``pos``."""
+
+    snapshot = build_snapshot(figure_overrides={})
+    interfaces = snapshot["interfaces"]
+    assert isinstance(interfaces, list) and len(interfaces) == len(INTERFACE_SPECS)
+    for item in interfaces:
+        assert isinstance(item, dict)
+        assert "pos_by_figure" not in item
+        assert isinstance(item["pos"], dict) and item["pos"]
+
+    # Cover guide/anatomy wrappers and static anchor guards when this file runs standalone in CI.
+    with pytest.raises(SensorySiteError, match="guide must be a mapping"):
+        validate_snapshot({**snapshot, "guide": "bad"})
+    with pytest.raises(SensorySiteError, match="device_directory"):
+        validate_snapshot({**snapshot, "guide": {"compatibility": []}})
+    with pytest.raises(SensorySiteError, match="anatomy must be a mapping"):
+        validate_snapshot({**snapshot, "anatomy": "bad"})
+    with pytest.raises(SensorySiteError, match="anatomy.figures"):
+        validate_snapshot({**snapshot, "anatomy": {"figures": []}})
+
+    valid_html = render_html(snapshot)
+    with pytest.raises(SensorySiteError, match="missing static device anchor"):
+        validate_rendered_html(valid_html.replace('id="polar_h10"', 'data-x="polar_h10"', 1))
+    with pytest.raises(SensorySiteError, match="missing static loop anchor"):
+        validate_rendered_html(valid_html.replace('id="loop-sws-plas"', 'data-x="loop-sws"', 1))

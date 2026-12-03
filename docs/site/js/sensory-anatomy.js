@@ -1,0 +1,511 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Clinical figure variants, placement notes & EEG 10-20 montage controller
+(function () {
+  'use strict';
+
+  var snapshot = window.FLUCTARA_BODY_MAP;
+  if (!snapshot || !snapshot.anatomy) {
+    return;
+  }
+
+  var anatomy = snapshot.anatomy;
+  var bodySvg = document.getElementById('body-svg');
+  var bodySil = document.getElementById('body-sil');
+  var internalFrontOrgans = document.getElementById('internal-front-organs');
+  var internalBackOrgans = document.getElementById('internal-back-organs');
+  var frontLandmarks = document.getElementById('variant-landmarks-front');
+  var backLandmarks = document.getElementById('variant-landmarks-back');
+  var spineBackEl = document.getElementById('variant-spine-back');
+  var strapPathEl = document.getElementById('chest-strap-line');
+  var viewFrontEl = document.getElementById('view-front');
+  var viewBackEl = document.getElementById('view-back');
+  var figureReadoutEl = document.getElementById('figure-alt-readout');
+  var placeListEl = document.getElementById('placement-notes-list');
+  var physListEl = document.getElementById('physiology-notes-list');
+  var altsListEl = document.getElementById('figure-alts');
+  var eegSvg = document.getElementById('eeg-1020-svg');
+  var eegMetaEl = document.getElementById('eeg-meta');
+  var mobileStripEl = document.getElementById('mobile-site-strip');
+
+  var figuresById = Object.create(null);
+  anatomy.figures.forEach(function (fig) {
+    figuresById[fig.id] = fig;
+  });
+
+  var propsById = Object.create(null);
+  anatomy.proportions.forEach(function (prop) {
+    propsById[prop.id] = prop;
+  });
+
+  var montagesById = Object.create(null);
+  anatomy.eeg_montages.forEach(function (m) {
+    montagesById[m.device_type] = m;
+  });
+
+  var state = {
+    view: 'front',
+    figureId: anatomy.default_figure || 'neutral',
+    proportionId: anatomy.default_proportion || 'standard',
+    montageId: anatomy.eeg_montages[0] ? anatomy.eeg_montages[0].device_type : 'muse_2',
+  };
+
+  function loadStoredPreference() {
+    try {
+      var raw = window.localStorage && window.localStorage.getItem(anatomy.storage_key);
+      if (!raw) {
+        return;
+      }
+      var parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        if (parsed.figure && figuresById[parsed.figure]) {
+          state.figureId = parsed.figure;
+        }
+        if (parsed.proportion && propsById[parsed.proportion]) {
+          state.proportionId = parsed.proportion;
+        }
+      }
+    } catch (_err) {
+      /* Degrade safely when storage is blocked or private browsing refuses writes. */
+    }
+  }
+
+  function savePreference() {
+    try {
+      if (window.localStorage) {
+        window.localStorage.setItem(
+          anatomy.storage_key,
+          JSON.stringify({ figure: state.figureId, proportion: state.proportionId })
+        );
+      }
+    } catch (_err) {
+      /* Ignore storage quota or private-mode refusal. */
+    }
+  }
+
+  function svgEl(tag, attrs) {
+    var node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        node.setAttribute(k, String(attrs[k]));
+      });
+    }
+    return node;
+  }
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) {
+      node.className = className;
+    }
+    if (typeof text === 'string') {
+      node.textContent = text;
+    }
+    return node;
+  }
+
+  function renderPlacementNotes() {
+    if (!placeListEl) {
+      return;
+    }
+    var sorted = anatomy.placement_notes.slice().sort(function (a, b) {
+      var aMatch = a.variants.indexOf(state.figureId) !== -1 ? 0 : 1;
+      var bMatch = b.variants.indexOf(state.figureId) !== -1 ? 0 : 1;
+      return aMatch - bMatch;
+    });
+    placeListEl.textContent = '';
+    sorted.forEach(function (note) {
+      var active = note.variants.indexOf(state.figureId) !== -1;
+      var li = el('li', 'cite-item' + (active ? ' is-variant-match' : ''));
+      li.setAttribute('data-note-id', note.id);
+      var head = el('div', 'cite-head');
+      head.appendChild(el('strong', '', note.title));
+      if (active) {
+        var figObj = figuresById[state.figureId];
+        var tagText = figObj ? figObj.short_label + ' match' : 'Active';
+        head.appendChild(el('span', 'cite-badge', tagText));
+      }
+      li.appendChild(head);
+      li.appendChild(el('p', 'cite-summary', note.summary));
+      li.appendChild(el('cite', 'cite-src', note.citation));
+      placeListEl.appendChild(li);
+    });
+  }
+
+  function renderPhysiologyAndAlts() {
+    if (physListEl) {
+      physListEl.textContent = '';
+      anatomy.physiology_notes.forEach(function (note) {
+        var li = el('li', 'cite-item');
+        li.setAttribute('data-phys-id', note.id);
+        li.appendChild(el('strong', '', note.topic));
+        li.appendChild(el('p', 'cite-summary', note.summary));
+        li.appendChild(el('cite', 'cite-src', note.citation));
+        physListEl.appendChild(li);
+      });
+    }
+    if (altsListEl) {
+      altsListEl.textContent = '';
+      anatomy.figures.forEach(function (fig) {
+        var li = el('li', 'cite-item');
+        li.appendChild(el('strong', '', fig.label + ': '));
+        li.appendChild(document.createTextNode(fig.text_alternative));
+        altsListEl.appendChild(li);
+      });
+    }
+  }
+
+  function renderInternalGroup(target, organPath, zones) {
+    if (!target) {
+      return;
+    }
+    target.textContent = '';
+    if (organPath) {
+      target.appendChild(svgEl('path', { class: 'anatomy-organ', d: organPath }));
+    }
+    if (Array.isArray(zones)) {
+      zones.forEach(function (rect) {
+        if (Array.isArray(rect) && rect.length === 4) {
+          target.appendChild(
+            svgEl('rect', {
+              class: 'anatomy-tactile-zone',
+              x: rect[0],
+              y: rect[1],
+              width: rect[2],
+              height: rect[3],
+              rx: '6',
+            })
+          );
+        }
+      });
+    }
+  }
+
+  function applyFigure() {
+    var fig = figuresById[state.figureId] || anatomy.figures[0];
+    var prop = propsById[state.proportionId] || anatomy.proportions[0];
+    if (!fig || !prop) {
+      return;
+    }
+    if (bodySil) {
+      var silPath =
+        state.view === 'back' && fig.silhouette_back_path
+          ? fig.silhouette_back_path
+          : fig.silhouette_path;
+      bodySil.setAttribute('d', silPath);
+    }
+    if (frontLandmarks) {
+      frontLandmarks.setAttribute('d', fig.front_landmarks);
+    }
+    if (backLandmarks) {
+      backLandmarks.setAttribute('d', fig.back_landmarks);
+    }
+    if (spineBackEl && fig.spine_back) {
+      spineBackEl.setAttribute('d', fig.spine_back);
+    }
+    if (strapPathEl) {
+      strapPathEl.setAttribute('d', fig.strap_path);
+    }
+    var zones = fig.tactile_zones || {};
+    renderInternalGroup(internalFrontOrgans, fig.internal_front, zones.front);
+    renderInternalGroup(internalBackOrgans, fig.internal_back, zones.back);
+    var tx = 'translate(230 0) scale(' + prop.scale_x + ' 1) translate(-230 0)';
+    if (viewFrontEl) {
+      viewFrontEl.setAttribute('transform', tx);
+    }
+    if (viewBackEl) {
+      viewBackEl.setAttribute('transform', tx);
+    }
+    if (bodySvg) {
+      bodySvg.setAttribute('data-figure', fig.id);
+      bodySvg.setAttribute('data-proportion', prop.id);
+      bodySvg.setAttribute(
+        'aria-label',
+        fig.text_alternative + ' Frame proportion: ' + prop.label + '.'
+      );
+    }
+    if (figureReadoutEl) {
+      figureReadoutEl.textContent =
+        fig.short_label + ' · ' + prop.label + ' — ' + fig.strap_label;
+    }
+    document.querySelectorAll('.fig-btn').forEach(function (btn) {
+      var pressed = btn.getAttribute('data-figure') === fig.id ? 'true' : 'false';
+      btn.setAttribute('aria-pressed', pressed);
+    });
+    document.querySelectorAll('.prop-btn').forEach(function (btn) {
+      var pressed = btn.getAttribute('data-proportion') === prop.id ? 'true' : 'false';
+      btn.setAttribute('aria-pressed', pressed);
+    });
+    renderPlacementNotes();
+    if (
+      window.FLUCTARA_SENSORY_CONTROLLER &&
+      typeof window.FLUCTARA_SENSORY_CONTROLLER.setAnatomyFrame === 'function'
+    ) {
+      window.FLUCTARA_SENSORY_CONTROLLER.setAnatomyFrame(fig.id, prop.scale_x);
+    }
+  }
+
+  function renderEegMontage() {
+    var montage = montagesById[state.montageId] || anatomy.eeg_montages[0];
+    if (!montage || !eegSvg || !eegMetaEl) {
+      return;
+    }
+    document.querySelectorAll('.eeg-btn').forEach(function (btn) {
+      var pressed = btn.getAttribute('data-montage') === montage.device_type ? 'true' : 'false';
+      btn.setAttribute('aria-pressed', pressed);
+    });
+
+    eegSvg.textContent = '';
+    eegSvg.setAttribute(
+      'aria-label',
+      montage.label +
+        ' International 10–20 scalp montage: ' +
+        montage.electrodes.join(', ') +
+        '. ' +
+        montage.reference_label
+    );
+
+    // Clinical cranial contour: nasion nose marker, bilateral ears/mastoids, 10-20 guides.
+    eegSvg.appendChild(svgEl('path', { class: 'eeg-nose', d: 'M130 42 L140 24 L150 42' }));
+    eegSvg.appendChild(
+      svgEl('path', { class: 'eeg-ear', d: 'M36 126 C26 132 26 156 36 164' })
+    );
+    eegSvg.appendChild(
+      svgEl('path', { class: 'eeg-ear', d: 'M244 126 C254 132 254 156 244 164' })
+    );
+    eegSvg.appendChild(
+      svgEl('circle', { class: 'eeg-head', cx: '140', cy: '144', r: '104' })
+    );
+    eegSvg.appendChild(
+      svgEl('circle', { class: 'eeg-grid', cx: '140', cy: '144', r: '62' })
+    );
+    eegSvg.appendChild(
+      svgEl('line', { class: 'eeg-grid', x1: '140', y1: '40', x2: '140', y2: '248' })
+    );
+    eegSvg.appendChild(
+      svgEl('line', { class: 'eeg-grid', x1: '36', y1: '144', x2: '244', y2: '144' })
+    );
+
+    var orientLabels = [
+      ['NASION', 140, 17, 'middle'],
+      ['INION', 140, 271, 'middle'],
+      ['L', 18, 148, 'middle'],
+      ['R', 262, 148, 'middle'],
+    ];
+    orientLabels.forEach(function (item) {
+      var t = svgEl('text', {
+        class: 'eeg-orient',
+        x: item[1],
+        y: item[2],
+        'text-anchor': item[3],
+      });
+      t.textContent = item[0];
+      eegSvg.appendChild(t);
+    });
+
+    var coords = anatomy.eeg_10_20_coords;
+    var activeSet = Object.create(null);
+    montage.electrodes.forEach(function (name, idx) {
+      activeSet[name] = idx + 1;
+    });
+    var refSet = Object.create(null);
+    montage.reference.forEach(function (name) {
+      refSet[name] = true;
+    });
+
+    Object.keys(coords).forEach(function (site) {
+      var pt = coords[site];
+      var isActive = Boolean(activeSet[site]);
+      var isRef = Boolean(refSet[site]);
+      var cls = 'eeg-node' + (isActive ? ' is-active' : isRef ? ' is-ref' : '');
+      var g = svgEl('g', { class: cls, 'data-electrode': site });
+      var r = isActive ? 12.5 : isRef ? 10.5 : 4;
+      g.appendChild(svgEl('circle', { class: 'eeg-dot', cx: pt.x, cy: pt.y, r: r }));
+      if (isActive || isRef) {
+        var lbl = svgEl('text', {
+          class: isActive ? 'eeg-lbl-active' : 'eeg-lbl-ref',
+          x: pt.x,
+          y: pt.y + 0.5,
+          'text-anchor': 'middle',
+          'dominant-baseline': 'central',
+        });
+        lbl.textContent = site;
+        g.appendChild(lbl);
+      }
+      var title = svgEl('title', {});
+      title.textContent =
+        site +
+        (isActive
+          ? ' — Active channel ' + activeSet[site]
+          : isRef
+            ? ' — Reference / bias site'
+            : ' — Standard 10–20 landmark');
+      g.appendChild(title);
+      eegSvg.appendChild(g);
+    });
+
+    eegMetaEl.textContent = '';
+    var titleRow = el('div', 'eeg-meta-head');
+    titleRow.appendChild(el('h3', 'eeg-meta-title', montage.display_name));
+    titleRow.appendChild(
+      el(
+        'span',
+        'cite-badge',
+        montage.configurable ? 'Configurable 10–20 (default shown)' : 'Fixed sensor layout'
+      )
+    );
+    eegMetaEl.appendChild(titleRow);
+
+    eegMetaEl.appendChild(
+      el(
+        'p',
+        'eeg-meta-stats',
+        montage.channel_count +
+          ' EEG channels · ' +
+          montage.sample_rate +
+          ' Hz · ' +
+          montage.reference_label
+      )
+    );
+
+    var chipBox = el('div', 'eeg-chips');
+    montage.electrodes.forEach(function (site, idx) {
+      chipBox.appendChild(el('span', 'eeg-chip', 'Ch ' + (idx + 1) + ': ' + site));
+    });
+    eegMetaEl.appendChild(chipBox);
+
+    if (montage.note) {
+      eegMetaEl.appendChild(el('p', 'eeg-meta-note', montage.note));
+    }
+    eegMetaEl.appendChild(el('cite', 'cite-src', montage.citation));
+
+    var devLink = el('a', 'cta-link eeg-jump', 'Inspect ' + montage.display_name + ' in guide');
+    devLink.href = '#' + montage.device_type;
+    eegMetaEl.appendChild(devLink);
+  }
+
+  function renderMobileSiteStrip() {
+    if (!mobileStripEl) {
+      return;
+    }
+    mobileStripEl.textContent = '';
+    snapshot.interfaces.forEach(function (item) {
+      var btn = el('button', 'mini-btn mob-site-btn', item.short_label);
+      btn.type = 'button';
+      btn.setAttribute('data-mob-site', item.id);
+      btn.addEventListener('click', function () {
+        if (window.FLUCTARA_SENSORY_CONTROLLER) {
+          window.FLUCTARA_SENSORY_CONTROLLER.selectSite(item.id);
+        }
+        mobileStripEl.querySelectorAll('.mob-site-btn').forEach(function (other) {
+          other.setAttribute('aria-pressed', other === btn ? 'true' : 'false');
+        });
+      });
+      mobileStripEl.appendChild(btn);
+    });
+  }
+
+  var mobileMedia = window.matchMedia ? window.matchMedia('(max-width: 640px)') : null;
+
+  function syncResponsiveViewBox() {
+    if (!bodySvg) {
+      return;
+    }
+    var isCompact = Boolean(mobileMedia && mobileMedia.matches);
+    bodySvg.setAttribute('viewBox', isCompact ? '24 22 412 714' : '-142 0 744 760');
+  }
+
+  document.querySelectorAll('.fig-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var next = btn.getAttribute('data-figure');
+      if (next && figuresById[next]) {
+        state.figureId = next;
+        savePreference();
+        applyFigure();
+      }
+    });
+  });
+
+  document.querySelectorAll('.prop-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var next = btn.getAttribute('data-proportion');
+      if (next && propsById[next]) {
+        state.proportionId = next;
+        savePreference();
+        applyFigure();
+      }
+    });
+  });
+
+  document.querySelectorAll('.eeg-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var next = btn.getAttribute('data-montage');
+      if (next && montagesById[next]) {
+        state.montageId = next;
+        renderEegMontage();
+      }
+    });
+  });
+
+  if (mobileMedia && mobileMedia.addEventListener) {
+    mobileMedia.addEventListener('change', syncResponsiveViewBox);
+  }
+
+  function syncHashMontage() {
+    var raw = (window.location.hash || '').replace(/^#/, '').trim().replace(/-/g, '_');
+    if (montagesById[raw]) {
+      state.montageId = raw;
+      renderEegMontage();
+    }
+  }
+
+  window.FLUCTARA_ANATOMY_CONTROLLER = Object.freeze({
+    syncView: function (view) {
+      if (view === 'front' || view === 'back') {
+        state.view = view;
+        applyFigure();
+        return true;
+      }
+      return false;
+    },
+    selectFigure: function (figId) {
+      if (figuresById[figId]) {
+        state.figureId = figId;
+        savePreference();
+        applyFigure();
+        return true;
+      }
+      return false;
+    },
+    selectProportion: function (propId) {
+      if (propsById[propId]) {
+        state.proportionId = propId;
+        savePreference();
+        applyFigure();
+        return true;
+      }
+      return false;
+    },
+    selectMontage: function (deviceType) {
+      if (montagesById[deviceType]) {
+        state.montageId = deviceType;
+        renderEegMontage();
+        return true;
+      }
+      return false;
+    },
+  });
+
+  loadStoredPreference();
+  applyFigure();
+  renderPhysiologyAndAlts();
+  renderEegMontage();
+  renderMobileSiteStrip();
+  syncResponsiveViewBox();
+  syncHashMontage();
+  window.addEventListener('hashchange', syncHashMontage);
+})();

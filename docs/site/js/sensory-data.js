@@ -797,18 +797,20 @@
       ],
       "pos": {
         "front": {
-          "x": 230,
-          "y": 58,
-          "lx": 356,
-          "ly": 38,
-          "align": "start"
+          "x": 230.0,
+          "y": 55.0,
+          "lx": 32,
+          "ly": 68.0,
+          "align": "end",
+          "scale": 0.68
         },
         "back": {
-          "x": 230,
-          "y": 72,
-          "lx": 356,
-          "ly": 50,
-          "align": "start"
+          "x": 230.0,
+          "y": 72.0,
+          "lx": 32,
+          "ly": 68.0,
+          "align": "end",
+          "scale": 0.68
         }
       },
       "short_label": "EEG (Scalp)",
@@ -1024,7 +1026,63 @@
           }
         }
       ],
-      "note": "Hardware timing qualification remains open on every physical EEG transport; Tier-1 sub-cycle loops refuse Bluetooth A2DP or routes above 40 ms."
+      "note": "Hardware timing qualification remains open on every physical EEG transport; Tier-1 sub-cycle loops refuse Bluetooth A2DP or routes above 40 ms.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 230.0,
+            "y": 55.0,
+            "lx": 32,
+            "ly": 68.0,
+            "align": "end",
+            "scale": 0.68
+          },
+          "back": {
+            "x": 230.0,
+            "y": 72.0,
+            "lx": 32,
+            "ly": 68.0,
+            "align": "end",
+            "scale": 0.68
+          }
+        },
+        "female": {
+          "front": {
+            "x": 230.0,
+            "y": 55.0,
+            "lx": 32,
+            "ly": 68.0,
+            "align": "end",
+            "scale": 0.68
+          },
+          "back": {
+            "x": 230.0,
+            "y": 72.0,
+            "lx": 32,
+            "ly": 68.0,
+            "align": "end",
+            "scale": 0.68
+          }
+        },
+        "male": {
+          "front": {
+            "x": 230.0,
+            "y": 55.0,
+            "lx": 32,
+            "ly": 68.0,
+            "align": "end",
+            "scale": 0.68
+          },
+          "back": {
+            "x": 230.0,
+            "y": 72.0,
+            "lx": 32,
+            "ly": 68.0,
+            "align": "end",
+            "scale": 0.68
+          }
+        }
+      }
     },
     {
       "id": "forehead-fnirs",
@@ -1046,11 +1104,12 @@
       ],
       "pos": {
         "front": {
-          "x": 212,
-          "y": 81,
-          "lx": 102,
-          "ly": 46,
-          "align": "end"
+          "x": 216.0,
+          "y": 70.0,
+          "lx": 32,
+          "ly": 114.0,
+          "align": "end",
+          "scale": 0.68
         }
       },
       "short_label": "fNIRS",
@@ -1077,7 +1136,39 @@
           }
         }
       ],
-      "note": "Not built yet. Shown in the catalogue with honest not_integrated status."
+      "note": "Not built yet. Shown in the catalogue with honest not_integrated status.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 216.0,
+            "y": 70.0,
+            "lx": 32,
+            "ly": 114.0,
+            "align": "end",
+            "scale": 0.68
+          }
+        },
+        "female": {
+          "front": {
+            "x": 216.0,
+            "y": 70.0,
+            "lx": 32,
+            "ly": 114.0,
+            "align": "end",
+            "scale": 0.68
+          }
+        },
+        "male": {
+          "front": {
+            "x": 216.0,
+            "y": 70.0,
+            "lx": 32,
+            "ly": 114.0,
+            "align": "end",
+            "scale": 0.68
+          }
+        }
+      }
     },
     {
       "id": "forehead-ppg",
@@ -1099,11 +1190,12 @@
       ],
       "pos": {
         "front": {
-          "x": 248,
-          "y": 81,
-          "lx": 356,
-          "ly": 70,
-          "align": "start"
+          "x": 244.0,
+          "y": 70.0,
+          "lx": 428,
+          "ly": 114.0,
+          "align": "start",
+          "scale": 0.68
         }
       },
       "short_label": "PPG (Headband)",
@@ -1154,7 +1246,39 @@
           "secondary_modality": true
         }
       ],
-      "note": "Safari, iOS WebKit, and Firefox require a native host bridge for BLE transports."
+      "note": "Safari, iOS WebKit, and Firefox require a native host bridge for BLE transports.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 244.0,
+            "y": 70.0,
+            "lx": 428,
+            "ly": 114.0,
+            "align": "start",
+            "scale": 0.68
+          }
+        },
+        "female": {
+          "front": {
+            "x": 244.0,
+            "y": 70.0,
+            "lx": 428,
+            "ly": 114.0,
+            "align": "start",
+            "scale": 0.68
+          }
+        },
+        "male": {
+          "front": {
+            "x": 244.0,
+            "y": 70.0,
+            "lx": 428,
+            "ly": 114.0,
+            "align": "start",
+            "scale": 0.68
+          }
+        }
+      }
     },
     {
       "id": "head-imu",
@@ -1177,18 +1301,20 @@
       ],
       "pos": {
         "front": {
-          "x": 269,
-          "y": 86,
-          "lx": 356,
-          "ly": 102,
-          "align": "start"
+          "x": 253.0,
+          "y": 54.0,
+          "lx": 428,
+          "ly": 68.0,
+          "align": "start",
+          "scale": 0.68
         },
         "back": {
-          "x": 269,
-          "y": 86,
-          "lx": 356,
-          "ly": 90,
-          "align": "start"
+          "x": 253.0,
+          "y": 54.0,
+          "lx": 428,
+          "ly": 68.0,
+          "align": "start",
+          "scale": 0.68
         }
       },
       "short_label": "Head IMU",
@@ -1239,7 +1365,63 @@
           "secondary_modality": true
         }
       ],
-      "note": "Feeds signal-quality annotations on fluctara.frame.v1 rather than clinical motion diagnostics."
+      "note": "Feeds signal-quality annotations on fluctara.frame.v1 rather than clinical motion diagnostics.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 253.0,
+            "y": 54.0,
+            "lx": 428,
+            "ly": 68.0,
+            "align": "start",
+            "scale": 0.68
+          },
+          "back": {
+            "x": 253.0,
+            "y": 54.0,
+            "lx": 428,
+            "ly": 68.0,
+            "align": "start",
+            "scale": 0.68
+          }
+        },
+        "female": {
+          "front": {
+            "x": 253.0,
+            "y": 54.0,
+            "lx": 428,
+            "ly": 68.0,
+            "align": "start",
+            "scale": 0.68
+          },
+          "back": {
+            "x": 253.0,
+            "y": 54.0,
+            "lx": 428,
+            "ly": 68.0,
+            "align": "start",
+            "scale": 0.68
+          }
+        },
+        "male": {
+          "front": {
+            "x": 253.0,
+            "y": 54.0,
+            "lx": 428,
+            "ly": 68.0,
+            "align": "start",
+            "scale": 0.68
+          },
+          "back": {
+            "x": 253.0,
+            "y": 54.0,
+            "lx": 428,
+            "ly": 68.0,
+            "align": "start",
+            "scale": 0.68
+          }
+        }
+      }
     },
     {
       "id": "eyes-gaze",
@@ -1261,11 +1443,12 @@
       ],
       "pos": {
         "front": {
-          "x": 249,
-          "y": 105,
-          "lx": 356,
-          "ly": 134,
-          "align": "start"
+          "x": 243.0,
+          "y": 88.7,
+          "lx": 428,
+          "ly": 160.0,
+          "align": "start",
+          "scale": 0.68
         }
       },
       "short_label": "Eye Gaze",
@@ -1284,7 +1467,39 @@
           "technical_detail": "source=runtime · status=not_integrated"
         }
       ],
-      "note": "Not built yet. Visual outputs remain safe and static-capable without gaze input."
+      "note": "Not built yet. Visual outputs remain safe and static-capable without gaze input.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 243.0,
+            "y": 88.7,
+            "lx": 428,
+            "ly": 160.0,
+            "align": "start",
+            "scale": 0.68
+          }
+        },
+        "female": {
+          "front": {
+            "x": 243.0,
+            "y": 88.7,
+            "lx": 428,
+            "ly": 160.0,
+            "align": "start",
+            "scale": 0.68
+          }
+        },
+        "male": {
+          "front": {
+            "x": 243.0,
+            "y": 88.7,
+            "lx": 428,
+            "ly": 160.0,
+            "align": "start",
+            "scale": 0.68
+          }
+        }
+      }
     },
     {
       "id": "face-expression",
@@ -1307,18 +1522,20 @@
       ],
       "pos": {
         "front": {
-          "x": 196,
-          "y": 134,
-          "lx": 102,
-          "ly": 150,
-          "align": "end"
+          "x": 212.0,
+          "y": 126.4,
+          "lx": 32,
+          "ly": 252.0,
+          "align": "end",
+          "scale": 0.68
         },
         "back": {
-          "x": 192,
-          "y": 186,
-          "lx": 92,
-          "ly": 236,
-          "align": "end"
+          "x": 182.7,
+          "y": 170.1,
+          "lx": 32,
+          "ly": 164.1,
+          "align": "end",
+          "scale": 0.68
         }
       },
       "short_label": "Bodily Expression",
@@ -1337,7 +1554,63 @@
           "technical_detail": "source=runtime · status=not_integrated"
         }
       ],
-      "note": "Not built yet. Explicit consent and local processing boundaries apply before implementation."
+      "note": "Not built yet. Explicit consent and local processing boundaries apply before implementation.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 212.0,
+            "y": 126.4,
+            "lx": 32,
+            "ly": 252.0,
+            "align": "end",
+            "scale": 0.68
+          },
+          "back": {
+            "x": 182.7,
+            "y": 170.1,
+            "lx": 32,
+            "ly": 164.1,
+            "align": "end",
+            "scale": 0.68
+          }
+        },
+        "female": {
+          "front": {
+            "x": 212.0,
+            "y": 126.4,
+            "lx": 32,
+            "ly": 252.0,
+            "align": "end",
+            "scale": 0.68
+          },
+          "back": {
+            "x": 186.6,
+            "y": 170.1,
+            "lx": 32,
+            "ly": 164.1,
+            "align": "end",
+            "scale": 0.68
+          }
+        },
+        "male": {
+          "front": {
+            "x": 212.0,
+            "y": 126.4,
+            "lx": 32,
+            "ly": 252.0,
+            "align": "end",
+            "scale": 0.68
+          },
+          "back": {
+            "x": 178.8,
+            "y": 170.1,
+            "lx": 32,
+            "ly": 164.1,
+            "align": "end",
+            "scale": 0.68
+          }
+        }
+      }
     },
     {
       "id": "mouth-breath",
@@ -1359,11 +1632,12 @@
       ],
       "pos": {
         "front": {
-          "x": 230,
-          "y": 136,
-          "lx": 356,
-          "ly": 166,
-          "align": "start"
+          "x": 230.0,
+          "y": 118.9,
+          "lx": 428,
+          "ly": 206.0,
+          "align": "start",
+          "scale": 0.68
         }
       },
       "short_label": "Acoustic Breath",
@@ -1382,7 +1656,39 @@
           "technical_detail": "source=runtime · status=adapter_implemented_unqualified"
         }
       ],
-      "note": "Runs locally in-browser; microphone audio stays on-device and never leaves the session."
+      "note": "Runs locally in-browser; microphone audio stays on-device and never leaves the session.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 230.0,
+            "y": 118.9,
+            "lx": 428,
+            "ly": 206.0,
+            "align": "start",
+            "scale": 0.68
+          }
+        },
+        "female": {
+          "front": {
+            "x": 230.0,
+            "y": 118.9,
+            "lx": 428,
+            "ly": 206.0,
+            "align": "start",
+            "scale": 0.68
+          }
+        },
+        "male": {
+          "front": {
+            "x": 230.0,
+            "y": 118.9,
+            "lx": 428,
+            "ly": 206.0,
+            "align": "start",
+            "scale": 0.68
+          }
+        }
+      }
     },
     {
       "id": "chest-motion",
@@ -1404,11 +1710,11 @@
       ],
       "pos": {
         "front": {
-          "x": 230,
-          "y": 226,
-          "lx": 78,
-          "ly": 222,
-          "align": "end"
+          "x": 230.0,
+          "y": 222.8,
+          "lx": 428,
+          "ly": 298.0,
+          "align": "start"
         }
       },
       "short_label": "Chest Accel",
@@ -1437,7 +1743,36 @@
           "secondary_modality": true
         }
       ],
-      "note": "Pairs alongside ECG over the same Polar H10 PMD link."
+      "note": "Pairs alongside ECG over the same Polar H10 PMD link.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 230.0,
+            "y": 222.8,
+            "lx": 428,
+            "ly": 298.0,
+            "align": "start"
+          }
+        },
+        "female": {
+          "front": {
+            "x": 230.0,
+            "y": 222.8,
+            "lx": 428,
+            "ly": 298.0,
+            "align": "start"
+          }
+        },
+        "male": {
+          "front": {
+            "x": 230.0,
+            "y": 222.8,
+            "lx": 428,
+            "ly": 298.0,
+            "align": "start"
+          }
+        }
+      }
     },
     {
       "id": "chest-ecg",
@@ -1459,10 +1794,10 @@
       ],
       "pos": {
         "front": {
-          "x": 252,
-          "y": 268,
-          "lx": 392,
-          "ly": 234,
+          "x": 247.0,
+          "y": 261.1,
+          "lx": 428,
+          "ly": 344.0,
           "align": "start"
         }
       },
@@ -1524,7 +1859,36 @@
           }
         }
       ],
-      "note": "Polar AccessLink cloud OAuth is not integrated; live capture uses direct local BLE."
+      "note": "Polar AccessLink cloud OAuth is not integrated; live capture uses direct local BLE.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 247.0,
+            "y": 261.1,
+            "lx": 428,
+            "ly": 344.0,
+            "align": "start"
+          }
+        },
+        "female": {
+          "front": {
+            "x": 247.0,
+            "y": 268.1,
+            "lx": 428,
+            "ly": 344.0,
+            "align": "start"
+          }
+        },
+        "male": {
+          "front": {
+            "x": 247.0,
+            "y": 256.1,
+            "lx": 428,
+            "ly": 344.0,
+            "align": "start"
+          }
+        }
+      }
     },
     {
       "id": "chest-hr",
@@ -1546,10 +1910,10 @@
       ],
       "pos": {
         "front": {
-          "x": 204,
-          "y": 268,
-          "lx": 78,
-          "ly": 268,
+          "x": 213.0,
+          "y": 261.1,
+          "lx": 32,
+          "ly": 298.0,
           "align": "end"
         }
       },
@@ -1611,7 +1975,36 @@
           }
         }
       ],
-      "note": "Feeds the Server Macro loop (Tier-2 macro control) and closed-loop HRV workspace."
+      "note": "Feeds the Server Macro loop (Tier-2 macro control) and closed-loop HRV workspace.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 213.0,
+            "y": 261.1,
+            "lx": 32,
+            "ly": 298.0,
+            "align": "end"
+          }
+        },
+        "female": {
+          "front": {
+            "x": 213.0,
+            "y": 268.1,
+            "lx": 32,
+            "ly": 298.0,
+            "align": "end"
+          }
+        },
+        "male": {
+          "front": {
+            "x": 213.0,
+            "y": 256.1,
+            "lx": 32,
+            "ly": 298.0,
+            "align": "end"
+          }
+        }
+      }
     },
     {
       "id": "chest-breath",
@@ -1633,10 +2026,10 @@
       ],
       "pos": {
         "front": {
-          "x": 230,
-          "y": 314,
-          "lx": 72,
-          "ly": 316,
+          "x": 230.0,
+          "y": 299.9,
+          "lx": 32,
+          "ly": 344.0,
           "align": "end"
         }
       },
@@ -1675,7 +2068,36 @@
           "technical_detail": "source=runtime · status=adapter_implemented_unqualified"
         }
       ],
-      "note": "Drives the Breath Pacer loop and 0.1 Hz resonance alignment without microphone pickup."
+      "note": "Drives the Breath Pacer loop and 0.1 Hz resonance alignment without microphone pickup.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 230.0,
+            "y": 299.9,
+            "lx": 32,
+            "ly": 344.0,
+            "align": "end"
+          }
+        },
+        "female": {
+          "front": {
+            "x": 230.0,
+            "y": 299.9,
+            "lx": 32,
+            "ly": 344.0,
+            "align": "end"
+          }
+        },
+        "male": {
+          "front": {
+            "x": 230.0,
+            "y": 299.9,
+            "lx": 32,
+            "ly": 344.0,
+            "align": "end"
+          }
+        }
+      }
     },
     {
       "id": "wrist-emotibit",
@@ -1698,17 +2120,17 @@
       ],
       "pos": {
         "front": {
-          "x": 86,
-          "y": 432,
-          "lx": 38,
-          "ly": 434,
+          "x": 106.0,
+          "y": 392.2,
+          "lx": 32,
+          "ly": 436.0,
           "align": "end"
         },
         "back": {
-          "x": 86,
-          "y": 432,
-          "lx": 38,
-          "ly": 434,
+          "x": 106.0,
+          "y": 392.2,
+          "lx": 32,
+          "ly": 404.2,
           "align": "end"
         }
       },
@@ -1736,7 +2158,57 @@
           }
         }
       ],
-      "note": "Requires local installation on the same LAN as EmotiBit; hardware qualification open."
+      "note": "Requires local installation on the same LAN as EmotiBit; hardware qualification open.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 106.0,
+            "y": 392.2,
+            "lx": 32,
+            "ly": 436.0,
+            "align": "end"
+          },
+          "back": {
+            "x": 106.0,
+            "y": 392.2,
+            "lx": 32,
+            "ly": 404.2,
+            "align": "end"
+          }
+        },
+        "female": {
+          "front": {
+            "x": 113.0,
+            "y": 392.2,
+            "lx": 32,
+            "ly": 436.0,
+            "align": "end"
+          },
+          "back": {
+            "x": 113.0,
+            "y": 392.2,
+            "lx": 32,
+            "ly": 404.2,
+            "align": "end"
+          }
+        },
+        "male": {
+          "front": {
+            "x": 99.0,
+            "y": 392.2,
+            "lx": 32,
+            "ly": 436.0,
+            "align": "end"
+          },
+          "back": {
+            "x": 99.0,
+            "y": 392.2,
+            "lx": 32,
+            "ly": 404.2,
+            "align": "end"
+          }
+        }
+      }
     },
     {
       "id": "wrist-wearables",
@@ -1759,17 +2231,17 @@
       ],
       "pos": {
         "front": {
-          "x": 374,
-          "y": 430,
-          "lx": 414,
-          "ly": 434,
+          "x": 354.0,
+          "y": 392.2,
+          "lx": 428,
+          "ly": 436.0,
           "align": "start"
         },
         "back": {
-          "x": 374,
-          "y": 430,
-          "lx": 414,
-          "ly": 434,
+          "x": 354.0,
+          "y": 392.2,
+          "lx": 428,
+          "ly": 386.2,
           "align": "start"
         }
       },
@@ -1968,7 +2440,57 @@
           }
         }
       ],
-      "note": "Explicitly marked unavailable on fluctara.com/sessions/ until operator credentials or companion apps exist."
+      "note": "Explicitly marked unavailable on fluctara.com/sessions/ until operator credentials or companion apps exist.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 354.0,
+            "y": 392.2,
+            "lx": 428,
+            "ly": 436.0,
+            "align": "start"
+          },
+          "back": {
+            "x": 354.0,
+            "y": 392.2,
+            "lx": 428,
+            "ly": 386.2,
+            "align": "start"
+          }
+        },
+        "female": {
+          "front": {
+            "x": 347.0,
+            "y": 392.2,
+            "lx": 428,
+            "ly": 436.0,
+            "align": "start"
+          },
+          "back": {
+            "x": 347.0,
+            "y": 392.2,
+            "lx": 428,
+            "ly": 386.2,
+            "align": "start"
+          }
+        },
+        "male": {
+          "front": {
+            "x": 361.0,
+            "y": 392.2,
+            "lx": 428,
+            "ly": 436.0,
+            "align": "start"
+          },
+          "back": {
+            "x": 361.0,
+            "y": 392.2,
+            "lx": 428,
+            "ly": 386.2,
+            "align": "start"
+          }
+        }
+      }
     },
     {
       "id": "arm-glucose",
@@ -1991,17 +2513,17 @@
       ],
       "pos": {
         "front": {
-          "x": 336,
-          "y": 278,
-          "lx": 392,
-          "ly": 280,
+          "x": 318.0,
+          "y": 234.2,
+          "lx": 428,
+          "ly": 252.0,
           "align": "start"
         },
         "back": {
-          "x": 336,
-          "y": 278,
-          "lx": 392,
-          "ly": 280,
+          "x": 318.0,
+          "y": 234.2,
+          "lx": 428,
+          "ly": 258.2,
           "align": "start"
         }
       },
@@ -2048,7 +2570,57 @@
           }
         }
       ],
-      "note": "Not built yet. Never used for medical dosing, diabetes management, or clinical alarms."
+      "note": "Not built yet. Never used for medical dosing, diabetes management, or clinical alarms.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 318.0,
+            "y": 234.2,
+            "lx": 428,
+            "ly": 252.0,
+            "align": "start"
+          },
+          "back": {
+            "x": 318.0,
+            "y": 234.2,
+            "lx": 428,
+            "ly": 258.2,
+            "align": "start"
+          }
+        },
+        "female": {
+          "front": {
+            "x": 311.0,
+            "y": 234.2,
+            "lx": 428,
+            "ly": 252.0,
+            "align": "start"
+          },
+          "back": {
+            "x": 311.0,
+            "y": 234.2,
+            "lx": 428,
+            "ly": 258.2,
+            "align": "start"
+          }
+        },
+        "male": {
+          "front": {
+            "x": 325.0,
+            "y": 234.2,
+            "lx": 428,
+            "ly": 252.0,
+            "align": "start"
+          },
+          "back": {
+            "x": 325.0,
+            "y": 234.2,
+            "lx": 428,
+            "ly": 258.2,
+            "align": "start"
+          }
+        }
+      }
     },
     {
       "id": "ears-audio",
@@ -2071,22 +2643,24 @@
       ],
       "pos": {
         "front": {
-          "x": 184,
-          "y": 109,
-          "lx": 102,
-          "ly": 114,
+          "x": 196.0,
+          "y": 113.2,
+          "lx": 32,
+          "ly": 206.0,
           "align": "end",
-          "x2": 276,
-          "y2": 109
+          "x2": 264.0,
+          "y2": 113.2,
+          "scale": 0.68
         },
         "back": {
-          "x": 184,
-          "y": 109,
-          "lx": 102,
-          "ly": 114,
+          "x": 196.0,
+          "y": 113.2,
+          "lx": 32,
+          "ly": 114.0,
           "align": "end",
-          "x2": 276,
-          "y2": 109
+          "x2": 264.0,
+          "y2": 113.2,
+          "scale": 0.68
         }
       },
       "short_label": "Dichotic Audio",
@@ -2116,7 +2690,75 @@
           "technical_detail": "source=runtime · status=adapter_implemented_unqualified"
         }
       ],
-      "note": "Start at low volume. Binaural construction requires separate left and right headphone delivery."
+      "note": "Start at low volume. Binaural construction requires separate left and right headphone delivery.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 196.0,
+            "y": 113.2,
+            "lx": 32,
+            "ly": 206.0,
+            "align": "end",
+            "x2": 264.0,
+            "y2": 113.2,
+            "scale": 0.68
+          },
+          "back": {
+            "x": 196.0,
+            "y": 113.2,
+            "lx": 32,
+            "ly": 114.0,
+            "align": "end",
+            "x2": 264.0,
+            "y2": 113.2,
+            "scale": 0.68
+          }
+        },
+        "female": {
+          "front": {
+            "x": 196.0,
+            "y": 113.2,
+            "lx": 32,
+            "ly": 206.0,
+            "align": "end",
+            "x2": 264.0,
+            "y2": 113.2,
+            "scale": 0.68
+          },
+          "back": {
+            "x": 196.0,
+            "y": 113.2,
+            "lx": 32,
+            "ly": 114.0,
+            "align": "end",
+            "x2": 264.0,
+            "y2": 113.2,
+            "scale": 0.68
+          }
+        },
+        "male": {
+          "front": {
+            "x": 196.0,
+            "y": 113.2,
+            "lx": 32,
+            "ly": 206.0,
+            "align": "end",
+            "x2": 264.0,
+            "y2": 113.2,
+            "scale": 0.68
+          },
+          "back": {
+            "x": 196.0,
+            "y": 113.2,
+            "lx": 32,
+            "ly": 114.0,
+            "align": "end",
+            "x2": 264.0,
+            "y2": 113.2,
+            "scale": 0.68
+          }
+        }
+      }
     },
     {
       "id": "eyes-visual",
@@ -2138,11 +2780,12 @@
       ],
       "pos": {
         "front": {
-          "x": 210,
-          "y": 105,
-          "lx": 102,
-          "ly": 80,
-          "align": "end"
+          "x": 217.0,
+          "y": 88.7,
+          "lx": 32,
+          "ly": 160.0,
+          "align": "end",
+          "scale": 0.68
         }
       },
       "short_label": "Visual Stimuli",
@@ -2172,7 +2815,39 @@
           "technical_detail": "source=runtime · status=adapter_implemented_unqualified"
         }
       ],
-      "note": "All flashing rates are declared explicitly; static alternatives are first-class modes."
+      "note": "All flashing rates are declared explicitly; static alternatives are first-class modes.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 217.0,
+            "y": 88.7,
+            "lx": 32,
+            "ly": 160.0,
+            "align": "end",
+            "scale": 0.68
+          }
+        },
+        "female": {
+          "front": {
+            "x": 217.0,
+            "y": 88.7,
+            "lx": 32,
+            "ly": 160.0,
+            "align": "end",
+            "scale": 0.68
+          }
+        },
+        "male": {
+          "front": {
+            "x": 217.0,
+            "y": 88.7,
+            "lx": 32,
+            "ly": 160.0,
+            "align": "end",
+            "scale": 0.68
+          }
+        }
+      }
     },
     {
       "id": "body-tactile",
@@ -2195,17 +2870,27 @@
       ],
       "pos": {
         "front": {
-          "x": 230,
-          "y": 368,
-          "lx": 392,
-          "ly": 368,
-          "align": "start"
+          "x": 230.0,
+          "y": 334.3,
+          "lx": 428,
+          "ly": 390.0,
+          "align": "start",
+          "waypoints": [
+            [
+              374.0,
+              372.0
+            ],
+            [
+              404.0,
+              390.0
+            ]
+          ]
         },
         "back": {
-          "x": 230,
-          "y": 294,
-          "lx": 392,
-          "ly": 326,
+          "x": 230.0,
+          "y": 218.2,
+          "lx": 428,
+          "ly": 212.2,
           "align": "start"
         }
       },
@@ -2236,7 +2921,87 @@
           "technical_detail": "source=runtime · status=adapter_implemented_unqualified"
         }
       ],
-      "note": "Refuses activation unless all 4 somatic contraindication checks are confirmed (no pacemaker/ICD, no acute thrombosis, not pregnant, intact skin); mutes immediately on page hide."
+      "note": "Refuses activation unless all 4 somatic contraindication checks are confirmed (no pacemaker/ICD, no acute thrombosis, not pregnant, intact skin); mutes immediately on page hide.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 230.0,
+            "y": 334.3,
+            "lx": 428,
+            "ly": 390.0,
+            "align": "start",
+            "waypoints": [
+              [
+                374.0,
+                372.0
+              ],
+              [
+                404.0,
+                390.0
+              ]
+            ]
+          },
+          "back": {
+            "x": 230.0,
+            "y": 218.2,
+            "lx": 428,
+            "ly": 212.2,
+            "align": "start"
+          }
+        },
+        "female": {
+          "front": {
+            "x": 230.0,
+            "y": 334.3,
+            "lx": 428,
+            "ly": 390.0,
+            "align": "start",
+            "waypoints": [
+              [
+                374.0,
+                372.0
+              ],
+              [
+                404.0,
+                390.0
+              ]
+            ]
+          },
+          "back": {
+            "x": 230.0,
+            "y": 218.2,
+            "lx": 428,
+            "ly": 212.2,
+            "align": "start"
+          }
+        },
+        "male": {
+          "front": {
+            "x": 230.0,
+            "y": 334.3,
+            "lx": 428,
+            "ly": 390.0,
+            "align": "start",
+            "waypoints": [
+              [
+                374.0,
+                372.0
+              ],
+              [
+                404.0,
+                390.0
+              ]
+            ]
+          },
+          "back": {
+            "x": 230.0,
+            "y": 218.2,
+            "lx": 428,
+            "ly": 212.2,
+            "align": "start"
+          }
+        }
+      }
     },
     {
       "id": "hands-haptics",
@@ -2259,22 +3024,22 @@
       ],
       "pos": {
         "front": {
-          "x": 76,
-          "y": 486,
-          "lx": 34,
-          "ly": 492,
+          "x": 98.0,
+          "y": 436.2,
+          "lx": 32,
+          "ly": 482.0,
           "align": "end",
-          "x2": 384,
-          "y2": 486
+          "x2": 362.0,
+          "y2": 436.2
         },
         "back": {
-          "x": 76,
-          "y": 486,
-          "lx": 34,
-          "ly": 492,
+          "x": 98.0,
+          "y": 436.2,
+          "lx": 32,
+          "ly": 450.2,
           "align": "end",
-          "x2": 384,
-          "y2": 486
+          "x2": 362.0,
+          "y2": 436.2
         }
       },
       "short_label": "WebHID Haptics",
@@ -2293,7 +3058,69 @@
           "technical_detail": "source=runtime · status=adapter_implemented_unqualified"
         }
       ],
-      "note": "Withdrawing any somatic screening check immediately transmits neutral safe-zero and disconnects."
+      "note": "Withdrawing any somatic screening check immediately transmits neutral safe-zero and disconnects.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 98.0,
+            "y": 436.2,
+            "lx": 32,
+            "ly": 482.0,
+            "align": "end",
+            "x2": 362.0,
+            "y2": 436.2
+          },
+          "back": {
+            "x": 98.0,
+            "y": 436.2,
+            "lx": 32,
+            "ly": 450.2,
+            "align": "end",
+            "x2": 362.0,
+            "y2": 436.2
+          }
+        },
+        "female": {
+          "front": {
+            "x": 105.0,
+            "y": 436.2,
+            "lx": 32,
+            "ly": 482.0,
+            "align": "end",
+            "x2": 355.0,
+            "y2": 436.2
+          },
+          "back": {
+            "x": 105.0,
+            "y": 436.2,
+            "lx": 32,
+            "ly": 450.2,
+            "align": "end",
+            "x2": 355.0,
+            "y2": 436.2
+          }
+        },
+        "male": {
+          "front": {
+            "x": 91.0,
+            "y": 436.2,
+            "lx": 32,
+            "ly": 482.0,
+            "align": "end",
+            "x2": 369.0,
+            "y2": 436.2
+          },
+          "back": {
+            "x": 91.0,
+            "y": 436.2,
+            "lx": 32,
+            "ly": 450.2,
+            "align": "end",
+            "x2": 369.0,
+            "y2": 436.2
+          }
+        }
+      }
     },
     {
       "id": "wrist-apollo",
@@ -2316,17 +3143,17 @@
       ],
       "pos": {
         "front": {
-          "x": 104,
-          "y": 392,
-          "lx": 46,
-          "ly": 390,
+          "x": 112.0,
+          "y": 364.2,
+          "lx": 32,
+          "ly": 390.0,
           "align": "end"
         },
         "back": {
-          "x": 104,
-          "y": 392,
-          "lx": 46,
-          "ly": 390,
+          "x": 112.0,
+          "y": 364.2,
+          "lx": 32,
+          "ly": 358.2,
           "align": "end"
         }
       },
@@ -2354,7 +3181,57 @@
           }
         }
       ],
-      "note": "Not built yet. Shown in the catalogue with honest not_integrated status."
+      "note": "Not built yet. Shown in the catalogue with honest not_integrated status.",
+      "pos_by_figure": {
+        "neutral": {
+          "front": {
+            "x": 112.0,
+            "y": 364.2,
+            "lx": 32,
+            "ly": 390.0,
+            "align": "end"
+          },
+          "back": {
+            "x": 112.0,
+            "y": 364.2,
+            "lx": 32,
+            "ly": 358.2,
+            "align": "end"
+          }
+        },
+        "female": {
+          "front": {
+            "x": 119.0,
+            "y": 364.2,
+            "lx": 32,
+            "ly": 390.0,
+            "align": "end"
+          },
+          "back": {
+            "x": 119.0,
+            "y": 364.2,
+            "lx": 32,
+            "ly": 358.2,
+            "align": "end"
+          }
+        },
+        "male": {
+          "front": {
+            "x": 105.0,
+            "y": 364.2,
+            "lx": 32,
+            "ly": 390.0,
+            "align": "end"
+          },
+          "back": {
+            "x": 105.0,
+            "y": 364.2,
+            "lx": 32,
+            "ly": 358.2,
+            "align": "end"
+          }
+        }
+      }
     }
   ],
   "loops": [
@@ -4476,6 +5353,521 @@
     ],
     "missing_device_mailto": "mailto:protoscience@anulum.li?subject=Fluctara%20device%20request",
     "research_mailto": "mailto:protoscience@anulum.li?subject=Fluctara%20research%20and%20qualification"
+  },
+  "anatomy": {
+    "storage_key": "fluctara-sensory-figure",
+    "default_figure": "neutral",
+    "default_proportion": "standard",
+    "gdpr_note": "Notes only — no cycle tracking, no diagnosis, no medical claims. Fluctara does not collect, infer, or store menstrual-cycle or reproductive data. Any future in-app feature processing cycle data would constitute GDPR Article 9 special-category health data and is explicitly deferred for Owner and PM review.",
+    "figures": [
+      {
+        "id": "neutral",
+        "label": "Neutral (default)",
+        "short_label": "Neutral",
+        "strap_label": "Chest-strap ECG line (lower sternum / xiphoid)",
+        "strap_y": 261,
+        "strap_path": "M169 261Q230 268 291 261",
+        "silhouette_path": "M230 46C235 46 240.8 46.5 245 48C249.2 49.5 252.4 51.8 255 55C257.6 58.2 259.4 62.4 260.5 67C261.6 71.6 261.1 79.2 261.5 82.7C261.9 86.1 263 87.7 263 87.7C263 87.7 266.2 89.5 267 91.7C267.8 93.9 267.5 97.4 267.5 100.7C267.5 103.9 267.3 108.4 267 111.2C266.7 113.9 266.4 115.7 265.5 117.2C264.6 118.7 261.5 120.2 261.5 120.2C261.5 120.2 259.8 121 258 121.9C256.2 122.7 253 123.6 251 125.4C249 127.1 246 132.4 246 132.4C246 132.4 243.7 149.7 245 154.4C246.3 159.2 247.6 158.6 254 161.1C260.4 163.5 274.5 167.1 283.3 169.1C292.2 171.1 301.7 170.9 307 173.1C312.3 175.2 310.8 171.4 315 182.1C319.2 192.7 327.6 217.2 332.1 236.8C336.6 256.4 338.4 281.8 342.2 299.4C346.1 317.1 351.8 327.8 355.1 342.9C358.5 358 360.7 381.6 362.3 390.2C363.8 398.9 362.6 391.5 364.4 394.9C366.2 398.2 371 405.3 373.2 410.2C375.4 415.2 377.9 422.1 377.7 424.6C377.5 427 372.1 424.9 372.1 424.9C372.1 424.9 369.3 413.2 369.3 413.2C369.3 413.2 372.6 412 373.8 418.7C374.9 425.5 376.2 447.6 376.3 453.7C376.3 459.8 375.4 453.7 373.9 455.1C372.5 456.5 369.9 461.8 367.5 462.2C365 462.6 361 458.3 359.1 457.4C357.3 456.5 358.3 462.4 356.5 456.8C354.7 451.2 350 434.1 348.2 423.7C346.4 413.2 348.6 406.7 345.7 394.2C342.8 381.7 334.8 363.8 330.9 348.8C326.9 333.8 326.3 321.8 321.8 304.3C317.3 286.7 308.2 258.6 303.9 243.6C299.6 228.6 296 214.2 296 214.2C296 214.2 294 225.4 293 232.2C292 239 291.5 247.3 290 255.1C288.5 263 285.7 272 284 279.1C282.3 286.3 280.2 291 280 297.9C279.8 304.7 281.8 313 283 320.4C284.2 327.8 285.2 335 287 342.3C288.8 349.6 293 355.6 294 364.1C295 372.6 294.2 381.7 293 393.2C291.8 404.7 290.2 413.5 287 433.2C283.8 452.9 276.8 492.7 274 511.4C271.2 530.1 270 533.6 270 545.4C270 557.3 273.2 572.8 274 582.7C274.8 592.5 276 592.7 275 604.7C274 616.7 270.7 638.9 268 654.7C265.3 670.4 259.7 689.2 259 699.1C258.3 709 262.7 709.8 264 714.1C265.3 718.4 266.8 722.5 267 725C267.2 727.5 265 729 265 729C265 729 241 729 241 729C241 729 239.7 724.8 240 720C240.3 715.2 242.6 712.3 243 700.1C243.4 687.9 242.3 664.6 242.5 646.7C242.7 628.8 244.4 608.9 244 592.7C243.6 576.5 240.8 561 240 549.4C239.2 537.9 239.6 538.5 239 523.4C238.4 508.4 237.4 477.9 236.5 459.2C235.6 440.5 234.6 422.9 233.5 411.2C232.4 399.5 230 389.2 230 389.2C230 389.2 227.6 399.5 226.5 411.2C225.4 422.9 224.4 440.5 223.5 459.2C222.6 477.9 221.6 508.4 221 523.4C220.4 538.5 220.8 537.9 220 549.4C219.2 561 216.4 576.5 216 592.7C215.6 608.9 217.3 628.8 217.5 646.7C217.7 664.6 216.6 687.9 217 700.1C217.4 712.3 219.7 715.2 220 720C220.3 724.8 219 729 219 729C219 729 195 729 195 729C195 729 192.8 727.5 193 725C193.2 722.5 194.7 718.4 196 714.1C197.3 709.8 201.7 709 201 699.1C200.3 689.2 194.7 670.4 192 654.7C189.3 638.9 186 616.7 185 604.7C184 592.7 185.2 592.5 186 582.7C186.8 572.8 190 557.3 190 545.4C190 533.6 188.8 530.1 186 511.4C183.2 492.7 176.2 452.9 173 433.2C169.8 413.5 168.2 404.7 167 393.2C165.8 381.7 165 372.6 166 364.1C167 355.6 171.2 349.6 173 342.3C174.8 335 175.8 327.8 177 320.4C178.2 313 180.2 304.7 180 297.9C179.8 291 177.7 286.3 176 279.1C174.3 272 171.5 263 170 255.1C168.5 247.3 168 239 167 232.2C166 225.4 164 214.2 164 214.2C164 214.2 160.4 228.6 156.1 243.6C151.8 258.6 142.7 286.7 138.2 304.3C133.7 321.8 133.1 333.8 129.1 348.8C125.2 363.8 117.2 381.7 114.3 394.2C111.4 406.7 113.6 413.2 111.8 423.7C110 434.1 105.3 451.2 103.5 456.8C101.7 462.4 102.7 456.5 100.9 457.4C99 458.3 95 462.6 92.5 462.2C90.1 461.8 87.5 456.5 86.1 455.1C84.6 453.7 83.7 459.8 83.7 453.7C83.8 447.6 85.1 425.5 86.2 418.7C87.4 412 90.7 413.2 90.7 413.2C90.7 413.2 87.9 424.9 87.9 424.9C87.9 424.9 82.5 427 82.3 424.6C82.1 422.1 84.6 415.2 86.8 410.2C89 405.3 93.8 398.2 95.6 394.9C97.4 391.5 96.2 398.9 97.7 390.2C99.3 381.6 101.5 358 104.9 342.9C108.2 327.8 113.9 317.1 117.8 299.4C121.6 281.8 123.4 256.4 127.9 236.8C132.4 217.2 140.8 192.7 145 182.1C149.2 171.4 147.7 175.2 153 173.1C158.3 170.9 167.8 171.1 176.7 169.1C185.5 167.1 199.6 163.5 206 161.1C212.4 158.6 213.7 159.2 215 154.4C216.3 149.7 214 132.4 214 132.4C214 132.4 211 127.1 209 125.4C207 123.6 203.8 122.7 202 121.9C200.2 121 198.5 120.2 198.5 120.2C198.5 120.2 195.4 118.7 194.5 117.2C193.6 115.7 193.3 113.9 193 111.2C192.7 108.4 192.5 103.9 192.5 100.7C192.5 97.4 192.2 93.9 193 91.7C193.8 89.5 197 87.7 197 87.7C197 87.7 198.1 86.1 198.5 82.7C198.9 79.2 198.4 71.6 199.5 67C200.6 62.4 202.4 58.2 205 55C207.6 51.8 210.8 49.5 215 48C219.2 46.5 225 46 230 46Z",
+        "silhouette_back_path": "M230 46C235 46 240.8 46.5 245 48C249.2 49.5 252.4 51.8 255 55C257.6 58.2 259.4 62.4 260.5 67C261.6 71.6 261.1 79.2 261.5 82.7C261.9 86.1 263 87.7 263 87.7C263 87.7 266.2 89.5 267 91.7C267.8 93.9 267.5 97.4 267.5 100.7C267.5 103.9 267.3 108.4 267 111.2C266.7 113.9 266.4 115.7 265.5 117.2C264.6 118.7 261.5 120.2 261.5 120.2C261.5 120.2 259.8 121 258 121.9C256.2 122.7 253 123.6 251 125.4C249 127.1 246 132.4 246 132.4C246 132.4 243.7 149.7 245 154.4C246.3 159.2 247.6 158.6 254 161.1C260.4 163.5 274.5 167.1 283.3 169.1C292.2 171.1 301.7 170.9 307 173.1C312.3 175.2 310.8 171.4 315 182.1C319.2 192.7 327.6 217.2 332.1 236.8C336.6 256.4 338.4 281.8 342.2 299.4C346.1 317.1 351.8 327.8 355.1 342.9C358.5 358 360.7 381.6 362.3 390.2C363.8 398.9 362.6 391.5 364.4 394.9C366.2 398.2 371 405.3 373.2 410.2C375.4 415.2 377.9 422.1 377.7 424.6C377.5 427 372.1 424.9 372.1 424.9C372.1 424.9 369.3 413.2 369.3 413.2C369.3 413.2 372.6 412 373.8 418.7C374.9 425.5 376.2 447.6 376.3 453.7C376.3 459.8 375.4 453.7 373.9 455.1C372.5 456.5 369.9 461.8 367.5 462.2C365 462.6 361 458.3 359.1 457.4C357.3 456.5 358.3 462.4 356.5 456.8C354.7 451.2 350 434.1 348.2 423.7C346.4 413.2 348.6 406.7 345.7 394.2C342.8 381.7 334.8 363.8 330.9 348.8C326.9 333.8 326.3 321.8 321.8 304.3C317.3 286.7 308.2 258.6 303.9 243.6C299.6 228.6 296 214.2 296 214.2C296 214.2 294 225.4 293 232.2C292 239 291.5 247.3 290 255.1C288.5 263 285.7 272 284 279.1C282.3 286.3 280.2 291 280 297.9C279.8 304.7 281.8 313 283 320.4C284.2 327.8 285.2 335 287 342.3C288.8 349.6 293 355.6 294 364.1C295 372.6 294.2 381.7 293 393.2C291.8 404.7 290.2 413.5 287 433.2C283.8 452.9 276.8 492.7 274 511.4C271.2 530.1 270 533.6 270 545.4C270 557.3 273.2 572.8 274 582.7C274.8 592.5 276 592.7 275 604.7C274 616.7 270.7 638.9 268 654.7C265.3 670.4 259.7 689.2 259 699.1C258.3 709 262.7 709.8 264 714.1C265.3 718.4 266.8 722.5 267 725C267.2 727.5 265 729 265 729C265 729 241 729 241 729C241 729 239.7 724.8 240 720C240.3 715.2 242.6 712.3 243 700.1C243.4 687.9 242.3 664.6 242.5 646.7C242.7 628.8 244.4 608.9 244 592.7C243.6 576.5 240.8 561 240 549.4C239.2 537.9 239.6 538.5 239 523.4C238.4 508.4 237.4 477.9 236.5 459.2C235.6 440.5 234.6 422.9 233.5 411.2C232.4 399.5 230 389.2 230 389.2C230 389.2 227.6 399.5 226.5 411.2C225.4 422.9 224.4 440.5 223.5 459.2C222.6 477.9 221.6 508.4 221 523.4C220.4 538.5 220.8 537.9 220 549.4C219.2 561 216.4 576.5 216 592.7C215.6 608.9 217.3 628.8 217.5 646.7C217.7 664.6 216.6 687.9 217 700.1C217.4 712.3 219.7 715.2 220 720C220.3 724.8 219 729 219 729C219 729 195 729 195 729C195 729 192.8 727.5 193 725C193.2 722.5 194.7 718.4 196 714.1C197.3 709.8 201.7 709 201 699.1C200.3 689.2 194.7 670.4 192 654.7C189.3 638.9 186 616.7 185 604.7C184 592.7 185.2 592.5 186 582.7C186.8 572.8 190 557.3 190 545.4C190 533.6 188.8 530.1 186 511.4C183.2 492.7 176.2 452.9 173 433.2C169.8 413.5 168.2 404.7 167 393.2C165.8 381.7 165 372.6 166 364.1C167 355.6 171.2 349.6 173 342.3C174.8 335 175.8 327.8 177 320.4C178.2 313 180.2 304.7 180 297.9C179.8 291 177.7 286.3 176 279.1C174.3 272 171.5 263 170 255.1C168.5 247.3 168 239 167 232.2C166 225.4 164 214.2 164 214.2C164 214.2 160.4 228.6 156.1 243.6C151.8 258.6 142.7 286.7 138.2 304.3C133.7 321.8 133.1 333.8 129.1 348.8C125.2 363.8 117.2 381.7 114.3 394.2C111.4 406.7 113.6 413.2 111.8 423.7C110 434.1 105.3 451.2 103.5 456.8C101.7 462.4 102.7 456.5 100.9 457.4C99 458.3 95 462.6 92.5 462.2C90.1 461.8 87.5 456.5 86.1 455.1C84.6 453.7 83.7 459.8 83.7 453.7C83.8 447.6 85.1 425.5 86.2 418.7C87.4 412 90.7 413.2 90.7 413.2C90.7 413.2 87.9 424.9 87.9 424.9C87.9 424.9 82.5 427 82.3 424.6C82.1 422.1 84.6 415.2 86.8 410.2C89 405.3 93.8 398.2 95.6 394.9C97.4 391.5 96.2 398.9 97.7 390.2C99.3 381.6 101.5 358 104.9 342.9C108.2 327.8 113.9 317.1 117.8 299.4C121.6 281.8 123.4 256.4 127.9 236.8C132.4 217.2 140.8 192.7 145 182.1C149.2 171.4 147.7 175.2 153 173.1C158.3 170.9 167.8 171.1 176.7 169.1C185.5 167.1 199.6 163.5 206 161.1C212.4 158.6 213.7 159.2 215 154.4C216.3 149.7 214 132.4 214 132.4C214 132.4 211 127.1 209 125.4C207 123.6 203.8 122.7 202 121.9C200.2 121 198.5 120.2 198.5 120.2C198.5 120.2 195.4 118.7 194.5 117.2C193.6 115.7 193.3 113.9 193 111.2C192.7 108.4 192.5 103.9 192.5 100.7C192.5 97.4 192.2 93.9 193 91.7C193.8 89.5 197 87.7 197 87.7C197 87.7 198.1 86.1 198.5 82.7C198.9 79.2 198.4 71.6 199.5 67C200.6 62.4 202.4 58.2 205 55C207.6 51.8 210.8 49.5 215 48C219.2 46.5 225 46 230 46Z",
+        "front_landmarks": "M239 170Q264 165 296 173M221 170Q196 165 164 173M230 174V261M235 263Q256 281 281 291M225 263Q204 281 179 291M228 306a2 2 0 1 0 4 0a2 2 0 1 0-4 0M249 541a7 9 0 1 0 14 0a7 9 0 1 0-14 0M197 541a7 9 0 1 0 14 0a7 9 0 1 0-14 0M204 60Q230 50 256 60M200 74Q230 64 260 74M230 47V81M261 117l4 5M199 117l-4 5M346 394L362 390M114 394L98 390",
+        "back_landmarks": "M227 145h6M227 161h6M227 177h6M227 193h6M227 209h6M227 225h6M227 241h6M227 257h6M227 273h6M227 289h6M227 305h6M227 321h6M246 180L286 176L280 238Q256 254 246 180M214 180L174 176L180 238Q204 254 214 180M176 336Q230 350 284 336M233 407Q258 419 282 407M227 407Q202 419 178 407M246 547h20M214 547h-20M202 93Q230 85 258 93M261 117l4 5M199 117l-4 5M346 394L362 390M114 394L98 390",
+        "spine_back": "M230 135V383",
+        "internal_front": "M238 186C275 180 289 234 287 265Q264 277 242 261ZM222 186C185 180 171 234 173 265Q196 277 218 261ZM226 209c14-8 32 4 26 20s-18 22-24 26c-10-8-18-24-2-46zM173 271Q204 249 230 263Q256 249 287 271",
+        "internal_back": "M252 312a8 14 0 1 0 16 0a8 14 0 1 0-16 0M192 312a8 14 0 1 0 16 0a8 14 0 1 0-16 0",
+        "tactile_zones": {
+          "front": [
+            [
+              208.0,
+              192.1,
+              44,
+              66
+            ],
+            [
+              204.0,
+              304.4,
+              52,
+              50
+            ]
+          ],
+          "back": [
+            [
+              206.0,
+              194.1,
+              48,
+              70
+            ],
+            [
+              204.0,
+              302.4,
+              52,
+              50
+            ]
+          ]
+        },
+        "text_alternative": "Clinical neutral 8-head anatomical figure showing sensor landmarks at the 10–20 scalp grid, ears and mastoids, clavicles, sternum, costal margins, lower-sternum chest-strap line, dorsal spine and scapulae, wrists, and anatomical hands."
+      },
+      {
+        "id": "female",
+        "label": "Female",
+        "short_label": "Female",
+        "strap_label": "Inframammary chest-strap line (under bust / underband)",
+        "strap_y": 268,
+        "strap_path": "M173 268Q230 275 287 268",
+        "silhouette_path": "M230 46C235 46 240.8 46.5 245 48C249.2 49.5 252.4 51.8 255 55C257.6 58.2 259.4 62.4 260.5 67C261.6 71.6 261.1 79.2 261.5 82.7C261.9 86.1 263 87.7 263 87.7C263 87.7 266.2 89.5 267 91.7C267.8 93.9 267.5 97.4 267.5 100.7C267.5 103.9 267.3 108.4 267 111.2C266.7 113.9 266.4 115.7 265.5 117.2C264.6 118.7 261.5 120.2 261.5 120.2C261.5 120.2 259.8 121 258 121.9C256.2 122.7 253.2 123.6 251 125.4C248.8 127.1 245 132.4 245 132.4C245 132.4 242.7 149.7 244 154.4C245.3 159.2 247.2 158.6 253 161.1C258.8 163.5 271.1 167.1 279 169.1C286.8 171.1 295.2 170.9 300 173.1C304.8 175.2 304.1 171.4 308 182.1C311.9 192.7 319.3 217.5 323.7 237.1C328.1 256.7 330.3 282 334.2 299.7C338.1 317.4 343.6 328.1 346.9 343.2C350.3 358.3 352.8 381.8 354.4 390.4C356 399.1 354.8 391.7 356.6 395.1C358.4 398.4 363.2 405.5 365.4 410.4C367.6 415.4 370 422.3 369.8 424.8C369.7 427.2 364.3 425.1 364.3 425.1C364.3 425.1 361 413.5 361 413.5C361 413.5 364.3 412.3 365.5 419C366.7 425.7 368.1 447.8 368.3 453.9C368.4 459.9 367.5 453.8 366.2 455.2C364.9 456.6 362.7 461.8 360.5 462.2C358.2 462.5 354.5 458.2 352.9 457.3C351.2 456.4 352.2 462.3 350.5 456.7C348.8 451 344.3 433.9 342.5 423.4C340.7 413 342.5 406.5 339.6 394C336.7 381.5 329 363.5 325.1 348.5C321.1 333.5 320.3 321.6 315.8 304C311.3 286.5 302.3 258.2 298.3 243.2C294.3 228.3 292 214.2 292 214.2C292 214.2 290 225.4 289 232.2C288 239 287.7 247.3 286 255.1C284.3 263 280.8 272 279 279.1C277.2 286.3 275.2 291 275 297.9C274.8 304.7 275.3 313 278 320.4C280.7 327.8 287.7 335 291 342.3C294.3 349.6 297 355.6 298 364.1C299 372.6 298.2 381.7 297 393.2C295.8 404.7 294.3 413.5 290.7 433.2C287.2 452.9 278.9 492.7 275.8 511.4C272.6 530.1 271.6 533.6 271.6 545.4C271.6 557.3 274.9 572.8 275.8 582.7C276.6 592.5 277.8 592.7 276.8 604.7C275.8 616.7 272.3 638.9 269.5 654.7C266.7 670.4 260.9 689.2 260.2 699.1C259.5 709 264 709.8 265.4 714.1C266.7 718.4 268.3 722.5 268.5 725C268.7 727.5 266.4 729 266.4 729C266.4 729 241 729 241 729C241 729 239.7 724.8 240 720C240.3 715.2 242.6 712.3 243 700.1C243.4 687.9 242.3 664.6 242.5 646.7C242.7 628.8 244.4 608.9 244 592.7C243.6 576.5 240.8 561 240 549.4C239.2 537.9 239.5 538.5 239 523.4C238.5 508.4 237.7 477.9 236.8 459.2C235.8 440.5 234.6 422.9 233.5 411.2C232.4 399.5 230 389.2 230 389.2C230 389.2 227.6 399.5 226.5 411.2C225.4 422.9 224.2 440.5 223.2 459.2C222.3 477.9 221.5 508.4 221 523.4C220.5 538.5 220.8 537.9 220 549.4C219.2 561 216.4 576.5 216 592.7C215.6 608.9 217.3 628.8 217.5 646.7C217.7 664.6 216.6 687.9 217 700.1C217.4 712.3 219.7 715.2 220 720C220.3 724.8 219 729 219 729C219 729 193.6 729 193.6 729C193.6 729 191.3 727.5 191.5 725C191.7 722.5 193.3 718.4 194.6 714.1C196 709.8 200.5 709 199.8 699.1C199.1 689.2 193.3 670.4 190.5 654.7C187.7 638.9 184.2 616.7 183.2 604.7C182.2 592.7 183.4 592.5 184.2 582.7C185.1 572.8 188.4 557.3 188.4 545.4C188.4 533.6 187.4 530.1 184.2 511.4C181.1 492.7 172.8 452.9 169.3 433.2C165.7 413.5 164.2 404.7 163 393.2C161.8 381.7 161 372.6 162 364.1C163 355.6 165.7 349.6 169 342.3C172.3 335 179.3 327.8 182 320.4C184.7 313 185.2 304.7 185 297.9C184.8 291 182.8 286.3 181 279.1C179.2 272 175.7 263 174 255.1C172.3 247.3 172 239 171 232.2C170 225.4 168 214.2 168 214.2C168 214.2 165.7 228.3 161.7 243.2C157.7 258.2 148.7 286.5 144.2 304C139.7 321.6 138.9 333.5 134.9 348.5C131 363.5 123.3 381.5 120.4 394C117.5 406.5 119.3 413 117.5 423.4C115.7 433.9 111.2 451 109.5 456.7C107.8 462.3 108.8 456.4 107.1 457.3C105.5 458.2 101.8 462.5 99.5 462.2C97.3 461.8 95.1 456.6 93.8 455.2C92.5 453.8 91.6 459.9 91.7 453.9C91.9 447.8 93.3 425.7 94.5 419C95.7 412.3 99 413.5 99 413.5C99 413.5 95.7 425.1 95.7 425.1C95.7 425.1 90.3 427.2 90.2 424.8C90 422.3 92.4 415.4 94.6 410.4C96.8 405.5 101.6 398.4 103.4 395.1C105.2 391.7 104 399.1 105.6 390.4C107.2 381.8 109.7 358.3 113.1 343.2C116.4 328.1 121.9 317.4 125.8 299.7C129.7 282 131.9 256.7 136.3 237.1C140.7 217.5 148.1 192.7 152 182.1C155.9 171.4 155.2 175.2 160 173.1C164.8 170.9 173.2 171.1 181 169.1C188.9 167.1 201.2 163.5 207 161.1C212.8 158.6 214.7 159.2 216 154.4C217.3 149.7 215 132.4 215 132.4C215 132.4 211.2 127.1 209 125.4C206.8 123.6 203.8 122.7 202 121.9C200.2 121 198.5 120.2 198.5 120.2C198.5 120.2 195.4 118.7 194.5 117.2C193.6 115.7 193.3 113.9 193 111.2C192.7 108.4 192.5 103.9 192.5 100.7C192.5 97.4 192.2 93.9 193 91.7C193.8 89.5 197 87.7 197 87.7C197 87.7 198.1 86.1 198.5 82.7C198.9 79.2 198.4 71.6 199.5 67C200.6 62.4 202.4 58.2 205 55C207.6 51.8 210.8 49.5 215 48C219.2 46.5 225 46 230 46Z",
+        "silhouette_back_path": "M230 46C235 46 240.8 46.5 245 48C249.2 49.5 252.4 51.8 255 55C257.6 58.2 259.4 62.4 260.5 67C261.6 71.6 261.1 79.2 261.5 82.7C261.9 86.1 263 87.7 263 87.7C263 87.7 266.2 89.5 267 91.7C267.8 93.9 267.5 97.4 267.5 100.7C267.5 103.9 267.3 108.4 267 111.2C266.7 113.9 266.4 115.7 265.5 117.2C264.6 118.7 261.5 120.2 261.5 120.2C261.5 120.2 259.8 121 258 121.9C256.2 122.7 253.2 123.6 251 125.4C248.8 127.1 245 132.4 245 132.4C245 132.4 242.7 149.7 244 154.4C245.3 159.2 247.2 158.6 253 161.1C258.8 163.5 271.1 167.1 279 169.1C286.8 171.1 295.2 170.9 300 173.1C304.8 175.2 304.1 171.4 308 182.1C311.9 192.7 319.3 217.5 323.7 237.1C328.1 256.7 330.3 282 334.2 299.7C338.1 317.4 343.6 328.1 346.9 343.2C350.3 358.3 352.8 381.8 354.4 390.4C356 399.1 354.8 391.7 356.6 395.1C358.4 398.4 363.2 405.5 365.4 410.4C367.6 415.4 370 422.3 369.8 424.8C369.7 427.2 364.3 425.1 364.3 425.1C364.3 425.1 361 413.5 361 413.5C361 413.5 364.3 412.3 365.5 419C366.7 425.7 368.1 447.8 368.3 453.9C368.4 459.9 367.5 453.8 366.2 455.2C364.9 456.6 362.7 461.8 360.5 462.2C358.2 462.5 354.5 458.2 352.9 457.3C351.2 456.4 352.2 462.3 350.5 456.7C348.8 451 344.3 433.9 342.5 423.4C340.7 413 342.5 406.5 339.6 394C336.7 381.5 329 363.5 325.1 348.5C321.1 333.5 320.3 321.6 315.8 304C311.3 286.5 302.3 258.2 298.3 243.2C294.3 228.3 292 214.2 292 214.2C292 214.2 290 225.4 289 232.2C288 239 287.7 247.3 286 255.1C284.3 263 280.8 272 279 279.1C277.2 286.3 275.2 291 275 297.9C274.8 304.7 275.3 313 278 320.4C280.7 327.8 287.7 335 291 342.3C294.3 349.6 297 355.6 298 364.1C299 372.6 298.2 381.7 297 393.2C295.8 404.7 294.3 413.5 290.7 433.2C287.2 452.9 278.9 492.7 275.8 511.4C272.6 530.1 271.6 533.6 271.6 545.4C271.6 557.3 274.9 572.8 275.8 582.7C276.6 592.5 277.8 592.7 276.8 604.7C275.8 616.7 272.3 638.9 269.5 654.7C266.7 670.4 260.9 689.2 260.2 699.1C259.5 709 264 709.8 265.4 714.1C266.7 718.4 268.3 722.5 268.5 725C268.7 727.5 266.4 729 266.4 729C266.4 729 241 729 241 729C241 729 239.7 724.8 240 720C240.3 715.2 242.6 712.3 243 700.1C243.4 687.9 242.3 664.6 242.5 646.7C242.7 628.8 244.4 608.9 244 592.7C243.6 576.5 240.8 561 240 549.4C239.2 537.9 239.5 538.5 239 523.4C238.5 508.4 237.7 477.9 236.8 459.2C235.8 440.5 234.6 422.9 233.5 411.2C232.4 399.5 230 389.2 230 389.2C230 389.2 227.6 399.5 226.5 411.2C225.4 422.9 224.2 440.5 223.2 459.2C222.3 477.9 221.5 508.4 221 523.4C220.5 538.5 220.8 537.9 220 549.4C219.2 561 216.4 576.5 216 592.7C215.6 608.9 217.3 628.8 217.5 646.7C217.7 664.6 216.6 687.9 217 700.1C217.4 712.3 219.7 715.2 220 720C220.3 724.8 219 729 219 729C219 729 193.6 729 193.6 729C193.6 729 191.3 727.5 191.5 725C191.7 722.5 193.3 718.4 194.6 714.1C196 709.8 200.5 709 199.8 699.1C199.1 689.2 193.3 670.4 190.5 654.7C187.7 638.9 184.2 616.7 183.2 604.7C182.2 592.7 183.4 592.5 184.2 582.7C185.1 572.8 188.4 557.3 188.4 545.4C188.4 533.6 187.4 530.1 184.2 511.4C181.1 492.7 172.8 452.9 169.3 433.2C165.7 413.5 164.2 404.7 163 393.2C161.8 381.7 161 372.6 162 364.1C163 355.6 165.7 349.6 169 342.3C172.3 335 179.3 327.8 182 320.4C184.7 313 185.2 304.7 185 297.9C184.8 291 182.8 286.3 181 279.1C179.2 272 175.7 263 174 255.1C172.3 247.3 172 239 171 232.2C170 225.4 168 214.2 168 214.2C168 214.2 165.7 228.3 161.7 243.2C157.7 258.2 148.7 286.5 144.2 304C139.7 321.6 138.9 333.5 134.9 348.5C131 363.5 123.3 381.5 120.4 394C117.5 406.5 119.3 413 117.5 423.4C115.7 433.9 111.2 451 109.5 456.7C107.8 462.3 108.8 456.4 107.1 457.3C105.5 458.2 101.8 462.5 99.5 462.2C97.3 461.8 95.1 456.6 93.8 455.2C92.5 453.8 91.6 459.9 91.7 453.9C91.9 447.8 93.3 425.7 94.5 419C95.7 412.3 99 413.5 99 413.5C99 413.5 95.7 425.1 95.7 425.1C95.7 425.1 90.3 427.2 90.2 424.8C90 422.3 92.4 415.4 94.6 410.4C96.8 405.5 101.6 398.4 103.4 395.1C105.2 391.7 104 399.1 105.6 390.4C107.2 381.8 109.7 358.3 113.1 343.2C116.4 328.1 121.9 317.4 125.8 299.7C129.7 282 131.9 256.7 136.3 237.1C140.7 217.5 148.1 192.7 152 182.1C155.9 171.4 155.2 175.2 160 173.1C164.8 170.9 173.2 171.1 181 169.1C188.9 167.1 201.2 163.5 207 161.1C212.8 158.6 214.7 159.2 216 154.4C217.3 149.7 215 132.4 215 132.4C215 132.4 211.2 127.1 209 125.4C206.8 123.6 203.8 122.7 202 121.9C200.2 121 198.5 120.2 198.5 120.2C198.5 120.2 195.4 118.7 194.5 117.2C193.6 115.7 193.3 113.9 193 111.2C192.7 108.4 192.5 103.9 192.5 100.7C192.5 97.4 192.2 93.9 193 91.7C193.8 89.5 197 87.7 197 87.7C197 87.7 198.1 86.1 198.5 82.7C198.9 79.2 198.4 71.6 199.5 67C200.6 62.4 202.4 58.2 205 55C207.6 51.8 210.8 49.5 215 48C219.2 46.5 225 46 230 46Z",
+        "front_landmarks": "M239 170Q264 165 289 173M221 170Q196 165 171 173M230 174V261M279 249Q260 269 238 259M181 249Q200 269 222 259M235 263Q256 281 276 291M225 263Q204 281 184 291M228 306a2 2 0 1 0 4 0a2 2 0 1 0-4 0M249 541a7 9 0 1 0 14 0a7 9 0 1 0-14 0M197 541a7 9 0 1 0 14 0a7 9 0 1 0-14 0M204 60Q230 50 256 60M200 74Q230 64 260 74M230 47V81M261 117l4 5M199 117l-4 5M339 394L355 390M121 394L105 390",
+        "back_landmarks": "M227 145h6M227 161h6M227 177h6M227 193h6M227 209h6M227 225h6M227 241h6M227 257h6M227 273h6M227 289h6M227 305h6M227 321h6M246 180L279 176L273 238Q256 254 246 180M214 180L181 176L187 238Q204 254 214 180M172 336Q230 350 288 336M233 407Q258 419 286 407M227 407Q202 419 174 407M246 547h20M214 547h-20M202 93Q230 85 258 93M261 117l4 5M199 117l-4 5M339 394L355 390M121 394L105 390",
+        "spine_back": "M230 135V383",
+        "internal_front": "M238 186C271 180 285 234 283 265Q264 277 242 261ZM222 186C189 180 175 234 177 265Q196 277 218 261ZM226 209c14-8 32 4 26 20s-18 22-24 26c-10-8-18-24-2-46zM177 271Q204 249 230 263Q256 249 283 271",
+        "internal_back": "M252 312a8 14 0 1 0 16 0a8 14 0 1 0-16 0M192 312a8 14 0 1 0 16 0a8 14 0 1 0-16 0",
+        "tactile_zones": {
+          "front": [
+            [
+              208.0,
+              192.1,
+              44,
+              66
+            ],
+            [
+              204.0,
+              304.4,
+              52,
+              50
+            ]
+          ],
+          "back": [
+            [
+              206.0,
+              194.1,
+              48,
+              70
+            ],
+            [
+              204.0,
+              302.4,
+              52,
+              50
+            ]
+          ]
+        },
+        "text_alternative": "Clinical female 8-head anatomical figure rendered in the same non-sexualised stroke style, marking the inframammary chest-strap line seated below breast tissue and underneath a sports-bra underband, together with 10–20 scalp, ear and mastoid, clavicle, sternum, dorsal spine, wrist, and palmar hand landmarks."
+      },
+      {
+        "id": "male",
+        "label": "Male",
+        "short_label": "Male",
+        "strap_label": "Lower-sternum chest-strap line (below pectorals)",
+        "strap_y": 256,
+        "strap_path": "M163 256Q230 263 297 256",
+        "silhouette_path": "M230 46C235 46 240.8 46.5 245 48C249.2 49.5 252.4 51.8 255 55C257.6 58.2 259.4 62.4 260.5 67C261.6 71.6 261.1 79.2 261.5 82.7C261.9 86.1 263 87.7 263 87.7C263 87.7 266.2 89.5 267 91.7C267.8 93.9 267.5 97.4 267.5 100.7C267.5 103.9 267.3 108.4 267 111.2C266.7 113.9 266.4 115.7 265.5 117.2C264.6 118.7 261.5 120.2 261.5 120.2C261.5 120.2 259.8 121 258 121.9C256.2 122.7 252.7 123.6 251 125.4C249.3 127.1 248 132.4 248 132.4C248 132.4 245.7 149.7 247 154.4C248.3 159.2 249.2 158.6 256 161.1C262.8 163.5 278 167.1 287.7 169.1C297.3 171.1 308.3 170.9 314 173.1C319.7 175.2 317.5 171.5 322 182.1C326.5 192.6 336.1 216.9 340.8 236.4C345.5 255.9 346.6 281.5 350.4 299.1C354.2 316.8 360.3 327.4 363.6 342.5C366.9 357.7 368.8 381.3 370.3 390C371.7 398.7 370.6 391.3 372.4 394.6C374.2 398 379 405 381.2 410C383.4 415 385.9 421.9 385.7 424.4C385.5 426.8 380.1 424.7 380.1 424.7C380.1 424.7 377.8 412.9 377.8 412.9C377.8 412.9 381.2 411.7 382.3 418.4C383.4 425.2 384.5 447.4 384.4 453.5C384.4 459.6 383.5 453.5 381.8 454.9C380.2 456.4 377.2 461.7 374.5 462.2C371.7 462.6 367.3 458.4 365.2 457.6C363.2 456.7 364.2 462.6 362.3 457C360.4 451.4 355.5 434.4 353.7 424C351.9 413.6 354.6 406.9 351.7 394.4C348.9 382 340.4 364.1 336.4 349.2C332.4 334.2 332.1 322.1 327.6 304.6C323 287 313.5 259 309.2 244C304.9 228.9 302 214.2 302 214.2C302 214.2 300 225.4 299 232.2C298 239 297.5 247.3 296 255.1C294.5 263 291.7 272 290 279.1C288.3 286.3 286.2 291 286 297.9C285.8 304.7 289.2 313 289 320.4C288.8 327.8 284.5 335 285 342.3C285.5 349.6 291 355.6 292 364.1C293 372.6 292.2 381.7 291 393.2C289.8 404.7 287.8 413.5 285 433.2C282.2 452.9 276.5 492.7 274 511.4C271.5 530.1 270 533.6 270 545.4C270 557.3 273.2 572.8 274 582.7C274.8 592.5 276 592.7 275 604.7C274 616.7 270.7 638.9 268 654.7C265.3 670.4 259.7 689.2 259 699.1C258.3 709 262.7 709.8 264 714.1C265.3 718.4 266.8 722.5 267 725C267.2 727.5 265 729 265 729C265 729 241 729 241 729C241 729 239.7 724.8 240 720C240.3 715.2 242.6 712.3 243 700.1C243.4 687.9 242.3 664.6 242.5 646.7C242.7 628.8 244.4 608.9 244 592.7C243.6 576.5 240.8 561 240 549.4C239.2 537.9 239.6 538.5 239 523.4C238.4 508.4 237.4 477.9 236.5 459.2C235.6 440.5 234.6 422.9 233.5 411.2C232.4 399.5 230 389.2 230 389.2C230 389.2 227.6 399.5 226.5 411.2C225.4 422.9 224.4 440.5 223.5 459.2C222.6 477.9 221.6 508.4 221 523.4C220.4 538.5 220.8 537.9 220 549.4C219.2 561 216.4 576.5 216 592.7C215.6 608.9 217.3 628.8 217.5 646.7C217.7 664.6 216.6 687.9 217 700.1C217.4 712.3 219.7 715.2 220 720C220.3 724.8 219 729 219 729C219 729 195 729 195 729C195 729 192.8 727.5 193 725C193.2 722.5 194.7 718.4 196 714.1C197.3 709.8 201.7 709 201 699.1C200.3 689.2 194.7 670.4 192 654.7C189.3 638.9 186 616.7 185 604.7C184 592.7 185.2 592.5 186 582.7C186.8 572.8 190 557.3 190 545.4C190 533.6 188.5 530.1 186 511.4C183.5 492.7 177.8 452.9 175 433.2C172.2 413.5 170.2 404.7 169 393.2C167.8 381.7 167 372.6 168 364.1C169 355.6 174.5 349.6 175 342.3C175.5 335 171.2 327.8 171 320.4C170.8 313 174.2 304.7 174 297.9C173.8 291 171.7 286.3 170 279.1C168.3 272 165.5 263 164 255.1C162.5 247.3 162 239 161 232.2C160 225.4 158 214.2 158 214.2C158 214.2 155.1 228.9 150.8 244C146.5 259 137 287 132.4 304.6C127.9 322.1 127.6 334.2 123.6 349.2C119.6 364.1 111.1 382 108.3 394.4C105.4 406.9 108.1 413.6 106.3 424C104.5 434.4 99.6 451.4 97.7 457C95.8 462.6 96.8 456.7 94.8 457.6C92.7 458.4 88.3 462.6 85.5 462.2C82.8 461.7 79.8 456.4 78.2 454.9C76.5 453.5 75.6 459.6 75.6 453.5C75.5 447.4 76.6 425.2 77.7 418.4C78.8 411.7 82.2 412.9 82.2 412.9C82.2 412.9 79.9 424.7 79.9 424.7C79.9 424.7 74.5 426.8 74.3 424.4C74.1 421.9 76.6 415 78.8 410C81 405 85.8 398 87.6 394.6C89.4 391.3 88.3 398.7 89.7 390C91.2 381.3 93.1 357.7 96.4 342.5C99.7 327.4 105.8 316.8 109.6 299.1C113.4 281.5 114.5 255.9 119.2 236.4C123.9 216.9 133.5 192.6 138 182.1C142.5 171.5 140.3 175.2 146 173.1C151.7 170.9 162.7 171.1 172.3 169.1C182 167.1 197.2 163.5 204 161.1C210.8 158.6 211.7 159.2 213 154.4C214.3 149.7 212 132.4 212 132.4C212 132.4 210.7 127.1 209 125.4C207.3 123.6 203.8 122.7 202 121.9C200.2 121 198.5 120.2 198.5 120.2C198.5 120.2 195.4 118.7 194.5 117.2C193.6 115.7 193.3 113.9 193 111.2C192.7 108.4 192.5 103.9 192.5 100.7C192.5 97.4 192.2 93.9 193 91.7C193.8 89.5 197 87.7 197 87.7C197 87.7 198.1 86.1 198.5 82.7C198.9 79.2 198.4 71.6 199.5 67C200.6 62.4 202.4 58.2 205 55C207.6 51.8 210.8 49.5 215 48C219.2 46.5 225 46 230 46Z",
+        "silhouette_back_path": "M230 46C235 46 240.8 46.5 245 48C249.2 49.5 252.4 51.8 255 55C257.6 58.2 259.4 62.4 260.5 67C261.6 71.6 261.1 79.2 261.5 82.7C261.9 86.1 263 87.7 263 87.7C263 87.7 266.2 89.5 267 91.7C267.8 93.9 267.5 97.4 267.5 100.7C267.5 103.9 267.3 108.4 267 111.2C266.7 113.9 266.4 115.7 265.5 117.2C264.6 118.7 261.5 120.2 261.5 120.2C261.5 120.2 259.8 121 258 121.9C256.2 122.7 252.7 123.6 251 125.4C249.3 127.1 248 132.4 248 132.4C248 132.4 245.7 149.7 247 154.4C248.3 159.2 249.2 158.6 256 161.1C262.8 163.5 278 167.1 287.7 169.1C297.3 171.1 308.3 170.9 314 173.1C319.7 175.2 317.5 171.5 322 182.1C326.5 192.6 336.1 216.9 340.8 236.4C345.5 255.9 346.6 281.5 350.4 299.1C354.2 316.8 360.3 327.4 363.6 342.5C366.9 357.7 368.8 381.3 370.3 390C371.7 398.7 370.6 391.3 372.4 394.6C374.2 398 379 405 381.2 410C383.4 415 385.9 421.9 385.7 424.4C385.5 426.8 380.1 424.7 380.1 424.7C380.1 424.7 377.8 412.9 377.8 412.9C377.8 412.9 381.2 411.7 382.3 418.4C383.4 425.2 384.5 447.4 384.4 453.5C384.4 459.6 383.5 453.5 381.8 454.9C380.2 456.4 377.2 461.7 374.5 462.2C371.7 462.6 367.3 458.4 365.2 457.6C363.2 456.7 364.2 462.6 362.3 457C360.4 451.4 355.5 434.4 353.7 424C351.9 413.6 354.6 406.9 351.7 394.4C348.9 382 340.4 364.1 336.4 349.2C332.4 334.2 332.1 322.1 327.6 304.6C323 287 313.5 259 309.2 244C304.9 228.9 302 214.2 302 214.2C302 214.2 300 225.4 299 232.2C298 239 297.5 247.3 296 255.1C294.5 263 291.7 272 290 279.1C288.3 286.3 286.2 291 286 297.9C285.8 304.7 289.2 313 289 320.4C288.8 327.8 284.5 335 285 342.3C285.5 349.6 291 355.6 292 364.1C293 372.6 292.2 381.7 291 393.2C289.8 404.7 287.8 413.5 285 433.2C282.2 452.9 276.5 492.7 274 511.4C271.5 530.1 270 533.6 270 545.4C270 557.3 273.2 572.8 274 582.7C274.8 592.5 276 592.7 275 604.7C274 616.7 270.7 638.9 268 654.7C265.3 670.4 259.7 689.2 259 699.1C258.3 709 262.7 709.8 264 714.1C265.3 718.4 266.8 722.5 267 725C267.2 727.5 265 729 265 729C265 729 241 729 241 729C241 729 239.7 724.8 240 720C240.3 715.2 242.6 712.3 243 700.1C243.4 687.9 242.3 664.6 242.5 646.7C242.7 628.8 244.4 608.9 244 592.7C243.6 576.5 240.8 561 240 549.4C239.2 537.9 239.6 538.5 239 523.4C238.4 508.4 237.4 477.9 236.5 459.2C235.6 440.5 234.6 422.9 233.5 411.2C232.4 399.5 230 389.2 230 389.2C230 389.2 227.6 399.5 226.5 411.2C225.4 422.9 224.4 440.5 223.5 459.2C222.6 477.9 221.6 508.4 221 523.4C220.4 538.5 220.8 537.9 220 549.4C219.2 561 216.4 576.5 216 592.7C215.6 608.9 217.3 628.8 217.5 646.7C217.7 664.6 216.6 687.9 217 700.1C217.4 712.3 219.7 715.2 220 720C220.3 724.8 219 729 219 729C219 729 195 729 195 729C195 729 192.8 727.5 193 725C193.2 722.5 194.7 718.4 196 714.1C197.3 709.8 201.7 709 201 699.1C200.3 689.2 194.7 670.4 192 654.7C189.3 638.9 186 616.7 185 604.7C184 592.7 185.2 592.5 186 582.7C186.8 572.8 190 557.3 190 545.4C190 533.6 188.5 530.1 186 511.4C183.5 492.7 177.8 452.9 175 433.2C172.2 413.5 170.2 404.7 169 393.2C167.8 381.7 167 372.6 168 364.1C169 355.6 174.5 349.6 175 342.3C175.5 335 171.2 327.8 171 320.4C170.8 313 174.2 304.7 174 297.9C173.8 291 171.7 286.3 170 279.1C168.3 272 165.5 263 164 255.1C162.5 247.3 162 239 161 232.2C160 225.4 158 214.2 158 214.2C158 214.2 155.1 228.9 150.8 244C146.5 259 137 287 132.4 304.6C127.9 322.1 127.6 334.2 123.6 349.2C119.6 364.1 111.1 382 108.3 394.4C105.4 406.9 108.1 413.6 106.3 424C104.5 434.4 99.6 451.4 97.7 457C95.8 462.6 96.8 456.7 94.8 457.6C92.7 458.4 88.3 462.6 85.5 462.2C82.8 461.7 79.8 456.4 78.2 454.9C76.5 453.5 75.6 459.6 75.6 453.5C75.5 447.4 76.6 425.2 77.7 418.4C78.8 411.7 82.2 412.9 82.2 412.9C82.2 412.9 79.9 424.7 79.9 424.7C79.9 424.7 74.5 426.8 74.3 424.4C74.1 421.9 76.6 415 78.8 410C81 405 85.8 398 87.6 394.6C89.4 391.3 88.3 398.7 89.7 390C91.2 381.3 93.1 357.7 96.4 342.5C99.7 327.4 105.8 316.8 109.6 299.1C113.4 281.5 114.5 255.9 119.2 236.4C123.9 216.9 133.5 192.6 138 182.1C142.5 171.5 140.3 175.2 146 173.1C151.7 170.9 162.7 171.1 172.3 169.1C182 167.1 197.2 163.5 204 161.1C210.8 158.6 211.7 159.2 213 154.4C214.3 149.7 212 132.4 212 132.4C212 132.4 210.7 127.1 209 125.4C207.3 123.6 203.8 122.7 202 121.9C200.2 121 198.5 120.2 198.5 120.2C198.5 120.2 195.4 118.7 194.5 117.2C193.6 115.7 193.3 113.9 193 111.2C192.7 108.4 192.5 103.9 192.5 100.7C192.5 97.4 192.2 93.9 193 91.7C193.8 89.5 197 87.7 197 87.7C197 87.7 198.1 86.1 198.5 82.7C198.9 79.2 198.4 71.6 199.5 67C200.6 62.4 202.4 58.2 205 55C207.6 51.8 210.8 49.5 215 48C219.2 46.5 225 46 230 46Z",
+        "front_landmarks": "M239 170Q264 165 303 173M221 170Q196 165 157 173M230 174V261M291 229Q262 243 236 235M169 229Q198 243 224 235M235 263Q256 281 287 291M225 263Q204 281 173 291M228 306a2 2 0 1 0 4 0a2 2 0 1 0-4 0M249 541a7 9 0 1 0 14 0a7 9 0 1 0-14 0M197 541a7 9 0 1 0 14 0a7 9 0 1 0-14 0M204 60Q230 50 256 60M200 74Q230 64 260 74M230 47V81M261 117l4 5M199 117l-4 5M353 394L369 390M107 394L91 390",
+        "back_landmarks": "M227 145h6M227 161h6M227 177h6M227 193h6M227 209h6M227 225h6M227 241h6M227 257h6M227 273h6M227 289h6M227 305h6M227 321h6M246 180L293 176L287 238Q256 254 246 180M214 180L167 176L173 238Q204 254 214 180M178 336Q230 350 282 336M233 407Q258 419 280 407M227 407Q202 419 180 407M246 547h20M214 547h-20M202 93Q230 85 258 93M261 117l4 5M199 117l-4 5M353 394L369 390M107 394L91 390",
+        "spine_back": "M230 135V383",
+        "internal_front": "M238 186C281 180 295 234 293 265Q264 277 242 261ZM222 186C179 180 165 234 167 265Q196 277 218 261ZM226 209c14-8 32 4 26 20s-18 22-24 26c-10-8-18-24-2-46zM167 271Q204 249 230 263Q256 249 293 271",
+        "internal_back": "M252 312a8 14 0 1 0 16 0a8 14 0 1 0-16 0M192 312a8 14 0 1 0 16 0a8 14 0 1 0-16 0",
+        "tactile_zones": {
+          "front": [
+            [
+              208.0,
+              192.1,
+              44,
+              66
+            ],
+            [
+              204.0,
+              304.4,
+              52,
+              50
+            ]
+          ],
+          "back": [
+            [
+              206.0,
+              194.1,
+              48,
+              70
+            ],
+            [
+              204.0,
+              302.4,
+              52,
+              50
+            ]
+          ]
+        },
+        "text_alternative": "Clinical male 8-head anatomical figure rendered in the same non-sexualised stroke style, marking the lower-sternum precordial chest-strap line beneath the pectoral margin, together with 10–20 scalp, ear and mastoid, clavicle, sternum, dorsal spine, wrist, and palmar hand landmarks."
+      }
+    ],
+    "proportions": [
+      {
+        "id": "standard",
+        "label": "Standard",
+        "scale_x": 1.0,
+        "description": "Standard clinical reference frame (1.0×)."
+      },
+      {
+        "id": "compact",
+        "label": "Compact",
+        "scale_x": 0.92,
+        "description": "Narrower thoracic and wrist frame (0.92×)."
+      },
+      {
+        "id": "broad",
+        "label": "Broad",
+        "scale_x": 1.08,
+        "description": "Broader shoulder and thoracic frame (1.08×)."
+      }
+    ],
+    "placement_notes": [
+      {
+        "id": "ecg-inframammary",
+        "site_id": "chest-ecg",
+        "variants": [
+          "female",
+          "neutral"
+        ],
+        "title": "Chest strap & precordial ECG — inframammary / underband fit",
+        "summary": "Breast tissue attenuates precordial ECG amplitudes and can lift electrodes off the skin. Seat chest-strap sensors (such as Polar H10) flush on bare skin in or immediately below the inframammary fold, tucked underneath — never over — a sports-bra underband, with moistened electrode pads.",
+        "citation": "Kligfield et al. (2007), AHA/ACCF/HRS ECG Standardization Statement, Circulation 115(10):1306–1324, DOI 10.1161/CIRCULATIONAHA.106.180200; Polar H10 User Manual."
+      },
+      {
+        "id": "ecg-lower-sternum",
+        "site_id": "chest-ecg",
+        "variants": [
+          "neutral",
+          "male"
+        ],
+        "title": "Chest strap & precordial ECG — lower-sternum / xiphoid fit",
+        "summary": "Position the transmitter just below the lower pectoral margin over the xiphoid process with moistened lateral electrode strips flush against the lower ribcage to reduce pectoral EMG artefact and keep R-peak polarity clean.",
+        "citation": "Kligfield et al. (2007), Circulation 115(10):1306–1324, DOI 10.1161/CIRCULATIONAHA.106.180200; Polar H10 User Manual."
+      },
+      {
+        "id": "respiration-belt-fit",
+        "site_id": "chest-breath",
+        "variants": [
+          "neutral",
+          "female",
+          "male"
+        ],
+        "title": "Respiration belt — costal margin & diaphragm excursion",
+        "summary": "Place a single-channel expansion belt over the lower costal margin / epigastrium. Thoracic-to-abdominal breathing ratios differ across individuals and postures, so keep tension snug enough to register quiet breaths without restricting inhalation.",
+        "citation": "Kaneko & Horie (2012), Breathing movements of the chest and abdominal wall in healthy subjects, Respir. Care 57(9):1442–1451, DOI 10.4187/respcare.01655."
+      },
+      {
+        "id": "wrist-finger-ppg-fit",
+        "site_id": "wrist-emotibit",
+        "variants": [
+          "neutral",
+          "female",
+          "male"
+        ],
+        "title": "Wrist & finger optical PPG fit across frame sizes",
+        "summary": "Wear optical wrist sensors one to two finger-widths proximal to the ulnar styloid with flush, non-occlusive contact. Narrower wrists and cooler distal skin lower perfusion index and raise motion noise; proper strap sizing or upper-forearm placement improves signal stability.",
+        "citation": "Fine et al. (2021), Sources of Inaccuracy in Photoplethysmography for Continuous Cardiovascular Monitoring, Biosensors 11(4):126, DOI 10.3390/bios11040126."
+      },
+      {
+        "id": "scalp-ear-mastoid-fit",
+        "site_id": "scalp-eeg",
+        "variants": [
+          "neutral",
+          "female",
+          "male"
+        ],
+        "title": "Scalp 10–20, headband, ear & mastoid contact",
+        "summary": "Forehead headbands (Muse 2 / Muse S) require hair-free skin at AF7/AF8/Fpz and flush mastoid contact behind the ears (TP9/TP10). Over parietal and occipital sites (Crown, OpenBCI), part dense or textured hair cleanly under comb or saline/gel electrodes to keep contact impedance low.",
+        "citation": "Etienne et al. (2020), Novel Electrodes for Reliable EEG Recordings on Coarse and Curly Hair, IEEE EMBC 2020:6151–6154, DOI 10.1109/EMBC44109.2020.9176067."
+      }
+    ],
+    "physiology_notes": [
+      {
+        "id": "hrv-sex-baseline",
+        "topic": "Resting HRV & heart-rate baselines",
+        "summary": "Across 172 studies (63,612 healthy adults), females showed slightly shorter mean R-R intervals (higher resting heart rate) alongside higher high-frequency vagal HRV power (HF-HRV) and lower LF/HF ratio on average. Interpret session metrics against each individual's own baseline rather than a pooled population norm.",
+        "citation": "Koenig & Thayer (2016), Sex differences in healthy human heart rate variability: A meta-analysis, Neurosci. Biobehav. Rev. 64:288–310, DOI 10.1016/j.neubiorev.2016.03.007."
+      },
+      {
+        "id": "hrv-cycle-variation",
+        "topic": "Menstrual-cycle HRV variation (note only)",
+        "summary": "Systematic reviews and within-person studies report lower vagally mediated HRV (RMSSD, HF-HRV) in the mid-to-late luteal phase than in follicular and ovulatory phases, co-varying with progesterone. Multi-week baseline changes may reflect normal cyclical physiology rather than sensor fault or session drift.",
+        "citation": "Schmalenberger et al. (2019), J. Clin. Med. 8(11):1946, DOI 10.3390/jcm8111946; Schmalenberger et al. (2020), J. Clin. Med. 9(3):617, DOI 10.3390/jcm9030617."
+      },
+      {
+        "id": "skin-temp-variation",
+        "topic": "Skin & distal temperature baseline shifts",
+        "summary": "Post-ovulatory progesterone raises basal and overnight distal skin temperature by roughly 0.3–0.5 °C across the luteal phase, while peripheral extremity temperature tracks ambient cooling more strongly in smaller frames. Treat skin temperature channels as within-session relative change only.",
+        "citation": "Baker et al. (2020), Temperature regulation in women: Effects of the menstrual cycle, Temperature 7(3):226–262, DOI 10.1080/23328940.2020.1735927."
+      },
+      {
+        "id": "respiration-drive",
+        "topic": "Ventilatory drive & respiration baseline",
+        "summary": "Progesterone modestly elevates resting minute ventilation during the luteal phase, and comfortable breathing frequency varies with lung volume and posture. Breath-pacing loops adapt to the user's comfortable rhythm instead of a fixed rate.",
+        "citation": "Behan & Wenninger (2008), Sex steroidal hormones and respiratory control, Respir. Physiol. Neurobiol. 164(1–2):213–221, DOI 10.1016/j.resp.2008.06.006."
+      }
+    ],
+    "eeg_10_20_coords": {
+      "Fpz": {
+        "x": 140,
+        "y": 52
+      },
+      "Fp1": {
+        "x": 108,
+        "y": 58
+      },
+      "Fp2": {
+        "x": 172,
+        "y": 58
+      },
+      "AF7": {
+        "x": 80,
+        "y": 74
+      },
+      "AF8": {
+        "x": 200,
+        "y": 74
+      },
+      "F7": {
+        "x": 60,
+        "y": 96
+      },
+      "F5": {
+        "x": 82,
+        "y": 96
+      },
+      "F3": {
+        "x": 104,
+        "y": 96
+      },
+      "Fz": {
+        "x": 140,
+        "y": 94
+      },
+      "F4": {
+        "x": 176,
+        "y": 96
+      },
+      "F6": {
+        "x": 198,
+        "y": 96
+      },
+      "F8": {
+        "x": 220,
+        "y": 96
+      },
+      "T7": {
+        "x": 46,
+        "y": 144
+      },
+      "C3": {
+        "x": 96,
+        "y": 144
+      },
+      "Cz": {
+        "x": 140,
+        "y": 144
+      },
+      "C4": {
+        "x": 184,
+        "y": 144
+      },
+      "T8": {
+        "x": 234,
+        "y": 144
+      },
+      "CP3": {
+        "x": 96,
+        "y": 170
+      },
+      "CP4": {
+        "x": 184,
+        "y": 170
+      },
+      "TP9": {
+        "x": 36,
+        "y": 178
+      },
+      "TP10": {
+        "x": 244,
+        "y": 178
+      },
+      "P7": {
+        "x": 60,
+        "y": 194
+      },
+      "P3": {
+        "x": 104,
+        "y": 196
+      },
+      "Pz": {
+        "x": 140,
+        "y": 198
+      },
+      "P4": {
+        "x": 176,
+        "y": 196
+      },
+      "P8": {
+        "x": 220,
+        "y": 194
+      },
+      "PO3": {
+        "x": 106,
+        "y": 218
+      },
+      "PO4": {
+        "x": 174,
+        "y": 218
+      },
+      "O1": {
+        "x": 108,
+        "y": 236
+      },
+      "Oz": {
+        "x": 140,
+        "y": 240
+      },
+      "O2": {
+        "x": 172,
+        "y": 236
+      }
+    },
+    "eeg_montages": [
+      {
+        "device_type": "muse_2",
+        "label": "Muse 2 (4 ch)",
+        "display_name": "Muse 2",
+        "sample_rate": 256,
+        "channel_count": 4,
+        "electrodes": [
+          "TP9",
+          "AF7",
+          "AF8",
+          "TP10"
+        ],
+        "reference": [
+          "Fpz"
+        ],
+        "reference_label": "Ref: Fpz (forehead centre)",
+        "configurable": false,
+        "citation": "Interaxon Muse 2 technical specifications — fixed 4-channel dry headband (TP9, AF7, AF8, TP10; Fpz reference; 256 Hz; choosemuse.com).",
+        "note": ""
+      },
+      {
+        "device_type": "muse_s",
+        "label": "Muse S Gen 2 (4 ch)",
+        "display_name": "Muse S",
+        "sample_rate": 256,
+        "channel_count": 4,
+        "electrodes": [
+          "TP9",
+          "AF7",
+          "AF8",
+          "TP10"
+        ],
+        "reference": [
+          "Fpz"
+        ],
+        "reference_label": "Ref: Fpz (forehead centre)",
+        "configurable": false,
+        "citation": "Interaxon Muse S (Gen 2) technical specifications — fixed 4-channel soft headband (TP9, AF7, AF8, TP10; Fpz reference; 256 Hz; choosemuse.com).",
+        "note": "Muse S (Gen 2) montage. The current Muse S Athena has not been tested with Fluctara."
+      },
+      {
+        "device_type": "neurosity_crown",
+        "label": "Neurosity Crown (8 ch)",
+        "display_name": "Neurosity Crown",
+        "sample_rate": 256,
+        "channel_count": 8,
+        "electrodes": [
+          "CP3",
+          "C3",
+          "F5",
+          "PO3",
+          "PO4",
+          "F6",
+          "C4",
+          "CP4"
+        ],
+        "reference": [
+          "T7",
+          "T8"
+        ],
+        "reference_label": "Ref / Bias: T7, T8 (temporal)",
+        "configurable": false,
+        "citation": "Neurosity Crown documentation — fixed 8-channel sensor array (CP3, C3, F5, PO3, PO4, F6, C4, CP4; T7/T8 reference/bias; 256 Hz; neurosity.co).",
+        "note": ""
+      },
+      {
+        "device_type": "openbci_cyton",
+        "label": "OpenBCI Cyton (8 ch)",
+        "display_name": "OpenBCI Cyton",
+        "sample_rate": 250,
+        "channel_count": 8,
+        "electrodes": [
+          "Fp1",
+          "Fp2",
+          "C3",
+          "C4",
+          "P7",
+          "P8",
+          "O1",
+          "O2"
+        ],
+        "reference": [],
+        "reference_label": "Ref / Bias: A1 / A2 ear-clip or mastoid electrodes (SRB2/BIAS)",
+        "configurable": true,
+        "citation": "OpenBCI Cyton & Ultracortex Mark IV documentation — configurable 10–20 headset; default 8-channel montage derived from fluctara.devices.catalog (docs.openbci.com).",
+        "note": "Configurable 10–20 placement; electrodes shown reflect the Fluctara default channel_map in fluctara.devices.catalog."
+      },
+      {
+        "device_type": "openbci_cyton_daisy",
+        "label": "OpenBCI Cyton+Daisy (16 ch)",
+        "display_name": "OpenBCI Cyton+Daisy",
+        "sample_rate": 125,
+        "channel_count": 16,
+        "electrodes": [
+          "Fp1",
+          "Fp2",
+          "C3",
+          "C4",
+          "P7",
+          "P8",
+          "O1",
+          "O2",
+          "F7",
+          "F8",
+          "F3",
+          "F4",
+          "T7",
+          "T8",
+          "P3",
+          "P4"
+        ],
+        "reference": [],
+        "reference_label": "Ref / Bias: A1 / A2 ear-clip or mastoid electrodes (SRB2/BIAS)",
+        "configurable": true,
+        "citation": "OpenBCI Cyton+Daisy & Ultracortex Mark IV documentation — configurable 10–20 headset; default 16-channel montage derived from fluctara.devices.catalog (docs.openbci.com).",
+        "note": "Configurable 10–20 placement; electrodes shown reflect the Fluctara default channel_map in fluctara.devices.catalog."
+      },
+      {
+        "device_type": "openbci_ganglion",
+        "label": "OpenBCI Ganglion (4 ch)",
+        "display_name": "OpenBCI Ganglion",
+        "sample_rate": 200,
+        "channel_count": 4,
+        "electrodes": [
+          "Fp1",
+          "Fp2",
+          "O1",
+          "O2"
+        ],
+        "reference": [],
+        "reference_label": "Ref / Bias: A1 / A2 ear-clip or mastoid electrodes (SRB2/BIAS)",
+        "configurable": true,
+        "citation": "OpenBCI Ganglion documentation — configurable 4-channel 10–20 board; default montage derived from fluctara.devices.catalog (docs.openbci.com).",
+        "note": "Configurable 10–20 placement; electrodes shown reflect the Fluctara default channel_map in fluctara.devices.catalog."
+      }
+    ]
   },
   "live_scenarios": {
     "rsa_active": {

@@ -34,6 +34,8 @@
     surface: 'site',
     scenario: 'rsa_active',
     view: 'front',
+    figureId: 'neutral',
+    scaleX: 1.0,
     showInternal: true,
     dirFilter: 'all',
     statusFilter: 'all',
@@ -62,6 +64,21 @@
       });
     }
     return el;
+  }
+
+  function scaleXPos(rawX) {
+    return Math.round((230 + (rawX - 230) * state.scaleX) * 10) / 10;
+  }
+
+  function resolvePlacement(item, view) {
+    if (!item) {
+      return null;
+    }
+    var byFig = item.pos_by_figure && item.pos_by_figure[state.figureId];
+    if (byFig && byFig[view]) {
+      return byFig[view];
+    }
+    return item.pos ? item.pos[view] || null : null;
   }
 
   function matchesFilters(item) {
@@ -144,7 +161,7 @@
     var toRefocus = null;
 
     snapshot.interfaces.forEach(function (item) {
-      var p = item.pos[state.view];
+      var p = resolvePlacement(item, state.view);
       if (!p) {
         return;
       }
@@ -159,6 +176,10 @@
         'dir-' + item.direction,
         'status-' + effStatus,
       ];
+      var sc = typeof p.scale === 'number' && p.scale > 0 ? p.scale : 1.0;
+      if (sc < 0.9) {
+        classes.push('is-head-marker');
+      }
       if (!visible) {
         classes.push('is-dimmed');
       }
@@ -200,19 +221,34 @@
       titleEl.textContent = item.site + ' — ' + item.modality + ' (' + breakdownLabel + ')';
       g.appendChild(titleEl);
 
-      var midX = p.align === 'end' ? p.lx + 6 : p.lx - 6;
+      var ax = scaleXPos(p.x);
+      var ax2 = typeof p.x2 === 'number' ? scaleXPos(p.x2) : null;
+      var polyPoints;
+      if (Array.isArray(p.waypoints) && p.waypoints.length > 0) {
+        var pts = [ax + ',' + p.y];
+        p.waypoints.forEach(function (wp) {
+          var wx = wp[0] >= 60 && wp[0] <= 400 ? scaleXPos(wp[0]) : wp[0];
+          pts.push(wx + ',' + wp[1]);
+        });
+        pts.push(p.lx + ',' + p.ly);
+        polyPoints = pts.join(' ');
+      } else {
+        var elbowX =
+          p.align === 'end' ? Math.min(ax - 16, p.lx + 24) : Math.max(ax + 16, p.lx - 24);
+        polyPoints = ax + ',' + p.y + ' ' + elbowX + ',' + p.ly + ' ' + p.lx + ',' + p.ly;
+      }
       g.appendChild(
         svgEl('polyline', {
           class: 'callout-line',
-          points: p.x + ',' + p.y + ' ' + midX + ',' + p.ly + ' ' + p.lx + ',' + p.ly,
+          points: polyPoints,
         })
       );
 
-      var labelX = p.align === 'end' ? p.lx - 4 : p.lx + 4;
+      var labelX = p.align === 'end' ? p.lx - 6 : p.lx + 6;
       var lbl = svgEl('text', {
         class: 'callout-label',
         x: labelX,
-        y: p.ly - 2,
+        y: p.ly - 3,
         'text-anchor': p.align,
       });
       lbl.textContent = item.short_label;
@@ -221,7 +257,7 @@
       var stText = svgEl('text', {
         class: 'callout-status',
         x: labelX,
-        y: p.ly + 9,
+        y: p.ly + 12,
         'text-anchor': p.align,
       });
       if (liveState === 'refused') {
@@ -235,33 +271,45 @@
       }
       g.appendChild(stText);
 
-      var coords = typeof p.x2 === 'number' ? [[p.x, p.y], [p.x2, p.y2]] : [[p.x, p.y]];
+      var hitR = Math.round(Math.max(10, 15 * sc) * 10) / 10;
+      var pulseR = Math.round(12 * sc * 10) / 10;
+      var focusR = Math.round(15 * sc * 10) / 10;
+      var ringR = Math.round(11.5 * sc * 10) / 10;
+      var coreR = Math.round(7.5 * sc * 10) / 10;
+      var ringD = Math.round(12.5 * sc * 10) / 10;
+      var coreD = Math.round(8.5 * sc * 10) / 10;
+      var coords = ax2 !== null ? [[ax, p.y], [ax2, p.y2]] : [[ax, p.y]];
       coords.forEach(function (pair) {
         var cx = pair[0];
         var cy = pair[1];
-        g.appendChild(svgEl('circle', { class: 'marker-hit', cx: cx, cy: cy, r: 15 }));
-        g.appendChild(svgEl('circle', { class: 'live-pulse', cx: cx, cy: cy, r: 12 }));
-        g.appendChild(svgEl('circle', { class: 'marker-focus', cx: cx, cy: cy, r: 15 }));
+        g.appendChild(svgEl('circle', { class: 'marker-hit', cx: cx, cy: cy, r: hitR }));
+        g.appendChild(svgEl('circle', { class: 'live-pulse', cx: cx, cy: cy, r: pulseR }));
+        g.appendChild(svgEl('circle', { class: 'marker-focus', cx: cx, cy: cy, r: focusR }));
 
         if (item.direction === 'measures') {
-          g.appendChild(svgEl('circle', { class: 'marker-ring', cx: cx, cy: cy, r: 11.5 }));
-          g.appendChild(svgEl('circle', { class: 'marker-core', cx: cx, cy: cy, r: 7.5 }));
+          g.appendChild(svgEl('circle', { class: 'marker-ring', cx: cx, cy: cy, r: ringR }));
+          g.appendChild(svgEl('circle', { class: 'marker-core', cx: cx, cy: cy, r: coreR }));
         } else {
           var ptsRing =
-            cx + ',' + (cy - 12.5) + ' ' +
-            (cx + 12.5) + ',' + cy + ' ' +
-            cx + ',' + (cy + 12.5) + ' ' +
-            (cx - 12.5) + ',' + cy;
+            cx + ',' + (cy - ringD) + ' ' +
+            (cx + ringD) + ',' + cy + ' ' +
+            cx + ',' + (cy + ringD) + ' ' +
+            (cx - ringD) + ',' + cy;
           var ptsCore =
-            cx + ',' + (cy - 8.5) + ' ' +
-            (cx + 8.5) + ',' + cy + ' ' +
-            cx + ',' + (cy + 8.5) + ' ' +
-            (cx - 8.5) + ',' + cy;
+            cx + ',' + (cy - coreD) + ' ' +
+            (cx + coreD) + ',' + cy + ' ' +
+            cx + ',' + (cy + coreD) + ' ' +
+            (cx - coreD) + ',' + cy;
           g.appendChild(svgEl('polygon', { class: 'marker-ring', points: ptsRing }));
           g.appendChild(svgEl('polygon', { class: 'marker-core', points: ptsCore }));
         }
 
-        var glyphEl = svgEl('text', { class: 'marker-glyph', x: cx, y: cy + 0.5 });
+        var glyphEl = svgEl('text', {
+          class: 'marker-glyph',
+          x: cx,
+          y: cy + 0.5,
+          'aria-hidden': 'true',
+        });
         glyphEl.textContent = liveState === 'refused' ? '✕' : statusInfo.glyph;
         g.appendChild(glyphEl);
       });
@@ -317,16 +365,16 @@
 
     var srcItem = byId[loop.from];
     var dstItem = byId[loop.to];
-    if (!srcItem || !dstItem || !srcItem.pos[state.view] || !dstItem.pos[state.view]) {
+    var pFrom = resolvePlacement(srcItem, state.view);
+    var pTo = resolvePlacement(dstItem, state.view);
+    if (!pFrom || !pTo) {
       return;
     }
 
-    var pFrom = srcItem.pos[state.view];
-    var pTo = dstItem.pos[state.view];
     var mid = loop.decision_pos;
-    var sx = pFrom.x;
+    var sx = scaleXPos(pFrom.x);
     var sy = pFrom.y;
-    var dx = typeof pTo.x2 === 'number' && mid.x > 230 ? pTo.x2 : pTo.x;
+    var dx = scaleXPos(typeof pTo.x2 === 'number' && mid.x > 230 ? pTo.x2 : pTo.x);
     var dy = pTo.y;
 
     var bend = mid.x > 230 ? 22 : -22;
@@ -377,9 +425,9 @@
     drawSeg(pathMeasure, step === 0 || step === 1, true);
     drawSeg(pathAct, step === 1 || step === 2, true);
 
-    if (loop.secondary_to && byId[loop.secondary_to] && byId[loop.secondary_to].pos[state.view]) {
-      var p2 = byId[loop.secondary_to].pos[state.view];
-      var x2 = typeof p2.x2 === 'number' ? p2.x2 : p2.x;
+    var p2 = loop.secondary_to ? resolvePlacement(byId[loop.secondary_to], state.view) : null;
+    if (p2) {
+      var x2 = scaleXPos(typeof p2.x2 === 'number' ? p2.x2 : p2.x);
       var d2 =
         'M ' +
         mid.x +
@@ -649,6 +697,18 @@
     });
 
     var noteEl = document.getElementById('insp-note');
+    var inspEl = document.getElementById('inspector');
+    if (inspEl && snapshot.manufacturer_disclaimer && !document.getElementById('insp-disclaimer')) {
+      var disc = document.createElement('p');
+      disc.id = 'insp-disclaimer';
+      disc.className = 'mfr-disclaimer';
+      disc.textContent = snapshot.manufacturer_disclaimer;
+      if (typeof inspEl.insertBefore === 'function' && noteEl) {
+        inspEl.insertBefore(disc, noteEl);
+      } else {
+        inspEl.appendChild(disc);
+      }
+    }
     if (liveState === 'refused') {
       noteEl.className = 'inspector-note is-refused';
       noteEl.textContent = snapshot.live_scenarios[state.scenario].refused[item.id];
@@ -816,7 +876,8 @@
       }
       tr.tabIndex = 0;
 
-      var c1 = document.createElement('td');
+      var c1 = document.createElement('th');
+      c1.scope = 'row';
       c1.textContent = item.site;
 
       var c2 = document.createElement('td');
@@ -955,6 +1016,12 @@
         view === 'front'
           ? 'Anterior (Front) · Anatomical Reference'
           : 'Posterior (Back) · Occipital & Dorsal Tactile Reference';
+    }
+    if (
+      window.FLUCTARA_ANATOMY_CONTROLLER &&
+      typeof window.FLUCTARA_ANATOMY_CONTROLLER.syncView === 'function'
+    ) {
+      window.FLUCTARA_ANATOMY_CONTROLLER.syncView(view);
     }
   }
 
@@ -1165,6 +1232,18 @@
         return true;
       }
       return false;
+    },
+    setAnatomyFrame: function (figureId, scaleX) {
+      var nextFig = typeof figureId === 'string' && figureId ? figureId : state.figureId;
+      var nextScale = typeof scaleX === 'number' && scaleX > 0 ? scaleX : state.scaleX;
+      if (state.figureId === nextFig && state.scaleX === nextScale) {
+        return false;
+      }
+      state.figureId = nextFig;
+      state.scaleX = nextScale;
+      renderMarkers();
+      renderLoopOverlay();
+      return true;
     },
   });
 

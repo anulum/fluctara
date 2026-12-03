@@ -37,25 +37,37 @@ from fluctara.devices.catalog import (
     IntegrationStatus,
 )
 from fluctara.visualization.vocabulary import FIGURE_NAMES
+from tools.public_sensory_anatomy import (
+    FIGURE_VARIANTS,
+    MARKER_OVERRIDES_BY_FIGURE,
+    NEUTRAL_SILHOUETTE_COMPACT,
+    build_anatomy_payload,
+    render_anatomy_reference_html,
+    render_figure_selector_html,
+    validate_anatomy_payload,
+)
 from tools.public_sensory_content import (
     BOUNDARY_TEXT,
     INTERFACE_SPECS,
     LIVE_SCENARIOS,
     LOOP_SPECS,
     MANUFACTURER_DISCLAIMER,
+    MANUFACTURER_LINK_HINT,
     MANUFACTURER_LINKS,
     NON_PRODUCT_CATALOG_DEVICES,
     PAGE_DESCRIPTION,
     PAGE_TITLE,
     PLAIN_STATUS_LABELS,
-    SILHOUETTE_PATH,
     STATUS_LABELS,
     TRANSPORT_LABELS,
+    BodyView,
     InterfaceSpec,
     LoopSpec,
     ManufacturerLink,
+    MarkerPlacement,
     PublicStatus,
 )
+from tools.public_sensory_figure import FigureVariantId
 from tools.public_sensory_guide import (
     build_guide_payload,
     render_catalogue_controls_and_research_html,
@@ -209,6 +221,9 @@ def _project_interface(
     spec: InterfaceSpec,
     catalog: Mapping[DeviceType, DeviceInfo],
     links: Mapping[DeviceType, ManufacturerLink] = MANUFACTURER_LINKS,
+    figure_overrides: Mapping[
+        str, Mapping[FigureVariantId, Mapping[BodyView, MarkerPlacement]]
+    ] = MARKER_OVERRIDES_BY_FIGURE,
 ) -> dict[str, object]:
     """Build one serialised ``fluctara.body-map.v1`` interface entry."""
 
@@ -255,13 +270,20 @@ def _project_interface(
     )
     status_counts = _status_breakdown_counts(devices)
 
-    positions: dict[str, dict[str, int | str]] = {}
+    positions: dict[str, dict[str, object]] = {}
     if spec.front is not None:
         positions["front"] = spec.front.to_dict()
     if spec.back is not None:
         positions["back"] = spec.back.to_dict()
 
-    return {
+    pos_by_figure: dict[str, dict[str, dict[str, object]]] = {}
+    overrides = figure_overrides.get(spec.id)
+    if overrides:
+        for fig_id, view_map in overrides.items():
+            pos_by_figure[fig_id] = {v: placement.to_dict() for v, placement in view_map.items()}
+        positions = pos_by_figure.get("neutral", positions)
+
+    payload: dict[str, object] = {
         "id": spec.id,
         "site": spec.site,
         "modality": spec.modality,
@@ -280,6 +302,9 @@ def _project_interface(
         "devices": devices,
         "note": spec.note,
     }
+    if pos_by_figure:
+        payload["pos_by_figure"] = pos_by_figure
+    return payload
 
 
 def build_snapshot(
@@ -287,6 +312,9 @@ def build_snapshot(
     specs: Sequence[InterfaceSpec] = INTERFACE_SPECS,
     loops: Sequence[LoopSpec] = LOOP_SPECS,
     links: Mapping[DeviceType, ManufacturerLink] = MANUFACTURER_LINKS,
+    figure_overrides: Mapping[
+        str, Mapping[FigureVariantId, Mapping[BodyView, MarkerPlacement]]
+    ] = MARKER_OVERRIDES_BY_FIGURE,
 ) -> dict[str, object]:
     """Build the complete ``fluctara.body-map.v1`` data snapshot from live code sources."""
 
@@ -294,9 +322,10 @@ def build_snapshot(
         device_type.value: catalog_device_record(info, links)
         for device_type, info in catalog.items()
     }
-    interfaces = [_project_interface(spec, catalog, links) for spec in specs]
+    interfaces = [_project_interface(spec, catalog, links, figure_overrides) for spec in specs]
     loop_dicts = [loop.to_dict() for loop in loops]
     guide = build_guide_payload(catalog, interfaces, loop_dicts, links)
+    anatomy = build_anatomy_payload(catalog)
     snapshot: dict[str, object] = {
         "schema": SCHEMA_VERSION,
         "generated_from": "fluctara.devices.catalog",
@@ -310,6 +339,7 @@ def build_snapshot(
         "interfaces": interfaces,
         "loops": loop_dicts,
         "guide": guide,
+        "anatomy": anatomy,
         "live_scenarios": {key: dict(value) for key, value in LIVE_SCENARIOS.items()},
     }
     validate_snapshot(snapshot, catalog=catalog, links=links)
@@ -510,6 +540,14 @@ def validate_snapshot(
     except ValueError as error:
         raise SensorySiteError(str(error)) from error
 
+    anatomy = snapshot.get("anatomy")
+    if not isinstance(anatomy, Mapping):
+        raise SensorySiteError("anatomy must be a mapping")
+    try:
+        validate_anatomy_payload(anatomy, catalog)
+    except ValueError as error:
+        raise SensorySiteError(str(error)) from error
+
     lowered_dump = json.dumps(snapshot, ensure_ascii=False).lower()
     for phrase in STALE_OR_UNSAFE_COPY:
         if phrase in lowered_dump:
@@ -586,17 +624,15 @@ def _render_device_cell(
         mfr = dev.get("manufacturer")
         if isinstance(mfr, Mapping) and is_primary:
             mfr_name = str(mfr["manufacturer"])
-            hint = str(mfr["hint"])
             url = str(mfr["url"])
             note = mfr.get("model_note")
             note_html = f' <i class="mn">{escape(str(note), quote=False)}</i>' if note else ""
             link_html = (
-                f' <a class="ml" href="{_esc_attr(url)}" rel="noopener" target="_blank">'
-                f"{escape(mfr_name, quote=False)} <i>({escape(hint, quote=False)})</i></a>"
-                f"{note_html}"
+                f' <a href="{_esc_attr(url)}" rel="noopener" target="_blank">'
+                f"{escape(mfr_name, quote=False)}</a>{note_html}"
             )
         elif isinstance(mfr, Mapping) and dt_val:
-            link_html = f' <a class="ml" href="#{_esc_attr(str(dt_val))}">details</a>'
+            link_html = f' <a href="#{_esc_attr(str(dt_val))}">↑</a>'
         else:
             link_html = ""
         parts.append(f'<span class="tbl-dev"{id_attr}>{name_html} {chip_html}{link_html}</span>')
@@ -622,433 +658,239 @@ def _render_static_table_rows(snapshot: Mapping[str, object]) -> str:
         status_cell = escape(str(item["status_breakdown"]), quote=False)
         rows.append(
             "<tr>"
-            f"<td>{escape(str(item['site']), quote=False)}</td>"
-            f'<td class="td-mono">{escape(direction_label, quote=False)}</td>'
+            f'<th scope="row">{escape(str(item["site"]), quote=False)}</th>'
+            f'<td class="tm">{escape(direction_label, quote=False)}</td>'
             f"<td>{escape(str(item['modality']), quote=False)}</td>"
             f"<td>{devices_html}</td>"
-            f'<td class="td-mono">{status_cell}</td>'
+            f'<td class="tm">{status_cell}</td>'
             "</tr>"
         )
-    return "\n".join(rows)
+    return "".join(rows)
 
 
 def _render_header_and_controls(crumbs: str) -> str:
-    """Render the page header, honesty strip, toolbar, and live-preview telemetry bar."""
+    """Render a compact header so the clinical figure dominates above the fold."""
 
     lines = (
-        f"    {crumbs}",
-        '    <header class="sensory-header">',
-        "      <div>",
-        '        <p class="sensory-eyebrow">Sensory Interfaces · Anatomical Map</p>',
-        "        <h1>Where Fluctara senses the body, acts on it, and closes a loop.</h1>",
-        "      </div>",
-        "      <div>",
-        '        <p class="sensory-lede">',
-        "          Every interface below maps directly to <code>fluctara.devices.catalog</code>"
-        " and the",
-        "          session runtime. Select any anatomical landmark, flip anterior and posterior"
-        " views,",
-        "          filter by direction or status, step through all five closed-loop pathways,"
-        " or preview",
-        "          how the live app shows active, idle, simulated, and fail-closed refused states.",
-        "        </p>",
-        "      </div>",
-        '      <div class="honesty-strip">',
-        "        <span><strong>Honest catalogue status:</strong></span>",
-        (
-            '        <span><span class="glyph glyph-measure" aria-hidden="true">✓</span> '
-            "<strong>Works today</strong> = adapter implemented, hardware not yet qualified</span>"
-        ),
-        (
-            '        <span><span class="glyph glyph-sim" aria-hidden="true">◈</span> '
-            "<strong>Simulated</strong> = synthetic demonstration signal</span>"
-        ),
-        (
-            '        <span><span class="glyph" aria-hidden="true">○</span> '
-            "<strong>Planned</strong> = not built yet</span>"
-        ),
-        "        <span>· No medical or efficacy claims.</span>",
-        "      </div>",
-        "    </header>",
-        "",
-        '    <section class="sensory-toolbar" aria-label="Body map display mode and filters">',
-        '      <div class="tool-group" role="group" aria-label="Surface mode">',
-        '        <span class="tool-label">Surface</span>',
-        (
-            '        <button type="button" class="seg-btn" id="mode-site-btn" '
-            'aria-pressed="true">Atlas (fluctara.com)</button>'
-        ),
-        (
-            '        <button type="button" class="seg-btn mode-live" id="mode-app-btn" '
-            'aria-pressed="false">Live Session Preview (app)</button>'
-        ),
-        "      </div>",
-        "",
-        '      <div class="tool-group" role="group" aria-label="Filter by direction">',
-        '        <span class="tool-label">Direction</span>',
-        '        <button type="button" class="seg-btn" data-dir="all" aria-pressed="true">'
-        "All</button>",
-        (
-            '        <button type="button" class="seg-btn" data-dir="measures" '
-            'aria-pressed="false"><span class="glyph glyph-measure" aria-hidden="true">●</span>'
-            " Measures</button>"
-        ),
-        (
-            '        <button type="button" class="seg-btn" data-dir="acts" '
-            'aria-pressed="false"><span class="glyph glyph-act" aria-hidden="true">◆</span>'
-            " Acts</button>"
-        ),
-        (
-            '        <button type="button" class="seg-btn" data-dir="loop" '
-            'aria-pressed="false"><span class="glyph glyph-loop" aria-hidden="true">⟶</span>'
-            " Loops</button>"
-        ),
-        "      </div>",
-        "",
-        '      <div class="tool-group" role="group" aria-label="Filter by catalogue status">',
-        '        <span class="tool-label">Status</span>',
-        '        <button type="button" class="seg-btn" data-status="all" aria-pressed="true">'
-        "All</button>",
-        (
-            '        <button type="button" class="seg-btn" data-status="works_today" '
-            'aria-pressed="false"><span class="glyph" aria-hidden="true">✓</span> '
-            "Works today</button>"
-        ),
-        (
-            '        <button type="button" class="seg-btn" data-status="simulated" '
-            'aria-pressed="false"><span class="glyph glyph-sim" aria-hidden="true">◈</span>'
-            " Simulated</button>"
-        ),
-        (
-            '        <button type="button" class="seg-btn" data-status="planned" '
-            'aria-pressed="false"><span class="glyph" aria-hidden="true">○</span> '
-            "Planned</button>"
-        ),
-        "      </div>",
-        "",
-        '      <div class="tool-group" role="group" aria-label="Animation preference">',
-        (
-            '        <button type="button" class="seg-btn motion-btn" id="motion-toggle" '
-            'aria-pressed="false">Reduced motion: Off</button>'
-        ),
-        "      </div>",
-        "    </section>",
-        "",
-        (
-            '    <section class="live-bar" id="live-bar" hidden '
-            'aria-label="Live in-app session preview scenarios">'
-        ),
-        '      <div class="live-bar-top">',
-        (
-            '        <span class="live-badge"><span class="live-dot" aria-hidden="true"></span>'
-            " Live In-App Variant Preview · Sensor Bus + Worklet Slots 0–3 + "
-            "Multichannel Routing</span>"
-        ),
-        '        <div class="scenario-pills" role="group" aria-label="Simulated live session'
-        ' states">',
-        (
-            '          <button type="button" class="scenario-btn" data-scenario="rsa_active" '
-            'aria-pressed="true">Active: 0.1 Hz RSA + Tactile Ch 3–4</button>'
-        ),
-        (
-            '          <button type="button" class="scenario-btn" data-scenario="sws_active" '
-            'aria-pressed="false">Active: SWS PLAS (Slot 0 · EEG)</button>'
-        ),
-        (
-            '          <button type="button" class="scenario-btn" data-scenario="refusal" '
-            'aria-pressed="false">Fail-Closed Refusal (A2DP + Screen)</button>'
-        ),
-        (
-            '          <button type="button" class="scenario-btn" data-scenario="sim_demo" '
-            'aria-pressed="false">Simulated Demo (Synthetic Bus)</button>'
-        ),
-        "        </div>",
-        "      </div>",
-        '      <div class="app-telemetry-strip" aria-live="polite">',
-        (
-            '        <div class="tele-cell"><span class="tele-k">'
-            'Sensor Bus (fluctara.frame.v1)</span><span class="tele-v" id="tele-bus">—</span>'
-            "</div>"
-        ),
-        (
-            '        <div class="tele-cell"><span class="tele-k">'
-            "Worklet Slots 0–3 &amp; Trust Gate</span>"
-            '<span class="tele-v" id="tele-worklet">—</span></div>'
-        ),
-        (
-            '        <div class="tele-cell"><span class="tele-k">'
-            'Multichannel Audio Routing</span><span class="tele-v" id="tele-audio">—</span></div>'
-        ),
-        (
-            '        <div class="tele-cell"><span class="tele-k">'
-            "Tactile &amp; WebHID Safety Gate</span>"
-            '<span class="tele-v" id="tele-tactile">—</span></div>'
-        ),
-        "      </div>",
-        "    </section>",
+        crumbs,
+        '<header class="sensory-header">',
+        '<div><p class="sensory-eyebrow">Sensory Interfaces · Clinical Atlas</p>'
+        "<h1>Where Fluctara senses the body, acts on it, and closes a loop.</h1></div>",
+        '<p class="sensory-lede">Generated live from <code>fluctara.devices.catalog</code>. '
+        "Choose a clinical figure, inspect 19 anatomical sites, explore EEG 10–20 montages, "
+        "and trace all five closed-loop pathways.</p>",
+        '<div class="honesty-strip">'
+        "<span><b>Status:</b></span>"
+        '<span><i class="glyph glyph-measure" aria-hidden="true">✓</i> '
+        "<b>Works today</b> = adapter implemented, qualification pending</span>"
+        '<span><i class="glyph glyph-sim" aria-hidden="true">◈</i> '
+        "<b>Simulated</b> = test signal</span>"
+        '<span><i class="glyph" aria-hidden="true">○</i> <b>Planned</b> = not built yet</span>'
+        "<span>· No medical or efficacy claims.</span></div>",
+        "</header>",
+        '<section class="sensory-toolbar" aria-label="Body map display mode and filters">',
+        '<div class="tool-group" role="group" aria-label="Surface mode">'
+        '<span class="tool-label">Surface</span>'
+        '<button type="button" class="seg-btn" id="mode-site-btn" aria-pressed="true">'
+        "Atlas (fluctara.com)</button>"
+        '<button type="button" class="seg-btn mode-live" id="mode-app-btn" aria-pressed="false">'
+        "Live Session Preview (app)</button></div>",
+        '<div class="tool-group" role="group" aria-label="Filter by direction">'
+        '<span class="tool-label">Direction</span>'
+        '<button type="button" class="seg-btn" data-dir="all" aria-pressed="true">All</button>'
+        '<button type="button" class="seg-btn" data-dir="measures" aria-pressed="false">'
+        '<span class="glyph glyph-measure" aria-hidden="true">●</span> Measures</button>'
+        '<button type="button" class="seg-btn" data-dir="acts" aria-pressed="false">'
+        '<span class="glyph glyph-act" aria-hidden="true">◆</span> Acts</button>'
+        '<button type="button" class="seg-btn" data-dir="loop" aria-pressed="false">'
+        '<span class="glyph glyph-loop" aria-hidden="true">⟶</span> Loops</button></div>',
+        '<div class="tool-group" role="group" aria-label="Filter by catalogue status">'
+        '<span class="tool-label">Status</span>'
+        '<button type="button" class="seg-btn" data-status="all" aria-pressed="true">All</button>'
+        '<button type="button" class="seg-btn" data-status="works_today" aria-pressed="false">'
+        '<span class="glyph" aria-hidden="true">✓</span> Works today</button>'
+        '<button type="button" class="seg-btn" data-status="simulated" aria-pressed="false">'
+        '<span class="glyph glyph-sim" aria-hidden="true">◈</span> Simulated</button>'
+        '<button type="button" class="seg-btn" data-status="planned" aria-pressed="false">'
+        '<span class="glyph" aria-hidden="true">○</span> Planned</button></div>',
+        '<div class="tool-group" role="group" aria-label="Animation preference">'
+        '<button type="button" class="seg-btn motion-btn" id="motion-toggle" '
+        'aria-pressed="false">Reduced motion: Off</button></div>',
+        "</section>",
+        '<section class="live-bar" id="live-bar" hidden '
+        'aria-label="Live in-app session preview scenarios">',
+        '<div class="live-bar-top">'
+        '<span class="live-badge"><span class="live-dot" aria-hidden="true"></span>'
+        " Live Preview · Bus + Slots 0–3</span>"
+        '<div class="scenario-pills" role="group" aria-label="Live preview scenarios">'
+        '<button type="button" class="scenario-btn" data-scenario="rsa_active" '
+        'aria-pressed="true">0.1 Hz RSA + Tactile</button>'
+        '<button type="button" class="scenario-btn" data-scenario="sws_active" '
+        'aria-pressed="false">SWS PLAS (Slot 0)</button>'
+        '<button type="button" class="scenario-btn" data-scenario="refusal" '
+        'aria-pressed="false">Fail-Closed Refusal</button>'
+        '<button type="button" class="scenario-btn" data-scenario="sim_demo" '
+        'aria-pressed="false">Simulated Demo</button></div></div>',
+        '<div class="app-telemetry-strip" aria-live="polite">'
+        '<div class="tele-cell"><span class="tele-k">Sensor Bus</span>'
+        '<span class="tele-v" id="tele-bus">—</span></div>'
+        '<div class="tele-cell"><span class="tele-k">Worklet &amp; Trust Gate</span>'
+        '<span class="tele-v" id="tele-worklet">—</span></div>'
+        '<div class="tele-cell"><span class="tele-k">Audio Routing</span>'
+        '<span class="tele-v" id="tele-audio">—</span></div>'
+        '<div class="tele-cell"><span class="tele-k">Tactile &amp; WebHID Gate</span>'
+        '<span class="tele-v" id="tele-tactile">—</span></div></div>',
+        "</section>",
     )
-    return "\n".join(line.lstrip() for line in lines)
+    return "".join(lines)
 
 
 def _render_anatomical_svg() -> str:
-    """Render the inline Anterior/Posterior anatomical SVG and visual-grammar legend."""
+    """Render the inline Anterior/Posterior clinical SVG and compact legend."""
 
-    svg_aria = (
-        "Anatomical human body map of Fluctara sensory interfaces. "
-        "Use Tab or Arrow keys to move between body sites and Enter to inspect."
-    )
-    spine_ticks = (
-        "M224 162H236M224 176H236M223 192H237M223 210H237"
-        "M223 228H237M223 246H237M223 264H237M223 282H237"
-        "M223 300H237M223 318H237M222 338H238M222 356H238"
-        "M222 374H238M223 392H237"
-    )
+    neutral = FIGURE_VARIANTS[0]
+    svg_aria = neutral.text_alternative
     lines = (
-        '      <div class="stage-card">',
-        '        <div class="stage-head">',
-        '          <span class="stage-title" id="view-readout">'
-        "Anterior (Front) · Anatomical Reference</span>",
-        '          <div class="stage-controls">',
-        (
-            '            <button type="button" class="mini-btn" id="view-front-btn" '
-            'aria-pressed="true">Front (Anterior)</button>'
-        ),
-        (
-            '            <button type="button" class="mini-btn" id="view-back-btn" '
-            'aria-pressed="false">Back (Posterior)</button>'
-        ),
-        (
-            '            <button type="button" class="mini-btn" id="overlay-toggle-btn" '
-            'aria-pressed="true">Internal overlay</button>'
-        ),
-        "          </div>",
-        "        </div>",
-        "",
-        '        <div class="svg-stage">',
-        (
-            '          <svg id="body-svg" class="body-svg" viewBox="-64 0 588 760" '
-            f'role="group" aria-label="{svg_aria}">'
-        ),
-        "            <defs>",
-        (
-            '              <pattern id="hatch-sim" width="5" height="5" '
-            'patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
-        ),
-        '                <rect width="5" height="5" fill="var(--bg-primary)"/>',
-        (
-            '                <line x1="0" y1="0" x2="0" y2="5" '
-            'stroke="var(--state-simulated)" stroke-width="2.2"/>'
-        ),
-        "              </pattern>",
-        (
-            '              <pattern id="hatch-refused" width="5" height="5" '
-            'patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">'
-        ),
-        '                <rect width="5" height="5" fill="var(--bg-primary)"/>',
-        (
-            '                <line x1="0" y1="0" x2="0" y2="5" '
-            'stroke="var(--state-refused)" stroke-width="2.4"/>'
-        ),
-        "              </pattern>",
-        '              <marker id="loop-arrow" viewBox="0 0 10 10" refX="8" refY="5" '
-        'markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">'
-        '                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dir-loop)"/>'
-        "              </marker>",
-        f'              <path id="body-sil" d="{SILHOUETTE_PATH}"/>',
-        "            </defs>",
-        "",
-        '            <line class="anatomy-midline" x1="230" y1="20" x2="230" y2="742"/>',
-        '            <g class="anatomy-guides">',
-        '              <text x="-54" y="22">CRANIAL / 10-20</text>',
-        '              <text x="-54" y="206">THORACIC</text>',
-        '              <text x="-54" y="366">ABDOMINAL</text>',
-        '              <text x="-54" y="556">DISTAL / PALMAR</text>',
-        '              <text x="514" y="22" text-anchor="end">MEDIAN AXIS 0</text>',
-        '              <text x="514" y="746" text-anchor="end">ANATOMICAL SCALE 1:1</text>',
-        "            </g>",
-        "",
-        '<g id="view-front" class="anatomy-view is-current">',
-        '<use class="body-silhouette" href="#body-sil"/>',
-        '<g class="anatomy-internal" data-internal="1">',
-        '<path class="anatomy-organ" d="M228 56C210 56 198 68 198 84C198 91 204 95 214 94'
-        'C221 93 227 89 228 84Z"/>',
-        '<path class="anatomy-organ" d="M232 56C250 56 262 68 262 84C262 91 256 95 246 94'
-        'C239 93 233 89 232 84Z"/>',
-        '<path d="M196 78Q230 67 264 78M205 63Q230 56 255 63" stroke-dasharray="2 3"/>',
-        '<ellipse cx="212" cy="105" rx="8.5" ry="4.5"/>'
-        '<ellipse cx="248" cy="105" rx="8.5" ry="4.5"/>',
-        '<path d="M230 100L227 120Q230 123 233 120M220 135Q230 139 240 135'
-        "M190 101C186 105 186 114 190 118M270 101C274 105 274 114 270 118"
-        "M218 164L226 198M242 164L234 198M224 200C202 197 174 202 152 212"
-        'M236 200C258 197 286 202 308 212"/>',
-        '<path class="anatomy-organ" d="M224 218C203 219 184 238 180 268C178 288 182 308'
-        ' 194 313C206 310 217 306 224 307Z"/>',
-        '<path class="anatomy-organ" d="M236 218C257 219 276 238 280 268C282 288 278 308'
-        ' 266 313C254 310 243 306 236 307Z"/>',
-        '<path d="M176 322Q204 304 230 315Q256 304 284 322" stroke-width="1.35"/>',
-        '<path d="M230 202V296M182 238Q206 244 226 238M234 238Q254 244 278 238'
-        "M178 258Q205 266 226 258M234 258Q255 266 282 258M176 279Q204 288 226 280"
-        "M234 280Q256 288 284 279M178 301Q205 314 230 298Q255 314 282 301"
-        'M172 394Q230 412 288 394"/>',
-        '<path class="anatomy-organ anatomy-heart" d="M236 254C242 246 258 248 261 262'
-        'C264 276 256 291 244 295C235 291 229 278 231 265C231 259 233 256 236 254Z"/>',
-        '<path d="M225 148C224 188 227 218 234 252M235 148C236 188 239 224 237 254"'
-        ' stroke-dasharray="2 3"/>',
-        '<path d="M152 214C138 258 120 330 88 434M308 214C322 258 340 330 372 434"'
-        ' stroke-dasharray="2.5 4"/>',
-        '<ellipse cx="196" cy="560" rx="11" ry="8"/><ellipse cx="264" cy="560" rx="11" ry="8"/>',
-        "</g></g>",
-        '<g id="view-back" class="anatomy-view">',
-        '<use class="body-silhouette" href="#body-sil"/>',
-        '<g class="anatomy-internal" data-internal="1">',
-        '<path class="anatomy-organ" d="M200 72C204 56 256 56 260 72C263 96 256 122 230 126'
-        'C204 122 197 96 200 72Z"/>',
-        '<path d="M200 94Q230 88 260 94M204 112Q230 108 256 112" stroke-dasharray="2 3"/>',
-        '<text class="anatomy-landmark-label" x="213" y="109">O1</text>'
-        '<text class="anatomy-landmark-label" x="240" y="109">O2</text>',
-        f'<path d="M230 144V416" stroke-width="1.6"/><path d="{spine_ticks}"/>',
-        '<path class="anatomy-organ" d="M218 398H242L236 428H224Z'
-        'M164 218L214 222 208 294 176 286ZM296 218L246 222 252 294 284 286Z"/>',
-        '<rect class="anatomy-tactile-zone" x="200" y="256" width="60" height="72" rx="10"/>'
-        '<rect class="anatomy-tactile-zone" x="204" y="340" width="52" height="44" rx="8"/>',
-        '<path d="M174 434Q202 454 228 446M286 434Q258 454 232 446"/>',
-        "</g></g>",
-        "",
-        '            <g id="markers-layer"></g>',
-        '            <g id="loop-layer" class="loop-layer" aria-hidden="true"></g>',
-        "          </svg>",
-        "        </div>",
-        "",
-        '<div class="stage-legend" aria-label="Symbol and status legend">',
-        '<div class="legend-col"><h2>Direction (Shape + Colour)</h2><div class="legend-items">',
-        '<span class="legend-item"><span class="lg lg-m" aria-hidden="true">●</span>'
-        " Measures (senses)</span>",
-        '<span class="legend-item"><span class="lg lg-a" aria-hidden="true">◆</span>'
-        " Acts (outputs)</span>",
-        '<span class="legend-item"><span class="lg lg-l" aria-hidden="true">⟶</span>'
-        " Feedback loop</span>",
+        '<div class="stage-card">',
+        '<div class="stage-head">',
+        '<span class="stage-title" id="view-readout">Anterior (Front) · Clinical Reference</span>',
+        '<div class="stage-controls">',
+        '<button type="button" class="mini-btn" id="view-front-btn" aria-pressed="true">'
+        "Front (Anterior)</button>",
+        '<button type="button" class="mini-btn" id="view-back-btn" aria-pressed="false">'
+        "Back (Posterior)</button>",
+        '<button type="button" class="mini-btn" id="overlay-toggle-btn" aria-pressed="true">'
+        "Internal overlay</button>",
         "</div></div>",
-        '<div class="legend-col"><h2>Catalogue Status (Fill + Stroke + Glyph)</h2>'
-        '<div class="legend-items">',
-        '<span class="legend-item"><span class="lg lg-w" aria-hidden="true">✓</span>'
-        " Works today</span>",
-        '<span class="legend-item"><span class="lg lg-s" aria-hidden="true">◈</span>'
-        " Simulated</span>",
-        '<span class="legend-item"><span class="lg lg-p" aria-hidden="true">○</span>'
-        " Planned</span>",
-        '<span class="legend-item"><span class="lg lg-r" aria-hidden="true">✕</span>'
-        " Refused (app)</span>",
+        render_figure_selector_html(),
+        '<p class="figure-readout" id="figure-alt-readout" aria-live="polite">'
+        f"{escape(neutral.short_label, quote=False)} · Standard — "
+        f"{escape(neutral.strap_label, quote=False)}</p>",
+        '<div class="svg-stage">',
+        '<svg id="body-svg" class="body-svg" viewBox="-142 0 744 760" '
+        f'data-figure="neutral" data-proportion="standard" role="group" '
+        f'aria-label="{_esc_attr(svg_aria)}">',
+        "<defs>",
+        '<pattern id="hatch-sim" width="5" height="5" patternUnits="userSpaceOnUse" '
+        'patternTransform="rotate(45)"><rect width="5" height="5" fill="var(--bg-primary)"/>'
+        '<line x1="0" y1="0" x2="0" y2="5" stroke="var(--state-simulated)" '
+        'stroke-width="2.2"/></pattern>',
+        '<pattern id="hatch-refused" width="5" height="5" patternUnits="userSpaceOnUse" '
+        'patternTransform="rotate(-45)"><rect width="5" height="5" fill="var(--bg-primary)"/>'
+        '<line x1="0" y1="0" x2="0" y2="5" stroke="var(--state-refused)" '
+        'stroke-width="2.4"/></pattern>',
+        '<marker id="loop-arrow" viewBox="0 0 10 10" refX="8" refY="5" '
+        'markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">'
+        '<path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dir-loop)"/></marker>',
+        f'<path id="body-sil" d="{NEUTRAL_SILHOUETTE_COMPACT}"/>',
+        "</defs>",
+        '<line class="anatomy-midline" x1="230" y1="20" x2="230" y2="742"/>',
+        '<g id="view-front" class="anatomy-view is-current">'
+        '<use class="body-silhouette" href="#body-sil"/>'
+        '<g id="internal-front" class="anatomy-internal" data-internal="1">'
+        '<g id="internal-front-organs"></g>'
+        '<path id="variant-landmarks-front" class="anatomy-sensor-landmarks" d=""/>'
+        '<path id="chest-strap-line" class="anatomy-strap-line" d=""/>'
+        "</g></g>",
+        '<g id="view-back" class="anatomy-view">'
+        '<use class="body-silhouette" href="#body-sil"/>'
+        '<g id="internal-back" class="anatomy-internal" data-internal="1">'
+        '<g id="internal-back-organs"></g>'
+        '<path id="variant-landmarks-back" class="anatomy-sensor-landmarks" d=""/>'
+        '<path id="variant-spine-back" class="anatomy-spine" d=""/>'
+        "</g></g>",
+        '<g id="markers-layer"></g><g id="loop-layer" class="loop-layer" aria-hidden="true"></g>',
+        "</svg></div>",
+        '<div class="mobile-site-strip" id="mobile-site-strip" role="group" '
+        'aria-label="Select body site"></div>',
+        '<div class="stage-legend" aria-label="Legend">'
+        '<div class="legend-col"><h2>Direction</h2><div class="legend-items">'
+        '<span class="li"><i class="lg lg-m" aria-hidden="true">●</i> Measures</span>'
+        '<span class="li"><i class="lg lg-a" aria-hidden="true">◆</i> Acts</span>'
+        '<span class="li"><i class="lg lg-l" aria-hidden="true">⟶</i> Loop</span>'
+        "</div></div>"
+        '<div class="legend-col"><h2>Status</h2><div class="legend-items">'
+        '<span class="li"><i class="lg lg-w" aria-hidden="true">✓</i> Works today</span>'
+        '<span class="li"><i class="lg lg-s" aria-hidden="true">◈</i> Simulated</span>'
+        '<span class="li"><i class="lg lg-p" aria-hidden="true">○</i> Planned</span>'
+        '<span class="li"><i class="lg lg-r" aria-hidden="true">✕</i> Refused</span>'
         "</div></div></div></div>",
     )
-    return "\n".join(line.lstrip() for line in lines)
+    return "".join(lines)
 
 
 def _render_right_rail_and_footer_sections(
     total_interfaces: int,
     static_loops: str,
-    table_rows: str,
+    anatomy_ref_html: str,
+    compat_and_goals_html: str,
     directory_and_research_html: str,
+    table_rows: str,
     boundary_text: str,
 ) -> str:
-    """Render the loop stepper, detail inspector, directory, inventory, and boundary box."""
+    """Render the loop stepper, detail inspector, anatomy ref, guide, table, and boundary box."""
 
     lines = (
-        '      <div class="right-rail">',
-        '        <section class="sensory-panel" aria-label="Closed-loop feedback pathways">',
-        '          <div class="panel-head">',
-        '            <span class="panel-kicker">'
-        "Closed-Loop Pathways (5) · Measure → Decide → Act</span>",
-        '            <button type="button" class="mini-btn" id="clear-loop-btn" hidden>'
-        "Clear loop</button>",
-        "          </div>",
-        '          <div class="loop-list" id="loop-list" role="group" '
+        '<div class="right-rail">',
+        '<section class="sensory-panel" aria-label="Closed-loop feedback pathways">',
+        '<div class="panel-head">',
+        '<span class="panel-kicker">Closed-Loop Pathways (5) · Measure → Decide → Act</span>',
+        '<button type="button" class="mini-btn" id="clear-loop-btn" hidden>Clear loop</button>',
+        "</div>",
+        '<div class="loop-list" id="loop-list" role="group" '
         f'aria-label="Select feedback loop">{static_loops}</div>',
-        '          <div class="stepper-box" id="loop-stepper" hidden>',
-        '            <div class="stepper-tabs" role="group" aria-label="Loop execution phase">',
-        (
-            '              <button type="button" class="step-tab" data-step="0" '
-            'aria-pressed="true">1 · Measure</button>'
-        ),
-        (
-            '              <button type="button" class="step-tab" data-step="1" '
-            'aria-pressed="false">2 · Decide</button>'
-        ),
-        (
-            '              <button type="button" class="step-tab" data-step="2" '
-            'aria-pressed="false">3 · Act</button>'
-        ),
-        "            </div>",
-        '            <p class="stepper-text" id="stepper-text" aria-live="polite"></p>',
-        '            <div class="stepper-meta">',
-        '              <span id="stepper-gate"></span>',
-        (
-            '              <button type="button" class="mini-btn" id="loop-play-btn" '
-            'aria-pressed="false">Auto-step</button>'
-        ),
-        "            </div>",
-        "          </div>",
-        "        </section>",
-        "",
-        (
-            '        <section class="sensory-panel inspector" id="inspector" '
-            'aria-live="polite" aria-label="Selected sensory interface details">'
-        ),
-        '          <div class="inspector-badges" id="insp-badges"></div>',
-        '          <h2 id="insp-title">Select a body site</h2>',
-        '          <p class="inspector-site" id="insp-site"></p>',
-        '          <p class="inspector-desc" id="insp-desc"></p>',
-        '          <div class="wave-card">',
-        '            <div class="wave-head">',
-        '              <span id="wave-label">Illustrative signal signature</span>',
-        '              <span id="wave-stamp">Illustrative only — not live telemetry</span>',
-        "            </div>",
-        (
-            '            <canvas id="wave-canvas" class="wave-canvas" width="460" height="54" '
-            'role="img" aria-label="Illustrative waveform schematic for selected sensory '
-            'modality"></canvas>'
-        ),
-        "          </div>",
-        '          <ul class="device-list" id="insp-devices"></ul>',
-        f'          <p class="mfr-disclaimer">{escape(MANUFACTURER_DISCLAIMER)}</p>',
-        '          <p class="inspector-note" id="insp-note"></p>',
-        "        </section>",
-        "      </div>",
-        "    </section>",
-        "",
-        '    <section class="table-section" aria-labelledby="table-heading">',
-        '      <div class="table-section-head">',
-        '        <h2 id="table-heading">Complete Sensory Interface Inventory</h2>',
-        (
-            '        <span class="count-status" id="visible-count" aria-live="polite">'
-            f"Showing {total_interfaces} of {total_interfaces} interfaces</span>"
-        ),
-        "      </div>",
-        f'      <p class="mfr-disclaimer">{escape(MANUFACTURER_DISCLAIMER)}</p>',
-        '      <div class="table-wrap">',
-        '        <table class="sensory-table">',
-        "          <thead>",
-        "            <tr>",
-        "              <th>Body Site</th>",
-        "              <th>Direction</th>",
-        "              <th>Modality</th>",
-        "              <th>Devices &amp; Routes</th>",
-        "              <th>Catalogue Status</th>",
-        "            </tr>",
-        "          </thead>",
-        '          <tbody id="inventory-tbody">',
-        table_rows,
-        "          </tbody>",
-        "        </table>",
-        "      </div>",
-        "    </section>",
+        '<div class="stepper-box" id="loop-stepper" hidden>',
+        '<div class="stepper-tabs" role="group" aria-label="Loop execution phase">',
+        '<button type="button" class="step-tab" data-step="0" aria-pressed="true">'
+        "1 · Measure</button>",
+        '<button type="button" class="step-tab" data-step="1" aria-pressed="false">'
+        "2 · Decide</button>",
+        '<button type="button" class="step-tab" data-step="2" aria-pressed="false">'
+        "3 · Act</button>",
+        "</div>",
+        '<p class="stepper-text" id="stepper-text" aria-live="polite"></p>',
+        '<div class="stepper-meta"><span id="stepper-gate"></span>'
+        '<button type="button" class="mini-btn" id="loop-play-btn" aria-pressed="false">'
+        "Auto-step</button></div>",
+        "</div></section>",
+        '<section class="sensory-panel inspector" id="inspector" aria-live="polite" '
+        'aria-label="Selected sensory interface details">',
+        '<div class="inspector-badges" id="insp-badges"></div>',
+        '<h2 id="insp-title">Select a body site</h2>',
+        '<p class="inspector-site" id="insp-site"></p>',
+        '<p class="inspector-desc" id="insp-desc"></p>',
+        '<div class="wave-card"><div class="wave-head">'
+        '<span id="wave-label">Illustrative signal signature</span>'
+        '<span id="wave-stamp">Illustrative only — not live telemetry</span></div>'
+        '<canvas id="wave-canvas" class="wave-canvas" width="460" height="54" role="img" '
+        'aria-label="Illustrative waveform schematic for selected sensory modality"></canvas>'
+        "</div>",
+        '<ul class="device-list" id="insp-devices"></ul>',
+        '<p class="inspector-note" id="insp-note"></p>',
+        "</section></div></section>",
+        anatomy_ref_html,
+        compat_and_goals_html,
         directory_and_research_html,
-        '    <aside class="boundary-box" aria-label="Stated limits">',
-        "      <h2>What this page does not claim</h2>",
-        f"      <p>{escape(boundary_text)}</p>",
-        "    </aside>",
-        "  </div>",
+        '<section class="table-section" aria-labelledby="table-heading">',
+        '<div class="table-section-head">',
+        '<h2 id="table-heading">Complete Sensory Interface Inventory</h2>',
+        '<span class="count-status" id="visible-count" aria-live="polite">'
+        f"Showing {total_interfaces} of {total_interfaces} interfaces</span>",
+        "</div>",
+        f'<p class="mfr-disclaimer">{escape(MANUFACTURER_DISCLAIMER, quote=False)} '
+        f"External link ({escape(MANUFACTURER_LINK_HINT, quote=False)}).</p>",
+        '<div class="table-wrap"><table class="sensory-table">'
+        '<caption class="sr-only">Every interface on the body map, with its catalogue '
+        "status</caption><thead><tr>"
+        '<th scope="col">Body Site</th><th scope="col">Direction</th>'
+        '<th scope="col">Modality</th><th scope="col">Devices &amp; Routes</th>'
+        '<th scope="col">Catalogue Status</th></tr></thead>'
+        f'<tbody id="inventory-tbody">{table_rows}</tbody></table></div></section>',
+        '<aside class="boundary-box" aria-label="Stated limits">'
+        f"<h2>What this page does not claim</h2><p>{escape(boundary_text)}</p></aside>",
+        "</div>",
     )
-    return "\n".join(line.lstrip() for line in lines)
+    return "\n".join(lines)
 
 
 def render_html(
@@ -1065,10 +907,13 @@ def render_html(
     interfaces = snapshot["interfaces"]
     loops = snapshot["loops"]
     guide = snapshot["guide"]
+    anatomy = snapshot["anatomy"]
     assert isinstance(interfaces, Sequence)
     assert isinstance(loops, Sequence)
     assert isinstance(guide, Mapping)
+    assert isinstance(anatomy, Mapping)
     crumbs = breadcrumb([("Home", "/"), ("Sensory body map", None)])
+    anatomy_ref_html = render_anatomy_reference_html(anatomy)
     compat_and_goals = render_compatibility_and_goals_html(guide)
     static_loops = render_static_loop_buttons(loops)
     table_rows = _render_static_table_rows(snapshot)
@@ -1078,14 +923,19 @@ def render_html(
         (
             "",
             '<main id="main-content" class="sensory-main">',
-            '  <div class="container">',
+            '<div class="container sensory-wide">',
             _render_header_and_controls(crumbs),
-            compat_and_goals,
-            '    <section class="sensory-workspace" aria-label="Interactive anatomical'
-            ' sensory map">',
+            '<section class="sensory-workspace" id="body-atlas" '
+            'aria-label="Interactive anatomical sensory map">',
             _render_anatomical_svg(),
             _render_right_rail_and_footer_sections(
-                len(interfaces), static_loops, table_rows, dir_and_research, boundary_text
+                len(interfaces),
+                static_loops,
+                anatomy_ref_html,
+                compat_and_goals,
+                dir_and_research,
+                table_rows,
+                boundary_text,
             ),
         )
     )
@@ -1097,7 +947,12 @@ def render_html(
             1,
             marker=MARKER,
             extra_stylesheet="sensory.css",
-            extra_scripts=("sensory-data.js", "sensory-map.js", "sensory-guide.js"),
+            extra_scripts=(
+                "sensory-data.js",
+                "sensory-map.js",
+                "sensory-anatomy.js",
+                "sensory-guide.js",
+            ),
         )
         + navigation("/sensory/")
         + body

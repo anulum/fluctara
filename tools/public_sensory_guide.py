@@ -553,10 +553,7 @@ def render_compatibility_and_goals_html(guide: Mapping[str, object]) -> str:
 
     compat = guide["compatibility"]
     goals = guide["goals"]
-    directory = guide["device_directory"]
     assert isinstance(compat, Sequence) and isinstance(goals, Sequence)
-    assert isinstance(directory, Sequence)
-    by_dt = {str(d["device_type"]): d for d in directory if isinstance(d, Mapping)}
 
     rows_html: list[str] = []
     for row in compat:
@@ -566,7 +563,7 @@ def render_compatibility_and_goals_html(guide: Mapping[str, object]) -> str:
         cnt = f"{impl}/{total}" if total else "Runtime"
         rows_html.append(
             "<tr>"
-            f"<td><strong>{escape(str(row['label']), quote=False)}</strong></td>"
+            f'<th scope="row">{escape(str(row["label"]), quote=False)}</th>'
             f"<td>{escape(str(row['chromium_desktop']), quote=False)}</td>"
             f"<td>{escape(str(row['chrome_android']), quote=False)}</td>"
             f"<td>{escape(str(row['safari_ios']), quote=False)}</td>"
@@ -576,7 +573,6 @@ def render_compatibility_and_goals_html(guide: Mapping[str, object]) -> str:
         )
 
     goal_btns: list[str] = []
-    static_goal_lines: list[str] = []
     for idx, goal in enumerate(goals):
         assert isinstance(goal, Mapping)
         gid = escape(str(goal["id"]), quote=True)
@@ -586,36 +582,27 @@ def render_compatibility_and_goals_html(guide: Mapping[str, object]) -> str:
             f'<button type="button" class="seg-btn goal-btn" data-goal="{gid}" '
             f'aria-pressed="{pressed}">{title}</button>'
         )
-        recs = goal["recommended"]
-        assert isinstance(recs, Sequence)
-        rec_links = [
-            f'<a href="#{escape(str(dt), quote=True)}">'
-            f"{escape(str(by_dt[str(dt)]['display_name']), quote=False)}</a>"
-            for dt in recs
-            if str(dt) in by_dt
-        ]
-        rec_text = ", ".join(rec_links) if rec_links else "None yet (runtime audio/tactile only)"
-        static_goal_lines.append(f"<li><strong>{title}:</strong> {rec_text}</li>")
 
     lines = (
-        '<section class="guide-band" id="compatibility" aria-labelledby="compat-heading">',
-        '<h2 id="compat-heading">Browser &amp; platform compatibility (check before buying)</h2>',
+        '<section class="guide-band" id="compatibility" aria-labelledby="compat-heading">'
+        '<h2 id="compat-heading">Browser &amp; platform compatibility (check before buying)</h2>'
         '<p class="guide-lede">Web Bluetooth, Web Serial, WebUSB, and WebHID do not run in Safari'
-        " or iOS WebKit. Local BrainFlow and LSL require a desktop host on the same LAN.</p>",
-        '<div class="table-wrap"><table class="sensory-table compat-table"><thead><tr>'
-        "<th>Transport</th><th>Chromium</th><th>Android</th>"
-        "<th>Safari/iOS</th><th>Firefox</th><th>Catalogue &amp; use</th>"
-        f"</tr></thead><tbody>{''.join(rows_html)}</tbody></table></div>",
-        "</section>",
-        '<section class="guide-band" id="device-guide" aria-labelledby="goal-heading">',
-        '<h2 id="goal-heading">Which device do I need?</h2>',
-        '<p class="guide-lede">Select a goal to see only works-today devices (adapter'
-        " implemented, qualification pending). Planned devices stay separated.</p>",
+        " or iOS WebKit. Local BrainFlow and LSL require a desktop host on the same LAN.</p>"
+        '<div class="table-wrap"><table class="sensory-table compat-table">'
+        '<caption class="sr-only">Browser and platform transport compatibility</caption>'
+        '<thead><tr><th scope="col">Transport</th><th scope="col">Chromium</th>'
+        '<th scope="col">Android</th><th scope="col">Safari/iOS</th>'
+        '<th scope="col">Firefox</th><th scope="col">Catalogue &amp; use</th>'
+        f"</tr></thead><tbody>{''.join(rows_html)}</tbody></table></div></section>",
+        '<section class="guide-band" id="device-guide" aria-labelledby="goal-heading">'
+        '<h2 id="goal-heading">Which device do I need?</h2>'
+        '<p class="guide-lede">Select a goal for works-today devices only (adapter implemented,'
+        " qualification pending); planned devices stay separate.</p>"
         '<div class="goal-tabs" id="goal-tabs" role="group" aria-label="Sensing goal">'
-        f"{''.join(goal_btns)}</div>",
+        f"{''.join(goal_btns)}</div>"
         '<div class="goal-results" id="goal-results" aria-live="polite">'
-        f'<ul class="static-goal-list">{"".join(static_goal_lines)}</ul></div>',
-        "</section>",
+        '<p class="dir-empty">Enable JavaScript for interactive goal filters, or inspect '
+        '<a href="#table-heading">the complete inventory below</a>.</p></div></section>',
     )
     return "\n".join(lines)
 
@@ -647,21 +634,21 @@ def render_catalogue_controls_and_research_html(guide: Mapping[str, object]) -> 
         '</span><input type="search" id="guide-search" class="facet-search" '
         'placeholder="Search device, manufacturer, modality, or loop…"></label>',
         '<div class="facet-grid">',
-        '<label class="facet-field"><span>Modality</span><select id="facet-modality">'
+        '<label class="ff"><span>Modality</span><select id="facet-modality">'
         '<option value="all">All</option></select></label>',
-        '<label class="facet-field"><span>Body site</span><select id="facet-site">'
+        '<label class="ff"><span>Body site</span><select id="facet-site">'
         '<option value="all">All</option></select></label>',
-        '<label class="facet-field"><span>Manufacturer</span><select id="facet-manufacturer">'
+        '<label class="ff"><span>Manufacturer</span><select id="facet-manufacturer">'
         '<option value="all">All</option></select></label>',
-        '<label class="facet-field"><span>Transport</span><select id="facet-transport">'
+        '<label class="ff"><span>Transport</span><select id="facet-transport">'
         '<option value="all">All</option></select></label>',
-        '<label class="facet-field"><span>Platform</span><select id="facet-platform">'
+        '<label class="ff"><span>Platform</span><select id="facet-platform">'
         '<option value="all">All</option></select></label>',
-        '<label class="facet-field"><span>Status</span><select id="facet-status">'
+        '<label class="ff"><span>Status</span><select id="facet-status">'
         '<option value="all">All</option><option value="works_today">Works today</option>'
         '<option value="simulated">Simulated</option><option value="planned">Planned</option>'
         "</select></label>",
-        '<label class="facet-field"><span>Price</span><select id="facet-price">'
+        '<label class="ff"><span>Price</span><select id="facet-price">'
         '<option value="all">All</option></select></label>',
         '<button type="button" class="mini-btn facet-reset" id="facet-reset">Reset</button>',
         "</div></div>",
@@ -670,32 +657,27 @@ def render_catalogue_controls_and_research_html(guide: Mapping[str, object]) -> 
         '<button type="button" class="mini-btn" id="dir-more-btn">Show more</button></div>',
         "</section>",
         '<section class="guide-band research-band" id="for-researchers"'
-        ' aria-labelledby="res-heading">',
-        '<h2 id="res-heading">For researchers &amp; manufacturers</h2>',
-        '<p class="guide-lede">Open psychophysiology exports and signed hardware records —'
-        " no efficacy or medical claims.</p>",
-        '<div class="research-grid">',
-        '<article class="res-card"><h3>BIDS-EEG v1.9.0 export</h3>'
-        "<p>Validated BrainVision 1.0 export with HMAC-SHA256 pseudonymisation, fail-closed"
-        " <code>bids-validator</code> checks, and telemetry under"
-        " <code>derivatives/fluctara-telemetry/</code>.</p></article>",
+        ' aria-labelledby="res-heading">'
+        '<h2 id="res-heading">For researchers &amp; manufacturers</h2>'
+        '<p class="guide-lede">Open exports and signed hardware records — no medical claims.</p>'
+        '<div class="research-grid">'
+        '<article class="res-card"><h3>BIDS-EEG v1.9.0</h3>'
+        "<p>BrainVision 1.0 export, HMAC-SHA256 pseudonymisation, fail-closed "
+        "<code>bids-validator</code>, and <code>derivatives/fluctara-telemetry/</code>.</p>"
+        "</article>"
         '<article class="res-card"><h3>LSL in &amp; out</h3>'
-        "<p>Clock-corrected local LAN LSL inlets plus outbound <code>FluctaraStimulus</code>"
-        " and <code>FluctaraMetrics</code> streams.</p></article>",
+        "<p>Clock-corrected LAN LSL inlets plus <code>FluctaraStimulus</code> and "
+        "<code>FluctaraMetrics</code> outlets.</p></article>"
         '<article class="res-card"><h3>Qualification records</h3>'
-        "<p>Devices advance along the four-rung ladder only when signed hardware timing and"
-        " signal-integrity records are published.</p></article>",
-        '<article class="res-card"><h3>Labs &amp; makers invited</h3>'
-        "<p>Co-validate protocols or lend evaluation hardware for signed qualification"
-        f' records.</p><p><a class="cta-link" href="{mailto_res}">Contact research</a></p>'
-        "</article>",
-        "</div>",
+        "<p>Devices advance on the 4-rung ladder only when signed timing and integrity records "
+        "are published.</p></article>"
+        '<article class="res-card"><h3>Labs &amp; makers</h3>'
+        "<p>Co-validate protocols or lend evaluation hardware.</p>"
+        f'<p><a class="cta-link" href="{mailto_res}">Contact research</a></p></article></div>'
         '<div class="missing-cta" id="missing-device">'
         "<div><h3>Missing your device?</h3>"
-        "<p>Tell us which sensor, headset, or actuator you use to help rank outreach and"
-        " integrations.</p></div>"
+        "<p>Tell us which sensor or actuator you use to help prioritise integrations.</p></div>"
         f'<a class="cta-btn" href="{mailto_req}">Request a device via email</a>'
-        "</div>",
-        "</section>",
+        "</div></section>",
     )
     return "\n".join(lines)

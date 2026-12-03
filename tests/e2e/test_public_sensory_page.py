@@ -549,3 +549,251 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         _assert_clean_audit(dl_page, dl_con, dl_err, dl_off)
     finally:
         dl_page.context.close()
+
+
+def test_dominant_clinical_anatomy_body_variants_notes_and_eeg_10_20(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Verify Addendum 4B: dominant layout, >=12px callouts, variants, notes, EEG 10-20, 390px."""
+
+    browser = _browser_from_page(public_page)
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        browser, public_site_url, width=1440, height=900
+    )
+    try:
+        # 1. Dominant above-the-fold layout: atlas wider than 1240px text column & above fold.
+        atlas_box = page.locator("#body-atlas").bounding_box()
+        stage_box = page.locator("#body-atlas .stage-card").bounding_box()
+        compat_box = page.locator("#compatibility").bounding_box()
+        assert atlas_box is not None and stage_box is not None and compat_box is not None
+        assert atlas_box["width"] > 1240, f"expected wide atlas >1240px, got {atlas_box['width']}"
+        assert stage_box["y"] < 420, f"expected figure above fold, got y={stage_box['y']}"
+        assert stage_box["width"] / atlas_box["width"] >= 0.55
+        assert atlas_box["y"] < compat_box["y"]
+
+        # Rendered SVG callout labels must measure >= 12px on desktop.
+        label_height = page.locator("#markers-layer .callout-label").first.evaluate(
+            "el => el.getBoundingClientRect().height"
+        )
+        assert label_height >= 12.0, f"callout label rendered height {label_height} < 12px"
+
+        # 2. Visitor-chosen figure & proportion selector + safe localStorage persistence.
+        assert page.locator("#body-svg").get_attribute("data-figure") == "neutral"
+        neutral_d = page.locator("#body-sil").get_attribute("d")
+        page.locator('.fig-btn[data-figure="female"]').click()
+        page.locator('.prop-btn[data-proportion="compact"]').click()
+        assert page.locator("#body-svg").get_attribute("data-figure") == "female"
+        assert page.locator("#body-svg").get_attribute("data-proportion") == "compact"
+        assert page.locator("#body-sil").get_attribute("d") != neutral_d
+        assert "Inframammary" in (page.locator("#figure-alt-readout").text_content() or "")
+        assert "inframammary" in (page.locator("#body-svg").get_attribute("aria-label") or "")
+        female_strap = page.locator("#chest-strap-line").get_attribute("d") or ""
+        assert "268" in female_strap
+        first_place = page.locator("#placement-notes-list li").first.text_content() or ""
+        assert "Kligfield" in first_place and "inframammary" in first_place.lower()
+
+        # Reload preserves visitor-chosen localStorage preference cleanly.
+        page.reload(wait_until="networkidle")
+        assert page.locator("#body-svg").get_attribute("data-figure") == "female"
+        assert page.locator("#body-svg").get_attribute("data-proportion") == "compact"
+
+        # Male + broad variant switches cleanly.
+        page.locator('.fig-btn[data-figure="male"]').click()
+        page.locator('.prop-btn[data-proportion="broad"]').click()
+        assert page.locator("#body-svg").get_attribute("data-figure") == "male"
+        assert "lower-sternum" in (page.locator("#body-svg").get_attribute("aria-label") or "")
+
+        # 3. Cited physiology notes (notes only) & explicit GDPR Article 9 boundary flag.
+        anat_text = page.locator("#anatomy-reference").text_content() or ""
+        assert "GDPR Article 9" in anat_text and "no cycle tracking" in anat_text.lower()
+        assert "Koenig & Thayer (2016)" in anat_text
+        assert "Schmalenberger" in anat_text
+        assert "Baker et al. (2020)" in anat_text
+        assert "Behan & Wenninger (2008)" in anat_text
+
+        # 4. Per-device manufacturer-cited EEG 10-20 overlays across all 6 headsets.
+        expected_montages = {
+            "muse_2": {"TP9", "AF7", "AF8", "TP10"},
+            "muse_s": {"TP9", "AF7", "AF8", "TP10"},
+            "neurosity_crown": {"CP3", "C3", "F5", "PO3", "PO4", "F6", "C4", "CP4"},
+            "openbci_cyton": set(DEVICE_CATALOG[DeviceType.OPENBCI_CYTON].channel_map),
+            "openbci_cyton_daisy": set(DEVICE_CATALOG[DeviceType.OPENBCI_CYTON_DAISY].channel_map),
+            "openbci_ganglion": set(DEVICE_CATALOG[DeviceType.OPENBCI_GANGLION].channel_map),
+        }
+        for dt_val, expected_sites in expected_montages.items():
+            page.locator(f'.eeg-btn[data-montage="{dt_val}"]').click()
+            active_sites = set(
+                page.locator("#eeg-1020-svg .eeg-node.is-active").evaluate_all(
+                    "els => els.map(e => e.getAttribute('data-electrode'))"
+                )
+            )
+            assert active_sites == expected_sites, f"{dt_val}: {active_sites} != {expected_sites}"
+        page.locator('.eeg-btn[data-montage="muse_s"]').click()
+        assert "Athena has not been tested" in (page.locator("#eeg-meta").text_content() or "")
+
+        # Light theme toggles cleanly alongside new 4B panels.
+        page.locator(".theme-toggle").click()
+        assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "light"
+
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+    # 5. Redesigned mobile 390px layout: cropped figure, mobile site pills, zero overflow.
+    mob_page, mob_con, mob_err, mob_off = _open_audited_page(
+        browser, public_site_url, width=390, height=844, reduced_motion="reduce"
+    )
+    try:
+        assert mob_page.locator("#body-svg").get_attribute("viewBox") == "24 22 412 714"
+        assert mob_page.locator("#mobile-site-strip .mob-site-btn").count() == len(INTERFACE_SPECS)
+        mob_page.locator('#mobile-site-strip .mob-site-btn[data-mob-site="scalp-eeg"]').click()
+        assert mob_page.locator("#insp-title").text_content() == "EEG"
+        mob_page.locator('.fig-btn[data-figure="female"]').click()
+        mob_page.locator('.eeg-btn[data-montage="neurosity_crown"]').click()
+        assert mob_page.evaluate("document.documentElement.scrollWidth") <= 390
+        _assert_clean_audit(mob_page, mob_con, mob_err, mob_off)
+    finally:
+        mob_page.context.close()
+
+
+_GEOMETRY_AUDIT_JS = r"""(scaleX) => {
+  const svg = document.getElementById('body-svg');
+  const sil = document.getElementById('body-sil');
+  const toScr = (el, x, y) => {
+    const p = new DOMPoint(x, y).matrixTransform(el.getScreenCTM());
+    return [p.x, p.y];
+  };
+  const vis = el => {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) return false;
+    for (let e = el; e && e !== svg; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.2) {
+        return false;
+      }
+    }
+    return true;
+  };
+  const markers = [...document.querySelectorAll('#markers-layer > g.site-marker')]
+    .filter(vis)
+    .map(g => {
+      const line = g.querySelector('.callout-line');
+      const pts = line
+        ? line.getAttribute('points').trim().split(/\s+/)
+            .map(s => s.split(',').map(Number))
+            .map(([x, y]) => toScr(line, x, y))
+        : [];
+      const centers = [...g.querySelectorAll('.marker-hit')].map(h => {
+        const cx = parseFloat(h.getAttribute('cx'));
+        const cy = parseFloat(h.getAttribute('cy'));
+        const localX = 230 + (cx - 230) / scaleX;
+        return {
+          scr: toScr(h, cx, cy),
+          inside: sil ? sil.isPointInFill(new DOMPoint(localX, cy)) : null,
+        };
+      });
+      return {
+        id: g.getAttribute('data-site-id'),
+        c: centers[0].scr,
+        centers,
+        pts,
+        isHead: g.classList.contains('is-head-marker'),
+      };
+    });
+  const segs = m => m.pts.slice(1).map((p, i) => [m.pts[i], p]);
+  const cross = ([a, b], [c, d]) => {
+    const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    return (o(c, d, a) * o(c, d, b) < 0) && (o(a, b, c) * o(a, b, d) < 0);
+  };
+  const distSeg = (p, [a, b]) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
+    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+  };
+  const k = svg.getScreenCTM().a;
+  const crossings = [];
+  const overMarkers = [];
+  for (let i = 0; i < markers.length; i++) {
+    for (let j = i + 1; j < markers.length; j++) {
+      for (const s of segs(markers[i])) {
+        for (const t of segs(markers[j])) {
+          if (cross(s, t)) crossings.push([markers[i].id, markers[j].id]);
+        }
+      }
+    }
+  }
+  for (const m of markers) {
+    for (const o of markers) {
+      if (o === m) continue;
+      const ringPx = (o.isHead ? 11.5 * 0.68 : 11.5) * k + 2;
+      for (const oc of o.centers) {
+        if (segs(m).some(s => distSeg(oc.scr, s) < ringPx
+            && Math.hypot(oc.scr[0] - m.c[0], oc.scr[1] - m.c[1]) > 1)) {
+          overMarkers.push([m.id, o.id]);
+          break;
+        }
+      }
+    }
+  }
+  const texts = [...svg.querySelectorAll('text')]
+    .filter(vis)
+    .filter(t => t.textContent.trim())
+    .filter(t => !t.classList.contains('marker-glyph'));
+  const boxes = texts.map(t => ({ t: t.textContent.trim(), r: t.getBoundingClientRect() }));
+  const overlaps = [];
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i].r, b = boxes[j].r;
+      if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1
+          && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) {
+        overlaps.push([boxes[i].t, boxes[j].t]);
+      }
+    }
+  }
+  const sr = svg.getBoundingClientRect();
+  return {
+    markers: markers.length,
+    crossings,
+    overMarkers,
+    overlaps,
+    outside: markers.filter(m => m.centers.some(c => c.inside === false)).map(m => m.id),
+    clipped: boxes.filter(b => b.r.left < sr.left - 2 || b.r.right > sr.right + 2).map(b => b.t),
+  };
+}"""
+
+
+def test_body_figure_v2_geometry_and_table_semantics_across_all_18_states(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Assert 0 crossings, 0 over-markers, 0 overlaps, 0 outside across all 18 figure states."""
+
+    browser = _browser_from_page(public_page)
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        browser, public_site_url, width=1440, height=900
+    )
+    try:
+        # F4 table semantics: both tables expose captions, col headers, and row headers.
+        assert page.locator("#compatibility table caption").count() == 1
+        assert page.locator('#compatibility tbody th[scope="row"]').count() == 6
+        assert page.locator(".table-section .sensory-table caption").count() == 1
+        assert page.locator('#inventory-tbody th[scope="row"]').count() == len(INTERFACE_SPECS)
+
+        # 3 figure variants x 3 frame proportions x 2 anatomical views = 18 combinations.
+        for fig_id in ("neutral", "female", "male"):
+            page.locator(f'.fig-btn[data-figure="{fig_id}"]').click()
+            for prop_id, scale_x in (("standard", 1.0), ("compact", 0.92), ("broad", 1.08)):
+                page.locator(f'.prop-btn[data-proportion="{prop_id}"]').click()
+                for view_id, expected_count in (("front", 19), ("back", 10)):
+                    page.locator(f"#view-{view_id}-btn").click()
+                    report = page.evaluate(_GEOMETRY_AUDIT_JS, scale_x)
+                    ctx = f"{fig_id}/{prop_id}/{view_id}"
+                    assert report["markers"] == expected_count, f"{ctx}: {report}"
+                    assert report["crossings"] == [], f"{ctx} crossings: {report['crossings']}"
+                    assert report["overMarkers"] == [], f"{ctx} over: {report['overMarkers']}"
+                    assert report["overlaps"] == [], f"{ctx} overlaps: {report['overlaps']}"
+                    assert report["outside"] == [], f"{ctx} outside: {report['outside']}"
+                    assert report["clipped"] == [], f"{ctx} clipped: {report['clipped']}"
+
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
