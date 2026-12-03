@@ -35,7 +35,7 @@
 <main id="main-content">
 <article class="legal">
 <h1>Privacy Policy</h1>
-<p class="updated">Implementation-aligned draft pending legal review. Last updated: 23 November 2026</p>
+<p class="updated">Implementation-aligned draft pending legal review. Last updated: 3 December 2026</p>
 
 <h2>1. Controller</h2>
 <p>Fluctara is operated by Miroslav Šotek, Marbach SG, Switzerland (ANULUM / Fortis Studio). Privacy contact: <a href="mailto:privacy@fluctara.com">privacy@fluctara.com</a>. General contact: <a href="mailto:protoscience@anulum.li">protoscience@anulum.li</a>.</p>
@@ -95,7 +95,7 @@
   <li><strong>Authentication:</strong> short-lived access and refresh credentials are Secure httpOnly cookies and cannot be read by application JavaScript. CSRF and short MFA state use separate cookies; a first-party <code>fluctara_csrf</code> local fallback supports request integrity.</li>
   <li><strong>Account shell:</strong> <code>fluctara_user</code> caches a non-secret display copy while the authoritative session remains the httpOnly cookie and is rechecked with the server. A reload while the browser reports itself offline keeps this copy until the connection returns and the session is rechecked.</li>
   <li><strong>Offline listening lease:</strong> when a membership includes offline use, <code>fluctara_offline_listening_lease_v1</code> holds one lease signed by the server, bound to a hash of the account identifier and valid for at most 24 hours, so a local plan can start without a connection. It is removed when another account signs in, on sign-out, and by the in-app clearing controls.</li>
-  <li><strong>Preferences:</strong> <code>fluctara-theme</code>, <code>fluctara_language</code>, and <code>fluctara_accessibility</code> store first-party display and accessibility choices.</li>
+  <li><strong>Preferences:</strong> <code>fluctara-theme</code>, <code>fluctara_language</code>, <code>fluctara_accessibility</code>, and (on the public sensory body map) <code>fluctara-sensory-figure</code> store first-party display, figure, and accessibility choices.</li>
   <li><strong>Offline shell:</strong> the versioned <code>fluctara-shell-v3</code> service-worker cache stores first-party application resources.</li>
   <li><strong>Compatibility client:</strong> the older mounted <code>/static</code> client uses a <code>fluctara_token</code> local bearer credential. It is not the current application session model and should not be used on a shared browser.</li>
 </ul>

@@ -15,7 +15,7 @@ import shutil
 import subprocess
 import sys
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import cast
 
@@ -326,6 +326,8 @@ def test_dashboard_reports_aggregate_totals_and_due_content() -> None:
     current_dashboard = operations.render_dashboard(validated)
     assert current_dashboard["mode"] == "zero_data"
     assert current_dashboard["alerts"] == []
+    assert operations.render_dashboard(replace(validated, as_of=date(2026, 12, 3)))["alerts"] == []
+    assert operations.render_dashboard(replace(validated, as_of=date(2026, 12, 4)))["alerts"] == []
 
     observations = copy.deepcopy(validated.observations)
     observations["source_state"] = "aggregate_data"
@@ -338,8 +340,13 @@ def test_dashboard_reports_aggregate_totals_and_due_content() -> None:
             "source": "approved_first_party_daily_aggregate",
         }
     ]
+    editorial_due = max(
+        cast(date, page["last_reviewed"]) + timedelta(days=cast(int, page["review_interval_days"]))
+        for page in validated.pages
+        if page["content_owner"] == "FLUCTARA editorial owner"
+    )
     dashboard = operations.render_dashboard(
-        replace(validated, observations=observations, as_of=date(2027, 1, 1))
+        replace(validated, observations=observations, as_of=editorial_due)
     )
 
     assert dashboard["mode"] == "aggregate_data"

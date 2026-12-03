@@ -29,7 +29,7 @@ path = "/"
 indexable = true
 content_owner = "FLUCTARA editorial owner"
 query_groups = ["fluctara", "audio software", "programme orientation"]
-last_reviewed = 2026-08-01
+last_reviewed = 2026-12-03
 review_interval_days = 90
 
 [[pages]]
@@ -38,7 +38,7 @@ path = "/accessibility.html"
 indexable = true
 content_owner = "FLUCTARA accessibility owner"
 query_groups = ["accessibility", "assistive technology", "feedback"]
-last_reviewed = 2026-08-08
+last_reviewed = 2026-12-03
 review_interval_days = 90
 
 [[pages]]
@@ -47,7 +47,7 @@ path = "/collections/"
 indexable = true
 content_owner = "FLUCTARA catalogue owner"
 query_groups = ["audio collections", "programme collections"]
-last_reviewed = 2026-08-01
+last_reviewed = 2026-12-03
 review_interval_days = 60
 
 [[pages]]
@@ -56,7 +56,7 @@ path = "/evidence/"
 indexable = true
 content_owner = "FLUCTARA evidence owner"
 query_groups = ["evidence", "limitations", "research status"]
-last_reviewed = 2026-08-01
+last_reviewed = 2026-12-03
 review_interval_days = 45
 
 [[pages]]
@@ -65,7 +65,7 @@ path = "/programmes/"
 indexable = true
 content_owner = "FLUCTARA catalogue owner"
 query_groups = ["audio programmes", "programme availability", "formats"]
-last_reviewed = 2026-08-01
+last_reviewed = 2026-12-03
 review_interval_days = 60
 
 [[pages]]
@@ -74,7 +74,7 @@ path = "/reliability/"
 indexable = true
 content_owner = "FLUCTARA reliability owner"
 query_groups = ["reliability", "corrections", "incident disclosure"]
-last_reviewed = 2026-08-26
+last_reviewed = 2026-12-03
 review_interval_days = 45
 
 [[pages]]
@@ -83,7 +83,7 @@ path = "/privacy-policy.html"
 indexable = false
 content_owner = "FLUCTARA privacy owner"
 query_groups = ["privacy", "browser storage", "data rights"]
-last_reviewed = 2026-07-29
+last_reviewed = 2026-12-03
 review_interval_days = 30
 
 [[pages]]
@@ -92,7 +92,7 @@ path = "/terms.html"
 indexable = false
 content_owner = "FLUCTARA legal owner"
 query_groups = ["terms", "consumer information"]
-last_reviewed = 2026-07-29
+last_reviewed = 2026-12-03
 review_interval_days = 30
 
 [[pages]]
@@ -101,7 +101,7 @@ path = "/404.html"
 indexable = false
 content_owner = "FLUCTARA web owner"
 query_groups = ["not found"]
-last_reviewed = 2026-08-01
+last_reviewed = 2026-12-03
 review_interval_days = 90
 
 [[pages]]
@@ -110,7 +110,7 @@ path = "/technology/"
 indexable = true
 content_owner = "FLUCTARA editorial owner"
 query_groups = ["binaural beats", "isochronic tones", "monaural beats", "audio signal generation"]
-last_reviewed = 2026-08-29
+last_reviewed = 2026-12-03
 review_interval_days = 90
 
 [[pages]]
@@ -119,7 +119,7 @@ path = "/sessions/"
 indexable = true
 content_owner = "FLUCTARA editorial owner"
 query_groups = ["audio session", "session protocol", "session limits"]
-last_reviewed = 2026-08-29
+last_reviewed = 2026-12-03
 review_interval_days = 90
 
 [[pages]]
@@ -128,7 +128,7 @@ path = "/visual/"
 indexable = true
 content_owner = "FLUCTARA editorial owner"
 query_groups = ["cymatics", "visual stimulus", "phase geometry"]
-last_reviewed = 2026-08-29
+last_reviewed = 2026-12-03
 review_interval_days = 90
 
 [[pages]]
@@ -137,7 +137,7 @@ path = "/data-and-privacy/"
 indexable = true
 content_owner = "FLUCTARA privacy owner"
 query_groups = ["audio app privacy", "data handling", "no tracking"]
-last_reviewed = 2026-08-29
+last_reviewed = 2026-12-03
 review_interval_days = 60
 
 [[pages]]
@@ -146,7 +146,7 @@ path = "/safety/"
 indexable = true
 content_owner = "FLUCTARA safety owner"
 query_groups = ["binaural beats safety", "listening safety", "photosensitivity"]
-last_reviewed = 2026-08-29
+last_reviewed = 2026-12-03
 review_interval_days = 45
 
 [[pages]]
@@ -155,7 +155,7 @@ path = "/evidence-architecture/"
 indexable = true
 content_owner = "FLUCTARA evidence owner"
 query_groups = ["binaural beats evidence", "claim boundaries", "research limitations"]
-last_reviewed = 2026-08-29
+last_reviewed = 2026-12-03
 review_interval_days = 45
 
 [[pages]]
@@ -173,7 +173,7 @@ path = "/developers/"
 indexable = true
 content_owner = "FLUCTARA engineering owner"
 query_groups = ["audio api", "audio sdk", "open source audio engine"]
-last_reviewed = 2026-08-29
+last_reviewed = 2026-12-03
 review_interval_days = 90
 
 [[pages]]
@@ -182,7 +182,7 @@ path = "/about/"
 indexable = true
 content_owner = "FLUCTARA editorial owner"
 query_groups = ["anulum institute", "fluctara authorship", "licensing"]
-last_reviewed = 2026-08-29
+last_reviewed = 2026-12-03
 review_interval_days = 180
 
 [[pages]]
@@ -191,7 +191,7 @@ path = "/faq/"
 indexable = true
 content_owner = "FLUCTARA editorial owner"
 query_groups = ["binaural beats faq", "do binaural beats need headphones", "common questions"]
-last_reviewed = 2026-08-29
+last_reviewed = 2026-12-03
 review_interval_days = 90
 
 [[pages]]
@@ -200,7 +200,7 @@ path = "/terms-of-sale/"
 indexable = true
 content_owner = "FLUCTARA editorial owner"
 query_groups = ["fluctara terms of sale", "who am I buying binaural audio from", "digital audio purchase terms"]
-last_reviewed = 2026-08-30
+last_reviewed = 2026-12-03
 review_interval_days = 90
 
 [[pages]]
@@ -209,7 +209,7 @@ path = "/statutory-rights/"
 indexable = true
 content_owner = "FLUCTARA editorial owner"
 query_groups = ["digital download refund right", "14 day withdrawal digital content", "immediate delivery statutory rights"]
-last_reviewed = 2026-08-30
+last_reviewed = 2026-12-03
 review_interval_days = 90
 
 [[pages]]
@@ -218,7 +218,7 @@ path = "/licence/"
 indexable = true
 content_owner = "FLUCTARA editorial owner"
 query_groups = ["binaural audio personal use licence", "can I upload purchased audio", "audio file licence terms"]
-last_reviewed = 2026-08-29
+last_reviewed = 2026-12-03
 review_interval_days = 90
 
 [[pages]]
@@ -227,7 +227,7 @@ path = "/pricing/"
 indexable = true
 content_owner = "FLUCTARA editorial owner"
 query_groups = ["binaural audio price", "how much does a generated session cost", "audio download formats"]
-last_reviewed = 2026-08-29
+last_reviewed = 2026-12-03
 review_interval_days = 90
 
 [[pages]]

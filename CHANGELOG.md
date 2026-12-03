@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-03 — Public-site factual content review and sensory preference storage disclosure)
+
+- Disclosed the local `fluctara-sensory-figure` browser storage preference in `docs/site/privacy-policy.html` (§10) alongside existing first-party display and accessibility preferences, and pinned the disclosure in `tests/unit/test_public_topic_content.py`.
+- Completed the factual content review across the public landing, legal, accessibility, catalogue, evidence, reliability, and topic pages (`operations/search/registry.toml`, `docs/site/accessibility.html`), clearing overdue editorial-review alerts while replacing the hardcoded future decay-test cutoff date in `tests/integration/test_public_search_operations.py` with the computed editorial review horizon.
+
 ### Fixed (2026-12-03 — One account counts once in a protocol's downloads)
 
 - `downloads` on a shared community protocol now counts accounts, like `likes` and ratings. Before, every call added one, so a single account could raise the count that orders the default marketplace browse by repeating the download. A repeated download by the same account still returns the protocol. The ORM store keeps one download record per account and protocol; the v3 compatibility routes and the in-memory suite count the first library entry. Counts stored before stay as the baseline. Erasing an account in the v3 compatibility state takes its downloads off the counts.

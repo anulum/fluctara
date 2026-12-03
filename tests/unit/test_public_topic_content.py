@@ -133,7 +133,8 @@ def test_collective_sessions_and_privacy_copy_match_shipped_rules() -> None:
     assert data_html == (SITE / "data-and-privacy/index.html").read_text(encoding="utf-8")
 
     policy_html = (SITE / "privacy-policy.html").read_text(encoding="utf-8")
-    assert "Last updated: 23 November 2026" in policy_html
+    assert "Last updated: 3 December 2026" in policy_html
+    assert "fluctara-sensory-figure" in policy_html
     assert "Collective listening rooms" in policy_html
     assert "defaults to private" in policy_html
     assert "last ten 30-second ticks — five minutes" in policy_html
