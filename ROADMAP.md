@@ -29,7 +29,7 @@
   token-scoped profile import and user-path isolation; password reset atomically
   revokes pending passkey-registration ceremonies
 
-## v0.2.0 — Current
+## v0.2.0 — Released 2026-07-21
 
 Delivered:
 
@@ -45,20 +45,31 @@ Delivered:
   integration below lands. Coverage and results are recorded under
   `docs/manual/benchmarks/`, which the documentation build renders.
 
-Remaining:
+## v0.3.0 — Released 2026-12-03
 
-- ONNX local LLM integration (beyond stub) and NLI hallucination scoring
-- MkDocs migration (ecosystem consistency) — the manual is converted, builds
-  under `mkdocs build --strict` and is gated in CI; the reStructuredText tree it
-  came from is retained until the conversion is accepted, and goes with that
-- Auth hardening: browser passkey portal controls and OpenBao key storage
-  (server-side WebAuthn registration/passwordless/second-factor ceremonies implemented)
+A consolidation release:
 
-## v0.3.0 — Planned
+- Production refuses to start without its PHI key; first-host setup provisions a protected key
+- Readiness separate from liveness; loopback-only metrics; hardened container defaults
+- Mutations stay correct with more than one process; service health is measured
+- Research exports as validated BIDS-EEG v1.9.0 datasets
+- Browser device adapters in the catalogue: Web Bluetooth (Polar H10, Muse, OpenBCI Ganglion, generic heart rate) and WebSerial/WebUSB (OpenBCI Cyton)
+- The app: passkey-first sign-in, cross-origin isolation with the local closed-loop engine by default, strict hashed CSP with Trusted Types, WebHID haptics, sleep cue reactivation, English and Slovak catalogues
+- fluctara.com: the sensory body map and listening previews
 
-- TimescaleDB support for biometric time-series
-- Native iOS/Android SDK and client
-- FHIR R4 interoperability testing
+Carried forward from v0.2.0:
+
+- MkDocs migration — the manual is converted, builds under `mkdocs build --strict`
+  and is gated in CI; accepting the conversion (and retiring the reStructuredText
+  tree) is planned for v0.4.0
+- Auth hardening — browser passkey controls shipped in v0.3.0; OpenBao key storage
+  is planned for v0.8.0
+- ONNX local LLM integration (beyond stub) and NLI hallucination scoring — not yet scheduled
+
+## Next
+
+- v0.7.0: TimescaleDB support for biometric time-series; native iOS/Android SDK and client
+- v0.8.0: FHIR R4 interoperability testing
 
 ---
 

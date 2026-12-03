@@ -14,6 +14,31 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-03
+
+A consolidation release. Production refuses to start without its PHI key, readiness is separate from liveness, mutations stay correct across processes, and service health is measured. Research exports are validated BIDS-EEG v1.9.0 datasets. The device catalogue lists the browser Web Bluetooth and serial adapters, and the app's Discovery consumers are recorded. fluctara.com gains the sensory body map and listening previews.
+
+### Added (2026-12-01 to 2026-12-02 — Changes that landed without an entry, recorded for the release)
+
+- **Listening previews on fluctara.com.** Visitors get an audible starting point and reachable playback controls. All fifteen original programmes are described on their catalogue cards, detail pages and social descriptions. When the featured edition is absent, the page links to the session overview.
+- **A Studio export capacity benchmark**. Saved revisions are driven through real worker settlement and authenticated downloads, with receipt digests verified.
+- **Load runs generate their own disposable PHI key**.
+
+### Fixed (2026-12-01 to 2026-12-02 — Changes that landed without an entry, recorded for the release)
+
+- **Token refresh no longer fails with "database is locked".** Rotation reads the account epoch before it takes its write lock and compares it inside the transaction, so an epoch change in between cannot extend a session; refresh and access tokens are both checked against the current epoch.
+- **Readiness is separate from liveness**. The process liveness probe no longer depends on the database or Redis. A failing database, configured Redis or lifespan worker now reports readiness 503. Container and release gates use readiness, and the legacy health route remains.
+- **Production refuses to start without a PHI key**. A missing or blank PHI key is rejected before the server listens; development keeps it optional.
+- **First-host setup provisions a protected PHI encryption key**. The root-only environment file is written atomically, an existing operator file is preserved, and key custody for recovery is documented.
+- **Hardened self-hosted container defaults**. The image and build context carry only what the application needs. The non-root service runs from read-only installed source, production mode and loopback publication are on by default, forwarded headers are accepted only from trusted proxies, and the opt-in developer store is isolated.
+- **Metrics scrapes are loopback-only**. Non-loopback callers are refused and the scrape is `no-store`. The paired proxy policy is in the frontend release.
+- **The release script requires scratch space on a separate work volume**.
+- **A faster cold start**. Logging middleware imports are deferred to app creation, which cuts the cold import count from 490 to 375 modules.
+
+### Changed (2026-12-01 — Changes that landed without an entry, recorded for the release)
+
+- **The test client uses the HTTPX2 transport** in the development and parity extras. Production keeps the HTTPX client. This is listed as the release plan requires, because it changes the development dependency locks.
+
 ### Added (2026-12-03 — Public `/sensory/` anatomical body map, manufacturer links, and site navigation)
 
 - Added the strict-CSP `/sensory/` anatomical body map (`tools/public_sensory_site.py`, `tools/public_sensory_content.py`, `docs/site/sensory/index.html`, `docs/site/js/sensory-data.js`, `docs/site/js/sensory-map.js`, `docs/site/css/sensory.css`), projecting all 33 `fluctara.devices.catalog` entries and 19 sensory/actuation interfaces across anterior and posterior views, five closed-loop pathways, and a Live Session Preview.

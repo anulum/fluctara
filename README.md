@@ -5,7 +5,7 @@
 </p>
 
 [![CI](https://github.com/anulum/fluctara/actions/workflows/ci.yml/badge.svg)](https://github.com/anulum/fluctara/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.2.0-blue)](https://github.com/anulum/fluctara/releases)
+[![Version](https://img.shields.io/badge/version-0.3.0-blue)](https://github.com/anulum/fluctara/releases)
 [![Docs](https://img.shields.io/badge/docs-manual-blue)](docs/manual/index.md)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
@@ -16,7 +16,7 @@
 
 > **Active development.** The Rust audio engine (<!-- metric:rust_crates -->19<!-- /metric --> crates, <!-- metric:rust_tests -->1,000+<!-- /metric --> tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (<!-- metric:rest_operations -->2,300+<!-- /metric --> REST operations across <!-- metric:rest_routers -->200+<!-- /metric --> routers, <!-- metric:ws_endpoints -->25<!-- /metric --> WebSocket endpoints) serve the Next.js web platform in production at app.fluctara.com and are available for local development and testing. Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
 
-**Version:** 0.2.0
+**Version:** 0.3.0
 **Status:** <!-- metric:python_tests -->16,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,000+<!-- /metric --> Rust test functions | <!-- metric:rust_crates -->19<!-- /metric --> Rust crates | <!-- metric:python_modules -->1,100+<!-- /metric --> Python modules across <!-- metric:python_packages -->110+<!-- /metric --> packages | <!-- metric:rest_routers -->200+<!-- /metric --> REST routers + <!-- metric:ws_routers -->15<!-- /metric --> WebSocket routers | <!-- metric:sphinx_pages -->130+<!-- /metric --> Sphinx documentation pages | <!-- metric:device_types -->33<!-- /metric --> catalogued device types (<!-- metric:device_adapters_unqualified -->10<!-- /metric --> with an unqualified local adapter)
 
 _Marked counts in this document are measured by `python tools/repo_metrics.py --write`; `--check` and a unit test fail when one drifts. Counts of 100 or more are lower bounds at two significant digits._
@@ -37,7 +37,7 @@ Everything numerically heavy runs in Rust (<!-- metric:rust_crates -->19<!-- /me
 
 - **Neurotech & digital-health product teams** who need a physics-grounded entrainment backend instead of building oscillator maths, DSP, and device plumbing from scratch.
 - **Researchers** in sleep, attention, HRV/autonomic regulation, and consciousness science who want reproducible, parameterised protocols with per-session outcome data and FHIR-ready clinical instruments (PHQ-9, GAD-7, ISI).
-- **Device & wearable makers** who want a ready adapter layer (30 integrations across EEG, HR, fNIRS, and metabolic sensors) feeding a closed-loop engine.
+- **Device & wearable makers** who want a ready adapter layer (a catalogue of <!-- metric:device_types -->33<!-- /metric --> device types across EEG, HR, fNIRS and metabolic sensors, each connection path with its status; 10 have implemented adapters and none is hardware-qualified yet) feeding a closed-loop engine.
 - **Application developers** building sleep, focus, meditation, or biofeedback products on a documented API rather than a black-box audio file.
 
 ## What you can build
@@ -62,7 +62,7 @@ Fluctara is a **research-grade engine and API**, not a cleared medical device â€
 | **Closed-Loop Control** | Real-time PID feedback from EEG/HRV/fNIRS to entrainment parameters |
 | **Clinical Protocols** | PHQ-9, GAD-7, ISI outcome tracking, FHIR R4 export, CPT code assignment |
 | **EVS Scoring** | Evoked Vibrational State â€” composite entrainment depth metric from spectral analysis |
-| **Devices** | Catalogue of 30 device types with the status and requirement of every connection path; a local installation connects OpenBCI Cyton, Muse 2, Muse S and Neurosity Crown through BrainFlow, unqualified; the rest are not integrated yet |
+| **Devices** | Catalogue of <!-- metric:device_types -->33<!-- /metric --> device types with the status and requirement of every connection path; 10 have implemented adapters (BrainFlow, Web Bluetooth, WebSerial/WebUSB or LSL), none hardware-qualified yet; the rest are not integrated |
 | **Rust Engine** | <!-- metric:rust_crates -->19<!-- /metric --> crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics, stochastic computing, WASM, LLM |
 | **API Surface** | <!-- metric:rest_routers -->200+<!-- /metric --> REST routers, <!-- metric:ws_routers -->15<!-- /metric --> WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | 54 persistent domain stores over 20 SQLAlchemy models, Alembic migrations, repository pattern |
@@ -240,11 +240,11 @@ a clean checkout before a release.
 
 | Status | Devices |
 |--------|---------|
-| **Adapter implemented, unqualified** (local installation with the device attached, through BrainFlow) | OpenBCI Cyton, Muse 2, Muse S, Neurosity Crown |
+| **Adapter implemented, unqualified** | OpenBCI Cyton and Cyton+Daisy (BrainFlow, WebSerial, WebUSB), OpenBCI Ganglion, Muse 2 and Muse S (BrainFlow, Web Bluetooth), Neurosity Crown and EmotiBit (BrainFlow), Polar H10 and generic Bluetooth heart rate (Web Bluetooth), Lab Streaming Layer streams |
 | **Simulated** (generated in the server for testing) | Synthetic EEG, Synthetic Heart Rate |
-| **Not integrated** | Emotiv EPOC X and Insight, FocusCalm, Mendi, Polar H10 and Verity Sense, generic Bluetooth heart rate, Oura, WHOOP, Fitbit, Garmin, Samsung Health, Huawei Health, Apple Watch, Withings, Eight Sleep, Terra, EmotiBit, HeartMath, Spire, Lief, Apollo Neuro, Dexcom, FreeStyle Libre |
+| **Not integrated** | Emotiv EPOC X and Insight, FocusCalm, Mendi, Polar Verity Sense, Oura, WHOOP, Fitbit, Garmin, Samsung Health, Huawei Health, Apple Watch, Withings, Eight Sleep, Terra, HeartMath, Spire, Lief, Apollo Neuro, Dexcom, FreeStyle Libre |
 
-A device that cannot be connected is refused with its requirement; nothing falls back to generated data. Browser Bluetooth and serial adapters and vendor cloud clients are planned; the cloud clients need developer applications registered by the operator. See [Devices & Hardware Integration](docs/manual/api/devices.md).
+A device that cannot be connected is refused with its requirement; nothing falls back to generated data. Browser adapters run in Chromium browsers (Web Bluetooth, WebSerial, WebUSB); Safari, iOS and Firefox need a local installation. Vendor cloud clients are planned and need developer applications registered by the operator. See [Devices & Hardware Integration](docs/manual/api/devices.md).
 
 ## Key Concepts
 
