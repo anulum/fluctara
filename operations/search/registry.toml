@@ -230,6 +230,15 @@ query_groups = ["binaural audio price", "how much does a generated session cost"
 last_reviewed = 2026-08-29
 review_interval_days = 90
 
+[[pages]]
+id = "explore"
+path = "/explore/"
+indexable = true
+content_owner = "FLUCTARA editorial owner"
+query_groups = ["fluctara system directory", "fluctara all pages", "structured audio documentation overview"]
+last_reviewed = 2026-12-03
+review_interval_days = 90
+
 [[events]]
 id = "explore-programmes"
 state = "ephemeral_seam"

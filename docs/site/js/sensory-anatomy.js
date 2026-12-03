@@ -245,7 +245,7 @@
       window.FLUCTARA_SENSORY_CONTROLLER &&
       typeof window.FLUCTARA_SENSORY_CONTROLLER.setAnatomyFrame === 'function'
     ) {
-      window.FLUCTARA_SENSORY_CONTROLLER.setAnatomyFrame(fig.id, prop.scale_x);
+      window.FLUCTARA_SENSORY_CONTROLLER.setAnatomyFrame(fig.id, prop.scale_x, prop.id);
     }
   }
 
@@ -415,8 +415,9 @@
     if (!bodySvg) {
       return;
     }
-    var isCompact = Boolean(mobileMedia && mobileMedia.matches);
-    bodySvg.setAttribute('viewBox', isCompact ? '24 22 412 714' : '-142 0 744 760');
+    var loopOn = bodySvg.getAttribute('data-loop-active') === '1';
+    var isCompact = Boolean(mobileMedia && mobileMedia.matches) && !loopOn;
+    bodySvg.setAttribute('viewBox', isCompact ? '24 22 412 714' : '-166 0 792 760');
   }
 
   document.querySelectorAll('.fig-btn').forEach(function (btn) {
@@ -498,6 +499,7 @@
       }
       return false;
     },
+    syncViewBox: syncResponsiveViewBox,
   });
 
   loadStoredPreference();

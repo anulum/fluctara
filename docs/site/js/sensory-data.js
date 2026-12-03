@@ -3353,6 +3353,7370 @@
       "secondary_from": "mouth-breath"
     }
   ],
+  "loop_choreography": {
+    "schema": "fluctara.loop-choreography.v1",
+    "rhythm": {
+      "server-macro": {
+        "period_ms": 833,
+        "mode": "real",
+        "wave_profile": "beat",
+        "pulses": {
+          "measure_every_ms": 833,
+          "decide_every": 8,
+          "act": "ramp"
+        },
+        "caption": "Illustrative timing: one pulse per heartbeat (72 bpm); every 8 beats the server nudges the beat frequency, slowly."
+      },
+      "sws-plas": {
+        "period_ms": 1250,
+        "mode": "real",
+        "wave_profile": "slow-wave",
+        "pulses": {
+          "measure_every_ms": 1250,
+          "decide_every": 1,
+          "act": "burst-pair",
+          "burst_gap_ms": 140,
+          "latency_ms": 40
+        },
+        "caption": "Illustrative timing: one slow wave every 1.25 s; at each predicted up-state, two short pink-noise bursts within 40 ms."
+      },
+      "theta-gamma": {
+        "period_ms": 1500,
+        "mode": "symbolic",
+        "wave_profile": "theta-gamma",
+        "pulses": {
+          "measure_every_ms": 1500,
+          "decide_every": 1,
+          "act": "gamma-train",
+          "train": 5,
+          "train_gap_ms": 90,
+          "latency_ms": 40
+        },
+        "caption": "Slowed for viewing: real theta is 4–8 Hz. Each theta phase gates a short gamma-envelope train."
+      },
+      "rsa-01hz": {
+        "period_ms": 10000,
+        "mode": "real",
+        "wave_profile": "resonance",
+        "pulses": {
+          "beat_ms_min": 760,
+          "beat_ms_max": 1080,
+          "decide_every_ms": 5000,
+          "act": "breath-wave"
+        },
+        "caption": "Illustrative timing: 0.1 Hz = one breath every 10 s; beats come faster on the in-breath and slower on the out-breath."
+      },
+      "breath-pacer": {
+        "period_ms": 10000,
+        "mode": "real",
+        "wave_profile": "breath",
+        "pulses": {
+          "measure_every_ms": 5000,
+          "decide_every": 1,
+          "act": "cue"
+        },
+        "caption": "Illustrative timing: six breaths a minute; each in-breath and out-breath phase sets the next pacing cue."
+      }
+    },
+    "loops": {
+      "server-macro": {
+        "title": "SERVER MACRO",
+        "sub": "Tier-2 controller",
+        "side": "right",
+        "from": "chest-ecg",
+        "by_figure": {
+          "neutral": {
+            "standard": {
+              "front": {
+                "decision_pos": {
+                  "x": 515.0,
+                  "y": 575.0
+                },
+                "node": [
+                  440.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  438.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        248.0,
+                        260.0
+                      ],
+                      [
+                        328.0,
+                        340.0
+                      ],
+                      [
+                        328.0,
+                        468.0
+                      ],
+                      [
+                        436.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        436.0,
+                        576.0
+                      ],
+                      [
+                        380.0,
+                        520.0
+                      ],
+                      [
+                        380.0,
+                        228.0
+                      ],
+                      [
+                        264.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        264.0,
+                        113.2
+                      ],
+                      [
+                        274.0,
+                        103.2
+                      ],
+                      [
+                        274.0,
+                        50.0
+                      ],
+                      [
+                        258.0,
+                        34.0
+                      ],
+                      [
+                        202.0,
+                        34.0
+                      ],
+                      [
+                        186.0,
+                        50.0
+                      ],
+                      [
+                        186.0,
+                        103.2
+                      ],
+                      [
+                        196.0,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      264.0,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "compact": {
+              "front": {
+                "decision_pos": {
+                  "x": 515.0,
+                  "y": 575.0
+                },
+                "node": [
+                  440.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  438.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        244.0,
+                        260.0
+                      ],
+                      [
+                        320.0,
+                        336.0
+                      ],
+                      [
+                        320.0,
+                        460.0
+                      ],
+                      [
+                        436.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        436.0,
+                        576.0
+                      ],
+                      [
+                        372.0,
+                        512.0
+                      ],
+                      [
+                        372.0,
+                        224.0
+                      ],
+                      [
+                        260.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        261.3,
+                        113.2
+                      ],
+                      [
+                        271.3,
+                        103.2
+                      ],
+                      [
+                        271.3,
+                        50.0
+                      ],
+                      [
+                        255.3,
+                        34.0
+                      ],
+                      [
+                        204.7,
+                        34.0
+                      ],
+                      [
+                        188.7,
+                        50.0
+                      ],
+                      [
+                        188.7,
+                        103.2
+                      ],
+                      [
+                        198.7,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      261.3,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "broad": {
+              "front": {
+                "decision_pos": {
+                  "x": 515.0,
+                  "y": 575.0
+                },
+                "node": [
+                  440.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  438.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        248.0,
+                        260.0
+                      ],
+                      [
+                        340.0,
+                        352.0
+                      ],
+                      [
+                        340.0,
+                        480.0
+                      ],
+                      [
+                        436.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        436.0,
+                        576.0
+                      ],
+                      [
+                        392.0,
+                        532.0
+                      ],
+                      [
+                        392.0,
+                        236.0
+                      ],
+                      [
+                        268.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        266.7,
+                        113.2
+                      ],
+                      [
+                        276.7,
+                        103.2
+                      ],
+                      [
+                        276.7,
+                        50.0
+                      ],
+                      [
+                        260.7,
+                        34.0
+                      ],
+                      [
+                        199.3,
+                        34.0
+                      ],
+                      [
+                        183.3,
+                        50.0
+                      ],
+                      [
+                        183.3,
+                        103.2
+                      ],
+                      [
+                        193.3,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      266.7,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "female": {
+            "standard": {
+              "front": {
+                "decision_pos": {
+                  "x": 515.0,
+                  "y": 575.0
+                },
+                "node": [
+                  440.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  438.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        248.0,
+                        268.0
+                      ],
+                      [
+                        324.0,
+                        344.0
+                      ],
+                      [
+                        324.0,
+                        464.0
+                      ],
+                      [
+                        436.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        436.0,
+                        576.0
+                      ],
+                      [
+                        376.0,
+                        516.0
+                      ],
+                      [
+                        376.0,
+                        224.0
+                      ],
+                      [
+                        264.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        264.0,
+                        113.2
+                      ],
+                      [
+                        274.0,
+                        103.2
+                      ],
+                      [
+                        274.0,
+                        50.0
+                      ],
+                      [
+                        258.0,
+                        34.0
+                      ],
+                      [
+                        202.0,
+                        34.0
+                      ],
+                      [
+                        186.0,
+                        50.0
+                      ],
+                      [
+                        186.0,
+                        103.2
+                      ],
+                      [
+                        196.0,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      264.0,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "compact": {
+              "front": {
+                "decision_pos": {
+                  "x": 515.0,
+                  "y": 575.0
+                },
+                "node": [
+                  440.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  438.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        244.0,
+                        268.0
+                      ],
+                      [
+                        312.0,
+                        336.0
+                      ],
+                      [
+                        312.0,
+                        452.0
+                      ],
+                      [
+                        436.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        436.0,
+                        576.0
+                      ],
+                      [
+                        364.0,
+                        504.0
+                      ],
+                      [
+                        364.0,
+                        216.0
+                      ],
+                      [
+                        260.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        261.3,
+                        113.2
+                      ],
+                      [
+                        271.3,
+                        103.2
+                      ],
+                      [
+                        271.3,
+                        50.0
+                      ],
+                      [
+                        255.3,
+                        34.0
+                      ],
+                      [
+                        204.7,
+                        34.0
+                      ],
+                      [
+                        188.7,
+                        50.0
+                      ],
+                      [
+                        188.7,
+                        103.2
+                      ],
+                      [
+                        198.7,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      261.3,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "broad": {
+              "front": {
+                "decision_pos": {
+                  "x": 515.0,
+                  "y": 575.0
+                },
+                "node": [
+                  440.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  438.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        248.0,
+                        268.0
+                      ],
+                      [
+                        332.0,
+                        352.0
+                      ],
+                      [
+                        332.0,
+                        472.0
+                      ],
+                      [
+                        436.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        436.0,
+                        576.0
+                      ],
+                      [
+                        384.0,
+                        524.0
+                      ],
+                      [
+                        384.0,
+                        228.0
+                      ],
+                      [
+                        268.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        266.7,
+                        113.2
+                      ],
+                      [
+                        276.7,
+                        103.2
+                      ],
+                      [
+                        276.7,
+                        50.0
+                      ],
+                      [
+                        260.7,
+                        34.0
+                      ],
+                      [
+                        199.3,
+                        34.0
+                      ],
+                      [
+                        183.3,
+                        50.0
+                      ],
+                      [
+                        183.3,
+                        103.2
+                      ],
+                      [
+                        193.3,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      266.7,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "male": {
+            "standard": {
+              "front": {
+                "decision_pos": {
+                  "x": 515.0,
+                  "y": 575.0
+                },
+                "node": [
+                  440.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  438.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        248.0,
+                        256.0
+                      ],
+                      [
+                        332.0,
+                        340.0
+                      ],
+                      [
+                        332.0,
+                        472.0
+                      ],
+                      [
+                        436.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        436.0,
+                        576.0
+                      ],
+                      [
+                        388.0,
+                        528.0
+                      ],
+                      [
+                        388.0,
+                        236.0
+                      ],
+                      [
+                        264.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        264.0,
+                        113.2
+                      ],
+                      [
+                        274.0,
+                        103.2
+                      ],
+                      [
+                        274.0,
+                        50.0
+                      ],
+                      [
+                        258.0,
+                        34.0
+                      ],
+                      [
+                        202.0,
+                        34.0
+                      ],
+                      [
+                        186.0,
+                        50.0
+                      ],
+                      [
+                        186.0,
+                        103.2
+                      ],
+                      [
+                        196.0,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      264.0,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "compact": {
+              "front": {
+                "decision_pos": {
+                  "x": 515.0,
+                  "y": 575.0
+                },
+                "node": [
+                  440.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  438.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        244.0,
+                        256.0
+                      ],
+                      [
+                        324.0,
+                        336.0
+                      ],
+                      [
+                        324.0,
+                        464.0
+                      ],
+                      [
+                        436.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        436.0,
+                        576.0
+                      ],
+                      [
+                        376.0,
+                        516.0
+                      ],
+                      [
+                        376.0,
+                        228.0
+                      ],
+                      [
+                        260.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        261.3,
+                        113.2
+                      ],
+                      [
+                        271.3,
+                        103.2
+                      ],
+                      [
+                        271.3,
+                        50.0
+                      ],
+                      [
+                        255.3,
+                        34.0
+                      ],
+                      [
+                        204.7,
+                        34.0
+                      ],
+                      [
+                        188.7,
+                        50.0
+                      ],
+                      [
+                        188.7,
+                        103.2
+                      ],
+                      [
+                        198.7,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      261.3,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "broad": {
+              "front": {
+                "decision_pos": {
+                  "x": 515.0,
+                  "y": 575.0
+                },
+                "node": [
+                  440.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  438.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        248.0,
+                        256.0
+                      ],
+                      [
+                        344.0,
+                        352.0
+                      ],
+                      [
+                        344.0,
+                        484.0
+                      ],
+                      [
+                        436.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        436.0,
+                        576.0
+                      ],
+                      [
+                        400.0,
+                        540.0
+                      ],
+                      [
+                        400.0,
+                        244.0
+                      ],
+                      [
+                        268.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        266.7,
+                        113.2
+                      ],
+                      [
+                        276.7,
+                        103.2
+                      ],
+                      [
+                        276.7,
+                        50.0
+                      ],
+                      [
+                        260.7,
+                        34.0
+                      ],
+                      [
+                        199.3,
+                        34.0
+                      ],
+                      [
+                        183.3,
+                        50.0
+                      ],
+                      [
+                        183.3,
+                        103.2
+                      ],
+                      [
+                        193.3,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      266.7,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "sws-plas": {
+        "title": "WASM SLOT 0",
+        "sub": "sws_plas <40 ms",
+        "side": "left",
+        "from": "scalp-eeg",
+        "by_figure": {
+          "neutral": {
+            "standard": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        56.0
+                      ],
+                      [
+                        212.0,
+                        40.0
+                      ],
+                      [
+                        76.0,
+                        176.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        80.0,
+                        524.0
+                      ],
+                      [
+                        80.0,
+                        228.0
+                      ],
+                      [
+                        196.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        196.0,
+                        113.2
+                      ],
+                      [
+                        186.0,
+                        103.2
+                      ],
+                      [
+                        186.0,
+                        50.0
+                      ],
+                      [
+                        202.0,
+                        34.0
+                      ],
+                      [
+                        258.0,
+                        34.0
+                      ],
+                      [
+                        274.0,
+                        50.0
+                      ],
+                      [
+                        274.0,
+                        103.2
+                      ],
+                      [
+                        264.0,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      196.0,
+                      113.2
+                    ]
+                  }
+                ]
+              },
+              "back": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        72.0
+                      ],
+                      [
+                        208.0,
+                        52.0
+                      ],
+                      [
+                        76.0,
+                        184.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        80.0,
+                        524.0
+                      ],
+                      [
+                        80.0,
+                        228.0
+                      ],
+                      [
+                        196.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        196.0,
+                        113.2
+                      ],
+                      [
+                        186.0,
+                        103.2
+                      ],
+                      [
+                        186.0,
+                        50.0
+                      ],
+                      [
+                        202.0,
+                        34.0
+                      ],
+                      [
+                        258.0,
+                        34.0
+                      ],
+                      [
+                        274.0,
+                        50.0
+                      ],
+                      [
+                        274.0,
+                        103.2
+                      ],
+                      [
+                        264.0,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      196.0,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "compact": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        56.0
+                      ],
+                      [
+                        216.0,
+                        44.0
+                      ],
+                      [
+                        88.0,
+                        172.0
+                      ],
+                      [
+                        88.0,
+                        516.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        88.0,
+                        516.0
+                      ],
+                      [
+                        88.0,
+                        224.0
+                      ],
+                      [
+                        200.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        198.7,
+                        113.2
+                      ],
+                      [
+                        188.7,
+                        103.2
+                      ],
+                      [
+                        188.7,
+                        50.0
+                      ],
+                      [
+                        204.7,
+                        34.0
+                      ],
+                      [
+                        255.3,
+                        34.0
+                      ],
+                      [
+                        271.3,
+                        50.0
+                      ],
+                      [
+                        271.3,
+                        103.2
+                      ],
+                      [
+                        261.3,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      198.7,
+                      113.2
+                    ]
+                  }
+                ]
+              },
+              "back": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        72.0
+                      ],
+                      [
+                        208.0,
+                        52.0
+                      ],
+                      [
+                        88.0,
+                        172.0
+                      ],
+                      [
+                        88.0,
+                        516.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        88.0,
+                        516.0
+                      ],
+                      [
+                        88.0,
+                        224.0
+                      ],
+                      [
+                        200.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        198.7,
+                        113.2
+                      ],
+                      [
+                        188.7,
+                        103.2
+                      ],
+                      [
+                        188.7,
+                        50.0
+                      ],
+                      [
+                        204.7,
+                        34.0
+                      ],
+                      [
+                        255.3,
+                        34.0
+                      ],
+                      [
+                        271.3,
+                        50.0
+                      ],
+                      [
+                        271.3,
+                        103.2
+                      ],
+                      [
+                        261.3,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      198.7,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "broad": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        56.0
+                      ],
+                      [
+                        212.0,
+                        40.0
+                      ],
+                      [
+                        60.0,
+                        192.0
+                      ],
+                      [
+                        60.0,
+                        544.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        68.0,
+                        536.0
+                      ],
+                      [
+                        68.0,
+                        236.0
+                      ],
+                      [
+                        192.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        193.3,
+                        113.2
+                      ],
+                      [
+                        183.3,
+                        103.2
+                      ],
+                      [
+                        183.3,
+                        50.0
+                      ],
+                      [
+                        199.3,
+                        34.0
+                      ],
+                      [
+                        260.7,
+                        34.0
+                      ],
+                      [
+                        276.7,
+                        50.0
+                      ],
+                      [
+                        276.7,
+                        103.2
+                      ],
+                      [
+                        266.7,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      193.3,
+                      113.2
+                    ]
+                  }
+                ]
+              },
+              "back": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        72.0
+                      ],
+                      [
+                        204.0,
+                        48.0
+                      ],
+                      [
+                        60.0,
+                        192.0
+                      ],
+                      [
+                        60.0,
+                        544.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        68.0,
+                        536.0
+                      ],
+                      [
+                        68.0,
+                        236.0
+                      ],
+                      [
+                        192.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        193.3,
+                        113.2
+                      ],
+                      [
+                        183.3,
+                        103.2
+                      ],
+                      [
+                        183.3,
+                        50.0
+                      ],
+                      [
+                        199.3,
+                        34.0
+                      ],
+                      [
+                        260.7,
+                        34.0
+                      ],
+                      [
+                        276.7,
+                        50.0
+                      ],
+                      [
+                        276.7,
+                        103.2
+                      ],
+                      [
+                        266.7,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      193.3,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "female": {
+            "standard": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        56.0
+                      ],
+                      [
+                        212.0,
+                        40.0
+                      ],
+                      [
+                        76.0,
+                        176.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        84.0,
+                        520.0
+                      ],
+                      [
+                        84.0,
+                        224.0
+                      ],
+                      [
+                        196.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        196.0,
+                        113.2
+                      ],
+                      [
+                        186.0,
+                        103.2
+                      ],
+                      [
+                        186.0,
+                        50.0
+                      ],
+                      [
+                        202.0,
+                        34.0
+                      ],
+                      [
+                        258.0,
+                        34.0
+                      ],
+                      [
+                        274.0,
+                        50.0
+                      ],
+                      [
+                        274.0,
+                        103.2
+                      ],
+                      [
+                        264.0,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      196.0,
+                      113.2
+                    ]
+                  }
+                ]
+              },
+              "back": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        72.0
+                      ],
+                      [
+                        208.0,
+                        52.0
+                      ],
+                      [
+                        76.0,
+                        184.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        84.0,
+                        520.0
+                      ],
+                      [
+                        84.0,
+                        224.0
+                      ],
+                      [
+                        196.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        196.0,
+                        113.2
+                      ],
+                      [
+                        186.0,
+                        103.2
+                      ],
+                      [
+                        186.0,
+                        50.0
+                      ],
+                      [
+                        202.0,
+                        34.0
+                      ],
+                      [
+                        258.0,
+                        34.0
+                      ],
+                      [
+                        274.0,
+                        50.0
+                      ],
+                      [
+                        274.0,
+                        103.2
+                      ],
+                      [
+                        264.0,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      196.0,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "compact": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        56.0
+                      ],
+                      [
+                        216.0,
+                        44.0
+                      ],
+                      [
+                        96.0,
+                        164.0
+                      ],
+                      [
+                        96.0,
+                        508.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        96.0,
+                        508.0
+                      ],
+                      [
+                        96.0,
+                        216.0
+                      ],
+                      [
+                        200.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        198.7,
+                        113.2
+                      ],
+                      [
+                        188.7,
+                        103.2
+                      ],
+                      [
+                        188.7,
+                        50.0
+                      ],
+                      [
+                        204.7,
+                        34.0
+                      ],
+                      [
+                        255.3,
+                        34.0
+                      ],
+                      [
+                        271.3,
+                        50.0
+                      ],
+                      [
+                        271.3,
+                        103.2
+                      ],
+                      [
+                        261.3,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      198.7,
+                      113.2
+                    ]
+                  }
+                ]
+              },
+              "back": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        72.0
+                      ],
+                      [
+                        208.0,
+                        52.0
+                      ],
+                      [
+                        92.0,
+                        168.0
+                      ],
+                      [
+                        92.0,
+                        512.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        96.0,
+                        508.0
+                      ],
+                      [
+                        96.0,
+                        216.0
+                      ],
+                      [
+                        200.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        198.7,
+                        113.2
+                      ],
+                      [
+                        188.7,
+                        103.2
+                      ],
+                      [
+                        188.7,
+                        50.0
+                      ],
+                      [
+                        204.7,
+                        34.0
+                      ],
+                      [
+                        255.3,
+                        34.0
+                      ],
+                      [
+                        271.3,
+                        50.0
+                      ],
+                      [
+                        271.3,
+                        103.2
+                      ],
+                      [
+                        261.3,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      198.7,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "broad": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        56.0
+                      ],
+                      [
+                        212.0,
+                        40.0
+                      ],
+                      [
+                        76.0,
+                        176.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        76.0,
+                        228.0
+                      ],
+                      [
+                        192.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        193.3,
+                        113.2
+                      ],
+                      [
+                        183.3,
+                        103.2
+                      ],
+                      [
+                        183.3,
+                        50.0
+                      ],
+                      [
+                        199.3,
+                        34.0
+                      ],
+                      [
+                        260.7,
+                        34.0
+                      ],
+                      [
+                        276.7,
+                        50.0
+                      ],
+                      [
+                        276.7,
+                        103.2
+                      ],
+                      [
+                        266.7,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      193.3,
+                      113.2
+                    ]
+                  }
+                ]
+              },
+              "back": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        72.0
+                      ],
+                      [
+                        204.0,
+                        48.0
+                      ],
+                      [
+                        76.0,
+                        176.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        76.0,
+                        228.0
+                      ],
+                      [
+                        192.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        193.3,
+                        113.2
+                      ],
+                      [
+                        183.3,
+                        103.2
+                      ],
+                      [
+                        183.3,
+                        50.0
+                      ],
+                      [
+                        199.3,
+                        34.0
+                      ],
+                      [
+                        260.7,
+                        34.0
+                      ],
+                      [
+                        276.7,
+                        50.0
+                      ],
+                      [
+                        276.7,
+                        103.2
+                      ],
+                      [
+                        266.7,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      193.3,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "male": {
+            "standard": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        56.0
+                      ],
+                      [
+                        212.0,
+                        40.0
+                      ],
+                      [
+                        60.0,
+                        192.0
+                      ],
+                      [
+                        60.0,
+                        544.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        72.0,
+                        532.0
+                      ],
+                      [
+                        72.0,
+                        236.0
+                      ],
+                      [
+                        196.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        196.0,
+                        113.2
+                      ],
+                      [
+                        186.0,
+                        103.2
+                      ],
+                      [
+                        186.0,
+                        50.0
+                      ],
+                      [
+                        202.0,
+                        34.0
+                      ],
+                      [
+                        258.0,
+                        34.0
+                      ],
+                      [
+                        274.0,
+                        50.0
+                      ],
+                      [
+                        274.0,
+                        103.2
+                      ],
+                      [
+                        264.0,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      196.0,
+                      113.2
+                    ]
+                  }
+                ]
+              },
+              "back": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        72.0
+                      ],
+                      [
+                        208.0,
+                        52.0
+                      ],
+                      [
+                        60.0,
+                        200.0
+                      ],
+                      [
+                        60.0,
+                        544.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        72.0,
+                        532.0
+                      ],
+                      [
+                        72.0,
+                        236.0
+                      ],
+                      [
+                        196.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        196.0,
+                        113.2
+                      ],
+                      [
+                        186.0,
+                        103.2
+                      ],
+                      [
+                        186.0,
+                        50.0
+                      ],
+                      [
+                        202.0,
+                        34.0
+                      ],
+                      [
+                        258.0,
+                        34.0
+                      ],
+                      [
+                        274.0,
+                        50.0
+                      ],
+                      [
+                        274.0,
+                        103.2
+                      ],
+                      [
+                        264.0,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      196.0,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "compact": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        56.0
+                      ],
+                      [
+                        216.0,
+                        44.0
+                      ],
+                      [
+                        76.0,
+                        184.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        84.0,
+                        520.0
+                      ],
+                      [
+                        84.0,
+                        228.0
+                      ],
+                      [
+                        200.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        198.7,
+                        113.2
+                      ],
+                      [
+                        188.7,
+                        103.2
+                      ],
+                      [
+                        188.7,
+                        50.0
+                      ],
+                      [
+                        204.7,
+                        34.0
+                      ],
+                      [
+                        255.3,
+                        34.0
+                      ],
+                      [
+                        271.3,
+                        50.0
+                      ],
+                      [
+                        271.3,
+                        103.2
+                      ],
+                      [
+                        261.3,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      198.7,
+                      113.2
+                    ]
+                  }
+                ]
+              },
+              "back": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        72.0
+                      ],
+                      [
+                        208.0,
+                        52.0
+                      ],
+                      [
+                        76.0,
+                        184.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        84.0,
+                        520.0
+                      ],
+                      [
+                        84.0,
+                        228.0
+                      ],
+                      [
+                        200.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        198.7,
+                        113.2
+                      ],
+                      [
+                        188.7,
+                        103.2
+                      ],
+                      [
+                        188.7,
+                        50.0
+                      ],
+                      [
+                        204.7,
+                        34.0
+                      ],
+                      [
+                        255.3,
+                        34.0
+                      ],
+                      [
+                        271.3,
+                        50.0
+                      ],
+                      [
+                        271.3,
+                        103.2
+                      ],
+                      [
+                        261.3,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      198.7,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "broad": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        56.0
+                      ],
+                      [
+                        212.0,
+                        40.0
+                      ],
+                      [
+                        60.0,
+                        192.0
+                      ],
+                      [
+                        60.0,
+                        544.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        60.0,
+                        544.0
+                      ],
+                      [
+                        60.0,
+                        244.0
+                      ],
+                      [
+                        192.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        193.3,
+                        113.2
+                      ],
+                      [
+                        183.3,
+                        103.2
+                      ],
+                      [
+                        183.3,
+                        50.0
+                      ],
+                      [
+                        199.3,
+                        34.0
+                      ],
+                      [
+                        260.7,
+                        34.0
+                      ],
+                      [
+                        276.7,
+                        50.0
+                      ],
+                      [
+                        276.7,
+                        103.2
+                      ],
+                      [
+                        266.7,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      193.3,
+                      113.2
+                    ]
+                  }
+                ]
+              },
+              "back": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        72.0
+                      ],
+                      [
+                        204.0,
+                        48.0
+                      ],
+                      [
+                        60.0,
+                        192.0
+                      ],
+                      [
+                        60.0,
+                        544.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        60.0,
+                        544.0
+                      ],
+                      [
+                        60.0,
+                        244.0
+                      ],
+                      [
+                        192.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        193.3,
+                        113.2
+                      ],
+                      [
+                        183.3,
+                        103.2
+                      ],
+                      [
+                        183.3,
+                        50.0
+                      ],
+                      [
+                        199.3,
+                        34.0
+                      ],
+                      [
+                        260.7,
+                        34.0
+                      ],
+                      [
+                        276.7,
+                        50.0
+                      ],
+                      [
+                        276.7,
+                        103.2
+                      ],
+                      [
+                        266.7,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      193.3,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "theta-gamma": {
+        "title": "WASM SLOT 1",
+        "sub": "theta_gamma_pac",
+        "side": "left",
+        "from": "scalp-eeg",
+        "by_figure": {
+          "neutral": {
+            "standard": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        56.0
+                      ],
+                      [
+                        212.0,
+                        40.0
+                      ],
+                      [
+                        76.0,
+                        176.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        80.0,
+                        524.0
+                      ],
+                      [
+                        80.0,
+                        228.0
+                      ],
+                      [
+                        196.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        196.0,
+                        113.2
+                      ],
+                      [
+                        186.0,
+                        103.2
+                      ],
+                      [
+                        186.0,
+                        50.0
+                      ],
+                      [
+                        202.0,
+                        34.0
+                      ],
+                      [
+                        258.0,
+                        34.0
+                      ],
+                      [
+                        274.0,
+                        50.0
+                      ],
+                      [
+                        274.0,
+                        103.2
+                      ],
+                      [
+                        264.0,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      196.0,
+                      113.2
+                    ]
+                  }
+                ]
+              },
+              "back": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        72.0
+                      ],
+                      [
+                        208.0,
+                        52.0
+                      ],
+                      [
+                        76.0,
+                        184.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        80.0,
+                        524.0
+                      ],
+                      [
+                        80.0,
+                        228.0
+                      ],
+                      [
+                        196.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        196.0,
+                        113.2
+                      ],
+                      [
+                        186.0,
+                        103.2
+                      ],
+                      [
+                        186.0,
+                        50.0
+                      ],
+                      [
+                        202.0,
+                        34.0
+                      ],
+                      [
+                        258.0,
+                        34.0
+                      ],
+                      [
+                        274.0,
+                        50.0
+                      ],
+                      [
+                        274.0,
+                        103.2
+                      ],
+                      [
+                        264.0,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      196.0,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "compact": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        56.0
+                      ],
+                      [
+                        216.0,
+                        44.0
+                      ],
+                      [
+                        88.0,
+                        172.0
+                      ],
+                      [
+                        88.0,
+                        516.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        88.0,
+                        516.0
+                      ],
+                      [
+                        88.0,
+                        224.0
+                      ],
+                      [
+                        200.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        198.7,
+                        113.2
+                      ],
+                      [
+                        188.7,
+                        103.2
+                      ],
+                      [
+                        188.7,
+                        50.0
+                      ],
+                      [
+                        204.7,
+                        34.0
+                      ],
+                      [
+                        255.3,
+                        34.0
+                      ],
+                      [
+                        271.3,
+                        50.0
+                      ],
+                      [
+                        271.3,
+                        103.2
+                      ],
+                      [
+                        261.3,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      198.7,
+                      113.2
+                    ]
+                  }
+                ]
+              },
+              "back": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        72.0
+                      ],
+                      [
+                        208.0,
+                        52.0
+                      ],
+                      [
+                        88.0,
+                        172.0
+                      ],
+                      [
+                        88.0,
+                        516.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        88.0,
+                        516.0
+                      ],
+                      [
+                        88.0,
+                        224.0
+                      ],
+                      [
+                        200.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        198.7,
+                        113.2
+                      ],
+                      [
+                        188.7,
+                        103.2
+                      ],
+                      [
+                        188.7,
+                        50.0
+                      ],
+                      [
+                        204.7,
+                        34.0
+                      ],
+                      [
+                        255.3,
+                        34.0
+                      ],
+                      [
+                        271.3,
+                        50.0
+                      ],
+                      [
+                        271.3,
+                        103.2
+                      ],
+                      [
+                        261.3,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      198.7,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "broad": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        56.0
+                      ],
+                      [
+                        212.0,
+                        40.0
+                      ],
+                      [
+                        60.0,
+                        192.0
+                      ],
+                      [
+                        60.0,
+                        544.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        68.0,
+                        536.0
+                      ],
+                      [
+                        68.0,
+                        236.0
+                      ],
+                      [
+                        192.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        193.3,
+                        113.2
+                      ],
+                      [
+                        183.3,
+                        103.2
+                      ],
+                      [
+                        183.3,
+                        50.0
+                      ],
+                      [
+                        199.3,
+                        34.0
+                      ],
+                      [
+                        260.7,
+                        34.0
+                      ],
+                      [
+                        276.7,
+                        50.0
+                      ],
+                      [
+                        276.7,
+                        103.2
+                      ],
+                      [
+                        266.7,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      193.3,
+                      113.2
+                    ]
+                  }
+                ]
+              },
+              "back": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        72.0
+                      ],
+                      [
+                        204.0,
+                        48.0
+                      ],
+                      [
+                        60.0,
+                        192.0
+                      ],
+                      [
+                        60.0,
+                        544.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        68.0,
+                        536.0
+                      ],
+                      [
+                        68.0,
+                        236.0
+                      ],
+                      [
+                        192.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        193.3,
+                        113.2
+                      ],
+                      [
+                        183.3,
+                        103.2
+                      ],
+                      [
+                        183.3,
+                        50.0
+                      ],
+                      [
+                        199.3,
+                        34.0
+                      ],
+                      [
+                        260.7,
+                        34.0
+                      ],
+                      [
+                        276.7,
+                        50.0
+                      ],
+                      [
+                        276.7,
+                        103.2
+                      ],
+                      [
+                        266.7,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      193.3,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "female": {
+            "standard": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        56.0
+                      ],
+                      [
+                        212.0,
+                        40.0
+                      ],
+                      [
+                        76.0,
+                        176.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        84.0,
+                        520.0
+                      ],
+                      [
+                        84.0,
+                        224.0
+                      ],
+                      [
+                        196.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        196.0,
+                        113.2
+                      ],
+                      [
+                        186.0,
+                        103.2
+                      ],
+                      [
+                        186.0,
+                        50.0
+                      ],
+                      [
+                        202.0,
+                        34.0
+                      ],
+                      [
+                        258.0,
+                        34.0
+                      ],
+                      [
+                        274.0,
+                        50.0
+                      ],
+                      [
+                        274.0,
+                        103.2
+                      ],
+                      [
+                        264.0,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      196.0,
+                      113.2
+                    ]
+                  }
+                ]
+              },
+              "back": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        72.0
+                      ],
+                      [
+                        208.0,
+                        52.0
+                      ],
+                      [
+                        76.0,
+                        184.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        84.0,
+                        520.0
+                      ],
+                      [
+                        84.0,
+                        224.0
+                      ],
+                      [
+                        196.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        196.0,
+                        113.2
+                      ],
+                      [
+                        186.0,
+                        103.2
+                      ],
+                      [
+                        186.0,
+                        50.0
+                      ],
+                      [
+                        202.0,
+                        34.0
+                      ],
+                      [
+                        258.0,
+                        34.0
+                      ],
+                      [
+                        274.0,
+                        50.0
+                      ],
+                      [
+                        274.0,
+                        103.2
+                      ],
+                      [
+                        264.0,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      196.0,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "compact": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        56.0
+                      ],
+                      [
+                        216.0,
+                        44.0
+                      ],
+                      [
+                        96.0,
+                        164.0
+                      ],
+                      [
+                        96.0,
+                        508.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        96.0,
+                        508.0
+                      ],
+                      [
+                        96.0,
+                        216.0
+                      ],
+                      [
+                        200.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        198.7,
+                        113.2
+                      ],
+                      [
+                        188.7,
+                        103.2
+                      ],
+                      [
+                        188.7,
+                        50.0
+                      ],
+                      [
+                        204.7,
+                        34.0
+                      ],
+                      [
+                        255.3,
+                        34.0
+                      ],
+                      [
+                        271.3,
+                        50.0
+                      ],
+                      [
+                        271.3,
+                        103.2
+                      ],
+                      [
+                        261.3,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      198.7,
+                      113.2
+                    ]
+                  }
+                ]
+              },
+              "back": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        72.0
+                      ],
+                      [
+                        208.0,
+                        52.0
+                      ],
+                      [
+                        92.0,
+                        168.0
+                      ],
+                      [
+                        92.0,
+                        512.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        96.0,
+                        508.0
+                      ],
+                      [
+                        96.0,
+                        216.0
+                      ],
+                      [
+                        200.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        198.7,
+                        113.2
+                      ],
+                      [
+                        188.7,
+                        103.2
+                      ],
+                      [
+                        188.7,
+                        50.0
+                      ],
+                      [
+                        204.7,
+                        34.0
+                      ],
+                      [
+                        255.3,
+                        34.0
+                      ],
+                      [
+                        271.3,
+                        50.0
+                      ],
+                      [
+                        271.3,
+                        103.2
+                      ],
+                      [
+                        261.3,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      198.7,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "broad": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        56.0
+                      ],
+                      [
+                        212.0,
+                        40.0
+                      ],
+                      [
+                        76.0,
+                        176.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        76.0,
+                        228.0
+                      ],
+                      [
+                        192.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        193.3,
+                        113.2
+                      ],
+                      [
+                        183.3,
+                        103.2
+                      ],
+                      [
+                        183.3,
+                        50.0
+                      ],
+                      [
+                        199.3,
+                        34.0
+                      ],
+                      [
+                        260.7,
+                        34.0
+                      ],
+                      [
+                        276.7,
+                        50.0
+                      ],
+                      [
+                        276.7,
+                        103.2
+                      ],
+                      [
+                        266.7,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      193.3,
+                      113.2
+                    ]
+                  }
+                ]
+              },
+              "back": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        72.0
+                      ],
+                      [
+                        204.0,
+                        48.0
+                      ],
+                      [
+                        76.0,
+                        176.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        76.0,
+                        228.0
+                      ],
+                      [
+                        192.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        193.3,
+                        113.2
+                      ],
+                      [
+                        183.3,
+                        103.2
+                      ],
+                      [
+                        183.3,
+                        50.0
+                      ],
+                      [
+                        199.3,
+                        34.0
+                      ],
+                      [
+                        260.7,
+                        34.0
+                      ],
+                      [
+                        276.7,
+                        50.0
+                      ],
+                      [
+                        276.7,
+                        103.2
+                      ],
+                      [
+                        266.7,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      193.3,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "male": {
+            "standard": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        56.0
+                      ],
+                      [
+                        212.0,
+                        40.0
+                      ],
+                      [
+                        60.0,
+                        192.0
+                      ],
+                      [
+                        60.0,
+                        544.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        72.0,
+                        532.0
+                      ],
+                      [
+                        72.0,
+                        236.0
+                      ],
+                      [
+                        196.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        196.0,
+                        113.2
+                      ],
+                      [
+                        186.0,
+                        103.2
+                      ],
+                      [
+                        186.0,
+                        50.0
+                      ],
+                      [
+                        202.0,
+                        34.0
+                      ],
+                      [
+                        258.0,
+                        34.0
+                      ],
+                      [
+                        274.0,
+                        50.0
+                      ],
+                      [
+                        274.0,
+                        103.2
+                      ],
+                      [
+                        264.0,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      196.0,
+                      113.2
+                    ]
+                  }
+                ]
+              },
+              "back": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        72.0
+                      ],
+                      [
+                        208.0,
+                        52.0
+                      ],
+                      [
+                        60.0,
+                        200.0
+                      ],
+                      [
+                        60.0,
+                        544.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        72.0,
+                        532.0
+                      ],
+                      [
+                        72.0,
+                        236.0
+                      ],
+                      [
+                        196.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        196.0,
+                        113.2
+                      ],
+                      [
+                        186.0,
+                        103.2
+                      ],
+                      [
+                        186.0,
+                        50.0
+                      ],
+                      [
+                        202.0,
+                        34.0
+                      ],
+                      [
+                        258.0,
+                        34.0
+                      ],
+                      [
+                        274.0,
+                        50.0
+                      ],
+                      [
+                        274.0,
+                        103.2
+                      ],
+                      [
+                        264.0,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      196.0,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "compact": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        56.0
+                      ],
+                      [
+                        216.0,
+                        44.0
+                      ],
+                      [
+                        76.0,
+                        184.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        84.0,
+                        520.0
+                      ],
+                      [
+                        84.0,
+                        228.0
+                      ],
+                      [
+                        200.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        198.7,
+                        113.2
+                      ],
+                      [
+                        188.7,
+                        103.2
+                      ],
+                      [
+                        188.7,
+                        50.0
+                      ],
+                      [
+                        204.7,
+                        34.0
+                      ],
+                      [
+                        255.3,
+                        34.0
+                      ],
+                      [
+                        271.3,
+                        50.0
+                      ],
+                      [
+                        271.3,
+                        103.2
+                      ],
+                      [
+                        261.3,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      198.7,
+                      113.2
+                    ]
+                  }
+                ]
+              },
+              "back": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        72.0
+                      ],
+                      [
+                        208.0,
+                        52.0
+                      ],
+                      [
+                        76.0,
+                        184.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        84.0,
+                        520.0
+                      ],
+                      [
+                        84.0,
+                        228.0
+                      ],
+                      [
+                        200.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        198.7,
+                        113.2
+                      ],
+                      [
+                        188.7,
+                        103.2
+                      ],
+                      [
+                        188.7,
+                        50.0
+                      ],
+                      [
+                        204.7,
+                        34.0
+                      ],
+                      [
+                        255.3,
+                        34.0
+                      ],
+                      [
+                        271.3,
+                        50.0
+                      ],
+                      [
+                        271.3,
+                        103.2
+                      ],
+                      [
+                        261.3,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      198.7,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "broad": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        56.0
+                      ],
+                      [
+                        212.0,
+                        40.0
+                      ],
+                      [
+                        60.0,
+                        192.0
+                      ],
+                      [
+                        60.0,
+                        544.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        60.0,
+                        544.0
+                      ],
+                      [
+                        60.0,
+                        244.0
+                      ],
+                      [
+                        192.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        193.3,
+                        113.2
+                      ],
+                      [
+                        183.3,
+                        103.2
+                      ],
+                      [
+                        183.3,
+                        50.0
+                      ],
+                      [
+                        199.3,
+                        34.0
+                      ],
+                      [
+                        260.7,
+                        34.0
+                      ],
+                      [
+                        276.7,
+                        50.0
+                      ],
+                      [
+                        276.7,
+                        103.2
+                      ],
+                      [
+                        266.7,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      193.3,
+                      113.2
+                    ]
+                  }
+                ]
+              },
+              "back": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        72.0
+                      ],
+                      [
+                        204.0,
+                        48.0
+                      ],
+                      [
+                        60.0,
+                        192.0
+                      ],
+                      [
+                        60.0,
+                        544.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        60.0,
+                        544.0
+                      ],
+                      [
+                        60.0,
+                        244.0
+                      ],
+                      [
+                        192.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        193.3,
+                        113.2
+                      ],
+                      [
+                        183.3,
+                        103.2
+                      ],
+                      [
+                        183.3,
+                        50.0
+                      ],
+                      [
+                        199.3,
+                        34.0
+                      ],
+                      [
+                        260.7,
+                        34.0
+                      ],
+                      [
+                        276.7,
+                        50.0
+                      ],
+                      [
+                        276.7,
+                        103.2
+                      ],
+                      [
+                        266.7,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      193.3,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "rsa-01hz": {
+        "title": "WASM SLOT 2",
+        "sub": "rsa_baroreflex",
+        "side": "left",
+        "from": "chest-ecg",
+        "by_figure": {
+          "neutral": {
+            "standard": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        248.0,
+                        260.0
+                      ],
+                      [
+                        240.0,
+                        260.0
+                      ],
+                      [
+                        132.0,
+                        368.0
+                      ],
+                      [
+                        132.0,
+                        472.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "body-tactile",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        164.0,
+                        440.0
+                      ],
+                      [
+                        164.0,
+                        400.0
+                      ],
+                      [
+                        228.0,
+                        336.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "secondary",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        228.0,
+                        336.0
+                      ],
+                      [
+                        164.0,
+                        272.0
+                      ],
+                      [
+                        164.0,
+                        144.0
+                      ],
+                      [
+                        196.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      228.0,
+                      336.0
+                    ]
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "secondary",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        196.0,
+                        113.2
+                      ],
+                      [
+                        186.0,
+                        103.2
+                      ],
+                      [
+                        186.0,
+                        50.0
+                      ],
+                      [
+                        202.0,
+                        34.0
+                      ],
+                      [
+                        258.0,
+                        34.0
+                      ],
+                      [
+                        274.0,
+                        50.0
+                      ],
+                      [
+                        274.0,
+                        103.2
+                      ],
+                      [
+                        264.0,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      196.0,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "compact": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        244.0,
+                        260.0
+                      ],
+                      [
+                        140.0,
+                        364.0
+                      ],
+                      [
+                        140.0,
+                        464.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "body-tactile",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        172.0,
+                        432.0
+                      ],
+                      [
+                        172.0,
+                        392.0
+                      ],
+                      [
+                        228.0,
+                        336.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "secondary",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        228.0,
+                        336.0
+                      ],
+                      [
+                        168.0,
+                        276.0
+                      ],
+                      [
+                        168.0,
+                        144.0
+                      ],
+                      [
+                        200.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      228.0,
+                      336.0
+                    ]
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "secondary",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        198.7,
+                        113.2
+                      ],
+                      [
+                        188.7,
+                        103.2
+                      ],
+                      [
+                        188.7,
+                        50.0
+                      ],
+                      [
+                        204.7,
+                        34.0
+                      ],
+                      [
+                        255.3,
+                        34.0
+                      ],
+                      [
+                        271.3,
+                        50.0
+                      ],
+                      [
+                        271.3,
+                        103.2
+                      ],
+                      [
+                        261.3,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      198.7,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "broad": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        248.0,
+                        260.0
+                      ],
+                      [
+                        244.0,
+                        260.0
+                      ],
+                      [
+                        116.0,
+                        388.0
+                      ],
+                      [
+                        116.0,
+                        488.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "body-tactile",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        160.0,
+                        444.0
+                      ],
+                      [
+                        160.0,
+                        404.0
+                      ],
+                      [
+                        228.0,
+                        336.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "secondary",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        228.0,
+                        336.0
+                      ],
+                      [
+                        160.0,
+                        268.0
+                      ],
+                      [
+                        160.0,
+                        144.0
+                      ],
+                      [
+                        192.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      228.0,
+                      336.0
+                    ]
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "secondary",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        193.3,
+                        113.2
+                      ],
+                      [
+                        183.3,
+                        103.2
+                      ],
+                      [
+                        183.3,
+                        50.0
+                      ],
+                      [
+                        199.3,
+                        34.0
+                      ],
+                      [
+                        260.7,
+                        34.0
+                      ],
+                      [
+                        276.7,
+                        50.0
+                      ],
+                      [
+                        276.7,
+                        103.2
+                      ],
+                      [
+                        266.7,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      193.3,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "female": {
+            "standard": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        248.0,
+                        268.0
+                      ],
+                      [
+                        248.0,
+                        308.0
+                      ],
+                      [
+                        124.0,
+                        432.0
+                      ],
+                      [
+                        124.0,
+                        480.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "body-tactile",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        164.0,
+                        440.0
+                      ],
+                      [
+                        164.0,
+                        400.0
+                      ],
+                      [
+                        228.0,
+                        336.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "secondary",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        228.0,
+                        336.0
+                      ],
+                      [
+                        168.0,
+                        276.0
+                      ],
+                      [
+                        168.0,
+                        140.0
+                      ],
+                      [
+                        196.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      228.0,
+                      336.0
+                    ]
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "secondary",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        196.0,
+                        113.2
+                      ],
+                      [
+                        186.0,
+                        103.2
+                      ],
+                      [
+                        186.0,
+                        50.0
+                      ],
+                      [
+                        202.0,
+                        34.0
+                      ],
+                      [
+                        258.0,
+                        34.0
+                      ],
+                      [
+                        274.0,
+                        50.0
+                      ],
+                      [
+                        274.0,
+                        103.2
+                      ],
+                      [
+                        264.0,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      196.0,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "compact": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        244.0,
+                        268.0
+                      ],
+                      [
+                        216.0,
+                        240.0
+                      ],
+                      [
+                        152.0,
+                        304.0
+                      ],
+                      [
+                        152.0,
+                        452.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "body-tactile",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        168.0,
+                        436.0
+                      ],
+                      [
+                        168.0,
+                        396.0
+                      ],
+                      [
+                        228.0,
+                        336.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "secondary",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        228.0,
+                        336.0
+                      ],
+                      [
+                        140.0,
+                        248.0
+                      ],
+                      [
+                        140.0,
+                        172.0
+                      ],
+                      [
+                        200.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      228.0,
+                      336.0
+                    ]
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "secondary",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        198.7,
+                        113.2
+                      ],
+                      [
+                        188.7,
+                        103.2
+                      ],
+                      [
+                        188.7,
+                        50.0
+                      ],
+                      [
+                        204.7,
+                        34.0
+                      ],
+                      [
+                        255.3,
+                        34.0
+                      ],
+                      [
+                        271.3,
+                        50.0
+                      ],
+                      [
+                        271.3,
+                        103.2
+                      ],
+                      [
+                        261.3,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      198.7,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "broad": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        248.0,
+                        268.0
+                      ],
+                      [
+                        248.0,
+                        308.0
+                      ],
+                      [
+                        104.0,
+                        452.0
+                      ],
+                      [
+                        104.0,
+                        500.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "body-tactile",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        156.0,
+                        448.0
+                      ],
+                      [
+                        156.0,
+                        408.0
+                      ],
+                      [
+                        228.0,
+                        336.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "secondary",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        228.0,
+                        336.0
+                      ],
+                      [
+                        164.0,
+                        272.0
+                      ],
+                      [
+                        164.0,
+                        140.0
+                      ],
+                      [
+                        192.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      228.0,
+                      336.0
+                    ]
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "secondary",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        193.3,
+                        113.2
+                      ],
+                      [
+                        183.3,
+                        103.2
+                      ],
+                      [
+                        183.3,
+                        50.0
+                      ],
+                      [
+                        199.3,
+                        34.0
+                      ],
+                      [
+                        260.7,
+                        34.0
+                      ],
+                      [
+                        276.7,
+                        50.0
+                      ],
+                      [
+                        276.7,
+                        103.2
+                      ],
+                      [
+                        266.7,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      193.3,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "male": {
+            "standard": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        248.0,
+                        256.0
+                      ],
+                      [
+                        120.0,
+                        384.0
+                      ],
+                      [
+                        120.0,
+                        484.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "body-tactile",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        168.0,
+                        436.0
+                      ],
+                      [
+                        168.0,
+                        396.0
+                      ],
+                      [
+                        228.0,
+                        336.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "secondary",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        228.0,
+                        336.0
+                      ],
+                      [
+                        156.0,
+                        264.0
+                      ],
+                      [
+                        156.0,
+                        152.0
+                      ],
+                      [
+                        196.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      228.0,
+                      336.0
+                    ]
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "secondary",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        196.0,
+                        113.2
+                      ],
+                      [
+                        186.0,
+                        103.2
+                      ],
+                      [
+                        186.0,
+                        50.0
+                      ],
+                      [
+                        202.0,
+                        34.0
+                      ],
+                      [
+                        258.0,
+                        34.0
+                      ],
+                      [
+                        274.0,
+                        50.0
+                      ],
+                      [
+                        274.0,
+                        103.2
+                      ],
+                      [
+                        264.0,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      196.0,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "compact": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        244.0,
+                        256.0
+                      ],
+                      [
+                        136.0,
+                        364.0
+                      ],
+                      [
+                        136.0,
+                        468.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "body-tactile",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        172.0,
+                        432.0
+                      ],
+                      [
+                        172.0,
+                        392.0
+                      ],
+                      [
+                        228.0,
+                        336.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "secondary",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        228.0,
+                        336.0
+                      ],
+                      [
+                        164.0,
+                        272.0
+                      ],
+                      [
+                        164.0,
+                        148.0
+                      ],
+                      [
+                        200.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      228.0,
+                      336.0
+                    ]
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "secondary",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        198.7,
+                        113.2
+                      ],
+                      [
+                        188.7,
+                        103.2
+                      ],
+                      [
+                        188.7,
+                        50.0
+                      ],
+                      [
+                        204.7,
+                        34.0
+                      ],
+                      [
+                        255.3,
+                        34.0
+                      ],
+                      [
+                        271.3,
+                        50.0
+                      ],
+                      [
+                        271.3,
+                        103.2
+                      ],
+                      [
+                        261.3,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      198.7,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            },
+            "broad": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        248.0,
+                        256.0
+                      ],
+                      [
+                        108.0,
+                        396.0
+                      ],
+                      [
+                        108.0,
+                        496.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "body-tactile",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        164.0,
+                        440.0
+                      ],
+                      [
+                        164.0,
+                        400.0
+                      ],
+                      [
+                        228.0,
+                        336.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "secondary",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        228.0,
+                        336.0
+                      ],
+                      [
+                        152.0,
+                        260.0
+                      ],
+                      [
+                        152.0,
+                        152.0
+                      ],
+                      [
+                        192.0,
+                        112.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      228.0,
+                      336.0
+                    ]
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "secondary",
+                    "to": "ears-audio",
+                    "pts": [
+                      [
+                        193.3,
+                        113.2
+                      ],
+                      [
+                        183.3,
+                        103.2
+                      ],
+                      [
+                        183.3,
+                        50.0
+                      ],
+                      [
+                        199.3,
+                        34.0
+                      ],
+                      [
+                        260.7,
+                        34.0
+                      ],
+                      [
+                        276.7,
+                        50.0
+                      ],
+                      [
+                        276.7,
+                        103.2
+                      ],
+                      [
+                        266.7,
+                        113.2
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": [
+                      193.3,
+                      113.2
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "breath-pacer": {
+        "title": "WASM SLOT 3",
+        "sub": "Breath tracker",
+        "side": "left",
+        "from": "chest-breath",
+        "by_figure": {
+          "neutral": {
+            "standard": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        300.0
+                      ],
+                      [
+                        116.0,
+                        412.0
+                      ],
+                      [
+                        116.0,
+                        488.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "eyes-visual",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        80.0,
+                        524.0
+                      ],
+                      [
+                        80.0,
+                        204.0
+                      ],
+                      [
+                        196.0,
+                        88.0
+                      ],
+                      [
+                        216.0,
+                        88.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  }
+                ]
+              }
+            },
+            "compact": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        300.0
+                      ],
+                      [
+                        136.0,
+                        392.0
+                      ],
+                      [
+                        136.0,
+                        468.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "eyes-visual",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        88.0,
+                        516.0
+                      ],
+                      [
+                        88.0,
+                        196.0
+                      ],
+                      [
+                        200.0,
+                        84.0
+                      ],
+                      [
+                        204.0,
+                        88.0
+                      ],
+                      [
+                        220.0,
+                        88.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  }
+                ]
+              }
+            },
+            "broad": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        300.0
+                      ],
+                      [
+                        108.0,
+                        420.0
+                      ],
+                      [
+                        108.0,
+                        496.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "eyes-visual",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        68.0,
+                        536.0
+                      ],
+                      [
+                        68.0,
+                        208.0
+                      ],
+                      [
+                        196.0,
+                        80.0
+                      ],
+                      [
+                        204.0,
+                        88.0
+                      ],
+                      [
+                        216.0,
+                        88.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  }
+                ]
+              }
+            }
+          },
+          "female": {
+            "standard": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        300.0
+                      ],
+                      [
+                        132.0,
+                        396.0
+                      ],
+                      [
+                        132.0,
+                        472.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "eyes-visual",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        84.0,
+                        520.0
+                      ],
+                      [
+                        84.0,
+                        200.0
+                      ],
+                      [
+                        196.0,
+                        88.0
+                      ],
+                      [
+                        216.0,
+                        88.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  }
+                ]
+              }
+            },
+            "compact": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        300.0
+                      ],
+                      [
+                        140.0,
+                        388.0
+                      ],
+                      [
+                        140.0,
+                        464.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "eyes-visual",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        96.0,
+                        508.0
+                      ],
+                      [
+                        96.0,
+                        188.0
+                      ],
+                      [
+                        200.0,
+                        84.0
+                      ],
+                      [
+                        204.0,
+                        88.0
+                      ],
+                      [
+                        220.0,
+                        88.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  }
+                ]
+              }
+            },
+            "broad": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        300.0
+                      ],
+                      [
+                        116.0,
+                        412.0
+                      ],
+                      [
+                        116.0,
+                        488.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "eyes-visual",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        76.0,
+                        528.0
+                      ],
+                      [
+                        76.0,
+                        200.0
+                      ],
+                      [
+                        196.0,
+                        80.0
+                      ],
+                      [
+                        204.0,
+                        88.0
+                      ],
+                      [
+                        216.0,
+                        88.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  }
+                ]
+              }
+            }
+          },
+          "male": {
+            "standard": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        300.0
+                      ],
+                      [
+                        112.0,
+                        416.0
+                      ],
+                      [
+                        112.0,
+                        492.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "eyes-visual",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        72.0,
+                        532.0
+                      ],
+                      [
+                        72.0,
+                        212.0
+                      ],
+                      [
+                        196.0,
+                        88.0
+                      ],
+                      [
+                        216.0,
+                        88.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  }
+                ]
+              }
+            },
+            "compact": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        300.0
+                      ],
+                      [
+                        120.0,
+                        408.0
+                      ],
+                      [
+                        120.0,
+                        484.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "eyes-visual",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        84.0,
+                        520.0
+                      ],
+                      [
+                        84.0,
+                        200.0
+                      ],
+                      [
+                        200.0,
+                        84.0
+                      ],
+                      [
+                        204.0,
+                        88.0
+                      ],
+                      [
+                        220.0,
+                        88.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  }
+                ]
+              }
+            },
+            "broad": {
+              "front": {
+                "decision_pos": {
+                  "x": -51.0,
+                  "y": 575.0
+                },
+                "node": [
+                  -126.0,
+                  552.0,
+                  150.0,
+                  46.0
+                ],
+                "port": [
+                  26.0,
+                  575.0
+                ],
+                "segments": [
+                  {
+                    "stage": 0,
+                    "kind": "measure",
+                    "to": "node",
+                    "pts": [
+                      [
+                        228.0,
+                        300.0
+                      ],
+                      [
+                        100.0,
+                        428.0
+                      ],
+                      [
+                        100.0,
+                        504.0
+                      ],
+                      [
+                        28.0,
+                        576.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  },
+                  {
+                    "stage": 2,
+                    "kind": "act",
+                    "to": "eyes-visual",
+                    "pts": [
+                      [
+                        28.0,
+                        576.0
+                      ],
+                      [
+                        60.0,
+                        544.0
+                      ],
+                      [
+                        60.0,
+                        216.0
+                      ],
+                      [
+                        196.0,
+                        80.0
+                      ],
+                      [
+                        204.0,
+                        88.0
+                      ],
+                      [
+                        216.0,
+                        88.0
+                      ]
+                    ],
+                    "arrow": true,
+                    "branch_from": null
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  },
   "guide": {
     "compatibility": [
       {

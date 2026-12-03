@@ -275,3 +275,59 @@ def public_preview_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str
         server.server_close()
         thread.join(timeout=5)
         assert not thread.is_alive()
+
+
+def test_landing_display_typography_height_and_explore_hub_layout(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Verify Audiowide headings, trimmed landing height, and 5-category /explore/ hub."""
+    browser = public_page.context.browser
+    assert browser is not None
+
+    ctx = browser.new_context(
+        viewport={"width": 1440, "height": 900}, reduced_motion="no-preference"
+    )
+    try:
+        page = ctx.new_page()
+        page.goto(public_site_url + "/", wait_until="networkidle")
+        page.evaluate("() => document.fonts.ready")
+        assert page.evaluate("() => document.fonts.check('16px \"Audiowide\"')") is True
+        assert page.locator(".fx").count() == 5
+        for idx in range(5):
+            page.locator(".fx").nth(idx).scroll_into_view_if_needed()
+            page.wait_for_timeout(120)
+        page.wait_for_function(
+            "() => document.querySelectorAll('.fx.fx-done').length === 5",
+            timeout=5000,
+        )
+        assert page.locator("main [style]").count() == 0
+        desktop_h = page.evaluate("document.documentElement.scrollHeight")
+        assert desktop_h <= 8_000, f"landing desktop height {desktop_h} > 8000"
+    finally:
+        ctx.close()
+
+    # Reduced motion settles all 5 heading effects immediately with 0 running animations.
+    public_page.set_viewport_size({"width": 390, "height": 844})
+    public_page.goto(public_site_url + "/", wait_until="networkidle")
+    assert public_page.evaluate("document.documentElement.scrollWidth") <= 390
+    phone_h = public_page.evaluate("document.documentElement.scrollHeight")
+    assert phone_h <= 11_500, f"landing phone height {phone_h} > 11500"
+    assert public_page.locator(".fx.fx-done").count() == 5
+    assert (
+        public_page.evaluate(
+            "() => document.getAnimations().filter(a => a.playState === 'running').length"
+        )
+        == 0
+    )
+
+    # /explore/ directory hub: 5 categories, 5 jump chips >=44px on 390px phone, direct legal links.
+    public_page.goto(public_site_url + "/explore/", wait_until="networkidle")
+    assert public_page.evaluate("document.documentElement.scrollWidth") <= 390
+    assert public_page.locator(".topic-explore-section").count() == 5
+    chips = public_page.locator(".explore-jump a")
+    assert chips.count() == 5
+    for idx in range(5):
+        box = chips.nth(idx).bounding_box()
+        assert box is not None and box["height"] >= 44
+    assert public_page.locator('.topic-legal-strip a[href="/terms-of-sale/"]').count() == 1
+    assert public_page.locator('.topic-legal-strip a[href="/statutory-rights/"]').count() == 1

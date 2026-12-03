@@ -182,6 +182,7 @@ BYTE_BUDGETS = {
     "css/preview.css": 12_000,
     "js/boot.js": 500,
     "js/main.js": 20_000,
+    "js/fx.js": 9_500,
     # Raised from 32,000 on 2026-08-30. The file carries no dead code — every
     # function it defines is reached, and one unused constant remains — so the
     # 1,200 bytes are the bound each round figure is drawn inside plus the line
@@ -1045,6 +1046,37 @@ def validate_topic_page(site_root: Path, path: Path, parser: SiteParser, html: s
     return errors
 
 
+def validate_explore_page(site_root: Path, path: Path, parser: SiteParser, html: str) -> list[str]:
+    """Hold ``/explore/`` to strict page, boundary, onward-link, and live-count freshness rules."""
+
+    relative = path.relative_to(site_root).as_posix()
+    canonical = f"https://fluctara.com{public_path(site_root, path)}"
+    errors = validate_strict_page(
+        relative,
+        parser,
+        html,
+        canonical,
+        generated_marker="generated-by: fluctara-public-explore-v1",
+    )
+    if Counter(parser.itemtypes)["https://schema.org/BreadcrumbList"] != 1:
+        errors.append(f"{relative}: expected one BreadcrumbList")
+    if 'class="topic-boundary"' not in html or "does not claim" not in html.lower():
+        errors.append(f"{relative}: the stated-limits section is missing")
+    if 'class="topic-related"' not in html:
+        errors.append(f"{relative}: the page must link onward")
+    lowered = html.lower()
+    for phrase in sorted(STALE_OR_UNSAFE_COPY):
+        if phrase in lowered:
+            errors.append(f"{relative}: stale or unsafe copy remains: {phrase}")
+    repo_root = str(Path(__file__).resolve().parents[1])
+    if repo_root not in sys.path:
+        sys.path.insert(0, repo_root)
+    from tools.public_explore_site import check as check_explore_site
+
+    errors.extend(check_explore_site(site_root))
+    return errors
+
+
 def validate(site_root: Path) -> list[str]:
     errors: list[str] = []
     index = site_root / "index.html"
@@ -1054,6 +1086,7 @@ def validate(site_root: Path) -> list[str]:
     js_path = site_root / "js/main.js"
     required_routes = (
         site_root / "accessibility.html",
+        site_root / "explore/index.html",
         site_root / "programmes/index.html",
         site_root / "collections/index.html",
         site_root / "evidence/index.html",
@@ -1088,6 +1121,8 @@ def validate(site_root: Path) -> list[str]:
             errors.extend(validate_landing(parser, html, css, landing_css, boot_js, js))
         elif relative == "accessibility.html":
             errors.extend(validate_accessibility_statement(parser, html))
+        elif relative == "explore/index.html":
+            errors.extend(validate_explore_page(site_root, path, parser, html))
         elif relative.startswith(("programmes/", "collections/")):
             errors.extend(validate_catalogue_page(site_root, path, parser, html))
         elif relative.startswith("evidence/"):

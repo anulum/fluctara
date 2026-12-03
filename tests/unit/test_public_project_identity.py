@@ -150,7 +150,7 @@ def test_licence_text_is_delivered_not_merely_referenced() -> None:
     # Every SPDX identifier the tree declares needs a matching licence file, or
     # a recipient cannot obtain the licence named in the header they read.
     declared = {path.stem for path in (ROOT / "LICENSES").iterdir() if path.is_file()}
-    assert declared == {"AGPL-3.0-or-later"}
+    assert declared == {"AGPL-3.0-or-later", "OFL-1.1"}
 
 
 def test_technical_entrainment_contracts_remain_named() -> None:

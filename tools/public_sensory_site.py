@@ -75,6 +75,7 @@ from tools.public_sensory_guide import (
     render_static_loop_buttons,
     validate_guide_payload,
 )
+from tools.public_sensory_loops import build_loop_choreography, validate_loop_choreography
 from tools.public_site_gate import STALE_OR_UNSAFE_COPY, SiteParser, validate_strict_page
 from tools.public_site_shell import BASE_URL, breadcrumb, footer, navigation, page_head
 
@@ -326,6 +327,7 @@ def build_snapshot(
     loop_dicts = [loop.to_dict() for loop in loops]
     guide = build_guide_payload(catalog, interfaces, loop_dicts, links)
     anatomy = build_anatomy_payload(catalog)
+    loop_choreography = build_loop_choreography(interfaces=specs, loops=loops)
     snapshot: dict[str, object] = {
         "schema": SCHEMA_VERSION,
         "generated_from": "fluctara.devices.catalog",
@@ -338,6 +340,7 @@ def build_snapshot(
         "catalog_devices": catalog_devices,
         "interfaces": interfaces,
         "loops": loop_dicts,
+        "loop_choreography": loop_choreography,
         "guide": guide,
         "anatomy": anatomy,
         "live_scenarios": {key: dict(value) for key, value in LIVE_SCENARIOS.items()},
@@ -548,6 +551,14 @@ def validate_snapshot(
     except ValueError as error:
         raise SensorySiteError(str(error)) from error
 
+    loop_choreography = snapshot.get("loop_choreography")
+    if not isinstance(loop_choreography, Mapping):
+        raise SensorySiteError("loop_choreography must be a mapping")
+    try:
+        validate_loop_choreography(loop_choreography, loops=LOOP_SPECS)
+    except ValueError as error:
+        raise SensorySiteError(str(error)) from error
+
     lowered_dump = json.dumps(snapshot, ensure_ascii=False).lower()
     for phrase in STALE_OR_UNSAFE_COPY:
         if phrase in lowered_dump:
@@ -619,8 +630,6 @@ def _render_device_cell(
                 seen_anchor_ids.add(dt_str)
                 is_primary = True
                 id_attr = f' id="{_esc_attr(dt_str)}"'
-            else:
-                id_attr = f' data-dt="{_esc_attr(dt_str)}"'
         mfr = dev.get("manufacturer")
         if isinstance(mfr, Mapping) and is_primary:
             mfr_name = str(mfr["manufacturer"])
@@ -675,7 +684,8 @@ def _render_header_and_controls(crumbs: str) -> str:
         crumbs,
         '<header class="sensory-header">',
         '<div><p class="sensory-eyebrow">Sensory Interfaces · Clinical Atlas</p>'
-        "<h1>Where Fluctara senses the body, acts on it, and closes a loop.</h1></div>",
+        '<h1 class="fx" data-fx="phase">'
+        "Where Fluctara senses the body, acts on it, and closes a loop.</h1></div>",
         '<p class="sensory-lede">Generated live from <code>fluctara.devices.catalog</code>. '
         "Choose a clinical figure, inspect 19 anatomical sites, explore EEG 10–20 montages, "
         "and trace all five closed-loop pathways.</p>",
@@ -688,14 +698,21 @@ def _render_header_and_controls(crumbs: str) -> str:
         '<span><i class="glyph" aria-hidden="true">○</i> <b>Planned</b> = not built yet</span>'
         "<span>· No medical or efficacy claims.</span></div>",
         "</header>",
-        '<section class="sensory-toolbar" aria-label="Body map display mode and filters">',
-        '<div class="tool-group" role="group" aria-label="Surface mode">'
+        '<nav class="sensory-jump" id="sensory-jump-bar" aria-label="Section navigation">'
+        '<a href="#body-atlas">Map</a>'
+        '<a href="#loop-list">Loops</a>'
+        '<a href="#anatomy-reference">Anatomy</a>'
+        '<a href="#compatibility">Compatibility</a>'
+        '<a href="#device-guide">Guide</a>'
+        '<a href="#table-heading">Inventory</a></nav>',
+        '<section class="sensory-toolbar" aria-label="Display filters">',
+        '<div class="tool-group" role="group" aria-label="Surface">'
         '<span class="tool-label">Surface</span>'
         '<button type="button" class="seg-btn" id="mode-site-btn" aria-pressed="true">'
         "Atlas (fluctara.com)</button>"
         '<button type="button" class="seg-btn mode-live" id="mode-app-btn" aria-pressed="false">'
         "Live Session Preview (app)</button></div>",
-        '<div class="tool-group" role="group" aria-label="Filter by direction">'
+        '<div class="tool-group" role="group" aria-label="Direction">'
         '<span class="tool-label">Direction</span>'
         '<button type="button" class="seg-btn" data-dir="all" aria-pressed="true">All</button>'
         '<button type="button" class="seg-btn" data-dir="measures" aria-pressed="false">'
@@ -704,7 +721,7 @@ def _render_header_and_controls(crumbs: str) -> str:
         '<span class="glyph glyph-act" aria-hidden="true">◆</span> Acts</button>'
         '<button type="button" class="seg-btn" data-dir="loop" aria-pressed="false">'
         '<span class="glyph glyph-loop" aria-hidden="true">⟶</span> Loops</button></div>',
-        '<div class="tool-group" role="group" aria-label="Filter by catalogue status">'
+        '<div class="tool-group" role="group" aria-label="Status">'
         '<span class="tool-label">Status</span>'
         '<button type="button" class="seg-btn" data-status="all" aria-pressed="true">All</button>'
         '<button type="button" class="seg-btn" data-status="works_today" aria-pressed="false">'
@@ -713,12 +730,11 @@ def _render_header_and_controls(crumbs: str) -> str:
         '<span class="glyph glyph-sim" aria-hidden="true">◈</span> Simulated</button>'
         '<button type="button" class="seg-btn" data-status="planned" aria-pressed="false">'
         '<span class="glyph" aria-hidden="true">○</span> Planned</button></div>',
-        '<div class="tool-group" role="group" aria-label="Animation preference">'
+        '<div class="tool-group" role="group" aria-label="Motion">'
         '<button type="button" class="seg-btn motion-btn" id="motion-toggle" '
         'aria-pressed="false">Reduced motion: Off</button></div>',
         "</section>",
-        '<section class="live-bar" id="live-bar" hidden '
-        'aria-label="Live in-app session preview scenarios">',
+        '<section class="live-bar" id="live-bar" hidden aria-label="Live scenarios">',
         '<div class="live-bar-top">'
         '<span class="live-badge"><span class="live-dot" aria-hidden="true"></span>'
         " Live Preview · Bus + Slots 0–3</span>"
@@ -767,7 +783,7 @@ def _render_anatomical_svg() -> str:
         f"{escape(neutral.short_label, quote=False)} · Standard — "
         f"{escape(neutral.strap_label, quote=False)}</p>",
         '<div class="svg-stage">',
-        '<svg id="body-svg" class="body-svg" viewBox="-142 0 744 760" '
+        '<svg id="body-svg" class="body-svg" viewBox="-166 0 792 760" '
         f'data-figure="neutral" data-proportion="standard" role="group" '
         f'aria-label="{_esc_attr(svg_aria)}">',
         "<defs>",
@@ -799,6 +815,7 @@ def _render_anatomical_svg() -> str:
         '<path id="variant-landmarks-back" class="anatomy-sensor-landmarks" d=""/>'
         '<path id="variant-spine-back" class="anatomy-spine" d=""/>'
         "</g></g>",
+        '<g id="loop-tracks-layer" class="loop-tracks" aria-hidden="true"></g>'
         '<g id="markers-layer"></g><g id="loop-layer" class="loop-layer" aria-hidden="true"></g>',
         "</svg></div>",
         '<div class="mobile-site-strip" id="mobile-site-strip" role="group" '
@@ -948,6 +965,7 @@ def render_html(
             marker=MARKER,
             extra_stylesheet="sensory.css",
             extra_scripts=(
+                "fx.js",
                 "sensory-data.js",
                 "sensory-map.js",
                 "sensory-anatomy.js",
@@ -1148,6 +1166,13 @@ def self_test() -> int:
                         url="https://www.polar.com/en/sensors/h10-heart-rate-sensor?utm_source=x",
                     ),
                 }
+            ),
+        ),
+        (
+            "corrupted loop choreography schema",
+            "loop_choreography.schema",
+            lambda: validate_snapshot(
+                {**base_snapshot, "loop_choreography": {"schema": "corrupted"}}
             ),
         ),
     )

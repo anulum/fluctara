@@ -97,7 +97,7 @@ def test_generated_sensory_page_and_data_match_catalog_freshness() -> None:
     """Committed HTML and JS stay byte-identical to ``tools/public_sensory_site.py``."""
 
     assert check(SITE) == []
-    assert self_test() == 8
+    assert self_test() == 9
 
 
 def test_every_catalog_device_is_projected_verbatim_without_status_inflation() -> None:
@@ -626,7 +626,8 @@ def test_sensory_css_and_js_respect_prefers_reduced_motion() -> None:
     css = SENSORY_CSS.read_text(encoding="utf-8")
     assert "@media (prefers-reduced-motion: reduce)" in css
     assert ".live-pulse" in css
-    assert ".loop-flow" in css
+    assert ".pk" in css
+    assert ".rp" in css
     assert 'data-motion="reduced"' in css
 
     js = SENSORY_MAP_JS.read_text(encoding="utf-8")
@@ -817,6 +818,10 @@ def test_build_snapshot_without_figure_overrides_falls_back_to_spec_positions() 
         validate_snapshot({**snapshot, "anatomy": "bad"})
     with pytest.raises(SensorySiteError, match="anatomy.figures"):
         validate_snapshot({**snapshot, "anatomy": {"figures": []}})
+    with pytest.raises(SensorySiteError, match="loop_choreography must be a mapping"):
+        validate_snapshot({**snapshot, "loop_choreography": "bad"})
+    with pytest.raises(SensorySiteError, match="loop_choreography.schema"):
+        validate_snapshot({**snapshot, "loop_choreography": {"schema": "bad"}})
 
     valid_html = render_html(snapshot)
     with pytest.raises(SensorySiteError, match="missing static device anchor"):

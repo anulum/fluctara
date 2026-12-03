@@ -233,13 +233,13 @@ def test_landing_cta_tracks_purchase_authority() -> None:
     assert "Ask when purchase opens" in cta
 
 
-def test_landing_cta_replacement_requires_two_marker_pairs() -> None:
+def test_landing_cta_replacement_requires_one_marker_pair() -> None:
     fragment = "<!-- catalogue-cta:start -->actions<!-- catalogue-cta:end -->"
-    template = f"before{fragment}middle{fragment}after"
+    template = f"before{fragment}after"
 
     assert replace_landing_ctas(template, fragment) == template
-    with pytest.raises(PublicationError, match="two catalogue CTA marker pairs"):
-        replace_landing_ctas(fragment, fragment)
+    with pytest.raises(PublicationError, match="one catalogue CTA marker pair"):
+        replace_landing_ctas(f"{fragment}{fragment}", fragment)
 
 
 def test_approved_build_is_exact_idempotent_and_passes_public_gate(tmp_path: Path) -> None:

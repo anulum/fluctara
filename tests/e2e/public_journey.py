@@ -72,6 +72,7 @@ TOPIC_ROUTES = tuple(
         "developers",
         "evidence",
         "evidence-architecture",
+        "explore",
         "faq",
         "licence",
         "pricing",

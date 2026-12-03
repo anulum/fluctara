@@ -9,10 +9,15 @@
   'use strict';
 
   var snapshot = window.FLUCTARA_BODY_MAP;
+  var bodySvg = document.getElementById('body-svg');
   var markersLayer = document.getElementById('markers-layer');
+  var loopTracksLayer = document.getElementById('loop-tracks-layer');
   var loopLayer = document.getElementById('loop-layer');
   if (!snapshot || !markersLayer || !loopLayer) {
     return;
+  }
+  if (!loopTracksLayer) {
+    loopTracksLayer = loopLayer;
   }
 
   var loopListEl = document.getElementById('loop-list');
@@ -35,6 +40,7 @@
     scenario: 'rsa_active',
     view: 'front',
     figureId: 'neutral',
+    proportionId: 'standard',
     scaleX: 1.0,
     showInternal: true,
     dirFilter: 'all',
@@ -42,8 +48,23 @@
     selectedId: 'chest-ecg',
     activeLoopId: null,
     loopStep: 0,
-    autoStepTimer: null,
+    loopPlaying: false,
     reducedMotion: Boolean(motionMedia && motionMedia.matches),
+  };
+
+  var loopRuntime = {
+    rafId: null,
+    timeouts: [],
+    packets: [],
+    ripples: [],
+    nodeBox: null,
+    segDoms: [],
+    measSeg: null,
+    actSegs: [],
+    startTs: 0,
+    nextMeasAt: 0,
+    nextRsaDecideAt: 0,
+    beatCount: 0,
   };
 
   var byId = Object.create(null);
@@ -193,8 +214,12 @@
       } else if (liveState === 'refused') {
         classes.push('live-refused');
       }
-      if (loopNodes && loopNodes.indexOf(item.id) === -1 && state.surface === 'site') {
-        classes.push('is-idle');
+      if (loopNodes) {
+        if (loopNodes.indexOf(item.id) !== -1) {
+          classes.push('in-loop');
+        } else if (state.surface === 'site') {
+          classes.push('is-idle');
+        }
       }
 
       var breakdownLabel = item.status_breakdown || statusInfo.label;
@@ -353,120 +378,477 @@
     }
   }
 
+  function nowMs() {
+    if (window.performance && typeof window.performance.now === 'function') {
+      return window.performance.now();
+    }
+    return Date.now();
+  }
+
+  function scheduleLoopTimeout(fn, delayMs) {
+    var tid = window.setTimeout(function () {
+      var idx = loopRuntime.timeouts.indexOf(tid);
+      if (idx !== -1) {
+        loopRuntime.timeouts.splice(idx, 1);
+      }
+      fn();
+    }, delayMs);
+    loopRuntime.timeouts.push(tid);
+    return tid;
+  }
+
+  function clearLoopAnimation() {
+    if (loopRuntime.rafId !== null && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(loopRuntime.rafId);
+    }
+    loopRuntime.rafId = null;
+    loopRuntime.timeouts.forEach(function (tid) {
+      window.clearTimeout(tid);
+    });
+    loopRuntime.timeouts = [];
+    loopRuntime.packets.forEach(function (pk) {
+      if (pk.g && pk.g.parentNode) {
+        pk.g.parentNode.removeChild(pk.g);
+      }
+    });
+    loopRuntime.packets = [];
+    loopRuntime.ripples.forEach(function (rp) {
+      if (rp.el && rp.el.parentNode) {
+        rp.el.parentNode.removeChild(rp.el);
+      }
+    });
+    loopRuntime.ripples = [];
+  }
+
+  function pointsToPathD(pts) {
+    var parts = ['M ' + pts[0][0] + ' ' + pts[0][1]];
+    for (var i = 1; i < pts.length; i += 1) {
+      parts.push('L ' + pts[i][0] + ' ' + pts[i][1]);
+    }
+    return parts.join(' ');
+  }
+
+  function resolveRouteState(loopId) {
+    var chor = snapshot.loop_choreography;
+    if (!chor || !chor.loops || !chor.loops[loopId]) {
+      return null;
+    }
+    var byFig = chor.loops[loopId].by_figure;
+    if (!byFig) {
+      return null;
+    }
+    var figMap = byFig[state.figureId] || byFig.neutral;
+    if (!figMap) {
+      return null;
+    }
+    var propMap = figMap[state.proportionId] || figMap.standard;
+    if (!propMap) {
+      return null;
+    }
+    return propMap[state.view] || propMap.front || null;
+  }
+
+  function resolveRhythm(loopId) {
+    var chor = snapshot.loop_choreography;
+    return chor && chor.rhythm && chor.rhythm[loopId] ? chor.rhythm[loopId] : null;
+  }
+
+  function ensureStepperRhythmEl() {
+    var existing = document.getElementById('stepper-rhythm');
+    if (existing) {
+      return existing;
+    }
+    if (!loopStepperEl) {
+      return null;
+    }
+    var p = document.createElement('p');
+    p.id = 'stepper-rhythm';
+    p.className = 'stepper-rhythm';
+    var meta =
+      typeof loopStepperEl.querySelector === 'function'
+        ? loopStepperEl.querySelector('.stepper-meta')
+        : null;
+    if (meta && typeof loopStepperEl.insertBefore === 'function') {
+      loopStepperEl.insertBefore(p, meta);
+    } else {
+      loopStepperEl.appendChild(p);
+    }
+    return p;
+  }
+
+  function applyStageHighlight(stageIdx) {
+    state.loopStep = stageIdx;
+    loopRuntime.segDoms.forEach(function (entry) {
+      var active =
+        (entry.seg.stage === 0 && (stageIdx === 0 || stageIdx === 1)) ||
+        (entry.seg.stage === 2 && stageIdx === 2);
+      if (entry.el && entry.el.classList) {
+        entry.el.classList.toggle('is-active', active);
+      }
+    });
+    if (loopRuntime.nodeBox && loopRuntime.nodeBox.classList) {
+      loopRuntime.nodeBox.classList.toggle('is-active', stageIdx === 1);
+    }
+    var activeLoop = state.activeLoopId ? loopById[state.activeLoopId] : null;
+    if (activeLoop) {
+      document.querySelectorAll('.step-tab').forEach(function (tb) {
+        tb.setAttribute(
+          'aria-pressed',
+          Number(tb.getAttribute('data-step')) === stageIdx ? 'true' : 'false'
+        );
+      });
+      if (stepperTextEl) {
+        stepperTextEl.textContent = activeLoop.steps[stageIdx];
+      }
+    }
+  }
+
+  function flashDecisionNode() {
+    var box = loopRuntime.nodeBox;
+    if (!box || !box.classList) {
+      return;
+    }
+    box.classList.add('flash');
+    scheduleLoopTimeout(function () {
+      if (box.classList) {
+        box.classList.remove('flash');
+      }
+    }, 240);
+  }
+
+  function spawnRipple(pt, kindKey) {
+    if (!pt || state.reducedMotion) {
+      return;
+    }
+    var cls =
+      kindKey === 'secondary' ? 'rp rp-sec' : kindKey === 'act' ? 'rp rp-act' : 'rp rp-meas';
+    var circle = svgEl('circle', {
+      class: cls,
+      cx: pt.x.toFixed(1),
+      cy: pt.y.toFixed(1),
+      r: '4',
+      opacity: '0.85',
+    });
+    loopLayer.appendChild(circle);
+    loopRuntime.ripples.push({ el: circle, startTs: nowMs(), dur: 460 });
+  }
+
+  function spawnPacket(segEntry, durationMs, initialOffsetMs, onArrive) {
+    if (!segEntry || !segEntry.el || state.reducedMotion) {
+      return;
+    }
+    var kind = segEntry.seg.kind;
+    var kindCls =
+      kind === 'secondary' ? 'pk-sec' : kind === 'act' ? 'pk-act' : 'pk-meas';
+    var g = svgEl('g', { class: 'pk ' + kindCls });
+    var radii = [4.2, 3.2, 2.3, 1.5];
+    var dots = [];
+    for (var i = 0; i < radii.length; i += 1) {
+      var dot = svgEl('circle', {
+        class: 'pk-dot pk-' + i,
+        cx: segEntry.startPt[0],
+        cy: segEntry.startPt[1],
+        r: String(radii[i]),
+        opacity: i === 0 && initialOffsetMs > 0 ? '0.9' : '0',
+      });
+      g.appendChild(dot);
+      dots.push(dot);
+    }
+    loopLayer.appendChild(g);
+    loopRuntime.packets.push({
+      g: g,
+      dots: dots,
+      segEntry: segEntry,
+      startTs: nowMs() - (initialOffsetMs || 0),
+      dur: durationMs,
+      onArrive: onArrive || null,
+      arrived: false,
+    });
+  }
+
+  function dispatchActBurst(loopId, rhythm) {
+    if (!state.loopPlaying || state.reducedMotion || state.activeLoopId !== loopId) {
+      return;
+    }
+    applyStageHighlight(1);
+    flashDecisionNode();
+    var pulses = rhythm && rhythm.pulses ? rhythm.pulses : {};
+    var actKind = pulses.act || 'cue';
+    var latency = typeof pulses.latency_ms === 'number' ? pulses.latency_ms : 60;
+    var actSegs = loopRuntime.actSegs;
+
+    function fireOnePass(passDur) {
+      if (!state.loopPlaying || state.reducedMotion || state.activeLoopId !== loopId) {
+        return;
+      }
+      applyStageHighlight(2);
+      actSegs.forEach(function (entry) {
+        var stagger = entry.seg.branch_from ? 240 : 0;
+        var launch = function () {
+          if (!state.loopPlaying || state.reducedMotion || state.activeLoopId !== loopId) {
+            return;
+          }
+          spawnPacket(entry, passDur, 0, function () {
+            if (typeof entry.el.getPointAtLength === 'function') {
+              spawnRipple(entry.el.getPointAtLength(entry.len), entry.seg.kind);
+            }
+          });
+        };
+        if (stagger > 0) {
+          scheduleLoopTimeout(launch, stagger);
+        } else {
+          launch();
+        }
+      });
+    }
+
+    if (actKind === 'burst-pair') {
+      var gap = typeof pulses.burst_gap_ms === 'number' ? pulses.burst_gap_ms : 140;
+      scheduleLoopTimeout(function () {
+        fireOnePass(520);
+      }, latency);
+      scheduleLoopTimeout(function () {
+        fireOnePass(520);
+      }, latency + gap);
+    } else if (actKind === 'gamma-train') {
+      var count = typeof pulses.train === 'number' ? pulses.train : 5;
+      var tGap = typeof pulses.train_gap_ms === 'number' ? pulses.train_gap_ms : 90;
+      for (var k = 0; k < count; k += 1) {
+        (function (idx) {
+          scheduleLoopTimeout(function () {
+            fireOnePass(480);
+          }, latency + idx * tGap);
+        })(k);
+      }
+    } else {
+      scheduleLoopTimeout(function () {
+        fireOnePass(actKind === 'ramp' ? 880 : 720);
+      }, latency);
+    }
+  }
+
+  function spawnMeasureBeat(loopId, rhythm, initialOffsetMs) {
+    if (!loopRuntime.measSeg || !state.loopPlaying || state.reducedMotion) {
+      return;
+    }
+    loopRuntime.beatCount += 1;
+    var beatNum = loopRuntime.beatCount;
+    var pulses = rhythm && rhythm.pulses ? rhythm.pulses : {};
+    var decideEvery = typeof pulses.decide_every === 'number' ? pulses.decide_every : 0;
+    var shouldDecide =
+      decideEvery === 1 || (decideEvery > 1 && (beatNum === 1 || beatNum % decideEvery === 0));
+    applyStageHighlight(0);
+    spawnPacket(loopRuntime.measSeg, 640, initialOffsetMs || 0, function () {
+      if (shouldDecide) {
+        dispatchActBurst(loopId, rhythm);
+      } else {
+        flashDecisionNode();
+      }
+    });
+  }
+
+  function startLoopAnimation(loopId) {
+    clearLoopAnimation();
+    if (state.reducedMotion || !state.loopPlaying || !loopRuntime.measSeg) {
+      return;
+    }
+    var rhythm = resolveRhythm(loopId);
+    var pulses = rhythm && rhythm.pulses ? rhythm.pulses : {};
+    var t0 = nowMs();
+    loopRuntime.startTs = t0;
+    loopRuntime.beatCount = 0;
+    loopRuntime.nextRsaDecideAt = t0 + 900;
+
+    spawnMeasureBeat(loopId, rhythm, 90);
+    var firstDelay =
+      typeof pulses.measure_every_ms === 'number' ? pulses.measure_every_ms : 900;
+    loopRuntime.nextMeasAt = t0 + firstDelay;
+
+    var baseOpacities = [1.0, 0.72, 0.45, 0.22];
+
+    function stepFrame(ts) {
+      if (!state.loopPlaying || state.reducedMotion || state.activeLoopId !== loopId) {
+        loopRuntime.rafId = null;
+        return;
+      }
+      if (document.hidden) {
+        loopRuntime.rafId = null;
+        return;
+      }
+
+      if (ts >= loopRuntime.nextMeasAt) {
+        spawnMeasureBeat(loopId, rhythm, 0);
+        if (loopId === 'rsa-01hz') {
+          var minMs = typeof pulses.beat_ms_min === 'number' ? pulses.beat_ms_min : 760;
+          var maxMs = typeof pulses.beat_ms_max === 'number' ? pulses.beat_ms_max : 1080;
+          var mid = (minMs + maxMs) / 2;
+          var amp = (maxMs - minMs) / 2;
+          var phase = ((ts - loopRuntime.startTs) % 10000) / 10000;
+          loopRuntime.nextMeasAt = ts + mid - amp * Math.cos(phase * Math.PI * 2);
+        } else {
+          var stepMs =
+            typeof pulses.measure_every_ms === 'number' ? pulses.measure_every_ms : 1200;
+          loopRuntime.nextMeasAt = ts + stepMs;
+        }
+      }
+
+      if (loopId === 'rsa-01hz' && ts >= loopRuntime.nextRsaDecideAt) {
+        dispatchActBurst(loopId, rhythm);
+        var decMs = typeof pulses.decide_every_ms === 'number' ? pulses.decide_every_ms : 5000;
+        loopRuntime.nextRsaDecideAt = ts + decMs;
+      }
+
+      var keptPackets = [];
+      for (var p = 0; p < loopRuntime.packets.length; p += 1) {
+        var pk = loopRuntime.packets[p];
+        var u = (ts - pk.startTs) / pk.dur;
+        if (u >= 1 && !pk.arrived) {
+          pk.arrived = true;
+          if (pk.onArrive) {
+            pk.onArrive();
+          }
+        }
+        if (u >= 1.16) {
+          if (pk.g && pk.g.parentNode) {
+            pk.g.parentNode.removeChild(pk.g);
+          }
+          continue;
+        }
+        var elPath = pk.segEntry.el;
+        var hasGeom = typeof elPath.getPointAtLength === 'function' && pk.segEntry.len > 0;
+        for (var d = 0; d < pk.dots.length; d += 1) {
+          var du = u - d * 0.038;
+          var dot = pk.dots[d];
+          if (du <= 0 || du >= 1) {
+            dot.setAttribute('opacity', '0');
+            continue;
+          }
+          var edge = Math.min(1, du / 0.06, (1 - du) / 0.08);
+          var op = Math.max(0, Math.min(1, baseOpacities[d] * edge));
+          if (hasGeom) {
+            var pt = elPath.getPointAtLength(du * pk.segEntry.len);
+            dot.setAttribute('cx', pt.x.toFixed(1));
+            dot.setAttribute('cy', pt.y.toFixed(1));
+          }
+          dot.setAttribute('opacity', op.toFixed(3));
+        }
+        keptPackets.push(pk);
+      }
+      loopRuntime.packets = keptPackets;
+
+      var keptRipples = [];
+      for (var r = 0; r < loopRuntime.ripples.length; r += 1) {
+        var rp = loopRuntime.ripples[r];
+        var ru = (ts - rp.startTs) / rp.dur;
+        if (ru >= 1) {
+          if (rp.el && rp.el.parentNode) {
+            rp.el.parentNode.removeChild(rp.el);
+          }
+          continue;
+        }
+        rp.el.setAttribute('r', (4 + ru * 16).toFixed(1));
+        rp.el.setAttribute('opacity', ((1 - ru) * 0.82).toFixed(3));
+        keptRipples.push(rp);
+      }
+      loopRuntime.ripples = keptRipples;
+
+      if (typeof window.requestAnimationFrame === 'function') {
+        loopRuntime.rafId = window.requestAnimationFrame(stepFrame);
+      }
+    }
+
+    if (typeof window.requestAnimationFrame === 'function') {
+      loopRuntime.rafId = window.requestAnimationFrame(stepFrame);
+    }
+  }
+
   function renderLoopOverlay() {
+    clearLoopAnimation();
+    loopTracksLayer.textContent = '';
     loopLayer.textContent = '';
+    loopRuntime.nodeBox = null;
+    loopRuntime.segDoms = [];
+    loopRuntime.measSeg = null;
+    loopRuntime.actSegs = [];
+
+    var isLoopActive = Boolean(state.activeLoopId);
+    if (bodySvg) {
+      if (bodySvg.classList) {
+        bodySvg.classList.toggle('loop-on', isLoopActive);
+      }
+      bodySvg.setAttribute('data-loop-active', isLoopActive ? '1' : '0');
+    }
+    if (
+      window.FLUCTARA_ANATOMY_CONTROLLER &&
+      typeof window.FLUCTARA_ANATOMY_CONTROLLER.syncViewBox === 'function'
+    ) {
+      window.FLUCTARA_ANATOMY_CONTROLLER.syncViewBox();
+    }
+
     if (!state.activeLoopId) {
       return;
     }
     var loop = loopById[state.activeLoopId];
-    if (!loop) {
+    var routeState = resolveRouteState(state.activeLoopId);
+    if (!loop || !routeState) {
       return;
-    }
-
-    var srcItem = byId[loop.from];
-    var dstItem = byId[loop.to];
-    var pFrom = resolvePlacement(srcItem, state.view);
-    var pTo = resolvePlacement(dstItem, state.view);
-    if (!pFrom || !pTo) {
-      return;
-    }
-
-    var mid = loop.decision_pos;
-    var sx = scaleXPos(pFrom.x);
-    var sy = pFrom.y;
-    var dx = scaleXPos(typeof pTo.x2 === 'number' && mid.x > 230 ? pTo.x2 : pTo.x);
-    var dy = pTo.y;
-
-    var bend = mid.x > 230 ? 22 : -22;
-    var pathMeasure =
-      'M ' +
-      sx +
-      ' ' +
-      sy +
-      ' Q ' +
-      ((sx + mid.x) / 2 + bend) +
-      ' ' +
-      (sy + mid.y) / 2 +
-      ' ' +
-      mid.x +
-      ' ' +
-      mid.y;
-    var pathAct =
-      'M ' +
-      mid.x +
-      ' ' +
-      mid.y +
-      ' Q ' +
-      ((mid.x + dx) / 2 + bend) +
-      ' ' +
-      (mid.y + dy) / 2 +
-      ' ' +
-      dx +
-      ' ' +
-      dy;
-
-    function drawSeg(d, active, arrow) {
-      loopLayer.appendChild(svgEl('path', { class: 'loop-track-bg', d: d }));
-      var tr = svgEl('path', {
-        class: active ? 'loop-track' : 'loop-track-dashed',
-        d: d,
-        opacity: active ? '0.96' : '0.42',
-      });
-      if (arrow) {
-        tr.setAttribute('marker-end', 'url(#loop-arrow)');
-      }
-      loopLayer.appendChild(tr);
-      if (active && !state.reducedMotion) {
-        loopLayer.appendChild(svgEl('path', { class: 'loop-flow', d: d }));
-      }
     }
 
     var step = state.loopStep;
-    drawSeg(pathMeasure, step === 0 || step === 1, true);
-    drawSeg(pathAct, step === 1 || step === 2, true);
+    routeState.segments.forEach(function (seg) {
+      var d = pointsToPathD(seg.pts);
+      loopTracksLayer.appendChild(svgEl('path', { class: 'lt-bg', d: d }));
+      var active =
+        (seg.stage === 0 && (step === 0 || step === 1)) || (seg.stage === 2 && step === 2);
+      var tr = svgEl('path', {
+        class: 'lt lt-' + seg.kind + (active ? ' is-active' : ''),
+        d: d,
+        'data-stage': seg.stage,
+        'data-kind': seg.kind,
+      });
+      if (seg.arrow) {
+        tr.setAttribute('marker-end', 'url(#loop-arrow)');
+      }
+      loopTracksLayer.appendChild(tr);
+      var len = typeof tr.getTotalLength === 'function' ? tr.getTotalLength() : 100;
+      var entry = { seg: seg, el: tr, len: len, startPt: seg.pts[0] };
+      loopRuntime.segDoms.push(entry);
+      if (seg.stage === 0) {
+        loopRuntime.measSeg = entry;
+      } else {
+        loopRuntime.actSegs.push(entry);
+      }
+    });
 
-    var p2 = loop.secondary_to ? resolvePlacement(byId[loop.secondary_to], state.view) : null;
-    if (p2) {
-      var x2 = scaleXPos(typeof p2.x2 === 'number' ? p2.x2 : p2.x);
-      var d2 =
-        'M ' +
-        mid.x +
-        ' ' +
-        mid.y +
-        ' Q ' +
-        (mid.x + 14) +
-        ' ' +
-        (mid.y + p2.y) / 2 +
-        ' ' +
-        x2 +
-        ' ' +
-        p2.y;
-      drawSeg(d2, step === 2, true);
-    }
+    var node = routeState.node;
+    var bx = node[0];
+    var by = node[1];
+    var boxW = node[2];
+    var boxH = node[3];
+    var nodeGroup = svgEl('g', { class: 'loop-node', 'data-loop-id': state.activeLoopId });
+    var boxEl = svgEl('rect', {
+      class: 'ln-box' + (step === 1 ? ' is-active' : ''),
+      x: bx,
+      y: by,
+      width: boxW,
+      height: boxH,
+      rx: '6',
+    });
+    nodeGroup.appendChild(boxEl);
+    loopRuntime.nodeBox = boxEl;
 
-    var boxW = 108;
-    var boxH = 34;
-    var bx = Math.max(-56, Math.min(516 - boxW, mid.x - boxW / 2));
-    var by = mid.y - boxH / 2;
-    loopLayer.appendChild(
-      svgEl('rect', {
-        class: 'loop-node-box',
-        x: bx,
-        y: by,
-        width: boxW,
-        height: boxH,
-        rx: 4,
-        'stroke-width': step === 1 ? '2.4' : '1.4',
-      })
-    );
-
-    var t1 = svgEl('text', { class: 'loop-node-title', x: bx + boxW / 2, y: by + 13 });
+    var t1 = svgEl('text', { class: 'ln-title', x: bx + boxW / 2, y: by + 18 });
     t1.textContent = loop.decision_title;
-    loopLayer.appendChild(t1);
+    nodeGroup.appendChild(t1);
 
-    var t2 = svgEl('text', { class: 'loop-node-sub', x: bx + boxW / 2, y: by + 25 });
+    var t2 = svgEl('text', { class: 'ln-sub', x: bx + boxW / 2, y: by + 33 });
     t2.textContent = loop.decision_sub;
-    loopLayer.appendChild(t2);
+    nodeGroup.appendChild(t2);
+    loopLayer.appendChild(nodeGroup);
+
+    if (state.loopPlaying && !state.reducedMotion) {
+      startLoopAnimation(state.activeLoopId);
+    }
   }
 
   function drawIllustrativeWave(item, liveState) {
@@ -747,7 +1129,7 @@
         if (state.activeLoopId === loop.id) {
           clearActiveLoop();
         } else {
-          activateLoop(loop.id, 0);
+          activateLoop(loop.id, 0, !state.reducedMotion);
         }
       });
       loopListEl.appendChild(btn);
@@ -773,13 +1155,24 @@
       if (stepperGateEl) {
         stepperGateEl.textContent = active.gate;
       }
+      var rhythmEl = ensureStepperRhythmEl();
+      var rhythm = resolveRhythm(active.id);
+      if (rhythmEl) {
+        rhythmEl.textContent = rhythm && rhythm.caption ? rhythm.caption : '';
+      }
+      if (loopPlayBtn) {
+        var playing = Boolean(state.loopPlaying && !state.reducedMotion);
+        loopPlayBtn.setAttribute('aria-pressed', playing ? 'true' : 'false');
+        loopPlayBtn.textContent = playing ? 'Pause' : 'Play';
+      }
     }
   }
 
-  function activateLoop(loopId, stepIdx) {
-    stopAutoStep();
+  function activateLoop(loopId, stepIdx, autoPlay) {
+    clearLoopAnimation();
     state.activeLoopId = loopId;
     state.loopStep = stepIdx;
+    state.loopPlaying = Boolean(autoPlay && !state.reducedMotion);
     var loop = loopById[loopId];
     if (loop && (!byId[loop.from].pos[state.view] || !byId[loop.to].pos[state.view])) {
       setBodyView('front');
@@ -801,13 +1194,11 @@
   }
 
   function stopAutoStep() {
-    if (state.autoStepTimer !== null) {
-      window.clearInterval(state.autoStepTimer);
-      state.autoStepTimer = null;
-    }
+    clearLoopAnimation();
+    state.loopPlaying = false;
     if (loopPlayBtn) {
       loopPlayBtn.setAttribute('aria-pressed', 'false');
-      loopPlayBtn.textContent = 'Auto-step';
+      loopPlayBtn.textContent = 'Play';
     }
   }
 
@@ -1138,7 +1529,7 @@
       if (!state.activeLoopId) {
         return;
       }
-      activateLoop(state.activeLoopId, Number(tab.getAttribute('data-step')));
+      activateLoop(state.activeLoopId, Number(tab.getAttribute('data-step')), false);
     });
   });
 
@@ -1151,28 +1542,18 @@
       if (!state.activeLoopId) {
         return;
       }
-      if (state.autoStepTimer !== null) {
+      if (state.loopPlaying) {
         stopAutoStep();
+        applyStageHighlight(state.loopStep);
         return;
       }
       if (state.reducedMotion) {
         return;
       }
+      state.loopPlaying = true;
       loopPlayBtn.setAttribute('aria-pressed', 'true');
       loopPlayBtn.textContent = 'Pause';
-      state.autoStepTimer = window.setInterval(function () {
-        var next = (state.loopStep + 1) % 3;
-        state.loopStep = next;
-        var loop = loopById[state.activeLoopId];
-        if (loop) {
-          if (next === 0) {
-            state.selectedId = loop.from;
-          } else if (next === 2) {
-            state.selectedId = loop.to;
-          }
-        }
-        syncAll();
-      }, 2200);
+      startLoopAnimation(state.activeLoopId);
     });
   }
 
@@ -1206,6 +1587,15 @@
   }
 
   window.addEventListener('pagehide', stopAutoStep);
+  if (document.addEventListener) {
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        clearLoopAnimation();
+      } else if (state.activeLoopId && state.loopPlaying && !state.reducedMotion) {
+        startLoopAnimation(state.activeLoopId);
+      }
+    });
+  }
 
   window.FLUCTARA_SENSORY_CONTROLLER = Object.freeze({
     selectSite: function (siteId) {
@@ -1228,19 +1618,26 @@
     },
     selectLoop: function (loopId) {
       if (loopById[loopId]) {
-        activateLoop(loopId, 0);
+        activateLoop(loopId, 0, !state.reducedMotion);
         return true;
       }
       return false;
     },
-    setAnatomyFrame: function (figureId, scaleX) {
+    setAnatomyFrame: function (figureId, scaleX, proportionId) {
       var nextFig = typeof figureId === 'string' && figureId ? figureId : state.figureId;
       var nextScale = typeof scaleX === 'number' && scaleX > 0 ? scaleX : state.scaleX;
-      if (state.figureId === nextFig && state.scaleX === nextScale) {
+      var nextProp =
+        typeof proportionId === 'string' && proportionId ? proportionId : state.proportionId;
+      if (
+        state.figureId === nextFig &&
+        state.scaleX === nextScale &&
+        state.proportionId === nextProp
+      ) {
         return false;
       }
       state.figureId = nextFig;
       state.scaleX = nextScale;
+      state.proportionId = nextProp;
       renderMarkers();
       renderLoopOverlay();
       return true;

@@ -62,6 +62,7 @@ FOOTER_MAP: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     (
         "System",
         (
+            ("/explore/", "Explore the system"),
             ("/technology/", "Signal technology"),
             ("/sessions/", "Sessions and limits"),
             ("/sensory/", "Sensory body map"),

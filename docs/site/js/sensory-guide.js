@@ -31,7 +31,14 @@
     planned: { cls: 's-planned', label: '○ Planned' },
   };
 
-  var PAGE_SIZE = 24;
+  var mobileMedia = window.matchMedia ? window.matchMedia('(max-width: 640px)') : null;
+  function isPhone() {
+    return Boolean(mobileMedia && mobileMedia.matches);
+  }
+  function defaultPageSize() {
+    return isPhone() ? 6 : 24;
+  }
+
   var state = {
     activeGoalId: guide.goals[0] ? guide.goals[0].id : '',
     query: '',
@@ -42,7 +49,7 @@
     platform: 'all',
     status: 'all',
     price: 'all',
-    limit: PAGE_SIZE,
+    limit: defaultPageSize(),
     deepTarget: '',
   };
 
@@ -406,7 +413,7 @@
     state.platform = 'all';
     state.status = 'all';
     state.price = 'all';
-    state.limit = PAGE_SIZE;
+    state.limit = defaultPageSize();
     if (searchEl) {
       searchEl.value = '';
     }
@@ -422,6 +429,7 @@
     if (!dev) {
       return false;
     }
+    openFoldFor('device-directory');
     resetFacets();
     state.deepTarget = dev.device_type;
     state.limit = directory.length;
@@ -439,11 +447,128 @@
     return true;
   }
 
+  function openFoldFor(elOrId) {
+    var node = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;
+    if (!node) {
+      return;
+    }
+    var cur = node;
+    while (cur && cur !== document.body) {
+      if (cur.tagName && cur.tagName.toLowerCase() === 'details') {
+        cur.open = true;
+      }
+      cur = cur.parentNode;
+    }
+    if (typeof node.querySelectorAll === 'function') {
+      node.querySelectorAll('details.mobile-fold').forEach(function (d) {
+        d.open = true;
+      });
+    }
+  }
+
+  function wrapFold(container, skipCount, summaryLabel) {
+    if (!container || container.querySelector(':scope > details.mobile-fold')) {
+      return null;
+    }
+    var kids = Array.prototype.slice.call(container.children).slice(skipCount);
+    if (!kids.length) {
+      return null;
+    }
+    var det = el('details', 'mobile-fold');
+    det.open = !isPhone();
+    var sum = el('summary', 'mobile-fold-summary', summaryLabel);
+    det.appendChild(sum);
+    kids.forEach(function (child) {
+      det.appendChild(child);
+    });
+    container.appendChild(det);
+    return det;
+  }
+
+  function enhanceMobileStructure() {
+    var folds = [
+      wrapFold(
+        document.querySelector('#anatomy-reference .anat-notes-col'),
+        1,
+        'Show cited placement & physiology notes'
+      ),
+      wrapFold(
+        document.getElementById('compatibility'),
+        1,
+        'Show browser & transport compatibility matrix'
+      ),
+      wrapFold(
+        document.getElementById('device-guide'),
+        1,
+        'Show goal selector ("Which device do I need?")'
+      ),
+      wrapFold(
+        document.getElementById('device-directory'),
+        1,
+        'Browse & filter all 33 catalogued devices'
+      ),
+      wrapFold(
+        document.getElementById('for-researchers'),
+        1,
+        'Show research exports & hardware lending details'
+      ),
+      wrapFold(
+        document.querySelector('.table-section'),
+        1,
+        'Show complete 19-site sensory interface inventory table'
+      ),
+    ].filter(Boolean);
+
+    function syncFolds() {
+      var openDesktop = !isPhone();
+      folds.forEach(function (det) {
+        if (openDesktop) {
+          det.open = true;
+        }
+      });
+    }
+
+    if (mobileMedia && mobileMedia.addEventListener) {
+      mobileMedia.addEventListener('change', function () {
+        syncFolds();
+        if (!state.deepTarget && state.limit !== directory.length) {
+          state.limit = defaultPageSize();
+          renderDirectory();
+        }
+      });
+    }
+
+    [
+      document.getElementById('anatomy-reference'),
+      document.getElementById('compatibility'),
+      document.getElementById('device-guide'),
+      document.getElementById('device-directory'),
+      document.getElementById('for-researchers'),
+      document.querySelector('.table-section'),
+    ].forEach(function (sec) {
+      if (!sec || sec.querySelector('.back-to-map')) {
+        return;
+      }
+      var wrap = el('p', 'back-to-map-wrap');
+      var link = el('a', 'back-to-map', '↑ Back to body map');
+      link.href = '#body-atlas';
+      wrap.appendChild(link);
+      sec.appendChild(wrap);
+    });
+
+    document.querySelectorAll('#sensory-jump-bar a[href^="#"]').forEach(function (a) {
+      a.addEventListener('click', function () {
+        openFoldFor((a.getAttribute('href') || '').slice(1));
+      });
+    });
+  }
+
   function applyHash() {
     var raw = (window.location.hash || '').replace(/^#/, '').trim();
     if (!raw) {
       return;
     }
+    openFoldFor(raw);
     if (raw.indexOf('loop-') === 0) {
       var loopId = raw.slice(5);
       var ctrl = window.FLUCTARA_SENSORY_CONTROLLER;
@@ -471,7 +596,7 @@
   if (searchEl) {
     searchEl.addEventListener('input', function () {
       state.query = searchEl.value.trim().toLowerCase();
-      state.limit = PAGE_SIZE;
+      state.limit = defaultPageSize();
       renderDirectory();
     });
   }
@@ -483,7 +608,7 @@
     }
     sel.addEventListener('change', function () {
       state[key] = sel.value;
-      state.limit = PAGE_SIZE;
+      state.limit = defaultPageSize();
       renderDirectory();
     });
   });
@@ -498,7 +623,7 @@
 
   if (moreBtn) {
     moreBtn.addEventListener('click', function () {
-      state.limit += PAGE_SIZE;
+      state.limit += defaultPageSize();
       renderDirectory();
     });
   }
@@ -506,6 +631,7 @@
   initFacets();
   renderGoals();
   renderDirectory();
+  enhanceMobileStructure();
   applyHash();
   window.addEventListener('hashchange', applyHash);
 })();

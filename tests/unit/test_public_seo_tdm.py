@@ -44,7 +44,7 @@ def test_committed_site_carries_the_reservation_everywhere() -> None:
     """The committed tree validates, including robots, tdmrep.json and page metadata."""
 
     records = validate(SITE)
-    assert sum(record.indexable for record in records) == 37
+    assert sum(record.indexable for record in records) == 38
     assert (SITE / TDMREP_PATH).read_text(encoding="utf-8") == TDMREP
     robots = (SITE / "robots.txt").read_text(encoding="utf-8")
     assert robots == ROBOTS
@@ -187,7 +187,7 @@ def test_every_indexable_route_advertises_atom_feed_autodiscovery() -> None:
     )
     records = validate(SITE)
     indexable = [record for record in records if record.indexable]
-    assert len(indexable) == 37
+    assert len(indexable) == 38
     for record in indexable:
         html = (SITE / record.relative).read_text(encoding="utf-8")
         assert expected in html, f"{record.relative} missing Atom autodiscovery link"

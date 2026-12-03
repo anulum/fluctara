@@ -702,19 +702,12 @@ def replace_landing_catalogue(html: str, fragment: str) -> str:
 
 
 def replace_landing_ctas(html: str, fragment: str) -> str:
-    """Replace both generated landing action groups with one authority state."""
-    if html.count(LANDING_CTA_START) != 2 or html.count(LANDING_CTA_END) != 2:
-        raise PublicationError("site/index.html: expected two catalogue CTA marker pairs")
-    rendered: list[str] = []
-    cursor = 0
-    for _ in range(2):
-        start = html.index(LANDING_CTA_START, cursor)
-        end = html.index(LANDING_CTA_END, start) + len(LANDING_CTA_END)
-        rendered.append(html[cursor:start])
-        rendered.append(fragment)
-        cursor = end
-    rendered.append(html[cursor:])
-    return "".join(rendered)
+    """Replace the generated landing action group with one authority state."""
+    if html.count(LANDING_CTA_START) != 1 or html.count(LANDING_CTA_END) != 1:
+        raise PublicationError("site/index.html: expected one catalogue CTA marker pair")
+    start = html.index(LANDING_CTA_START)
+    end = html.index(LANDING_CTA_END, start) + len(LANDING_CTA_END)
+    return html[:start] + fragment + html[end:]
 
 
 def render_build_offers(

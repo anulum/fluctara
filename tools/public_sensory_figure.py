@@ -8,7 +8,7 @@
 """Generate deterministic 8-head anatomical silhouettes, details, and marker layouts.
 
 Every figure shares the same coordinate frame (axis ``x = 230``, vertex ``y = 46``,
-soles ``y = 729``, ``viewBox="-142 0 744 760"``) and landmark heights across
+soles ``y = 729``, ``viewBox="-166 0 792 760"``) and landmark heights across
 ``neutral``, ``female``, and ``male`` variants so clinical sensor landmarks and
 chest-strap heights remain directly comparable.
 """
@@ -29,7 +29,7 @@ Point2D = tuple[float, float]
 ContourPoint = tuple[float, float, int]
 TactileRect = tuple[float, float, int, int]
 
-#: Coordinate frame matching ``/sensory/`` SVG ``viewBox="-142 0 744 760"``.
+#: Coordinate frame matching ``/sensory/`` SVG ``viewBox="-166 0 792 760"``.
 AXIS_X: Final[float] = 230.0
 VERTEX_Y: Final[float] = 46.0
 SOLE_Y: Final[float] = 729.0

@@ -109,7 +109,7 @@ def test_pricing_and_faq_show_vat_note_beside_every_listed_price() -> None:
     assert faq_html == (SITE / "faq/index.html").read_text(encoding="utf-8")
 
     home = (SITE / "index.html").read_text(encoding="utf-8")
-    assert home.lower().count(PRICE_TAX_NOTE.lower()) >= 10
+    assert home.lower().count(PRICE_TAX_NOTE.lower()) >= 4
 
 
 def test_collective_sessions_and_privacy_copy_match_shipped_rules() -> None:

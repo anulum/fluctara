@@ -18,6 +18,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `downloads` on a shared community protocol now counts accounts, like `likes` and ratings. Before, every call added one, so a single account could raise the count that orders the default marketplace browse by repeating the download. A repeated download by the same account still returns the protocol. The ORM store keeps one download record per account and protocol; the v3 compatibility routes and the in-memory suite count the first library entry. Counts stored before stay as the baseline. Erasing an account in the v3 compatibility state takes its downloads off the counts.
 
+### Added (2026-12-03 — Animated closed-loop choreography, site-wide display typography, and mobile/landing polish)
+
+- Added deterministic PCB-style closed-loop route and illustrative rhythm generation (`tools/public_sensory_loops.py`) across all 18 figure, proportion, and anterior/posterior view states on `/sensory/`, with live Web Animation / `requestAnimationFrame` comet packets, decision-node flashes, arrival ripples, over-vertex bilateral audio routing, and strict reduced-motion hard stops.
+- Added self-hosted `Audiowide` (SIL OFL 1.1, `docs/site/fonts/audiowide-latin-ext.woff2` + `LICENSES/OFL-1.1.txt`) display typography, site-wide type-scale and border-radius CSS custom properties (`--fs-2xs`–`--fs-2xl`, `--r-ctl`, `--r-card`, `--r-pill`), and strict-CSP zero-inline-style Web Animations API heading effects (`docs/site/js/fx.js`) on the landing page and `/sensory/` hero.
+- Improved `/sensory/` mobile ergonomics with a sticky section jump bar, progressive `<details>` folding for reference and catalogue sections, six-card mobile pagination, and return-to-map links while preserving desktop layout and deep-link opening.
+- Streamlined the landing page by merging capability cards with deep links, tightening the system directory into a compact ten-card grid with an onward directory link, condensing the tier summary into one line, and keeping one authoritative catalogue CTA pair.
+- Added the annotated `/explore/` system directory hub (`tools/public_explore_site.py`, `docs/site/explore/index.html`) grouped into five categories with build-time generated counts, a five-chip category jump row, direct links to all legal and statutory routes, and a freshness gate wired into public site validation.
+
 ### Added (2026-12-03 — `/sensory/` device guide, compatibility matrix, qualification ladder, and research role)
 
 - Added the modular Addendum 4A device guide (`tools/public_sensory_guide.py`, `docs/site/js/sensory-guide.js`) generated directly from `fluctara.devices.catalog` so `/sensory/` scales cleanly from 33 devices to hundreds with zero hand edits.

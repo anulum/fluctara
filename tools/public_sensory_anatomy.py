@@ -681,9 +681,9 @@ def render_anatomy_reference_html(anatomy: Mapping[str, object]) -> str:
         if isinstance(m, Mapping)
     )
     static_montages = (
-        "<li><b>Muse 2 / Muse S (Gen 2):</b> TP9, AF7, AF8, TP10 (ref Fpz · Interaxon).</li>"
-        "<li><b>Neurosity Crown:</b> CP3, C3, F5, PO3, PO4, F6, C4, CP4 (ref T7/T8).</li>"
-        "<li><b>OpenBCI Cyton / Daisy / Ganglion:</b> configurable 10–20 (catalog defaults).</li>"
+        "<li><b>Muse 2 / S:</b> TP9, AF7, AF8, TP10 (ref Fpz).</li>"
+        "<li><b>Crown:</b> CP3, C3, F5, PO3, PO4, F6, C4, CP4 (ref T7/T8).</li>"
+        "<li><b>OpenBCI:</b> configurable 10–20 defaults.</li>"
     )
     variant_alts = "".join(
         f"<li><b>{escape(v.short_label, quote=False)}:</b> "
@@ -706,16 +706,14 @@ def render_anatomy_reference_html(anatomy: Mapping[str, object]) -> str:
         f'<p class="gdpr-flag">{escape(GDPR_SPECIAL_CATEGORY_NOTE, quote=False)}</p>'
         '<h3 class="goal-subhead">Placement by anatomy</h3>'
         '<ul class="cite-list" id="placement-notes-list">'
-        "<li><b>Chest ECG:</b> Inframammary underband or lower sternum "
-        "(Kligfield 2007; Polar).</li>"
-        "<li><b>Breath, PPG &amp; EEG:</b> Costal belt (Kaneko 2012), wrist PPG (Fine 2021), "
-        "scalp hair/mastoid contact (Etienne 2020).</li></ul>"
+        "<li><b>ECG, breath, PPG, EEG:</b> Kligfield 2007; Kaneko 2012; "
+        "Fine 2021; Etienne 2020.</li></ul>"
         '<h3 class="goal-subhead">Sex-specific &amp; cyclical notes (notes only)</h3>'
         '<ul class="cite-list" id="physiology-notes-list">'
-        "<li><b>HRV, temp &amp; breath:</b> Resting HRV (Koenig &amp; Thayer 2016), luteal HRV "
-        "(Schmalenberger 2019/2020), temp +0.3–0.5 °C (Baker 2020), breath (Behan 2008).</li></ul>"
-        '<details class="device-tech"><summary>Figure text alternatives (Neutral, Female, Male)'
-        f'</summary><ul class="cite-list" id="figure-alts">{variant_alts}</ul></details>'
+        "<li><b>HRV, temp, breath:</b> Koenig 2016; Schmalenberger 2019/2020; "
+        "Baker 2020; Behan 2008.</li></ul>"
+        '<details class="device-tech"><summary>Figure text alternatives</summary>'
+        f'<ul class="cite-list" id="figure-alts">{variant_alts}</ul></details>'
         "</div></div></section>",
     )
     return "\n".join(lines)

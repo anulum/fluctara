@@ -346,14 +346,12 @@ def test_all_five_loops_step_in_order_and_live_preview_states_render(
             loop_buttons.nth(idx).click()
             assert not page.locator("#loop-stepper").is_hidden()
             assert page.locator("#stepper-gate").text_content() == loop.gate
-            assert (
-                page.locator("#loop-layer .loop-node-title").text_content() == loop.decision_title
-            )
+            assert page.locator("#loop-layer .ln-title").text_content() == loop.decision_title
             for step_idx, expected_text in enumerate(loop.steps):
                 page.locator(f'.step-tab[data-step="{step_idx}"]').click()
                 assert page.locator("#stepper-text").text_content() == expected_text
             if loop.id == "rsa-01hz":
-                assert page.locator("#loop-layer path.loop-track").count() >= 1
+                assert page.locator("#loop-tracks-layer path.lt").count() >= 1
 
         page.locator("#clear-loop-btn").click()
         assert page.locator("#loop-stepper").is_hidden()
@@ -442,7 +440,7 @@ def test_keyboard_only_navigation_theme_sync_reduced_motion_and_mobile_390(
             "el => getComputedStyle(el).animationName"
         )
         assert pulse_anim == "none"
-        assert rm_page.locator("#loop-layer .loop-flow").count() == 0
+        assert rm_page.locator("#loop-layer .pk").count() == 0
 
         rm_page.locator("#loop-play-btn").click()
         assert rm_page.locator("#loop-play-btn").get_attribute("aria-pressed") == "false"
@@ -797,3 +795,77 @@ def test_body_figure_v2_geometry_and_table_semantics_across_all_18_states(
         _assert_clean_audit(page, console_errors, page_errors, off_origin)
     finally:
         page.context.close()
+
+
+def test_animated_closed_loop_choreography_display_font_and_mobile_ergonomics(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Verify display font, zero-inline heading motion, 5 animated loops, and mobile folds."""
+
+    browser = _browser_from_page(public_page)
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        browser, public_site_url, width=1440, height=900, reduced_motion="no-preference"
+    )
+    try:
+        page.evaluate("() => document.fonts.ready")
+        page.wait_for_function(
+            "() => document.querySelector('h1.fx')?.classList.contains('fx-done')",
+            timeout=4000,
+        )
+        assert page.evaluate("() => document.fonts.check('16px \"Audiowide\"')") is True
+        assert page.locator("main [style]").count() == 0
+
+        for loop in LOOP_SPECS:
+            page.locator(f"#loop-{loop.id}").click()
+            page.wait_for_timeout(180)
+            metrics = page.evaluate(
+                """() => {
+                    const dots = [...document.querySelectorAll('#loop-layer .pk-dot')];
+                    const maxOp = dots.reduce(
+                        (m, d) => Math.max(m, parseFloat(getComputedStyle(d).opacity) || 0), 0
+                    );
+                    const tr = document.getElementById('loop-tracks-layer');
+                    const mk = document.getElementById('markers-layer');
+                    return {
+                        tracks: document.querySelectorAll('#loop-tracks-layer path.lt').length,
+                        nodes: document.querySelectorAll('#loop-layer .loop-node').length,
+                        maxOp,
+                        rhythm: (document.getElementById('stepper-rhythm')?.textContent || ''),
+                        tracksBeforeMarkers: Boolean(
+                            tr && mk && (tr.compareDocumentPosition(mk) & 4)
+                        ),
+                    };
+                }"""
+            )
+            assert metrics["tracks"] >= 2, f"{loop.id}: {metrics}"
+            assert metrics["nodes"] == 1, f"{loop.id}: {metrics}"
+            assert metrics["maxOp"] > 0.05, f"{loop.id}: {metrics}"
+            assert metrics["rhythm"].strip(), f"{loop.id}: missing rhythm caption"
+            assert metrics["tracksBeforeMarkers"] is True
+
+        # Switching figure & proportion keeps active loop rendered without errors.
+        page.locator('.fig-btn[data-figure="female"]').click()
+        page.locator('.prop-btn[data-proportion="broad"]').click()
+        assert page.locator("#loop-tracks-layer path.lt").count() >= 2
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+    mob_page, mob_con, mob_err, mob_off = _open_audited_page(
+        browser, public_site_url, width=390, height=844, reduced_motion="reduce"
+    )
+    try:
+        assert mob_page.evaluate("document.documentElement.scrollWidth") <= 390
+        mob_height = mob_page.evaluate("document.documentElement.scrollHeight")
+        assert mob_height <= 12_000, f"expected mobile /sensory/ <= 12000px, got {mob_height}"
+        assert mob_page.locator("#sensory-jump-bar a").count() == 6
+        assert mob_page.locator("#compatibility details.mobile-fold").evaluate("el => el.open") is (
+            False
+        )
+        mob_page.locator('#sensory-jump-bar a[href="#compatibility"]').click()
+        assert mob_page.locator("#compatibility details.mobile-fold").evaluate("el => el.open") is (
+            True
+        )
+        _assert_clean_audit(mob_page, mob_con, mob_err, mob_off)
+    finally:
+        mob_page.context.close()

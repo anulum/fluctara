@@ -35,6 +35,7 @@
   <link rel="stylesheet" href="css/preview.css">
   <script src="js/main.js" defer></script>
   <script src="js/preview.js" defer></script>
+  <script src="js/fx.js" defer></script>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -109,7 +110,7 @@
   
   <div class="container gate-inner">
     <p class="gate-eyebrow">Anulum Institute &middot; Engineered in Switzerland</p>
-    <h1 class="gate-wordmark">Fluctara</h1>
+    <h1 class="gate-wordmark fx" data-fx="phase">Fluctara</h1>
     <p class="gate-statement">Hear a pulse made from two tones. Try a short sample, then explore the ten-minute session it comes from.</p>
     <div class="gate-actions">
       <button type="button" class="btn btn-primary preview-trigger" data-preview-src="https://app.fluctara.com/media/preview/instant-calm-main-30s.mp3" data-preview-title="Instant Calm &middot; 30-second excerpt" data-preview-meta="Rendered at the Stabilization phase parameters (3 min in). 432 Hz carrier, 10 Hz beat." data-preview-m="3" data-preview-n="5" data-preview-plate-hz="80" data-preview-beat-hz="10"><span aria-hidden="true">&#9654;</span> Hear a 30-second preview</button>
@@ -132,70 +133,44 @@
   <div class="container">
     <header class="section-intro fade-in">
       <p class="eyebrow"><span>01</span> The main product</p>
-      <h2>Audio that is built,<br>not selected from a shelf.</h2>
+      <h2 class="fx" data-fx="phase">Audio that is built,<br>not selected from a shelf.</h2>
       <p>Fluctara does not play a recording back to you. Each session is generated from parameters that are named, exposed, and the same ones described across this site. That is an unusual thing to lead with, and it is the point: if a system will not tell you what it produced, you cannot check it.</p>
     </header>
     <div class="intro-grid fade-in">
       <article>
         <h3>Binaural</h3>
-        <p>Two carriers, one per ear, offset by a small difference. The pulse is a product of hearing both at once, so it depends on separate delivery to each ear &mdash; this is the construction that needs headphones.</p>
+        <p>Two carriers, one per ear; the beat needs headphones.</p>
+        <a class="text-link" href="/programmes/">Browse programmes <span aria-hidden="true">&rarr;</span></a>
       </article>
       <article>
         <h3>Monaural</h3>
-        <p>The tones are summed before they reach the ear, so the pulse exists in the waveform itself. It survives a single speaker.</p>
+        <p>Tones summed in the waveform; survives a single speaker.</p>
+        <a class="text-link" href="/sessions/">How sessions work <span aria-hidden="true">&rarr;</span></a>
       </article>
       <article>
         <h3>Isochronic</h3>
-        <p>One carrier switched on and off at a pulse rate, with an explicit edge length so the switching does not produce a click.</p>
+        <p>One carrier gated cleanly at a pulse rate with measured loudness.</p>
+        <a class="text-link" href="/technology/">How audio is checked <span aria-hidden="true">&rarr;</span></a>
       </article>
       <article>
         <h3>Twelve-view signal and cymatics player</h3>
-        <p>Three views drawn from the playing audio (Lissajous, oscilloscope, spectrum), eight computed plate and pattern figures (Chladni, Faraday, membrane, spirals, tunnel) labelled as simulations rather than measurements, and an opt-in flashing visual-entrainment view behind an explicit photosensitivity gate.</p>
+        <p>Three audio views (Lissajous, oscilloscope, spectrum), eight simulated computed plate figures, and an opt-in flashing visual-entrainment view.</p>
+        <a class="text-link" href="/visual/">Explore the visual guide <span aria-hidden="true">&rarr;</span></a>
       </article>
       <article>
         <h3>Sensor-ready biofeedback (Lab)</h3>
-        <p>Experimental (Lab, Premium) Bluetooth LE heart-rate notifications (0x2A37) and closed-loop HRV adaptation run atop a unified SignalFrame contract and deterministic SensorProjector, alongside paced breathing available to every tier (its resonance rate comes from the calibration passport), built so EEG (LSL, BrainFlow) and wearable adapters plug in as each hardware path qualifies.</p>
+        <p>Experimental (Lab, Premium) BLE heart-rate (0x2A37) adaptation plus paced breathing available to every tier.</p>
+        <a class="text-link" href="/sensory/">Inspect the sensory atlas <span aria-hidden="true">&rarr;</span></a>
       </article>
       <article>
         <h3>Science and cultural exploration, kept distinct</h3>
-        <p>Use broadcast-measured acoustics, inspect peer-reviewed evidence records, or explore historical frequency traditions (432&nbsp;Hz, 528&nbsp;Hz, 136.1&nbsp;Hz) &mdash; every lane carries its own explicit label and never pretends to be a medical claim.</p>
+        <p>Measured acoustics, reviewed evidence, and labelled historical traditions &mdash; never a medical claim.</p>
+        <a class="text-link" href="/evidence-architecture/">Evidence architecture <span aria-hidden="true">&rarr;</span></a>
       </article>
     </div>
     <div class="intro-measure fade-in">
-      <p><strong>And then it is measured.</strong> Rendered audio is analysed rather than assumed. Five source rates are supported, each with its own true-peak oversampling factor, and the 48&nbsp;kHz path is checked against the EBU Loudness Test Set v5.0 minimum-requirement vectors. The quality report carries a receipt digest, so a report edited after the fact stops verifying.</p>
+      <p><strong>And then it is measured.</strong> Five source rates are checked for loudness and true peak (48&nbsp;kHz verified against EBU Loudness Test Set v5.0), sealed with a tamper-evident receipt digest.</p>
       <a href="/technology/" class="text-link">Read how the signal is built <span aria-hidden="true">&rarr;</span></a>
-    </div>
-    <div class="audience-overview fade-in" aria-labelledby="session-difference">
-      <div class="audience-head">
-        <h3 id="session-difference">What makes a Fluctara session different?</h3>
-        <p>Start with a sound you can hear. Then follow it back to its settings, its picture and the measurements behind it.</p>
-      </div>
-      <div class="audience-grid">
-        <article class="audience-card">
-          <span>Listening</span>
-          <h4>Follow the session</h4>
-          <p>Listen to the middle phase of Instant Calm, then see where its two tones change across the ten-minute session. Ready-made downloads cost 4&ndash;18&nbsp;EUR (plus VAT where applicable, calculated at checkout).</p>
-          <a class="text-link" href="/programmes/">Browse programmes and editions <span aria-hidden="true">&rarr;</span></a>
-        </article>
-        <article class="audience-card">
-          <span>Breath &amp; Lab</span>
-          <h4>Explore paced breathing and sensors</h4>
-          <p>The app includes paced breathing. Its experimental Premium Lab route also accepts compatible Bluetooth heart-rate devices. Device and browser support matter.</p>
-          <a class="text-link" href="/sessions/">Read how sessions work <span aria-hidden="true">&rarr;</span></a>
-        </article>
-        <article class="audience-card">
-          <span>Visual exploration</span>
-          <h4>Read the picture</h4>
-          <p>The oscilloscope traces the playing audio. A Chladni figure draws a pattern from an equation. Sacred Connection gives its five passages spiritual names and publishes the timing and sound of each.</p>
-          <a class="text-link" href="/visual/">Explore the visual guide <span aria-hidden="true">&rarr;</span></a>
-        </article>
-        <article class="audience-card">
-          <span>Engineering</span>
-          <h4>Inspect the render</h4>
-          <p>When a noise layer is used, its seed lets the renderer repeat that layer. The rendered audio is checked for loudness and true peak.</p>
-          <a class="text-link" href="/technology/">Read how the audio is checked <span aria-hidden="true">&rarr;</span></a>
-        </article>
-      </div>
     </div>
   </div>
 </section>
@@ -229,7 +204,7 @@
   <div class="container">
     <header class="section-intro fade-in">
       <p class="eyebrow"><span>02B</span> Sensory body map</p>
-      <h2>Where Fluctara senses the body,<br>acts on it, and closes a loop.</h2>
+      <h2 class="fx" data-fx="phase">Where Fluctara senses the body,<br>acts on it, and closes a loop.</h2>
       <p>Inspect nineteen anatomical sites, five closed-loop feedback pathways, and every hardware adapter listed in the live device catalogue. Each device carries its own implementation status &mdash; separating implemented adapters (awaiting hardware qualification), synthetic test signals, and planned routes &mdash; alongside direct manufacturer product links with no affiliation or medical claim.</p>
     </header>
     <div class="intro-measure fade-in">
@@ -244,26 +219,23 @@
   <div class="container">
     <header class="section-intro fade-in">
       <p class="eyebrow"><span>03</span> The system in full</p>
-      <h2>Every part of this,<br>written down.</h2>
+      <h2 class="fx" data-fx="decode">Every part of this,<br>written down.</h2>
       <p>Each page below states what it covers and what it does not claim. None of them ends without saying where the evidence stops.</p>
     </header>
     <div class="explore-grid fade-in">
-      <a class="explore-card" href="/technology/"><span>Signal</span><h3>How the signal is built</h3><p>Binaural, monaural, and isochronic construction, seeded noise, spatial placement, and the loudness standard applied to the result.</p></a>
-      <a class="explore-card" href="/sessions/"><span>Runtime</span><h3>Sessions and declared limits</h3><p>Protocol phases, duration scaling, the five preflight states, compilation, and what a delivery record does and does not prove.</p></a>
-      <a class="explore-card" href="/sensory/"><span>Sensors</span><h3>Sensory body map</h3><p>Nineteen anatomical interfaces, five closed-loop pathways, and every catalogued device with its own implementation status and manufacturer link.</p></a>
-      <a class="explore-card" href="/visual/"><span>Visual</span><h3>The visual layer</h3><p>Illustration, simulation, and declared stimulus &mdash; kept apart, with rate and a static alternative always stated.</p></a>
-      <a class="explore-card" href="/evidence-architecture/"><span>Evidence</span><h3>Evidence architecture</h3><p>Technical, research, and personal questions are not the same question. Here is how they are separated and enforced.</p></a>
-      <a class="explore-card" href="/safety/"><span>Safety</span><h3>Listening safety</h3><p>Volume, when to stop, when not to listen, photosensitivity, and the boundary against medical use.</p></a>
-      <a class="explore-card" href="/data-and-privacy/"><span>Data</span><h3>Data and privacy</h3><p>Sealed profile fields, what a session records, and why this website cannot make a network request at all.</p></a>
-      <a class="explore-card" href="/developers/"><span>Build</span><h3>For developers</h3><p>The API, the operations command line, native acceleration, and the licence that applies when you build on it.</p></a>
-      <a class="explore-card" href="/faq/"><span>Answers</span><h3>Questions and direct answers</h3><p>Headphones, accounts, safety, and what Fluctara does and does not claim &mdash; answered plainly.</p></a>
-      <a class="explore-card" href="/about/"><span>Project</span><h3>About this project</h3><p>Authorship, ORCID, licensing, language, and how a correction is submitted and recorded.</p></a>
-      <a class="explore-card explore-card-shop" href="/programmes/" data-conversion="explore-programmes"><span>Explore</span><h3>Prebuilt programmes</h3><p>Preview 15 prepared programmes and check purchase availability. Available editions use guest checkout &mdash; no app account needed.</p></a>
-      <a class="explore-card" href="/pricing/"><span>Plans</span><h3>Pricing and memberships</h3><p>Compare one-off downloads in euro (4&ndash;18&nbsp;EUR, plus VAT where applicable, calculated at checkout) against Free, Premium, Pro, and Enterprise application tiers listed in Swiss francs.</p></a>
-      <a class="explore-card" href="/collections/"><span>Sets</span><h3>Collections</h3><p>Named sets of exact programme versions. A collection never broadens the evidence or safety status of its members.</p></a>
+      <a class="explore-card" href="/technology/"><span>Signal</span><h3>How the signal is built</h3></a>
+      <a class="explore-card" href="/sessions/"><span>Runtime</span><h3>Sessions and limits</h3></a>
+      <a class="explore-card" href="/visual/"><span>Visual</span><h3>The visual layer</h3></a>
+      <a class="explore-card" href="/evidence-architecture/"><span>Evidence</span><h3>Evidence architecture</h3></a>
+      <a class="explore-card" href="/safety/"><span>Safety</span><h3>Listening safety</h3></a>
+      <a class="explore-card" href="/data-and-privacy/"><span>Data</span><h3>Data and privacy</h3></a>
+      <a class="explore-card" href="/developers/"><span>Build</span><h3>For developers</h3></a>
+      <a class="explore-card" href="/faq/"><span>Answers</span><h3>Questions and answers</h3></a>
+      <a class="explore-card" href="/about/"><span>Project</span><h3>About this project</h3></a>
+      <a class="explore-card" href="/collections/"><span>Sets</span><h3>Collections</h3></a>
     </div>
     <div class="explore-records fade-in">
-      <p>Two of these are living records rather than explanations: the <a href="/evidence/">Evidence Lens</a> publishes research findings with their method, uncertainty, limitations, and expiry attached, and <a href="/reliability/">Reliability</a> publishes technical records. Both are empty until something has passed review, and an empty record is shown as empty rather than filled with something weaker.</p>
+      <p>Two of these are living records rather than explanations: the <a href="/evidence/">Evidence Lens</a> publishes research findings with their method, uncertainty, limitations, and expiry attached, and <a href="/reliability/">Reliability</a> publishes technical records. Both are empty until something has passed review, and an empty record is shown as empty rather than filled with something weaker. <a href="/explore/" class="text-link">Browse the full annotated system directory <span aria-hidden="true">&rarr;</span></a></p>
     </div>
     <aside class="research-boundary fade-in"><div><span>Research lane</span><strong>Methods, records, and collaboration</strong><a href="https://orcid.org/0009-0009-3560-0851" target="_blank" rel="noopener">Founder ORCID &#8599;</a></div><div><span>Experimental lane</span><strong>Hypotheses and prototypes remain labelled</strong><a href="mailto:protoscience@anulum.li?subject=Fluctara%20experimental%20research">Discuss research &rarr;</a></div><p>Neither lane automatically becomes an available product, an app feature, or an outcome claim.</p></aside>
   </div>
@@ -289,39 +261,7 @@
     <p class="prebuilt-preview">Hear a short preview of a generated session.<button type="button" class="btn btn-outline preview-trigger" data-preview-src="https://app.fluctara.com/media/preview/instant-calm-main-30s.mp3" data-preview-title="Alpha 10 Hz &middot; 30-second excerpt" data-preview-meta="Exact excerpt from the main phase of a 10-minute programme, taken 3 minutes in. 432 Hz carrier, 10 Hz beat." data-preview-m="3" data-preview-n="5" data-preview-plate-hz="80" data-preview-beat-hz="10">Play a preview demo</button></p>
     <div id="release-standard" class="prebuilt-standard fade-in"><p><strong>Exact file.</strong> Version, format, duration, and SHA-256 identity travel with every approved release.</p><p><strong>Direct delivery.</strong> Approved purchases use guest checkout and private passwordless delivery without an app gate.</p><p><strong>Explicit limits.</strong> Safety context and evidence status appear beside the offer instead of being converted into a promise.</p></div>
     <div class="plans-overview fade-in" aria-label="Ways to use Fluctara">
-      <div class="plans-overview-head">
-        <h3>Downloads or application membership</h3>
-        <p>Direct file downloads are one-off purchases in EUR (plus VAT where applicable, calculated at checkout via Polar). Application membership tiers are listed in CHF for comparison (plus VAT where applicable, calculated at checkout when paid billing is enabled); check the application's membership page for current billing availability.</p>
-      </div>
-      <div class="plans-grid">
-        <article class="plan-card">
-          <span>Downloads</span>
-          <h4>4&ndash;18 EUR</h4>
-          <p>Plus VAT where applicable, calculated at checkout. 15 ready-made programmes in WAV, FLAC, and MP3 (+ optional 1080p MP4). Guest checkout, no account required.</p>
-        </article>
-        <article class="plan-card">
-          <span>App Free</span>
-          <h4>0 CHF</h4>
-          <p>Not a trial that expires; no credit card. 3 sessions/week (up to 20 min), 7 days history, core synthesis, safety, and Lab EVS.</p>
-        </article>
-        <article class="plan-card plan-card-featured">
-          <span>App Premium</span>
-          <h4>9.99 CHF / mo</h4>
-          <p>99.99 CHF/yr, plus VAT where applicable, calculated at checkout. Unlimited sessions (60 min), 3 device integrations (Lab), 90 days history, expert mode, plus Lab cymatics and biofeedback.</p>
-        </article>
-        <article class="plan-card">
-          <span>App Pro</span>
-          <h4>19.99 CHF / mo</h4>
-          <p>199.99 CHF/yr, plus VAT where applicable, calculated at checkout. Unlimited sessions (120 min), unlimited device integrations (Lab) and history, Lab SCPN/SSGF workspaces, and research export.</p>
-        </article>
-      </div>
-      <p class="plans-footnote"><a href="/pricing/" class="text-link">Compare every tier and Enterprise licensing in full <span aria-hidden="true">&rarr;</span></a></p>
-    </div>
-    <div class="prebuilt-secondary-action fade-in">
-<!-- catalogue-cta:start -->
-<a href="/programmes/" class="btn btn-primary" data-conversion="explore-programmes">Browse direct downloads</a>
-<a href="/technology/" class="btn btn-outline">Review the technology</a>
-<!-- catalogue-cta:end -->
+      <p class="plans-line"><strong>Plans &amp; downloads:</strong> Downloads 4&ndash;18 EUR &middot; App Free 0 CHF (not a trial that expires) &middot; App Premium 9.99 CHF / mo (3 device integrations (Lab)) &middot; App Pro 19.99 CHF / mo (unlimited device integrations (Lab)) &mdash; plus VAT where applicable, calculated at checkout. <a href="/pricing/" class="text-link">Compare every tier in full <span aria-hidden="true">&rarr;</span></a></p>
     </div>
   </div>
 </section>
@@ -330,7 +270,7 @@
   <span id="roadmap" class="legacy-anchor" aria-hidden="true"></span><span id="faq" class="legacy-anchor" aria-hidden="true"></span><span id="final-orientation" class="legacy-anchor" aria-hidden="true"></span>
   <div class="container closing-layout">
     <p class="eyebrow"><span>05</span> Start a session</p>
-    <h2>Enter the system.<br>Keep the limits visible.</h2>
+    <h2 class="fx" data-fx="sweep">Enter the system.<br>Keep the limits visible.</h2>
     <p>Choose a protocol, inspect the parameters, and run structured sessions on Fluctara's primary application surface. The Free tier is not a trial that expires &mdash; three sessions a week with no credit card required; Premium adds experimental Lab biofeedback, cymatics, and device workspaces.</p>
     <div class="gate-actions"><a href="https://app.fluctara.com/session" class="btn btn-primary app-primary-action" data-conversion="open-app">Open Fluctara App <span aria-hidden="true">&#8599;</span></a><a href="/safety/" class="btn btn-outline">Read the safety page first</a></div>
   </div>
@@ -400,7 +340,7 @@
   <div class="container">
     <div class="footer-grid footer-grid-expanded">
       <div><h2 class="footer-brand">Fluctara</h2><p>Research-led audio software with explicit evidence, safety, and experimental boundaries.</p></div>
-      <div><h3>System</h3><a href="/technology/">Signal technology</a><a href="/sessions/">Sessions and limits</a><a href="/sensory/">Sensory body map</a><a href="/visual/">Visual layer</a><a href="/developers/">For developers</a></div>
+      <div><h3>System</h3><a href="/explore/">Explore the system</a><a href="/technology/">Signal technology</a><a href="/sessions/">Sessions and limits</a><a href="/sensory/">Sensory body map</a><a href="/visual/">Visual layer</a><a href="/developers/">For developers</a></div>
       <div><h3>Catalogue</h3><a href="/programmes/">Programmes</a><a href="https://api.fluctara.com/api/v1/public-purchases/recover">My purchases</a><a href="/collections/">Collections</a><a href="/licence/">File licence</a><a href="https://app.fluctara.com/session">Open App</a></div>
       <div><h3>Trust</h3><a href="/evidence-architecture/">Evidence architecture</a><a href="/evidence/">Evidence Lens</a><a href="/reliability/">Reliability</a><a href="/safety/">Safety</a><a href="/data-and-privacy/">Data and privacy</a></div>
       <div><h3>Help and legal</h3><a href="/about/">About</a><a href="/faq/">FAQ</a><a href="mailto:protoscience@anulum.li">Contact support</a><a href="accessibility.html">Accessibility</a><a href="privacy-policy.html">Privacy Policy</a><a href="terms.html">Terms of Service</a></div>

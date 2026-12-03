@@ -69,8 +69,8 @@ def test_landing_preserves_exact_catalogue_authority_markers() -> None:
 
     assert html.count("<!-- catalogue-feature:start -->") == 1
     assert html.count("<!-- catalogue-feature:end -->") == 1
-    assert html.count("<!-- catalogue-cta:start -->") == 2
-    assert html.count("<!-- catalogue-cta:end -->") == 2
+    assert html.count("<!-- catalogue-cta:start -->") == 1
+    assert html.count("<!-- catalogue-cta:end -->") == 1
     assert html.index('id="prebuilt-programmes"') < html.index("<!-- catalogue-feature:start -->")
     assert html.index("<!-- catalogue-feature:end -->") < html.index('id="release-standard"')
     assert '<div id="release-standard" class="prebuilt-standard' in html
@@ -170,18 +170,25 @@ def test_public_copy_keeps_visual_modes_lab_sensors_and_billing_honest() -> None
 
 
 def test_landing_and_topic_pages_surface_audience_lanes_visual_bridge_and_cli() -> None:
-    """Landing exposes four audience lanes and 14 Hz visual bridge; topics match preview.js/cli."""
+    """Landing exposes merged capability deep links and 14 Hz bridge; topics match preview/cli."""
     html, _ = parse_landing()
 
-    assert 'class="audience-overview' in html
-    assert "What makes a Fluctara session different?" in html
-    cards = re.findall(r'<article class="audience-card">(.*?)</article>', html, flags=re.S)
+    intro_match = re.search(
+        r'<div class="intro-grid fade-in">(.*?)</div>\s*<div class="intro-measure',
+        html,
+        flags=re.S,
+    )
+    assert intro_match is not None
+    cards = re.findall(r"<article>(.*?)</article>", intro_match.group(1), flags=re.S)
     assert [re.findall(r'<a class="text-link" href="([^"]+)"', card) for card in cards] == [
         ["/programmes/"],
         ["/sessions/"],
-        ["/visual/"],
         ["/technology/"],
+        ["/visual/"],
+        ["/sensory/"],
+        ["/evidence-architecture/"],
     ]
+    assert 'href="/explore/"' in html
     assert 'class="coherence-bridge' in html
     assert "deep-focus-and-flow-state-main-30s.mp3" in html
     assert "Open 14 Hz audio &amp; visual player" in html
