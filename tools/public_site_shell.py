@@ -49,6 +49,7 @@ CATALOGUE_FORM_ACTION = " https://api.fluctara.com https://polar.sh"
 PRIMARY_NAVIGATION: tuple[tuple[str, str], ...] = (
     ("/technology/", "Technology"),
     ("/sessions/", "Sessions"),
+    ("/sensory/", "Sensory"),
     ("/evidence-architecture/", "Evidence"),
     ("/safety/", "Safety"),
     ("/programmes/", "Programmes"),
@@ -63,6 +64,7 @@ FOOTER_MAP: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
         (
             ("/technology/", "Signal technology"),
             ("/sessions/", "Sessions and limits"),
+            ("/sensory/", "Sensory body map"),
             ("/visual/", "Visual layer"),
             ("/developers/", "For developers"),
         ),

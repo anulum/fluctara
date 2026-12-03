@@ -11,6 +11,7 @@
   window.FLUCTARA_BODY_MAP = Object.freeze({
   "schema": "fluctara.body-map.v1",
   "generated_from": "fluctara.devices.catalog",
+  "manufacturer_disclaimer": "Manufacturer names and links identify the devices. No affiliation or endorsement is implied.",
   "status_labels": {
     "works_today": {
       "label": "Works today",
@@ -89,7 +90,12 @@
           "status": "adapter_implemented_unqualified",
           "requirement": "Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "OpenBCI",
+        "url": "https://shop.openbci.com/products/cyton-biosensing-board-8-channel",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "openbci_cyton_daisy": {
       "device_type": "openbci_cyton_daisy",
@@ -115,7 +121,12 @@
           "status": "adapter_implemented_unqualified",
           "requirement": "Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "OpenBCI",
+        "url": "https://shop.openbci.com/products/cyton-daisy-biosensing-boards-16-channels",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "openbci_ganglion": {
       "device_type": "openbci_ganglion",
@@ -136,7 +147,12 @@
           "status": "adapter_implemented_unqualified",
           "requirement": "Browser Chromium Web Bluetooth 0xFE84 18/19-bit delta driver implemented; requires live hardware qualification."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "OpenBCI",
+        "url": "https://shop.openbci.com/products/ganglion-board",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "muse_2": {
       "device_type": "muse_2",
@@ -157,7 +173,12 @@
           "status": "adapter_implemented_unqualified",
           "requirement": "Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Muse (Interaxon)",
+        "url": "https://choosemuse.com/products/muse-2",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "muse_s": {
       "device_type": "muse_s",
@@ -178,7 +199,13 @@
           "status": "adapter_implemented_unqualified",
           "requirement": "Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Muse (Interaxon)",
+        "url": "https://choosemuse.com/products/muse-s-athena",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+      }
     },
     "neurosity_crown": {
       "device_type": "neurosity_crown",
@@ -199,7 +226,12 @@
           "status": "not_integrated",
           "requirement": "The Neurosity SDK and account sign-in are not integrated."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Neurosity",
+        "url": "https://neurosity.co/crown",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "synthetic_hr": {
       "device_type": "synthetic_hr",
@@ -231,7 +263,12 @@
           "status": "not_integrated",
           "requirement": "Needs an Oura API application registered by the operator."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Oura",
+        "url": "https://ouraring.com/",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "whoop_band": {
       "device_type": "whoop_band",
@@ -247,7 +284,12 @@
           "status": "not_integrated",
           "requirement": "Needs a WHOOP developer application registered by the operator."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "WHOOP",
+        "url": "https://www.whoop.com/",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "generic_ble_hr": {
       "device_type": "generic_ble_hr",
@@ -279,7 +321,12 @@
           "status": "not_integrated",
           "requirement": "Needs the Emotiv Cortex app on the user's computer and an Emotiv client ID and licence."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "EMOTIV",
+        "url": "https://www.emotiv.com/epoc-x",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "emotiv_insight": {
       "device_type": "emotiv_insight",
@@ -295,7 +342,12 @@
           "status": "not_integrated",
           "requirement": "Needs the Emotiv Cortex app on the user's computer and an Emotiv client ID and licence."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "EMOTIV",
+        "url": "https://www.emotiv.com/insight",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "focuscalm": {
       "device_type": "focuscalm",
@@ -311,7 +363,12 @@
           "status": "not_integrated",
           "requirement": "No published device protocol and no BrainFlow board were found."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "FocusCalm (BrainCo)",
+        "url": "https://focuscalm.com/",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "mendi_fnirs": {
       "device_type": "mendi_fnirs",
@@ -327,7 +384,12 @@
           "status": "not_integrated",
           "requirement": "The vendor's Bluetooth protocol is not published."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Mendi",
+        "url": "https://www.mendi.io/products/mendi",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "lsl_stream": {
       "device_type": "lsl_stream",
@@ -364,7 +426,12 @@
           "status": "not_integrated",
           "requirement": "Needs a Polar AccessLink client registered by the operator."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Polar",
+        "url": "https://www.polar.com/en/sensors/h10-heart-rate-sensor",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "polar_verity": {
       "device_type": "polar_verity",
@@ -385,7 +452,12 @@
           "status": "not_integrated",
           "requirement": "Needs a Polar AccessLink client registered by the operator."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Polar",
+        "url": "https://www.polar.com/en/products/accessories/polar-verity-sense",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "fitbit": {
       "device_type": "fitbit",
@@ -401,7 +473,12 @@
           "status": "not_integrated",
           "requirement": "Needs a Fitbit developer application registered by the operator."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Google Fitbit",
+        "url": "https://store.google.com/category/watches_trackers",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "garmin": {
       "device_type": "garmin",
@@ -417,7 +494,12 @@
           "status": "not_integrated",
           "requirement": "Needs Garmin Health API partner approval for the operator."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Garmin",
+        "url": "https://www.garmin.com/en-GB/c/wearables-smartwatches/",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "samsung_health": {
       "device_type": "samsung_health",
@@ -433,7 +515,12 @@
           "status": "not_integrated",
           "requirement": "Samsung Health data is available only to an approved Android app; none exists."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Samsung",
+        "url": "https://www.samsung.com/global/galaxy/apps/samsung-health/",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "huawei_health": {
       "device_type": "huawei_health",
@@ -449,7 +536,12 @@
           "status": "not_integrated",
           "requirement": "Needs Huawei Health Kit partner approval for the operator."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Huawei",
+        "url": "https://consumer.huawei.com/en/mobileservices/health/",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "apple_watch": {
       "device_type": "apple_watch",
@@ -465,7 +557,12 @@
           "status": "not_integrated",
           "requirement": "HealthKit data needs an iOS companion app; none exists."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Apple",
+        "url": "https://www.apple.com/watch/",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "withings": {
       "device_type": "withings",
@@ -481,7 +578,12 @@
           "status": "not_integrated",
           "requirement": "Needs a Withings developer application registered by the operator."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Withings",
+        "url": "https://www.withings.com/",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "eightsleep": {
       "device_type": "eightsleep",
@@ -497,7 +599,12 @@
           "status": "not_integrated",
           "requirement": "No public Eight Sleep API was found."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Eight Sleep",
+        "url": "https://www.eightsleep.com/",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "terra_unified": {
       "device_type": "terra_unified",
@@ -513,7 +620,12 @@
           "status": "not_integrated",
           "requirement": "Needs a paid Terra plan and API key held by the operator."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Terra",
+        "url": "https://tryterra.co/",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "emotibit": {
       "device_type": "emotibit",
@@ -529,7 +641,12 @@
           "status": "adapter_implemented_unqualified",
           "requirement": "Local installation on the same LAN as EmotiBit; streams PPG, EDA, skin temperature and 6-axis IMU via BrainFlow."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "EmotiBit",
+        "url": "https://www.emotibit.com/",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "heartmath": {
       "device_type": "heartmath",
@@ -545,7 +662,12 @@
           "status": "not_integrated",
           "requirement": "The sensor's Bluetooth profile has not been verified."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "HeartMath",
+        "url": "https://www.heartmath.com/products/",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "spire": {
       "device_type": "spire",
@@ -561,7 +683,12 @@
           "status": "not_integrated",
           "requirement": "No published device protocol was found."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Wellinks (Spire)",
+        "url": "https://www.wellinks.com/spire",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "lief": {
       "device_type": "lief",
@@ -577,7 +704,12 @@
           "status": "not_integrated",
           "requirement": "No published device protocol was found."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Lief Therapeutics",
+        "url": "https://lief.ai/",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "apollo_neuro": {
       "device_type": "apollo_neuro",
@@ -593,7 +725,12 @@
           "status": "not_integrated",
           "requirement": "No published device protocol was found."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Apollo Neuroscience",
+        "url": "https://apolloneuro.com/",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "dexcom": {
       "device_type": "dexcom",
@@ -609,7 +746,12 @@
           "status": "not_integrated",
           "requirement": "Needs a Dexcom developer application registered by the operator."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Dexcom",
+        "url": "https://www.dexcom.com/",
+        "hint": "opens the manufacturer's site"
+      }
     },
     "freestyle_libre": {
       "device_type": "freestyle_libre",
@@ -625,7 +767,12 @@
           "status": "not_integrated",
           "requirement": "No official public FreeStyle Libre data API was found."
         }
-      ]
+      ],
+      "manufacturer": {
+        "manufacturer": "Abbott FreeStyle Libre",
+        "url": "https://www.freestyle.abbott/",
+        "hint": "opens the manufacturer's site"
+      }
     }
   },
   "interfaces": [
@@ -636,6 +783,13 @@
       "direction": "measures",
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
+      "status_counts": {
+        "works_today": 7,
+        "simulated": 1,
+        "planned": 3
+      },
+      "status_breakdown": "✓ 7 works today · ◈ 1 simulated · ○ 3 planned",
+      "callout_status": "✓7 · ◈1 · ○3",
       "has_simulated": true,
       "views": [
         "front",
@@ -663,132 +817,211 @@
       "devices": [
         {
           "name": "OpenBCI Cyton (8 ch · 250 Hz)",
+          "display_name": "OpenBCI Cyton",
           "source": "catalog",
           "device_type": "openbci_cyton",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
           "transports": [
             "brainflow_local",
             "web_serial",
             "web_usb"
           ],
-          "detail": "brainflow_local [adapter_implemented_unqualified]: Local installation with the OpenBCI USB dongle; pass its serial port. web_serial [adapter_implemented_unqualified]: Browser Chromium Web Serial 33-byte ADS1299 binary driver implemented; requires live hardware qualification. web_usb [adapter_implemented_unqualified]: Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification."
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the OpenBCI USB dongle; pass its serial port. Web Serial (adapter implemented · not yet hardware-qualified): Browser Chromium Web Serial 33-byte ADS1299 binary driver implemented; requires live hardware qualification. WebUSB (adapter implemented · not yet hardware-qualified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
+          "technical_detail": "device_type=openbci_cyton · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_serial [adapter_implemented_unqualified], web_usb [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/cyton-biosensing-board-8-channel",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "OpenBCI Cyton+Daisy (16 ch · 125 Hz)",
+          "display_name": "OpenBCI Cyton+Daisy",
           "source": "catalog",
           "device_type": "openbci_cyton_daisy",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
           "transports": [
             "brainflow_local",
             "web_serial",
             "web_usb"
           ],
-          "detail": "brainflow_local [adapter_implemented_unqualified]: Local installation with the OpenBCI USB dongle; pass its serial port. web_serial [adapter_implemented_unqualified]: Browser Chromium Web Serial 16-channel Daisy binary driver implemented; requires live hardware qualification. web_usb [adapter_implemented_unqualified]: Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification."
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the OpenBCI USB dongle; pass its serial port. Web Serial (adapter implemented · not yet hardware-qualified): Browser Chromium Web Serial 16-channel Daisy binary driver implemented; requires live hardware qualification. WebUSB (adapter implemented · not yet hardware-qualified): Browser Chromium WebUSB FTDI/CP2102 serial bridge implemented; requires live hardware qualification.",
+          "technical_detail": "device_type=openbci_cyton_daisy · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_serial [adapter_implemented_unqualified], web_usb [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/cyton-daisy-biosensing-boards-16-channels",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "OpenBCI Ganglion (4 ch · 200 Hz)",
+          "display_name": "OpenBCI Ganglion",
           "source": "catalog",
           "device_type": "openbci_ganglion",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
           "transports": [
             "brainflow_local",
             "web_bluetooth"
           ],
-          "detail": "brainflow_local [adapter_implemented_unqualified]: Local installation with the Ganglion BLE dongle or host BLE; pass serial port or MAC. web_bluetooth [adapter_implemented_unqualified]: Browser Chromium Web Bluetooth 0xFE84 18/19-bit delta driver implemented; requires live hardware qualification."
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the Ganglion BLE dongle or host BLE; pass serial port or MAC. Web Bluetooth (adapter implemented · not yet hardware-qualified): Browser Chromium Web Bluetooth 0xFE84 18/19-bit delta driver implemented; requires live hardware qualification.",
+          "technical_detail": "device_type=openbci_ganglion · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "OpenBCI",
+            "url": "https://shop.openbci.com/products/ganglion-board",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "Muse 2 (4 ch · 256 Hz)",
+          "display_name": "Muse 2",
           "source": "catalog",
           "device_type": "muse_2",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
           "transports": [
             "brainflow_local",
             "web_bluetooth"
           ],
-          "detail": "brainflow_local [adapter_implemented_unqualified]: Local installation with Bluetooth Low Energy on the host; optional MAC address. web_bluetooth [adapter_implemented_unqualified]: Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host."
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+          "technical_detail": "device_type=muse_2 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Muse (Interaxon)",
+            "url": "https://choosemuse.com/products/muse-2",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "Muse S (4 ch · 256 Hz)",
+          "display_name": "Muse S",
           "source": "catalog",
           "device_type": "muse_s",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
           "transports": [
             "brainflow_local",
             "web_bluetooth"
           ],
-          "detail": "brainflow_local [adapter_implemented_unqualified]: Local installation with Bluetooth Low Energy on the host; optional MAC address. web_bluetooth [adapter_implemented_unqualified]: Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host."
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+          "technical_detail": "device_type=muse_s · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Muse (Interaxon)",
+            "url": "https://choosemuse.com/products/muse-s-athena",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+          }
         },
         {
           "name": "Neurosity Crown (8 ch · 256 Hz)",
+          "display_name": "Neurosity Crown",
           "source": "catalog",
           "device_type": "neurosity_crown",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
           "transports": [
             "brainflow_local",
             "vendor_sdk"
           ],
-          "detail": "brainflow_local [adapter_implemented_unqualified]: Local installation on the same network as the Crown, which broadcasts its stream. vendor_sdk [not_integrated]: The Neurosity SDK and account sign-in are not integrated."
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation on the same network as the Crown, which broadcasts its stream. Vendor SDK (planned · not integrated yet): The Neurosity SDK and account sign-in are not integrated.",
+          "technical_detail": "device_type=neurosity_crown · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], vendor_sdk [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "Neurosity",
+            "url": "https://neurosity.co/crown",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "Lab Streaming Layer (LSL) Stream (1 ch · 256 Hz)",
+          "display_name": "Lab Streaming Layer (LSL) Stream",
           "source": "catalog",
           "device_type": "lsl_stream",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
           "transports": [
             "lsl_local"
           ],
-          "detail": "lsl_local [adapter_implemented_unqualified]: Local installation on the same LAN as an LSL outlet (EEG, Muse, OpenBCI, Neurable or research rig); pass stream type and optional stream name."
+          "detail": "Local Lab Streaming Layer (LSL) (adapter implemented · not yet hardware-qualified): Local installation on the same LAN as an LSL outlet (EEG, Muse, OpenBCI, Neurable or research rig); pass stream type and optional stream name.",
+          "technical_detail": "device_type=lsl_stream · integration=adapter_implemented_unqualified · paths: lsl_local [adapter_implemented_unqualified]"
         },
         {
           "name": "Synthetic EEG (8 ch · 256 Hz)",
+          "display_name": "Synthetic EEG",
           "source": "catalog",
           "device_type": "synthetic_eeg",
           "integration": "simulated_unqualified",
           "public_status": "simulated",
+          "status_plain": "simulated · synthetic test signal",
           "transports": [
             "synthetic"
           ],
-          "detail": "synthetic [simulated_unqualified]: Generated in the server process for testing; not a physical signal."
+          "detail": "Synthetic generator (simulated · synthetic test signal): Generated in the server process for testing; not a physical signal.",
+          "technical_detail": "device_type=synthetic_eeg · integration=simulated_unqualified · paths: synthetic [simulated_unqualified]"
         },
         {
           "name": "Emotiv EPOC X (14 ch · 256 Hz)",
+          "display_name": "Emotiv EPOC X",
           "source": "catalog",
           "device_type": "emotiv_epoc_x",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "emotiv_cortex_local"
           ],
-          "detail": "emotiv_cortex_local [not_integrated]: Needs the Emotiv Cortex app on the user's computer and an Emotiv client ID and licence."
+          "detail": "Emotiv Cortex (local) (planned · not integrated yet): Needs the Emotiv Cortex app on the user's computer and an Emotiv client ID and licence.",
+          "technical_detail": "device_type=emotiv_epoc_x · integration=not_integrated · paths: emotiv_cortex_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "EMOTIV",
+            "url": "https://www.emotiv.com/epoc-x",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "Emotiv Insight (5 ch · 128 Hz)",
+          "display_name": "Emotiv Insight",
           "source": "catalog",
           "device_type": "emotiv_insight",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "emotiv_cortex_local"
           ],
-          "detail": "emotiv_cortex_local [not_integrated]: Needs the Emotiv Cortex app on the user's computer and an Emotiv client ID and licence."
+          "detail": "Emotiv Cortex (local) (planned · not integrated yet): Needs the Emotiv Cortex app on the user's computer and an Emotiv client ID and licence.",
+          "technical_detail": "device_type=emotiv_insight · integration=not_integrated · paths: emotiv_cortex_local [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "EMOTIV",
+            "url": "https://www.emotiv.com/insight",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "FocusCalm (2 ch · 512 Hz)",
+          "display_name": "FocusCalm",
           "source": "catalog",
           "device_type": "focuscalm",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "none"
           ],
-          "detail": "none [not_integrated]: No published device protocol and no BrainFlow board were found."
+          "detail": "No published transport (planned · not integrated yet): No published device protocol and no BrainFlow board were found.",
+          "technical_detail": "device_type=focuscalm · integration=not_integrated · paths: none [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "FocusCalm (BrainCo)",
+            "url": "https://focuscalm.com/",
+            "hint": "opens the manufacturer's site"
+          }
         }
       ],
       "note": "Hardware timing qualification remains open on every physical EEG transport; Tier-1 sub-cycle loops refuse Bluetooth A2DP or routes above 40 ms."
@@ -800,6 +1033,13 @@
       "direction": "measures",
       "status": "planned",
       "catalog_status": "not_integrated",
+      "status_counts": {
+        "works_today": 0,
+        "simulated": 0,
+        "planned": 1
+      },
+      "status_breakdown": "○ Planned",
+      "callout_status": "○ Planned",
       "has_simulated": false,
       "views": [
         "front"
@@ -819,14 +1059,22 @@
       "devices": [
         {
           "name": "Mendi fNIRS (10 Hz)",
+          "display_name": "Mendi fNIRS",
           "source": "catalog",
           "device_type": "mendi_fnirs",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "web_bluetooth"
           ],
-          "detail": "web_bluetooth [not_integrated]: The vendor's Bluetooth protocol is not published."
+          "detail": "Web Bluetooth (planned · not integrated yet): The vendor's Bluetooth protocol is not published.",
+          "technical_detail": "device_type=mendi_fnirs · integration=not_integrated · paths: web_bluetooth [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "Mendi",
+            "url": "https://www.mendi.io/products/mendi",
+            "hint": "opens the manufacturer's site"
+          }
         }
       ],
       "note": "Not built yet. Shown in the catalogue with honest not_integrated status."
@@ -838,6 +1086,13 @@
       "direction": "measures",
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
+      "status_counts": {
+        "works_today": 2,
+        "simulated": 0,
+        "planned": 0
+      },
+      "status_breakdown": "✓ Works today",
+      "callout_status": "✓ Works today",
       "has_simulated": false,
       "views": [
         "front"
@@ -857,27 +1112,44 @@
       "devices": [
         {
           "name": "Muse 2 (4 ch · 256 Hz)",
+          "display_name": "Muse 2",
           "source": "catalog",
           "device_type": "muse_2",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
           "transports": [
             "brainflow_local",
             "web_bluetooth"
           ],
-          "detail": "64 Hz 24-bit optical PPG over Web Bluetooth 0xFE8D. brainflow_local [adapter_implemented_unqualified]: Local installation with Bluetooth Low Energy on the host; optional MAC address. web_bluetooth [adapter_implemented_unqualified]: Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host."
+          "detail": "64 Hz 24-bit optical PPG over Web Bluetooth 0xFE8D. Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+          "technical_detail": "device_type=muse_2 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Muse (Interaxon)",
+            "url": "https://choosemuse.com/products/muse-2",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "Muse S (4 ch · 256 Hz)",
+          "display_name": "Muse S",
           "source": "catalog",
           "device_type": "muse_s",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
           "transports": [
             "brainflow_local",
             "web_bluetooth"
           ],
-          "detail": "64 Hz 24-bit optical PPG over Web Bluetooth 0xFE8D. brainflow_local [adapter_implemented_unqualified]: Local installation with Bluetooth Low Energy on the host; optional MAC address. web_bluetooth [adapter_implemented_unqualified]: Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host."
+          "detail": "64 Hz 24-bit optical PPG over Web Bluetooth 0xFE8D. Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+          "technical_detail": "device_type=muse_s · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Muse (Interaxon)",
+            "url": "https://choosemuse.com/products/muse-s-athena",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+          }
         }
       ],
       "note": "Safari, iOS WebKit, and Firefox require a native host bridge for BLE transports."
@@ -889,6 +1161,13 @@
       "direction": "measures",
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
+      "status_counts": {
+        "works_today": 2,
+        "simulated": 0,
+        "planned": 0
+      },
+      "status_breakdown": "✓ Works today",
+      "callout_status": "✓ Works today",
       "has_simulated": false,
       "views": [
         "front",
@@ -916,27 +1195,44 @@
       "devices": [
         {
           "name": "Muse 2 (4 ch · 256 Hz)",
+          "display_name": "Muse 2",
           "source": "catalog",
           "device_type": "muse_2",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
           "transports": [
             "brainflow_local",
             "web_bluetooth"
           ],
-          "detail": "52 Hz inertial motion stream over Web Bluetooth 0xFE8D. brainflow_local [adapter_implemented_unqualified]: Local installation with Bluetooth Low Energy on the host; optional MAC address. web_bluetooth [adapter_implemented_unqualified]: Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host."
+          "detail": "52 Hz inertial motion stream over Web Bluetooth 0xFE8D. Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+          "technical_detail": "device_type=muse_2 · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Muse (Interaxon)",
+            "url": "https://choosemuse.com/products/muse-2",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "Muse S (4 ch · 256 Hz)",
+          "display_name": "Muse S",
           "source": "catalog",
           "device_type": "muse_s",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
           "transports": [
             "brainflow_local",
             "web_bluetooth"
           ],
-          "detail": "52 Hz inertial motion stream over Web Bluetooth 0xFE8D. brainflow_local [adapter_implemented_unqualified]: Local installation with Bluetooth Low Energy on the host; optional MAC address. web_bluetooth [adapter_implemented_unqualified]: Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host."
+          "detail": "52 Hz inertial motion stream over Web Bluetooth 0xFE8D. Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with Bluetooth Low Energy on the host; optional MAC address. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Muse 0xFE8D 256 Hz EEG, 64 Hz 24-bit PPG, and 52 Hz IMU); Safari, iOS WebKit, and Firefox require a native host.",
+          "technical_detail": "device_type=muse_s · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_bluetooth [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Muse (Interaxon)",
+            "url": "https://choosemuse.com/products/muse-s-athena",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+          }
         }
       ],
       "note": "Feeds signal-quality annotations on fluctara.frame.v1 rather than clinical motion diagnostics."
@@ -948,6 +1244,13 @@
       "direction": "measures",
       "status": "planned",
       "catalog_status": "not_integrated",
+      "status_counts": {
+        "works_today": 0,
+        "simulated": 0,
+        "planned": 1
+      },
+      "status_breakdown": "○ Planned",
+      "callout_status": "○ Planned",
       "has_simulated": false,
       "views": [
         "front"
@@ -967,11 +1270,14 @@
       "devices": [
         {
           "name": "Gaze & Eye-Tracking Interface (Owner roadmap)",
+          "display_name": "Gaze & Eye-Tracking Interface (Owner roadmap)",
           "source": "runtime",
           "device_type": null,
           "integration": "not_integrated",
           "public_status": "planned",
-          "detail": "Planned: not yet in fluctara.devices.catalog; requires local-only processing without remote upload."
+          "status_plain": "planned · not integrated yet",
+          "detail": "Planned: not yet in fluctara.devices.catalog; requires local-only processing without remote upload.",
+          "technical_detail": "source=runtime · status=not_integrated"
         }
       ],
       "note": "Not built yet. Visual outputs remain safe and static-capable without gaze input."
@@ -983,6 +1289,13 @@
       "direction": "measures",
       "status": "planned",
       "catalog_status": "not_integrated",
+      "status_counts": {
+        "works_today": 0,
+        "simulated": 0,
+        "planned": 1
+      },
+      "status_breakdown": "○ Planned",
+      "callout_status": "○ Planned",
       "has_simulated": false,
       "views": [
         "front",
@@ -1010,11 +1323,14 @@
       "devices": [
         {
           "name": "Facial & Postural Expression Pipeline (Owner roadmap)",
+          "display_name": "Facial & Postural Expression Pipeline (Owner roadmap)",
           "source": "runtime",
           "device_type": null,
           "integration": "not_integrated",
           "public_status": "planned",
-          "detail": "Planned: not built yet; local-only processing boundary required before any capture."
+          "status_plain": "planned · not integrated yet",
+          "detail": "Planned: not built yet; local-only processing boundary required before any capture.",
+          "technical_detail": "source=runtime · status=not_integrated"
         }
       ],
       "note": "Not built yet. Explicit consent and local processing boundaries apply before implementation."
@@ -1026,6 +1342,13 @@
       "direction": "measures",
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
+      "status_counts": {
+        "works_today": 1,
+        "simulated": 0,
+        "planned": 0
+      },
+      "status_breakdown": "✓ Works today",
+      "callout_status": "✓ Works today",
       "has_simulated": false,
       "views": [
         "front"
@@ -1045,11 +1368,14 @@
       "devices": [
         {
           "name": "In-App Microphone Acoustic Breath Detector",
+          "display_name": "In-App Microphone Acoustic Breath Detector",
           "source": "runtime",
           "device_type": null,
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "detail": "Implemented in fluctara-app (acoustic-breath-bus.ts) feeding Worklet Slot 3 and the Breath Pacer loop."
+          "status_plain": "adapter implemented · browser or runtime route",
+          "detail": "Implemented in fluctara-app (acoustic-breath-bus.ts) feeding Worklet Slot 3 and the Breath Pacer loop.",
+          "technical_detail": "source=runtime · status=adapter_implemented_unqualified"
         }
       ],
       "note": "Runs locally in-browser; microphone audio stays on-device and never leaves the session."
@@ -1061,6 +1387,13 @@
       "direction": "measures",
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
+      "status_counts": {
+        "works_today": 1,
+        "simulated": 0,
+        "planned": 0
+      },
+      "status_breakdown": "✓ Works today",
+      "callout_status": "✓ Works today",
       "has_simulated": false,
       "views": [
         "front"
@@ -1080,15 +1413,23 @@
       "devices": [
         {
           "name": "Polar H10 (130 Hz)",
+          "display_name": "Polar H10",
           "source": "catalog",
           "device_type": "polar_h10",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
           "transports": [
             "web_bluetooth",
             "cloud_oauth"
           ],
-          "detail": "25/50/100/200 Hz 3-axis accelerometer over Polar PMD Web Bluetooth. web_bluetooth [adapter_implemented_unqualified]: Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, and Pan-Tompkins host-timed RR extraction; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. cloud_oauth [not_integrated]: Needs a Polar AccessLink client registered by the operator."
+          "detail": "25/50/100/200 Hz 3-axis accelerometer over Polar PMD Web Bluetooth. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, and Pan-Tompkins host-timed RR extraction; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
+          "technical_detail": "device_type=polar_h10 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "Polar",
+            "url": "https://www.polar.com/en/sensors/h10-heart-rate-sensor",
+            "hint": "opens the manufacturer's site"
+          }
         }
       ],
       "note": "Pairs alongside ECG over the same Polar H10 PMD link."
@@ -1100,6 +1441,13 @@
       "direction": "measures",
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
+      "status_counts": {
+        "works_today": 1,
+        "simulated": 1,
+        "planned": 1
+      },
+      "status_breakdown": "✓ 1 works today · ◈ 1 simulated · ○ 1 planned",
+      "callout_status": "✓1 · ◈1 · ○1",
       "has_simulated": true,
       "views": [
         "front"
@@ -1119,37 +1467,56 @@
       "devices": [
         {
           "name": "Polar H10 (130 Hz)",
+          "display_name": "Polar H10",
           "source": "catalog",
           "device_type": "polar_h10",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
           "transports": [
             "web_bluetooth",
             "cloud_oauth"
           ],
-          "detail": "web_bluetooth [adapter_implemented_unqualified]: Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, and Pan-Tompkins host-timed RR extraction; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. cloud_oauth [not_integrated]: Needs a Polar AccessLink client registered by the operator."
+          "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, and Pan-Tompkins host-timed RR extraction; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
+          "technical_detail": "device_type=polar_h10 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "Polar",
+            "url": "https://www.polar.com/en/sensors/h10-heart-rate-sensor",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "Synthetic Heart Rate",
+          "display_name": "Synthetic Heart Rate",
           "source": "catalog",
           "device_type": "synthetic_hr",
           "integration": "simulated_unqualified",
           "public_status": "simulated",
+          "status_plain": "simulated · synthetic test signal",
           "transports": [
             "synthetic"
           ],
-          "detail": "synthetic [simulated_unqualified]: Generated in the server process for testing; not a physical signal."
+          "detail": "Synthetic generator (simulated · synthetic test signal): Generated in the server process for testing; not a physical signal.",
+          "technical_detail": "device_type=synthetic_hr · integration=simulated_unqualified · paths: synthetic [simulated_unqualified]"
         },
         {
           "name": "Lief",
+          "display_name": "Lief",
           "source": "catalog",
           "device_type": "lief",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "none"
           ],
-          "detail": "none [not_integrated]: No published device protocol was found."
+          "detail": "No published transport (planned · not integrated yet): No published device protocol was found.",
+          "technical_detail": "device_type=lief · integration=not_integrated · paths: none [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "Lief Therapeutics",
+            "url": "https://lief.ai/",
+            "hint": "opens the manufacturer's site"
+          }
         }
       ],
       "note": "Polar AccessLink cloud OAuth is not integrated; live capture uses direct local BLE."
@@ -1161,6 +1528,13 @@
       "direction": "measures",
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
+      "status_counts": {
+        "works_today": 1,
+        "simulated": 0,
+        "planned": 2
+      },
+      "status_breakdown": "✓ 1 works today · ○ 2 planned",
+      "callout_status": "✓1 · ○2",
       "has_simulated": false,
       "views": [
         "front"
@@ -1180,37 +1554,56 @@
       "devices": [
         {
           "name": "Generic BLE Heart Rate (1 Hz)",
+          "display_name": "Generic BLE Heart Rate",
           "source": "catalog",
           "device_type": "generic_ble_hr",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
           "transports": [
             "web_bluetooth"
           ],
-          "detail": "web_bluetooth [adapter_implemented_unqualified]: Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x180D Heart Rate & RR); Safari, iOS WebKit, and Firefox require a native host."
+          "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x180D Heart Rate & RR); Safari, iOS WebKit, and Firefox require a native host.",
+          "technical_detail": "device_type=generic_ble_hr · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]"
         },
         {
           "name": "Polar Verity Sense",
+          "display_name": "Polar Verity Sense",
           "source": "catalog",
           "device_type": "polar_verity",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "web_bluetooth",
             "cloud_oauth"
           ],
-          "detail": "web_bluetooth [not_integrated]: Model-specific Polar Verity Sense PMD optical PPG/PPI and 52 Hz accelerometer route is not implemented yet; standard heart rate can pair via Generic BLE Heart Rate (0x180D). cloud_oauth [not_integrated]: Needs a Polar AccessLink client registered by the operator."
+          "detail": "Web Bluetooth (planned · not integrated yet): Model-specific Polar Verity Sense PMD optical PPG/PPI and 52 Hz accelerometer route is not implemented yet; standard heart rate can pair via Generic BLE Heart Rate (0x180D). Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
+          "technical_detail": "device_type=polar_verity · integration=not_integrated · paths: web_bluetooth [not_integrated], cloud_oauth [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "Polar",
+            "url": "https://www.polar.com/en/products/accessories/polar-verity-sense",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "HeartMath",
+          "display_name": "HeartMath",
           "source": "catalog",
           "device_type": "heartmath",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "web_bluetooth"
           ],
-          "detail": "web_bluetooth [not_integrated]: The sensor's Bluetooth profile has not been verified."
+          "detail": "Web Bluetooth (planned · not integrated yet): The sensor's Bluetooth profile has not been verified.",
+          "technical_detail": "device_type=heartmath · integration=not_integrated · paths: web_bluetooth [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "HeartMath",
+            "url": "https://www.heartmath.com/products/",
+            "hint": "opens the manufacturer's site"
+          }
         }
       ],
       "note": "Feeds the Server Macro loop (Tier-2 macro control) and closed-loop HRV workspace."
@@ -1222,6 +1615,13 @@
       "direction": "measures",
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
+      "status_counts": {
+        "works_today": 1,
+        "simulated": 0,
+        "planned": 1
+      },
+      "status_breakdown": "✓ 1 works today · ○ 1 planned",
+      "callout_status": "✓1 · ○1",
       "has_simulated": false,
       "views": [
         "front"
@@ -1241,22 +1641,33 @@
       "devices": [
         {
           "name": "Spire",
+          "display_name": "Spire",
           "source": "catalog",
           "device_type": "spire",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "none"
           ],
-          "detail": "none [not_integrated]: No published device protocol was found."
+          "detail": "No published transport (planned · not integrated yet): No published device protocol was found.",
+          "technical_detail": "device_type=spire · integration=not_integrated · paths: none [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "Wellinks (Spire)",
+            "url": "https://www.wellinks.com/spire",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "Respiration Belt (Chromium WebSerial)",
+          "display_name": "Respiration Belt (Chromium WebSerial)",
           "source": "runtime",
           "device_type": null,
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "detail": "Browser WebSerial respiration stream implemented in sensor-bus.ts (adapter_implemented_unqualified)."
+          "status_plain": "adapter implemented · browser or runtime route",
+          "detail": "Browser WebSerial respiration stream implemented in sensor-bus.ts (adapter_implemented_unqualified).",
+          "technical_detail": "source=runtime · status=adapter_implemented_unqualified"
         }
       ],
       "note": "Drives the Breath Pacer loop and 0.1 Hz resonance alignment without microphone pickup."
@@ -1268,6 +1679,13 @@
       "direction": "measures",
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
+      "status_counts": {
+        "works_today": 1,
+        "simulated": 0,
+        "planned": 0
+      },
+      "status_breakdown": "✓ Works today",
+      "callout_status": "✓ Works today",
       "has_simulated": false,
       "views": [
         "front",
@@ -1295,14 +1713,22 @@
       "devices": [
         {
           "name": "EmotiBit (25 Hz)",
+          "display_name": "EmotiBit",
           "source": "catalog",
           "device_type": "emotibit",
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
           "transports": [
             "brainflow_local"
           ],
-          "detail": "brainflow_local [adapter_implemented_unqualified]: Local installation on the same LAN as EmotiBit; streams PPG, EDA, skin temperature and 6-axis IMU via BrainFlow."
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation on the same LAN as EmotiBit; streams PPG, EDA, skin temperature and 6-axis IMU via BrainFlow.",
+          "technical_detail": "device_type=emotibit · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "EmotiBit",
+            "url": "https://www.emotibit.com/",
+            "hint": "opens the manufacturer's site"
+          }
         }
       ],
       "note": "Requires local installation on the same LAN as EmotiBit; hardware qualification open."
@@ -1314,6 +1740,13 @@
       "direction": "measures",
       "status": "planned",
       "catalog_status": "not_integrated",
+      "status_counts": {
+        "works_today": 0,
+        "simulated": 0,
+        "planned": 10
+      },
+      "status_breakdown": "○ Planned",
+      "callout_status": "○ Planned",
       "has_simulated": false,
       "views": [
         "front",
@@ -1341,113 +1774,193 @@
       "devices": [
         {
           "name": "Oura Ring",
+          "display_name": "Oura Ring",
           "source": "catalog",
           "device_type": "oura_ring",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "cloud_oauth"
           ],
-          "detail": "cloud_oauth [not_integrated]: Needs an Oura API application registered by the operator."
+          "detail": "Cloud OAuth (planned · not integrated yet): Needs an Oura API application registered by the operator.",
+          "technical_detail": "device_type=oura_ring · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "Oura",
+            "url": "https://ouraring.com/",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "WHOOP Band",
+          "display_name": "WHOOP Band",
           "source": "catalog",
           "device_type": "whoop_band",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "cloud_oauth"
           ],
-          "detail": "cloud_oauth [not_integrated]: Needs a WHOOP developer application registered by the operator."
+          "detail": "Cloud OAuth (planned · not integrated yet): Needs a WHOOP developer application registered by the operator.",
+          "technical_detail": "device_type=whoop_band · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "WHOOP",
+            "url": "https://www.whoop.com/",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "Fitbit",
+          "display_name": "Fitbit",
           "source": "catalog",
           "device_type": "fitbit",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "cloud_oauth"
           ],
-          "detail": "cloud_oauth [not_integrated]: Needs a Fitbit developer application registered by the operator."
+          "detail": "Cloud OAuth (planned · not integrated yet): Needs a Fitbit developer application registered by the operator.",
+          "technical_detail": "device_type=fitbit · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "Google Fitbit",
+            "url": "https://store.google.com/category/watches_trackers",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "Garmin",
+          "display_name": "Garmin",
           "source": "catalog",
           "device_type": "garmin",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "cloud_oauth"
           ],
-          "detail": "cloud_oauth [not_integrated]: Needs Garmin Health API partner approval for the operator."
+          "detail": "Cloud OAuth (planned · not integrated yet): Needs Garmin Health API partner approval for the operator.",
+          "technical_detail": "device_type=garmin · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "Garmin",
+            "url": "https://www.garmin.com/en-GB/c/wearables-smartwatches/",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "Samsung Health",
+          "display_name": "Samsung Health",
           "source": "catalog",
           "device_type": "samsung_health",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "companion_app"
           ],
-          "detail": "companion_app [not_integrated]: Samsung Health data is available only to an approved Android app; none exists."
+          "detail": "Companion app (planned · not integrated yet): Samsung Health data is available only to an approved Android app; none exists.",
+          "technical_detail": "device_type=samsung_health · integration=not_integrated · paths: companion_app [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "Samsung",
+            "url": "https://www.samsung.com/global/galaxy/apps/samsung-health/",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "Huawei Health",
+          "display_name": "Huawei Health",
           "source": "catalog",
           "device_type": "huawei_health",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "cloud_oauth"
           ],
-          "detail": "cloud_oauth [not_integrated]: Needs Huawei Health Kit partner approval for the operator."
+          "detail": "Cloud OAuth (planned · not integrated yet): Needs Huawei Health Kit partner approval for the operator.",
+          "technical_detail": "device_type=huawei_health · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "Huawei",
+            "url": "https://consumer.huawei.com/en/mobileservices/health/",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "Apple Watch",
+          "display_name": "Apple Watch",
           "source": "catalog",
           "device_type": "apple_watch",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "companion_app"
           ],
-          "detail": "companion_app [not_integrated]: HealthKit data needs an iOS companion app; none exists."
+          "detail": "Companion app (planned · not integrated yet): HealthKit data needs an iOS companion app; none exists.",
+          "technical_detail": "device_type=apple_watch · integration=not_integrated · paths: companion_app [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "Apple",
+            "url": "https://www.apple.com/watch/",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "Withings",
+          "display_name": "Withings",
           "source": "catalog",
           "device_type": "withings",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "cloud_oauth"
           ],
-          "detail": "cloud_oauth [not_integrated]: Needs a Withings developer application registered by the operator."
+          "detail": "Cloud OAuth (planned · not integrated yet): Needs a Withings developer application registered by the operator.",
+          "technical_detail": "device_type=withings · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "Withings",
+            "url": "https://www.withings.com/",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "Eight Sleep",
+          "display_name": "Eight Sleep",
           "source": "catalog",
           "device_type": "eightsleep",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "none"
           ],
-          "detail": "none [not_integrated]: No public Eight Sleep API was found."
+          "detail": "No published transport (planned · not integrated yet): No public Eight Sleep API was found.",
+          "technical_detail": "device_type=eightsleep · integration=not_integrated · paths: none [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "Eight Sleep",
+            "url": "https://www.eightsleep.com/",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "Terra (Unified API)",
+          "display_name": "Terra (Unified API)",
           "source": "catalog",
           "device_type": "terra_unified",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "cloud_oauth"
           ],
-          "detail": "cloud_oauth [not_integrated]: Needs a paid Terra plan and API key held by the operator."
+          "detail": "Cloud OAuth (planned · not integrated yet): Needs a paid Terra plan and API key held by the operator.",
+          "technical_detail": "device_type=terra_unified · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "Terra",
+            "url": "https://tryterra.co/",
+            "hint": "opens the manufacturer's site"
+          }
         }
       ],
       "note": "Explicitly marked unavailable on fluctara.com/sessions/ until operator credentials or companion apps exist."
@@ -1459,6 +1972,13 @@
       "direction": "measures",
       "status": "planned",
       "catalog_status": "not_integrated",
+      "status_counts": {
+        "works_today": 0,
+        "simulated": 0,
+        "planned": 2
+      },
+      "status_breakdown": "○ Planned",
+      "callout_status": "○ Planned",
       "has_simulated": false,
       "views": [
         "front",
@@ -1486,25 +2006,41 @@
       "devices": [
         {
           "name": "Dexcom CGM",
+          "display_name": "Dexcom CGM",
           "source": "catalog",
           "device_type": "dexcom",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "cloud_oauth"
           ],
-          "detail": "cloud_oauth [not_integrated]: Needs a Dexcom developer application registered by the operator."
+          "detail": "Cloud OAuth (planned · not integrated yet): Needs a Dexcom developer application registered by the operator.",
+          "technical_detail": "device_type=dexcom · integration=not_integrated · paths: cloud_oauth [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "Dexcom",
+            "url": "https://www.dexcom.com/",
+            "hint": "opens the manufacturer's site"
+          }
         },
         {
           "name": "FreeStyle Libre",
+          "display_name": "FreeStyle Libre",
           "source": "catalog",
           "device_type": "freestyle_libre",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "none"
           ],
-          "detail": "none [not_integrated]: No official public FreeStyle Libre data API was found."
+          "detail": "No published transport (planned · not integrated yet): No official public FreeStyle Libre data API was found.",
+          "technical_detail": "device_type=freestyle_libre · integration=not_integrated · paths: none [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "Abbott FreeStyle Libre",
+            "url": "https://www.freestyle.abbott/",
+            "hint": "opens the manufacturer's site"
+          }
         }
       ],
       "note": "Not built yet. Never used for medical dosing, diabetes management, or clinical alarms."
@@ -1516,6 +2052,13 @@
       "direction": "acts",
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
+      "status_counts": {
+        "works_today": 2,
+        "simulated": 0,
+        "planned": 0
+      },
+      "status_breakdown": "✓ Works today",
+      "callout_status": "✓ Works today",
       "has_simulated": false,
       "views": [
         "front",
@@ -1547,19 +2090,25 @@
       "devices": [
         {
           "name": "Stereo Headphones (Discrete Ch 1–2)",
+          "display_name": "Stereo Headphones (Discrete Ch 1–2)",
           "source": "runtime",
           "device_type": null,
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "detail": "EBU R128 loudness and true-peak checked; isolated from somatic tactile channels (never mixed into the headphone pair)."
+          "status_plain": "adapter implemented · browser or runtime route",
+          "detail": "EBU R128 loudness and true-peak checked; isolated from somatic tactile channels (never mixed into the headphone pair).",
+          "technical_detail": "source=runtime · status=adapter_implemented_unqualified"
         },
         {
           "name": "Wired Low-Latency Audio Route (< 40 ms)",
+          "display_name": "Wired Low-Latency Audio Route (< 40 ms)",
           "source": "runtime",
           "device_type": null,
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "detail": "Required for Tier-1 sub-cycle EEG loops; Bluetooth A2DP is refused automatically by ControlTrustGate."
+          "status_plain": "adapter implemented · browser or runtime route",
+          "detail": "Required for Tier-1 sub-cycle EEG loops; Bluetooth A2DP is refused automatically by ControlTrustGate.",
+          "technical_detail": "source=runtime · status=adapter_implemented_unqualified"
         }
       ],
       "note": "Start at low volume. Binaural construction requires separate left and right headphone delivery."
@@ -1571,6 +2120,13 @@
       "direction": "acts",
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
+      "status_counts": {
+        "works_today": 2,
+        "simulated": 0,
+        "planned": 0
+      },
+      "status_breakdown": "✓ Works today",
+      "callout_status": "✓ Works today",
       "has_simulated": false,
       "views": [
         "front"
@@ -1590,19 +2146,25 @@
       "devices": [
         {
           "name": "12-View Visual Vocabulary Renderer",
+          "display_name": "12-View Visual Vocabulary Renderer",
           "source": "runtime",
           "device_type": null,
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "detail": "Shared figure names across backend, renderer, and browser (lissajous, oscilloscope, spectrum, chladni, faraday, membrane, concentric, spiral-right, spiral-left, double-spiral, tunnel, entrainment); brightness capped at 0.8."
+          "status_plain": "adapter implemented · browser or runtime route",
+          "detail": "Shared figure names across backend, renderer, and browser (lissajous, oscilloscope, spectrum, chladni, faraday, membrane, concentric, spiral-right, spiral-left, double-spiral, tunnel, entrainment); brightness capped at 0.8.",
+          "technical_detail": "source=runtime · status=adapter_implemented_unqualified"
         },
         {
           "name": "Opt-in Flashing Entrainment & Isoluminant Field",
+          "display_name": "Opt-in Flashing Entrainment & Isoluminant Field",
           "source": "runtime",
           "device_type": null,
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "detail": "Gated behind per-open photosensitivity consent, automatically disabled under prefers-reduced-motion, with a static alternative."
+          "status_plain": "adapter implemented · browser or runtime route",
+          "detail": "Gated behind per-open photosensitivity consent, automatically disabled under prefers-reduced-motion, with a static alternative.",
+          "technical_detail": "source=runtime · status=adapter_implemented_unqualified"
         }
       ],
       "note": "All flashing rates are declared explicitly; static alternatives are first-class modes."
@@ -1614,6 +2176,13 @@
       "direction": "acts",
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
+      "status_counts": {
+        "works_today": 2,
+        "simulated": 0,
+        "planned": 0
+      },
+      "status_breakdown": "✓ Works today",
+      "callout_status": "✓ Works today",
       "has_simulated": false,
       "views": [
         "front",
@@ -1641,19 +2210,25 @@
       "devices": [
         {
           "name": "Discrete Multichannel Interface (4–8 ch · Ch 3–4)",
+          "display_name": "Discrete Multichannel Interface (4–8 ch · Ch 3–4)",
           "source": "runtime",
           "device_type": null,
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "detail": "Sample-clock-locked via DiscreteMultichannelHost; never mixes tactile energy into Ch 1–2 headphones (hardware not qualified)."
+          "status_plain": "adapter implemented · browser or runtime route",
+          "detail": "Sample-clock-locked via DiscreteMultichannelHost; never mixes tactile energy into Ch 1–2 headphones (hardware not qualified).",
+          "technical_detail": "source=runtime · status=adapter_implemented_unqualified"
         },
         {
           "name": "Secondary AudioContext Sink (setSinkId)",
+          "display_name": "Secondary AudioContext Sink (setSinkId)",
           "source": "runtime",
           "device_type": null,
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "detail": "Dedicated vibroacoustic transducer output device guarded by the 4-item per-session somatic contraindication screen."
+          "status_plain": "adapter implemented · browser or runtime route",
+          "detail": "Dedicated vibroacoustic transducer output device guarded by the 4-item per-session somatic contraindication screen.",
+          "technical_detail": "source=runtime · status=adapter_implemented_unqualified"
         }
       ],
       "note": "Refuses activation unless all 4 somatic contraindication checks are confirmed (no pacemaker/ICD, no acute thrombosis, not pregnant, intact skin); mutes immediately on page hide."
@@ -1665,6 +2240,13 @@
       "direction": "acts",
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
+      "status_counts": {
+        "works_today": 1,
+        "simulated": 0,
+        "planned": 0
+      },
+      "status_breakdown": "✓ Works today",
+      "callout_status": "✓ Works today",
       "has_simulated": false,
       "views": [
         "front",
@@ -1696,11 +2278,14 @@
       "devices": [
         {
           "name": "DualSense Voice-Coil & Joy-Con LRA (WebHID)",
+          "display_name": "DualSense Voice-Coil & Joy-Con LRA (WebHID)",
           "source": "runtime",
           "device_type": null,
           "integration": "adapter_implemented_unqualified",
           "public_status": "works_today",
-          "detail": "Implemented in WebHidHapticsPanel.tsx with 4-item somatic screen, hard -12 dBFS amplitude ceiling, and instant neutral safe-zero on focus-loss, pause, or pagehide."
+          "status_plain": "adapter implemented · browser or runtime route",
+          "detail": "Implemented in WebHidHapticsPanel.tsx with 4-item somatic screen, hard -12 dBFS amplitude ceiling, and instant neutral safe-zero on focus-loss, pause, or pagehide.",
+          "technical_detail": "source=runtime · status=adapter_implemented_unqualified"
         }
       ],
       "note": "Withdrawing any somatic screening check immediately transmits neutral safe-zero and disconnects."
@@ -1712,6 +2297,13 @@
       "direction": "acts",
       "status": "planned",
       "catalog_status": "not_integrated",
+      "status_counts": {
+        "works_today": 0,
+        "simulated": 0,
+        "planned": 1
+      },
+      "status_breakdown": "○ Planned",
+      "callout_status": "○ Planned",
       "has_simulated": false,
       "views": [
         "front",
@@ -1739,14 +2331,22 @@
       "devices": [
         {
           "name": "Apollo Neuro",
+          "display_name": "Apollo Neuro",
           "source": "catalog",
           "device_type": "apollo_neuro",
           "integration": "not_integrated",
           "public_status": "planned",
+          "status_plain": "planned · not integrated yet",
           "transports": [
             "none"
           ],
-          "detail": "none [not_integrated]: No published device protocol was found."
+          "detail": "No published transport (planned · not integrated yet): No published device protocol was found.",
+          "technical_detail": "device_type=apollo_neuro · integration=not_integrated · paths: none [not_integrated]",
+          "manufacturer": {
+            "manufacturer": "Apollo Neuroscience",
+            "url": "https://apolloneuro.com/",
+            "hint": "opens the manufacturer's site"
+          }
         }
       ],
       "note": "Not built yet. Shown in the catalogue with honest not_integrated status."

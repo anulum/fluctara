@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-03 — Public `/sensory/` anatomical body map, manufacturer links, and site navigation)
+
+- Added the strict-CSP `/sensory/` anatomical body map (`tools/public_sensory_site.py`, `tools/public_sensory_content.py`, `docs/site/sensory/index.html`, `docs/site/js/sensory-data.js`, `docs/site/js/sensory-map.js`, `docs/site/css/sensory.css`), projecting all 33 `fluctara.devices.catalog` entries and 19 sensory/actuation interfaces across anterior and posterior views, five closed-loop pathways, and a Live Session Preview.
+- Every named device displays its own verbatim catalogue status chip (`Works today`, `Simulated`, or `Planned`) with plain customer-facing copy and expandable technical identifiers; mixed body sites never roll planned or simulated entries under a bare `Works today` label.
+- Added live-checked HTTPS manufacturer product links for all 29 real-product devices (excluding synthetic signals and generic protocols) with an explicit non-affiliation disclaimer, an honest Muse S (Gen 2) / untested Muse S Athena note, international/EU locale URLs, and a page-scoped `SENSORY_MANUFACTURER_HOSTS` allowlist in `tools/public_site_gate.py`.
+- Linked `/sensory/` from the primary navigation bar, footer, and landing page (`docs/site/index.html`) while keeping strict CSP (`connect-src 'none'`), zero inline scripts or styles, zero off-origin requests, and exact 100 % statement and branch coverage on the sensory generator modules.
+
 ### Changed (2026-12-03 — The app consumes Discovery)
 
 - `src/fluctara/api/v1/app_api_consumption.json` is synchronised with the web app's snapshot: 342 operations. The new ones are the six `/api/v1/discovery/*` operations of the app's Discovery Intelligence panel.

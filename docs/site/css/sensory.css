@@ -971,15 +971,17 @@
   border: 1px solid var(--border-faint);
   border-radius: var(--sensory-radius);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 10px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
   align-items: start;
+  min-width: 0;
 }
 
 .device-name {
   font-weight: 640;
   font-size: 0.84rem;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .device-detail {
@@ -987,20 +989,32 @@
   font-size: 0.76rem;
   color: var(--text-secondary);
   line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
-.device-cat-status {
-  font: 600 0.62rem/1 var(--sensory-mono);
+.device-cat-status,
+.dc {
+  font: 600 0.62rem/1.35 var(--sensory-mono);
   padding: 3px 7px;
   border-radius: var(--sensory-radius);
   border: 1px solid var(--border-subtle);
+  justify-self: start;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.dc {
   white-space: nowrap;
 }
 
-.device-cat-status.s-works { color: var(--dir-measure); border-color: var(--dir-measure); }
-.device-cat-status.s-partial { color: var(--dir-act); border-color: var(--dir-act); }
-.device-cat-status.s-sim { color: var(--state-simulated); border-color: var(--state-simulated); }
-.device-cat-status.s-planned { color: var(--sensory-muted); border-style: dashed; }
+.device-cat-status.s-works,
+.dc.s-works { color: var(--dir-measure); border-color: var(--dir-measure); }
+.device-cat-status.s-partial,
+.dc.s-partial { color: var(--dir-act); border-color: var(--dir-act); }
+.device-cat-status.s-sim,
+.dc.s-sim { color: var(--state-simulated); border-color: var(--state-simulated); }
+.device-cat-status.s-planned,
+.dc.s-planned { color: var(--sensory-muted); border-style: dashed; }
 
 .inspector-note {
   margin-top: auto;
@@ -1095,6 +1109,111 @@
   font-family: var(--sensory-mono);
   font-size: 0.74rem;
   color: var(--text-secondary);
+}
+
+/* ── Manufacturer product links & non-affiliation disclaimer ── */
+.mfr-link,
+.ml {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--dir-measure);
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.mfr-link:hover,
+.ml:hover {
+  color: var(--text-primary);
+}
+
+.mfr-link:focus-visible,
+.ml:focus-visible {
+  outline: 2px solid var(--dir-measure);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.mfr-hint,
+.mh {
+  font-family: var(--sensory-mono);
+  font-size: 0.66rem;
+  font-weight: 400;
+  color: var(--sensory-muted);
+  text-decoration: none;
+}
+
+.device-row .mfr-link {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+}
+
+.tbl-dev-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tbl-dev {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.tbl-dev-name {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.device-tech {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  font-size: 0.7rem;
+  color: var(--sensory-muted);
+}
+
+.device-tech summary {
+  cursor: pointer;
+  font-family: var(--sensory-mono);
+  color: var(--sensory-muted);
+  user-select: none;
+}
+
+.device-tech summary:hover {
+  color: var(--text-primary);
+}
+
+.device-tech code {
+  display: block;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-faint);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  font-family: var(--sensory-mono);
+  font-size: 0.68rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.mfr-disclaimer {
+  margin-top: 10px;
+  margin-bottom: 10px;
+  font-size: 0.76rem;
+  color: var(--sensory-muted);
+  line-height: 1.45;
+}
+
+.mn {
+  font-size: 0.72rem;
+  color: var(--sensory-muted);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 /* ── Non-medical boundary box ── */

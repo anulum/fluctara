@@ -41,6 +41,287 @@ BOUNDARY_TEXT = (
     "and are not delivered features. Fluctara is not a medical device and does not "
     "diagnose, treat, cure, or prevent any condition."
 )
+MANUFACTURER_DISCLAIMER = (
+    "Manufacturer names and links identify the devices. No affiliation or endorsement is implied."
+)
+MANUFACTURER_LINK_HINT = "opens the manufacturer's site"
+
+#: Plain customer-facing labels for each canonical ``IntegrationStatus`` value.
+PLAIN_STATUS_LABELS: Mapping[str, str] = {
+    IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value: (
+        "adapter implemented · not yet hardware-qualified"
+    ),
+    IntegrationStatus.SIMULATED.value: "simulated · synthetic test signal",
+    IntegrationStatus.OPERATOR_ACCESS_REQUIRED.value: "operator access required · not integrated",
+    IntegrationStatus.NOT_INTEGRATED.value: "planned · not integrated yet",
+}
+
+#: Plain customer-facing labels for each ``DeviceTransport`` value.
+TRANSPORT_LABELS: Mapping[str, str] = {
+    "synthetic": "Synthetic generator",
+    "brainflow_local": "Local BrainFlow",
+    "lsl_local": "Local Lab Streaming Layer (LSL)",
+    "web_bluetooth": "Web Bluetooth",
+    "web_serial": "Web Serial",
+    "web_usb": "WebUSB",
+    "emotiv_cortex_local": "Emotiv Cortex (local)",
+    "cloud_oauth": "Cloud OAuth",
+    "vendor_sdk": "Vendor SDK",
+    "companion_app": "Companion app",
+    "none": "No published transport",
+}
+
+#: Synthetic test-only catalogue entries that never receive a manufacturer link.
+SYNTHETIC_CATALOG_DEVICES: frozenset[DeviceType] = frozenset(
+    {
+        DeviceType.SYNTHETIC_EEG,
+        DeviceType.SYNTHETIC_HR,
+    }
+)
+#: Catalogue entries that are not a single manufacturer's hardware or platform product
+#: (synthetic signals plus open/generic protocol transports) and carry no vendor link.
+NON_PRODUCT_CATALOG_DEVICES: frozenset[DeviceType] = SYNTHETIC_CATALOG_DEVICES | frozenset(
+    {
+        DeviceType.GENERIC_BLE_HR,
+        DeviceType.LSL_STREAM,
+    }
+)
+
+
+@dataclass(frozen=True)
+class ManufacturerLink:
+    """Editorial manufacturer product-page link for one real-product catalogue device."""
+
+    manufacturer: str
+    url: str
+    allowed_host: str
+    checked_date: str
+    page_kind: Literal["product", "home"] = "product"
+    model_note: str = ""
+
+    def to_dict(self) -> dict[str, str]:
+        """Serialise one manufacturer link into the body-map snapshot."""
+
+        payload = {
+            "manufacturer": self.manufacturer,
+            "url": self.url,
+            "hint": MANUFACTURER_LINK_HINT,
+        }
+        if self.model_note:
+            payload["model_note"] = self.model_note
+        return payload
+
+
+#: Editorial links for every real-product device in ``fluctara.devices.catalog``.
+#: Kept out of the product contract (``catalog.py``) on purpose; every URL was checked
+#: live on 2026-12-03, uses HTTPS on the manufacturer's own domain, and carries no
+#: affiliate, retailer, or tracking parameters.
+MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
+    DeviceType.OPENBCI_CYTON: ManufacturerLink(
+        manufacturer="OpenBCI",
+        url="https://shop.openbci.com/products/cyton-biosensing-board-8-channel",
+        allowed_host="shop.openbci.com",
+        checked_date="2026-12-03",
+        page_kind="product",
+    ),
+    DeviceType.OPENBCI_CYTON_DAISY: ManufacturerLink(
+        manufacturer="OpenBCI",
+        url="https://shop.openbci.com/products/cyton-daisy-biosensing-boards-16-channels",
+        allowed_host="shop.openbci.com",
+        checked_date="2026-12-03",
+        page_kind="product",
+    ),
+    DeviceType.OPENBCI_GANGLION: ManufacturerLink(
+        manufacturer="OpenBCI",
+        url="https://shop.openbci.com/products/ganglion-board",
+        allowed_host="shop.openbci.com",
+        checked_date="2026-12-03",
+        page_kind="product",
+    ),
+    DeviceType.MUSE_2: ManufacturerLink(
+        manufacturer="Muse (Interaxon)",
+        url="https://choosemuse.com/products/muse-2",
+        allowed_host="choosemuse.com",
+        checked_date="2026-12-03",
+        page_kind="product",
+    ),
+    DeviceType.MUSE_S: ManufacturerLink(
+        manufacturer="Muse (Interaxon)",
+        url="https://choosemuse.com/products/muse-s-athena",
+        allowed_host="choosemuse.com",
+        checked_date="2026-12-03",
+        page_kind="product",
+        model_note="Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara.",
+    ),
+    DeviceType.NEUROSITY_CROWN: ManufacturerLink(
+        manufacturer="Neurosity",
+        url="https://neurosity.co/crown",
+        allowed_host="neurosity.co",
+        checked_date="2026-12-03",
+        page_kind="product",
+    ),
+    DeviceType.EMOTIV_EPOC_X: ManufacturerLink(
+        manufacturer="EMOTIV",
+        url="https://www.emotiv.com/epoc-x",
+        allowed_host="www.emotiv.com",
+        checked_date="2026-12-03",
+        page_kind="product",
+    ),
+    DeviceType.EMOTIV_INSIGHT: ManufacturerLink(
+        manufacturer="EMOTIV",
+        url="https://www.emotiv.com/insight",
+        allowed_host="www.emotiv.com",
+        checked_date="2026-12-03",
+        page_kind="product",
+    ),
+    DeviceType.FOCUSCALM: ManufacturerLink(
+        manufacturer="FocusCalm (BrainCo)",
+        url="https://focuscalm.com/",
+        allowed_host="focuscalm.com",
+        checked_date="2026-12-03",
+        page_kind="home",
+    ),
+    DeviceType.MENDI_FNIRS: ManufacturerLink(
+        manufacturer="Mendi",
+        url="https://www.mendi.io/products/mendi",
+        allowed_host="www.mendi.io",
+        checked_date="2026-12-03",
+        page_kind="product",
+    ),
+    DeviceType.OURA_RING: ManufacturerLink(
+        manufacturer="Oura",
+        url="https://ouraring.com/",
+        allowed_host="ouraring.com",
+        checked_date="2026-12-03",
+        page_kind="home",
+    ),
+    DeviceType.WHOOP_BAND: ManufacturerLink(
+        manufacturer="WHOOP",
+        url="https://www.whoop.com/",
+        allowed_host="www.whoop.com",
+        checked_date="2026-12-03",
+        page_kind="home",
+    ),
+    DeviceType.POLAR_H10: ManufacturerLink(
+        manufacturer="Polar",
+        url="https://www.polar.com/en/sensors/h10-heart-rate-sensor",
+        allowed_host="www.polar.com",
+        checked_date="2026-12-03",
+        page_kind="product",
+    ),
+    DeviceType.POLAR_VERITY: ManufacturerLink(
+        manufacturer="Polar",
+        url="https://www.polar.com/en/products/accessories/polar-verity-sense",
+        allowed_host="www.polar.com",
+        checked_date="2026-12-03",
+        page_kind="product",
+    ),
+    DeviceType.FITBIT: ManufacturerLink(
+        manufacturer="Google Fitbit",
+        url="https://store.google.com/category/watches_trackers",
+        allowed_host="store.google.com",
+        checked_date="2026-12-03",
+        page_kind="product",
+    ),
+    DeviceType.GARMIN: ManufacturerLink(
+        manufacturer="Garmin",
+        url="https://www.garmin.com/en-GB/c/wearables-smartwatches/",
+        allowed_host="www.garmin.com",
+        checked_date="2026-12-03",
+        page_kind="product",
+    ),
+    DeviceType.SAMSUNG_HEALTH: ManufacturerLink(
+        manufacturer="Samsung",
+        url="https://www.samsung.com/global/galaxy/apps/samsung-health/",
+        allowed_host="www.samsung.com",
+        checked_date="2026-12-03",
+        page_kind="product",
+    ),
+    DeviceType.HUAWEI_HEALTH: ManufacturerLink(
+        manufacturer="Huawei",
+        url="https://consumer.huawei.com/en/mobileservices/health/",
+        allowed_host="consumer.huawei.com",
+        checked_date="2026-12-03",
+        page_kind="product",
+    ),
+    DeviceType.APPLE_WATCH: ManufacturerLink(
+        manufacturer="Apple",
+        url="https://www.apple.com/watch/",
+        allowed_host="www.apple.com",
+        checked_date="2026-12-03",
+        page_kind="product",
+    ),
+    DeviceType.WITHINGS: ManufacturerLink(
+        manufacturer="Withings",
+        url="https://www.withings.com/",
+        allowed_host="www.withings.com",
+        checked_date="2026-12-03",
+        page_kind="home",
+    ),
+    DeviceType.EIGHTSLEEP: ManufacturerLink(
+        manufacturer="Eight Sleep",
+        url="https://www.eightsleep.com/",
+        allowed_host="www.eightsleep.com",
+        checked_date="2026-12-03",
+        page_kind="home",
+    ),
+    DeviceType.TERRA_UNIFIED: ManufacturerLink(
+        manufacturer="Terra",
+        url="https://tryterra.co/",
+        allowed_host="tryterra.co",
+        checked_date="2026-12-03",
+        page_kind="home",
+    ),
+    DeviceType.EMOTIBIT: ManufacturerLink(
+        manufacturer="EmotiBit",
+        url="https://www.emotibit.com/",
+        allowed_host="www.emotibit.com",
+        checked_date="2026-12-03",
+        page_kind="home",
+    ),
+    DeviceType.HEARTMATH: ManufacturerLink(
+        manufacturer="HeartMath",
+        url="https://www.heartmath.com/products/",
+        allowed_host="www.heartmath.com",
+        checked_date="2026-12-03",
+        page_kind="product",
+    ),
+    DeviceType.SPIRE: ManufacturerLink(
+        manufacturer="Wellinks (Spire)",
+        url="https://www.wellinks.com/spire",
+        allowed_host="www.wellinks.com",
+        checked_date="2026-12-03",
+        page_kind="product",
+    ),
+    DeviceType.LIEF: ManufacturerLink(
+        manufacturer="Lief Therapeutics",
+        url="https://lief.ai/",
+        allowed_host="lief.ai",
+        checked_date="2026-12-03",
+        page_kind="home",
+    ),
+    DeviceType.APOLLO_NEURO: ManufacturerLink(
+        manufacturer="Apollo Neuroscience",
+        url="https://apolloneuro.com/",
+        allowed_host="apolloneuro.com",
+        checked_date="2026-12-03",
+        page_kind="home",
+    ),
+    DeviceType.DEXCOM: ManufacturerLink(
+        manufacturer="Dexcom",
+        url="https://www.dexcom.com/",
+        allowed_host="www.dexcom.com",
+        checked_date="2026-12-03",
+        page_kind="home",
+    ),
+    DeviceType.FREESTYLE_LIBRE: ManufacturerLink(
+        manufacturer="Abbott FreeStyle Libre",
+        url="https://www.freestyle.abbott/",
+        allowed_host="www.freestyle.abbott",
+        checked_date="2026-12-03",
+        page_kind="home",
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -56,7 +337,7 @@ class MarkerPlacement:
     y2: int | None = None
 
     def to_dict(self) -> dict[str, int | str]:
-        """Serialize marker geometry into the JSON payload format."""
+        """Serialise marker geometry into the JSON payload format."""
 
         payload: dict[str, int | str] = {
             "x": self.x,
@@ -81,15 +362,25 @@ class RuntimeDeviceEntry:
     detail: str
 
     def to_dict(self) -> dict[str, object]:
-        """Serialize one non-catalogue runtime or roadmap entry."""
+        """Serialise one non-catalogue runtime or roadmap entry."""
 
+        plain = (
+            "adapter implemented · browser or runtime route"
+            if self.public_status == "works_today"
+            else "simulated · synthetic test signal"
+            if self.public_status == "simulated"
+            else "planned · not integrated yet"
+        )
         return {
             "name": self.name,
+            "display_name": self.name,
             "source": "runtime",
             "device_type": None,
             "integration": self.integration,
             "public_status": self.public_status,
+            "status_plain": plain,
             "detail": self.detail,
+            "technical_detail": f"source=runtime · status={self.integration}",
         }
 
 
@@ -137,7 +428,7 @@ class LoopSpec:
     secondary_target_id: str | None = None
 
     def to_dict(self) -> dict[str, object]:
-        """Serialize one feedback loop into the ``fluctara.body-map.v1`` contract."""
+        """Serialise one feedback loop into the ``fluctara.body-map.v1`` contract."""
 
         payload: dict[str, object] = {
             "id": self.id,

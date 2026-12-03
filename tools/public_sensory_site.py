@@ -27,6 +27,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from html import escape
 from pathlib import Path
+from urllib.parse import urlparse
 
 from fluctara.contracts.build_to_order import MAXIMUM_VISUAL_BRIGHTNESS
 from fluctara.devices.catalog import (
@@ -41,12 +42,18 @@ from tools.public_sensory_content import (
     INTERFACE_SPECS,
     LIVE_SCENARIOS,
     LOOP_SPECS,
+    MANUFACTURER_DISCLAIMER,
+    MANUFACTURER_LINKS,
+    NON_PRODUCT_CATALOG_DEVICES,
     PAGE_DESCRIPTION,
     PAGE_TITLE,
+    PLAIN_STATUS_LABELS,
     SILHOUETTE_PATH,
     STATUS_LABELS,
+    TRANSPORT_LABELS,
     InterfaceSpec,
     LoopSpec,
+    ManufacturerLink,
     PublicStatus,
 )
 from tools.public_site_gate import STALE_OR_UNSAFE_COPY, SiteParser, validate_strict_page
@@ -79,10 +86,13 @@ def project_integration_status(status: IntegrationStatus) -> PublicStatus:
     return "planned"
 
 
-def catalog_device_record(info: DeviceInfo) -> dict[str, object]:
+def catalog_device_record(
+    info: DeviceInfo,
+    links: Mapping[DeviceType, ManufacturerLink] = MANUFACTURER_LINKS,
+) -> dict[str, object]:
     """Project one ``DeviceInfo`` entry verbatim from ``DEVICE_CATALOG``."""
 
-    return {
+    record: dict[str, object] = {
         "device_type": info.device_type.value,
         "display_name": info.display_name,
         "category": info.category.value,
@@ -99,6 +109,10 @@ def catalog_device_record(info: DeviceInfo) -> dict[str, object]:
             for path in info.paths
         ],
     }
+    link = links.get(info.device_type)
+    if link is not None:
+        record["manufacturer"] = link.to_dict()
+    return record
 
 
 def _format_catalog_device_name(info: DeviceInfo) -> str:
@@ -115,15 +129,56 @@ def _format_catalog_device_name(info: DeviceInfo) -> str:
 
 
 def _format_catalog_device_detail(info: DeviceInfo, modality_note: str = "") -> str:
-    """Summarize every catalogued transport path verbatim from ``DeviceInfo.paths``."""
+    """Summarise every catalogued transport path in plain customer language."""
 
     path_summaries = [
-        f"{path.transport.value} [{path.status.value}]: {path.requirement}" for path in info.paths
+        f"{TRANSPORT_LABELS.get(path.transport.value, path.transport.value)} "
+        f"({PLAIN_STATUS_LABELS[path.status.value]}): {path.requirement}"
+        for path in info.paths
     ]
     joined = " ".join(path_summaries)
     if modality_note:
         return f"{modality_note} {joined}"
     return joined
+
+
+def _format_catalog_technical_detail(info: DeviceInfo) -> str:
+    """Format verbatim catalogue identifiers for the expandable technical details."""
+
+    path_ids = ", ".join(f"{path.transport.value} [{path.status.value}]" for path in info.paths)
+    return (
+        f"device_type={info.device_type.value} · "
+        f"integration={info.integration.value} · "
+        f"paths: {path_ids}"
+    )
+
+
+def _status_breakdown_counts(devices: Sequence[Mapping[str, object]]) -> dict[str, int]:
+    """Count how many devices on one body site belong to each honest status tier."""
+
+    counts: dict[str, int] = {"works_today": 0, "simulated": 0, "planned": 0}
+    for dev in devices:
+        tier = str(dev["public_status"])
+        counts[tier] = counts.get(tier, 0) + 1
+    return counts
+
+
+def _format_status_breakdown(counts: Mapping[str, int], *, compact: bool = False) -> str:
+    """Format an honest per-status summary so mixed sites never hide planned devices."""
+
+    order: tuple[tuple[PublicStatus, str, str], ...] = (
+        ("works_today", "✓", "works today"),
+        ("simulated", "◈", "simulated"),
+        ("planned", "○", "planned"),
+    )
+    present = [(tier, glyph, label, counts.get(tier, 0)) for tier, glyph, label in order]
+    active = [item for item in present if item[3] > 0]
+    if len(active) == 1:
+        tier, glyph, _, _ = active[0]
+        return f"{glyph} {STATUS_LABELS[tier]['label']}"
+    if compact:
+        return " · ".join(f"{glyph}{count}" for _, glyph, _, count in active)
+    return " · ".join(f"{glyph} {count} {label}" for _, glyph, label, count in active)
 
 
 def _resolve_interface_status(
@@ -146,6 +201,7 @@ def _resolve_interface_status(
 def _project_interface(
     spec: InterfaceSpec,
     catalog: Mapping[DeviceType, DeviceInfo],
+    links: Mapping[DeviceType, ManufacturerLink] = MANUFACTURER_LINKS,
 ) -> dict[str, object]:
     """Build one serialised ``fluctara.body-map.v1`` interface entry."""
 
@@ -161,17 +217,22 @@ def _project_interface(
         catalog_statuses.append(public_status)
         if info.integration is IntegrationStatus.SIMULATED:
             has_simulated = True
-        devices.append(
-            {
-                "name": _format_catalog_device_name(info),
-                "source": "catalog",
-                "device_type": info.device_type.value,
-                "integration": info.integration.value,
-                "public_status": public_status,
-                "transports": [path.transport.value for path in info.paths],
-                "detail": _format_catalog_device_detail(info, spec.catalog_modality_filter),
-            }
-        )
+        device_payload: dict[str, object] = {
+            "name": _format_catalog_device_name(info),
+            "display_name": info.display_name,
+            "source": "catalog",
+            "device_type": info.device_type.value,
+            "integration": info.integration.value,
+            "public_status": public_status,
+            "status_plain": PLAIN_STATUS_LABELS[info.integration.value],
+            "transports": [path.transport.value for path in info.paths],
+            "detail": _format_catalog_device_detail(info, spec.catalog_modality_filter),
+            "technical_detail": _format_catalog_technical_detail(info),
+        }
+        link = links.get(device_type)
+        if link is not None:
+            device_payload["manufacturer"] = link.to_dict()
+        devices.append(device_payload)
 
     runtime_statuses: list[PublicStatus] = []
     for entry in spec.runtime_devices:
@@ -183,6 +244,7 @@ def _project_interface(
     status, catalog_status = _resolve_interface_status(
         catalog_statuses, runtime_statuses, spec.fallback_status
     )
+    status_counts = _status_breakdown_counts(devices)
 
     positions: dict[str, dict[str, int | str]] = {}
     if spec.front is not None:
@@ -197,6 +259,9 @@ def _project_interface(
         "direction": spec.direction,
         "status": status,
         "catalog_status": catalog_status,
+        "status_counts": status_counts,
+        "status_breakdown": _format_status_breakdown(status_counts),
+        "callout_status": _format_status_breakdown(status_counts, compact=True),
         "has_simulated": has_simulated,
         "views": list(spec.views),
         "pos": positions,
@@ -212,16 +277,19 @@ def build_snapshot(
     catalog: Mapping[DeviceType, DeviceInfo] = DEVICE_CATALOG,
     specs: Sequence[InterfaceSpec] = INTERFACE_SPECS,
     loops: Sequence[LoopSpec] = LOOP_SPECS,
+    links: Mapping[DeviceType, ManufacturerLink] = MANUFACTURER_LINKS,
 ) -> dict[str, object]:
     """Build the complete ``fluctara.body-map.v1`` data snapshot from live code sources."""
 
     catalog_devices = {
-        device_type.value: catalog_device_record(info) for device_type, info in catalog.items()
+        device_type.value: catalog_device_record(info, links)
+        for device_type, info in catalog.items()
     }
-    interfaces = [_project_interface(spec, catalog) for spec in specs]
+    interfaces = [_project_interface(spec, catalog, links) for spec in specs]
     snapshot: dict[str, object] = {
         "schema": SCHEMA_VERSION,
         "generated_from": "fluctara.devices.catalog",
+        "manufacturer_disclaimer": MANUFACTURER_DISCLAIMER,
         "status_labels": {key: dict(value) for key, value in STATUS_LABELS.items()},
         "visual_vocabulary": {
             "figure_names": list(FIGURE_NAMES),
@@ -232,15 +300,70 @@ def build_snapshot(
         "loops": [loop.to_dict() for loop in loops],
         "live_scenarios": {key: dict(value) for key, value in LIVE_SCENARIOS.items()},
     }
-    validate_snapshot(snapshot, catalog=catalog)
+    validate_snapshot(snapshot, catalog=catalog, links=links)
     return snapshot
+
+
+def _validate_manufacturer_url(device_label: str, link: ManufacturerLink) -> None:
+    """Refuse non-HTTPS, off-host, credentialed, fragment, or query-bearing vendor URLs."""
+
+    parsed = urlparse(link.url)
+    if parsed.scheme != "https":
+        raise SensorySiteError(f"{device_label}: manufacturer link must use https: {link.url!r}")
+    if not link.allowed_host or parsed.hostname != link.allowed_host:
+        raise SensorySiteError(
+            f"{device_label}: host {parsed.hostname!r} does not match "
+            f"allowed_host {link.allowed_host!r}"
+        )
+    if parsed.username or parsed.password:
+        raise SensorySiteError(f"{device_label}: manufacturer link must not carry credentials")
+    if parsed.query or parsed.fragment:
+        raise SensorySiteError(
+            f"{device_label}: manufacturer link must not carry tracking or query parameters"
+        )
+
+
+def _validate_manufacturer_link_table(
+    catalog: Mapping[DeviceType, DeviceInfo],
+    links: Mapping[DeviceType, ManufacturerLink],
+) -> None:
+    """Verify every real-product device has one valid link and non-product entries have none."""
+
+    forbidden = sorted(dt.value for dt in links if dt in NON_PRODUCT_CATALOG_DEVICES)
+    if forbidden:
+        raise SensorySiteError(f"non-product device must not carry manufacturer link: {forbidden}")
+    expected_real = set(catalog) - NON_PRODUCT_CATALOG_DEVICES
+    missing = sorted(dt.value for dt in expected_real - set(links))
+    if missing:
+        raise SensorySiteError(f"real-product device missing manufacturer link: {missing}")
+    for dt, link in links.items():
+        _validate_manufacturer_url(dt.value, link)
+
+
+def _validate_device_manufacturer_field(
+    label: str,
+    dt: DeviceType,
+    record: Mapping[str, object],
+    links: Mapping[DeviceType, ManufacturerLink],
+) -> None:
+    """Ensure projected manufacturer metadata matches the allowlisted editorial entry exactly."""
+
+    expected_link = links.get(dt)
+    actual = record.get("manufacturer")
+    if expected_link is None:
+        if actual is not None:
+            raise SensorySiteError(f"{label}: non-product device must not carry manufacturer link")
+        return
+    if actual != expected_link.to_dict():
+        raise SensorySiteError(f"{label}: manufacturer link missing or altered in snapshot")
 
 
 def _validate_catalog_section(
     raw_catalog: object,
     catalog: Mapping[DeviceType, DeviceInfo],
+    links: Mapping[DeviceType, ManufacturerLink],
 ) -> set[str]:
-    """Verify every catalogued ``DeviceType`` is present with its verbatim status."""
+    """Verify every catalogued ``DeviceType`` is present with its verbatim status and link."""
 
     if not isinstance(raw_catalog, Mapping):
         raise SensorySiteError("catalog_devices must be a mapping")
@@ -265,6 +388,7 @@ def _validate_catalog_section(
                 f"{dt.value}: public_status {record.get('public_status')!r} "
                 f"must equal {expected_tier!r} (no status inflation)"
             )
+        _validate_device_manufacturer_field(dt.value, dt, record, links)
     return expected_keys
 
 
@@ -272,6 +396,7 @@ def _validate_interfaces_section(
     interfaces: object,
     catalog: Mapping[DeviceType, DeviceInfo],
     expected_keys: set[str],
+    links: Mapping[DeviceType, ManufacturerLink],
 ) -> set[str]:
     """Verify every interface is well-formed and all catalogued devices are mapped honestly."""
 
@@ -296,7 +421,8 @@ def _validate_interfaces_section(
             if dev.get("source") == "catalog":
                 dt_value = str(dev.get("device_type", ""))
                 mapped_catalog_devices.add(dt_value)
-                cat_info = catalog[DeviceType(dt_value)]
+                dt = DeviceType(dt_value)
+                cat_info = catalog[dt]
                 if dev.get("integration") != cat_info.integration.value:
                     raise SensorySiteError(
                         f"{item_id}/{dt_value}: integration status does not match DEVICE_CATALOG"
@@ -306,6 +432,13 @@ def _validate_interfaces_section(
                     raise SensorySiteError(
                         f"{item_id}/{dt_value}: simulated or unintegrated device was promoted"
                     )
+                _validate_device_manufacturer_field(f"{item_id}/{dt_value}", dt, dev, links)
+        expected_counts = _status_breakdown_counts(devices)
+        if item.get("status_counts") != expected_counts:
+            raise SensorySiteError(f"{item_id}: status_counts differs from per-device statuses")
+        expected_breakdown = _format_status_breakdown(expected_counts)
+        if item.get("status_breakdown") != expected_breakdown:
+            raise SensorySiteError(f"{item_id}: status_breakdown differs from per-device statuses")
 
     if mapped_catalog_devices != expected_keys:
         unmapped = sorted(expected_keys - mapped_catalog_devices)
@@ -317,11 +450,16 @@ def validate_snapshot(
     snapshot: Mapping[str, object],
     *,
     catalog: Mapping[DeviceType, DeviceInfo] = DEVICE_CATALOG,
+    links: Mapping[DeviceType, ManufacturerLink] = MANUFACTURER_LINKS,
 ) -> None:
-    """Refuse a snapshot that drops a device, inflates a status, or invents vocabulary."""
+    """Refuse a snapshot that drops a device, inflates a status, or alters vendor links."""
 
     if snapshot.get("schema") != SCHEMA_VERSION:
         raise SensorySiteError(f"schema must equal {SCHEMA_VERSION!r}")
+    if snapshot.get("manufacturer_disclaimer") != MANUFACTURER_DISCLAIMER:
+        raise SensorySiteError("manufacturer_disclaimer must match MANUFACTURER_DISCLAIMER")
+
+    _validate_manufacturer_link_table(catalog, links)
 
     vocab = snapshot.get("visual_vocabulary")
     if not isinstance(vocab, Mapping):
@@ -334,8 +472,10 @@ def validate_snapshot(
             "visual_vocabulary.max_brightness must match MAXIMUM_VISUAL_BRIGHTNESS"
         )
 
-    expected_keys = _validate_catalog_section(snapshot.get("catalog_devices"), catalog)
-    interface_ids = _validate_interfaces_section(snapshot.get("interfaces"), catalog, expected_keys)
+    expected_keys = _validate_catalog_section(snapshot.get("catalog_devices"), catalog, links)
+    interface_ids = _validate_interfaces_section(
+        snapshot.get("interfaces"), catalog, expected_keys, links
+    )
 
     loops = snapshot.get("loops")
     if not isinstance(loops, Sequence) or isinstance(loops, str) or len(loops) != 5:
@@ -357,7 +497,7 @@ def validate_snapshot(
 
 
 def render_data_js(snapshot: Mapping[str, object]) -> str:
-    """Serialize the validated body-map snapshot as a strict-CSP static JS file."""
+    """Serialise the validated body-map snapshot as a strict-CSP static JS file."""
 
     validate_snapshot(snapshot)
     encoded = json.dumps(snapshot, indent=2, ensure_ascii=False).replace("</", r"<\/")
@@ -377,6 +517,65 @@ def render_data_js(snapshot: Mapping[str, object]) -> str:
     )
 
 
+_CHIP_CLASS: Mapping[str, str] = {
+    "works_today": "s-works",
+    "simulated": "s-sim",
+    "planned": "s-planned",
+}
+
+
+def _esc_attr(value: str) -> str:
+    """Escape a double-quoted HTML attribute value without inflating apostrophes."""
+
+    return escape(value, quote=True).replace("&#x27;", "'")
+
+
+def _render_device_cell(
+    devices: Sequence[object],
+    status_labels: Mapping[str, object],
+) -> str:
+    """Render static HTML devices with per-device status chips and manufacturer links."""
+
+    parts: list[str] = []
+    for dev in devices:
+        assert isinstance(dev, Mapping)
+        name_html = escape(str(dev["name"]), quote=False)
+        tier = str(dev["public_status"])
+        status_meta = status_labels[tier]
+        assert isinstance(status_meta, Mapping)
+        chip_cls = _CHIP_CLASS[tier]
+        chip_text = (
+            f"{escape(str(status_meta['glyph']), quote=False)} "
+            f"{escape(str(status_meta['label']), quote=False)}"
+        )
+        chip_html = f'<span class="dc {chip_cls}">{chip_text}</span>'
+        dt_val = dev.get("device_type")
+        dt_attr = f' data-dt="{_esc_attr(str(dt_val))}"' if dt_val else ""
+        st_attr = f' data-st="{_esc_attr(tier)}"'
+        mfr = dev.get("manufacturer")
+        if isinstance(mfr, Mapping):
+            display_name = str(dev.get("display_name") or dev["name"])
+            mfr_name = str(mfr["manufacturer"])
+            hint = str(mfr["hint"])
+            url = str(mfr["url"])
+            aria = f"{display_name} — {mfr_name} ({hint})"
+            note = mfr.get("model_note")
+            note_html = f' <span class="mn">{escape(str(note), quote=False)}</span>' if note else ""
+            link_html = (
+                f' <a class="ml" href="{_esc_attr(url)}" rel="noopener" '
+                f'target="_blank" aria-label="{_esc_attr(aria)}">'
+                f"{escape(mfr_name, quote=False)} "
+                f'<span class="mh">({escape(hint, quote=False)})</span></a>'
+                f"{note_html}"
+            )
+        else:
+            link_html = ""
+        parts.append(
+            f'<span class="tbl-dev"{dt_attr}{st_attr}>{name_html} {chip_html}{link_html}</span>'
+        )
+    return f'<div class="tbl-dev-list">{"".join(parts)}</div>'
+
+
 def _render_static_table_rows(snapshot: Mapping[str, object]) -> str:
     """Render static fallback HTML rows so crawlers and no-JS readers see the full table."""
 
@@ -388,19 +587,17 @@ def _render_static_table_rows(snapshot: Mapping[str, object]) -> str:
     rows: list[str] = []
     for item in interfaces:
         assert isinstance(item, Mapping)
-        status_meta = status_labels[str(item["status"])]
-        assert isinstance(status_meta, Mapping)
         direction_label = "● Measures" if item["direction"] == "measures" else "◆ Acts"
         devices = item["devices"]
         assert isinstance(devices, Sequence)
-        device_names = "; ".join(str(dev["name"]) for dev in devices)
-        status_cell = f"{escape(str(status_meta['glyph']))} {escape(str(status_meta['label']))}"
+        devices_html = _render_device_cell(devices, status_labels)
+        status_cell = escape(str(item["status_breakdown"]), quote=False)
         rows.append(
-            "            <tr>"
-            f"<td>{escape(str(item['site']))}</td>"
-            f'<td class="td-mono">{escape(direction_label)}</td>'
-            f"<td>{escape(str(item['modality']))}</td>"
-            f"<td>{escape(device_names)}</td>"
+            "<tr>"
+            f"<td>{escape(str(item['site']), quote=False)}</td>"
+            f'<td class="td-mono">{escape(direction_label, quote=False)}</td>'
+            f"<td>{escape(str(item['modality']), quote=False)}</td>"
+            f"<td>{devices_html}</td>"
             f'<td class="td-mono">{status_cell}</td>'
             "</tr>"
         )
@@ -562,7 +759,7 @@ def _render_header_and_controls(crumbs: str) -> str:
         "      </div>",
         "    </section>",
     )
-    return "\n".join(lines)
+    return "\n".join(line.lstrip() for line in lines)
 
 
 def _render_anatomical_svg() -> str:
@@ -629,12 +826,11 @@ def _render_anatomical_svg() -> str:
             'stroke="var(--state-refused)" stroke-width="2.4"/>'
         ),
         "              </pattern>",
-        (
-            '              <marker id="loop-arrow" viewBox="0 0 10 10" refX="8" refY="5" '
-            'markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">'
-        ),
-        '                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dir-loop)"/>',
+        '              <marker id="loop-arrow" viewBox="0 0 10 10" refX="8" refY="5" '
+        'markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">'
+        '                <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--dir-loop)"/>'
         "              </marker>",
+        f'              <path id="body-sil" d="{SILHOUETTE_PATH}"/>',
         "            </defs>",
         "",
         '            <line class="anatomy-midline" x1="230" y1="20" x2="230" y2="742"/>',
@@ -648,7 +844,7 @@ def _render_anatomical_svg() -> str:
         "            </g>",
         "",
         '            <g id="view-front" class="anatomy-view is-current">',
-        f'              <path class="body-silhouette" d="{SILHOUETTE_PATH}"/>',
+        '              <use class="body-silhouette" href="#body-sil"/>',
         '              <g class="anatomy-internal" data-internal="1">',
         (
             '                <path class="anatomy-organ" d="M 228 56 C 210 56, 198 68, '
@@ -708,7 +904,7 @@ def _render_anatomical_svg() -> str:
         "            </g>",
         "",
         '            <g id="view-back" class="anatomy-view">',
-        f'              <path class="body-silhouette" d="{SILHOUETTE_PATH}"/>',
+        '              <use class="body-silhouette" href="#body-sil"/>',
         '              <g class="anatomy-internal" data-internal="1">',
         (
             '                <path class="anatomy-organ" d="M 200 72 C 204 56, 256 56, '
@@ -814,7 +1010,7 @@ def _render_anatomical_svg() -> str:
         "        </div>",
         "      </div>",
     )
-    return "\n".join(lines)
+    return "\n".join(line.lstrip() for line in lines)
 
 
 def _render_right_rail_and_footer_sections(
@@ -879,6 +1075,7 @@ def _render_right_rail_and_footer_sections(
         ),
         "          </div>",
         '          <ul class="device-list" id="insp-devices"></ul>',
+        f'          <p class="mfr-disclaimer">{escape(MANUFACTURER_DISCLAIMER)}</p>',
         '          <p class="inspector-note" id="insp-note"></p>',
         "        </section>",
         "      </div>",
@@ -892,6 +1089,7 @@ def _render_right_rail_and_footer_sections(
             f"Showing {total_interfaces} of {total_interfaces} interfaces</span>"
         ),
         "      </div>",
+        f'      <p class="mfr-disclaimer">{escape(MANUFACTURER_DISCLAIMER)}</p>',
         '      <div class="table-wrap">',
         '        <table class="sensory-table">',
         "          <thead>",
@@ -916,7 +1114,7 @@ def _render_right_rail_and_footer_sections(
         "    </aside>",
         "  </div>",
     )
-    return "\n".join(lines)
+    return "\n".join(line.lstrip() for line in lines)
 
 
 def render_html(
@@ -960,7 +1158,7 @@ def render_html(
             extra_stylesheet="sensory.css",
             extra_scripts=("sensory-data.js", "sensory-map.js"),
         )
-        + navigation("")
+        + navigation("/sensory/")
         + body
         + footer(1, CANONICAL_URL)
     )
@@ -988,6 +1186,8 @@ def validate_rendered_html(html: str) -> None:
     )
     if errors:
         raise SensorySiteError("; ".join(errors))
+    if MANUFACTURER_DISCLAIMER not in html:
+        raise SensorySiteError("rendered HTML must include the manufacturer disclaimer")
     lowered = html.lower()
     for phrase in STALE_OR_UNSAFE_COPY:
         if phrase in lowered:
@@ -1103,6 +1303,47 @@ def self_test() -> int:
                     ),
                     *INTERFACE_SPECS[1:],
                 ]
+            ),
+        ),
+        (
+            "synthetic device manufacturer link",
+            "non-product device must not carry manufacturer link",
+            lambda: build_snapshot(
+                links={
+                    **dict(MANUFACTURER_LINKS),
+                    DeviceType.SYNTHETIC_EEG: ManufacturerLink(
+                        manufacturer="Synthetic",
+                        url="https://example.invalid/",
+                        allowed_host="example.invalid",
+                        checked_date="2026-12-03",
+                    ),
+                }
+            ),
+        ),
+        (
+            "non-https manufacturer link",
+            "must use https",
+            lambda: build_snapshot(
+                links={
+                    **dict(MANUFACTURER_LINKS),
+                    DeviceType.POLAR_H10: replace(
+                        MANUFACTURER_LINKS[DeviceType.POLAR_H10],
+                        url="http://www.polar.com/en/sensors/h10-heart-rate-sensor",
+                    ),
+                }
+            ),
+        ),
+        (
+            "tracking query parameter in manufacturer link",
+            "tracking or query parameters",
+            lambda: build_snapshot(
+                links={
+                    **dict(MANUFACTURER_LINKS),
+                    DeviceType.POLAR_H10: replace(
+                        MANUFACTURER_LINKS[DeviceType.POLAR_H10],
+                        url="https://www.polar.com/en/sensors/h10-heart-rate-sensor?utm_source=x",
+                    ),
+                }
             ),
         ),
     )

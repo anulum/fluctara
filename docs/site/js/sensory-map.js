@@ -85,15 +85,21 @@
       }
     }
     if (state.statusFilter !== 'all') {
-      if (state.statusFilter === 'simulated') {
-        if (!item.has_simulated && item.status !== 'simulated') {
-          return false;
-        }
-      } else if (item.status !== state.statusFilter) {
+      var counts = item.status_counts || {};
+      if (!counts[state.statusFilter]) {
         return false;
       }
     }
     return true;
+  }
+
+  function devicesForActiveFilter(item) {
+    if (state.statusFilter === 'all') {
+      return item.devices;
+    }
+    return item.devices.filter(function (dev) {
+      return dev.public_status === state.statusFilter;
+    });
   }
 
   function liveStatusFor(itemId) {
@@ -170,6 +176,7 @@
         classes.push('is-idle');
       }
 
+      var breakdownLabel = item.status_breakdown || statusInfo.label;
       var ariaLabel =
         item.site +
         ': ' +
@@ -178,7 +185,7 @@
         (item.direction === 'measures' ? 'Measures' : 'Acts') +
         ', ' +
         (liveState ? 'Live state ' + liveState + ', ' : '') +
-        statusInfo.label;
+        breakdownLabel;
 
       var g = svgEl('g', {
         class: classes.join(' '),
@@ -188,6 +195,10 @@
         'aria-pressed': state.selectedId === item.id ? 'true' : 'false',
         'aria-label': ariaLabel,
       });
+
+      var titleEl = svgEl('title', {});
+      titleEl.textContent = item.site + ' — ' + item.modality + ' (' + breakdownLabel + ')';
+      g.appendChild(titleEl);
 
       var midX = p.align === 'end' ? p.lx + 6 : p.lx - 6;
       g.appendChild(
@@ -220,7 +231,7 @@
       } else if (liveState === 'simulated') {
         stText.textContent = '◈ SIMULATED';
       } else {
-        stText.textContent = statusInfo.glyph + ' ' + statusInfo.label;
+        stText.textContent = item.callout_status || statusInfo.glyph + ' ' + statusInfo.label;
       }
       g.appendChild(stText);
 
@@ -512,7 +523,7 @@
         : effStatus === 'simulated'
           ? 'pill-simulated'
           : 'pill-planned');
-    stPill.textContent = statusInfo.glyph + ' ' + statusInfo.label + ' (' + statusInfo.catalog + ')';
+    stPill.textContent = item.status_breakdown || statusInfo.glyph + ' ' + statusInfo.label;
     badges.appendChild(stPill);
 
     if (liveState) {
@@ -551,9 +562,17 @@
       planned: ['s-planned', '○ Planned'],
     };
 
-    item.devices.forEach(function (dev) {
+    var visibleDevices = devicesForActiveFilter(item);
+    var listToRender = visibleDevices.length > 0 ? visibleDevices : item.devices;
+
+    listToRender.forEach(function (dev) {
       var li = document.createElement('li');
       li.className = 'device-row';
+      if (dev.device_type) {
+        li.setAttribute('data-device-type', dev.device_type);
+      }
+      li.setAttribute('data-public-status', dev.public_status);
+      li.setAttribute('data-integration', dev.integration);
 
       var nm = document.createElement('span');
       nm.className = 'device-name';
@@ -562,7 +581,7 @@
       var st = document.createElement('span');
       var entry = statusBadgeMap[dev.public_status] || ['s-planned', '○ Planned'];
       st.className = 'device-cat-status ' + entry[0];
-      st.textContent = entry[1];
+      st.textContent = dev.status_plain ? entry[1] + ' · ' + dev.status_plain : entry[1];
 
       var det = document.createElement('span');
       det.className = 'device-detail';
@@ -570,7 +589,27 @@
 
       li.appendChild(nm);
       li.appendChild(st);
+      if (dev.manufacturer && dev.manufacturer.url) {
+        li.appendChild(createManufacturerLink(dev));
+        if (dev.manufacturer.model_note) {
+          var mNote = document.createElement('span');
+          mNote.className = 'mn';
+          mNote.textContent = dev.manufacturer.model_note;
+          li.appendChild(mNote);
+        }
+      }
       li.appendChild(det);
+      if (dev.technical_detail) {
+        var tech = document.createElement('details');
+        tech.className = 'device-tech';
+        var sum = document.createElement('summary');
+        sum.textContent = 'Technical identifiers';
+        var code = document.createElement('code');
+        code.textContent = dev.technical_detail;
+        tech.appendChild(sum);
+        tech.appendChild(code);
+        li.appendChild(tech);
+      }
       devEl.appendChild(li);
     });
 
@@ -703,6 +742,23 @@
     });
   }
 
+  function createManufacturerLink(dev) {
+    var mfr = dev.manufacturer;
+    var labelBase = dev.display_name || dev.name;
+    var a = document.createElement('a');
+    a.className = 'mfr-link';
+    a.href = mfr.url;
+    a.rel = 'noopener';
+    a.target = '_blank';
+    a.setAttribute('aria-label', labelBase + ' — ' + mfr.manufacturer + ' (' + mfr.hint + ')');
+    a.appendChild(document.createTextNode(mfr.manufacturer + ' '));
+    var hint = document.createElement('span');
+    hint.className = 'mfr-hint';
+    hint.textContent = '(' + mfr.hint + ')';
+    a.appendChild(hint);
+    return a;
+  }
+
   function renderTable() {
     if (!tbodyEl) {
       return;
@@ -733,15 +789,62 @@
       c3.textContent = item.modality;
 
       var c4 = document.createElement('td');
-      c4.textContent = item.devices
-        .map(function (d) {
-          return d.name;
-        })
-        .join('; ');
+      var devList = document.createElement('div');
+      devList.className = 'tbl-dev-list';
+      var chipClassMap = {
+        works_today: 's-works',
+        simulated: 's-sim',
+        planned: 's-planned',
+      };
+      var rowDevices = devicesForActiveFilter(item);
+      rowDevices.forEach(function (d) {
+        var row = document.createElement('span');
+        row.className = 'tbl-dev';
+        if (d.device_type) {
+          row.setAttribute('data-device-type', d.device_type);
+        }
+        row.setAttribute('data-public-status', d.public_status);
+        row.setAttribute('data-integration', d.integration);
+
+        var nameSpan = document.createElement('span');
+        nameSpan.className = 'tbl-dev-name';
+        nameSpan.textContent = d.name;
+        row.appendChild(nameSpan);
+
+        var dStatusInfo = snapshot.status_labels[d.public_status] || snapshot.status_labels.planned;
+        var chip = document.createElement('span');
+        chip.className = 'device-cat-status ' + (chipClassMap[d.public_status] || 's-planned');
+        chip.textContent = dStatusInfo.glyph + ' ' + dStatusInfo.label;
+        row.appendChild(document.createTextNode(' '));
+        row.appendChild(chip);
+
+        if (d.manufacturer && d.manufacturer.url) {
+          row.appendChild(document.createTextNode(' '));
+          var link = createManufacturerLink(d);
+          link.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+          });
+          row.appendChild(link);
+          if (d.manufacturer.model_note) {
+            row.appendChild(document.createTextNode(' '));
+            var tNote = document.createElement('span');
+            tNote.className = 'mn';
+            tNote.textContent = d.manufacturer.model_note;
+            row.appendChild(tNote);
+          }
+        }
+        devList.appendChild(row);
+      });
+      c4.appendChild(devList);
 
       var c5 = document.createElement('td');
       c5.className = 'td-mono';
-      c5.textContent = statusInfo.glyph + ' ' + statusInfo.label;
+      if (state.statusFilter !== 'all') {
+        var fInfo = snapshot.status_labels[state.statusFilter] || statusInfo;
+        c5.textContent = fInfo.glyph + ' ' + rowDevices.length + ' ' + fInfo.label.toLowerCase();
+      } else {
+        c5.textContent = item.status_breakdown || statusInfo.glyph + ' ' + statusInfo.label;
+      }
 
       tr.appendChild(c1);
       tr.appendChild(c2);

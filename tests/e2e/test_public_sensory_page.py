@@ -11,8 +11,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
-from tools.public_sensory_content import INTERFACE_SPECS, LOOP_SPECS
+from tools.public_sensory_content import (
+    INTERFACE_SPECS,
+    LOOP_SPECS,
+    MANUFACTURER_DISCLAIMER,
+    MANUFACTURER_LINK_HINT,
+    MANUFACTURER_LINKS,
+    NON_PRODUCT_CATALOG_DEVICES,
+)
 
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType, IntegrationStatus
 from tests.e2e.test_public_site_layout import public_page as public_page
 from tests.e2e.test_public_site_layout import public_site_url as public_site_url
 
@@ -178,9 +186,37 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
         page.locator('[data-status="simulated"]').click()
         assert _visible_marker_ids() == {"scalp-eeg", "chest-ecg"}
         assert _visible_row_count() == 2
+        sim_statuses = set(
+            page.locator("#inventory-tbody tr:not([hidden]) .tbl-dev").evaluate_all(
+                "els => els.map(e => e.getAttribute('data-public-status'))"
+            )
+        )
+        assert sim_statuses == {"simulated"}
 
         page.locator('[data-status="planned"]').click()
         expected_planned = {
+            "scalp-eeg",
+            "forehead-fnirs",
+            "eyes-gaze",
+            "face-expression",
+            "chest-ecg",
+            "chest-hr",
+            "chest-breath",
+            "wrist-wearables",
+            "arm-glucose",
+            "wrist-apollo",
+        }
+        assert _visible_marker_ids() == expected_planned
+        assert _visible_row_count() == len(expected_planned)
+        planned_statuses = set(
+            page.locator("#inventory-tbody tr:not([hidden]) .tbl-dev").evaluate_all(
+                "els => els.map(e => e.getAttribute('data-public-status'))"
+            )
+        )
+        assert planned_statuses == {"planned"}
+
+        page.locator('[data-status="works_today"]').click()
+        pure_planned = {
             "forehead-fnirs",
             "eyes-gaze",
             "face-expression",
@@ -188,17 +224,106 @@ def test_direction_and_status_filters_show_exact_expected_markers_and_rows(
             "arm-glucose",
             "wrist-apollo",
         }
-        assert _visible_marker_ids() == expected_planned
-        assert _visible_row_count() == len(expected_planned)
-
-        page.locator('[data-status="works_today"]').click()
-        expected_works = {s.id for s in INTERFACE_SPECS} - expected_planned
+        expected_works = {s.id for s in INTERFACE_SPECS} - pure_planned
         assert _visible_marker_ids() == expected_works
         assert _visible_row_count() == len(expected_works)
+        works_statuses = set(
+            page.locator("#inventory-tbody tr:not([hidden]) .tbl-dev").evaluate_all(
+                "els => els.map(e => e.getAttribute('data-public-status'))"
+            )
+        )
+        assert works_statuses == {"works_today"}
 
         page.locator('[data-status="all"]').click()
         assert len(_visible_marker_ids()) == len(INTERFACE_SPECS)
         assert _visible_row_count() == len(INTERFACE_SPECS)
+
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+
+def test_manufacturer_links_accessible_names_per_device_status_and_nav_links(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Real-product links carry accessible names, per-device statuses stay exact, nav links work."""
+
+    browser = _browser_from_page(public_page)
+    page, console_errors, page_errors, off_origin = _open_audited_page(browser, public_site_url)
+    try:
+        assert MANUFACTURER_DISCLAIMER in (page.locator("#inspector").text_content() or "")
+        assert MANUFACTURER_DISCLAIMER in (page.locator(".table-section").text_content() or "")
+
+        # Every real-product device has an accessible manufacturer link in the rendered page.
+        for dt, mfr in MANUFACTURER_LINKS.items():
+            display_name = DEVICE_CATALOG[dt].display_name
+            expected_name = f"{display_name} — {mfr.manufacturer} ({MANUFACTURER_LINK_HINT})"
+            links = page.get_by_role("link", name=expected_name, exact=True)
+            assert links.count() >= 1, expected_name
+            first_link = links.first
+            assert first_link.get_attribute("href") == mfr.url
+            assert first_link.get_attribute("rel") == "noopener"
+            assert first_link.get_attribute("target") == "_blank"
+            assert MANUFACTURER_LINK_HINT in (first_link.text_content() or "")
+
+        # Synthetic and protocol-only devices carry zero manufacturer links.
+        for dt in NON_PRODUCT_CATALOG_DEVICES:
+            dev_rows = page.locator(f'#inventory-tbody .tbl-dev[data-device-type="{dt.value}"]')
+            assert dev_rows.count() >= 1, dt.value
+            assert dev_rows.locator("a").count() == 0, dt.value
+
+        # Mixed-site not_integrated devices never appear under Works today.
+        mixed_planned = (
+            DeviceType.EMOTIV_EPOC_X,
+            DeviceType.EMOTIV_INSIGHT,
+            DeviceType.FOCUSCALM,
+            DeviceType.LIEF,
+            DeviceType.POLAR_VERITY,
+            DeviceType.HEARTMATH,
+            DeviceType.SPIRE,
+        )
+        for dt in mixed_planned:
+            assert DEVICE_CATALOG[dt].integration is IntegrationStatus.NOT_INTEGRATED
+            row = page.locator(f'#inventory-tbody .tbl-dev[data-device-type="{dt.value}"]').first
+            assert row.get_attribute("data-public-status") == "planned"
+            assert row.get_attribute("data-integration") == "not_integrated"
+            assert "○ Planned" in (row.text_content() or "")
+            assert "Works today" not in (row.text_content() or "")
+
+        # Scalp EEG inspector shows plain customer copy and expandable technical identifiers.
+        page.locator('#markers-layer .site-marker[data-site-id="scalp-eeg"]').dispatch_event(
+            "click"
+        )
+        scalp_marker = page.locator('#markers-layer .site-marker[data-site-id="scalp-eeg"]')
+        assert "3 planned" in (scalp_marker.get_attribute("aria-label") or "")
+        emotiv_card = page.locator('#insp-devices li[data-device-type="emotiv_epoc_x"]')
+        assert emotiv_card.get_attribute("data-public-status") == "planned"
+        assert "planned · not integrated yet" in (emotiv_card.text_content() or "")
+        tech_summary = emotiv_card.locator("details.device-tech summary")
+        tech_summary.click()
+        assert emotiv_card.locator("details.device-tech").get_attribute("open") is not None
+        assert "integration=not_integrated" in (
+            emotiv_card.locator("details.device-tech code").text_content() or ""
+        )
+
+        # Muse S (Gen 2) carries the explicit untested Muse S Athena note in inspector and table.
+        muse_s_note = "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+        muse_s_card = page.locator('#insp-devices li[data-device-type="muse_s"]')
+        assert muse_s_note in (muse_s_card.text_content() or "")
+        muse_s_row = page.locator('#inventory-tbody .tbl-dev[data-device-type="muse_s"]').first
+        assert muse_s_note in (muse_s_row.text_content() or "")
+
+        # Primary navigation and landing section both route cleanly to /sensory/.
+        page.goto(public_site_url + "/", wait_until="networkidle")
+        page.locator('#primary-navigation a[href="/sensory/"]').click()
+        page.wait_for_url("**/sensory/")
+        assert (
+            page.locator('#primary-navigation a[href="/sensory/"]').get_attribute("aria-current")
+            == "page"
+        )
+        page.goto(public_site_url + "/", wait_until="networkidle")
+        page.locator('#sensory-map a[href="/sensory/"]').click()
+        page.wait_for_url("**/sensory/")
 
         _assert_clean_audit(page, console_errors, page_errors, off_origin)
     finally:

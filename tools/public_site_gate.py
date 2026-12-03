@@ -136,6 +136,37 @@ ALLOWED_EXTERNAL_HOSTS = {
     "www.anulum.li",
     "www.gnu.org",
 }
+#: Manufacturer product-page hosts permitted solely on ``sensory/index.html``.
+#: Stated independently of ``tools/public_sensory_content.py`` so the gate does
+#: not merely agree with the generator.
+SENSORY_MANUFACTURER_HOSTS = frozenset(
+    {
+        "apolloneuro.com",
+        "choosemuse.com",
+        "consumer.huawei.com",
+        "focuscalm.com",
+        "lief.ai",
+        "neurosity.co",
+        "ouraring.com",
+        "shop.openbci.com",
+        "store.google.com",
+        "tryterra.co",
+        "www.apple.com",
+        "www.dexcom.com",
+        "www.eightsleep.com",
+        "www.emotibit.com",
+        "www.emotiv.com",
+        "www.freestyle.abbott",
+        "www.garmin.com",
+        "www.heartmath.com",
+        "www.mendi.io",
+        "www.polar.com",
+        "www.samsung.com",
+        "www.wellinks.com",
+        "www.whoop.com",
+        "www.withings.com",
+    }
+)
 BYTE_BUDGETS = {
     "index.html": 45_000,
     # HYG-001 removed rules gated by 187 class names referenced by no site HTML
@@ -1027,6 +1058,7 @@ def validate(site_root: Path) -> list[str]:
         site_root / "collections/index.html",
         site_root / "evidence/index.html",
         site_root / "reliability/index.html",
+        site_root / "sensory/index.html",
         *(site_root / slug / "index.html" for slug in sorted(TOPIC_SLUGS)),
     )
     for path in (index, css_path, landing_css_path, boot_js_path, js_path, *required_routes):
@@ -1076,8 +1108,23 @@ def validate(site_root: Path) -> list[str]:
                 continue
             parsed = urlparse(href)
             if parsed.scheme in {"http", "https"}:
-                if parsed.hostname not in ALLOWED_EXTERNAL_HOSTS:
+                allowed_hosts = (
+                    ALLOWED_EXTERNAL_HOSTS | SENSORY_MANUFACTURER_HOSTS
+                    if relative == "sensory/index.html"
+                    else ALLOWED_EXTERNAL_HOSTS
+                )
+                if parsed.hostname not in allowed_hosts:
                     errors.append(f"{relative}: unapproved external link host: {parsed.hostname}")
+                elif (
+                    relative == "sensory/index.html"
+                    and parsed.hostname in SENSORY_MANUFACTURER_HOSTS
+                ):
+                    if parsed.scheme != "https":
+                        errors.append(f"{relative}: manufacturer link must use https: {href}")
+                    if parsed.query:
+                        errors.append(
+                            f"{relative}: manufacturer link must not carry query parameters: {href}"
+                        )
                 opens_new_tab = attrs.get("target") == "_blank"
                 if opens_new_tab and "noopener" not in attrs.get("rel", "").split():
                     errors.append(f"{relative}: target=_blank missing rel=noopener: {href}")

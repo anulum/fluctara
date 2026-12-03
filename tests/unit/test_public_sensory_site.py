@@ -20,10 +20,17 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import pytest
 from tools.public_sensory_content import (
     INTERFACE_SPECS,
+    MANUFACTURER_DISCLAIMER,
+    MANUFACTURER_LINK_HINT,
+    MANUFACTURER_LINKS,
+    NON_PRODUCT_CATALOG_DEVICES,
+    PLAIN_STATUS_LABELS,
+    SYNTHETIC_CATALOG_DEVICES,
     MarkerPlacement,
     RuntimeDeviceEntry,
 )
@@ -44,6 +51,7 @@ from tools.public_sensory_site import (
     validate_snapshot,
 )
 from tools.public_site_gate import (
+    SENSORY_MANUFACTURER_HOSTS,
     STALE_OR_UNSAFE_COPY,
     SiteParser,
     parse_csp_policy,
@@ -89,7 +97,7 @@ def test_generated_sensory_page_and_data_match_catalog_freshness() -> None:
     """Committed HTML and JS stay byte-identical to ``tools/public_sensory_site.py``."""
 
     assert check(SITE) == []
-    assert self_test() == 5
+    assert self_test() == 8
 
 
 def test_every_catalog_device_is_projected_verbatim_without_status_inflation() -> None:
@@ -319,6 +327,10 @@ def test_validate_rendered_html_and_self_test_refusal_helpers() -> None:
     with pytest.raises(SensorySiteError, match="forbidden public copy detected in rendered HTML"):
         validate_rendered_html(with_stale_copy)
 
+    without_disclaimer = valid_html.replace(MANUFACTURER_DISCLAIMER, "No disclaimer.")
+    with pytest.raises(SensorySiteError, match="manufacturer disclaimer"):
+        validate_rendered_html(without_disclaimer)
+
     with pytest.raises(SensorySiteError, match="passed without refusal"):
         _assert_refused("noop", "anything", lambda: None)
 
@@ -327,6 +339,183 @@ def test_validate_rendered_html_and_self_test_refusal_helpers() -> None:
 
     with pytest.raises(SensorySiteError, match="raised unexpected error"):
         _assert_refused("mismatch", "expected token", _raise_other)
+
+
+def test_manufacturer_links_contract_and_refusals() -> None:
+    """Every real-product device has one clean HTTPS link; synthetic/protocol entries have none."""
+
+    expected_real = set(DEVICE_CATALOG) - NON_PRODUCT_CATALOG_DEVICES
+    assert set(MANUFACTURER_LINKS) == expected_real
+    assert len(expected_real) == 29
+    assert SYNTHETIC_CATALOG_DEVICES <= NON_PRODUCT_CATALOG_DEVICES
+    assert set(link.allowed_host for link in MANUFACTURER_LINKS.values()) == (
+        SENSORY_MANUFACTURER_HOSTS
+    )
+
+    for dt, link in MANUFACTURER_LINKS.items():
+        parsed = urlparse(link.url)
+        assert parsed.scheme == "https", dt.value
+        assert parsed.hostname == link.allowed_host, dt.value
+        assert not parsed.query, dt.value
+        assert not parsed.fragment, dt.value
+        assert not parsed.username and not parsed.password, dt.value
+        assert "/us/" not in parsed.path.lower(), dt.value
+        assert "/en-us/" not in parsed.path.lower(), dt.value
+
+    muse_s_note = "Muse S (Gen 2). The current Muse S Athena has not been tested with Fluctara."
+    assert MANUFACTURER_LINKS[DeviceType.MUSE_S].model_note == muse_s_note
+    assert MANUFACTURER_LINKS[DeviceType.GARMIN].url.startswith("https://www.garmin.com/en-GB/")
+    assert MANUFACTURER_LINKS[DeviceType.SAMSUNG_HEALTH].url.startswith(
+        "https://www.samsung.com/global/"
+    )
+
+    snapshot = _load_snapshot_from_js()
+    assert snapshot["manufacturer_disclaimer"] == MANUFACTURER_DISCLAIMER
+    cat_devices = snapshot["catalog_devices"]
+    assert isinstance(cat_devices, Mapping)
+    for dt in NON_PRODUCT_CATALOG_DEVICES:
+        assert "manufacturer" not in cat_devices[dt.value]
+    for dt in expected_real:
+        assert cat_devices[dt.value]["manufacturer"] == MANUFACTURER_LINKS[dt].to_dict()
+    assert cat_devices[DeviceType.MUSE_S.value]["manufacturer"]["model_note"] == muse_s_note
+    assert muse_s_note in SENSORY_HTML.read_text(encoding="utf-8")
+
+    # Refusal checks for every manufacturer validation branch.
+    bad_disc = _clone_snapshot()
+    bad_disc["manufacturer_disclaimer"] = "Partnered with everyone."
+    with pytest.raises(SensorySiteError, match="manufacturer_disclaimer"):
+        validate_snapshot(bad_disc)
+
+    missing_real = dict(MANUFACTURER_LINKS)
+    missing_real.pop(DeviceType.POLAR_H10)
+    with pytest.raises(SensorySiteError, match="real-product device missing manufacturer link"):
+        validate_snapshot(_clone_snapshot(), links=missing_real)
+
+    bad_host = {
+        **dict(MANUFACTURER_LINKS),
+        DeviceType.POLAR_H10: replace(
+            MANUFACTURER_LINKS[DeviceType.POLAR_H10],
+            url="https://retailer.example/polar-h10",
+        ),
+    }
+    with pytest.raises(SensorySiteError, match="does not match allowed_host"):
+        validate_snapshot(_clone_snapshot(), links=bad_host)
+
+    with_creds = {
+        **dict(MANUFACTURER_LINKS),
+        DeviceType.POLAR_H10: replace(
+            MANUFACTURER_LINKS[DeviceType.POLAR_H10],
+            url="https://user:pass@www.polar.com/en/sensors/h10-heart-rate-sensor",
+        ),
+    }
+    with pytest.raises(SensorySiteError, match="must not carry credentials"):
+        validate_snapshot(_clone_snapshot(), links=with_creds)
+
+    tampered_cat = _clone_snapshot()
+    tampered_cat["catalog_devices"][DeviceType.POLAR_H10.value]["manufacturer"] = {
+        "manufacturer": "Polar",
+        "url": "https://www.polar.com/",
+        "hint": MANUFACTURER_LINK_HINT,
+    }
+    with pytest.raises(SensorySiteError, match="manufacturer link missing or altered"):
+        validate_snapshot(tampered_cat)
+
+    synth_with_mfr = _clone_snapshot()
+    synth_with_mfr["catalog_devices"][DeviceType.SYNTHETIC_EEG.value]["manufacturer"] = {
+        "manufacturer": "Synthetic",
+        "url": "https://example.invalid/",
+        "hint": MANUFACTURER_LINK_HINT,
+    }
+    with pytest.raises(SensorySiteError, match="non-product device must not carry manufacturer"):
+        validate_snapshot(synth_with_mfr)
+
+    bad_counts = _clone_snapshot()
+    bad_counts["interfaces"][0]["status_counts"] = {"works_today": 11, "simulated": 0, "planned": 0}
+    with pytest.raises(SensorySiteError, match="status_counts differs"):
+        validate_snapshot(bad_counts)
+
+    bad_breakdown = _clone_snapshot()
+    bad_breakdown["interfaces"][0]["status_breakdown"] = "✓ Works today"
+    with pytest.raises(SensorySiteError, match="status_breakdown differs"):
+        validate_snapshot(bad_breakdown)
+
+
+def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_integration() -> None:
+    """Every device carries its own catalogue status chip; mixed sites never hide planned items."""
+
+    counts_by_integration = {status: 0 for status in IntegrationStatus}
+    for info in DEVICE_CATALOG.values():
+        counts_by_integration[info.integration] += 1
+    assert counts_by_integration[IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED] == 10
+    assert counts_by_integration[IntegrationStatus.SIMULATED] == 2
+    assert counts_by_integration[IntegrationStatus.NOT_INTEGRATED] == 21
+
+    html = SENSORY_HTML.read_text(encoding="utf-8")
+    assert MANUFACTURER_DISCLAIMER in html
+    assert MANUFACTURER_LINK_HINT in html
+
+    # Parse every static table device span and assert its status chip matches DEVICE_CATALOG.
+    dev_spans = re.findall(
+        r'<span class="tbl-dev"(.*?)</span>(?=\s*<span class="tbl-dev"|</div>)',
+        html,
+        flags=re.DOTALL,
+    )
+    assert len(dev_spans) >= len(DEVICE_CATALOG)
+
+    seen_catalog_devices: set[str] = set()
+    for block in dev_spans:
+        dt_match = re.search(r'data-dt="([^"]+)"', block)
+        st_match = re.search(r'data-st="([^"]+)"', block)
+        assert st_match is not None
+        if dt_match is None:
+            continue
+        dt_val = dt_match.group(1)
+        dt = DeviceType(dt_val)
+        seen_catalog_devices.add(dt_val)
+        expected_tier = project_integration_status(DEVICE_CATALOG[dt].integration)
+        assert st_match.group(1) == expected_tier, dt_val
+        expected_chip = {
+            "works_today": ("s-works", "✓ Works today"),
+            "simulated": ("s-sim", "◈ Simulated"),
+            "planned": ("s-planned", "○ Planned"),
+        }[expected_tier]
+        assert f'<span class="dc {expected_chip[0]}">{expected_chip[1]}</span>' in block
+        if dt in NON_PRODUCT_CATALOG_DEVICES:
+            assert "<a " not in block, f"non-product device {dt_val} must not carry a link"
+        else:
+            expected_url = MANUFACTURER_LINKS[dt].url
+            assert f'href="{expected_url}"' in block
+            assert 'rel="noopener"' in block and 'target="_blank"' in block
+
+    assert seen_catalog_devices == {dt.value for dt in DEVICE_CATALOG}
+
+    # Mixed sites must expose explicit breakdowns, never a bare "Works today" label.
+    snapshot = _load_snapshot_from_js()
+    interfaces = snapshot["interfaces"]
+    assert isinstance(interfaces, Sequence)
+    by_id = {str(item["id"]): item for item in interfaces if isinstance(item, Mapping)}
+    assert by_id["scalp-eeg"]["status_breakdown"] == "✓ 7 works today · ◈ 1 simulated · ○ 3 planned"
+    assert by_id["chest-ecg"]["status_breakdown"] == "✓ 1 works today · ◈ 1 simulated · ○ 1 planned"
+    assert by_id["chest-hr"]["status_breakdown"] == "✓ 1 works today · ○ 2 planned"
+    assert by_id["chest-breath"]["status_breakdown"] == "✓ 1 works today · ○ 1 planned"
+
+    # Device cards use plain customer language while keeping raw enums in technical_detail.
+    for item in interfaces:
+        assert isinstance(item, Mapping)
+        for dev in item["devices"]:
+            assert isinstance(dev, Mapping)
+            detail = str(dev["detail"])
+            assert "[adapter_implemented_unqualified]" not in detail
+            assert "[not_integrated]" not in detail
+            assert "[simulated_unqualified]" not in detail
+            assert str(dev["technical_detail"])
+            if dev.get("source") == "catalog":
+                dt = DeviceType(str(dev["device_type"]))
+                expected_plain = PLAIN_STATUS_LABELS[DEVICE_CATALOG[dt].integration.value]
+                assert dev["status_plain"] == expected_plain
+                assert f"integration={DEVICE_CATALOG[dt].integration.value}" in str(
+                    dev["technical_detail"]
+                )
 
 
 def test_cli_build_check_drift_self_test_and_module_entrypoint(
@@ -453,13 +642,14 @@ def test_sensory_boundary_and_copy_forbid_medical_or_stale_claims() -> None:
             assert phrase not in lowered, f"{path.name} contains forbidden copy {phrase!r}"
 
 
-def test_sensory_route_is_not_yet_linked_from_primary_nav_footer_or_landing() -> None:
-    """Keep ``/sensory/`` unlinked from navigation, footer, and landing until owner approval."""
+def test_sensory_route_is_linked_from_primary_nav_footer_and_landing() -> None:
+    """``/sensory/`` is linked in primary navigation, footer map, and the landing page."""
 
-    assert all(href != "/sensory/" for href, _ in PRIMARY_NAVIGATION)
-    assert all(href != "/sensory/" for _, links in FOOTER_MAP for href, _ in links)
+    assert ("/sensory/", "Sensory") in PRIMARY_NAVIGATION
+    assert any(href == "/sensory/" for _, links in FOOTER_MAP for href, _ in links)
     landing_html = (SITE / "index.html").read_text(encoding="utf-8")
-    assert "/sensory/" not in landing_html
+    assert 'id="sensory-map"' in landing_html
+    assert 'href="/sensory/"' in landing_html
 
     sensory_html = SENSORY_HTML.read_text(encoding="utf-8")
     nav_match = re.search(r"<nav class=\"nav[^>]*>.*?</nav>", sensory_html, flags=re.DOTALL)
@@ -468,8 +658,8 @@ def test_sensory_route_is_not_yet_linked_from_primary_nav_footer_or_landing() ->
         sensory_html,
         flags=re.DOTALL,
     )
-    assert nav_match is not None and "/sensory/" not in nav_match.group(0)
-    assert footer_grid is not None and "/sensory/" not in footer_grid.group(0)
+    assert nav_match is not None and 'href="/sensory/" aria-current="page"' in nav_match.group(0)
+    assert footer_grid is not None and 'href="/sensory/"' in footer_grid.group(0)
 
 
 def test_sensory_map_js_executes_cleanly_in_dom_harness() -> None:
@@ -562,6 +752,7 @@ const sandbox = {
     querySelectorAll() { return []; },
     createElement(tag) { return makeNode(tag, ""); },
     createElementNS(_ns, tag) { return makeNode(tag, ""); },
+    createTextNode(text) { return { nodeType: 3, textContent: String(text) }; },
   },
   Math, Object, Array, Number, Boolean, String, console,
 };
