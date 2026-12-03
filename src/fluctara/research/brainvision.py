@@ -1,0 +1,255 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — BrainVision Core Data Format 1.0 codec
+"""Write and read BrainVision Core Data Format 1.0 EEG recordings.
+
+A recording is three files: the ``.vhdr`` header, the ``.vmrk`` marker file and the
+``.eeg`` binary payload of little-endian multiplexed ``IEEE_FLOAT_32`` microvolt values.
+This is the primary-recording format of the BIDS-EEG v1.9.0 export.
+"""
+
+from __future__ import annotations
+
+import math
+import struct
+from collections.abc import Sequence
+from pathlib import Path
+
+from fluctara.research.bids_model import BidsChannelSpec, BidsEventRecord
+
+
+def write_brainvision_eeg(
+    eeg_dir: Path,
+    stem: str,
+    *,
+    channels: Sequence[BidsChannelSpec],
+    samples_uv: Sequence[Sequence[float]],
+    sampling_frequency_hz: float,
+    events: Sequence[BidsEventRecord] = (),
+) -> tuple[Path, Path, Path]:
+    """Write a BrainVision 1.0 recording (``.vhdr``, ``.vmrk``, ``.eeg``).
+
+    The marker file starts with one ``New Segment`` marker at the first sample and no
+    acquisition date, so no clock time reaches the dataset. Events follow, ordered by
+    onset, as ``Stimulus`` markers.
+
+    Parameters
+    ----------
+    eeg_dir : Path
+        Existing directory that receives the three files.
+    stem : str
+        BIDS file-name stem; the files are ``<stem>_eeg.vhdr``, ``.vmrk`` and ``.eeg``.
+    channels : Sequence[BidsChannelSpec]
+        Ordered channels; their names and units go into the header.
+    samples_uv : Sequence[Sequence[float]]
+        Sample-major matrix of finite microvolt values, one value per channel.
+    sampling_frequency_hz : float
+        Positive, finite sampling rate.
+    events : Sequence[BidsEventRecord]
+        Event annotations written as markers.
+
+    Returns
+    -------
+    tuple[Path, Path, Path]
+        The header, marker and binary file paths.
+
+    Raises
+    ------
+    ValueError
+        When the rate is not positive and finite, there are no channels or samples, a
+        row does not match the channel count, or a sample is not finite.
+    """
+    if not math.isfinite(sampling_frequency_hz) or sampling_frequency_hz <= 0:
+        raise ValueError("sampling_frequency_hz must be positive and finite.")
+    n_channels = len(channels)
+    if n_channels == 0:
+        raise ValueError("BrainVision export requires at least one channel.")
+    if not samples_uv:
+        raise ValueError("BrainVision export requires at least one sample row.")
+
+    eeg_file = eeg_dir / f"{stem}_eeg.eeg"
+    vhdr_file = eeg_dir / f"{stem}_eeg.vhdr"
+    vmrk_file = eeg_dir / f"{stem}_eeg.vmrk"
+
+    flat_values: list[float] = []
+    for row in samples_uv:
+        if len(row) != n_channels:
+            raise ValueError("Each EEG sample row must match channel count.")
+        for val in row:
+            fval = float(val)
+            if not math.isfinite(fval):
+                raise ValueError("BrainVision samples must be finite numbers.")
+            flat_values.append(fval)
+    eeg_file.write_bytes(struct.pack(f"<{len(flat_values)}f", *flat_values))
+
+    sampling_interval_us = 1_000_000.0 / sampling_frequency_hz
+    interval_str = (
+        str(int(round(sampling_interval_us)))
+        if abs(sampling_interval_us - round(sampling_interval_us)) < 1e-9
+        else f"{sampling_interval_us:.6f}"
+    )
+    vhdr_lines = [
+        "Brain Vision Data Exchange Header File Version 1.0",
+        "; Exported by Fluctara BIDS-EEG v1.9.0 exporter",
+        "",
+        "[Common Infos]",
+        "Codepage=UTF-8",
+        f"DataFile={eeg_file.name}",
+        f"MarkerFile={vmrk_file.name}",
+        "DataFormat=BINARY",
+        "DataOrientation=MULTIPLEXED",
+        f"NumberOfChannels={n_channels}",
+        f"SamplingInterval={interval_str}",
+        "",
+        "[Binary Infos]",
+        "BinaryFormat=IEEE_FLOAT_32",
+        "",
+        "[Channel Infos]",
+    ]
+    for idx, ch in enumerate(channels, start=1):
+        unit = ch.units if ch.units else "uV"
+        vhdr_lines.append(f"Ch{idx}={ch.name},,1,{unit}")
+    vhdr_file.write_text("\n".join(vhdr_lines) + "\n", encoding="utf-8")
+
+    vmrk_lines = [
+        "Brain Vision Data Exchange Marker File, Version 1.0",
+        "",
+        "[Common Infos]",
+        "Codepage=UTF-8",
+        f"DataFile={eeg_file.name}",
+        "",
+        "[Marker Infos]",
+        "Mk1=New Segment,,1,1,0",
+    ]
+    sorted_events = sorted(events, key=lambda e: e.onset_s)
+    for idx, ev in enumerate(sorted_events, start=2):
+        pos_1based = max(1, int(round(ev.onset_s * sampling_frequency_hz)) + 1)
+        dur_pts = max(1, int(round(ev.duration_s * sampling_frequency_hz)))
+        desc = ev.trial_type.replace(",", ";")
+        vmrk_lines.append(f"Mk{idx}=Stimulus,{desc},{pos_1based},{dur_pts},0")
+    vmrk_file.write_text("\n".join(vmrk_lines) + "\n", encoding="utf-8")
+    return vhdr_file, vmrk_file, eeg_file
+
+
+def _sibling_file_name(value: str, key: str) -> str:
+    """Return a header file reference that names a file beside the header, or refuse it.
+
+    Parameters
+    ----------
+    value : str
+        The ``DataFile`` or ``MarkerFile`` value read from the header.
+    key : str
+        The header key, for the error message.
+
+    Returns
+    -------
+    str
+        The bare file name.
+
+    Raises
+    ------
+    ValueError
+        When the value is empty, ``.`` or ``..``, or carries any path component.
+    """
+    if value in {"", ".", ".."} or "/" in value or "\\" in value:
+        raise ValueError(f"BrainVision {key} must name a file beside the header, got {value!r}.")
+    return value
+
+
+def read_brainvision_eeg(vhdr_file: Path) -> tuple[list[str], float, list[list[float]]]:
+    """Read and validate a BrainVision 1.0 ``IEEE_FLOAT_32`` EEG recording.
+
+    Parameters
+    ----------
+    vhdr_file : Path
+        The ``.vhdr`` header; its data and marker files must sit beside it.
+
+    Returns
+    -------
+    tuple[list[str], float, list[list[float]]]
+        Channel names, sampling rate in hertz, and the sample-major value matrix.
+
+    Raises
+    ------
+    ValueError
+        When the header magic, format, orientation, channel count, interval or file
+        references are missing or wrong, a referenced file is absent, the marker header
+        is malformed, or the binary payload is empty, misaligned or not finite.
+    """
+    text = vhdr_file.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    if not lines or "Brain Vision Data Exchange Header File" not in lines[0]:
+        raise ValueError("Missing BrainVision 1.0 header magic line.")
+    data_file_name = ""
+    marker_file_name = ""
+    data_format = ""
+    data_orientation = ""
+    n_channels = 0
+    sampling_interval_us = 0.0
+    binary_format = ""
+    channels: list[str] = []
+    section = ""
+    for raw_line in lines[1:]:
+        line = raw_line.strip()
+        if not line or line.startswith(";"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1]
+            continue
+        if "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        if section == "Common Infos":
+            if key == "DataFile":
+                data_file_name = _sibling_file_name(val, key)
+            elif key == "MarkerFile":
+                marker_file_name = _sibling_file_name(val, key)
+            elif key == "DataFormat":
+                data_format = val
+            elif key == "DataOrientation":
+                data_orientation = val
+            elif key == "NumberOfChannels":
+                n_channels = int(val)
+            elif key == "SamplingInterval":
+                sampling_interval_us = float(val)
+        elif section == "Binary Infos" and key == "BinaryFormat":
+            binary_format = val
+        elif section == "Channel Infos" and key.startswith("Ch"):
+            channels.append(val.split(",", 1)[0])
+
+    if (
+        data_format != "BINARY"
+        or data_orientation != "MULTIPLEXED"
+        or binary_format != "IEEE_FLOAT_32"
+        or n_channels <= 0
+        or len(channels) != n_channels
+        or not math.isfinite(sampling_interval_us)
+        or sampling_interval_us <= 0
+        or not data_file_name
+        or not marker_file_name
+    ):
+        raise ValueError("Unsupported or malformed BrainVision header.")
+
+    data_path = vhdr_file.parent / data_file_name
+    marker_path = vhdr_file.parent / marker_file_name
+    if not data_path.is_file():
+        raise ValueError(f"Referenced BrainVision DataFile {data_file_name!r} is missing.")
+    if not marker_path.is_file():
+        raise ValueError(f"Referenced BrainVision MarkerFile {marker_file_name!r} is missing.")
+    vmrk_lines = marker_path.read_text(encoding="utf-8").splitlines()
+    if not vmrk_lines or "Brain Vision Data Exchange Marker File" not in vmrk_lines[0]:
+        raise ValueError("Malformed BrainVision marker file header.")
+
+    eeg_bytes = data_path.read_bytes()
+    if not eeg_bytes or len(eeg_bytes) % (4 * n_channels) != 0:
+        raise ValueError("BrainVision binary payload length is empty or misaligned.")
+    total_floats = len(eeg_bytes) // 4
+    values = struct.unpack(f"<{total_floats}f", eeg_bytes)
+    if any(not math.isfinite(v) for v in values):
+        raise ValueError("BrainVision binary payload contains non-finite samples.")
+    rows = [list(values[i : i + n_channels]) for i in range(0, total_floats, n_channels)]
+    return channels, 1_000_000.0 / sampling_interval_us, rows

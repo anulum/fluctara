@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-03 — Research exports as validated BIDS-EEG v1.9.0 datasets)
+
+- `POST /api/v2/research-export/export` with `format="bids"` writes BrainVision 1.0 recordings (`.vhdr`, `.vmrk`, little-endian `IEEE_FLOAT_32` `.eeg`) with their sidecars, channel and event tables, and a typed telemetry companion under `derivatives/fluctara-telemetry/`. Before anything is published, the dataset is validated against the BIDS rules, scanned for personal data, and passed through the official `bids-validator` when it is installed or required.
+- EEG rows become one recording per participant and session, after withdrawn participants are removed. Everything written comes from the de-identified rows, so a field that `full` de-identification drops never reaches the dataset. The sampling rate is declared or derived from the sample interval. Incomplete or irregular samples, rows naming no participant, and a missing rate refuse the export instead of being filled in.
+- Pseudonymised exports label subjects with HMAC-SHA256 pseudonyms. An identified export (`deidentification_level="none"`) is classified `personal_data_identified`, and is refused when two participants would share one label.
+- The code lives in `fluctara.research.bids_model`, `brainvision`, `bids_telemetry`, `bids_validation` and `bids_export`, and in `fluctara.clinicalvalidation.research_export_bids`.
+
 ### Added (2026-12-02 — The device catalogue lists the browser Web Bluetooth adapters)
 
 - `fluctara.devices.catalog` marks the browser Web Bluetooth paths as `adapter_implemented_unqualified` for Chromium on desktop and Android: the Muse 2/S (EEG, PPG and motion), the Polar H10 (PMD ECG and acceleration, with R-R intervals timed by the host) and generic Bluetooth heart-rate straps (0x180D). The Polar Verity Sense entry points to the generic heart-rate path until its optical PMD route exists. The server still refuses to connect these devices itself, before discovery.

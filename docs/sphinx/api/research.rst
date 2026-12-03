@@ -800,3 +800,54 @@ Federated Request Models
      "clip_norm": 1.0,
      "mechanism": "laplace"
    }
+
+BIDS-EEG v1.9.0 export and validation
+-------------------------------------
+
+``POST /api/v2/research-export/export`` with ``format="bids"`` exports EEG rows as a BIDS
+Specification v1.9.0 dataset with BrainVision 1.0 primary recordings. The responsibilities live
+in separate modules:
+
+- ``fluctara.research.bids_model``: records, policy, classification, report, errors;
+- ``fluctara.research.brainvision``: the BrainVision writer and reader;
+- ``fluctara.research.bids_telemetry``: the telemetry companion;
+- ``fluctara.research.bids_validation``: rule checks, personal-data scan, official validator;
+- ``fluctara.research.bids_export``: consent filter, subject labels, staging, publication;
+- ``fluctara.clinicalvalidation.research_export_bids``: research-export rows to recordings.
+
+**Grouping and content.**
+
+- Rows are grouped per participant and session after withdrawn participants are removed.
+- Content comes only from de-identified rows. Participant ids serve the consent check and the
+  subject label, and sample times serve ordering and the sample interval.
+
+**Refusals and labels.**
+
+- Incomplete or irregular samples, and a missing sampling rate, refuse the export.
+- ``none`` exports identified labels classified ``personal_data_identified`` and refuses two
+  participants on one label; the other levels use HMAC-SHA256 pseudonyms classified
+  ``personal_data_pseudonymised``.
+
+**Validation and BrainVision files.**
+
+- A Parquet file that cannot be scanned for personal data is a finding.
+- An official validator that times out is an error.
+- The marker file carries no acquisition date.
+
+.. automodule:: fluctara.research.bids_model
+   :members:
+
+.. automodule:: fluctara.research.brainvision
+   :members:
+
+.. automodule:: fluctara.research.bids_telemetry
+   :members:
+
+.. automodule:: fluctara.research.bids_validation
+   :members:
+
+.. automodule:: fluctara.research.bids_export
+   :members:
+
+.. automodule:: fluctara.clinicalvalidation.research_export_bids
+   :members:

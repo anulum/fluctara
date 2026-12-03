@@ -35,7 +35,6 @@ from pathlib import Path
 from threading import Lock
 from typing import Any
 
-from fluctara.clinicalvalidation.export import BIDSMetadata
 from fluctara.config import require_privacy_hmac_key
 
 
@@ -634,8 +633,9 @@ class ResearchExportCompatibilityService:
         filtered = self._filter_data_by_date(selected, config)
         if config.participant_ids:
             filtered = self._filter_data_by_participants(filtered, config.participant_ids)
+        withdrawn_ids = self.consent_manager.withdrawn_participants(config.study_id)
         filtered, withheld_records, withheld_participants = self._withhold_participants(
-            filtered, self.consent_manager.withdrawn_participants(config.study_id)
+            filtered, withdrawn_ids
         )
         deidentified = self._deidentify_data(filtered, config.deidentification_level)
 
@@ -653,7 +653,13 @@ class ResearchExportCompatibilityService:
             if config.format is ExportFormat.JSON:
                 result = self._export_json(deidentified, export_path, config)
             elif config.format is ExportFormat.BIDS:
-                result = self._export_bids(deidentified, export_path, config)
+                result = self._export_bids(
+                    deidentified,
+                    export_path,
+                    config,
+                    source=filtered,
+                    withdrawn_ids=withdrawn_ids,
+                )
             else:
                 result = self._export_csv(deidentified, export_path, config)
                 if config.format is ExportFormat.EXCEL:
@@ -919,8 +925,71 @@ class ResearchExportCompatibilityService:
         data: dict[str, list[dict[str, Any]]],
         export_path: Path,
         config: ExportConfig,
+        *,
+        source: dict[str, list[dict[str, Any]]] | None = None,
+        withdrawn_ids: set[str] | None = None,
     ) -> dict[str, Any]:
-        files: list[str] = []
+        """Export EEG rows as a validated BIDS-EEG v1.9.0 dataset, or write a dataset shell.
+
+        ``data`` holds the de-identified rows that are published, and ``source`` the same
+        consented rows before de-identification. The source rows supply only participant
+        ids (for the consent check and the pseudonym) and sample times; everything written
+        comes from ``data``. Without EEG rows only the dataset description and participants
+        are written.
+
+        Raises
+        ------
+        ResearchExportRefusal
+            When the EEG rows cannot become faithful recordings, two participants would
+            share a subject label, no recording holds consent, or the staged dataset fails
+            validation.
+        """
+        from fluctara.clinicalvalidation.research_export_bids import bids_recordings_from_rows
+        from fluctara.research.bids_export import export_bids_eeg_dataset
+        from fluctara.research.bids_model import BidsExportPolicy, ExportPrivacyClassification
+
+        shown_eeg = data.get("eeg", [])
+        if shown_eeg:
+            source_eeg = (source if source is not None else data).get("eeg", [])
+            withdrawn = set(withdrawn_ids or ())
+            identified = config.deidentification_level is DeidentificationLevel.NONE
+            policy = BidsExportPolicy(
+                study_name=f"Fluctara Research Export {_now().strftime('%Y-%m-%d')}",
+                classification=(
+                    ExportPrivacyClassification.PERSONAL_DATA_IDENTIFIED
+                    if identified
+                    else ExportPrivacyClassification.PERSONAL_DATA_PSEUDONYMISED
+                ),
+            )
+            try:
+                recordings, ages = bids_recordings_from_rows(source_eeg, shown_eeg)
+                manifest = export_bids_eeg_dataset(
+                    recordings,
+                    export_path,
+                    policy=policy,
+                    consent_checker=lambda pid: pid.strip() not in withdrawn,
+                    telemetry_format="jsonl",
+                    allow_replace=True,
+                    pseudonymise_subjects=not identified,
+                    participant_ages=ages or None,
+                    extra_bidsignore=(
+                        ("data_dictionary.json", "data_dictionary.csv")
+                        if config.include_data_dictionary
+                        else ()
+                    ),
+                )
+            except ValueError as exc:
+                # The conversion, consent, labelling and validation errors are all ValueError.
+                raise ResearchExportRefusal(str(exc)) from exc
+            return {
+                "format": ExportFormat.BIDS.value,
+                "directory": str(export_path),
+                "files": [str(export_path / rel) for rel in manifest.files],
+                "record_counts": self._record_counts(data),
+            }
+
+        # Non-EEG (or all-withdrawn EEG) BIDS dataset shell
+        files = []
         description_path = export_path / "dataset_description.json"
         description_path.write_text(
             json.dumps(
@@ -929,80 +998,25 @@ class ResearchExportCompatibilityService:
                     "BIDSVersion": "1.9.0",
                     "DatasetType": "raw",
                     "License": "AGPL-3.0-or-later",
+                    "Authors": ["Fluctara Research Export"],
                     "GeneratedBy": [{"Name": "Fluctara", "Version": "compat-research-export"}],
-                    "StudyID": config.study_id or "",
                 },
                 indent=2,
-            ),
+            )
+            + "\n",
             encoding="utf-8",
         )
         files.append(str(description_path))
 
         participants = self._collect_participants(data)
-        eeg_records = data.get("eeg", [])
-        grouped: dict[str, list[dict[str, Any]]] = {}
-        for record in eeg_records:
-            session_id = str(record.get("session_id", "session"))
-            grouped.setdefault(session_id, []).append(record)
-
-        for session_id, records in grouped.items():
-            participant_id = self._participant_id(records[0], session_id)
-            safe_participant = self._sanitize_for_path(participant_id)
-            eeg_dir = export_path / f"sub-{safe_participant}" / "eeg"
-            eeg_dir.mkdir(parents=True, exist_ok=True)
-            base_name = f"sub-{safe_participant}_task-fluctara"
-
-            eeg_path = eeg_dir / f"{base_name}_eeg.tsv"
-            channels = self._collect_channels(records)
-            with eeg_path.open("w", encoding="utf-8", newline="") as handle:
-                writer = csv.writer(handle, delimiter="\t")
-                writer.writerow(channels)
-                for record in records:
-                    writer.writerow(self._channel_row(record, channels))
-            files.append(str(eeg_path))
-
-            metadata_path = eeg_dir / f"{base_name}_eeg.json"
-            metadata = BIDSMetadata(
-                task_name="ccw",
-                task_description="CCW Standalone compatibility research export",
-                manufacturer=str(records[0].get("device_type", "Fluctara")),
-                sampling_frequency=self._estimate_sampling_frequency(records),
-                protocol_id=session_id,
-                protocol_name=str(records[0].get("protocol_name", "research_export")),
-                session_duration_s=self._estimate_duration(records),
-            )
-            metadata_path.write_text(metadata.to_json(), encoding="utf-8")
-            files.append(str(metadata_path))
-
-            channels_path = eeg_dir / f"{base_name}_channels.tsv"
-            with channels_path.open("w", encoding="utf-8", newline="") as handle:
-                writer = csv.writer(handle, delimiter="\t")
-                writer.writerow(["name", "type", "units", "description"])
-                for channel in channels:
-                    writer.writerow([channel, "EEG", "uV", f"EEG channel {channel}"])
-            files.append(str(channels_path))
-
-            events_path = eeg_dir / f"{base_name}_events.tsv"
-            with events_path.open("w", encoding="utf-8", newline="") as handle:
-                writer = csv.writer(handle, delimiter="\t")
-                writer.writerow(["onset", "duration", "trial_type", "value"])
-                duration = self._estimate_duration(records)
-                writer.writerow([0.0, 0.0, "session_start", session_id])
-                writer.writerow([duration, 0.0, "session_end", ""])
-            files.append(str(events_path))
-
         if participants:
             participants_path = export_path / "participants.tsv"
             with participants_path.open("w", encoding="utf-8", newline="") as handle:
                 writer = csv.writer(handle, delimiter="\t")
                 writer.writerow(["participant_id", "age"])
                 for participant_id, age in participants:
-                    writer.writerow(
-                        [
-                            f"sub-{self._sanitize_for_path(participant_id)}",
-                            age or "n/a",
-                        ]
-                    )
+                    safe = "".join(ch for ch in participant_id if ch.isascii() and ch.isalnum())
+                    writer.writerow([f"sub-{safe or '001'}", age or "n/a"])
             files.append(str(participants_path))
 
         return {
@@ -1065,71 +1079,6 @@ class ResearchExportCompatibilityService:
                     continue
                 participants.setdefault(str(participant_id), record.get("age"))
         return sorted(participants.items())
-
-    def _collect_channels(self, records: list[dict[str, Any]]) -> list[str]:
-        channels: set[str] = set()
-        for record in records:
-            nested = record.get("channels")
-            if isinstance(nested, dict):
-                channels.update(str(name) for name in nested)
-                continue
-            channel = record.get("channel")
-            if channel:
-                channels.add(str(channel))
-        if not channels:
-            channels.add("EEG")
-        return sorted(channels)
-
-    def _channel_row(
-        self,
-        record: dict[str, Any],
-        channels: list[str],
-    ) -> list[Any]:
-        nested = record.get("channels")
-        if isinstance(nested, dict):
-            return [nested.get(channel, 0.0) for channel in channels]
-        channel_name = str(record.get("channel", channels[0]))
-        voltage = record.get("voltage", 0.0)
-        return [voltage if channel == channel_name else 0.0 for channel in channels]
-
-    def _estimate_sampling_frequency(self, records: list[dict[str, Any]]) -> float:
-        timestamps = [
-            parsed.timestamp()
-            for record in records
-            if (parsed := _parse_datetime(record.get("timestamp"))) is not None
-        ]
-        if len(timestamps) < 2:
-            return 256.0
-        duration = max(timestamps) - min(timestamps)
-        if duration <= 0:
-            return 256.0
-        return round(len(timestamps) / duration, 3)
-
-    def _estimate_duration(self, records: list[dict[str, Any]]) -> float:
-        timestamps = [
-            parsed.timestamp()
-            for record in records
-            if (parsed := _parse_datetime(record.get("timestamp"))) is not None
-        ]
-        if len(timestamps) >= 2:
-            return round(max(timestamps) - min(timestamps), 3)
-        duration = records[-1].get("duration_seconds") if records else None
-        return float(duration) if duration is not None else 0.0
-
-    def _participant_id(self, record: dict[str, Any], fallback: str) -> str:
-        candidate = (
-            record.get("participant_id")
-            or record.get("user_id")
-            or record.get("subject_id")
-            or fallback[:8]
-        )
-        return str(candidate)
-
-    def _sanitize_for_path(self, value: str) -> str:
-        return "".join(
-            character if character.isalnum() or character in {"_", "-"} else "_"
-            for character in value
-        )
 
     def _log_audit(
         self,

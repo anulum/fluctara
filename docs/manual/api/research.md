@@ -432,3 +432,49 @@ The native `/api/v1/hub` partner and webhook reads/writes also require an operat
   "mechanism": "laplace"
 }
 ```
+
+## BIDS-EEG v1.9.0 export and validation
+
+`POST /api/v2/research-export/export` with `format="bids"` exports EEG rows as a BIDS Specification v1.9.0 dataset. The code is split by responsibility:
+
+| Module | Responsibility |
+|---|---|
+| `src/fluctara/research/bids_model.py` | Recordings, channels, events, export policy, privacy classification, validation report, manifest, errors |
+| `src/fluctara/research/brainvision.py` | BrainVision Core Data Format 1.0 writer and reader (`.vhdr`, `.vmrk`, little-endian `IEEE_FLOAT_32` `.eeg`) |
+| `src/fluctara/research/bids_telemetry.py` | Typed telemetry companion under `derivatives/fluctara-telemetry/` (JSON Lines, Parquet, or HDF5) |
+| `src/fluctara/research/bids_validation.py` | BIDS rule checks, personal-data scan, optional official `bids-validator` |
+| `src/fluctara/research/bids_export.py` | Consent filter, subject labels, staging, fail-closed validation, publication |
+| `src/fluctara/clinicalvalidation/research_export_bids.py` | Research-export EEG rows to recordings |
+
+**From rows to recordings.**
+
+- Rows are grouped per participant and session, after withdrawn participants have been removed.
+- Each participant's id is used only for the consent check and the subject label.
+- Each sample's time is used only for ordering and the sample interval, never written.
+- Everything written comes from the de-identified rows: channel values, device, session label, protocol name, and age. A field that `full` de-identification drops never reaches the dataset.
+- The sampling rate is a declared rate (`sampling_frequency_hz`, `sampling_rate_hz`, `sampling_frequency` or `sampling_rate`), or one over the median interval between sample times.
+
+**What is refused.** The export is refused, and nothing is guessed or filled in, when:
+
+- a row names no participant;
+- a sample lacks a channel, or the same channel appears twice at one time;
+- the intervals deviate from the median by more than 1 %;
+- a declared rate disagrees with the times;
+- a single sample, or rows without times, have no declared rate.
+
+**Subject labels.**
+
+| Level | Subject label | Classification |
+|---|---|---|
+| `pseudonymized`, `full` | `sub-` and 16 hex digits of an HMAC-SHA256 pseudonym (`fluctara.config.require_privacy_hmac_key`; production fails closed without `FLUCTARA_PRIVACY_HMAC_KEY` of at least 32 bytes) | `personal_data_pseudonymised` |
+| `none` | the participant's own ASCII letters and digits | `personal_data_identified` |
+
+An identified export that would give two participants one label is refused. A participant with several sessions gets numbered runs, in time order.
+
+**Validation before publication.** The staged dataset is published only when it passes:
+
+- the BIDS rules;
+- a scan of every text and Parquet file for e-mail addresses, phone numbers and raw participant ids. A Parquet file that cannot be read is itself a finding;
+- when installed or required, the official `bids-validator`. A validator that cannot start, times out or prints no report counts as an error.
+
+**BrainVision details.** The marker file carries no acquisition date. The reader refuses a `DataFile` or `MarkerFile` that is not a file beside the header.

@@ -41,6 +41,7 @@ from fluctara.clinicalvalidation.research_export_compat import (
     _parse_datetime,
     _stringify_cell,
 )
+from fluctara.research import pseudonymise_bids_subject_id, read_brainvision_eeg
 
 
 @pytest.fixture
@@ -648,14 +649,22 @@ def test_export_bids_with_nested_channels_and_participant_age(
     result = service.export_data(config, data, user_id="u1")
     assert result["format"] == "bids"
     assert any(p.endswith("participants.tsv") for p in result["files"])
-    header = _member_text(result, "_eeg.tsv").splitlines()[0].split("\t")
-    assert header == ["AF7", "AF8"]
+    vhdr = _member_text(result, "_eeg.vhdr")
+    assert "Ch1=AF7,,1,uV" in vhdr and "Ch2=AF8,,1,uV" in vhdr
+    assert any(p.endswith("_eeg.eeg") for p in result["files"])
+    assert any(p.endswith("_eeg.vmrk") for p in result["files"])
+    assert not any(p.endswith("_eeg.tsv") for p in result["files"])
+    eeg_meta = json.loads(_member_text(result, "_eeg.json"))
+    assert eeg_meta["SoftwareFilters"] == "n/a"
     assert "34" in _member_text(result, "participants.tsv")
 
 
-def test_export_bids_plain_channel_and_duration_fallback(
+def test_export_bids_uses_a_declared_rate_for_a_single_plain_channel_sample(
     service: ResearchExportCompatibilityService,
 ) -> None:
+    """One declared-rate sample exports with that rate and the identified classification at
+    ``none``.
+    """
     data = {
         "eeg": [
             {
@@ -663,7 +672,7 @@ def test_export_bids_plain_channel_and_duration_fallback(
                 "user_id": "p-plain",
                 "channel": "Fz",
                 "voltage": 5.0,
-                "duration_seconds": 120,
+                "sampling_rate_hz": 250,
             }
         ]
     }
@@ -676,12 +685,17 @@ def test_export_bids_plain_channel_and_duration_fallback(
     )
     result = service.export_data(config, data, user_id="u1")
     assert "Fz" in _member_text(result, "_channels.tsv")
+    sidecar = json.loads(_member_text(result, "_eeg.json"))
+    assert sidecar["SamplingFrequency"] == 250
+    assert "SamplingInterval=4000" in _member_text(result, "_eeg.vhdr")
+    assert "personal_data_identified" in _member_text(result, "participants.tsv")
 
 
-def test_export_bids_defaults_channel_and_participant(
+def test_export_bids_refuses_a_single_sample_without_a_declared_rate(
     service: ResearchExportCompatibilityService,
 ) -> None:
-    data = {"eeg": [{"session_id": "sess-z", "voltage": 1.0}]}
+    """One sample without a declared rate is refused (v2 wrote 256 Hz)."""
+    data = {"eeg": [{"session_id": "s", "user_id": "p", "channel": "Fz", "voltage": 5.0}]}
     config = ExportConfig(
         format=ExportFormat.BIDS,
         data_types=[DataType.EEG],
@@ -689,37 +703,166 @@ def test_export_bids_defaults_channel_and_participant(
         compress=False,
         include_data_dictionary=False,
     )
-    result = service.export_data(config, data, user_id="u1")
-    # No participant id anywhere and no participants.tsv is emitted.
-    assert not any(p.endswith("participants.tsv") for p in result["files"])
-    assert "EEG" in _member_text(result, "_channels.tsv")
+    with pytest.raises(ResearchExportRefusal, match="need a declared sampling rate"):
+        service.export_data(config, data, user_id="u1")
 
 
-def test_sampling_frequency_and_duration_estimators(
+def test_export_bids_refuses_eeg_rows_that_name_no_participant(
     service: ResearchExportCompatibilityService,
 ) -> None:
-    two = [
-        {"timestamp": 1775642400.0},
-        {"timestamp": 1775642401.0},
+    """EEG rows naming no participant are refused, since consent cannot be checked (v2 invented a
+    subject).
+    """
+    data = {"eeg": [{"session_id": "sess-z", "voltage": 1.0, "channel": "Cz"}]}
+    config = ExportConfig(
+        format=ExportFormat.BIDS,
+        data_types=[DataType.EEG],
+        deidentification_level=DeidentificationLevel.NONE,
+        compress=False,
+        include_data_dictionary=False,
+    )
+    with pytest.raises(ResearchExportRefusal, match="names no participant"):
+        service.export_data(config, data, user_id="u1")
+
+
+_T0 = 1_775_642_400.0
+
+
+def _bids_config(level: DeidentificationLevel, study_id: str | None = None) -> ExportConfig:
+    """Return a BIDS export configuration for EEG rows only."""
+    return ExportConfig(
+        format=ExportFormat.BIDS,
+        data_types=[DataType.EEG],
+        deidentification_level=level,
+        study_id=study_id,
+        compress=False,
+        include_data_dictionary=False,
+    )
+
+
+def _extract(result: dict[str, Any], target: Path) -> Path:
+    """Unpack an export archive into ``target`` and return it."""
+    with zipfile.ZipFile(io.BytesIO(result["archive"])) as archive:
+        archive.extractall(target)
+    return target
+
+
+def test_export_bids_leaves_out_a_withdrawn_participant_who_shares_a_session_label(
+    service: ResearchExportCompatibilityService, tmp_path: Path
+) -> None:
+    """A withdrawn participant's samples stay out even when the session label is shared (v2 P1)."""
+    for participant in ("stay", "gone"):
+        service.record_consent(participant, "study-share", "1.0", ["export"])
+    service.withdraw_consent("gone", "study-share")
+    rows = [
+        {"participant_id": who, "session_id": "shared", "timestamp": _T0 + i, "channels": {"Cz": v}}
+        for i, (stay_value, gone_value) in enumerate(((1.0, 9.0), (2.0, 8.0)))
+        for who, v in (("stay", stay_value), ("gone", gone_value))
     ]
-    assert service._estimate_sampling_frequency(two) == 2.0
-    assert service._estimate_duration(two) == 1.0
+    result = service.export_data(
+        _bids_config(DeidentificationLevel.PSEUDONYMIZED, "study-share"),
+        {"eeg": rows},
+        user_id="u1",
+    )
+    root = _extract(result, tmp_path / "export")
+    assert [d.name for d in root.glob("sub-*")] == [pseudonymise_bids_subject_id("stay")]
+    _channels, _rate, samples = read_brainvision_eeg(next(root.glob("sub-*/**/eeg/*_eeg.vhdr")))
+    assert samples == [[1.0], [2.0]]
 
-    same = [{"timestamp": 1775642400.0}, {"timestamp": 1775642400.0}]
-    assert service._estimate_sampling_frequency(same) == 256.0
 
-    single = [{"duration_seconds": 42}]
-    assert service._estimate_sampling_frequency(single) == 256.0
-    assert service._estimate_duration(single) == 42.0
-    assert service._estimate_duration([{}]) == 0.0
-
-
-def test_participant_id_and_path_sanitisation(
+def test_export_bids_full_publishes_no_field_that_full_deidentification_drops(
     service: ResearchExportCompatibilityService,
 ) -> None:
-    assert service._participant_id({"subject_id": "subj"}, "fallback") == "subj"
-    assert service._participant_id({}, "abcdefghXX") == "abcdefgh"
-    assert service._sanitize_for_path("a b/c-1_2") == "a_b_c-1_2"
+    """At ``full`` no file carries ``protocol_name`` (v2 P1).
+
+    At ``pseudonymized`` the name is kept and described.
+    """
+    rows = [
+        {
+            "participant_id": "p-full",
+            "session_id": "s1",
+            "timestamp": _T0 + i,
+            "channels": {"Cz": float(i)},
+            "protocol_name": "Deep relaxation",
+        }
+        for i in range(2)
+    ]
+    full = service.export_data(
+        _bids_config(DeidentificationLevel.FULL), {"eeg": rows}, user_id="u1"
+    )
+    with zipfile.ZipFile(io.BytesIO(full["archive"])) as archive:
+        for name in archive.namelist():
+            assert b"Deep relaxation" not in archive.read(name), name
+    pseudonymised = service.export_data(
+        _bids_config(DeidentificationLevel.PSEUDONYMIZED), {"eeg": rows}, user_id="u1"
+    )
+    sidecar = json.loads(_member_text(pseudonymised, "_eeg.json"))
+    assert "protocol Deep relaxation" in sidecar["TaskDescription"]
+
+
+def test_export_bids_writes_the_rate_of_the_sample_interval(
+    service: ResearchExportCompatibilityService,
+) -> None:
+    """Sidecar, header and channels table carry 1 Hz for samples one second apart (v2 P1)."""
+    rows = [
+        {
+            "participant_id": "p-rate",
+            "session_id": "s",
+            "timestamp": _T0 + i,
+            "channels": {"Cz": 1.0},
+        }
+        for i in range(3)
+    ]
+    result = service.export_data(
+        _bids_config(DeidentificationLevel.PSEUDONYMIZED), {"eeg": rows}, user_id="u1"
+    )
+    assert json.loads(_member_text(result, "_eeg.json"))["SamplingFrequency"] == 1.0
+    assert "SamplingInterval=1000000" in _member_text(result, "_eeg.vhdr")
+    assert "\t1.000\t" in _member_text(result, "_channels.tsv")
+
+
+def test_export_bids_refuses_two_participants_whose_identified_labels_collide(
+    service: ResearchExportCompatibilityService,
+) -> None:
+    """``p-1`` and ``p1`` at ``none`` refuse the export instead of overwriting (v2 P2)."""
+    rows = [
+        {"participant_id": who, "session_id": "s", "timestamp": _T0 + i, "channels": {"Cz": 1.0}}
+        for who in ("p-1", "p1")
+        for i in range(2)
+    ]
+    with pytest.raises(ResearchExportRefusal, match="would both be exported as sub-p1"):
+        service.export_data(_bids_config(DeidentificationLevel.NONE), {"eeg": rows}, user_id="u1")
+
+
+def test_a_bids_export_without_eeg_rows_writes_the_description_and_named_participants(
+    service: ResearchExportCompatibilityService,
+) -> None:
+    """Without EEG rows only the description and the participants that rows name are written."""
+    config = ExportConfig(
+        format=ExportFormat.BIDS,
+        data_types=[DataType.SESSIONS],
+        deidentification_level=DeidentificationLevel.NONE,
+        compress=False,
+        include_data_dictionary=False,
+    )
+    named = service.export_data(
+        config,
+        {
+            "sessions": [
+                {"session_id": "s1", "participant_id": "p-7", "age": 30},
+                {"session_id": "s2"},
+            ]
+        },
+        user_id="u1",
+    )
+    assert json.loads(_member_text(named, "dataset_description.json"))["BIDSVersion"] == "1.9.0"
+    assert _member_text(named, "participants.tsv").splitlines() == [
+        "participant_id\tage",
+        "sub-p7\t30",
+    ]
+
+    anonymous = service.export_data(config, {"sessions": [{"session_id": "s3"}]}, user_id="u1")
+    assert not [p for p in anonymous["files"] if p.endswith("participants.tsv")]
 
 
 # ---------------------------------------------------------------------------

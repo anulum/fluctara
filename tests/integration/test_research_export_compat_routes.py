@@ -170,6 +170,22 @@ def test_research_export_json_bids_and_audit_flow(client: TestClient) -> None:
                 {
                     "session_id": "session-gamma",
                     "participant_id": "participant-gamma",
+                    "timestamp": 1775642400.0,
+                    "channel": "AF8",
+                    "voltage": 9.75,
+                    "device_type": "simulated",
+                },
+                {
+                    "session_id": "session-gamma",
+                    "participant_id": "participant-gamma",
+                    "timestamp": 1775642400.5,
+                    "channel": "AF7",
+                    "voltage": 12.5,
+                    "device_type": "simulated",
+                },
+                {
+                    "session_id": "session-gamma",
+                    "participant_id": "participant-gamma",
                     "timestamp": 1775642400.5,
                     "channel": "AF8",
                     "voltage": 9.75,
@@ -223,7 +239,8 @@ def test_research_export_json_bids_and_audit_flow(client: TestClient) -> None:
     assert "dataset_description.json" in bids_members
     assert "participants.tsv" in bids_members
     sidecar = json.loads(next(v for k, v in bids_members.items() if k.endswith("_eeg.json")))
-    assert sidecar["FluctaraProtocolID"] == "session-gamma"
+    assert "session-gamma" in sidecar["TaskDescription"]
+    assert sidecar["SoftwareFilters"] == "n/a"
     assert not [key for key in sidecar if key.startswith("Fluctuara")]
 
     audit = client.get("/api/v2/research-export/audit-log")
@@ -390,3 +407,132 @@ def test_production_research_export_refuses_without_the_key(
         Deidentifier()
     monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "r" * 32)
     assert Deidentifier().pseudonymize_id("p1") == Deidentifier().pseudonymize_id("p1")
+
+
+def test_bids_export_route_enforces_consent_withdrawal_and_validates_brainvision(
+    client: TestClient,
+    tmp_path: Path,
+) -> None:
+    """BIDS export route emits validated BrainVision files and honours consent withdrawal."""
+    from fluctara.research import (
+        pseudonymise_bids_subject_id,
+        read_brainvision_eeg,
+        validate_bids_eeg_dataset,
+    )
+
+    for participant in ("participant-stay", "participant-withdraw"):
+        rec = client.post(
+            "/api/v2/research-export/consent/record",
+            json={
+                "participant_id": participant,
+                "study_id": "study-bids-live",
+                "consent_version": "1.0",
+                "consent_types": ["export"],
+            },
+        )
+        assert rec.status_code == 200
+
+    eeg_payload = {
+        "eeg": [
+            {
+                "session_id": "sess-stay",
+                "participant_id": "participant-stay",
+                "timestamp": 1775642400.0,
+                "channels": {"Fp1": 1.25, "Fp2": -0.75},
+            },
+            {
+                "session_id": "sess-stay",
+                "participant_id": "participant-stay",
+                "timestamp": 1775642401.0,
+                "channels": {"Fp1": 2.5, "Fp2": 0.5},
+            },
+            {
+                "session_id": "sess-drop",
+                "participant_id": "participant-withdraw",
+                "timestamp": 1775642400.0,
+                "channels": {"Fp1": 9.0, "Fp2": -9.0},
+            },
+            {
+                "session_id": "sess-drop",
+                "participant_id": "participant-withdraw",
+                "timestamp": 1775642401.0,
+                "channels": {"Fp1": 8.0, "Fp2": -8.0},
+            },
+        ]
+    }
+
+    first = client.post(
+        "/api/v2/research-export/export",
+        json={
+            "format": "bids",
+            "data_types": ["eeg"],
+            "deidentification_level": "pseudonymized",
+            "study_id": "study-bids-live",
+            "include_data_dictionary": True,
+            "data": eeg_payload,
+        },
+    )
+    assert first.status_code == 200, first.text
+    assert first.headers["x-fluctara-export-format"] == "bids"
+    assert first.headers["x-fluctara-export-withheld"] == "0"
+
+    run1 = tmp_path / "run1"
+    run1.mkdir()
+    with zipfile.ZipFile(io.BytesIO(first.content)) as zf:
+        zf.extractall(run1)
+    rep1 = validate_bids_eeg_dataset(
+        run1,
+        forbidden_raw_ids=("participant-stay", "participant-withdraw"),
+    )
+    assert rep1.valid, (rep1.errors, rep1.pii_findings)
+    assert len(list(run1.glob("sub-*"))) == 2
+    assert not list(run1.glob("sub-*/**/eeg/*_eeg.tsv"))
+
+    # Withdraw participant-withdraw and re-export
+    withdrew = client.post(
+        "/api/v2/research-export/consent/withdraw",
+        json={
+            "participant_id": "participant-withdraw",
+            "study_id": "study-bids-live",
+            "reason": "subject withdrew",
+        },
+    )
+    assert withdrew.status_code == 200
+
+    second = client.post(
+        "/api/v2/research-export/export",
+        json={
+            "format": "bids",
+            "data_types": ["eeg"],
+            "deidentification_level": "pseudonymized",
+            "study_id": "study-bids-live",
+            "include_data_dictionary": True,
+            "data": eeg_payload,
+        },
+    )
+    assert second.status_code == 200, second.text
+    assert second.headers["x-fluctara-export-withheld"] == "2"
+
+    run2 = tmp_path / "run2"
+    run2.mkdir()
+    with zipfile.ZipFile(io.BytesIO(second.content)) as zf:
+        zf.extractall(run2)
+    rep2 = validate_bids_eeg_dataset(
+        run2,
+        forbidden_raw_ids=("participant-stay", "participant-withdraw"),
+    )
+    assert rep2.valid, (rep2.errors, rep2.pii_findings)
+    subs2 = [d.name for d in run2.glob("sub-*")]
+    assert subs2 == [pseudonymise_bids_subject_id("participant-stay")]
+    withdrawn_sub = pseudonymise_bids_subject_id("participant-withdraw")
+    for path in run2.rglob("*"):
+        if path.is_file() and path.suffix in {".json", ".tsv", ".jsonl", ".vhdr", ".vmrk"}:
+            body = path.read_text(encoding="utf-8")
+            assert withdrawn_sub not in body
+            assert "participant-withdraw" not in body
+
+    vhdr = next(run2.glob("sub-*/**/eeg/*_eeg.vhdr"))
+    channels, _sfreq, rows = read_brainvision_eeg(vhdr)
+    assert channels == ["Fp1", "Fp2"]
+    assert rows[0] == pytest.approx([1.25, -0.75])
+    assert rows[1] == pytest.approx([2.5, 0.5])
