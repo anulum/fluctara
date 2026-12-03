@@ -271,7 +271,8 @@ relative_files = true
 # new measured total whenever a run exceeds it; never lower it. The goal is 100 %.
 # The same rule holds for every other coverage gate below 100 % in the workflows.
 fail_under = 99.29
-# Compare the total at two decimals, as the combined CI gate does. With the
-# default precision of 0, coverage.py rounds the total before comparing, so a
-# total on the wrong side of the floor can round across it in either direction.
+# Compare and report the total at two decimals, as the combined CI gate does.
+# Since 7.17.1 coverage.py compares at no fewer decimals than the floor carries;
+# before it, the default precision of 0 rounded the total first, so a total on
+# the wrong side of a fractional floor could round across it in either direction.
 precision = 2

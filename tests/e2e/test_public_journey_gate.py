@@ -52,7 +52,7 @@ if TYPE_CHECKING:
     from playwright.sync_api import Browser, Page, Route
 
 #: 320 is the narrowest width the accessibility statement commits to, 390 is the
-#: common phone, 1280 the desktop the design is drawn at. Three widths across 39
+#: common phone, 1280 the desktop the design is drawn at. Three widths across 40
 #: routes is bounded work; the card forbids a flaky full-suite default.
 GATE_WIDTHS = (320, 390, 1280)
 REPO = Path(__file__).resolve().parents[2]

@@ -54,6 +54,8 @@ def _open_stores(
     max_cpu_seconds: int | None = None,
     max_memory_bytes: int | None = None,
     max_crash_re_leases: int = 1,
+    max_duration_s: int = 300,
+    max_master_bytes: int = 128 * 2**20,
 ) -> WorkerStores:
     """Open isolated durable Studio export stores with explicit concurrency and resource bounds."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-export-parallel-key")
@@ -65,6 +67,8 @@ def _open_stores(
         max_cpu_seconds=max_cpu_seconds,
         max_memory_bytes=max_memory_bytes,
         max_crash_re_leases=max_crash_re_leases,
+        max_duration_s=max_duration_s,
+        max_master_bytes=max_master_bytes,
     )
     ledger = ResourceLedger(runtime.billing_path)
     results = ResourceResults(runtime.billing_path)
@@ -259,7 +263,11 @@ def test_per_job_cpu_and_memory_rlimits_are_enforced_by_kernel(
     finally:
         _close_stores(mem_stores)
 
-    # 3. Tight RLIMIT_CPU (1 s) kills a heavy render via SIGXCPU well before wall-clock job_seconds.
+    # 3. Tight RLIMIT_CPU (2 s) kills a heavy render via SIGXCPU well before wall-clock job_seconds.
+    # The worker's CPU grows with the rendered duration. A 300 s render stayed under 2 s on a
+    # fast hosted runner and succeeded, so the render is four times longer: the worker alone
+    # spent about 7 s on 300 s on a slower host, and a runner fast enough to finish 1200 s
+    # within 2 s would have to be more than ten times faster than that host.
     cpu_dir = tmp_path / "cpu"
     cpu_dir.mkdir()
     cpu_stores = _open_stores(
@@ -268,10 +276,12 @@ def test_per_job_cpu_and_memory_rlimits_are_enforced_by_kernel(
         max_cpu_seconds=2,
         job_seconds=30,
         max_crash_re_leases=1,
+        max_duration_s=1200,
+        max_master_bytes=512 * 2**20,
     )
     try:
-        # Confirm direct bootstrap invocation exits with -SIGXCPU on a 300 s FLAC render.
-        cpu_op = admitted(cpu_stores, key="over-cpu-direct", format_name="flac", duration=300.0)
+        # Confirm direct bootstrap invocation exits with -SIGXCPU on a 1200 s FLAC render.
+        cpu_op = admitted(cpu_stores, key="over-cpu-direct", format_name="flac", duration=1200.0)
         started = time.monotonic()
         assert cpu_stores.worker.run_once()
         elapsed = time.monotonic() - started

@@ -19,6 +19,7 @@ import re
 import subprocess
 import sys
 import tomllib
+from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -105,9 +106,11 @@ def test_the_coverage_floor_refuses_a_run_below_it(tmp_path: Path) -> None:
         )
 
     # Four of five statements run: 80 %, below every floor this project has had.
+    # Since coverage.py 7.17.1 the message shows the total at the floor's own decimals.
     refused = report("used()")
     assert refused.returncode == 2
-    assert "total of 80 is less than fail-under" in refused.stdout + refused.stderr
+    decimals = 0 if floor == int(floor) else -int(Decimal(str(floor)).as_tuple().exponent)
+    assert f"total of {80:.{decimals}f} is less than fail-under" in refused.stdout + refused.stderr
 
     accepted = report("used()\nunused()")
     assert accepted.returncode == 0, accepted.stdout

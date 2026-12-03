@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -158,21 +159,25 @@ class TestCoverageFloorAgreement:
         assert f"--cov-fail-under={floor:.2f}" in cmd
 
     def test_configured_precision_compares_the_exact_total(self) -> None:
-        """Two decimals give the exact verdict on both sides of the floor; precision 0 does not.
+        """The configured precision gives the exact verdict at every total near the floor.
 
-        With precision 0, coverage.py rounds the total before comparing. Under the
-        former 97.00 floor 96.97 % rounded up to 97 and passed locally while CI
-        rejected it; under a fractional floor such as 99.29 a total of 99.32 %
-        rounds down to 99 and fails. Some total near any floor is misjudged.
+        Before coverage.py 7.17.1, precision 0 rounded the total before comparing:
+        under the former 97.00 floor 96.97 % rounded up to 97 and passed locally
+        while CI rejected it. The locked version compares at no fewer decimals than
+        the floor carries, so the verdict no longer hangs on that rounding; the
+        configured precision must still carry every decimal of the floor, because
+        it is also the precision the report prints the total at.
         """
         report = self._project_report_config()
         floor = report["fail_under"]
         precision = report["precision"]
+        floor_decimals = -int(Decimal(str(floor)).as_tuple().exponent)
+        assert precision >= floor_decimals
         assert should_fail_under(floor - 0.01, floor, precision)
         assert not should_fail_under(floor, floor, precision)
         assert not should_fail_under(floor + 0.01, floor, precision)
         near = [round(floor + step / 100, 2) for step in range(-50, 51)]
-        assert any(should_fail_under(total, floor, 0) != (total < floor) for total in near)
+        assert all(should_fail_under(total, floor, precision) == (total < floor) for total in near)
 
     def test_rust_gates_run_in_the_workspace(self) -> None:
         """Cargo gates run inside the Rust workspace."""

@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.platform.auth import create_token
+from fluctara.privacy.compat_memory_erasure import erase_compat_memory_data
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.protocols import breath_pacer_compat
 from fluctara.protocols.breath_pacer import BreathPacer
@@ -165,3 +166,21 @@ def test_forgetters_count_and_create_nothing() -> None:
     engine.set_user_resonance("pm", 0.1)
     assert engine.forget_readings("pm") == 3
     assert engine.forget_readings("pm") == 0
+
+
+def test_account_erasure_removes_only_that_accounts_socket_state() -> None:
+    """Account erasure leaves a cold socket engine uncreated and removes one account's sessions."""
+    entry = "fluctara.ws.breath_pacer:erase_user_data"
+    assert erase_compat_memory_data("pacer-erased")[entry] == 0
+    assert pacer_socket._engine is None
+    for user in ("pacer-erased", "pacer-kept"):
+        _grant(user)
+    erased = _socket("pacer-erased", "seed", "start", pattern_id="coherence")["session_id"]
+    kept = _socket("pacer-kept", "seed", "start", pattern_id="coherence")["session_id"]
+    assert _socket("pacer-erased", erased, "hrv", rr_intervals_ms=_RHYTHM)["type"] == "coherence"
+    engine = pacer_socket._engine
+    assert engine is not None
+    assert erase_compat_memory_data("pacer-erased")[entry] == 1
+    assert erased not in engine._sessions and erased not in engine._session_rr
+    assert kept in engine._sessions
+    assert erase_compat_memory_data("pacer-erased")[entry] == 0

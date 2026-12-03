@@ -217,6 +217,40 @@ def test_queued_cancel_is_terminal_and_running_cancel_requires_worker_confirmati
     assert stores.jobs.job("owner", running.operation_id).state == "cancelled"
 
 
+def test_queue_counts_report_queued_and_running_exports_and_drop_terminal_ones(
+    stores: ExportStores,
+) -> None:
+    """Queue depth counts reserved jobs, activity counts started ones, and settled jobs leave."""
+    value = manifest()
+    assert stores.jobs.queue_counts() == (0, 0)
+    queued = stores.ledger.reserve(
+        intent(value, key="queued"), now=110, within=stores.jobs.admission(value)
+    )
+    running = stores.ledger.reserve(
+        intent(value, key="running"), now=110, within=stores.jobs.admission(value)
+    )
+    stores.ledger.reserve(
+        intent(value, owner="foreign"), now=110, within=stores.jobs.admission(value)
+    )
+    assert stores.jobs.queue_counts() == (3, 0)
+    with resource_worker_guard(stores.path) as identity:
+        worker = stores.ledger.start("owner", running.operation_id, guard_identity=identity)
+        assert worker is not None
+        assert stores.jobs.queue_counts() == (2, 1)
+        stores.jobs.request_cancel(stores.ledger, "owner", running.operation_id)
+        stores.ledger.release(
+            "owner",
+            running.operation_id,
+            worker=worker,
+            within=stores.jobs.terminal_custody("cancelled"),
+        )
+    assert stores.jobs.queue_counts() == (2, 0)
+    assert stores.jobs.request_cancel(stores.ledger, "owner", queued.operation_id).state == (
+        "cancelled"
+    )
+    assert stores.jobs.queue_counts() == (1, 0)
+
+
 def test_prepared_output_is_immutable_private_until_settlement_and_survives_cancel(
     stores: ExportStores,
 ) -> None:
