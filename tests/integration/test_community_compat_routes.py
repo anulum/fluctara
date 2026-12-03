@@ -399,10 +399,13 @@ class TestMarketplace:
             f"/api/v3/community/marketplace/protocol/{pid}/download",
         ).json()
         assert body["downloads"] == 1
-        # A second download by the same token does not duplicate the library entry.
-        client.post(f"/api/v3/community/marketplace/protocol/{pid}/download")
+        # A second download by the same account neither duplicates the library entry nor counts.
+        again = client.post(f"/api/v3/community/marketplace/protocol/{pid}/download").json()
+        assert again["downloads"] == 1
         library = cm_module._user_libraries["alice"]
         assert library.count(pid) == 1
+        other = _as("bob").post(f"/api/v3/community/marketplace/protocol/{pid}/download").json()
+        assert other["downloads"] == 2
 
     def test_download_404(self, client: TestClient) -> None:
         r = client.post("/api/v3/community/marketplace/protocol/missing/download")

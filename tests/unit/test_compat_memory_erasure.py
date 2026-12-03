@@ -466,6 +466,22 @@ def test_contentcompat_erasure_recomputes_catalogue_ratings_and_keeps_bob() -> N
         contentcompat.erase_user_data(bob_id)
 
 
+def test_communitycompat_erasure_never_takes_a_download_count_below_zero() -> None:
+    """A library entry whose share is gone, or whose count is already zero, is erased safely."""
+    from fluctara.api.v1 import communitycompat
+
+    user, live, missing = "uncount-user", "uncount-live", "uncount-missing"
+    communitycompat._protocols[live] = {"protocol_id": live, "creator_id": "other", "downloads": 0}
+    communitycompat._user_libraries[user] = [missing, live]
+    try:
+        assert communitycompat.erase_user_data(user) == 2
+        assert communitycompat._protocols[live]["downloads"] == 0
+        assert user not in communitycompat._user_libraries
+    finally:
+        communitycompat._protocols.pop(live, None)
+        communitycompat._user_libraries.pop(user, None)
+
+
 def test_communitycompat_erasure_recomputes_social_likes_ratings_chat_and_keeps_bob() -> None:
     """Erasing Alice from ``communitycompat`` cleans profiles, follows, protocols, and chat."""
     from fluctara.api.v1 import communitycompat
@@ -597,6 +613,7 @@ def test_communitycompat_erasure_recomputes_social_likes_ratings_chat_and_keeps_
         assert bob.get(f"/api/v3/community/marketplace/protocol/{alice_pid}").status_code == 404
         bob_proto = bob.get(f"/api/v3/community/marketplace/protocol/{bob_pid}").json()
         assert bob_proto["likes"] == 1
+        assert bob_proto["downloads"] == 0
         assert bob_proto["rating_count"] == 1
         assert bob_proto["rating"] == 5.0
         assert bob.get(f"/api/v3/community/sessions/{alice_sid}").status_code == 404

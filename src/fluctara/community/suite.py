@@ -351,12 +351,17 @@ class ProtocolMarketplace:
         return asdict(p) if p else None
 
     def download_protocol(self, protocol_id: str, user_id: str) -> dict[str, Any] | None:
-        """Count a download, add it to the user's library and return it; ``None`` when absent."""
+        """Add the share to the user's library and return it; ``None`` when absent.
+
+        ``downloads`` counts accounts: only an account's first download of a share adds one.
+        """
         p = self._protocols.get(protocol_id)
         if not p:
             return None
-        p.downloads += 1
-        self._user_libraries.setdefault(user_id, set()).add(protocol_id)
+        library = self._user_libraries.setdefault(user_id, set())
+        if protocol_id not in library:
+            library.add(protocol_id)
+            p.downloads += 1
         return asdict(p)
 
     def like_protocol(self, protocol_id: str) -> dict[str, Any] | None:

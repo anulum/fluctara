@@ -597,12 +597,17 @@ def download_protocol(
     protocol_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Add a visible shared protocol to the caller's library; ``downloads`` counts accounts.
+
+    Only the account's first download adds one, so repeating cannot raise the count that
+    orders the default browse.
+    """
     with _LOCK:
         protocol = _require_protocol(protocol_id, user_id)
-        protocol["downloads"] += 1
         library = _user_libraries.setdefault(user_id, [])
         if protocol_id not in library:
             library.append(protocol_id)
+            protocol["downloads"] += 1
     return {
         "status": "downloaded",
         "protocol_id": protocol_id,
@@ -1011,6 +1016,10 @@ def erase_user_data(user_id: str) -> int:
         library = _user_libraries.pop(user_id, None)
         if library is not None:
             removed += len(library) or 1
+            for pid in library:
+                downloaded = _protocols.get(pid)
+                if downloaded is not None and downloaded["downloads"] > 0:
+                    downloaded["downloads"] -= 1
 
         owned_protocols = [
             pid for pid, proto in _protocols.items() if proto.get("creator_id") == user_id

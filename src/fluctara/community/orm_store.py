@@ -215,20 +215,41 @@ class ORMCommunityStore(PersistentEngineMixin):
         return protocol if visible else None
 
     def download_protocol(self, protocol_id: str, user_id: str) -> dict[str, Any] | None:
-        """Atomically bump the download counter; ``None`` if absent or not visible to the user."""
+        """Deliver a visible protocol and count the account once; ``None`` if absent or hidden.
+
+        ``downloads`` counts accounts: a repeated download by the same account still returns
+        the protocol but adds nothing, so one account cannot raise the count that orders the
+        default browse. Downloads counted before 2026-12-03, when every call added one, stay
+        as the baseline. The account's download record and the counter change under the
+        protocol's key lock.
+        """
+        if not user_id:
+            raise ValueError("a download needs the downloading account")
         is_friend = self._visibility_rule(protocol_id, user_id)
+        download_id = self._vote_id(user_id, protocol_id)
 
         def _apply(p: dict[str, Any]) -> dict[str, Any] | None:
             if not protocol_visible_to(p, user_id, is_friend=is_friend):
                 return None
-            p["downloads"] = p.get("downloads", 0) + 1
+            if self._load("protocol_download", download_id) is None:
+                self._store(
+                    "protocol_download",
+                    download_id,
+                    {
+                        "protocol_id": protocol_id,
+                        "user_id": user_id,
+                        "downloaded_at": datetime.now(UTC).isoformat(),
+                    },
+                    user_id=user_id,
+                )
+                p["downloads"] = p.get("downloads", 0) + 1
             return p
 
         return self._mutate("shared_protocol", protocol_id, _apply)
 
     @staticmethod
     def _vote_id(user_id: str, protocol_id: str) -> str:
-        """The id of one account's like or rating of one protocol (unambiguous for any ids)."""
+        """The id of one account's like, rating or download of one protocol (unambiguous ids)."""
         return f"{len(user_id)}:{user_id}:{protocol_id}"
 
     def like_protocol(self, protocol_id: str, viewer: str) -> dict[str, Any] | None:

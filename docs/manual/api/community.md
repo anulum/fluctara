@@ -58,12 +58,12 @@ Badges stored before 2026-11-24, when any account could award itself any text, s
 | POST   | `/marketplace/share`                  | `ShareProtocolRequest` | Share a protocol as the caller (the creator is the signed-in account). Provide `creator_name`, `name`, `description`, `goal`, `parameters` dict, `visibility` and `tags` list. `visibility`: `"public"` (default) and `"community"` — every signed-in account; `"private"` — the creator only; `"friends"` — the creator and the accounts that are the creator's friends in `/api/v1/gamification/friends` (both asked), checked at every request, so ending the friendship ends access. Anyone else gets 404 on read, download, like and rate, and the share is not browsed. |
 | POST   | `/marketplace/browse`                 | `BrowseRequest`        | Browse available protocols with filtering and sorting. Filter by `goal` and/or `tags`; sort by `"downloads"`, `"likes"`, `"rating"`, `"newest"`; paginate with `limit` (1--100, default 20) and `offset`. |
 | GET    | `/marketplace/{protocol_id}`          | ---                    | Retrieve a shared protocol by ID, including download/like counts and average rating. 404 if not found.                                                                                                    |
-| POST   | `/marketplace/{protocol_id}/download` | Query params           | Download a protocol to the user's library. Pass `user_id` as a query parameter. Increments the download counter. 404 if the protocol does not exist.                                                      |
+| POST   | `/marketplace/{protocol_id}/download` | Query params           | Download a protocol the caller may see, once per account for the count: a repeated download by the same account returns the protocol and adds nothing. 404 if not found or hidden. |
 | POST   | `/marketplace/{protocol_id}/like`     | ---                    | Like a protocol, once per account: a repeated like changes nothing. 404 if not found. |
 | POST   | `/marketplace/{protocol_id}/rate`     | `RateRequest`          | Rate a protocol (1.0--5.0), once per account: a repeated rating replaces the caller's earlier one. 404 if not found. |
 | GET    | `/marketplace/user/{user_id}/library` | ---                    | List all protocols a user has downloaded to their library.                                                                                                                                                |
 
-Likes and ratings counted before 2026-11-24, when every call added one, stay in the counts as their baseline; `rating_count` and `likes` count accounts from then on.
+Likes and ratings counted before 2026-11-24, when every call added one, stay in the counts as their baseline; `rating_count` and `likes` count accounts from then on. The same holds for `downloads` from 2026-12-03.
 
 ### Request Models
 

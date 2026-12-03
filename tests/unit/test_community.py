@@ -98,9 +98,14 @@ def test_download_protocol() -> None:
     cm = CommunitySuite()
     protocols = cm.marketplace.browse_protocols()
     pid = protocols[0]["protocol_id"]
+    before = protocols[0]["downloads"]
     result = cm.marketplace.download_protocol(pid, "u1")
     assert result is not None
-    assert result["downloads"] >= 1
+    assert result["downloads"] == before + 1
+    again = cm.marketplace.download_protocol(pid, "u1")
+    assert again is not None and again["downloads"] == before + 1
+    other = cm.marketplace.download_protocol(pid, "u2")
+    assert other is not None and other["downloads"] == before + 2
     lib = cm.marketplace.get_user_library("u1")
     assert len(lib) == 1
 

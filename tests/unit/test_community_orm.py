@@ -210,10 +210,22 @@ class TestORMCommunityVotes:
         assert must(eng.like_protocol(pid, "u2"))["likes"] == 1
         assert must(eng.like_protocol(pid, "u3"))["likes"] == 2
 
-    def test_a_vote_needs_an_account(self) -> None:
-        """A like or a rating without an account is refused."""
+    def test_a_repeated_download_counts_once(self) -> None:
+        """A download by the same account still returns the protocol but counts once."""
         eng = _engine()
         pid = eng.share_protocol("u1", "Alice", {"name": "Focus"})["protocol_id"]
+        assert must(eng.download_protocol(pid, "u2"))["downloads"] == 1
+        again = must(eng.download_protocol(pid, "u2"))
+        assert (again["protocol_id"], again["downloads"]) == (pid, 1)
+        assert must(eng.download_protocol(pid, "u3"))["downloads"] == 2
+        assert must(eng.get_shared_protocol(pid))["downloads"] == 2
+
+    def test_a_vote_needs_an_account(self) -> None:
+        """A like, a rating or a download without an account is refused."""
+        eng = _engine()
+        pid = eng.share_protocol("u1", "Alice", {"name": "Focus"})["protocol_id"]
+        with pytest.raises(ValueError):
+            eng.download_protocol(pid, "")
         with pytest.raises(ValueError):
             eng.like_protocol(pid, "")
         with pytest.raises(ValueError):
@@ -233,7 +245,13 @@ class TestORMCommunityVotes:
             )
             .one()
         )
-        legacy = {**json.loads(row.data_json), "rating": 5.0, "rating_count": 3, "likes": 7}
+        legacy = {
+            **json.loads(row.data_json),
+            "rating": 5.0,
+            "rating_count": 3,
+            "likes": 7,
+            "downloads": 9,
+        }
         row.data_json = json.dumps(legacy)
         db.commit()
         first = must(eng.rate_protocol(pid, 1.0, "u2"))
@@ -242,6 +260,8 @@ class TestORMCommunityVotes:
         assert (replaced["rating"], replaced["rating_count"]) == (4.5, 4)
         assert must(eng.like_protocol(pid, "u2"))["likes"] == 8
         assert must(eng.like_protocol(pid, "u2"))["likes"] == 8
+        assert must(eng.download_protocol(pid, "u2"))["downloads"] == 10
+        assert must(eng.download_protocol(pid, "u2"))["downloads"] == 10
 
     def test_concurrent_votes_by_many_accounts_are_all_counted(self, tmp_path: Path) -> None:
         """Twenty accounts liking and rating at once give 20 likes, 20 ratings, exact mean."""
@@ -252,6 +272,8 @@ class TestORMCommunityVotes:
 
         def work(i: int) -> None:
             store = ORMCommunityStore(db=maker())
+            store.download_protocol(pid, f"voter{i}")
+            store.download_protocol(pid, f"voter{i}")
             store.like_protocol(pid, f"voter{i}")
             store.rate_protocol(pid, float(1 + i % 5), f"voter{i}")
             store.rate_protocol(pid, float(1 + i % 5), f"voter{i}")
@@ -259,6 +281,7 @@ class TestORMCommunityVotes:
         _run_concurrently(20, work)
         final = must(ORMCommunityStore(db=maker()).get_shared_protocol(pid))
         assert final["likes"] == 20
+        assert final["downloads"] == 20
         assert final["rating_count"] == 20
         assert final["rating"] == pytest.approx(3.0)
 
@@ -426,18 +449,19 @@ class TestORMCommunityConcurrency:
         assert len(stored) == workers * msgs
 
     def test_concurrent_downloads_count_exactly(self, tmp_path: Path) -> None:
+        """Sixteen accounts downloading ten times each at once count 16: none lost or doubled."""
         maker = _file_sessionmaker(tmp_path)
         pid = ORMCommunityStore(db=maker()).share_protocol("u1", "A", {"name": "P"})["protocol_id"]
         workers, hits = 16, 10
 
-        def work(_i: int) -> None:
+        def work(i: int) -> None:
             eng = ORMCommunityStore(db=maker())
             for _ in range(hits):
-                eng.download_protocol(pid, "viewer")
+                eng.download_protocol(pid, f"viewer{i}")
 
         _run_concurrently(workers, work)
         final = ORMCommunityStore(db=maker())._load("shared_protocol", pid)
-        assert must(final)["downloads"] == workers * hits
+        assert must(final)["downloads"] == workers
 
 
 class TestORMCommunityPerformance:
