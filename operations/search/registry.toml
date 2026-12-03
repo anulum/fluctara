@@ -159,6 +159,15 @@ last_reviewed = 2026-08-29
 review_interval_days = 45
 
 [[pages]]
+id = "sensory"
+path = "/sensory/"
+indexable = true
+content_owner = "FLUCTARA engineering owner"
+query_groups = ["eeg headband compatibility", "heart rate sensor compatibility", "biofeedback device support"]
+last_reviewed = 2026-12-03
+review_interval_days = 45
+
+[[pages]]
 id = "developers"
 path = "/developers/"
 indexable = true
