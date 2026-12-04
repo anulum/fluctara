@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-04 — A measured list of the files that do not yet meet the quality requirements)
+
+- `tools/non_compliant_files.py` writes, from measurements, the list of files that do not yet meet the repository's requirements. Each file appears with its numbers under every heading it falls short on:
+  - statements or branches that the combined coverage run does not reach;
+  - source modules that no end-to-end run exercises: the body of at least one of their functions must run, or, for a module without functions, the import; an explicit "not measured" when no end-to-end report is given;
+  - undocumented public items, counted per file by ruff's `D1` rules;
+  - coverage-exclusion, type-check, lint, security-scan, skip and expected-failure markers in Python (pytest and unittest), `allow` and `expect` attributes in Rust, and lint, type and coverage suppressions in JavaScript and TypeScript.
+- Each heading names the tracking row that will fix it. The rows are passed in, because tracking identifiers are private. The report names the commit it measured and the SHA-256 digest of each coverage report it read.
+- `coverage-gate` now keeps the combined coverage report as the `coverage-combined-json` artifact for 30 days, so every publication builds the list from CI's own measurement. It is written with `--fail-under=0`, so a total under the floor still reaches the per-module reports, and the report that follows enforces the floor.
+- `python-gates` holds the tool to 100 % line and branch coverage. Its 19 tests run real git, coverage.py and ruff; eleven negative controls each fail them.
+
 ### Fixed (2026-12-04 — The site workflow runs when a module its validators load changes)
 
 - The site deploys only after its validators pass, but `pages.yml` was not triggered by six `tools` modules those validators import: `export_offer_skus`, `public_explore_site`, `public_offer_skus`, `public_purchase_controls`, `public_site_shell` and `public_topic_content`. A change to one of them could land without the site being validated or redeployed. They are now in the push path filter.

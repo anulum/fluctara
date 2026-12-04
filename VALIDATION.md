@@ -30,6 +30,7 @@ All gates must pass before merge to main.
 | ruff check | `python` | `ruff check src/ tests/` |
 | ruff format | `python` | `ruff format --check src/ tests/` |
 | pytest + coverage | `coverage` / `coverage-gate` | eight Python 3.12 shards and three runtime producers combine before the coverage floor; Python 3.11/3.13 run the plain suite in eight shards each |
+| Non-compliant files list | `python-gates` (tool at 100 % coverage); `coverage-gate` keeps `coverage-combined-json` | `tools/non_compliant_files.py` lists, from measurements, every file with statements or branches the combined run misses, source modules no end-to-end run exercises, undocumented public items (ruff `D1`) and suppression or exclusion markers; every publication refreshes the list |
 | mypy (strict) | `mypy` | `mypy src/fluctara/ --ignore-missing-imports` |
 | pip-audit | `security-python` | Python dependency security scan |
 | bandit | `security-python` | `bandit -r src --severity-level medium` |

@@ -44,6 +44,11 @@ jobs:
             exit 1
           fi
           coverage combine
+          # The whole measured surface as JSON, kept as evidence: every publication
+          # lists the files still short of 100 % from it (tools/non_compliant_files.py).
+          # --fail-under=0: the floor is enforced by the report below; without it a total
+          # under the floor would end the step here, before the per-module reports.
+          coverage json -o coverage-combined.json --fail-under=0
           coverage report \
             --include='src/fluctara/contracts/studio_export.py,src/fluctara/api/v1/studio_exports.py,src/fluctara/privacy/processing_retirement.py,src/fluctara/studio/export_*.py' \
             --show-missing --precision=2 --fail-under=100
@@ -375,3 +380,11 @@ jobs:
             --include='src/fluctara/sleep/suite.py,src/fluctara/sleep/orm_store.py,src/fluctara/sleep/observations.py,src/fluctara/sleep/clock_rules.py,src/fluctara/api/v1/sleep.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --show-missing --precision=2 --fail-under=99.29
+      - name: Keep the combined coverage report
+        if: ${{ !cancelled() && hashFiles('coverage-combined.json') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-combined-json
+          path: coverage-combined.json
+          retention-days: 30
+          if-no-files-found: error
