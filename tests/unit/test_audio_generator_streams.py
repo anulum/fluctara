@@ -236,6 +236,33 @@ def test_diverging_chaos_is_refused(backend: str) -> None:
         )
 
 
+def test_a_non_finite_block_from_any_chaos_source_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The stream refuses a non-finite block even if a chaos source ever lets one through.
+
+    Both shipped sources already refuse divergence before yielding, so this guards the
+    stream's own contract against a future source that does not.
+    """
+
+    def leaky_source(
+        attractor_type: str, dt: float, initial_state: object, frames: int
+    ) -> Iterator[npt.NDArray[np.float64]]:
+        del attractor_type, dt, initial_state, frames
+        yield np.array([0.25, np.nan, -0.25], dtype=np.float64)
+
+    monkeypatch.setattr(streams, "_raw_chaos", leaky_source)
+    with pytest.raises(streams.ChaosDivergence, match="the lorenz attractor diverges at dt=0.01"):
+        streams.chaos_stream(
+            attractor_type="lorenz",
+            dt=0.01,
+            initial_state=None,
+            duration_s=SECONDS,
+            sample_rate=RATE,
+            bit_depth=16,
+        )
+
+
 def test_over_ceiling_and_runtime_diverging_chaos_are_refused(backend: str) -> None:
     """Per-attractor dt ceilings and runtime blow-ups raise ChaosDivergence on both backends."""
     with pytest.raises(streams.ChaosDivergence, match="the lorenz attractor diverges at dt=0.1"):
