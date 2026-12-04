@@ -18,6 +18,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `tests/unit/test_db_engine_pragmas.py` captured the process engine at import time, which pytest reaches during collection, before any test runs. In a CI shard where an earlier module had bound an engine, the final restore check compared against `None` and failed. A module-scoped fixture now records the engine and session factory when the module's first test starts.
 
+### Added (2026-12-04 — Universal 154-manufacturer and 44-modality descriptive ecosystem explorer on `/sensory/`)
+
+- Added the curated universal sensorics and global hardware ecosystem reference dataset (`operations/catalogue/sensory_ecosystem.json`), Draft 2020-12 schema (`schemas/fluctara.sensory-ecosystem.v1.schema.json`), and fail-closed loader/validator (`tools/public_sensory_ecosystem.py`, schema `fluctara.sensory-ecosystem.v1`) documenting 34 biophysical sensing modalities, 10 sensory and excluded-boundary actuation modalities, and 154 manufacturers across 10 hardware segments with qualification-honest status tiers (`works_today`, `open_bridge`, `planned_sdk_oauth`, and `excluded_boundary`) while refusing unverified qualification claims, consumer promotion of excluded neuromodulation or surgical/intracranial hardware, or internal code leaks.
+- Added the strict-CSP zero-inline-style interactive hardware ecosystem and modality explorer (`docs/site/js/sensory-ecosystem.js`) mounted on `/sensory/` within the 45,000-byte HTML ceiling, linked directly to the 32-site whole-body and regional zoom atlas.
+
 ### Added (2026-12-04 — Three regional anatomical zoom plates and 32-site sensing/actuation atlas on `/sensory/`)
 
 - Added the deterministic regional anatomical zoom generator (`tools/public_sensory_insets.py`, schema `fluctara.sensory-insets.v1`) defining three high-magnification clinical zoom plates (Head, Ear, Jaw & Cervical Vagus; Thorax, Precordium, Diaphragm & Epigastrium; and Palmar Hand, Distal Wrist, Plantar Foot & Contactless Room) and expanding the mapped atlas from 19 whole-body anchor interfaces to 32 total anatomical and ambient interfaces (+13 specialized regional and contactless modalities honestly projected as `planned` with primary literature citations).

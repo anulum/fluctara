@@ -67,6 +67,10 @@ from tools.public_sensory_content import (
     MarkerPlacement,
     PublicStatus,
 )
+from tools.public_sensory_ecosystem import (
+    build_ecosystem_payload,
+    validate_ecosystem_payload,
+)
 from tools.public_sensory_figure import FigureVariantId
 from tools.public_sensory_guide import (
     build_guide_payload,
@@ -332,6 +336,7 @@ def build_snapshot(
     anatomy = build_anatomy_payload(catalog)
     layers = build_layers_payload()
     insets = build_insets_payload(specs)
+    ecosystem = build_ecosystem_payload(catalog=catalog, links=links)
     loop_choreography = build_loop_choreography(interfaces=specs, loops=loops)
     lab = build_lab_payload(catalog, interfaces, loop_dicts)
     snapshot: dict[str, object] = {
@@ -351,6 +356,7 @@ def build_snapshot(
         "anatomy": anatomy,
         "layers": layers,
         "insets": insets,
+        "ecosystem": ecosystem,
         "lab": lab,
         "live_scenarios": {key: dict(value) for key, value in LIVE_SCENARIOS.items()},
     }
@@ -573,6 +579,14 @@ def validate_snapshot(
         raise SensorySiteError("insets must be a mapping")
     try:
         validate_insets_payload(insets)
+    except ValueError as error:
+        raise SensorySiteError(str(error)) from error
+
+    ecosystem = snapshot.get("ecosystem")
+    if not isinstance(ecosystem, Mapping):
+        raise SensorySiteError("ecosystem must be a mapping")
+    try:
+        validate_ecosystem_payload(ecosystem, catalog=catalog, links=links)
     except ValueError as error:
         raise SensorySiteError(str(error)) from error
 
@@ -1006,6 +1020,7 @@ def render_html(
                 "sensory-insets.js",
                 "sensory-guide.js",
                 "sensory-lab.js",
+                "sensory-ecosystem.js",
             ),
         )
         + navigation("/sensory/")
@@ -1117,6 +1132,24 @@ def _probe_unverified_dossier(base_snapshot: Mapping[str, object]) -> None:
             "lab": {**dict(lab), "qualification_dossiers": forged_dossiers},
         }
     )
+
+
+def _probe_excluded_neuromod_promoted(base_snapshot: Mapping[str, object]) -> None:
+    """Promote an excluded TMS vendor to open_bridge to prove fail-closed refusal fires."""
+
+    eco = base_snapshot["ecosystem"]
+    assert isinstance(eco, Mapping)
+    mfrs = eco["manufacturers"]
+    assert isinstance(mfrs, Sequence)
+    mutated = [
+        (
+            {**dict(entry), "access_tier": "open_bridge"}
+            if isinstance(entry, Mapping) and entry.get("id") == "magventure"
+            else entry
+        )
+        for entry in mfrs
+    ]
+    validate_snapshot({**base_snapshot, "ecosystem": {**dict(eco), "manufacturers": mutated}})
 
 
 def self_test() -> int:
@@ -1236,6 +1269,11 @@ def self_test() -> int:
             "unverified qualification dossier claim",
             "cannot claim verified hardware qualification",
             lambda: _probe_unverified_dossier(base_snapshot),
+        ),
+        (
+            "excluded neuromodulation promoted into supported tier",
+            "excluded_boundary",
+            lambda: _probe_excluded_neuromod_promoted(base_snapshot),
         ),
     )
     for label, expected, action in probes:

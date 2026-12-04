@@ -97,7 +97,7 @@ def test_generated_sensory_page_and_data_match_catalog_freshness() -> None:
     """Committed HTML and JS stay byte-identical to ``tools/public_sensory_site.py``."""
 
     assert check(SITE) == []
-    assert self_test() == 10
+    assert self_test() == 11
 
 
 def test_every_catalog_device_is_projected_verbatim_without_status_inflation() -> None:
@@ -304,6 +304,11 @@ def test_validate_snapshot_refuses_every_malformed_or_inflated_structure() -> No
     bad_lab["lab"] = "not-a-mapping"
     with pytest.raises(SensorySiteError, match="lab must be a mapping"):
         validate_snapshot(bad_lab)
+
+    bad_eco = _clone_snapshot()
+    bad_eco["ecosystem"] = "not-a-mapping"
+    with pytest.raises(SensorySiteError, match="ecosystem must be a mapping"):
+        validate_snapshot(bad_eco)
 
     bad_copy = _clone_snapshot()
     bad_copy["interfaces"][0]["note"] = "Never claim clinical protocols here."

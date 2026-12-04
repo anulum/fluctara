@@ -1,0 +1,3847 @@
+{
+  "schema": "fluctara.sensory-ecosystem.v1",
+  "access_tiers": [
+    {
+      "id": "works_today",
+      "label": "Works today (adapter implemented, qualification pending)",
+      "short_label": "Works today",
+      "summary": "Native catalogue adapter or shipped browser runtime exists today at Rung 1/4 (physical bench qualification pending)."
+    },
+    {
+      "id": "open_bridge",
+      "label": "Open Research Bridge (LSL / BrainFlow / BLE GATT / SNIRF / Audio)",
+      "short_label": "Open Research Bridge",
+      "summary": "Connects over vendor-neutral open standards (Lab Streaming Layer, BrainFlow, Bluetooth SIG GATT, SNIRF, or discrete WebAudio Ch 3–4); dedicated vendor profiles are not yet qualified."
+    },
+    {
+      "id": "planned_sdk_oauth",
+      "label": "Planned Partner SDK / Cloud OAuth",
+      "short_label": "Planned SDK / OAuth",
+      "summary": "Not integrated yet; awaits verified vendor SDK licensing, cloud OAuth scopes, or local bridge driver implementation."
+    },
+    {
+      "id": "excluded_boundary",
+      "label": "Out of Scope · Non-Invasive & Clinical Reference Boundary",
+      "short_label": "Out of scope (boundary)",
+      "summary": "Catalogued solely for biophysical taxonomy completeness. Fluctara acts exclusively through non-invasive sound, light, and gentle skin vibration — brain/nerve stimulation (EU MDR 2017/745 Annex XVI), surgical/intracranial arrays, and hospital clinical monitors are not integrated, triggered, or ingested."
+    }
+  ],
+  "segments": [
+    {
+      "id": "research-eeg",
+      "label": "Research, Clinical & Open-Hardware EEG / ExG",
+      "summary": "Multi-channel laboratory amplifiers, dry wireless headsets, and open ADS1299 boards.",
+      "boundary_excluded": false
+    },
+    {
+      "id": "consumer-sleep-eeg",
+      "label": "Consumer, Audio-First, In-Ear & Sleep EEG",
+      "summary": "Home EEG headbands, in-ear viscoelastic electrodes, and sleep neurotech wearables.",
+      "boundary_excluded": false
+    },
+    {
+      "id": "optical-fnirs-meg",
+      "label": "Optical fNIRS, TD-fNIRS, HD-DOT & Quantum OPM-MEG",
+      "summary": "Haemodynamic prefrontal/scalp optical tomography and wearable atomic magnetometers.",
+      "boundary_excluded": false
+    },
+    {
+      "id": "ocular-pupillometry",
+      "label": "Eye-Tracking & Infrared Pupillometry",
+      "summary": "Binocular gaze, saccade, blink, and LC-NE pupil-diameter instrumentation.",
+      "boundary_excluded": false
+    },
+    {
+      "id": "psychophysiology-hubs",
+      "label": "Psychophysiology, Modular Lab & Biofeedback Hubs",
+      "summary": "Multimodal EDA/GSR, ECG, EMG, RIP, temperature, and life-science DAQ platforms.",
+      "boundary_excluded": false
+    },
+    {
+      "id": "myography-biomechanics",
+      "label": "Surface sEMG, Biomechanics, IMU & Baropodometry",
+      "summary": "High-rate muscle myography, synchronised 9-DoF kinematics, and plantar CoP insoles.",
+      "boundary_excluded": false
+    },
+    {
+      "id": "cardiorespiratory-wearables",
+      "label": "Cardiac, Wearables, Respiratory, Thermal, Metabolic & Contactless",
+      "summary": "ECG straps, smart rings/watches, RIP belts, capnography, core temp, BCG, and radar.",
+      "boundary_excluded": false
+    },
+    {
+      "id": "sensory-actuators",
+      "label": "Sensory Actuators (Vibroacoustic, Haptic, Thermal, Light & Scent)",
+      "summary": "Bounded non-invasive acoustic, tactile, bone-conduction, thermal, lighting, and TMR.",
+      "boundary_excluded": false
+    },
+    {
+      "id": "triggers-clinical-bci",
+      "label": "Laboratory Sync Hardware & Surgical / Intracranial Electrophysiology (Out of Scope)",
+      "summary": "External laboratory digital event interfaces and 1–30 kHz surgical/intracranial recording rigs documented as out-of-scope clinical reference systems.",
+      "boundary_excluded": true
+    },
+    {
+      "id": "investigational-neuromodulation",
+      "label": "Brain & Nerve Stimulation Hardware (Excluded · EU MDR Annex XVI Boundary)",
+      "summary": "Transcranial magnetic, electrical, ultrasonic, optical, and vagus-nerve stimulation systems excluded from Fluctara's sensory-only scope.",
+      "boundary_excluded": true
+    }
+  ],
+  "manufacturers": [
+    {
+      "id": "openbci",
+      "name": "OpenBCI",
+      "region": "USA",
+      "segment": "research-eeg",
+      "models": "Cyton (8 ch), Cyton+Daisy (16 ch), Ganglion (4 ch), Galea",
+      "modalities": [
+        "Scalp EEG",
+        "sEMG",
+        "ECG",
+        "EDA",
+        "PPG",
+        "Eye-Tracking"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "jaw-semg",
+        "hand-palmar-eda"
+      ],
+      "access_tier": "works_today",
+      "transports": [
+        "Web Serial",
+        "Web Bluetooth",
+        "BrainFlow",
+        "LSL"
+      ],
+      "qualification_note": "Rung 1/4 · Adapter implemented; physical bench qualification pending (not yet qualified).",
+      "catalog_device_types": [
+        "openbci_cyton",
+        "openbci_cyton_daisy",
+        "openbci_ganglion"
+      ]
+    },
+    {
+      "id": "gtec-medical",
+      "name": "g.tec medical engineering",
+      "region": "Austria, EU",
+      "segment": "research-eeg",
+      "models": "Unicorn Hybrid Black, g.Nautilus, g.USBamp, g.HIamp",
+      "modalities": [
+        "Scalp EEG",
+        "ExG",
+        "EOG"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "BrainFlow",
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "mentalab",
+      "name": "Mentalab",
+      "region": "Germany, EU",
+      "segment": "research-eeg",
+      "models": "Explore, Explore+, Explore Pro (8/16/32 ch)",
+      "modalities": [
+        "Scalp EEG",
+        "ECG",
+        "sEMG",
+        "IMU"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "chest-ecg",
+        "jaw-semg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "BrainFlow",
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "ant-neuro",
+      "name": "ANT Neuro",
+      "region": "Netherlands, EU",
+      "segment": "research-eeg",
+      "models": "eego sports, eego mylab, eego rt (8–256 ch)",
+      "modalities": [
+        "Scalp EEG",
+        "HD-EEG"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "BrainFlow",
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "brain-products",
+      "name": "Brain Products",
+      "region": "Germany, EU",
+      "segment": "research-eeg",
+      "models": "LiveAmp, actiCHamp Plus, BrainAmp, V-Amp, cEEGrid",
+      "modalities": [
+        "Scalp EEG",
+        "Around-Ear cEEGrid",
+        "EOG",
+        "sEMG"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "ear-eeg",
+        "jaw-semg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL",
+        "RDA"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "biosemi",
+      "name": "BioSemi",
+      "region": "Netherlands, EU",
+      "segment": "research-eeg",
+      "models": "ActiveTwo (32–256 ch active EEG/ExG)",
+      "modalities": [
+        "Scalp EEG",
+        "HD-EEG",
+        "ECG",
+        "sEMG",
+        "EOG"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "chest-ecg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "cognionics-cgx",
+      "name": "Cognionics / CGX",
+      "region": "USA",
+      "segment": "research-eeg",
+      "models": "Quick-20m, Quick-32r, Patch, Mobile-72",
+      "modalities": [
+        "Dry Wireless EEG",
+        "ExG"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "wearable-sensing",
+      "name": "Wearable Sensing",
+      "region": "USA",
+      "segment": "research-eeg",
+      "models": "DSI-7, DSI-24, DSI-VR300",
+      "modalities": [
+        "Dry Wireless EEG"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "mbraintrain",
+      "name": "mBrainTrain",
+      "region": "Serbia, Europe",
+      "segment": "research-eeg",
+      "models": "Smarting PRO, Smarting mobi (+ cEEGrid)",
+      "modalities": [
+        "Mobile EEG",
+        "Around-Ear cEEGrid",
+        "IMU"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "ear-eeg",
+        "head-imu"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "bitbrain",
+      "name": "Bitbrain",
+      "region": "Spain, EU",
+      "segment": "research-eeg",
+      "models": "Diadem, Versatile EEG, Hero, Ikon",
+      "modalities": [
+        "Dry & Wet EEG",
+        "Sleep EEG",
+        "EDA",
+        "PPG"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "hand-palmar-eda"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "tmsi",
+      "name": "TMSi (Artinis / NIRx Group)",
+      "region": "Netherlands, EU",
+      "segment": "research-eeg",
+      "models": "SAGA 32+, SAGA 64+",
+      "modalities": [
+        "HD-EEG",
+        "HD-sEMG",
+        "ECG"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "jaw-semg",
+        "chest-ecg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "brainaccess",
+      "name": "BrainAccess",
+      "region": "Lithuania, EU",
+      "segment": "research-eeg",
+      "models": "HALO, MINI, MIDI, MAXI",
+      "modalities": [
+        "Dry EEG",
+        "IMU"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "head-imu"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL",
+        "Vendor SDK"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "magstim-egi",
+      "name": "Magstim EGI",
+      "region": "UK / USA",
+      "segment": "research-eeg",
+      "models": "Geodesic Sensor Net (64–256 ch HD-EEG)",
+      "modalities": [
+        "HD-EEG"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL",
+        "NetStation"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "compumedics-neuroscan",
+      "name": "Compumedics Neuroscan",
+      "region": "Australia",
+      "segment": "research-eeg",
+      "models": "SynAmps RT, SynAmps 2, Wireless",
+      "modalities": [
+        "Clinical & Research EEG"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "natus-medical",
+      "name": "Natus Medical",
+      "region": "USA",
+      "segment": "research-eeg",
+      "models": "Quantum, Brain Monitor, Embla",
+      "modalities": [
+        "Clinical EEG",
+        "Polysomnography"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL",
+        "EDF+"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "advanced-brain-monitoring",
+      "name": "Advanced Brain Monitoring (ABM)",
+      "region": "USA",
+      "segment": "research-eeg",
+      "models": "B-Alert X10, B-Alert X24",
+      "modalities": [
+        "Wireless EEG",
+        "ECG"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "chest-ecg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "neuroelectrics-enobio",
+      "name": "Neuroelectrics (Enobio passive EEG)",
+      "region": "Spain, EU",
+      "segment": "research-eeg",
+      "models": "Enobio 8, Enobio 20, Enobio 32 (sensing only)",
+      "modalities": [
+        "Wireless EEG",
+        "IMU"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "head-imu"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Passive Enobio EEG LSL sensing only; Starstim electrical stimulation is excluded outside Fluctara's non-invasive scope.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "brainbit",
+      "name": "BrainBit LLC",
+      "region": "USA",
+      "segment": "research-eeg",
+      "models": "BrainBit, BrainBit Flex, Callibri",
+      "modalities": [
+        "EEG",
+        "sEMG",
+        "ECG"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "jaw-semg",
+        "chest-ecg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "BrainFlow"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "freeeeg32-neuroidss",
+      "name": "FreeEEG32 / Neuroidss",
+      "region": "Open-Hardware",
+      "segment": "research-eeg",
+      "models": "FreeEEG32, FreeEEG128",
+      "modalities": [
+        "32/128-ch Open EEG"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "BrainFlow",
+        "Web Serial"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "pieeg",
+      "name": "PiEEG",
+      "region": "Open-Hardware",
+      "segment": "research-eeg",
+      "models": "PiEEG 8 ch, PiEEG 16 ch",
+      "modalities": [
+        "EEG",
+        "sEMG",
+        "ECG"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "jaw-semg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "BrainFlow"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "backyard-brains",
+      "name": "Backyard Brains",
+      "region": "USA",
+      "segment": "research-eeg",
+      "models": "Heart & Brain SpikerBox, Muscle SpikerBox",
+      "modalities": [
+        "Open-Education EEG",
+        "sEMG",
+        "ECG"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "jaw-semg",
+        "chest-ecg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "Web Serial"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "olimex",
+      "name": "Olimex",
+      "region": "Bulgaria, EU",
+      "segment": "research-eeg",
+      "models": "OpenEEG, EEG-SMT",
+      "modalities": [
+        "Open-Hardware EEG"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "Web Serial"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "neuropawn",
+      "name": "NeuroPawn",
+      "region": "Open-Hardware",
+      "segment": "research-eeg",
+      "models": "Knight Board",
+      "modalities": [
+        "Open EEG",
+        "IMU"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "head-imu"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "BrainFlow"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "hackeeg-starcat",
+      "name": "HackEEG / StarCat",
+      "region": "Open-Hardware",
+      "segment": "research-eeg",
+      "models": "HackEEG ADS1299 Shield",
+      "modalities": [
+        "8-ch Open EEG"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "mitsar",
+      "name": "Mitsar",
+      "region": "Europe",
+      "segment": "research-eeg",
+      "models": "Mitsar-EEG-BT, Mitsar-EEG-201/202",
+      "modalities": [
+        "Clinical & Quantitative EEG"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "interaxon-muse",
+      "name": "Interaxon (Muse)",
+      "region": "Canada",
+      "segment": "consumer-sleep-eeg",
+      "models": "Muse 2, Muse S (Gen 2), Muse S Athena (untested)",
+      "modalities": [
+        "Scalp EEG",
+        "Frontal PPG",
+        "Prefrontal fNIRS",
+        "Head IMU"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "forehead-ppg",
+        "forehead-fnirs",
+        "head-imu"
+      ],
+      "access_tier": "works_today",
+      "transports": [
+        "Web Bluetooth",
+        "BrainFlow",
+        "LSL"
+      ],
+      "qualification_note": "Rung 1/4 · Adapter implemented; physical bench qualification pending (not yet qualified).",
+      "catalog_device_types": [
+        "muse_2",
+        "muse_s"
+      ]
+    },
+    {
+      "id": "neurosity",
+      "name": "Neurosity",
+      "region": "USA",
+      "segment": "consumer-sleep-eeg",
+      "models": "Crown, Notion 1/2",
+      "modalities": [
+        "8-ch Scalp EEG"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "works_today",
+      "transports": [
+        "BrainFlow"
+      ],
+      "qualification_note": "Rung 1/4 · Adapter implemented; physical bench qualification pending (not yet qualified).",
+      "catalog_device_types": [
+        "neurosity_crown"
+      ]
+    },
+    {
+      "id": "emotiv",
+      "name": "EMOTIV",
+      "region": "USA / Australia",
+      "segment": "consumer-sleep-eeg",
+      "models": "EPOC X, Insight, Flex, MN8 Earbuds",
+      "modalities": [
+        "Scalp EEG",
+        "In-Ear EEG"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "ear-eeg"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Local Cortex SDK",
+        "LSL"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": [
+        "emotiv_epoc_x",
+        "emotiv_insight"
+      ]
+    },
+    {
+      "id": "brainco-focuscalm",
+      "name": "BrainCo (FocusCalm)",
+      "region": "USA / China",
+      "segment": "consumer-sleep-eeg",
+      "models": "FocusCalm Headband",
+      "modalities": [
+        "Frontal EEG"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Vendor SDK"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": [
+        "focuscalm"
+      ]
+    },
+    {
+      "id": "idun-technologies",
+      "name": "IDUN Technologies",
+      "region": "Switzerland",
+      "segment": "consumer-sleep-eeg",
+      "models": "IDUN Guardian 4 (DRYODE)",
+      "modalities": [
+        "In-Ear EEG",
+        "IMU"
+      ],
+      "site_ids": [
+        "ear-eeg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL",
+        "Vendor SDK"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "neurable",
+      "name": "Neurable",
+      "region": "USA",
+      "segment": "consumer-sleep-eeg",
+      "models": "MW75 Neuro, Neurable One",
+      "modalities": [
+        "12-ch Audio-Headphone EEG",
+        "Audio"
+      ],
+      "site_ids": [
+        "ear-eeg",
+        "ears-audio"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Partner SDK"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "elemind",
+      "name": "Elemind",
+      "region": "USA",
+      "segment": "consumer-sleep-eeg",
+      "models": "Elemind Sleep Headband",
+      "modalities": [
+        "Frontal Sleep EEG",
+        "Bone-Conduction Audio"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "ears-bone-conduction"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Partner SDK"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "beacon-biosignals-dreem",
+      "name": "Beacon Biosignals (Dreem)",
+      "region": "USA / France",
+      "segment": "consumer-sleep-eeg",
+      "models": "Dreem 3S",
+      "modalities": [
+        "Clinical Sleep EEG",
+        "Pulse Oximetry",
+        "IMU"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "head-imu"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Partner SDK"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "earable-frenz",
+      "name": "Earable Neuroscience (FRENZ)",
+      "region": "USA / Vietnam",
+      "segment": "consumer-sleep-eeg",
+      "models": "FRENZ Brainband",
+      "modalities": [
+        "EEG",
+        "EOG",
+        "sEMG",
+        "Bone-Conduction Audio"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "eyes-pupillometry",
+        "ears-bone-conduction"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Partner SDK"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "nextsense",
+      "name": "NextSense",
+      "region": "USA",
+      "segment": "consumer-sleep-eeg",
+      "models": "NextSense Earbuds",
+      "modalities": [
+        "Clinical In-Ear EEG"
+      ],
+      "site_ids": [
+        "ear-eeg"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Partner SDK"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "enophone-mindset",
+      "name": "Enophone (Mindset)",
+      "region": "Canada",
+      "segment": "consumer-sleep-eeg",
+      "models": "Enophone EEG Headphones",
+      "modalities": [
+        "4-ch EEG",
+        "Audio"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "ears-audio"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "BrainFlow"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "philips-kokoon",
+      "name": "Philips / Kokoon",
+      "region": "Netherlands / UK",
+      "segment": "consumer-sleep-eeg",
+      "models": "Sleep Headphones",
+      "modalities": [
+        "Sleep Audio",
+        "Ear PPG"
+      ],
+      "site_ids": [
+        "ears-audio",
+        "ear-eeg"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Partner SDK"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "mendi",
+      "name": "Mendi",
+      "region": "Sweden, EU",
+      "segment": "optical-fnirs-meg",
+      "models": "Mendi Headband",
+      "modalities": [
+        "Prefrontal CW-fNIRS"
+      ],
+      "site_ids": [
+        "forehead-fnirs"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Vendor SDK"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": [
+        "mendi_fnirs"
+      ]
+    },
+    {
+      "id": "artinis-nirx",
+      "name": "Artinis & NIRx",
+      "region": "Netherlands / Germany, EU",
+      "segment": "optical-fnirs-meg",
+      "models": "Brite, OctaMon, Portalite, NIRScout, NIRSport2",
+      "modalities": [
+        "CW-fNIRS",
+        "Short-Separation Optics"
+      ],
+      "site_ids": [
+        "forehead-fnirs",
+        "scalp-eeg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL",
+        "SNIRF",
+        "BIDS-NIRS"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "gowerlabs",
+      "name": "Gowerlabs",
+      "region": "UK",
+      "segment": "optical-fnirs-meg",
+      "models": "LUMO High-Density Modular DOT",
+      "modalities": [
+        "HD-DOT",
+        "CW-fNIRS"
+      ],
+      "site_ids": [
+        "forehead-fnirs",
+        "scalp-eeg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL",
+        "SNIRF"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "kernel",
+      "name": "Kernel",
+      "region": "USA",
+      "segment": "optical-fnirs-meg",
+      "models": "Kernel Flow2",
+      "modalities": [
+        "TD-fNIRS",
+        "Time-Domain Optical Tomography"
+      ],
+      "site_ids": [
+        "forehead-fnirs",
+        "scalp-eeg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "SNIRF",
+        "Partner SDK"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "cortivision",
+      "name": "Cortivision",
+      "region": "Poland, EU",
+      "segment": "optical-fnirs-meg",
+      "models": "Photon Cap, Spectrum 23",
+      "modalities": [
+        "Wearable CW-fNIRS"
+      ],
+      "site_ids": [
+        "forehead-fnirs"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL",
+        "SNIRF"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "optohive",
+      "name": "Optohive",
+      "region": "Switzerland",
+      "segment": "optical-fnirs-meg",
+      "models": "Optohive Wearable fNIRS",
+      "modalities": [
+        "High-Resolution Wearable fNIRS"
+      ],
+      "site_ids": [
+        "forehead-fnirs"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL",
+        "SNIRF"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "shimadzu",
+      "name": "Shimadzu",
+      "region": "Japan",
+      "segment": "optical-fnirs-meg",
+      "models": "LABNIRS, LIGHTNIRS",
+      "modalities": [
+        "Lab & Portable CW-fNIRS"
+      ],
+      "site_ids": [
+        "forehead-fnirs"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "SNIRF",
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "hitachi-neu",
+      "name": "Hitachi / NeU",
+      "region": "Japan",
+      "segment": "optical-fnirs-meg",
+      "models": "ETG-4000, HOT-2000",
+      "modalities": [
+        "Lab & Wearable fNIRS"
+      ],
+      "site_ids": [
+        "forehead-fnirs"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "SNIRF"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "quspin",
+      "name": "QuSpin",
+      "region": "USA",
+      "segment": "optical-fnirs-meg",
+      "models": "QZFM Gen-3 Optically Pumped Magnetometer",
+      "modalities": [
+        "OPM-MEG",
+        "Quantum Magnetometry"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Clinical / Shielded-Lab Boundary"
+      ],
+      "qualification_note": "Out of scope · Clinical hospital monitors and shielded-room magnetometers are catalogued for biophysical reference only and are not integrated.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "cerca-magnetics",
+      "name": "Cerca Magnetics",
+      "region": "UK",
+      "segment": "optical-fnirs-meg",
+      "models": "Wearable OPM-MEG Helmet",
+      "modalities": [
+        "OPM-MEG",
+        "Quantum Magnetometry"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Clinical / Shielded-Lab Boundary"
+      ],
+      "qualification_note": "Out of scope · Clinical hospital monitors and shielded-room magnetometers are catalogued for biophysical reference only and are not integrated.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "fieldline-medical",
+      "name": "FieldLine Medical",
+      "region": "USA",
+      "segment": "optical-fnirs-meg",
+      "models": "HEDscan OPM-MEG",
+      "modalities": [
+        "OPM-MEG",
+        "Quantum Magnetometry"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Clinical / Shielded-Lab Boundary"
+      ],
+      "qualification_note": "Out of scope · Clinical hospital monitors and shielded-room magnetometers are catalogued for biophysical reference only and are not integrated.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "pupil-labs",
+      "name": "Pupil Labs",
+      "region": "Germany, EU",
+      "segment": "ocular-pupillometry",
+      "models": "Neon (200 Hz calibration-free), Pupil Core, Invisible",
+      "modalities": [
+        "IR Pupillometry",
+        "Binocular Gaze",
+        "Blink Detection"
+      ],
+      "site_ids": [
+        "eyes-pupillometry",
+        "eyes-gaze"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL",
+        "Realtime API"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "tobii",
+      "name": "Tobii",
+      "region": "Sweden, EU",
+      "segment": "ocular-pupillometry",
+      "models": "Tobii Pro Spark, Spectrum, Glasses 3, Eye Tracker 5",
+      "modalities": [
+        "Screen & Wearable Eye-Tracking",
+        "Pupillometry"
+      ],
+      "site_ids": [
+        "eyes-pupillometry",
+        "eyes-gaze"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL",
+        "Pro SDK"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "sr-research",
+      "name": "SR Research",
+      "region": "Canada",
+      "segment": "ocular-pupillometry",
+      "models": "EyeLink 1000 Plus, Portable Duo (1000–2000 Hz)",
+      "modalities": [
+        "High-Rate Eye-Tracking",
+        "IR Pupillometry"
+      ],
+      "site_ids": [
+        "eyes-pupillometry",
+        "eyes-gaze"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "gazepoint",
+      "name": "Gazepoint",
+      "region": "Canada",
+      "segment": "ocular-pupillometry",
+      "models": "GP3, GP3 HD",
+      "modalities": [
+        "Desktop Eye-Tracking",
+        "Pupillometry"
+      ],
+      "site_ids": [
+        "eyes-pupillometry",
+        "eyes-gaze"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "Open Gaze TCP",
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "smart-eye",
+      "name": "Smart Eye",
+      "region": "Sweden, EU",
+      "segment": "ocular-pupillometry",
+      "models": "Smart Eye Pro, Aurora",
+      "modalities": [
+        "Multi-Camera Remote Gaze",
+        "Pupillometry"
+      ],
+      "site_ids": [
+        "eyes-pupillometry",
+        "eyes-gaze"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "eyelogic",
+      "name": "EyeLogic",
+      "region": "Germany, EU",
+      "segment": "ocular-pupillometry",
+      "models": "LogicOne",
+      "modalities": [
+        "Desktop Research Eye-Tracking"
+      ],
+      "site_ids": [
+        "eyes-pupillometry",
+        "eyes-gaze"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "neuroptics",
+      "name": "NeurOptics",
+      "region": "USA",
+      "segment": "ocular-pupillometry",
+      "models": "PLR-3000, NPi-300",
+      "modalities": [
+        "Clinical Pupillary Light Reflex"
+      ],
+      "site_ids": [
+        "eyes-pupillometry"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Clinical / Shielded-Lab Boundary"
+      ],
+      "qualification_note": "Out of scope · Clinical hospital monitors and shielded-room magnetometers are catalogued for biophysical reference only and are not integrated.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "emotibit",
+      "name": "EmotiBit (Connected Future Labs)",
+      "region": "USA",
+      "segment": "psychophysiology-hubs",
+      "models": "EmotiBit Wearable Sensor",
+      "modalities": [
+        "PPG",
+        "EDA / GSR",
+        "Skin Temperature",
+        "9-DoF IMU"
+      ],
+      "site_ids": [
+        "wrist-emotibit",
+        "hand-palmar-eda"
+      ],
+      "access_tier": "works_today",
+      "transports": [
+        "BrainFlow",
+        "OSC / LSL"
+      ],
+      "qualification_note": "Rung 1/4 · Adapter implemented; physical bench qualification pending (not yet qualified).",
+      "catalog_device_types": [
+        "emotibit"
+      ]
+    },
+    {
+      "id": "plux-biosignals",
+      "name": "PLUX Wireless Biosignals",
+      "region": "Portugal, EU",
+      "segment": "psychophysiology-hubs",
+      "models": "BITalino (r)evolution, biosignalsplux",
+      "modalities": [
+        "ECG",
+        "sEMG",
+        "EDA",
+        "EEG",
+        "RIP",
+        "SpO2",
+        "fNIRS"
+      ],
+      "site_ids": [
+        "chest-ecg",
+        "chest-breath",
+        "hand-palmar-eda",
+        "jaw-semg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "OpenSignals LSL",
+        "BLE"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "shimmer-sensing",
+      "name": "Shimmer Sensing",
+      "region": "Ireland, EU",
+      "segment": "psychophysiology-hubs",
+      "models": "Shimmer3 GSR+, Shimmer3 ECG, Shimmer3 EMG",
+      "modalities": [
+        "Palmar EDA / GSR",
+        "ECG",
+        "sEMG",
+        "IMU"
+      ],
+      "site_ids": [
+        "hand-palmar-eda",
+        "chest-ecg",
+        "jaw-semg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "BrainFlow",
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "biopac-systems",
+      "name": "BIOPAC Systems",
+      "region": "USA",
+      "segment": "psychophysiology-hubs",
+      "models": "MP160, MP200, BioNomadix",
+      "modalities": [
+        "ECG",
+        "EDA",
+        "sEMG",
+        "Dual-Band RIP",
+        "ICG",
+        "EGG"
+      ],
+      "site_ids": [
+        "chest-ecg",
+        "hand-palmar-eda",
+        "epigastrium-egg",
+        "chest-breath"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL",
+        "AcqKnowledge NDT"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "adinstruments",
+      "name": "ADInstruments",
+      "region": "New Zealand",
+      "segment": "psychophysiology-hubs",
+      "models": "PowerLab, LabChart",
+      "modalities": [
+        "Multimodal Life-Science DAQ",
+        "ECG",
+        "RIP",
+        "EDA"
+      ],
+      "site_ids": [
+        "chest-ecg",
+        "chest-breath",
+        "hand-palmar-eda"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "thought-technology",
+      "name": "Thought Technology",
+      "region": "Canada",
+      "segment": "psychophysiology-hubs",
+      "models": "ProComp Infiniti, FlexComp, TPS",
+      "modalities": [
+        "Biofeedback",
+        "EEG",
+        "HRV",
+        "EDA",
+        "sEMG",
+        "Temp"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "hand-palmar-eda",
+        "jaw-semg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL",
+        "Vendor SDK"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "mind-media",
+      "name": "Mind Media",
+      "region": "Netherlands, EU",
+      "segment": "psychophysiology-hubs",
+      "models": "NeXus-10, NeXus-32",
+      "modalities": [
+        "Multimodal EEG",
+        "ECG",
+        "EDA",
+        "sEMG",
+        "Temp",
+        "RIP"
+      ],
+      "site_ids": [
+        "scalp-eeg",
+        "chest-ecg",
+        "hand-palmar-eda",
+        "chest-breath"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "equivital",
+      "name": "Equivital",
+      "region": "UK",
+      "segment": "psychophysiology-hubs",
+      "models": "eq02+ LifeMonitor",
+      "modalities": [
+        "Chest ECG",
+        "Dual-Band RIP",
+        "Core Temp",
+        "IMU"
+      ],
+      "site_ids": [
+        "chest-ecg",
+        "chest-breath",
+        "core-temp"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL",
+        "Vendor SDK"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "heartmath",
+      "name": "HeartMath",
+      "region": "USA",
+      "segment": "psychophysiology-hubs",
+      "models": "Inner Balance Coherence Plus",
+      "modalities": [
+        "Ear / Finger PPG HRV"
+      ],
+      "site_ids": [
+        "chest-hr"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Vendor SDK"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": [
+        "heartmath"
+      ]
+    },
+    {
+      "id": "lief-therapeutics",
+      "name": "Lief Therapeutics",
+      "region": "USA",
+      "segment": "psychophysiology-hubs",
+      "models": "Lief Smart Patch",
+      "modalities": [
+        "Adhesive ECG Patch",
+        "HRV Biofeedback"
+      ],
+      "site_ids": [
+        "chest-ecg"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Vendor SDK"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": [
+        "lief"
+      ]
+    },
+    {
+      "id": "delsys",
+      "name": "Delsys",
+      "region": "USA",
+      "segment": "myography-biomechanics",
+      "models": "Trigno Avanti, Trigno Quattro",
+      "modalities": [
+        "Wireless Research sEMG",
+        "9-DoF IMU"
+      ],
+      "site_ids": [
+        "jaw-semg",
+        "chest-motion"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL",
+        "Trigno SDK"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "cometa-systems",
+      "name": "Cometa Systems",
+      "region": "Italy, EU",
+      "segment": "myography-biomechanics",
+      "models": "Wave Plus, PicoEMG",
+      "modalities": [
+        "Wireless sEMG",
+        "IMU"
+      ],
+      "site_ids": [
+        "jaw-semg",
+        "chest-motion"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL",
+        "Vendor SDK"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "noraxon",
+      "name": "Noraxon",
+      "region": "USA",
+      "segment": "myography-biomechanics",
+      "models": "Ultium EMG, Ultium Motion, Pressure Insoles",
+      "modalities": [
+        "Biomechanics sEMG",
+        "IMU",
+        "Plantar Pressure"
+      ],
+      "site_ids": [
+        "jaw-semg",
+        "feet-baropodometry"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "LSL",
+        "Vendor SDK"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "oymotion",
+      "name": "OYMotion",
+      "region": "China",
+      "segment": "myography-biomechanics",
+      "models": "gForcePro, gForceDual",
+      "modalities": [
+        "8-ch Forearm sEMG",
+        "IMU"
+      ],
+      "site_ids": [
+        "jaw-semg",
+        "hands-haptics"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "BrainFlow"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "advancer-myoware",
+      "name": "Advancer Technologies (MyoWare)",
+      "region": "USA",
+      "segment": "myography-biomechanics",
+      "models": "MyoWare 2.0 Muscle Sensor",
+      "modalities": [
+        "Open-Hardware sEMG"
+      ],
+      "site_ids": [
+        "jaw-semg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "Web Serial",
+        "Web Bluetooth"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "movella-xsens",
+      "name": "Movella (Xsens)",
+      "region": "Netherlands, EU",
+      "segment": "myography-biomechanics",
+      "models": "Movella DOT, MVN Awinda",
+      "modalities": [
+        "Synchronised 9-DoF IMU Kinematics"
+      ],
+      "site_ids": [
+        "chest-motion",
+        "head-imu",
+        "feet-baropodometry"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "Open BLE SDK",
+        "LSL"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "moticon",
+      "name": "Moticon",
+      "region": "Germany, EU",
+      "segment": "myography-biomechanics",
+      "models": "OpenGO Sensor Insoles",
+      "modalities": [
+        "Plantar Baropodometry",
+        "Center-of-Pressure CoP"
+      ],
+      "site_ids": [
+        "feet-baropodometry"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "Open UDP",
+        "Vendor SDK"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "xsensor",
+      "name": "XSENSOR",
+      "region": "Canada",
+      "segment": "myography-biomechanics",
+      "models": "Intelligent Insoles, Pressure Mats",
+      "modalities": [
+        "Plantar & Seating Baropodometry"
+      ],
+      "site_ids": [
+        "feet-baropodometry"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Vendor SDK"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "drager-timpel-swisstom",
+      "name": "Dräger / TIMPEL / Swisstom",
+      "region": "Germany / Brazil / Switzerland",
+      "segment": "myography-biomechanics",
+      "models": "PulmoVista, Enlight Thoracic EIT",
+      "modalities": [
+        "Clinical Thoracic EIT",
+        "Bio-Impedance Tomography"
+      ],
+      "site_ids": [
+        "chest-breath"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Clinical / Shielded-Lab Boundary"
+      ],
+      "qualification_note": "Out of scope · Clinical hospital monitors and shielded-room magnetometers are catalogued for biophysical reference only and are not integrated.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "polar-electro",
+      "name": "Polar Electro",
+      "region": "Finland, EU",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Polar H10 (PMD ECG/ACC), Verity Sense, OH1",
+      "modalities": [
+        "130 Hz Chest ECG",
+        "RR Intervals",
+        "Chest ACC",
+        "Optical PPG"
+      ],
+      "site_ids": [
+        "chest-ecg",
+        "chest-hr",
+        "chest-motion",
+        "chest-scg"
+      ],
+      "access_tier": "works_today",
+      "transports": [
+        "Web Bluetooth",
+        "BLE GATT 0x180D"
+      ],
+      "qualification_note": "Rung 1/4 · Adapter implemented; physical bench qualification pending (not yet qualified).",
+      "catalog_device_types": [
+        "polar_h10",
+        "polar_verity"
+      ]
+    },
+    {
+      "id": "movesense",
+      "name": "Movesense Oy",
+      "region": "Finland, EU",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Movesense HR2, Flash, MD",
+      "modalities": [
+        "Open BLE ECG",
+        "9-DoF IMU",
+        "Temperature"
+      ],
+      "site_ids": [
+        "chest-ecg",
+        "chest-motion",
+        "chest-scg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "Open BLE GATT SensorData"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "garmin",
+      "name": "Garmin",
+      "region": "USA / Switzerland",
+      "segment": "cardiorespiratory-wearables",
+      "models": "HRM-Pro Plus, Forerunner, Fenix, Epix",
+      "modalities": [
+        "BLE 0x180D Heart Rate",
+        "Wearable Sleep & HRV"
+      ],
+      "site_ids": [
+        "chest-hr",
+        "wrist-wearables"
+      ],
+      "access_tier": "works_today",
+      "transports": [
+        "BLE GATT 0x180D",
+        "Cloud OAuth (planned)"
+      ],
+      "qualification_note": "Rung 1/4 · Standard BLE GATT 0x180D strap adapter implemented; bench qualification pending.",
+      "catalog_device_types": [
+        "garmin",
+        "generic_ble_hr"
+      ]
+    },
+    {
+      "id": "suunto",
+      "name": "Suunto",
+      "region": "Finland, EU",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Smart Heart Rate Belt (Movesense), Vertical / Race",
+      "modalities": [
+        "BLE 0x180D Heart Rate",
+        "Movesense ECG / IMU"
+      ],
+      "site_ids": [
+        "chest-hr",
+        "chest-ecg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "BLE GATT 0x180D",
+        "Movesense GSP"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "coros",
+      "name": "COROS",
+      "region": "USA",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Heart Rate Monitor Arm Band, Pace, Apex",
+      "modalities": [
+        "Optical Arm PPG",
+        "BLE 0x180D HR"
+      ],
+      "site_ids": [
+        "chest-hr",
+        "wrist-wearables"
+      ],
+      "access_tier": "works_today",
+      "transports": [
+        "BLE GATT 0x180D"
+      ],
+      "qualification_note": "Rung 1/4 · Standard BLE GATT 0x180D strap adapter implemented; bench qualification pending.",
+      "catalog_device_types": [
+        "generic_ble_hr"
+      ]
+    },
+    {
+      "id": "wahoo",
+      "name": "Wahoo",
+      "region": "USA",
+      "segment": "cardiorespiratory-wearables",
+      "models": "TRACKR, TICKR Heart Rate Strap",
+      "modalities": [
+        "BLE 0x180D Chest HR / RR"
+      ],
+      "site_ids": [
+        "chest-hr"
+      ],
+      "access_tier": "works_today",
+      "transports": [
+        "BLE GATT 0x180D"
+      ],
+      "qualification_note": "Rung 1/4 · Standard BLE GATT 0x180D strap adapter implemented; bench qualification pending.",
+      "catalog_device_types": [
+        "generic_ble_hr"
+      ]
+    },
+    {
+      "id": "fourth-frontier",
+      "name": "Fourth Frontier",
+      "region": "USA / India",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Frontier X2",
+      "modalities": [
+        "Continuous Chest ECG",
+        "Breathing Rate",
+        "Strain"
+      ],
+      "site_ids": [
+        "chest-ecg",
+        "chest-breath"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "BLE",
+        "Vendor SDK"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "cardiosense",
+      "name": "Cardiosense",
+      "region": "USA",
+      "segment": "cardiorespiratory-wearables",
+      "models": "CardioTag",
+      "modalities": [
+        "Sternal SCG",
+        "ECG",
+        "Optical PPG",
+        "PEP"
+      ],
+      "site_ids": [
+        "chest-scg",
+        "chest-ecg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Clinical / Shielded-Lab Boundary"
+      ],
+      "qualification_note": "Out of scope · Clinical hospital monitors and shielded-room magnetometers are catalogued for biophysical reference only and are not integrated.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "oura-health",
+      "name": "Oura Health",
+      "region": "Finland, EU",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Oura Ring Gen 3, Oura Ring 4",
+      "modalities": [
+        "Ring PPG HRV",
+        "Sleep",
+        "Skin Temp",
+        "SpO2"
+      ],
+      "site_ids": [
+        "wrist-wearables",
+        "hand-palmar-eda"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Cloud OAuth"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": [
+        "oura_ring"
+      ]
+    },
+    {
+      "id": "ultrahuman",
+      "name": "Ultrahuman",
+      "region": "India / EU",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Ring AIR, M1 CGM",
+      "modalities": [
+        "Smart Ring HRV",
+        "Skin Temp",
+        "Sleep",
+        "Metabolic"
+      ],
+      "site_ids": [
+        "wrist-wearables",
+        "arm-glucose"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Cloud OAuth"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "ringconn",
+      "name": "RingConn",
+      "region": "China / Global",
+      "segment": "cardiorespiratory-wearables",
+      "models": "RingConn Gen 2",
+      "modalities": [
+        "Smart Ring HRV",
+        "SpO2",
+        "Sleep Context"
+      ],
+      "site_ids": [
+        "wrist-wearables",
+        "hand-palmar-eda"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Partner API"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "circular",
+      "name": "Circular",
+      "region": "France, EU",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Circular Ring Slim",
+      "modalities": [
+        "Smart Ring PPG",
+        "Haptic Cue"
+      ],
+      "site_ids": [
+        "wrist-wearables"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Partner API"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "whoop",
+      "name": "WHOOP",
+      "region": "USA",
+      "segment": "cardiorespiratory-wearables",
+      "models": "WHOOP 4.0 / 5.0",
+      "modalities": [
+        "Recovery HRV",
+        "Strain",
+        "Sleep",
+        "Skin Temp"
+      ],
+      "site_ids": [
+        "wrist-wearables"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Cloud OAuth"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": [
+        "whoop_band"
+      ]
+    },
+    {
+      "id": "apple",
+      "name": "Apple",
+      "region": "USA",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Apple Watch (HealthKit)",
+      "modalities": [
+        "Wrist PPG",
+        "Single-Lead ECG",
+        "Wrist Temp",
+        "Sleep"
+      ],
+      "site_ids": [
+        "wrist-wearables"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Native iOS HealthKit Host"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": [
+        "apple_watch"
+      ]
+    },
+    {
+      "id": "samsung",
+      "name": "Samsung",
+      "region": "South Korea",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Galaxy Watch, Galaxy Ring (Samsung Health)",
+      "modalities": [
+        "PPG",
+        "Bio-Impedance",
+        "Sleep",
+        "HRV"
+      ],
+      "site_ids": [
+        "wrist-wearables"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Android Health Connect"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": [
+        "samsung_health"
+      ]
+    },
+    {
+      "id": "google-fitbit",
+      "name": "Google / Fitbit",
+      "region": "USA",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Pixel Watch, Fitbit (Google Health API)",
+      "modalities": [
+        "Wrist PPG",
+        "Continuous EDA",
+        "Sleep",
+        "HRV"
+      ],
+      "site_ids": [
+        "wrist-wearables"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Cloud OAuth"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": [
+        "fitbit"
+      ]
+    },
+    {
+      "id": "huawei",
+      "name": "Huawei",
+      "region": "China",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Watch GT, Watch D2 (Huawei Health)",
+      "modalities": [
+        "Wrist PPG",
+        "Oscillometric BP Context",
+        "Sleep"
+      ],
+      "site_ids": [
+        "wrist-wearables"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Companion App"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": [
+        "huawei_health"
+      ]
+    },
+    {
+      "id": "withings",
+      "name": "Withings",
+      "region": "France, EU",
+      "segment": "cardiorespiratory-wearables",
+      "models": "ScanWatch, Sleep Analyzer (BCG), BPM",
+      "modalities": [
+        "Hybrid Watch ECG",
+        "Under-Mattress BCG",
+        "Sleep"
+      ],
+      "site_ids": [
+        "wrist-wearables",
+        "room-sleep-field"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Cloud OAuth"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": [
+        "withings"
+      ]
+    },
+    {
+      "id": "eight-sleep",
+      "name": "Eight Sleep",
+      "region": "USA",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Pod 4 Ultra",
+      "modalities": [
+        "Thermal Mattress",
+        "Under-Mattress BCG",
+        "HRV"
+      ],
+      "site_ids": [
+        "room-sleep-field"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "No Published Public API"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": [
+        "eightsleep"
+      ]
+    },
+    {
+      "id": "terra-api",
+      "name": "Terra",
+      "region": "UK",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Terra Unified Wearable API",
+      "modalities": [
+        "Multi-Vendor Wearable Aggregation"
+      ],
+      "site_ids": [
+        "wrist-wearables"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Cloud OAuth"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": [
+        "terra_unified"
+      ]
+    },
+    {
+      "id": "biostrap",
+      "name": "Biostrap",
+      "region": "USA",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Kairos Wrist & Foot Pod",
+      "modalities": [
+        "High-Rate Optical PPG",
+        "HRV",
+        "IMU"
+      ],
+      "site_ids": [
+        "wrist-wearables",
+        "feet-baropodometry"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Partner API"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "aktiia-hilo",
+      "name": "Aktiia / Hilo",
+      "region": "Switzerland",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Hilo Optical Blood-Pressure Band",
+      "modalities": [
+        "Cuffless Optical PTT / BP Context"
+      ],
+      "site_ids": [
+        "wrist-wearables"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Partner SDK / API"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "nonin-medical",
+      "name": "Nonin Medical",
+      "region": "USA",
+      "segment": "cardiorespiratory-wearables",
+      "models": "WristOx2 3150, RespSense",
+      "modalities": [
+        "BLE 0x1822 Pulse Oximetry SpO2",
+        "Capnography EtCO2"
+      ],
+      "site_ids": [
+        "hand-palmar-eda",
+        "nose-capnography"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "BLE GATT 0x1822",
+        "Serial"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "masimo",
+      "name": "Masimo",
+      "region": "USA",
+      "segment": "cardiorespiratory-wearables",
+      "models": "MightySat, Rainbow SET, SedLine",
+      "modalities": [
+        "SpO2",
+        "Perfusion Index",
+        "PVi",
+        "Capnography EtCO2"
+      ],
+      "site_ids": [
+        "hand-palmar-eda",
+        "nose-capnography"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "BLE GATT 0x1822",
+        "Research Export"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "wellue-viatom",
+      "name": "Wellue / Viatom",
+      "region": "China / Global",
+      "segment": "cardiorespiratory-wearables",
+      "models": "O2Ring, Checkme Pro",
+      "modalities": [
+        "Continuous Ring SpO2",
+        "BLE ECG"
+      ],
+      "site_ids": [
+        "hand-palmar-eda",
+        "chest-ecg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "BLE GATT 0x1822"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "medtronic-microstream",
+      "name": "Medtronic (Microstream)",
+      "region": "Ireland / USA",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Microstream Capnography",
+      "modalities": [
+        "Clinical Sidestream Capnography EtCO2"
+      ],
+      "site_ids": [
+        "nose-capnography"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Clinical / Shielded-Lab Boundary"
+      ],
+      "qualification_note": "Out of scope · Clinical hospital monitors and shielded-room magnetometers are catalogued for biophysical reference only and are not integrated.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "greenteg",
+      "name": "greenTEG",
+      "region": "Switzerland",
+      "segment": "cardiorespiratory-wearables",
+      "models": "CORE, CORE 2",
+      "modalities": [
+        "Heat-Flux Core Body Temperature",
+        "Skin Temp"
+      ],
+      "site_ids": [
+        "core-temp"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "Open BLE GATT 0x1809"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "cosinuss",
+      "name": "Cosinuss",
+      "region": "Germany, EU",
+      "segment": "cardiorespiratory-wearables",
+      "models": "c-med° alpha",
+      "modalities": [
+        "In-Ear Core Body Temperature",
+        "SpO2",
+        "Ear PPG"
+      ],
+      "site_ids": [
+        "core-temp",
+        "ear-eeg"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "BLE GATT"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "hexoskin-carre",
+      "name": "Hexoskin / Carré Technologies",
+      "region": "Canada",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Hexoskin, Astroskin Smart Shirts",
+      "modalities": [
+        "Dual-Band RIP",
+        "1-Lead ECG",
+        "3-Axis ACC"
+      ],
+      "site_ids": [
+        "chest-breath",
+        "chest-ecg",
+        "chest-scg"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "BLE",
+        "Partner API"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "vernier",
+      "name": "Vernier",
+      "region": "USA",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Go Direct Respiration Belt",
+      "modalities": [
+        "Open-BLE Thoracic / Abdominal Force Belt"
+      ],
+      "site_ids": [
+        "chest-breath"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "Web Bluetooth",
+        "USB"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "airofit",
+      "name": "Airofit",
+      "region": "Denmark, EU",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Airofit PRO 2.0",
+      "modalities": [
+        "Inspiratory / Expiratory Pressure & Flow"
+      ],
+      "site_ids": [
+        "mouth-breath",
+        "chest-breath"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "BLE"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "emfit",
+      "name": "Emfit",
+      "region": "Finland, EU",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Emfit QS Under-Mattress Sensor",
+      "modalities": [
+        "Piezoelectric BCG",
+        "Sleep HRV",
+        "Respiratory Rate"
+      ],
+      "site_ids": [
+        "room-sleep-field"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "Local LAN API"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "vitalthings-somnofy",
+      "name": "VitalThings (Somnofy)",
+      "region": "Norway, Europe",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Somnofy Contactless Sleep Monitor",
+      "modalities": [
+        "60 GHz mmWave Sleep & Breath Radar"
+      ],
+      "site_ids": [
+        "room-sleep-field"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Partner API (multi-occupant consent gated)"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "sleepiz",
+      "name": "Sleepiz",
+      "region": "Switzerland",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Sleepiz One+",
+      "modalities": [
+        "Medical-Grade Contactless mmWave Respiration Radar"
+      ],
+      "site_ids": [
+        "room-sleep-field"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Clinical / Shielded-Lab Boundary"
+      ],
+      "qualification_note": "Out of scope · Clinical hospital monitors and shielded-room magnetometers are catalogued for biophysical reference only and are not integrated.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "dexcom",
+      "name": "Dexcom",
+      "region": "USA",
+      "segment": "cardiorespiratory-wearables",
+      "models": "G7, Stelo",
+      "modalities": [
+        "Interstitial CGM (non-clinical read-only context)"
+      ],
+      "site_ids": [
+        "arm-glucose"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Cloud OAuth"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": [
+        "dexcom"
+      ]
+    },
+    {
+      "id": "abbott-libre",
+      "name": "Abbott (FreeStyle Libre)",
+      "region": "USA / Global",
+      "segment": "cardiorespiratory-wearables",
+      "models": "FreeStyle Libre, Lingo",
+      "modalities": [
+        "Interstitial CGM (non-clinical read-only context)"
+      ],
+      "site_ids": [
+        "arm-glucose"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Cloud OAuth"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": [
+        "freestyle_libre"
+      ]
+    },
+    {
+      "id": "senseonics-sibionics",
+      "name": "Senseonics / Sibionics",
+      "region": "USA / Global",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Eversense, Sibionics GS1",
+      "modalities": [
+        "Interstitial CGM (non-clinical read-only context)"
+      ],
+      "site_ids": [
+        "arm-glucose"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Cloud OAuth"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "epicore-nix",
+      "name": "Epicore Biosystems / Nix Biosensors",
+      "region": "USA",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Connected Hydration, Nix Hydration Biosensor",
+      "modalities": [
+        "Sweat Microfluidics",
+        "Electrolyte & Hydration Rate"
+      ],
+      "site_ids": [
+        "core-temp",
+        "arm-glucose"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "BLE",
+        "Vendor SDK"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "wellinks-spire",
+      "name": "Wellinks (Spire — retired consumer)",
+      "region": "USA",
+      "segment": "cardiorespiratory-wearables",
+      "models": "Spire Stone / Health Tag (retired consumer; clinical COPD RPM only)",
+      "modalities": [
+        "Legacy Torso Respiration Clip"
+      ],
+      "site_ids": [
+        "chest-breath"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Retired Consumer Product"
+      ],
+      "qualification_note": "Retired consumer line; retained solely for honest catalogue provenance.",
+      "catalog_device_types": [
+        "spire"
+      ]
+    },
+    {
+      "id": "woojer",
+      "name": "Woojer",
+      "region": "Israel / USA",
+      "segment": "sensory-actuators",
+      "models": "Strap 4, Vest 4, Mat",
+      "modalities": [
+        "Audio-Driven Vibroacoustics (1–250 Hz)"
+      ],
+      "site_ids": [
+        "body-tactile"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "Zero-SDK WebAudio Ch 3–4"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "subpac",
+      "name": "SUBPAC",
+      "region": "USA",
+      "segment": "sensory-actuators",
+      "models": "X1, M2X",
+      "modalities": [
+        "Tactile Sub-Bass Studio Transducer"
+      ],
+      "site_ids": [
+        "body-tactile"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "Zero-SDK WebAudio Ch 3–4"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "dayton-clark-buttkicker",
+      "name": "Dayton Audio / Clark Synthesis / ButtKicker",
+      "region": "USA",
+      "segment": "sensory-actuators",
+      "models": "BST-1, TT25, Platinum, Concert Bass Shakers",
+      "modalities": [
+        "Tactile Bass-Shaker Transducers"
+      ],
+      "site_ids": [
+        "body-tactile"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "Zero-SDK WebAudio Ch 3–4"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "sony-nintendo",
+      "name": "Sony / Nintendo",
+      "region": "Japan",
+      "segment": "sensory-actuators",
+      "models": "DualSense (Voice-Coil), Joy-Con (HD LRA)",
+      "modalities": [
+        "Browser WebHID HD Tactile Haptics"
+      ],
+      "site_ids": [
+        "hands-haptics"
+      ],
+      "access_tier": "works_today",
+      "transports": [
+        "WebHID"
+      ],
+      "qualification_note": "Shipped browser WebHID runtime with fail-closed safe-zero; bench timing pending.",
+      "catalog_device_types": [],
+      "runtime_capability": "webhid_runtime"
+    },
+    {
+      "id": "bhaptics",
+      "name": "bHaptics",
+      "region": "South Korea",
+      "segment": "sensory-actuators",
+      "models": "TactSuit Pro (32-pt), TactSuit Air (16-pt), TactSleeve",
+      "modalities": [
+        "Addressable Torso Haptic Matrix"
+      ],
+      "site_ids": [
+        "body-tactile"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Vendor SDK"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "razer",
+      "name": "Razer",
+      "region": "USA / Singapore",
+      "segment": "sensory-actuators",
+      "models": "Freyja Sensa HD Haptics Cushion",
+      "modalities": [
+        "Multi-Actuator Chair Cushion Haptics"
+      ],
+      "site_ids": [
+        "body-tactile"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "WebAudio Ch 3–4",
+        "Vendor SDK"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "apollo-neuroscience",
+      "name": "Apollo Neuroscience",
+      "region": "USA",
+      "segment": "sensory-actuators",
+      "models": "Apollo Wearable",
+      "modalities": [
+        "Wrist / Ankle Low-Frequency Vibration"
+      ],
+      "site_ids": [
+        "wrist-apollo"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "No Published Public Protocol"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": [
+        "apollo_neuro"
+      ]
+    },
+    {
+      "id": "ultraleap",
+      "name": "Ultraleap",
+      "region": "UK",
+      "segment": "sensory-actuators",
+      "models": "STRATOS Explore",
+      "modalities": [
+        "Mid-Air Ultrasonic Palmar Haptics"
+      ],
+      "site_ids": [
+        "hands-haptics"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Local Bridge SDK"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "embr-labs",
+      "name": "Embr Labs",
+      "region": "USA",
+      "segment": "sensory-actuators",
+      "models": "Embr Wave 2",
+      "modalities": [
+        "Inner-Wrist Peltier Thermal Waveforms [15, 42] °C"
+      ],
+      "site_ids": [
+        "wrist-thermal"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Local BLE Bridge"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "shokz",
+      "name": "Shokz",
+      "region": "USA / China",
+      "segment": "sensory-actuators",
+      "models": "OpenRun Pro 2",
+      "modalities": [
+        "Zygomatic Bone-Conduction Audio"
+      ],
+      "site_ids": [
+        "ears-bone-conduction",
+        "ears-audio"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "WebAudio Multichannel Routing"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "ovr-technology",
+      "name": "OVR Technology",
+      "region": "USA",
+      "segment": "sensory-actuators",
+      "models": "ION Scentware",
+      "modalities": [
+        "Olfactory SWS-TMR Micro-Scent Actuation"
+      ],
+      "site_ids": [
+        "room-ambient-actuation"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Local Bridge (micro-arousal veto gated)"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "sensiks",
+      "name": "Sensiks",
+      "region": "Netherlands, EU",
+      "segment": "sensory-actuators",
+      "models": "Sensory Reality Pod",
+      "modalities": [
+        "Multi-Sensory Vibroacoustic, Thermal & Ambient Pod"
+      ],
+      "site_ids": [
+        "body-tactile",
+        "room-ambient-actuation"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "WebAudio Ch 3–4",
+        "Local Bridge"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "wled-openrgb-dmx",
+      "name": "WLED / OpenRGB / Art-Net 4 / sACN",
+      "region": "Open Protocols",
+      "segment": "sensory-actuators",
+      "models": "Open Room-Scale LED & DMX Lighting Controllers",
+      "modalities": [
+        "Ambient Circadian & Breath-Paced Lighting (< 3 Hz clamped)"
+      ],
+      "site_ids": [
+        "room-ambient-actuation",
+        "eyes-visual"
+      ],
+      "access_tier": "open_bridge",
+      "transports": [
+        "UDP DDP",
+        "Art-Net 4",
+        "sACN",
+        "OpenRGB"
+      ],
+      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "signify-hue",
+      "name": "Signify (Philips Hue Entertainment)",
+      "region": "Netherlands, EU",
+      "segment": "sensory-actuators",
+      "models": "Philips Hue Bridge + Entertainment Zones",
+      "modalities": [
+        "Ambient Room Lighting (< 3 Hz photosafety clamped)"
+      ],
+      "site_ids": [
+        "room-ambient-actuation",
+        "eyes-visual"
+      ],
+      "access_tier": "planned_sdk_oauth",
+      "transports": [
+        "Hue Entertainment DTLS"
+      ],
+      "qualification_note": "Rung 0/4 · Planned integration; awaits verified SDK, OAuth, or local bridge build.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "brain-products-triggerbox",
+      "name": "Brain Products (TriggerBox)",
+      "region": "Germany, EU",
+      "segment": "triggers-clinical-bci",
+      "models": "TriggerBox, TriggerBox Plus",
+      "modalities": [
+        "Laboratory Hardware Event Markers"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Out of Scope"
+      ],
+      "qualification_note": "Out of scope · Dedicated laboratory hardware trigger interfaces are listed for instrumentation reference only and are not driven by Fluctara.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "cedrus-stimtracker",
+      "name": "Cedrus",
+      "region": "USA",
+      "segment": "triggers-clinical-bci",
+      "models": "StimTracker Quad",
+      "modalities": [
+        "Optical & Digital Lab Event Markers"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Out of Scope"
+      ],
+      "qualification_note": "Out of scope · Dedicated laboratory hardware trigger interfaces are listed for instrumentation reference only and are not driven by Fluctara.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "labjack",
+      "name": "LabJack",
+      "region": "USA",
+      "segment": "triggers-clinical-bci",
+      "models": "LabJack T4, T7",
+      "modalities": [
+        "Laboratory Digital DAQ I/O"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Out of Scope"
+      ],
+      "qualification_note": "Out of scope · Dedicated laboratory hardware trigger interfaces are listed for instrumentation reference only and are not driven by Fluctara.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "open-rp2040-trigger",
+      "name": "Generic Opto-Isolated USB Digital Sync Hardware",
+      "region": "Open-Hardware",
+      "segment": "triggers-clinical-bci",
+      "models": "Laboratory Opto-Isolated Digital Event Marker Interfaces",
+      "modalities": [
+        "Laboratory Digital Event Markers"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Out of Scope"
+      ],
+      "qualification_note": "Out of scope · Dedicated laboratory hardware trigger interfaces are listed for instrumentation reference only and are not driven by Fluctara.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "open-ephys",
+      "name": "Open Ephys",
+      "region": "USA / Portugal (Open-Science)",
+      "segment": "triggers-clinical-bci",
+      "models": "Acquisition Board, ONIX",
+      "modalities": [
+        "1–30 kHz ECoG",
+        "sEEG",
+        "Intracortical LFP / Spikes"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Surgical / Clinical Boundary"
+      ],
+      "qualification_note": "Out of scope · Surgical, intracranial, and implantable neural recording platforms lie outside Fluctara's non-invasive wearable scope and are not ingested.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "intan-technologies",
+      "name": "Intan Technologies",
+      "region": "USA",
+      "segment": "triggers-clinical-bci",
+      "models": "RHD / RHS Electrophysiology Controllers",
+      "modalities": [
+        "1–30 kHz Intracortical LFP",
+        "ECoG",
+        "sEEG"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Surgical / Clinical Boundary"
+      ],
+      "qualification_note": "Out of scope · Surgical, intracranial, and implantable neural recording platforms lie outside Fluctara's non-invasive wearable scope and are not ingested.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "blackrock-neurotech",
+      "name": "Blackrock Neurotech",
+      "region": "USA",
+      "segment": "triggers-clinical-bci",
+      "models": "Cerebus, NeuroPort Biopotential Systems",
+      "modalities": [
+        "Clinical ECoG",
+        "sEEG",
+        "Intracortical Arrays"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Surgical / Clinical Boundary"
+      ],
+      "qualification_note": "Out of scope · Surgical, intracranial, and implantable neural recording platforms lie outside Fluctara's non-invasive wearable scope and are not ingested.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "ripple-neuro",
+      "name": "Ripple Neuro",
+      "region": "USA",
+      "segment": "triggers-clinical-bci",
+      "models": "Grapevine Neural Interface Processor",
+      "modalities": [
+        "High-Rate ECoG",
+        "sEEG",
+        "Intracortical LFP"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Surgical / Clinical Boundary"
+      ],
+      "qualification_note": "Out of scope · Surgical, intracranial, and implantable neural recording platforms lie outside Fluctara's non-invasive wearable scope and are not ingested.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "tucker-davis-tdt",
+      "name": "Tucker-Davis Technologies (TDT)",
+      "region": "USA",
+      "segment": "triggers-clinical-bci",
+      "models": "RZ / PZ Neuroscience Acquisition Rigs",
+      "modalities": [
+        "High-Density ECoG",
+        "sEEG",
+        "Intracortical LFP"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Surgical / Clinical Boundary"
+      ],
+      "qualification_note": "Out of scope · Surgical, intracranial, and implantable neural recording platforms lie outside Fluctara's non-invasive wearable scope and are not ingested.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "implantable-cortical-bci-reference",
+      "name": "Synchron / Precision Neuroscience / Neuralink",
+      "region": "USA / International",
+      "segment": "triggers-clinical-bci",
+      "models": "Implantable Endovascular & Cortical Neural Interface Platforms",
+      "modalities": [
+        "ECoG",
+        "sEEG",
+        "Intracortical Arrays"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Surgical / Clinical Boundary"
+      ],
+      "qualification_note": "Out of scope · Surgical, intracranial, and implantable neural recording platforms lie outside Fluctara's non-invasive wearable scope and are not ingested.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "magventure",
+      "name": "MagVenture",
+      "region": "Denmark, EU",
+      "segment": "investigational-neuromodulation",
+      "models": "MagPro Research TMS Systems",
+      "modalities": [
+        "TMS"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Excluded Boundary"
+      ],
+      "qualification_note": "Out of scope · Excluded under Fluctara's non-invasive sensory boundary (EU MDR 2017/745 Annex XVI Group 6); listed for landscape reference only — not integrated or controlled.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "magstim-tms",
+      "name": "Magstim (TMS)",
+      "region": "UK",
+      "segment": "investigational-neuromodulation",
+      "models": "Rapid², Super Rapid²",
+      "modalities": [
+        "TMS"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Excluded Boundary"
+      ],
+      "qualification_note": "Out of scope · Excluded under Fluctara's non-invasive sensory boundary (EU MDR 2017/745 Annex XVI Group 6); listed for landscape reference only — not integrated or controlled.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "nexstim",
+      "name": "Nexstim",
+      "region": "Finland, EU",
+      "segment": "investigational-neuromodulation",
+      "models": "NBS Navigated Brain Stimulation",
+      "modalities": [
+        "Navigated TMS"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Excluded Boundary"
+      ],
+      "qualification_note": "Out of scope · Excluded under Fluctara's non-invasive sensory boundary (EU MDR 2017/745 Annex XVI Group 6); listed for landscape reference only — not integrated or controlled.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "neuroelectrics-starstim",
+      "name": "Neuroelectrics (Starstim)",
+      "region": "Spain, EU",
+      "segment": "investigational-neuromodulation",
+      "models": "Starstim 8, 20, 32",
+      "modalities": [
+        "tDCS",
+        "tACS",
+        "tRNS"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Excluded Boundary"
+      ],
+      "qualification_note": "Out of scope · Excluded under Fluctara's non-invasive sensory boundary (EU MDR 2017/745 Annex XVI Group 6); listed for landscape reference only — not integrated or controlled.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "soterix-medical",
+      "name": "Soterix Medical",
+      "region": "USA",
+      "segment": "investigational-neuromodulation",
+      "models": "M×N HD-tDCS / HD-tACS Systems",
+      "modalities": [
+        "tDCS",
+        "tACS",
+        "tRNS"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Excluded Boundary"
+      ],
+      "qualification_note": "Out of scope · Excluded under Fluctara's non-invasive sensory boundary (EU MDR 2017/745 Annex XVI Group 6); listed for landscape reference only — not integrated or controlled.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "neuroconn",
+      "name": "neuroConn",
+      "region": "Germany, EU",
+      "segment": "investigational-neuromodulation",
+      "models": "DC-Stimulator Plus / MC",
+      "modalities": [
+        "tDCS",
+        "tACS",
+        "tRNS"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Excluded Boundary"
+      ],
+      "qualification_note": "Out of scope · Excluded under Fluctara's non-invasive sensory boundary (EU MDR 2017/745 Annex XVI Group 6); listed for landscape reference only — not integrated or controlled.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "flow-neuroscience",
+      "name": "Flow Neuroscience",
+      "region": "Sweden, EU",
+      "segment": "investigational-neuromodulation",
+      "models": "Flow tDCS Research Reference",
+      "modalities": [
+        "tDCS"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Excluded Boundary"
+      ],
+      "qualification_note": "Out of scope · Excluded under Fluctara's non-invasive sensory boundary (EU MDR 2017/745 Annex XVI Group 6); listed for landscape reference only — not integrated or controlled.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "platoscience",
+      "name": "PlatoScience",
+      "region": "Denmark, EU",
+      "segment": "investigational-neuromodulation",
+      "models": "PlatoWork Research Reference",
+      "modalities": [
+        "tDCS"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Excluded Boundary"
+      ],
+      "qualification_note": "Out of scope · Excluded under Fluctara's non-invasive sensory boundary (EU MDR 2017/745 Annex XVI Group 6); listed for landscape reference only — not integrated or controlled.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "somnee",
+      "name": "Somnee",
+      "region": "USA",
+      "segment": "investigational-neuromodulation",
+      "models": "Somnee Sleep tACS Headband",
+      "modalities": [
+        "tACS",
+        "Sleep EEG"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Excluded Boundary"
+      ],
+      "qualification_note": "Out of scope · Excluded under Fluctara's non-invasive sensory boundary (EU MDR 2017/745 Annex XVI Group 6); listed for landscape reference only — not integrated or controlled.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "parasym-nurosym",
+      "name": "Parasym / Nurosym",
+      "region": "UK",
+      "segment": "investigational-neuromodulation",
+      "models": "Nurosym Auricular Research System",
+      "modalities": [
+        "taVNS"
+      ],
+      "site_ids": [
+        "ear-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Excluded Boundary"
+      ],
+      "qualification_note": "Out of scope · Excluded under Fluctara's non-invasive sensory boundary (EU MDR 2017/745 Annex XVI Group 6); listed for landscape reference only — not integrated or controlled.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "pulsetto",
+      "name": "Pulsetto",
+      "region": "Lithuania, EU",
+      "segment": "investigational-neuromodulation",
+      "models": "Pulsetto Cervical Reference",
+      "modalities": [
+        "tcVNS"
+      ],
+      "site_ids": [
+        "ear-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Excluded Boundary"
+      ],
+      "qualification_note": "Out of scope · Excluded under Fluctara's non-invasive sensory boundary (EU MDR 2017/745 Annex XVI Group 6); listed for landscape reference only — not integrated or controlled.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "electrocore-truvaga",
+      "name": "electroCore / Truvaga",
+      "region": "USA",
+      "segment": "investigational-neuromodulation",
+      "models": "gammaCore / Truvaga Reference",
+      "modalities": [
+        "tcVNS"
+      ],
+      "site_ids": [
+        "ear-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Excluded Boundary"
+      ],
+      "qualification_note": "Out of scope · Excluded under Fluctara's non-invasive sensory boundary (EU MDR 2017/745 Annex XVI Group 6); listed for landscape reference only — not integrated or controlled.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "tvns-technologies",
+      "name": "tVNS Technologies",
+      "region": "Germany, EU",
+      "segment": "investigational-neuromodulation",
+      "models": "tVNS R Research Stimulator",
+      "modalities": [
+        "taVNS"
+      ],
+      "site_ids": [
+        "ear-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Excluded Boundary"
+      ],
+      "qualification_note": "Out of scope · Excluded under Fluctara's non-invasive sensory boundary (EU MDR 2017/745 Annex XVI Group 6); listed for landscape reference only — not integrated or controlled.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "sonic-concepts-brainsonix",
+      "name": "Sonic Concepts / BrainSonix",
+      "region": "USA",
+      "segment": "investigational-neuromodulation",
+      "models": "BXPulsar LIFU Systems",
+      "modalities": [
+        "tFUS",
+        "LIFU"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Excluded Boundary"
+      ],
+      "qualification_note": "Out of scope · Excluded under Fluctara's non-invasive sensory boundary (EU MDR 2017/745 Annex XVI Group 6); listed for landscape reference only — not integrated or controlled.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "brainbox-neurofus",
+      "name": "BrainBox (NeuroFUS)",
+      "region": "UK",
+      "segment": "investigational-neuromodulation",
+      "models": "NeuroFUS PRO",
+      "modalities": [
+        "tFUS",
+        "LIFU"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Excluded Boundary"
+      ],
+      "qualification_note": "Out of scope · Excluded under Fluctara's non-invasive sensory boundary (EU MDR 2017/745 Annex XVI Group 6); listed for landscape reference only — not integrated or controlled.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "vielight",
+      "name": "Vielight",
+      "region": "Canada",
+      "segment": "investigational-neuromodulation",
+      "models": "Neuro Pro 2",
+      "modalities": [
+        "tPBM"
+      ],
+      "site_ids": [
+        "forehead-fnirs",
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Excluded Boundary"
+      ],
+      "qualification_note": "Out of scope · Excluded under Fluctara's non-invasive sensory boundary (EU MDR 2017/745 Annex XVI Group 6); listed for landscape reference only — not integrated or controlled.",
+      "catalog_device_types": []
+    },
+    {
+      "id": "nudge-prophetic",
+      "name": "Nudge / Prophetic",
+      "region": "USA",
+      "segment": "investigational-neuromodulation",
+      "models": "Investigational tFUS Research Platforms",
+      "modalities": [
+        "tFUS",
+        "LIFU"
+      ],
+      "site_ids": [
+        "scalp-eeg"
+      ],
+      "access_tier": "excluded_boundary",
+      "transports": [
+        "Not Integrated · Excluded Boundary"
+      ],
+      "qualification_note": "Out of scope · Excluded under Fluctara's non-invasive sensory boundary (EU MDR 2017/745 Annex XVI Group 6); listed for landscape reference only — not integrated or controlled.",
+      "catalog_device_types": []
+    }
+  ],
+  "sensing_modalities": [
+    {
+      "id": "scalp-eeg-mod",
+      "kind": "sensing",
+      "biophysical_class": "Biopotential",
+      "name": "Scalp EEG (10–20 & HD-EEG)",
+      "site_id": "scalp-eeg",
+      "rate_and_unit": "125–2048 Hz · µV",
+      "status": "works_today",
+      "boundary_note": "OpenBCI, Muse, Neurosity, and LSL inlets implemented (bench qualification pending)."
+    },
+    {
+      "id": "in-ear-eeg-mod",
+      "kind": "sensing",
+      "biophysical_class": "Biopotential",
+      "name": "In-Ear EEG (Ear-EEG)",
+      "site_id": "ear-eeg",
+      "rate_and_unit": "250 Hz · µV",
+      "status": "planned",
+      "boundary_note": "Planned via LSL and viscoelastic canal electrode adapters (sensing only; zero taVNS)."
+    },
+    {
+      "id": "ceegrid-mod",
+      "kind": "sensing",
+      "biophysical_class": "Biopotential",
+      "name": "Around-Ear EEG (cEEGrid)",
+      "site_id": "ear-eeg",
+      "rate_and_unit": "250–500 Hz · µV",
+      "status": "planned",
+      "boundary_note": "Planned LSL XML montage profile for 10-channel periauricular mastoid arrays."
+    },
+    {
+      "id": "eog-mod",
+      "kind": "sensing",
+      "biophysical_class": "Biopotential",
+      "name": "Electrooculography (HEOG / VEOG)",
+      "site_id": "eyes-pupillometry",
+      "rate_and_unit": "125–500 Hz · µV",
+      "status": "planned",
+      "boundary_note": "Planned periocular blink, saccade, and REM artefact/phase channel."
+    },
+    {
+      "id": "semg-mod",
+      "kind": "sensing",
+      "biophysical_class": "Biopotential",
+      "name": "Surface EMG (Facial, Jaw, Trapezius & Limb)",
+      "site_id": "jaw-semg",
+      "rate_and_unit": "500–2000 Hz · µV",
+      "status": "planned",
+      "boundary_note": "Planned RMS/MNF envelope and masseter/temporalis EEG artefact veto."
+    },
+    {
+      "id": "ecg-mod",
+      "kind": "sensing",
+      "biophysical_class": "Biopotential",
+      "name": "Single- & Multi-Lead ECG",
+      "site_id": "chest-ecg",
+      "rate_and_unit": "130–1000 Hz · mV / ms RR",
+      "status": "works_today",
+      "boundary_note": "Polar H10 PMD ECG implemented (bench qualification pending); LSL/Movesense queued."
+    },
+    {
+      "id": "egg-mod",
+      "kind": "sensing",
+      "biophysical_class": "Biopotential",
+      "name": "Electrogastrography (EGG 0.05 Hz / 3 cpm)",
+      "site_id": "epigastrium-egg",
+      "rate_and_unit": "10–250 Hz · µV",
+      "status": "planned",
+      "boundary_note": "Planned epigastric slow-wave rhythm extractor for interoceptive research."
+    },
+    {
+      "id": "ecog-mod",
+      "kind": "sensing",
+      "biophysical_class": "Biopotential (Clinical / Invasive)",
+      "name": "Electrocorticography (ECoG)",
+      "site_id": "scalp-eeg",
+      "rate_and_unit": "1–10 kHz · µV",
+      "status": "excluded_boundary",
+      "boundary_note": "Out of scope · Invasive cortical surface recording; listed for biophysical taxonomy completeness only (not ingested)."
+    },
+    {
+      "id": "seeg-mod",
+      "kind": "sensing",
+      "biophysical_class": "Biopotential (Clinical / Invasive)",
+      "name": "Stereoelectroencephalography (sEEG)",
+      "site_id": "scalp-eeg",
+      "rate_and_unit": "1–10 kHz · µV",
+      "status": "excluded_boundary",
+      "boundary_note": "Out of scope · Invasive intracranial depth recording; listed for biophysical taxonomy completeness only (not ingested)."
+    },
+    {
+      "id": "intracortical-lfp-mod",
+      "kind": "sensing",
+      "biophysical_class": "Biopotential (Clinical / Invasive)",
+      "name": "Intracortical LFP & Spike-Band Arrays",
+      "site_id": "scalp-eeg",
+      "rate_and_unit": "1–30 kHz · µV",
+      "status": "excluded_boundary",
+      "boundary_note": "Out of scope · Implanted microelectrode and endovascular neural arrays lie outside Fluctara's non-invasive scope."
+    },
+    {
+      "id": "frontal-ppg-mod",
+      "kind": "sensing",
+      "biophysical_class": "Optical & Haemodynamic",
+      "name": "Frontal / Forehead PPG",
+      "site_id": "forehead-ppg",
+      "rate_and_unit": "64 Hz · optical",
+      "status": "works_today",
+      "boundary_note": "Available via Muse 2 / Muse S headband adapter (bench qualification pending)."
+    },
+    {
+      "id": "peripheral-ppg-mod",
+      "kind": "sensing",
+      "biophysical_class": "Optical & Haemodynamic",
+      "name": "Wrist, Arm, Ring & Ear PPG",
+      "site_id": "wrist-emotibit",
+      "rate_and_unit": "25–250 Hz · PPI ms",
+      "status": "works_today",
+      "boundary_note": "EmotiBit optical PPG implemented; Polar Verity Sense and smart rings queued."
+    },
+    {
+      "id": "spo2-mod",
+      "kind": "sensing",
+      "biophysical_class": "Optical & Haemodynamic",
+      "name": "Pulse Oximetry (SpO2 & Perfusion Index)",
+      "site_id": "hand-palmar-eda",
+      "rate_and_unit": "1–100 Hz · % / PI",
+      "status": "planned",
+      "boundary_note": "Planned via standard Bluetooth SIG GATT 0x1822 Pulse Oximeter Service."
+    },
+    {
+      "id": "ptt-mod",
+      "kind": "sensing",
+      "biophysical_class": "Optical & Haemodynamic",
+      "name": "Multi-Site Pulse Transit Time (PTT)",
+      "site_id": "chest-ecg",
+      "rate_and_unit": "ms (ECG R-peak → PPG foot)",
+      "status": "planned",
+      "boundary_note": "Planned synchronous dual-site cardiovascular research context metric."
+    },
+    {
+      "id": "cw-fnirs-mod",
+      "kind": "sensing",
+      "biophysical_class": "Optical & Haemodynamic",
+      "name": "Continuous-Wave CW-fNIRS (HbO2 / HbR)",
+      "site_id": "forehead-fnirs",
+      "rate_and_unit": "10–100 Hz · µmol/L",
+      "status": "planned",
+      "boundary_note": "Planned MBLL + short-separation scalp regression, SNIRF v1.1, and BIDS-NIRS export."
+    },
+    {
+      "id": "td-fnirs-dot-mod",
+      "kind": "sensing",
+      "biophysical_class": "Optical & Haemodynamic",
+      "name": "Time-Domain TD-fNIRS & HD-DOT",
+      "site_id": "forehead-fnirs",
+      "rate_and_unit": "10–100 Hz · ps / µmol/L",
+      "status": "planned",
+      "boundary_note": "Planned non-invasive optical tomography via open SNIRF v1.1 and LSL bridges."
+    },
+    {
+      "id": "ir-pupillometry-mod",
+      "kind": "sensing",
+      "biophysical_class": "Optical & Camera",
+      "name": "Infrared Pupillometry (LC-NE Arousal)",
+      "site_id": "eyes-pupillometry",
+      "rate_and_unit": "60–240 Hz · mm",
+      "status": "planned",
+      "boundary_note": "Planned hardware LSL/TCP pupil-diameter ingestion with zero video retention."
+    },
+    {
+      "id": "binocular-eye-tracking-mod",
+      "kind": "sensing",
+      "biophysical_class": "Optical & Camera",
+      "name": "Binocular Eye-Tracking (Gaze, Saccades & Blinks)",
+      "site_id": "eyes-gaze",
+      "rate_and_unit": "60–1000 Hz · deg / px",
+      "status": "planned",
+      "boundary_note": "Planned Pupil Labs, Tobii Pro, Gazepoint, and EyeLink LSL/TCP ingestion + BEP020."
+    },
+    {
+      "id": "camera-rppg-mod",
+      "kind": "sensing",
+      "biophysical_class": "Optical & Camera",
+      "name": "On-Device Camera rPPG & Facial Micro-Expression",
+      "site_id": "face-expression",
+      "rate_and_unit": "30 Hz · BPM / AU",
+      "status": "planned",
+      "boundary_note": "Planned opt-in ephemeral local-RAM processing with zero raw frame storage."
+    },
+    {
+      "id": "lwir-thermal-mod",
+      "kind": "sensing",
+      "biophysical_class": "Optical & Camera",
+      "name": "LWIR Thermal Nasal & Facial Perfusion Imaging",
+      "site_id": "face-expression",
+      "rate_and_unit": "9–60 Hz · °C",
+      "status": "excluded_boundary",
+      "boundary_note": "Out of scope · Laboratory radiometric thermal camera rigs are listed for biophysical reference only (not integrated)."
+    },
+    {
+      "id": "acoustic-breath-mod",
+      "kind": "sensing",
+      "biophysical_class": "Mechanical & Cardiorespiratory",
+      "name": "Acoustic Microphone Breath Phase",
+      "site_id": "mouth-breath",
+      "rate_and_unit": "48 kHz → 0..2π rad",
+      "status": "works_today",
+      "boundary_note": "Shipped local-only browser microphone phase tracker; audio never leaves the device."
+    },
+    {
+      "id": "dual-rip-mod",
+      "kind": "sensing",
+      "biophysical_class": "Mechanical & Cardiorespiratory",
+      "name": "Single- & Dual-Band Thoracic / Abdominal RIP",
+      "site_id": "chest-breath",
+      "rate_and_unit": "25–100 Hz · phase deg",
+      "status": "works_today",
+      "boundary_note": "WebSerial respiration belt works today; dual-band Konno-Mead RIP profiles queued."
+    },
+    {
+      "id": "capnography-mod",
+      "kind": "sensing",
+      "biophysical_class": "Mechanical & Cardiorespiratory",
+      "name": "Capnography (End-Tidal EtCO2)",
+      "site_id": "nose-capnography",
+      "rate_and_unit": "20–100 Hz · mmHg / kPa",
+      "status": "planned",
+      "boundary_note": "Planned hypocapnia safety guard (< 30 mmHg breath-pacing slowdown)."
+    },
+    {
+      "id": "spirometry-mod",
+      "kind": "sensing",
+      "biophysical_class": "Mechanical & Cardiorespiratory",
+      "name": "Airflow Thermistor, Spirometry & Breath Pressure",
+      "site_id": "mouth-breath",
+      "rate_and_unit": "25–100 Hz · L/s / cmH2O",
+      "status": "planned",
+      "boundary_note": "Planned respiratory flow and pressure resistance training telemetry."
+    },
+    {
+      "id": "scg-pcg-mod",
+      "kind": "sensing",
+      "biophysical_class": "Mechanical & Cardiorespiratory",
+      "name": "Seismocardiography (SCG) & Phonocardiography (PCG)",
+      "site_id": "chest-scg",
+      "rate_and_unit": "200–1000 Hz · m/s²",
+      "status": "planned",
+      "boundary_note": "Planned sternal pre-ejection period (PEP) extraction from chest MEMS accelerometers."
+    },
+    {
+      "id": "bcg-mod",
+      "kind": "sensing",
+      "biophysical_class": "Mechanical & Cardiorespiratory",
+      "name": "Ballistocardiography (Under-Mattress BCG)",
+      "site_id": "room-sleep-field",
+      "rate_and_unit": "50–250 Hz · BPM / HRV",
+      "status": "planned",
+      "boundary_note": "Planned contactless local-LAN under-mattress piezoelectric sleep sensing."
+    },
+    {
+      "id": "vocal-biomarkers-mod",
+      "kind": "sensing",
+      "biophysical_class": "Mechanical & Acoustic",
+      "name": "Vocal Biomarkers & Vagal Toning (F0, Jitter, HNR)",
+      "site_id": "mouth-breath",
+      "rate_and_unit": "48 kHz → Hz / % / dB",
+      "status": "planned",
+      "boundary_note": "Planned local acoustic prosody and humming resonance feedback."
+    },
+    {
+      "id": "baropodometry-mod",
+      "kind": "sensing",
+      "biophysical_class": "Biomechanical & Postural",
+      "name": "Plantar Baropodometry & Posturography (CoP)",
+      "site_id": "feet-baropodometry",
+      "rate_and_unit": "50–200 Hz · N/cm² / mm",
+      "status": "planned",
+      "boundary_note": "Planned wireless pressure-insole center-of-pressure sway and 95% ellipse area."
+    },
+    {
+      "id": "imu-kinematics-mod",
+      "kind": "sensing",
+      "biophysical_class": "Biomechanical & Postural",
+      "name": "Multi-Limb & Cranial 9-DoF IMU Kinematics",
+      "site_id": "head-imu",
+      "rate_and_unit": "25–200 Hz · g / deg/s",
+      "status": "works_today",
+      "boundary_note": "Head/chest/wrist IMU piggybacked on Muse, Polar H10, and EmotiBit; Movella DOT queued."
+    },
+    {
+      "id": "palmar-eda-mod",
+      "kind": "sensing",
+      "biophysical_class": "Bio-Impedance & RF",
+      "name": "Palmar, Volar-Phalanges & Wrist EDA / GSR",
+      "site_id": "hand-palmar-eda",
+      "rate_and_unit": "4–128 Hz · µS",
+      "status": "works_today",
+      "boundary_note": "Wrist EDA implemented via EmotiBit; palmar eccrine Shimmer/PLUX/BIOPAC queued."
+    },
+    {
+      "id": "icg-eit-mod",
+      "kind": "sensing",
+      "biophysical_class": "Bio-Impedance & RF",
+      "name": "Thoracic Impedance Cardiography (ICG) & EIT",
+      "site_id": "chest-breath",
+      "rate_and_unit": "100–500 Hz · Ω / dZ/dt",
+      "status": "excluded_boundary",
+      "boundary_note": "Out of scope · Clinical cardiopulmonary impedance and electrical impedance tomography rigs are not integrated."
+    },
+    {
+      "id": "mmwave-radar-mod",
+      "kind": "sensing",
+      "biophysical_class": "Bio-Impedance & RF",
+      "name": "Contactless 60 GHz / 24 GHz FMCW mmWave & UWB Radar",
+      "site_id": "room-sleep-field",
+      "rate_and_unit": "20–100 Hz · mm / BPM",
+      "status": "planned",
+      "boundary_note": "Planned non-contact sleep/breath radar behind explicit multi-occupant consent."
+    },
+    {
+      "id": "opm-meg-mod",
+      "kind": "sensing",
+      "biophysical_class": "Quantum Magnetometry",
+      "name": "Wearable OPM-MEG (Optically Pumped Magnetometers)",
+      "site_id": "scalp-eeg",
+      "rate_and_unit": "1000–2400 Hz · fT",
+      "status": "excluded_boundary",
+      "boundary_note": "Out of scope · Magnetically shielded room quantum magnetometry; listed for biophysical reference only (not integrated)."
+    },
+    {
+      "id": "thermal-metabolic-mod",
+      "kind": "sensing",
+      "biophysical_class": "Thermal & Biochemical",
+      "name": "Heat-Flux Core Temp, Skin Temp, CGM & Sweat Microfluidics",
+      "site_id": "core-temp",
+      "rate_and_unit": "0.01–1 Hz · °C / mmol/L",
+      "status": "works_today",
+      "boundary_note": "Skin temp implemented via EmotiBit; heat-flux CORE, non-clinical CGM, and sweat queued."
+    }
+  ],
+  "actuation_modalities": [
+    {
+      "id": "dichotic-audio-act",
+      "kind": "actuation",
+      "biophysical_class": "Acoustic",
+      "name": "Dichotic, Binaural, Monaural, Isochronic & 3D SOFA / FOA Audio",
+      "site_id": "ears-audio",
+      "rate_and_unit": "48 kHz · -16 LUFS / -1 dBTP",
+      "status": "works_today",
+      "boundary_note": "Shipped WebAudio/Rust synthesis; Bluetooth A2DP refused on Tier-1 phase lock (< 40 ms)."
+    },
+    {
+      "id": "bone-conduction-act",
+      "kind": "actuation",
+      "biophysical_class": "Acoustic",
+      "name": "Zygomatic & Mastoid Bone-Conduction Audio",
+      "site_id": "ears-bone-conduction",
+      "rate_and_unit": "48 kHz · EBU R128 capped",
+      "status": "planned",
+      "boundary_note": "Planned open-ear audio routing leaving the ear canal unobstructed for Ear-EEG."
+    },
+    {
+      "id": "screen-visual-act",
+      "kind": "actuation",
+      "biophysical_class": "Visual",
+      "name": "On-Screen Signal Views, Isoluminant Cymatics & OpenXR 360° Dome",
+      "site_id": "eyes-visual",
+      "rate_and_unit": "<= 0.85 brightness · < 3 Hz cap",
+      "status": "works_today",
+      "boundary_note": "Shipped ITU-R BT.1702-3 photosafety gate, reduced-motion static alternative."
+    },
+    {
+      "id": "ambient-lighting-act",
+      "kind": "actuation",
+      "biophysical_class": "Visual (Ambient)",
+      "name": "Room-Scale Ambient Lighting (WLED, OpenRGB, Art-Net, sACN, Hue)",
+      "site_id": "room-ambient-actuation",
+      "rate_and_unit": "< 3 Hz slow circadian ramps",
+      "status": "planned",
+      "boundary_note": "Planned local bridge lighting with hard pre-emit photosafety clamp (< 3 Hz)."
+    },
+    {
+      "id": "vibroacoustic-subbass-act",
+      "kind": "actuation",
+      "biophysical_class": "Somatic / Tactile",
+      "name": "Multichannel Vibroacoustic Sub-Bass (25–80 Hz Ch 3–4)",
+      "site_id": "body-tactile",
+      "rate_and_unit": "-12 dBFS · ISO 2631-1 dose",
+      "status": "works_today",
+      "boundary_note": "Shipped disjoint Ch 3–4 tactile stem with 4/4 somatic screen and safe-zero on blur."
+    },
+    {
+      "id": "discrete-haptics-act",
+      "kind": "actuation",
+      "biophysical_class": "Somatic / Tactile",
+      "name": "Discrete Voice-Coil / LRA / Multi-Motor Haptics & MPEG-I",
+      "site_id": "hands-haptics",
+      "rate_and_unit": "ISO 5349-1 · instant safe-zero",
+      "status": "works_today",
+      "boundary_note": "Shipped WebHID DualSense/Joy-Con haptics; torso matrix vests queued."
+    },
+    {
+      "id": "midair-ultrasound-act",
+      "kind": "actuation",
+      "biophysical_class": "Somatic / Tactile",
+      "name": "Mid-Air Ultrasonic Palmar Haptics",
+      "site_id": "hands-haptics",
+      "rate_and_unit": "40 kHz carrier · SPL capped",
+      "status": "planned",
+      "boundary_note": "Planned non-contact acoustic radiation-pressure cues over local bridge."
+    },
+    {
+      "id": "peltier-thermal-act",
+      "kind": "actuation",
+      "biophysical_class": "Thermal",
+      "name": "Calibrated Peltier Thermal Waveforms (TRPM8 / TRPV1)",
+      "site_id": "wrist-thermal",
+      "rate_and_unit": "[15, 42] °C · <= 1.0 °C/s",
+      "status": "planned",
+      "boundary_note": "Planned IEC 60601-1 thermal ceiling with neuropathy/diabetes contraindication screen."
+    },
+    {
+      "id": "olfactory-respiratory-act",
+      "kind": "actuation",
+      "biophysical_class": "Respiratory & Olfactory",
+      "name": "Guided Respiratory Load & SWS Olfactory TMR Pulses",
+      "site_id": "room-ambient-actuation",
+      "rate_and_unit": "<= 10 s micro-scent pulse",
+      "status": "planned",
+      "boundary_note": "Planned slow-wave sleep olfactory TMR strictly gated by micro-arousal veto."
+    },
+    {
+      "id": "investigational-neuromod-act",
+      "kind": "actuation",
+      "biophysical_class": "Brain & Nerve Stimulation (Excluded)",
+      "name": "Transcranial & Peripheral Neuromodulation (TMS, tDCS, tACS, tRNS, taVNS, tFUS, tPBM)",
+      "site_id": "scalp-eeg",
+      "rate_and_unit": "Excluded · EU MDR Annex XVI",
+      "status": "excluded_boundary",
+      "boundary_note": "Strictly excluded · Fluctara acts solely through sound, screen/ambient light, gentle tactile vibration, and bounded skin warmth; cranial or vagal electrical, magnetic, ultrasonic, and optical stimulation is never driven or triggered."
+    }
+  ]
+}

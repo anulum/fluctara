@@ -1072,6 +1072,7 @@ def test_anatomical_atlas_five_physiological_layers_posterior_silhouette_and_org
         mob_page.context.close()
 
     _verify_regional_zoom_insets_and_32_sites(browser, public_site_url)
+    _verify_universal_ecosystem_descriptive_explorer(browser, public_site_url)
 
 
 def _verify_regional_zoom_insets_and_32_sites(browser: Browser, public_site_url: str) -> None:
@@ -1188,6 +1189,98 @@ def _verify_regional_zoom_insets_and_32_sites(browser: Browser, public_site_url:
     try:
         assert mob_page.evaluate("document.documentElement.scrollWidth") <= 390
         assert mob_page.evaluate("document.documentElement.scrollHeight") <= 12_000
+        assert mob_page.locator("main [style]").count() == 0
+        _assert_clean_audit(mob_page, mob_con, mob_err, mob_off)
+    finally:
+        mob_page.context.close()
+
+
+def _verify_universal_ecosystem_descriptive_explorer(
+    browser: Browser, public_site_url: str
+) -> None:
+    """Verify descriptive 154-vendor explorer, 34/10 modality matrix, and zero Wall-2 claims."""
+
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        browser, public_site_url, width=1440, height=900, reduced_motion="no-preference"
+    )
+    try:
+        assert page.locator("#two-wall-governance").count() == 0
+        main_text = page.locator("main").text_content() or ""
+        assert "Wall 2" not in main_text
+        assert "BIDS-iEEG" not in main_text
+
+        eco_count = page.locator("#eco-count").text_content() or ""
+        assert "total manufacturers" in eco_count
+        assert page.locator("#eco-cards .eco-card").count() == 12
+        assert page.locator("#eco-more-btn").is_visible()
+
+        # Search excluded neuromodulation vendor and verify honest out-of-scope boundary badge.
+        page.locator("#eco-search").fill("MagVenture")
+        assert page.locator("#eco-cards .eco-card").count() == 1
+        mag_card = page.locator('#eco-cards .eco-card[data-eco-mfr="magventure"]')
+        assert mag_card.get_attribute("data-eco-tier") == "excluded_boundary"
+        mag_text = mag_card.text_content() or ""
+        assert "Out of scope" in mag_text and "not integrated" in mag_text.lower()
+
+        # Search Open Ephys & Artinis to verify excluded boundary vs Open Research Bridge.
+        page.locator("#eco-search").fill("Open Ephys")
+        assert (
+            page.locator('#eco-cards .eco-card[data-eco-mfr="open-ephys"]').get_attribute(
+                "data-eco-tier"
+            )
+            == "excluded_boundary"
+        )
+
+        page.locator("#eco-search").fill("Artinis")
+        artinis = page.locator('#eco-cards .eco-card[data-eco-mfr="artinis-nirx"]')
+        assert artinis.get_attribute("data-eco-tier") == "open_bridge"
+
+        # Reset and filter excluded_boundary pill + modality taxonomy matrix (34 sensing / 10 act).
+        page.locator("#eco-reset").click()
+        page.locator('.eco-tier-btn[data-eco-tier="excluded_boundary"]').click()
+        excl_cards = page.locator("#eco-cards .eco-card")
+        assert excl_cards.count() == 12
+        tier_attrs = set(
+            excl_cards.evaluate_all("els => els.map(e => e.getAttribute('data-eco-tier'))")
+        )
+        assert tier_attrs == {"excluded_boundary"}
+
+        page.locator("#eco-modality-matrix > summary").click()
+        assert page.locator("#eco-mod-tbody tr").count() == 34
+        page.locator('.eco-mod-tab[data-eco-mod-tab="actuation"]').click()
+        assert page.locator("#eco-mod-tbody tr").count() == 10
+
+        # Locate on body map from an Ear-EEG vendor opens the matching regional zoom plate.
+        page.locator("#eco-reset").click()
+        page.locator("#eco-search").fill("IDUN")
+        loc_btn = page.locator(
+            '#eco-cards .eco-card[data-eco-mfr="idun-technologies"] .eco-loc-btn'
+        )
+        loc_btn.evaluate("el => el.scrollIntoView({block: 'center'})")
+        loc_btn.click()
+        assert page.locator("#regional-zoom-drawer").is_visible()
+        assert (
+            page.locator("#regional-zoom-drawer").get_attribute("data-active-plate")
+            == "cranial-auricular"
+        )
+        assert "In-Ear" in (page.locator("#insp-title").text_content() or "")
+
+        # Light theme + zero inline styles.
+        page.locator(".theme-toggle").click()
+        assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "light"
+        assert page.locator("main [style]").count() == 0
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+    # Mobile 390x844 ergonomics: folded #for-researchers keeps total height <= 12,000 px.
+    mob_page, mob_con, mob_err, mob_off = _open_audited_page(
+        browser, public_site_url, width=390, height=844, reduced_motion="reduce"
+    )
+    try:
+        assert mob_page.evaluate("document.documentElement.scrollWidth") <= 390
+        mob_height = mob_page.evaluate("document.documentElement.scrollHeight")
+        assert mob_height <= 12_000, f"expected mobile /sensory/ <= 12000px, got {mob_height}"
         assert mob_page.locator("main [style]").count() == 0
         _assert_clean_audit(mob_page, mob_con, mob_err, mob_off)
     finally:
