@@ -17,7 +17,13 @@ import time
 
 import pytest
 
-from fluctara.platform.stream_tokens import create_stream_token, verify_stream_token
+from fluctara.platform.stream_tokens import (
+    STREAM_TOKEN_HKDF_INFO,
+    RetiredStreamToken,
+    create_stream_token,
+    stream_token_hmac_key,
+    verify_stream_token,
+)
 
 _SECRET = "stream-secret-xyz"
 
@@ -36,6 +42,13 @@ def _make(secret: str = _SECRET, **overrides: object) -> str:
 
 
 def _sign(payload: dict[str, object], secret: str = _SECRET) -> str:
+    payload_b64 = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+    sig = hmac.new(stream_token_hmac_key(secret), payload_b64.encode(), hashlib.sha256).hexdigest()
+    return f"{payload_b64}.{sig}"
+
+
+def _sign_raw(payload: dict[str, object], secret: str = _SECRET) -> str:
+    """Sign the way tokens were signed before HKDF, with the secret itself."""
     payload_b64 = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
     sig = hmac.new(secret.encode(), payload_b64.encode(), hashlib.sha256).hexdigest()
     return f"{payload_b64}.{sig}"
@@ -92,7 +105,9 @@ class TestRejection:
 
     def test_non_json_payload_is_rejected(self) -> None:
         payload_b64 = base64.urlsafe_b64encode(b"not-json").decode().rstrip("=")
-        sig = hmac.new(_SECRET.encode(), payload_b64.encode(), hashlib.sha256).hexdigest()
+        sig = hmac.new(
+            stream_token_hmac_key(_SECRET), payload_b64.encode(), hashlib.sha256
+        ).hexdigest()
         assert verify_stream_token(f"{payload_b64}.{sig}", _SECRET) is None
 
     def test_missing_field_is_rejected(self) -> None:
@@ -108,7 +123,9 @@ class TestRejection:
         rejection — matching the defence in ``auth.verify_token``.
         """
         payload_b64 = base64.urlsafe_b64encode(json.dumps(body).encode()).decode().rstrip("=")
-        sig = hmac.new(_SECRET.encode(), payload_b64.encode(), hashlib.sha256).hexdigest()
+        sig = hmac.new(
+            stream_token_hmac_key(_SECRET), payload_b64.encode(), hashlib.sha256
+        ).hexdigest()
         assert verify_stream_token(f"{payload_b64}.{sig}", _SECRET) is None
 
     def test_non_numeric_field_is_rejected(self) -> None:
@@ -147,6 +164,26 @@ class TestRejection:
             }
         )
         assert verify_stream_token(token, _SECRET) is None
+
+    def test_raw_secret_derivation_is_refused(self) -> None:
+        """A token HMAC'd with the raw secret, the previous derivation, is refused."""
+        assert STREAM_TOKEN_HKDF_INFO == b"fluctara-stream-token-hmac-v1"
+        payload = {
+            "pid": "deep_sleep_induction",
+            "dur": 300.0,
+            "sr": 44100,
+            "bd": 16,
+            "amp": 1.0,
+            "exp": int(time.time()) + 3600,
+        }
+        token = _sign_raw(payload)
+        with pytest.raises(RetiredStreamToken, match="previous key"):
+            verify_stream_token(token, _SECRET)
+        current = _sign(payload)
+        assert current != token
+        claims = verify_stream_token(current, _SECRET)
+        assert claims is not None
+        assert claims["protocol_id"] == "deep_sleep_induction"
 
 
 @pytest.mark.parametrize("bit_depth", [16, 24, 32])

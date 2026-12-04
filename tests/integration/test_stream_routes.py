@@ -9,6 +9,11 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
+import json
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import cast
@@ -20,7 +25,10 @@ from fastapi.testclient import TestClient
 from fluctara.api.v1 import billing
 from fluctara.billing.subscriptions import SubscriptionBilling
 from fluctara.platform.auth import create_token
-from fluctara.platform.stream_tokens import create_stream_token
+from fluctara.platform.stream_tokens import (
+    RETIRED_STREAM_TOKEN_MESSAGE,
+    create_stream_token,
+)
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -129,6 +137,26 @@ class TestStreamAudio:
     def test_invalid_token_is_401(self, authed: TestClient) -> None:
         resp = authed.get("/api/v1/stream/audio?token=bogus.signature")
         assert resp.status_code == 401
+
+    def test_raw_secret_token_is_refused(self, authed: TestClient) -> None:
+        """A token signed with the raw secret, the previous derivation, is refused."""
+        payload = {
+            "pid": "power_nap",
+            "dur": 1.0,
+            "sr": 44100,
+            "bd": 16,
+            "amp": 1.0,
+            "exp": int(time.time()) + 3600,
+            "uid": "test_user",
+            "admission": "adm-old",
+        }
+        payload_b64 = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+        signature = hmac.new(
+            _AUTH_SECRET.encode(), payload_b64.encode(), hashlib.sha256
+        ).hexdigest()
+        response = authed.get(f"/api/v1/stream/audio?token={payload_b64}.{signature}")
+        assert response.status_code == 401
+        assert response.json()["detail"] == RETIRED_STREAM_TOKEN_MESSAGE
 
     def test_legacy_token_without_admission_is_refused(self, authed: TestClient) -> None:
         token = create_stream_token(

@@ -7,6 +7,9 @@ rust-version.workspace = true
 description = "Local ONNX-based LLM engine for Arcane Sapience integration"
 
 [dependencies]
+# No 2.0 stable release exists. crates.io latest on 2026-12-04 is 2.0.0-rc.15
+# (2026-10-19). The last non-rc line, 1.16.3, is a different API. This tree uses
+# the rc.15 process-wide Environment, which is also the memory-safety release.
 ort = { workspace = true }
 serde = { workspace = true }
 fluctara-types = { path = "../fluctara-types" }

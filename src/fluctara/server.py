@@ -308,7 +308,8 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
 
     app.add_exception_handler(ProviderIntegrationUnavailable, provider_integration_unavailable)
 
-    # Secret + TTL for signed audio-stream URLs (read by the stream endpoints).
+    # Input key material for signed audio-stream URLs. The stream-token module
+    # derives the HMAC key with HKDF and refuses tokens signed with this value raw.
     # Falls back to the Bearer secret when a dedicated one is not configured.
     app.state.stream_secret = cfg.stream_token_secret or auth_secret
     app.state.stream_token_ttl = cfg.stream_token_ttl_seconds

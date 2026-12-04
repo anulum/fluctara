@@ -153,6 +153,30 @@ def test_licence_text_is_delivered_not_merely_referenced() -> None:
     assert declared == {"AGPL-3.0-or-later", "OFL-1.1"}
 
 
+def test_sqlalchemy_is_required_and_ort_stays_on_the_rc15_pin() -> None:
+    """SQLAlchemy is imported on the request path, and ort has no 2.0 stable release."""
+    project = cast(dict[str, Any], pyproject_project())
+    dependencies = cast(list[str], project["dependencies"])
+    extras = cast(dict[str, list[str]], project["optional-dependencies"])
+    assert any(item.startswith("sqlalchemy>") for item in dependencies)
+    assert all(not item.startswith("sqlalchemy") for item in extras["all"])
+
+    cargo = (ROOT / "fluctara-rs" / "Cargo.toml").read_text(encoding="utf-8")
+    assert 'ort = "2.0.0-rc.15"' in cargo
+    assert "No 2.0 stable release exists" not in cargo
+    # fluctara-onnx is inside the wasm provenance closure. The rationale sits on
+    # the same workspace pin in fluctara-llm, which that closure does not cover.
+    llm = (ROOT / "fluctara-rs/crates/fluctara-llm/Cargo.toml").read_text(encoding="utf-8")
+    assert "ort = { workspace = true }" in llm
+    assert "No 2.0 stable release exists" in llm
+
+
+def pyproject_project() -> dict[str, Any]:
+    """Return the ``[project]`` table."""
+    document = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    return cast(dict[str, Any], document["project"])
+
+
 def test_technical_entrainment_contracts_remain_named() -> None:
     """Brand cleanup must not rename scientific or compatibility interfaces."""
 

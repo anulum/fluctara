@@ -24,6 +24,40 @@ import json
 import time
 from typing import Any
 
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+# HKDF-SHA256 domain separation for the stream-token HMAC. ``info`` is this
+# exact byte string. The salt is this exact byte string. Neither value is a
+# rotation id: a token signed with the raw configured secret is refused.
+STREAM_TOKEN_HKDF_INFO = b"fluctara-stream-token-hmac-v1"
+STREAM_TOKEN_HKDF_SALT = b"fluctara-stream-token-hkdf-salt-v1"
+RETIRED_STREAM_TOKEN_MESSAGE = (
+    "Stream token was signed with the previous key and is no longer accepted. "
+    "Request a new stream token."
+)
+
+
+class RetiredStreamToken(Exception):
+    """The token matches the retired raw-secret HMAC and is refused."""
+
+    def __init__(self) -> None:
+        super().__init__(RETIRED_STREAM_TOKEN_MESSAGE)
+
+
+def stream_token_hmac_key(secret: str) -> bytes:
+    """Return the HMAC key derived from the configured stream secret.
+
+    ``secret`` is input key material. It is the dedicated stream-token secret
+    when one is configured, otherwise the Bearer secret. It is not the HMAC key.
+    """
+    return HKDF(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=STREAM_TOKEN_HKDF_SALT,
+        info=STREAM_TOKEN_HKDF_INFO,
+    ).derive(secret.encode())
+
 
 def create_stream_token(
     secret: str,
@@ -50,18 +84,28 @@ def create_stream_token(
         payload["uid"] = user_id
         payload["admission"] = admission_id
     payload_b64 = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
-    sig = hmac.new(secret.encode(), payload_b64.encode(), hashlib.sha256).hexdigest()
+    sig = hmac.new(stream_token_hmac_key(secret), payload_b64.encode(), hashlib.sha256).hexdigest()
     return f"{payload_b64}.{sig}"
 
 
 def verify_stream_token(token: str, secret: str) -> dict[str, Any] | None:
-    """Return the render parameters for a valid, unexpired token, else ``None``."""
+    """Return the render parameters for a valid, unexpired token, else ``None``.
+
+    Raises
+    ------
+    RetiredStreamToken
+        The signature matches the retired raw-secret HMAC. The token is refused.
+    """
     parts = token.split(".")
     if len(parts) != 2:
         return None
     payload_b64, sig = parts
-    expected = hmac.new(secret.encode(), payload_b64.encode(), hashlib.sha256).hexdigest()
+    signed = payload_b64.encode()
+    expected = hmac.new(stream_token_hmac_key(secret), signed, hashlib.sha256).hexdigest()
     if not hmac.compare_digest(sig, expected):
+        retired = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
+        if hmac.compare_digest(sig, retired):
+            raise RetiredStreamToken
         return None
     padding = 4 - len(payload_b64) % 4
     if padding != 4:

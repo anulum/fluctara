@@ -30,7 +30,12 @@ from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.listening import get_listening_store, resolve_listening_policy
 from fluctara.billing.listening_store import ListeningDenied
 from fluctara.platform.membership import Tier
-from fluctara.platform.stream_tokens import create_stream_token, verify_stream_token
+from fluctara.platform.stream_tokens import (
+    RETIRED_STREAM_TOKEN_MESSAGE,
+    RetiredStreamToken,
+    create_stream_token,
+    verify_stream_token,
+)
 from fluctara.protocols.stream_cache import prune_cache, render_to_cache
 from fluctara.protocols.templates import PROTOCOL_TEMPLATES, protocol_template_wav_bytes
 
@@ -64,6 +69,14 @@ class StreamActivationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     token: str = Field(min_length=1, max_length=4096)
     intent_id: str = Field(min_length=1, max_length=128)
+
+
+def _verified_claims(token: str, secret: str) -> dict[str, Any] | None:
+    """Verify a stream token, refusing the retired raw-secret derivation."""
+    try:
+        return verify_stream_token(token, secret)
+    except RetiredStreamToken as exc:
+        raise HTTPException(status_code=401, detail=RETIRED_STREAM_TOKEN_MESSAGE) from exc
 
 
 def _source_key(claims: dict[str, Any]) -> str:
@@ -120,7 +133,7 @@ def activate_stream(body: StreamActivationRequest, request: Request) -> StreamTo
     """Admit a prepared stream once and return a playable duration-bound token."""
     user_id = get_current_user_id(request)
     secret: str = request.app.state.stream_secret
-    claims = verify_stream_token(body.token, secret)
+    claims = _verified_claims(body.token, secret)
     if claims is None or claims.get("user_id") != user_id:
         raise HTTPException(403, "Prepared stream does not belong to this account or has expired")
     policy = resolve_listening_policy(request, user_id)
@@ -159,7 +172,7 @@ def activate_stream(body: StreamActivationRequest, request: Request) -> StreamTo
 def stream_audio(token: str, request: Request) -> FileResponse:
     """Serve an admitted stream's WAV from the render cache with Range support."""
     secret: str = request.app.state.stream_secret
-    claims = verify_stream_token(token, secret)
+    claims = _verified_claims(token, secret)
     if claims is None:
         raise HTTPException(401, "Invalid or expired stream token")
     store = get_listening_store(request)

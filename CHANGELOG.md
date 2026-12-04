@@ -56,6 +56,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Terra webhooks reach signature verification and skip the daily quota.** `POST /api/v2/terra/webhook` is a signed provider webhook, so auth no longer answers 401 before the HMAC check. A missing signing secret still refuses the delivery. An exhausted anonymous budget does not refuse a signed delivery.
 
+### Changed (2026-12-04 — Stream-token HKDF, required SQLAlchemy, pinned ONNX Runtime)
+
+- **Stream tokens sign with an HKDF-SHA256 key.** The info string is `fluctara-stream-token-hmac-v1` and the salt is `fluctara-stream-token-hkdf-salt-v1`. The configured secret is input key material. A token signed with that secret raw is refused, and the client is told to request a new stream token. There is no rotation id that would keep the old tokens valid.
+- **SQLAlchemy is a required dependency.** Request-path modules import it. It is no longer declared only in the `all` extra. The CI lock already pins `sqlalchemy==2.1.9`.
+- **The `ort` crate stays at `2.0.0-rc.15`.** No `2.0` stable release is published. The `1.16` line is a different API, and this tree uses the rc.15 process-wide environment. The rationale is recorded on the llm crate manifest, outside the wasm provenance closure. The workspace manifest is unchanged.
+
 ### Fixed (2026-12-04 — Align landing on-sale purchase test with single authoritative prebuilt CTA block)
 
 - Updated `tests/unit/test_landing_purchase.py` to expect the single authoritative `"Browse direct downloads"` call to action inside `#prebuilt-programmes` before the featured shelf, matching the streamlined landing page (`6b3bc75b`) and `tools/public_catalogue_site.py:replace_landing_ctas`, and added fail-closed negative controls verifying zero or duplicate `catalogue-cta` marker pairs raise `PublicationError`.
