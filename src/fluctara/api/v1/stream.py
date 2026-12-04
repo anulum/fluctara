@@ -31,6 +31,7 @@ from fluctara.api.v1.listening import get_listening_store, resolve_listening_pol
 from fluctara.billing.listening_store import ListeningDenied
 from fluctara.platform.membership import Tier
 from fluctara.platform.stream_tokens import (
+    INVALID_STREAM_TOKEN_MESSAGE,
     RETIRED_STREAM_TOKEN_MESSAGE,
     RetiredStreamToken,
     create_stream_token,
@@ -174,7 +175,7 @@ def stream_audio(token: str, request: Request) -> FileResponse:
     secret: str = request.app.state.stream_secret
     claims = _verified_claims(token, secret)
     if claims is None:
-        raise HTTPException(401, "Invalid or expired stream token")
+        raise HTTPException(401, INVALID_STREAM_TOKEN_MESSAGE)
     store = get_listening_store(request)
     admission = store.get(claims.get("admission_id", ""), claims.get("user_id", ""))
     if (

@@ -26,6 +26,7 @@ from fluctara.api.v1 import billing
 from fluctara.billing.subscriptions import SubscriptionBilling
 from fluctara.platform.auth import create_token
 from fluctara.platform.stream_tokens import (
+    INVALID_STREAM_TOKEN_MESSAGE,
     RETIRED_STREAM_TOKEN_MESSAGE,
     create_stream_token,
 )
@@ -133,6 +134,13 @@ class TestStreamAudio:
         assert resp.status_code == 206
         assert resp.headers["content-range"].startswith("bytes 0-99/")
         assert len(resp.content) == 100
+
+    @pytest.mark.parametrize("token", ["abc.é", "abc.abcd", "abc." + ("A" * 64)])
+    def test_a_malformed_signature_is_401(self, authed: TestClient, token: str) -> None:
+        """Non-ASCII, short, and uppercase signatures are 401, not a comparison error."""
+        response = authed.get("/api/v1/stream/audio", params={"token": token})
+        assert response.status_code == 401
+        assert response.json()["detail"] == INVALID_STREAM_TOKEN_MESSAGE
 
     def test_invalid_token_is_401(self, authed: TestClient) -> None:
         resp = authed.get("/api/v1/stream/audio?token=bogus.signature")

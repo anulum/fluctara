@@ -21,6 +21,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import time
 from typing import Any
 
@@ -32,6 +33,8 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 # rotation id: a token signed with the raw configured secret is refused.
 STREAM_TOKEN_HKDF_INFO = b"fluctara-stream-token-hmac-v1"
 STREAM_TOKEN_HKDF_SALT = b"fluctara-stream-token-hkdf-salt-v1"
+_SIGNATURE = re.compile(r"^[0-9a-f]{64}$")
+INVALID_STREAM_TOKEN_MESSAGE = "Invalid or expired stream token"
 RETIRED_STREAM_TOKEN_MESSAGE = (
     "Stream token was signed with the previous key and is no longer accepted. "
     "Request a new stream token."
@@ -100,6 +103,10 @@ def verify_stream_token(token: str, secret: str) -> dict[str, Any] | None:
     if len(parts) != 2:
         return None
     payload_b64, sig = parts
+    # compare_digest rejects a non-ASCII str with TypeError. A signature that is
+    # not 64 lowercase hex characters is simply invalid.
+    if _SIGNATURE.fullmatch(sig) is None:
+        return None
     signed = payload_b64.encode()
     expected = hmac.new(stream_token_hmac_key(secret), signed, hashlib.sha256).hexdigest()
     if not hmac.compare_digest(sig, expected):

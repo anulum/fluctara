@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-04 — Stream signature shape and HKDF known answer)
+
+- **A stream signature that is not 64 lowercase hex characters is refused.** `GET /api/v1/stream/audio` answers 401 with `Invalid or expired stream token` instead of failing inside the comparison. The HKDF salt and info are pinned by a known-answer test.
+
 ### Fixed (2026-12-04 — Restore 100.00% standalone public sensory page CI coverage)
 
 - Covered the `layers` and `insets` snapshot wrapper refusal paths in `tests/unit/test_public_sensory_site.py` so the standalone `ci-unit-quality.yml` coverage gate over `tools/public_sensory_site.py` and `tools/public_sensory_content.py` passes at `100.00%` statement and branch coverage.

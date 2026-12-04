@@ -19,6 +19,7 @@ import pytest
 
 from fluctara.platform.stream_tokens import (
     STREAM_TOKEN_HKDF_INFO,
+    STREAM_TOKEN_HKDF_SALT,
     RetiredStreamToken,
     create_stream_token,
     stream_token_hmac_key,
@@ -184,6 +185,30 @@ class TestRejection:
         claims = verify_stream_token(current, _SECRET)
         assert claims is not None
         assert claims["protocol_id"] == "deep_sleep_induction"
+
+    def test_hkdf_salt_and_info_have_a_known_answer(self) -> None:
+        """The salt and info are pinned: a fixed secret derives one fixed key."""
+        assert STREAM_TOKEN_HKDF_INFO == b"fluctara-stream-token-hmac-v1"
+        assert STREAM_TOKEN_HKDF_SALT == b"fluctara-stream-token-hkdf-salt-v1"
+        derived = stream_token_hmac_key(_SECRET)
+        assert derived.hex() == ("ab2c2d39f785a9efe47e3e06db6158419ad1718ded1fbbc492273401ef0405b7")
+        prk = hmac.new(STREAM_TOKEN_HKDF_SALT, _SECRET.encode(), hashlib.sha256).digest()
+        answer = hmac.new(prk, STREAM_TOKEN_HKDF_INFO + b"\x01", hashlib.sha256).digest()
+        assert derived == answer
+
+
+@pytest.mark.parametrize(
+    "signature",
+    [
+        "é",
+        "abcd",
+        "A" * 64,
+        "g" * 64,
+    ],
+)
+def test_a_signature_that_is_not_64_lowercase_hex_is_invalid(signature: str) -> None:
+    """Non-ASCII, the wrong length, and uppercase hex are refused before comparison."""
+    assert verify_stream_token(f"abc.{signature}", _SECRET) is None
 
 
 @pytest.mark.parametrize("bit_depth", [16, 24, 32])
