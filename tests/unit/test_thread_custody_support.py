@@ -146,6 +146,30 @@ def test_thread_cpu_seconds_reads_a_live_thread_and_nothing_else() -> None:
     assert thread_cpu_seconds(busy) is None
 
 
+class _FinishedOverLiveTask(threading.Thread):
+    """A thread whose native id names a task that is certainly still alive."""
+
+    @property
+    def native_id(self) -> int | None:
+        """The calling thread's own task id, which exists in /proc for the whole test."""
+        return threading.get_native_id()
+
+
+def test_a_finished_thread_reports_none_even_while_its_task_entry_lingers() -> None:
+    """Liveness decides, not the /proc entry: a joined thread never reports CPU time.
+
+    The kernel can keep a finished thread's task entry readable for a moment after
+    join(). Pointing a finished thread at a task that certainly exists, the calling
+    thread's own, reproduces that window deterministically.
+    """
+    finished = _FinishedOverLiveTask()
+    finished.start()
+    finished.join()
+
+    assert Path(f"/proc/self/task/{finished.native_id}/stat").exists()
+    assert thread_cpu_seconds(finished) is None
+
+
 def test_the_cpu_report_puts_the_busiest_thread_first(tmp_path: Path) -> None:
     """One JSON line per module names each live thread, busiest first, and the main thread's CPU."""
     report = tmp_path / "threads.jsonl"

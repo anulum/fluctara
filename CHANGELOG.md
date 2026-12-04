@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-04 — Native GIL-release and thread-CPU tests stay meaningful)
+
+- The GIL-release test of the Lomb-Scargle cycle detector may now grow its input to 8,388,608 samples (was 2,097,152). The single-pass detector became fast enough that hosted runners finished the largest input in under the 0.15 s the test needs to observe other Python threads running.
+- `tests/thread_custody_support.thread_cpu_seconds` reports no CPU time for a thread that is no longer alive, as its contract states. The kernel task of a joined thread can stay readable in `/proc` for a moment, which made the thread-custody test fail intermittently. A regression test reproduces that window deterministically.
+
 ### Fixed (2026-12-04 — Logging, telemetry, and sessions-envelope tests stand alone)
 
 - `configure_logging` clears the handlers on `uvicorn`, `uvicorn.error`, and `uvicorn.access` and turns propagation back on, after uvicorn has installed its own stderr handler. Those error lines are JSON and carry the request trace id. `uvicorn.error` and `uvicorn.access` stay at WARNING. Module loggers are created at import and bind their processor chain on the first log, which is after this configuration.

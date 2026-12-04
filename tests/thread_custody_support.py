@@ -140,7 +140,9 @@ def thread_cpu_seconds(thread: threading.Thread) -> float | None:
         thread that has not started, has finished, or on a system without ``/proc``.
     """
     native_id = thread.native_id
-    if native_id is None:
+    # The kernel task can outlive join() by a moment, so a finished thread's /proc
+    # entry may still be readable; liveness, not the entry, decides.
+    if native_id is None or not thread.is_alive():
         return None
     try:
         stat = Path(f"/proc/self/task/{native_id}/stat").read_text(encoding="ascii")

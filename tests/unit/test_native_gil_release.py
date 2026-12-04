@@ -166,7 +166,7 @@ def _longest_pause(call: Call) -> tuple[float, float]:
     [
         (_topology, 16, 262_144),
         (_yin, 4_096, 4_194_304),
-        (_lomb_scargle, 1_024, 2_097_152),
+        (_lomb_scargle, 1_024, 8_388_608),
         (_upde, 1_000, 256_000_000),
         (_ssgf, 1, 65_536),
     ],
