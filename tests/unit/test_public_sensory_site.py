@@ -819,7 +819,7 @@ def test_build_snapshot_without_figure_overrides_falls_back_to_spec_positions() 
         assert "pos_by_figure" not in item
         assert isinstance(item["pos"], dict) and item["pos"]
 
-    # Cover guide/anatomy wrappers and static anchor guards when this file runs standalone in CI.
+    # Cover subsystem wrappers and static anchor guards when this file runs standalone in CI.
     with pytest.raises(SensorySiteError, match="guide must be a mapping"):
         validate_snapshot({**snapshot, "guide": "bad"})
     with pytest.raises(SensorySiteError, match="device_directory"):
@@ -828,6 +828,14 @@ def test_build_snapshot_without_figure_overrides_falls_back_to_spec_positions() 
         validate_snapshot({**snapshot, "anatomy": "bad"})
     with pytest.raises(SensorySiteError, match="anatomy.figures"):
         validate_snapshot({**snapshot, "anatomy": {"figures": []}})
+    with pytest.raises(SensorySiteError, match="layers must be a mapping"):
+        validate_snapshot({**snapshot, "layers": "bad"})
+    with pytest.raises(SensorySiteError, match="layers.schema"):
+        validate_snapshot({**snapshot, "layers": {"schema": "bad"}})
+    with pytest.raises(SensorySiteError, match="insets must be a mapping"):
+        validate_snapshot({**snapshot, "insets": "bad"})
+    with pytest.raises(SensorySiteError, match="insets.schema"):
+        validate_snapshot({**snapshot, "insets": {"schema": "bad"}})
     with pytest.raises(SensorySiteError, match="loop_choreography must be a mapping"):
         validate_snapshot({**snapshot, "loop_choreography": "bad"})
     with pytest.raises(SensorySiteError, match="loop_choreography.schema"):

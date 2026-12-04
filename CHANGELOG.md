@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-04 — Restore 100.00% standalone public sensory page CI coverage)
+
+- Covered the `layers` and `insets` snapshot wrapper refusal paths in `tests/unit/test_public_sensory_site.py` so the standalone `ci-unit-quality.yml` coverage gate over `tools/public_sensory_site.py` and `tools/public_sensory_content.py` passes at `100.00%` statement and branch coverage.
+
 ### Changed (2026-12-04 — Single-responsibility `tools/public_sensory/` package structure)
 
 - Refactored `tools/public_sensory_{lab,layers,insets,ecosystem}.py` into the single-responsibility `tools/public_sensory/` package (`__init__`, `lab_catalog`, `lab_views`, `lab_dossiers_rigs`, `lab`, `layers_specs`, `layers_neural_cutaneous`, `layers_cardiovascular`, `layers_musculoskeletal`, `layers`, `insets_sites`, `insets_plates`, `insets`, `ecosystem_dataset`, `ecosystem`) with zero behavioural change and byte-identical `/sensory/` site output.
