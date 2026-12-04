@@ -58,10 +58,12 @@ pub struct HRVMetrics {
     pub rmssd_ms: f64,
     /// Percentage 0–100 of adjacent absolute differences strictly above 50 ms.
     pub pnn50: f64,
-    /// FFT bin-power sum over inclusive 0.04–0.15 Hz, in ms² (bins sum to the
-    /// windowed tachogram's mean square, whatever the zero padding).
+    /// One-sided Hann-energy-normalised FFT bin-power sum over `[0.04, 0.15)` Hz,
+    /// in ms² (total spectral power conserves the tachogram variance independently
+    /// of zero padding).
     pub lf_power: f64,
-    /// FFT bin-power sum over inclusive 0.15–0.40 Hz, in ms²; shared edge can overlap LF.
+    /// One-sided Hann-energy-normalised FFT bin-power sum over `[0.15, 0.40]` Hz,
+    /// in ms²; disjoint from LF at the 0.15 Hz boundary.
     pub hf_power: f64,
     /// LF/HF if HF>1e-15, otherwise 0; zero can mean unavailable denominator.
     pub lf_hf_ratio: f64,
@@ -157,9 +159,12 @@ impl HRVAnalyzer {
     ///
     /// LF/HF uses a 4 Hz held-value tachogram of the recording, centred and
     /// Hann-windowed over the recording, then zero-padded to at least 64 /
-    /// next-radix-2 samples; bin power is |X|²/(n·N) so band sums do not depend
-    /// on the padding. It is not linear interpolation or Welch density. RSA separately linearly
-    /// resamples at 4 Hz and forward/backward filters before sample SD.
+    /// next-radix-2 samples; one-sided bin power is `c_k·|X[k]|²/(Σw²·N)`
+    /// (`c_k = 2` for interior bins, `1` for DC/Nyquist) so band sums conserve
+    /// the tachogram variance independently of padding, over disjoint LF
+    /// `[0.04, 0.15)` Hz and HF `[0.15, 0.40]` Hz. It is not linear interpolation
+    /// or Welch density. RSA separately linearly resamples at 4 Hz and
+    /// forward/backward filters before sample SD.
     /// Sample entropy is quadratic in interval count; choose bounded windows.
     /// Composites and labels have no fitted individual or clinical calibration.
     pub fn analyze(&self) -> Option<HRVMetrics> {
@@ -236,20 +241,44 @@ impl HRVAnalyzer {
         }
         fft_in_place(&mut spectrum);
 
-        // |X|²/(n·N): the bins sum to the windowed series' mean square whatever N is.
-        let norm = 1.0 / (n as f64 * n_fft as f64);
-        let band = |lo: f64, hi: f64| -> f64 {
-            (0..=n_fft / 2)
-                .filter(|&k| (lo..=hi).contains(&(k as f64 * SPECTRUM_RESAMPLE_HZ / n_fft as f64)))
-                .map(|k| spectrum[k].norm_sqr() * norm)
-                .sum()
-        };
-        let lf = band(0.04, 0.15);
-        let hf = band(0.15, 0.4);
+        // One-sided Parseval normalisation with exact Hann window energy:
+        // c_k * |X[k]|² / (sum(w²) * N_fft) conserves tachogram variance (ms²)
+        // independently of zero-padding length N_fft.
+        let win_power: f64 = window.iter().map(|w| w * w).sum();
+        if win_power <= 0.0 {
+            return (0.0, 0.0, 0.0);
+        }
+        let half = n_fft / 2;
+        let inv_scale = 1.0 / (win_power * n_fft as f64);
+        let freqs: Vec<f64> = (0..=half)
+            .map(|k| k as f64 * SPECTRUM_RESAMPLE_HZ / n_fft as f64)
+            .collect();
+        let bin_power: Vec<f64> = (0..=half)
+            .map(|k| {
+                let one_sided = if k > 0 && k < half { 2.0 } else { 1.0 };
+                spectrum[k].norm_sqr() * one_sided * inv_scale
+            })
+            .collect();
+        let (lf, hf) = split_lf_hf_band_power(&freqs, &bin_power);
         let ratio = if hf > 1e-15 { lf / hf } else { 0.0 };
 
         (lf, hf, ratio)
     }
+}
+
+/// Partition one-sided spectral bin powers into disjoint LF `[0.04, 0.15)` Hz
+/// and HF `[0.15, 0.40]` Hz bands so a bin at `0.15 Hz` is counted once (in HF).
+fn split_lf_hf_band_power(freqs: &[f64], bin_power: &[f64]) -> (f64, f64) {
+    let mut lf = 0.0_f64;
+    let mut hf = 0.0_f64;
+    for (&f, &p) in freqs.iter().zip(bin_power.iter()) {
+        if (0.04..0.15).contains(&f) {
+            lf += p;
+        } else if (0.15..=0.40).contains(&f) {
+            hf += p;
+        }
+    }
+    (lf, hf)
 }
 
 /// Resampling rate (Hz) of the tachogram behind LF and HF power.
@@ -871,5 +900,42 @@ mod tests {
         zero.add_rr_interval(850.0);
         assert_eq!(zero.buffer_len(), 0);
         assert!(zero.analyze().is_none());
+    }
+
+    #[test]
+    fn hrv_band_power_conserves_hann_parseval_variance_and_disjoint_0_15hz_boundary() {
+        // 1. Parseval energy check: a held-sample (zero-order-hold, T = 1 s) tachogram of a
+        //    pure tone at frequency f places sinc^2(f * T) of its variance in the fundamental
+        //    (8/pi^2 = 0.8106 at 0.25 Hz; 0.9675 at 0.10 Hz), with the remainder in ZOH
+        //    harmonics above 0.40 Hz. One-sided Hann-energy-normalised band power must match
+        //    that analytical value within 3%, rather than losing 7.27 dB (factor 16/3).
+        for (freq_hz, is_hf) in [(0.25_f64, true), (0.10_f64, false)] {
+            let rr = modulated_rr(120, freq_hz, 40.0);
+            let tach = held_tachogram(&rr, SPECTRUM_RESAMPLE_HZ);
+            let mean = tach.iter().sum::<f64>() / tach.len() as f64;
+            let var_ms2 = tach.iter().map(|&v| (v - mean).powi(2)).sum::<f64>() / tach.len() as f64;
+            let arg = std::f64::consts::PI * freq_hz;
+            let zoh_sinc2 = (arg.sin() / arg).powi(2);
+            let expected_ms2 = var_ms2 * zoh_sinc2;
+            let m = analyze_series(&rr);
+            let measured = if is_hf { m.hf_power } else { m.lf_power };
+            let rel_err = (measured / expected_ms2 - 1.0).abs();
+            assert!(
+                rel_err < 0.03,
+                "f={freq_hz} Hz power ({measured:.2} ms^2) must match analytical ZOH Parseval energy ({expected_ms2:.2} ms^2), rel_err={rel_err:.4}"
+            );
+        }
+
+        // 2. Disjoint boundary check: a bin at exactly 0.15 Hz must belong solely to HF
+        //    and never be double-counted across LF [0.04, 0.15) and HF [0.15, 0.40].
+        let freqs = [0.02, 0.04, 0.10, 0.15, 0.25, 0.40, 0.50];
+        let powers = [5.0, 1.0, 2.0, 10.0, 3.0, 4.0, 7.0];
+        let (lf, hf) = split_lf_hf_band_power(&freqs, &powers);
+        assert!((lf - 3.0).abs() < 1e-12, "expected LF=3.0, got {lf}");
+        assert!((hf - 17.0).abs() < 1e-12, "expected HF=17.0, got {hf}");
+        assert!(
+            (lf + hf - 20.0).abs() < 1e-12,
+            "LF + HF must equal total in [0.04, 0.40] without double-counting 0.15 Hz"
+        );
     }
 }

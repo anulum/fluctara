@@ -25,6 +25,19 @@ next request starts from an empty buffer and a loop in its first state.
 ``privacy_choice_required`` (since 2026-11-22 for the first five).
 ``/demo/step`` makes its own synthetic signal and needs no choice.
 
+**HRV metrics.** LF (``[0.04, 0.15)`` Hz) and HF (``[0.15, 0.40]`` Hz) power
+come from a 4 Hz tachogram of the buffered intervals that is centred,
+Hann-windowed over the recording, zero-padded, and normalised with one-sided
+Hann-window energy (``c_k * |X[k]|² / (sum(Hann²) * N_fft)``) so total spectral
+power conserves tachogram variance (``ms²``) independently of zero-padding and
+the ``0.15 Hz`` boundary bin is counted once (in HF). **Scale note (since
+2026-12-04):** absolute ``lf_power`` and ``hf_power`` in ``ms²`` are about
+``16/3`` (~``5.33×``) higher than under the earlier uncompensated two-sided
+scaling (so readings recorded before 2026-12-04 are about ``5.3×`` lower and
+should not be compared directly without rescaling); ``lf_hf_ratio``,
+``rmssd_ms``, ``sdnn_ms``, stress/recovery indices, and HRV state
+classification are unaffected.
+
 Endpoints
 ---------
 

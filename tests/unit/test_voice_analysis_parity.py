@@ -636,3 +636,46 @@ def test_voiceai_older_wheel_fallback_preserves_measured_pitch_dispersion(
     assert legacy_res.pitch_mean_hz == pytest.approx(round(expected.pitch_hz, 1), abs=0.2)
     assert legacy_res.pitch_std_hz == pytest.approx(round(expected.pitch_std_hz, 1), abs=0.2)
     assert legacy_res.pitch_std_hz > 8.0
+
+
+def test_parabolic_extremum_curvature_and_clamped_delta_parity_with_rust() -> None:
+    """Python _parabolic_extremum matches Rust on clamped-delta and wrong-curvature cases."""
+    # Exact analytical reference cases mirrored in fluctara-signal/src/voice_analysis.rs.
+    cases: list[tuple[list[float], int, bool, float, float]] = [
+        # Clamped +0.5 maximum: p(0.5) = 0.80 + 0.5*0.90*0.5 + 0.5*(-0.70)*0.25 = 0.9375.
+        ([0.0, 0.80, 0.90], 1, True, 1.5, 0.9375),
+        # Clamped +0.5 minimum: p(0.5) = 0.20 + 0.5*(-0.90)*0.5 + 0.5*(0.70)*0.25 = 0.0625.
+        ([1.0, 0.20, 0.10], 1, False, 1.5, 0.0625),
+        # Wrong curvature returns unrefined (idx, y[idx]): convex queried for max, concave for min.
+        ([0.9, 0.5, 0.8], 1, True, 1.0, 0.5),
+        ([0.2, 0.8, 0.3], 1, False, 1.0, 0.8),
+        # Unclamped exact vertex: p(x) = -2*(x - 0.25)^2 + 1.0.
+        ([-2.125, 0.875, -0.125], 1, True, 1.25, 1.0),
+        # Boundary and flat triplets return unrefined.
+        ([0.2, 0.8, 0.3], 0, True, 0.0, 0.2),
+        ([0.2, 0.8, 0.3], 2, True, 2.0, 0.3),
+        ([0.5, 0.5, 0.5], 1, True, 1.0, 0.5),
+    ]
+    for arr_list, idx, find_max, exp_pos, exp_val in cases:
+        pos, val = acoustics._parabolic_extremum(
+            np.asarray(arr_list, dtype=np.float64), idx, find_max=find_max
+        )
+        assert pos == pytest.approx(exp_pos, abs=1e-12)
+        assert val == pytest.approx(exp_val, abs=1e-12)
+
+    # Full-pipeline Rust vs Python parity on a skewed asymmetric harmonic pulse train where
+    # discrete peaks sit near half-sample offsets and exercise parabolic peak refinement.
+    sr = 16_000.0
+    t = np.arange(int(0.6 * sr), dtype=np.float64) / sr
+    skewed = (
+        np.sin(2.0 * math.pi * 173.3 * t)
+        + 0.45 * np.sin(4.0 * math.pi * 173.3 * t + 0.6)
+        + 0.20 * np.sin(6.0 * math.pi * 173.3 * t + 1.1)
+    )
+    r_f0, r_jit, r_shim, r_hnr = py_analyze_voice(skewed.tolist(), sr)
+    py_res = acoustics.analyze(skewed, sr)
+    assert r_f0 is not None
+    assert abs(round(r_f0, 2) - py_res.pitch_hz) <= 0.02
+    assert abs(round(r_jit, 5) - py_res.jitter_rel) <= 1e-4
+    assert abs(round(r_shim, 5) - py_res.shimmer_rel) <= 1e-4
+    assert abs(round(r_hnr, 2) - py_res.hnr_db) <= 0.05

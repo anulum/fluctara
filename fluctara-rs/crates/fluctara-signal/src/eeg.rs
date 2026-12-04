@@ -597,10 +597,11 @@ fn median(values: &[f64]) -> f64 {
 /// rate, so a clean rhythm of any amplitude or frequency is not a movement.
 /// Until 2026-11-26 the rule was a fixed 500 µV/s slope, which a clean 10 Hz
 /// alpha wave of 8 µV or more exceeds (peak slope 2π·10·A µV/s).
-/// Otherwise a length below 32 or not a power of two uses only
-/// peak-to-peak>150 uV for Blink; it is not zero-padded into a spectral test.
-/// For radix-2 lengths ≥ 32: Blink needs p-p>100 uV and >60% bin power in
-/// inclusive 0.5–4 Hz; Muscle needs p-p>50 uV and >40% in inclusive 30–100 Hz.
+/// Otherwise a length below 32 uses only peak-to-peak>150 uV for Blink.
+/// For any length ≥ 32, the signal is Hann-windowed over its actual length and
+/// zero-padded to the next power of two via [`FFTProcessor::padded_power_spectrum`]:
+/// Blink needs p-p>100 uV and >60% bin power in inclusive 0.5–4 Hz; Muscle needs
+/// p-p>50 uV and >40% in inclusive 30–100 Hz.
 /// Total FFT bin power below 1e-30 is Clean. No finite/unit/rate validation or
 /// clinical qualification is performed; Clean means no rule fired.
 pub fn classify_artifact(signal: &[f64], sample_rate: f64) -> ArtifactType {
@@ -617,10 +618,8 @@ pub fn classify_artifact(signal: &[f64], sample_rate: f64) -> ArtifactType {
         return ArtifactType::Movement;
     }
 
-    // Need FFT for frequency analysis
-    let n = signal.len().next_power_of_two().max(32);
-    if signal.len() < n {
-        // If signal too short for FFT, use amplitude only
+    // Need at least 32 samples for spectral frequency analysis.
+    if signal.len() < 32 {
         return if pp > 150.0 {
             ArtifactType::Blink
         } else {
@@ -628,10 +627,9 @@ pub fn classify_artifact(signal: &[f64], sample_rate: f64) -> ArtifactType {
         };
     }
 
+    let n = signal.len().next_power_of_two();
     let proc = crate::fft::FFTProcessor::new(sample_rate, n);
-    let mut padded = vec![0.0; n];
-    padded[..signal.len()].copy_from_slice(signal);
-    let (freqs, power) = proc.power_spectrum(&padded);
+    let (freqs, power) = proc.padded_power_spectrum(signal);
 
     let low_power = proc.band_power(&freqs, &power, 0.5, 4.0);
     let high_power = proc.band_power(&freqs, &power, 30.0, 100.0);
@@ -1258,5 +1256,27 @@ mod tests {
         // while any threshold strictly below it is flagged.
         assert!(!proc.has_kurtosis_artifact(&blink, k_blink));
         assert!(proc.has_kurtosis_artifact(&blink, k_blink - 1.0e-9));
+    }
+
+    #[test]
+    fn classify_artifact_detects_muscle_and_blink_on_non_power_of_two_windows() {
+        // 500 samples = 2.0 s @ 250 Hz (non-power-of-two, realistic EEG epoch length).
+        let muscle_500: Vec<f64> = (0..500)
+            .map(|i| 45.0 * (2.0 * PI * 50.0 * i as f64 / 250.0).sin())
+            .collect();
+        assert_eq!(
+            classify_artifact(&muscle_500, 250.0),
+            ArtifactType::Muscle,
+            "500-sample 50 Hz 90 uVpp muscle epoch must not bypass spectral classification"
+        );
+
+        let blink_500: Vec<f64> = (0..500)
+            .map(|i| 65.0 * (2.0 * PI * 2.0 * i as f64 / 250.0).sin())
+            .collect();
+        assert_eq!(
+            classify_artifact(&blink_500, 250.0),
+            ArtifactType::Blink,
+            "500-sample 2 Hz 130 uVpp blink epoch must be detected spectrally"
+        );
     }
 }

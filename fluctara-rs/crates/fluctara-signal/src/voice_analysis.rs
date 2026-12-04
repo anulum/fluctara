@@ -68,17 +68,28 @@ fn ifft_in_place(buf: &mut [Complex64]) {
 }
 
 /// Refine a 1-D discrete extremum at `idx` using 3-point parabolic interpolation.
-fn parabolic_extremum(y: &[f64], idx: usize) -> (f64, f64) {
+///
+/// When `find_max` is `true`, only concave curvature (`s0 + s2 - 2*s1 < -1e-15`) is
+/// refined; when `find_max` is `false`, only convex curvature (`s0 + s2 - 2*s1 > 1e-15`)
+/// is refined. Opposite-curvature or flat triplets return `(idx as f64, y[idx])` unchanged.
+/// The refined value evaluates the fitted quadratic directly at the clamped offset
+/// `delta ∈ [-0.5, 0.5]` so boundary clamping yields the exact parabola value `p(delta)`.
+fn parabolic_extremum(y: &[f64], idx: usize, find_max: bool) -> (f64, f64) {
     if idx == 0 || idx + 1 >= y.len() {
         return (idx as f64, y[idx]);
     }
     let (s0, s1, s2) = (y[idx - 1], y[idx], y[idx + 1]);
     let denom = s0 + s2 - 2.0 * s1;
-    if denom.abs() < 1e-15 {
+    let valid_curvature = if find_max {
+        denom < -1e-15
+    } else {
+        denom > 1e-15
+    };
+    if !valid_curvature {
         return (idx as f64, s1);
     }
     let delta = (0.5 * (s0 - s2) / denom).clamp(-0.5, 0.5);
-    let val = s1 - 0.25 * (s0 - s2) * delta;
+    let val = s1 + 0.5 * (s2 - s0) * delta + 0.5 * denom * delta * delta;
     (idx as f64 + delta, val)
 }
 
@@ -212,7 +223,7 @@ pub fn detect_pitch(samples: &[f64], sample_rate: f64, min_hz: f64, max_hz: f64)
         }
     };
 
-    let (refined, _) = parabolic_extremum(&cmnd, tau);
+    let (refined, _) = parabolic_extremum(&cmnd, tau, false);
     if refined <= 0.0 || !refined.is_finite() {
         return None;
     }
@@ -329,7 +340,7 @@ impl HannAutocorr {
                 best_k = k;
             }
         }
-        let (_, r_refined) = parabolic_extremum(&rx_band, best_k);
+        let (_, r_refined) = parabolic_extremum(&rx_band, best_k, true);
         if r_refined <= 0.0 || !r_refined.is_finite() {
             return None;
         }
@@ -574,7 +585,7 @@ fn cycle_jitter_shimmer_voiced(
                 }
                 continue;
             }
-            let (first_pos, first_val) = parabolic_extremum(&stretch, best_idx);
+            let (first_pos, first_val) = parabolic_extremum(&stretch, best_idx, true);
             let mut chain_t = vec![first_pos];
             let mut chain_a = vec![first_val.max(0.0)];
             let next_cursor;
@@ -605,7 +616,7 @@ fn cycle_jitter_shimmer_voiced(
                     next_cursor = lo.max(last.ceil() as usize + 1);
                     break;
                 }
-                let (pos, val) = parabolic_extremum(&stretch, pk_idx);
+                let (pos, val) = parabolic_extremum(&stretch, pk_idx, true);
                 chain_t.push(pos);
                 chain_a.push(val.max(0.0));
             }
@@ -1372,5 +1383,48 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn parabolic_extremum_repro_wrong_curvature_and_clamped_delta() {
+        // 1. Clamped delta maximum: s0=0.0, s1=0.80, s2=0.90 -> denom=-0.70 < 0 (concave max),
+        //    raw delta = 0.5*(-0.90)/(-0.70) = +0.6429 -> clamped to +0.5.
+        //    Exact parabola value at x=+0.5: p(0.5) = 0.80 + 0.5*(0.90)*0.5 + 0.5*(-0.70)*0.25 = 0.9375.
+        let y_clamped_max = [0.0, 0.80, 0.90];
+        let (pos, val) = parabolic_extremum(&y_clamped_max, 1, true);
+        assert!((pos - 1.5).abs() < 1e-12);
+        assert!(
+            (val - 0.9375).abs() < 1e-12,
+            "clamped-delta parabola value must equal p(0.5)=0.9375, got {val}"
+        );
+
+        // 2. Clamped delta minimum: s0=1.0, s1=0.20, s2=0.10 -> denom=+0.70 > 0 (convex min),
+        //    raw delta = 0.5*(0.90)/0.70 = +0.6429 -> clamped to +0.5.
+        //    Exact parabola value at x=+0.5: p(0.5) = 0.20 + 0.5*(-0.90)*0.5 + 0.5*(0.70)*0.25 = 0.0625.
+        let y_clamped_min = [1.0, 0.20, 0.10];
+        let (pos_min, val_min) = parabolic_extremum(&y_clamped_min, 1, false);
+        assert!((pos_min - 1.5).abs() < 1e-12);
+        assert!(
+            (val_min - 0.0625).abs() < 1e-12,
+            "clamped-delta minimum must equal p(0.5)=0.0625, got {val_min}"
+        );
+
+        // 3. Wrong curvature must return unrefined (idx, y[idx]):
+        //    convex triplet queried for maximum -> unrefined; concave triplet queried for minimum -> unrefined.
+        let y_convex = [0.9, 0.5, 0.8];
+        assert_eq!(parabolic_extremum(&y_convex, 1, true), (1.0, 0.5));
+        let y_concave = [0.2, 0.8, 0.3];
+        assert_eq!(parabolic_extremum(&y_concave, 1, false), (1.0, 0.8));
+
+        // 4. Unclamped symmetric/asymmetric extrema match vertex formula:
+        //    p(x) = -2*(x - 0.25)^2 + 1.0 -> s0=-2.125, s1=0.875, s2=-0.125 -> (1.25, 1.0).
+        let y_exact_max = [-2.125, 0.875, -0.125];
+        let (p_ex, v_ex) = parabolic_extremum(&y_exact_max, 1, true);
+        assert!((p_ex - 1.25).abs() < 1e-12 && (v_ex - 1.0).abs() < 1e-12);
+
+        // 5. Boundary and flat triplets return unrefined.
+        assert_eq!(parabolic_extremum(&y_concave, 0, true), (0.0, 0.2));
+        assert_eq!(parabolic_extremum(&y_concave, 2, true), (2.0, 0.3));
+        assert_eq!(parabolic_extremum(&[0.5, 0.5, 0.5], 1, true), (1.0, 0.5));
     }
 }

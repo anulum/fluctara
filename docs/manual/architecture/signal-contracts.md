@@ -41,17 +41,20 @@ not density. Short input panics; extra samples are ignored.
 `1/(segment count * sum(Hann²) * rate)`. Interior bins are doubled except DC and
 Nyquist. Values are input-unit squared per Hz. There is no mean subtraction or
 detrending. The step truncates (1-overlap)*segment_len to an integer, at least
-one; incomplete trailing samples are ignored. Length must be radix-2, at most
-the input length, and overlap must be in [0,1), otherwise it panics.
-Use segments of at least four for nonzero window energy: one is accepted,
-while two produces an all-zero Hann window and nonfinite density.
+one; incomplete trailing samples are ignored. `sample_rate` must be finite and
+positive, `segment_len` must be a power of two of at least four (so the
+symmetric Hann window has nonzero energy) and at most the input length, and
+`overlap` must be in `[0, 1)`; otherwise `welch_psd` panics (and the Python
+binding `py_welch_psd` raises `ValueError`).
 
 `hanning_window` returns empty for zero, [1] for one and [0,0] for two.
-`fft::fft_in_place` rejects empty/non-radix-2 buffers and has no stored-rate
-or window dependency. `band_power` sums zipped bin values in an inclusive Hz
-range, stopping at the shorter slice; it does not multiply densities by bin
-width. `peak_frequency` uses the same pairing and range and returns the last
-maximum on a tie, even for all-zero powers. None means no eligible bin.
+`fft::fft_in_place` rejects empty/non-radix-2 buffers, precomputes exact
+root-of-unity twiddles to avoid iterative multiplication drift across large
+transforms, and has no stored-rate or window dependency. `band_power` sums
+zipped bin values in an inclusive Hz range, stopping at the shorter slice; it
+does not multiply densities by bin width. `peak_frequency` uses the same pairing
+and range and returns the last maximum on a tie, even for all-zero powers. None
+means no eligible bin.
 
 ## Persistent filters
 
@@ -70,11 +73,14 @@ between calls. Empty input is a no-op; `reset` clears state without redesigning.
 Q=1/√2. The upper edge is limited to 0.999*Nyquist; rate, lower edge and ordering
 remain unchecked. The product response need not have exact −3 dB combined edges.
 
-For two or more samples, `filtfilt` reflects min(6,N−1) samples at each end,
-resets before each pass, reverses between passes and returns the centre slice.
-It cancels steady-state phase while squaring amplitude response and retaining
-edge transients. This is reflection padding with zero-state resets, not a full
-Gustafsson initial-state solution or unbiased amplitude estimator.
+For two or more samples, `filtfilt` reflects
+`min(max(15, min(ceil(2 * sample_rate / low_hz), 2048)), N − 1)` samples at each
+end (covering two cycles of the low-frequency cutoff within the cap), resets
+before each pass, reverses between passes and returns the centre slice.
+It cancels steady-state phase while squaring amplitude response and suppressing
+start/end transients when the recording spans the cutoff settling length. This
+is cutoff-aware reflection padding with zero-state resets, not a full Gustafsson
+initial-state solution or unbiased amplitude estimator.
 Afterward the state belongs to the reversed padded pass. Empty/one-sample input
 uses the current forward state without reset; a following streaming filter call
 must choose its own reset boundary.
@@ -127,12 +133,14 @@ over 1.4826 × the median absolute deviation, `max_step_robust_z`) exceeds
 `MOVEMENT_STEP_ROBUST_Z` = 8. The test has no units and ignores the rate, so a
 clean rhythm of any amplitude or frequency is not a movement; until 2026-11-26 it
 was a fixed 500 µV/s slope, which flagged any clean 10 Hz alpha of 8 µV or more. When more than half the steps are identical (rounding, `f32` input, ADC plateaus) the median absolute deviation is zero, and the spread falls back to √(π/2) × the mean absolute deviation. Steps within rounding of the window's magnitude (64 ε × max|x|) are not steps. A non-finite sample makes the window a movement.
-Otherwise, input below 32 samples or of non-radix-2 length takes an
-amplitude-only branch: peak-to-peak>150 µV yields Blink, otherwise Clean.
-Such input is not padded into a spectral classification.
+Otherwise, input below 32 samples takes an amplitude-only branch:
+peak-to-peak>150 µV yields Blink, otherwise Clean.
 
-For radix-2 lengths≥32, Blink requires peak-to-peak>100 µV and >60% power in
-inclusive 0.5–4 Hz; Muscle requires >50 µV and >40% in inclusive 30–100 Hz.
+For any length ≥ 32 (including non-power-of-two epoch lengths), the signal is
+Hann-windowed over its actual length and zero-padded to the next power of two
+via `FFTProcessor::padded_power_spectrum`: Blink requires peak-to-peak>100 µV
+and >60% power in inclusive 0.5–4 Hz; Muscle requires >50 µV and >40% in
+inclusive 30–100 Hz.
 Near-zero total returns Clean. Clean means no rule triggered, not sensor
 qualification; thresholds have no clinical validation supplied here.
 
@@ -150,11 +158,14 @@ SDNN uses sample variance (N−1 denominator); RMSSD is the root mean square
 successive difference, both in ms. pNN50 is a percentage, with strict >50 ms
 differences.
 
-LF/HF uses a 4 Hz held-value RR tachogram, extended to the next power of two
-(at least 64) by repeating the final value, then mean-centred and processed
-by raw Hann FFT bin sums. It is not linear interpolation or Welch PSD.
-LF [0.04,0.15] and HF [0.15,0.40] are inclusive and can share an edge bin;
-powers are ms². LF/HF returns zero if HF≤1e-15.
+LF/HF uses a 4 Hz held-value RR tachogram, mean-centred and Hann-windowed over
+the recording, then zero-padded to the next power of two (at least 64).
+One-sided bin power is `c_k * |X[k]|² / (sum(Hann²) * N_fft)` (`c_k = 2` for
+interior bins, `1` for DC and Nyquist) so total spectral power conserves the
+tachogram variance (`ms²`) independently of zero-padding. It is not linear
+interpolation or Welch PSD. LF `[0.04, 0.15)` Hz (half-open) and HF
+`[0.15, 0.40]` Hz are disjoint so a bin at `0.15 Hz` is counted once (in HF);
+powers are ms² (since 2026-12-04, values are ~16/3 ≈ 5.33× higher than earlier uncompensated two-sided outputs, so pre-2026-12-04 values are ~5.3× lower; LF/HF is unaffected). LF/HF returns zero if HF≤1e-15.
 
 RSA follows a separate linear 4 Hz resampling path, then mean removal,
 forward/backward 0.15–0.40 Hz filtering and sample SD in ms. It returns zero
@@ -219,10 +230,12 @@ arithmetic within signed 32-bit range and bound allocation/work at the caller.
 
 `detect_pitch` uses single-frame YIN (de Cheveigné & Kawahara 2002) with fixed
 difference-window size, cumulative mean normalisation, first local dip below
-0.15, a best-candidate fallback at≤0.5 and parabolic refinement. There is no
-pYIN/HMM smoothing. Rate and search bounds are Hz. It returns None for
-inadequate frames, non-finite inputs, nonpositive/reversed bounds or no
-accepted periodic candidate. Refined pitch is not clamped to bounds.
+0.15, a best-candidate fallback at≤0.5 and curvature-checked parabolic minimum
+refinement (evaluating the fitted quadratic directly at the clamped offset
+`delta ∈ [-0.5, 0.5]`, and returning the unrefined bin when curvature is flat
+or concave). There is no pYIN/HMM smoothing. Rate and search bounds are Hz. It
+returns None for inadequate frames, non-finite inputs, nonpositive/reversed
+bounds or no accepted periodic candidate. Refined pitch is not clamped to bounds.
 
 `jitter` divides mean adjacent absolute period differences by mean period;
 `shimmer` applies the same ratio to positive cycle amplitudes. Consistent

@@ -102,18 +102,21 @@ def _frame_signal(arr: npt.NDArray[np.float64], frame: int, hop: int) -> npt.NDA
     return framed
 
 
-def _parabolic_extremum(y: npt.NDArray[np.float64], idx: int) -> tuple[float, float]:
-    """Refine extremum location and value around ``idx`` via 3-point parabola."""
+def _parabolic_extremum(
+    y: npt.NDArray[np.float64], idx: int, *, find_max: bool
+) -> tuple[float, float]:
+    """Refine extremum location and value around ``idx`` via curvature-checked 3-point parabola."""
     if idx <= 0 or idx + 1 >= y.size:
         return float(idx), float(y[idx])
     s0 = float(y[idx - 1])
     s1 = float(y[idx])
     s2 = float(y[idx + 1])
     denom = s0 + s2 - 2.0 * s1
-    if abs(denom) < 1e-15:
+    valid_curvature = denom < -1e-15 if find_max else denom > 1e-15
+    if not valid_curvature:
         return float(idx), s1
     delta = max(-0.5, min(0.5, 0.5 * (s0 - s2) / denom))
-    val = s1 - 0.25 * (s0 - s2) * delta
+    val = s1 + 0.5 * (s2 - s0) * delta + 0.5 * denom * delta * delta
     return float(idx) + delta, val
 
 
@@ -164,7 +167,7 @@ def _yin_pitch(frame: npt.NDArray[np.float64], sr: float) -> float:
             return 0.0
         best_tau = cand
 
-    refined, _ = _parabolic_extremum(cmnd, best_tau)
+    refined, _ = _parabolic_extremum(cmnd, best_tau, find_max=False)
     return sr / refined
 
 
@@ -194,7 +197,7 @@ def _boersma_hnr_peak(
     rw_band = rw_norm[lo : hi + 1]
     rx_band = np.where(rw_band > 1e-6, ra_norm / np.where(rw_band > 1e-6, rw_band, 1.0), 0.0)
     k = int(np.argmax(rx_band))
-    _, r_peak = _parabolic_extremum(rx_band, k)
+    _, r_peak = _parabolic_extremum(rx_band, k, find_max=True)
     return min(r_peak, 1.0 - 1e-6) if r_peak > 0.0 else 0.0
 
 
@@ -334,7 +337,7 @@ def _cycle_jitter_shimmer_voiced(
                 else:
                     cursor += max(1, int(math.floor(0.5 * t0_seed)))
                 continue
-            first_pos, first_val = _parabolic_extremum(stretch, best_idx)
+            first_pos, first_val = _parabolic_extremum(stretch, best_idx, find_max=True)
             chain_t = [first_pos]
             chain_a = [max(0.0, first_val)]
             next_cursor = seg_len
@@ -360,7 +363,7 @@ def _cycle_jitter_shimmer_voiced(
                 if loc_span <= min_voiced_span or float(stretch[pk_idx]) < cont_thresh:
                     next_cursor = max(lo, int(math.ceil(last)) + 1)
                     break
-                pos, val = _parabolic_extremum(stretch, pk_idx)
+                pos, val = _parabolic_extremum(stretch, pk_idx, find_max=True)
                 chain_t.append(pos)
                 chain_a.append(max(0.0, val))
 

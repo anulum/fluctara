@@ -373,8 +373,28 @@ fn py_welch_psd(
     sample_rate: f64,
     segment_len: usize,
     overlap: f64,
-) -> (Vec<f64>, Vec<f64>) {
-    py.detach(|| fluctara_signal::welch_psd(&signal, sample_rate, segment_len, overlap))
+) -> PyResult<(Vec<f64>, Vec<f64>)> {
+    if !sample_rate.is_finite() || sample_rate <= 0.0 {
+        return Err(pyo3::exceptions::PyValueError::new_err(
+            "sample_rate must be finite and positive",
+        ));
+    }
+    if segment_len < 4 || !segment_len.is_power_of_two() {
+        return Err(pyo3::exceptions::PyValueError::new_err(
+            "segment_len must be a power of 2 and at least 4",
+        ));
+    }
+    if signal.len() < segment_len {
+        return Err(pyo3::exceptions::PyValueError::new_err(
+            "signal shorter than segment_len",
+        ));
+    }
+    if !(0.0..1.0).contains(&overlap) {
+        return Err(pyo3::exceptions::PyValueError::new_err(
+            "overlap must be in [0, 1)",
+        ));
+    }
+    Ok(py.detach(|| fluctara_signal::welch_psd(&signal, sample_rate, segment_len, overlap)))
 }
 
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {

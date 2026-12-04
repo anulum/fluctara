@@ -104,6 +104,13 @@ class TestPyO3ClassifyArtifact:
         signal[300:] = [value + 300.0 for value in signal[300:]]
         assert fluctara_engine.py_classify_artifact(signal, 256.0) == "Movement"
 
+    def test_non_power_of_two_window_runs_spectral_classification(self) -> None:
+        """500-sample (2 s @ 250 Hz) epochs are zero-padded rather than falling back to Clean."""
+        muscle = [45.0 * math.sin(2 * math.pi * 50.0 * i / 250.0) for i in range(500)]
+        blink = [65.0 * math.sin(2 * math.pi * 2.0 * i / 250.0) for i in range(500)]
+        assert fluctara_engine.py_classify_artifact(muscle, 250.0) == "Muscle"
+        assert fluctara_engine.py_classify_artifact(blink, 250.0) == "Blink"
+
 
 class TestPyO3WelchPSD:
     def test_basic_peak(self) -> None:
@@ -120,6 +127,21 @@ class TestPyO3WelchPSD:
         signal = [math.sin(2 * math.pi * 15 * i / 256) for i in range(1024)]
         _, psd = fluctara_engine.py_welch_psd(signal, 256.0, 256, 0.5)
         assert all(p >= 0 for p in psd)
+
+    def test_rejects_degenerate_segment_len_rate_and_overlap(self) -> None:
+        """py_welch_psd raises ValueError for segment_len < 4, bad rate, short input, or overlap."""
+        sig = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
+        for bad_seg in (0, 1, 2, 3, 6):
+            with pytest.raises(ValueError, match="segment_len"):
+                fluctara_engine.py_welch_psd(sig, 256.0, bad_seg, 0.5)
+        with pytest.raises(ValueError, match="sample_rate"):
+            fluctara_engine.py_welch_psd(sig, 0.0, 4, 0.5)
+        with pytest.raises(ValueError, match="sample_rate"):
+            fluctara_engine.py_welch_psd(sig, float("nan"), 4, 0.5)
+        with pytest.raises(ValueError, match="shorter"):
+            fluctara_engine.py_welch_psd([1.0, 2.0], 256.0, 4, 0.5)
+        with pytest.raises(ValueError, match="overlap"):
+            fluctara_engine.py_welch_psd(sig, 256.0, 4, 1.0)
 
 
 class TestPyO3EEGProcessorExtended:

@@ -204,9 +204,14 @@ const BUTTERWORTH_Q: f64 = std::f64::consts::FRAC_1_SQRT_2;
 pub struct ButterworthBandpass {
     highpass: BiquadFilter,
     lowpass: BiquadFilter,
+    sample_rate: f64,
+    low_hz: f64,
 }
 
 impl ButterworthBandpass {
+    /// Maximum reflection pad length per end in [`Self::filtfilt`].
+    const MAX_FILTFILT_PAD: usize = 2048;
+
     /// Validate parameters and create zero-state high-pass + low-pass Butterworth sections.
     ///
     /// # Errors
@@ -230,6 +235,8 @@ impl ButterworthBandpass {
                 BUTTERWORTH_Q,
             )?,
             lowpass: BiquadFilter::try_new(FilterType::Lowpass, sample_rate, high, BUTTERWORTH_Q)?,
+            sample_rate,
+            low_hz,
         })
     }
 
@@ -242,6 +249,8 @@ impl ButterworthBandpass {
         Self {
             highpass: BiquadFilter::new(FilterType::Highpass, sample_rate, low_hz, BUTTERWORTH_Q),
             lowpass: BiquadFilter::new(FilterType::Lowpass, sample_rate, high, BUTTERWORTH_Q),
+            sample_rate,
+            low_hz,
         }
     }
 
@@ -259,14 +268,17 @@ impl ButterworthBandpass {
         self.lowpass.filter(&hp)
     }
 
-    /// Apply forward/backward filtering with reflected endpoint padding.
+    /// Apply forward/backward filtering with cutoff-aware reflected endpoint padding.
     ///
-    /// For length at least two, pad by min(6, N-1), reset before each pass,
-    /// reverse between passes, and return the original-length centre slice.
-    /// This cancels steady-state phase but squares the amplitude response;
-    /// finite-window edge transients remain. State after return is that of the
-    /// reversed padded pass, not a continuation of the input's forward pass.
-    /// Empty or one-sample inputs use a forward pass without resetting.
+    /// For length at least two, pad each end by
+    /// `min(max(15, min(ceil(2 * sample_rate / low_hz), 2048)), N - 1)` samples
+    /// (covering two cycles of the low-frequency cutoff within the cap), reset
+    /// before each pass, reverse between passes, and return the original-length
+    /// centre slice. This cancels steady-state phase while squaring the amplitude
+    /// response; finite-window edge transients remain when the input is shorter
+    /// than the cutoff settling length. State after return is that of the reversed
+    /// padded pass, not a continuation of the input's forward pass. Empty or
+    /// one-sample inputs use a forward pass without resetting.
     ///
     /// ```
     /// use fluctara_signal::ButterworthBandpass;
@@ -281,8 +293,21 @@ impl ButterworthBandpass {
     /// ```
     pub fn filtfilt(&mut self, input: &[f64]) -> Vec<f64> {
         let n = input.len();
-        // Reflection pad on each end to absorb the start-up transient.
-        let pad = (3 * 2).min(n.saturating_sub(1));
+        // Reflection pad on each end to absorb the start-up transient: at least 3×5
+        // samples (4th-order cascade), scaling to ~2 periods of the low-frequency cutoff
+        // (capped at MAX_FILTFILT_PAD and n - 1).
+        let cutoff_pad = if self.sample_rate.is_finite()
+            && self.sample_rate > 0.0
+            && self.low_hz.is_finite()
+            && self.low_hz > 0.0
+        {
+            (2.0 * self.sample_rate / self.low_hz)
+                .min(Self::MAX_FILTFILT_PAD as f64)
+                .ceil() as usize
+        } else {
+            0
+        };
+        let pad = (3 * 5).max(cutoff_pad).min(n.saturating_sub(1));
         if pad == 0 {
             return self.filter(input);
         }
@@ -481,5 +506,45 @@ mod tests {
         assert_eq!(f.process_sample(f64::INFINITY), 0.0);
         let next = f.process_sample(1.0);
         assert!(next.is_finite() && next > 0.0);
+    }
+
+    #[test]
+    fn butterworth_filtfilt_cutoff_aware_pad_suppresses_low_freq_edge_transient() {
+        // Odd reflection around x[0] is exact for C + sin(2*pi*f*t). With only a 6-sample pad
+        // at 4 Hz (< 1/4 cycle of the 0.15 Hz high-pass cutoff), the zero-state start-up
+        // transient swamps the first period (rel_err > 14.0 with DC=100, and 0.0425 even at
+        // DC=0). Cutoff-aware padding (~2 cycles = 54 samples) suppresses both below 1% / 0.1%.
+        let sr = 4.0;
+        let n = 512;
+        for (dc_offset, max_rel_err) in [(0.0_f64, 0.001_f64), (100.0_f64, 0.02_f64)] {
+            let x: Vec<f64> = (0..n)
+                .map(|i| dc_offset + (2.0 * PI * 0.25 * i as f64 / sr).sin())
+                .collect();
+            let y = ButterworthBandpass::new(sr, 0.15, 0.40).filtfilt(&x);
+            let steady_peak = y[256..272].iter().map(|v| v.abs()).fold(0.0_f64, f64::max);
+            let max_edge_err = y[..16]
+                .iter()
+                .zip(&y[256..272])
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0_f64, f64::max);
+            let rel_err = max_edge_err / steady_peak;
+            assert!(
+                rel_err < max_rel_err,
+                "filtfilt start-edge transient too large (dc={dc_offset}): max_edge_err={max_edge_err:.5}, steady_peak={steady_peak:.4}, rel_err={rel_err:.4}"
+            );
+        }
+
+        // Short inputs (shorter than cutoff_pad) and invalid degraded filters stay finite and
+        // never panic out of bounds.
+        let short: Vec<f64> = (0..32)
+            .map(|i| (2.0 * PI * 0.25 * i as f64 / sr).sin())
+            .collect();
+        let short_out = ButterworthBandpass::new(sr, 0.15, 0.40).filtfilt(&short);
+        assert_eq!(short_out.len(), short.len());
+        assert!(short_out.iter().all(|v| v.is_finite()));
+
+        let degraded = ButterworthBandpass::new(-1.0, 0.0, 10.0).filtfilt(&short);
+        assert_eq!(degraded.len(), short.len());
+        assert!(degraded.iter().all(|v| v.is_finite()));
     }
 }

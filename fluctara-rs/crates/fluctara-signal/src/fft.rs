@@ -256,14 +256,14 @@ impl FFTProcessor {
 /// Step is the truncated `(1 - overlap_frac) * segment_len`, at least one
 /// sample. An incomplete trailing segment is ignored.
 ///
-/// Use a power-of-two segment of at least four for nonzero Hann energy:
-/// one is accepted, but two has zero window energy and yields nonfinite density.
+/// Require a power-of-two segment of at least four so the symmetric Hann window
+/// has nonzero energy and finite density.
 ///
 /// # Panics
 ///
-/// Panics for zero/non-radix-2 length, a signal shorter than one segment,
-/// or overlap outside `[0, 1)` (including NaN). Rate and sample finiteness
-/// are caller preconditions, not checked errors.
+/// Panics for non-positive or non-finite `sample_rate`, `segment_len < 4` or
+/// non-radix-2 length, a signal shorter than one segment, or overlap outside
+/// `[0, 1)` (including NaN). Sample finiteness is a caller precondition.
 ///
 /// ```
 /// use fluctara_signal::welch_psd;
@@ -283,8 +283,12 @@ pub fn welch_psd(
     overlap_frac: f64,
 ) -> (Vec<f64>, Vec<f64>) {
     assert!(
-        segment_len.is_power_of_two(),
-        "segment_len must be power of 2"
+        sample_rate.is_finite() && sample_rate > 0.0,
+        "sample_rate must be finite and positive"
+    );
+    assert!(
+        segment_len >= 4 && segment_len.is_power_of_two(),
+        "segment_len must be a power of 2 and at least 4"
     );
     assert!(signal.len() >= segment_len, "signal shorter than segment");
     assert!(
@@ -388,24 +392,28 @@ pub fn fft_in_place(buf: &mut [Complex64]) {
         }
     }
 
+    // Precompute exact root-of-unity twiddles once to avoid iterative complex
+    // multiplication drift across large power-of-two transforms.
+    let twiddles: Vec<Complex64> = (0..n / 2)
+        .map(|k| {
+            let (sin, cos) = (-2.0 * PI * k as f64 / n as f64).sin_cos();
+            Complex64::new(cos, sin)
+        })
+        .collect();
+
     // Butterfly passes
     let mut len = 2;
     while len <= n {
         let half = len / 2;
-        let angle = -2.0 * PI / len as f64;
-        let wn = Complex64::new(angle.cos(), angle.sin());
-
-        let mut start = 0;
-        while start < n {
-            let mut w = Complex64::new(1.0, 0.0);
+        let step = n / len;
+        for start in (0..n).step_by(len) {
             for k in 0..half {
+                let w = twiddles[k * step];
                 let u = buf[start + k];
                 let t = w * buf[start + k + half];
                 buf[start + k] = u + t;
                 buf[start + k + half] = u - t;
-                w *= wn;
             }
-            start += len;
         }
         len <<= 1;
     }
@@ -694,5 +702,49 @@ mod tests {
             .collect();
         let (_, psd) = welch_psd(&signal, sr, 256, 0.5);
         assert!(psd.iter().all(|&p| p >= 0.0), "PSD must be non-negative");
+    }
+
+    #[test]
+    #[should_panic(expected = "segment_len")]
+    fn test_welch_psd_rejects_segment_len_two() {
+        let _ = welch_psd(&[1.0, 2.0, 3.0, 4.0], 256.0, 2, 0.5);
+    }
+
+    #[test]
+    #[should_panic(expected = "segment_len")]
+    fn test_welch_psd_rejects_segment_len_one() {
+        let _ = welch_psd(&[1.0, 2.0, 3.0, 4.0], 256.0, 1, 0.5);
+    }
+
+    #[test]
+    #[should_panic(expected = "sample_rate")]
+    fn test_welch_psd_rejects_non_positive_sample_rate() {
+        let _ = welch_psd(&[1.0, 2.0, 3.0, 4.0], 0.0, 4, 0.5);
+    }
+
+    #[test]
+    fn test_fft_in_place_matches_planned_twiddles_at_65536_without_drift() {
+        let n = 65_536;
+        let planned = FFTProcessor::new(48_000.0, n);
+        let signal: Vec<Complex64> = (0..n)
+            .map(|i| {
+                let x = (2.0 * PI * 123.0 * i as f64 / n as f64).sin()
+                    + 0.4 * (2.0 * PI * 4091.0 * i as f64 / n as f64).cos();
+                Complex64::new(x, 0.0)
+            })
+            .collect();
+        let mut a = signal.clone();
+        let mut b = signal;
+        planned.fft_in_place(&mut a);
+        fft_in_place(&mut b);
+        let max_err = a
+            .iter()
+            .zip(&b)
+            .map(|(x, y)| (*x - *y).norm())
+            .fold(0.0_f64, f64::max);
+        assert!(
+            max_err < 1e-10,
+            "standalone fft_in_place drifted from planned twiddles at N={n}: max_err={max_err:.3e}"
+        );
     }
 }
